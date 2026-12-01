@@ -1,11 +1,12 @@
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { ndjsonSink } from "../../../src/checks/route.js";
-import { CheckRunFailedError } from "../../../src/checks/runner.js";
+import { type CheckLineSink, CheckRunFailedError } from "../../../src/checks/runner.js";
 import { workspaceId } from "../../../src/identity.js";
 import type { CheckProcess, CheckStartSpec } from "../../../src/runtime.js";
-import { fakeCheckProcess } from "../../support/fake-check.js";
+import { deferred, fakeCheckProcess } from "../../support/fake-check.js";
 import {
   AUTHORIZED,
   INSTANCE,
@@ -21,6 +22,8 @@ const KEY = { userId: "user-1", courseId: "course-a", lessonId: "with-workspace"
 const W = `/v1/users/${KEY.userId}/courses/${KEY.courseId}/lessons/${KEY.lessonId}/workspace`;
 const ID = workspaceId(INSTANCE, KEY);
 const opened: TestApp[] = [];
+/** Real time for the backstop to destroy the stream; it does so within a few microtasks of the rejection. */
+const STREAM_CLOSE_WAIT_MS = 1000;
 
 function openApp(overrides: TestAppOverrides = {}): TestApp {
   const built = testApp(overrides);
@@ -123,9 +126,13 @@ describe("POST W/checks/:checkId/run", () => {
   });
 
   it("a run that rejects is logged failed=run at error and its stream is destroyed", async () => {
+    const closed = deferred<"closed">();
+    const sinks: CheckLineSink[] = [];
     const built = openApp({
       runner: {
-        run: async () => {
+        run: async (_target, sink) => {
+          sinks.push(sink);
+          sink.onClose(() => closed.resolve("closed"));
           throw new CheckRunFailedError(
             { workspaceId: ID, slot: 2, checkId: "verify" },
             new Error("defect"),
@@ -134,9 +141,18 @@ describe("POST W/checks/:checkId/run", () => {
       },
     });
 
-    // An open stream would keep the request from finishing, so returning at all shows it was destroyed.
-    await built.app.inject({ method: "POST", url: `${W}/checks/verify/run`, headers: AUTHORIZED });
+    const request = built.app.inject({
+      method: "POST",
+      url: `${W}/checks/verify/run`,
+      headers: AUTHORIZED,
+    });
+    // Nothing but the route's backstop ends this stream, so only its destroy closes it.
+    const outcome = await Promise.race([closed.promise, sleep(STREAM_CLOSE_WAIT_MS, "still open")]);
+    // Ends a stream the backstop left open, so a failure here does not hang the request until the test timeout.
+    for (const sink of sinks) sink.end();
+    await request;
 
+    expect(outcome).toBe("closed");
     expect(logLines(built).filter((line) => String(line.msg).includes("failed=run"))).toEqual([
       expect.objectContaining({
         level: 50,
