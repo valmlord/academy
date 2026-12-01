@@ -1086,25 +1086,20 @@ filed and linked here, or when it is done.
 - **FU14. fix(web): a retry that fails again focuses the error heading** (dev, from #99). R2, page-level
   retry table, rows "dashboard course error" and "lesson text load error", the prose under the table and
   its retry focus guard.
-  `apps/web/components/course-error.tsx` renders the dashboard's Alert title (`isPageHeading={false}`) as
-  an `h2` with `tabIndex={-1}` and `text-sm font-semibold` and makes it the error target in place of the
-  button; `apps/web/components/lesson/lesson-text.tsx` renders the title "Не удалось загрузить текст урока"
+  `apps/web/components/lesson/lesson-text.tsx` renders the title "Не удалось загрузить текст урока"
   as an `h2` with `tabIndex={-1}`, one id per tab (Теория, Задание), the error target in place of the
   button; `apps/web/components/retry-button.tsx` focuses itself on press when the press did not (a pointer
   press may not, Safari). The guard: `retry-button.tsx` makes its error move, and `focus-on-mount.tsx` its
   success move, only when focus is then on the button, on `body` (where it falls when the success view
   removed the block it was in) or inside the retry's block, and the target is shown; otherwise neither moves
-  focus. This applies to every retry built on the button (dashboard and catalog and lesson course errors,
-  text load errors). e2e: on the dashboard course error and on each text load error, a "Повторить" that
-  fails again leaves focus on that h2, and a second press that fails again ends there again; a mouse click on
-  "Повторить" in WebKit while focus is on the heading moves focus to the button before the retry ends, here
-  and on the catalog and lesson course error, which use the same button; the skip link plus Tab, and `F6`
-  to `main` on the dashboard, still land on "Повторить"; with two panes and a text load error on Теория,
-  "Повторить" pressed and then a click into the terminal before the retry ends leaves focus in the terminal,
-  both when it fails again and when it loads, and on the dashboard a Shift+Tab to the top bar before the
-  retry ends leaves focus there in both outcomes. The quiz load error gets the same from #36
-  (`quiz.md` "Requirements for #36", item 9); the progress section and history retries get the press rule
-  and the guard when #35 builds them on the same button. `retry-button.tsx` is also changed by #95 (FU1).
+  focus. e2e: on each text load error, a "Повторить" that fails again leaves focus on that h2, and a second
+  press that fails again ends there again; a mouse click on "Повторить" in WebKit while focus is on the
+  heading moves focus to the button before the retry ends, here and on the catalog and lesson course error,
+  which use the same button; with two panes and a text load error on Теория, "Повторить" pressed and then a
+  click into the terminal before the retry ends leaves focus in the terminal, both when it fails again and
+  when it loads. The quiz load error gets the same from #36 (`quiz.md` "Requirements for #36", item 9); the
+  history retries get the press rule and the guard when #35 builds them on the same button.
+  `retry-button.tsx` is also changed by #95 (FU1).
 - **FU15. design: the history status container mounted with the Проверки panel** (design, from the #99
   accessibility review, for #35 or the next F19 design task). Radix may unmount an inactive tab panel
   (`apps/web/components/lesson/lesson-tabs.tsx` passes no `forceMount`), and the history status container
