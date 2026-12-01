@@ -237,9 +237,12 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     image of item 10 has), `User 1000:1000`, `WorkingDir /workspace/home/work`, `Env` adds `TERM=xterm-256color` and
     `LANG=C.UTF-8` to the container's `HOME`, and the agent API key as item 14 says; the exec create and start
     bodies are exact allowlists like the container create body. A second exact allowlist, the kill exec (no TTY,
-    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends (#110). The image must provide `/bin/sh`,
-    `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
-    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle can `terminate` the shell. Residual 3 of item 6 is now in effect: web holds
+    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends
+    (#110). A third, the sweep exec (#125; the kill exec's settings, the live session's tag as its argument), ends at
+    startup the sessions whose pid files no live session owns (ADR-0011 amendment #125). The image must provide
+    `/bin/sh`, `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
+    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle carries the shell's tag and can `terminate` the shell,
+    and `sweepShells`. Residual 3 of item 6 is now in effect: web holds
     `WORKSPACE_SERVICE_SECRET` and relays long-lived terminal connections; a workspace that reaches web's port still
     needs a ticket minted for a signed-in session to open one, and malformed requests cannot stop web.
 14. **Agent API key** (#115, Proposed until Stepan accepts the #115 PR).
@@ -251,10 +254,11 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       refuses a non-empty value that is not 1-1024 printable ASCII characters without space, naming the variable and
       the rule, never the value.
     - **Entry.** Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body (item 13).
-      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill exec, any `Cmd` element or the
-      image. A key change reaches every shell opened after the service restarted with it, in existing containers
-      too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed (SIGKILL,
-      OOM) no kill exec runs, and a shell opened before keeps its key until its container stops; a process the
+      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill and sweep execs, any `Cmd`
+      element or the image. A key change reaches every shell opened after the service restarted with it, in existing
+      containers too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed
+      (SIGKILL, OOM) no kill exec runs, and a shell opened before keeps its key until the next start of the service
+      sweeps it (#125) or its container stops; a process the
       learner detached with `setsid` keeps it until the container stops in either case.
     - **Who can read it.** The terminal shell and every process it starts, including the agent CLI's own
       subprocesses (its subprocess environment scrub is not set, see **Subprocess scrub** below); every other uid-1000
@@ -337,9 +341,9 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   freezes security fixes until its date is bumped.
 - Rollback of #115 (`git revert` of its squash commit): compose stops passing the variable, the service passes no
   key, and the `.env` line becomes inert (nothing reads that name) and can be deleted. Shells open at the rollback
-  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service,
-  and processes detached with `setsid`, keep it until their container stops. The `/v1/settings` field disappears; no
-  client reads it yet.
+  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service
+  keep it until the next service start sweeps them (#125) or their container stops, and processes detached with
+  `setsid` until their container stops. The `/v1/settings` field disappears; no client reads it yet.
 
 ## Amendments
 - #240 (Proposed), 2026-11-25. Several courses (ADR-0009 item 6 as amended by #219). Proposed until Stepan

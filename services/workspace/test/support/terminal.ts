@@ -109,6 +109,8 @@ export interface TerminalSetup {
   registry: TerminalRegistry;
   runtime: FakeRuntime;
   manager: WorkspaceManager;
+  /** The lock the manager and the registry share, as in the service. */
+  mutex: KeyedMutex;
   tracker: IdleTracker;
   clock: { now: number };
   /** Every line the registry and sessions logged. */
@@ -216,6 +218,7 @@ export async function terminalSetup(options: TerminalSetupOptions = {}): Promise
     registry,
     runtime,
     manager,
+    mutex,
     tracker,
     clock,
     logged,

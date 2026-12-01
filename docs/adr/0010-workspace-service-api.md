@@ -233,3 +233,6 @@ contract between them is costly to change once #32 builds its client on it, so i
   invalid YAML or schema, or a duplicate id: the whole course is unreadable, as in the web (ADR-0009 item 7)" reads
   "the course root or the request's course fails to read (ADR-0009 item 7 as amended by #219); the message tells a
   root failure from a course failure". No route, field or error code changes.
+- #125 (Proposed), 2026-12-01. Item 8: at startup the terminal shell sweep (ADR-0011 amendment #125) is one more call
+  on each running workspace's lock: four engine calls and at most 6 s of exec polls; a call on that workspace queues
+  behind it. The rest of item 8 is unchanged.
