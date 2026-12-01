@@ -144,6 +144,30 @@ describe("the course stage", () => {
     expect(fake.existing.has(STAGED)).toBe(false);
   });
 
+  it("removes a directory it made, nested ones included, checks it is gone, and undo does not remove it again", async () => {
+    const fake = fakeDocker({});
+    const stage = createCourseStage(ID, fake.run);
+    await stage.makeDir(STAGED);
+    await stage.makeDir(NESTED);
+    fake.calls.length = 0;
+
+    await stage.removeDir(STAGED);
+    await stage.undo();
+
+    expect(commands(fake)).toEqual([`rm -rf ${STAGED}`, `exists ${STAGED}`]);
+    expect(fake.existing.has(NESTED)).toBe(false);
+  });
+
+  it("refuses to remove a directory it did not make, with no docker call", async () => {
+    const fake = fakeDocker({}, [`${ROOT}/x`]);
+    const stage = createCourseStage(ID, fake.run);
+
+    await expect(stage.removeDir(`${ROOT}/x`)).rejects.toThrow(CourseStageRefusedError);
+
+    expect(fake.calls).toEqual([]);
+    expect(fake.existing.has(`${ROOT}/x`)).toBe(true);
+  });
+
   it("refuses to make a directory that exists, with no mkdir call, and undo leaves it", async () => {
     const fake = fakeDocker({}, [STAGED]);
     const stage = createCourseStage(ID, fake.run);
