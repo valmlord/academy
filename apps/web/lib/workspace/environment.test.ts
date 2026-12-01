@@ -805,3 +805,52 @@ describe("every action and a course id that names no readable course", () => {
     ]);
   });
 });
+
+function keyStatusActions(client: WorkspaceClient) {
+  const getCourseById = vi.fn(fixtureCourseById);
+  const actions = createEnvironmentActions({
+    getCourseById,
+    client,
+    mintTicket: () => ({ ticket: "minted", renewInMs: 1 }),
+    now: () => NOW,
+    recordStarted: async () => {},
+    readStarted: async () => false,
+    log: () => {},
+    sleep: NO_SLEEP,
+  });
+  return { actions, getCourseById };
+}
+
+describe("readAgentKeyStatus action", () => {
+  it("readAgentKeyStatus answers unauthenticated without a session and calls nothing", async () => {
+    const { actions, getCourseById } = keyStatusActions(fakeWorkspaceClient({}));
+
+    const result = await actions.readAgentKeyStatus(async () => null);
+
+    expect(result).toEqual({ kind: "unauthenticated" });
+    expect(getCourseById).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "readAgentKeyStatus answers the service's hasAgentApiKey (%s)",
+    async (hasAgentApiKey) => {
+      const { actions } = keyStatusActions(
+        fakeWorkspaceClient({ settings: async () => ({ kind: "settings", hasAgentApiKey }) }),
+      );
+
+      const result = await actions.readAgentKeyStatus(session("user_a"));
+
+      expect(result).toStrictEqual({ kind: "known", hasAgentApiKey });
+    },
+  );
+
+  it("readAgentKeyStatus answers failed when the settings read fails", async () => {
+    const { actions } = keyStatusActions(
+      fakeWorkspaceClient({ settings: async () => ({ kind: "failed" }) }),
+    );
+
+    const result = await actions.readAgentKeyStatus(session("user_a"));
+
+    expect(result).toStrictEqual({ kind: "failed" });
+  });
+});
