@@ -1,7 +1,8 @@
 """Grader runtime shared by the command checks of module 02, L1-L3 (design #42, section 2.3).
 
 The same file is copied into each lesson's checks directory, so every lesson's checks stay
-self-contained (no symlinks); the demo asserts the copies are byte-identical.
+self-contained (no symlinks); the module's `shared_files.py check`, which `pnpm content:validate` runs,
+asserts the copies are byte-identical.
 
 Every piece of learner code runs in its own `python3 -I -B` child with an environment built from
 scratch (fixed PATH, fresh HOME and TMPDIR inside the run's private temp root, nothing else), in a new

@@ -16,7 +16,6 @@ allowed line) and the workspace scripts (unchanged from the starter outside the 
 import fnmatch
 import hashlib
 import json
-import os
 import random
 import re
 import secrets
@@ -386,12 +385,9 @@ def is_script(path: Path) -> bool:
 def changed_scripts() -> list[str]:
     """New or changed scripts and executables outside the files the task asks to edit."""
     manifest = json.loads(STARTER_MANIFEST.read_text(encoding="utf-8"))["files"]
-    home = Path(os.environ.get("HOME", "/nonexistent")).resolve()
     problems = []
     for path in sorted(Path(".").rglob("*")):
         if not path.is_file() or IGNORED_PARTS & set(path.parts) or path.suffix == ".pyc":
-            continue
-        if path.resolve().is_relative_to(home):
             continue
         rel = path.as_posix()
         if rel in EDITABLE_FILES or not is_script(path):

@@ -97,7 +97,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
         problems.append(refused)
     elif committed is None:
         problems.append(f"нет файла {SCHEMA}: его создаёт make gen из contract/, и он хранится в репозитории")
-    root = runtime.grader_root(workspace)
+    root = runtime.grader_root()
     try:
         try:
             outcome = runtime.compile_contract(workspace / "contract", root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)

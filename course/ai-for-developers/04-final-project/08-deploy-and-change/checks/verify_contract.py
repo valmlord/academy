@@ -346,7 +346,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
     layout = runtime.load_layout()
     runtime.self_check_tools(layout, ("node",))
     _check_pinned(layout)
-    root = runtime.grader_root(workspace)
+    root = runtime.grader_root()
     try:
         try:
             outcome = runtime.compile_contract(workspace / "contract", root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)

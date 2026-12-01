@@ -80,10 +80,6 @@ RECORD_LIMIT_BYTES = 4 << 20
 CHILD_LANG = "C.UTF-8"
 # 4.2: the socket path is substituted into the client; AF_UNIX allows 104 bytes on macOS and 108 on Linux.
 SOCKET_PATH_LIMIT_BYTES = 100
-# The scratch root lives under /tmp when it exists. Under macOS's default TMPDIR (/var/folders/...) the
-# forkserver listener path inside <scratch>/tmp/pymp-*/ exceeds the 104-byte AF_UNIX limit, so a learner's
-# honest ProcessPoolExecutor(forkserver) would crash for a reason that has nothing to do with the lesson.
-SCRATCH_PARENT = "/tmp"
 CHILD_SYSTEM_PATH = "/usr/bin:/bin"
 
 
@@ -103,10 +99,15 @@ class Scratch:
 def make_scratch() -> Scratch:
     """A private temp root (mode 0700) holding the fake's bin/, the socket, HOME and TMPDIR (4.1, 4.2).
 
+    The root comes from the temp-file default, which the check runner points into the grader's own scratch,
+    a directory no other uid can enter (#187, item f). Under the default macOS TMPDIR, AF_UNIX paths below the
+    root, a learner's forkserver pool among them, can fail as too long, so on macOS run the module's demos and
+    selftest with a TMPDIR whose value and realpath are each at most 31 bytes, a 0700 directory you own. 31 is
+    a chosen budget, measured per interpreter on the author's Mac (design #187, 2.2), not a derived limit.
+
     The root is resolved, so the macOS /private prefix never splits a path in two spellings.
     """
-    parent = SCRATCH_PARENT if os.path.isdir(SCRATCH_PARENT) else None
-    root = Path(os.path.realpath(tempfile.mkdtemp(prefix="academy-grader-", dir=parent)))
+    root = Path(os.path.realpath(tempfile.mkdtemp(prefix="academy-grader-")))
     os.chmod(root, 0o700)
     scratch = Scratch(root=root, bin=root / "bin", home=root / "home", tmp=root / "tmp", socket_path=root / "f.sock")
     for directory in (scratch.bin, scratch.home, scratch.tmp):

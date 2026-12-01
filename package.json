@@ -16,7 +16,7 @@
     "test:e2e": "turbo run test:e2e",
     "build": "turbo run build",
     "seed": "turbo run seed --filter=@academy/web",
-    "content:validate": "pnpm --filter @academy/lesson-schema run validate ../../course"
+    "content:validate": "pnpm --filter @academy/lesson-schema run validate ../../course && python3 -I course/ai-for-developers/check_shared_files.py"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",
