@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33).
-    timeout-minutes: 35
+    timeout-minutes: 42
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
@@ -139,6 +139,9 @@ jobs:
       # disposable one (#96).
       COMPOSE_PROJECT_NAME: academy-ci
       WEB_PORT: "53082"
+      # Not the owner's default `local` (docker-compose.yml:87), so the volume-recreated stage can refuse `local`
+      # everywhere (#192).
+      WORKSPACE_INSTANCE: ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -160,7 +163,7 @@ jobs:
       # The network probe's helper container runs it.
       - run: docker pull node:22.23.4-alpine
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 35 leaves room for the later steps (up to 5.5 min), so this step times out before the job.
+      # (#258). The job's 42 leaves room for the later steps, so this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -178,7 +181,7 @@ jobs:
       - name: workspace service reaches Docker
         run: docker compose exec -T workspace node --input-type=module - reach < services/workspace/test/network/api.mjs
       - name: workspace network isolation
-        run: bash services/workspace/test/network/probe-isolation.sh academy-ci local --rows all
+        run: bash services/workspace/test/network/probe-isolation.sh academy-ci "$WORKSPACE_INSTANCE" --rows all
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -214,6 +217,34 @@ jobs:
           E2E_TERMINAL: "1"
           E2E_DISPOSABLE_STACK: "1"
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+      # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
+      # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
+      # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
+      - id: volume_recreated
+        name: volume-recreated e2e
+        timeout-minutes: 7
+        run: pnpm --filter @academy/web exec playwright test e2e/volume-recreated.spec.ts --project=chromium --output test-results/volume-recreated --reporter=github,json
+        env:
+          E2E_BASE_URL: http://127.0.0.1:53082
+          E2E_DISPOSABLE_STACK: "1"
+          E2E_VOLUME_RECREATED: "1"
+          E2E_COMPOSE_PROJECT: ${{ env.COMPOSE_PROJECT_NAME }}
+          E2E_WORKSPACE_INSTANCE: ${{ env.WORKSPACE_INSTANCE }}
+          DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/volume-recreated.json
+      - name: volume-recreated report ran every test
+        if: always() && steps.volume_recreated.outcome != 'skipped'
+        run: |
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("volume-recreated stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected>1?0:1)' apps/web/test-results/volume-recreated.json
+      # Every run, not only on failure: the shots and the colour record are the PR's Design conformance evidence.
+      - name: upload the recreated-note screenshots and colours
+        if: always() && steps.volume_recreated.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: volume-recreated-shots
+          path: apps/web/test-results/volume-recreated/design/lesson
+          if-no-files-found: error
+          retention-days: 30
       # Delta 5: a Next-logged server error during the suite is a failure even when every spec passed. D1 (no
       # __NEXT_PRIVATE_ORIGIN) left sign-out green but logged SessionReadError. Runs before service-down, which
       # makes web log errors on purpose.
