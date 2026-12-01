@@ -194,9 +194,9 @@ def main() -> int:
     problems: list[str] = []
     try:
         problems += gate_problems(scratch, seed)
-        problems += workspace_static_problems(workspace)
-        data = hidden_dicts(random.Random(seed ^ 0x5EED))
         copy = copy_workspace(workspace, scratch)
+        problems += workspace_static_problems(copy)
+        data = hidden_dicts(random.Random(seed ^ 0x5EED))
         probe = run_child(PROBE, [str(copy / "src"), json.dumps(data)], copy, scratch, PROBE_TIMEOUT_SEC)
         if probe.record is None:
             reason = f"не уложился в {PROBE_TIMEOUT_SEC} с" if probe.timed_out else "завершился, не записав результат"
