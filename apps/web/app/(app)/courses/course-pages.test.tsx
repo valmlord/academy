@@ -247,6 +247,22 @@ describe("the catalog's other courses", () => {
   });
 });
 
+describe("the catalog page's module sections", () => {
+  // Literals, not the helpers' output: a changed template must turn this red. The heading id is also built
+  // on its own by FragmentFocus, so it is a contract between two files.
+  it("titles each lesson row by number and title and gives the module heading the id FragmentFocus looks up", async () => {
+    render(await CatalogPage(catalogProps(FIXTURE_COURSE_ID)));
+
+    expect(screen.getByRole("heading", { level: 2, name: "00. Basics" })).toHaveAttribute(
+      "id",
+      "basics-heading",
+    );
+    const section = within(screen.getByRole("region", { name: "00. Basics" }));
+    expect(section.getByText("01. First lesson", { exact: true })).toBeInTheDocument();
+    expect(section.getByText("02. Second lesson", { exact: true })).toBeInTheDocument();
+  });
+});
+
 describe("the lesson page's breadcrumb", () => {
   it("names the course crumb by the course title and links both crumbs into the URL's course", async () => {
     render(await LessonPage(lessonProps(FIXTURE_COURSE_ID)));
