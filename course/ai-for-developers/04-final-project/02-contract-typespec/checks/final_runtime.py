@@ -12,8 +12,8 @@ are byte-identical. It holds one rule set:
 - 7.5 grader-owned servers: building `refserver/`, exec from a memfd, the AF_UNIX config handshake;
 - 7.7 and 7.8 helpers: the neutral User-Agent and the HTTP probe client, the tzdata self-check, the strict
   JSON reader, the response RFC 3339 reader and the schema validator (with `unevaluatedProperties`);
-- the port-ownership check of #274: every connection to a learner server's port is checked in /proc before its
-  first byte.
+- the port-ownership check of #274: on Linux, `check_port_owner` reads /proc before the first byte on a
+  registered learner server port.
 
 Verdicts (7.4) are never taken from learner tool output: every function here returns data the
 grader compares with checks/data, or raises `GraderError` when the grader itself cannot run.
@@ -767,7 +767,7 @@ def run_filter(argv: list[str], cwd: Path, env: dict[str, str], input_bytes: byt
 class BackgroundChild:
     """A learner child that keeps running (a server): new session, capped output, group kill on stop.
 
-    Registering `listen_port` makes every grader connection to that port go through `check_port_owner`."""
+    `listen_port` registers the port for `check_port_owner`."""
 
     def __init__(self, argv: list[str], cwd: Path, env: dict[str, str], listen_port: int | None = None) -> None:
         self.started = time.monotonic()
@@ -821,7 +821,7 @@ PORT_OWNER_UNREADABLE_MESSAGE = (
 
 
 class PortOwnershipError(Exception):
-    """The listener behind a learner server's port is not proven to be that server's; the check fails, counted (#274)."""
+    """A listener or accepted row on a learner server's port failed `check_port_owner` (#274)."""
 
     def __init__(self, port: int, is_owner_unreadable: bool) -> None:
         template = PORT_OWNER_UNREADABLE_MESSAGE if is_owner_unreadable else PORT_HELD_BY_OTHER_MESSAGE
@@ -848,8 +848,7 @@ class _TcpRow:
     inode: int
 
 
-# Every local address that takes a connection to 127.0.0.1:P, so a foreign holder of any of them can answer
-# the grader (measured, research #274 section 3).
+# The four local addresses research #274 section 3 measured taking a connection to 127.0.0.1:P.
 _COVERING = frozenset({socket.inet_aton("127.0.0.1"), socket.inet_aton("0.0.0.0"),
                        socket.inet_pton(socket.AF_INET6, "::"), socket.inet_pton(socket.AF_INET6, "::ffff:127.0.0.1")})
 _LOOPBACK = frozenset({socket.inet_aton("127.0.0.1"), socket.inet_pton(socket.AF_INET6, "::ffff:127.0.0.1")})
@@ -917,8 +916,9 @@ def _session_socket_inodes(session_id: int) -> tuple[set[int], bool]:
 
 
 def check_port_owner(sock: socket.socket, port: int) -> None:
-    """Called on a connected socket before its first byte: the listener and this connection's accepted row
-    must belong to the learner server registered for `port` (design #274, sections 1 and 3.1)."""
+    """Linux only, on a connected socket before its first byte: this connection's accepted row must have this
+    process's uid; each listener row on a `_COVERING` address must have this process's uid and an inode held by
+    a process in the session of the server registered for `port` (design #274, sections 1 and 3.1)."""
     claim = _LEARNER_PORTS.get(port)
     # macOS demos have no /proc, as in `_tracer_pid`.
     if claim is None or not sys.platform.startswith("linux"):
@@ -938,7 +938,7 @@ def check_port_owner(sock: socket.socket, port: int) -> None:
     inodes, is_unreadable = _session_socket_inodes(claim.session_id)
     if unproven - inodes:
         raise PortOwnershipError(port, is_unreadable)
-    # Cached per listener: a slot-uid inode can reach another uid only if the server hands it over (residual R-a).
+    # Cached per listener inode: its session scan is not repeated (residual R-a).
     claim.proven_inodes |= unproven
 
 
