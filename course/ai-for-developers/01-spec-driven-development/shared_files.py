@@ -22,7 +22,8 @@ VERIFICATION, SKILLS, ONTOLOGY, SPEC, POCOCK, INTEGRITY = (
                                              "04-spec-adr-tasks", "05-pocock-pipeline", "07-integrity-control"))
 FINAL_BRIEF, FINAL_SLOTS = "04-final-project/01-brief-to-slices", "04-final-project/03-slot-engine"
 
-# The seam harness: sdd_accept.py drives the server and proxy fixtures through sdd_seam.py and sdd_static.py.
+# The seam harness of L1, L5 and L7: sdd_seam.py runs the four seam fixtures, sdd_accept.py draws the acceptance
+# cases with sdd_seam's oracle, sdd_static.py holds the stage 0 rules.
 SEAM_FILES = ["checks/sdd_seam.py", "checks/sdd_accept.py", "checks/sdd_static.py",
               *[f"checks/fixtures/seam_{part}.py" for part in ("bootstrap", "interface", "proxy", "server")]]
 # The stop-hook pair and the phrase list only sdd_stophook.py reads.
