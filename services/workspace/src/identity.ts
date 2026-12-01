@@ -98,6 +98,9 @@ export const LABEL = {
   lesson: "academy.workspace.lesson",
 } as const;
 
+/** Not part of the identity record: no identity check (`parseWorkspaceLabels`, `labelsMatchKey`) reads it, so a container without it stays valid (ADR-0002 item 3 as amended by #92). */
+export const SPEC_LABEL = "academy.workspace.spec";
+
 /**
  * Bumped by any change that could make existing labels fail to parse (ADR-0010), so an older or newer
  * service recognises the other's objects as `other-schema` instead of garbage.
