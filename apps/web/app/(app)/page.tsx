@@ -26,7 +26,12 @@ export default async function DashboardPage(): Promise<ReactElement> {
       <div className="flex max-w-3xl flex-col gap-8">
         <h1 className="text-2xl font-semibold">{homeTitle}</h1>
         {every.kind === "root-failure" ? (
-          <LoadErrorAlert titleId={ROOT_ERROR_TITLE_ID} titleLevel={2} title={rootErrorTitle} />
+          <LoadErrorAlert
+            titleId={ROOT_ERROR_TITLE_ID}
+            titleLevel={2}
+            title={rootErrorTitle}
+            successTargetId={NEXT_LESSON_HEADING_ID}
+          />
         ) : (
           <DashboardContent view={toDashboardPage(every.courses)} />
         )}

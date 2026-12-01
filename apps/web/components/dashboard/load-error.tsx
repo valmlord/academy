@@ -2,7 +2,6 @@ import { CircleXIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { RetryButton } from "@/components/retry-button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { NEXT_LESSON_HEADING_ID } from "./next-lesson-card";
 
 export interface LoadErrorAlertProps {
   titleId: string;
@@ -10,16 +9,22 @@ export interface LoadErrorAlertProps {
   title: string;
   /** The element whose text describes the retry button. */
   describedById?: string;
+  /** What the retry button focuses once the read loads. */
+  successTargetId: string;
+  /** The retry focus guard's block, passed through to RetryButton. */
+  guardBlockSelector?: string;
 }
 
 // design/pages/dashboard ES1 and ES2: a destructive Alert with the read error's title as a heading and the retry
-// button. The Alert's default role="alert" is removed, so the form is static. The retry names the Card heading
-// as its success target and this title as its error target.
+// button. The Alert's default role="alert" is removed, so the form is static. The retry's error target is this
+// title; its success target and guard block come from the caller (RO1, RO3, RG2).
 export function LoadErrorAlert({
   titleId,
   titleLevel,
   title,
   describedById,
+  successTargetId,
+  guardBlockSelector,
 }: LoadErrorAlertProps): ReactElement {
   const headingClassName = "text-sm font-semibold";
   return (
@@ -38,9 +43,10 @@ export function LoadErrorAlert({
       </AlertTitle>
       <div className="col-start-2 mt-2">
         <RetryButton
-          successTargetId={NEXT_LESSON_HEADING_ID}
+          successTargetId={successTargetId}
           errorTargetId={titleId}
           describedById={describedById}
+          guardBlockSelector={guardBlockSelector}
         />
       </div>
     </Alert>
