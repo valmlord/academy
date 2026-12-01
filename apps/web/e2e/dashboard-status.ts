@@ -1,4 +1,4 @@
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // The dashboard's status container (ES6, AN1 in design/flows/ia.md) as the e2e specs read it. A module, not part of
 // a spec: a spec that imports another spec runs that spec's tests too.
@@ -19,4 +19,8 @@ export async function expectEmptyDashboardStatus(main: Locator): Promise<void> {
   await expect(status).toHaveAttribute("aria-live", "polite");
   await expect(status).toBeEmpty();
   await expect(status).toHaveCSS("position", "absolute");
+}
+
+export function dashboardStatus(page: Page): Locator {
+  return page.locator(`#${STATUS_ID}`);
 }
