@@ -140,7 +140,7 @@ export type ExitStatus = number | "running" | "gone";
 /**
  * How a check's cleanup ended (ADR-0002 item 12 "Cleanup"): the cleanup script's own exits first, then Docker's
  * refusals and the service's wait. Only `clean` leaves the slot trusted for its next check; after any other kind
- * the caller stops the container before the slot runs another check (ADR-0002 item 12 "Slot trust").
+ * the caller must stop the container before the slot runs another check (ADR-0002 item 12 "Slot trust").
  */
 export type CleanupKind =
   | "clean"

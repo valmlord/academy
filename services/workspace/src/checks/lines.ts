@@ -4,8 +4,9 @@ import { errorKindAndCode } from "../log-fields.js";
 import type { CheckStage, CleanupResult, ExitStatus } from "../runtime.js";
 
 // The NDJSON lines of a check run (ADR-0010 item 14) and the log lines of the check runner. Every field of a
-// log line is closed: ids, enums, numbers, and errors only through `errorKindAndCode`. Stdout, stderr, the
-// `run` text, checks content and paths, and Docker's text never reach a log (ADR-0010 item 6).
+// log line is closed: ids, enums, numbers, the reasons of CheckNotStartedError and ChecksRefusedError, and any
+// other error only through `errorKindAndCode` (log-fields.ts). Stdout, stderr, the `run` text, checks content
+// and paths, and Docker's text never reach a log (ADR-0010 item 6).
 
 export type CheckEndLine =
   | { t: "end"; end: "exit"; exitCode: number; stdout: string; truncated: boolean }

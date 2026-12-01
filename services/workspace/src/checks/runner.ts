@@ -149,7 +149,10 @@ function decision(
   return { end: isRunning.value ? "no-result" : "container-ended", reason: "exec-gone" };
 }
 
-/** A rejection that escaped `CheckRunner.run`: a runner defect. A slot it names may stay busy until restart. */
+/**
+ * A rejection that escaped `CheckRunner.run`: a runner defect. It names the slot the run held; that slot stays busy
+ * only if the awaited terminate rejected, which the port forbids.
+ */
 export class CheckRunFailedError extends Error {
   readonly context: CheckLogContext;
 
@@ -171,7 +174,7 @@ export class CheckRunner {
 
   /**
    * Resolves once the check's slot is released (at once when no slot was free). Built never to reject; a defect
-   * that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it may still hold.
+   * that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it held, if any.
    */
   async run(target: CheckRunTarget, sink: CheckLineSink, log: CheckRunLog): Promise<void> {
     const run = this.#open(target, sink, log);
@@ -433,7 +436,7 @@ export class CheckRunner {
   }
 
   /**
-   * The only end of a check (rule T). The guard makes every later end a no-op; the timers are cleared before
+   * The only end of a check. The guard makes every later end a no-op; the timers are cleared before
    * anything is written, so no timer of the check outlives its end. It never throws, because it also runs from
    * timer and `close` callbacks, where a throw ends the process: each of the write, the sink's end, the log, the
    * touch and the terminate runs even when an earlier one threw, and the first throw is logged once.
