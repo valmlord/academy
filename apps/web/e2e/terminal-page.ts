@@ -1,5 +1,14 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { environmentRegionHeading } from "../lib/copy";
+import {
+  actionsMenuLabel,
+  environmentPaneTabLabel,
+  environmentRegionHeading,
+  paneSwitchLabel,
+  resetDialogTitle,
+  resetWorkspaceLabel,
+} from "../lib/copy";
 import { lessonPath } from "../lib/routes";
 import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { type RepoLesson, repoLessons } from "./course";
@@ -18,6 +27,8 @@ export interface TerminalLessons {
   regionKeys: RepoLesson;
   /** The one before that: environment-actions.spec.ts, whose restart and reset touch no other spec's workspace. */
   environmentActions: RepoLesson;
+  /** The fourth from the end: volume-recreated.spec.ts, which removes that lesson's workspace container and volume. */
+  volumeRecreated: RepoLesson;
 }
 
 export async function terminalLessons(): Promise<TerminalLessons> {
@@ -25,14 +36,25 @@ export async function terminalLessons(): Promise<TerminalLessons> {
   const terminal = lessons.at(-1);
   const regionKeys = lessons.at(-2);
   const environmentActions = lessons.at(-3);
-  if (terminal === undefined || regionKeys === undefined || environmentActions === undefined) {
-    throw new Error("the course needs at least three visible lessons for the terminal specs");
+  const volumeRecreated = lessons.at(-4);
+  if (
+    terminal === undefined ||
+    regionKeys === undefined ||
+    environmentActions === undefined ||
+    volumeRecreated === undefined
+  ) {
+    throw new Error("the course needs at least four visible lessons for the terminal specs");
   }
-  const ids = new Set([terminal.view.id, regionKeys.view.id, environmentActions.view.id]);
-  if (ids.size !== 3) {
-    throw new Error("the terminal specs need three different lessons");
+  const ids = new Set([
+    terminal.view.id,
+    regionKeys.view.id,
+    environmentActions.view.id,
+    volumeRecreated.view.id,
+  ]);
+  if (ids.size !== 4) {
+    throw new Error("the terminal specs need four different lessons");
   }
-  return { terminal, regionKeys, environmentActions };
+  return { terminal, regionKeys, environmentActions, volumeRecreated };
 }
 
 export function pathOf(lesson: RepoLesson): string {
@@ -131,4 +153,67 @@ export async function expectOutputRow(page: Page, line: string, output: string):
   await expect
     .poll(() => countRows(page, output), { message: `a row reading exactly ${output}` })
     .toBe(before + 1);
+}
+
+export function actionsTrigger(page: Page): Locator {
+  return page.getByRole("button", { name: actionsMenuLabel });
+}
+
+export async function openResetDialog(page: Page): Promise<Locator> {
+  await actionsTrigger(page).click();
+  await page.getByRole("menuitem", { name: resetWorkspaceLabel }).click();
+  const dialog = page.getByRole("alertdialog", { name: resetDialogTitle });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** The dialog's own buttons: "Сбросить" is also a part of the menu item's name. */
+export function dialogButton(dialog: Locator, name: string): Locator {
+  return dialog.getByRole("button", { name, exact: true });
+}
+
+/** Waits until `<html>` carries the applied theme. */
+export async function expectTheme(page: Page, colorScheme: "light" | "dark"): Promise<void> {
+  if (colorScheme === "dark") {
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  } else {
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+  }
+}
+
+/** One screenshot per theme at the current viewport, each taken once `<html>` carries the applied theme. */
+async function screenshotThemes(
+  page: Page,
+  directory: string,
+  prefix: string,
+  width: number,
+): Promise<void> {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expectTheme(page, colorScheme);
+    await page.screenshot({ path: join(directory, `${prefix}-${width}-${colorScheme}.png`) });
+  }
+}
+
+/**
+ * Expects the page at the 1280-wide default viewport. Writes `<prefix>-<width>-<theme>.png` at 1280 and at 375 (with
+ * the environment pane's tab selected), light and dark, then leaves the page light, without the motion emulation,
+ * at 1280x720.
+ */
+export async function screenshotWidthsAndThemes(
+  page: Page,
+  directory: string,
+  prefix: string,
+): Promise<void> {
+  mkdirSync(directory, { recursive: true });
+  await screenshotThemes(page, directory, prefix, 1280);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page
+    .getByRole("tablist", { name: paneSwitchLabel })
+    .getByRole("tab", { name: environmentPaneTabLabel })
+    .click();
+  await screenshotThemes(page, directory, prefix, 375);
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
+  await expectTheme(page, "light");
+  await page.setViewportSize({ width: 1280, height: 720 });
 }
