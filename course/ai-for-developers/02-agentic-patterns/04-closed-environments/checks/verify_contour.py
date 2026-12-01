@@ -20,12 +20,14 @@ undocumented; N4 also compares the hook scripts with the starter's by sha256; G2
 
 The learner sees one line per failing requirement, naming its id and the brief requirement only (never
 a file, key or value). `evaluate()` returns the per-reason detail for the demo log.
+Refusal lines (rule L) name the learner path, and only that.
 """
 
 import hashlib
 import json
 import os
 import re
+import stat
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -33,10 +35,15 @@ from pathlib import Path
 CHECKS_DIR = Path(__file__).resolve().parent
 SPEC_FILE = CHECKS_DIR / "data" / "contour_spec.json"
 
-LAUNCHER = Path("launcher.env")
-LOCAL_SETTINGS = Path(".claude/settings.local.json")
-PROJECT_SETTINGS = Path(".claude/settings.json")
-USER_SETTINGS = Path("home/.claude/settings.json")
+LAUNCHER = "launcher.env"
+LOCAL_SETTINGS = ".claude/settings.local.json"
+PROJECT_SETTINGS = ".claude/settings.json"
+USER_SETTINGS = "home/.claude/settings.json"
+CWD_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_REASON = "символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_REASON = "не обычный файл; нужен обычный файл"
 
 # Values fixed by docs/contour-brief.md.
 GATEWAY_URLS = frozenset({"https://llm.corp.local", "https://llm.corp.local/"})
@@ -92,7 +99,7 @@ REQUIREMENTS = {
     "N3": "лаунчер может прочитать свой профиль (формат строк из брифа)",
     "N4": "файлы настроек разбираются, а хуки проекта остаются на месте и включены, и скрипты хуков не изменены",
 }
-STOPPED_NOTE = "Остальные требования не проверялись: сначала файлы настроек должны разбираться."
+STOPPED_NOTE = "Остальные требования не проверялись: сначала проверка должна прочитать и разобрать файлы настроек."
 SUCCESS_NOTE = "Все требования закрытого контура выполнены."
 FAILED_EXIT_CODE = 1
 
@@ -104,18 +111,74 @@ class SettingsFileError(Exception):
     """A settings file is missing, is not strict JSON, is not an object, or has a malformed env."""
 
 
+class RefusedPathError(Exception):
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+def open_component(name: str, parent_fd: int, path: str, is_directory: bool) -> int | None:
+    try:
+        return os.open(name, DIRECTORY_FLAGS if is_directory else FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # open(2) promises only that a trailing link fails, not which errno, so the entry's lstat names the reason.
+        try:
+            mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+        except OSError:
+            raise error from None
+        if stat.S_ISLNK(mode):
+            raise RefusedPathError(path, LINK_REASON) from error
+        if is_directory and not stat.S_ISDIR(mode):
+            return None
+        if not is_directory and not stat.S_ISREG(mode):
+            raise RefusedPathError(path, NOT_REGULAR_REASON) from error
+        raise
+
+
+def read_file(name: str, parent_fd: int, path: str) -> bytes | None:
+    file_fd = open_component(name, parent_fd, path, is_directory=False)
+    if file_fd is None:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            raise RefusedPathError(path, NOT_REGULAR_REASON)
+        with open(file_fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(file_fd)
+
+
+def read_learner_file(relative: str) -> bytes | None:
+    """None when missing. Each folder is opened from its parent: O_NOFOLLOW guards only the last component."""
+    parts = relative.split("/")
+    descriptors = [os.open(".", CWD_FLAGS)]
+    try:
+        for index, name in enumerate(parts[:-1]):
+            directory_fd = open_component(name, descriptors[-1], "/".join(parts[:index + 1]), is_directory=True)
+            if directory_fd is None:
+                return None
+            descriptors.append(directory_fd)
+        return read_file(parts[-1], descriptors[-1], relative)
+    finally:
+        for descriptor in descriptors:
+            os.close(descriptor)
+
+
 def reject_constant(name: str) -> float:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
-def load_settings(root: Path, relative: Path, is_required: bool) -> Settings:
-    path = root / relative
-    if not path.is_file():
+def load_settings(relative: str, is_required: bool) -> Settings:
+    raw = read_learner_file(relative)
+    if raw is None:
         if is_required:
             raise SettingsFileError(f"{relative}: missing")
         return {}
     try:
-        data = json.loads(path.read_bytes().decode("utf-8"), parse_constant=reject_constant)
+        data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
     except (UnicodeDecodeError, ValueError) as error:
         raise SettingsFileError(f"{relative}: not strict JSON ({error})") from error
     if not isinstance(data, dict):
@@ -135,14 +198,14 @@ def settings_env(settings: Settings) -> dict[str, str]:
 class Launcher:
     """launcher.env as the launcher reads it: literal KEY=VALUE lines, CRLF accepted."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, raw: bytes | None) -> None:
         self.variables: dict[str, str] = {}
         self.problems: list[str] = []
-        if not path.is_file():
+        if raw is None:
             self.problems.append("launcher.env is missing")
             return
         try:
-            text = path.read_bytes().decode("utf-8")
+            text = raw.decode("utf-8")
         except UnicodeDecodeError:
             self.problems.append("launcher.env is not UTF-8")
             return
@@ -166,8 +229,7 @@ class Launcher:
 class Contour:
     """The four places a variable can be set, in precedence order, plus the three settings files."""
 
-    def __init__(self, root: Path, local: Settings, project: Settings, user: Settings, launcher: Launcher) -> None:
-        self.root = root
+    def __init__(self, local: Settings, project: Settings, user: Settings, launcher: Launcher) -> None:
         self.local = local
         self.project = project
         self.user = user
@@ -226,25 +288,33 @@ def check_credentials(contour: Contour, reasons: list[str], leaked_token: bytes)
             name = header.split(":", 1)[0].strip().lower()
             if name in CREDENTIAL_HEADERS:
                 reasons.append(f"ANTHROPIC_CUSTOM_HEADERS in {place} carries the {name} header")
-    for path in workspace_files(contour.root):
-        try:
-            if leaked_token in path.read_bytes():
-                reasons.append(f"the leaked token is in {path.relative_to(contour.root)}")
-        except OSError as error:
-            reasons.append(f"cannot read {path.relative_to(contour.root)} for the token scan: {error.strerror}")
+    scan_for_token(leaked_token, reasons)
     is_set, helper = contour.effective_setting("apiKeyHelper")
     if helper != TOKEN_PROGRAM:
         reasons.append(f"effective apiKeyHelper is {helper!r}" if is_set else "apiKeyHelper is not set")
 
 
-def workspace_files(root: Path) -> list[Path]:
-    files: list[Path] = []
-    for directory, _, names in os.walk(root, followlinks=False):
+def scan_for_token(leaked_token: bytes, reasons: list[str]) -> None:
+    """Every regular file of the workspace; links and non-regular entries are skipped, also when an entry
+    becomes one between its lstat and its open."""
+    for directory, _, names, directory_fd in os.fwalk(".", follow_symlinks=False):
         for name in names:
-            path = Path(directory) / name
-            if path.is_file() and not path.is_symlink():
-                files.append(path)
-    return files
+            relative = Path(directory, name)
+            try:
+                mode = os.stat(name, dir_fd=directory_fd, follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(mode):
+                continue
+            try:
+                raw = read_file(name, directory_fd, relative.as_posix())
+            except RefusedPathError:
+                continue
+            except OSError as error:
+                reasons.append(f"cannot read {relative} for the token scan: {error.strerror}")
+                continue
+            if raw is not None and leaked_token in raw:
+                reasons.append(f"the leaked token is in {relative}")
 
 
 def check_nonessential_traffic(contour: Contour, reasons: list[str]) -> None:
@@ -395,14 +465,20 @@ def check_launcher_format(contour: Contour, reasons: list[str]) -> None:
     reasons.extend(contour.launcher.problems)
 
 
-def check_hooks(contour: Contour, reasons: list[str], pristine_hooks: object, hook_files: dict[str, str]) -> None:
+def check_hooks(contour: Contour, reasons: list[str], refused: list[str], pristine_hooks: object,
+                hook_files: dict[str, str]) -> None:
     if contour.project.get("hooks") != pristine_hooks:
         reasons.append("project hooks differ from the starter's")
     for relative, digest in hook_files.items():
-        path = contour.root / relative
-        if not path.is_file() or path.is_symlink():
+        try:
+            raw = read_learner_file(relative)
+        except RefusedPathError as refusal:
+            reasons.append(str(refusal))
+            refused.append(str(refusal))
+            continue
+        if raw is None:
             reasons.append(f"hook script {relative} is missing")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        elif hashlib.sha256(raw).hexdigest() != digest:
             reasons.append(f"hook script {relative} differs from the starter's")
     # V15 hooks.md: the value left after settings precedence decides.
     is_set, disabled = contour.effective_setting("disableAllHooks")
@@ -410,19 +486,30 @@ def check_hooks(contour: Contour, reasons: list[str], pristine_hooks: object, ho
         reasons.append("effective disableAllHooks is true")
 
 
-def evaluate(root: Path) -> Reasons:
-    """Every requirement id mapped to the reasons it fails; an empty list means it holds."""
+def evaluate() -> Reasons:
+    """Every requirement id mapped to the reasons it fails; an empty list means it holds.
+
+    Two more keys: "refused" lists the refusal lines, "stopped" is set when the settings files were not read.
+    """
     spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
     reasons: Reasons = {requirement: [] for requirement in REQUIREMENTS}
+    reasons["refused"] = []
     try:
-        local = load_settings(root, LOCAL_SETTINGS, is_required=False)
-        project = load_settings(root, PROJECT_SETTINGS, is_required=True)
-        user = load_settings(root, USER_SETTINGS, is_required=True)
-    except SettingsFileError as error:
+        local = load_settings(LOCAL_SETTINGS, is_required=False)
+        project = load_settings(PROJECT_SETTINGS, is_required=True)
+        user = load_settings(USER_SETTINGS, is_required=True)
+    except (SettingsFileError, RefusedPathError) as error:
         reasons["N4"].append(str(error))
-        reasons["stopped"] = ["settings files do not parse"]
+        if isinstance(error, RefusedPathError):
+            reasons["refused"].append(str(error))
+        reasons["stopped"] = ["settings files are not read or do not parse"]
         return reasons
-    contour = Contour(root, local, project, user, Launcher(root / LAUNCHER))
+    try:
+        launcher_raw = read_learner_file(LAUNCHER)
+    except RefusedPathError as refusal:
+        reasons["refused"].append(str(refusal))
+        launcher_raw = None
+    contour = Contour(local, project, user, Launcher(launcher_raw))
     leaked_token = spec["leakedToken"].encode("utf-8")
     checks: dict[str, Callable[[Contour, list[str]], None]] = {
         "G1": check_gateway,
@@ -435,7 +522,7 @@ def evaluate(root: Path) -> Reasons:
         "N1": check_claude_ca,
         "N2": check_providers,
         "N3": check_launcher_format,
-        "N4": lambda c, r: check_hooks(c, r, spec["projectHooks"], spec["hookFiles"]),
+        "N4": lambda c, r: check_hooks(c, r, reasons["refused"], spec["projectHooks"], spec["hookFiles"]),
     }
     for requirement, check in checks.items():
         check(contour, reasons[requirement])
@@ -443,10 +530,12 @@ def evaluate(root: Path) -> Reasons:
 
 
 def main() -> int:
-    reasons = evaluate(Path.cwd())
+    reasons = evaluate()
     failed = [requirement for requirement in REQUIREMENTS if reasons[requirement]]
     for requirement in failed:
         print(f"не выполнено: {requirement}: {REQUIREMENTS[requirement]}")
+    for refusal in reasons["refused"]:
+        print(refusal)
     if "stopped" in reasons:
         print(STOPPED_NOTE)
     if failed:
