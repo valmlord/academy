@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { expect, type Locator, type Page, type Request, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   brandName,
   courseErrorTitle,
@@ -20,6 +19,7 @@ import {
 } from "../playwright.config";
 import { repoCatalog, repoLessons } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
 // reads, and the retry after it became readable again (#96). Each test makes the file unreadable inside the stack's web container
@@ -290,75 +290,6 @@ test("E1 the dashboard while every course.yaml is unreadable shows one static er
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expect(main.locator("[aria-live]")).toHaveCount(0);
 });
-
-// Longer than the move takes once the answer arrived, which the control test measures in the same run: a move
-// the guard should have stopped would land inside it too.
-const STAY_WINDOW_MS = 1000;
-const FOCUS_CHECK_INTERVAL_MS = 100;
-
-interface HeldRefresh {
-  heldCount(): number;
-  release(): void;
-}
-
-// The refresh's RSC fetch of `path`; a document load, a script or a POST server action is not it.
-function isRefreshOf(request: Request, path: string): boolean {
-  return (
-    new URL(request.url()).pathname === path &&
-    request.method() === "GET" &&
-    request.resourceType() === "fetch"
-  );
-}
-
-/** Holds every refresh fetch of `path` until release(); any other request of that path goes on at once. */
-async function holdRefresh(page: Page, path: string): Promise<HeldRefresh> {
-  let heldCount = 0;
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    (url) => url.pathname === path,
-    async (route) => {
-      if (!isRefreshOf(route.request(), path)) {
-        await route.fallback();
-        return;
-      }
-      heldCount += 1;
-      await gate;
-      await route.continue();
-    },
-  );
-  return { heldCount: () => heldCount, release };
-}
-
-// One check per interval, not toBeFocused: that retries until it passes, so it passes on the first poll that
-// sees focus there and cannot see a move later in the window; `{ timeout: 0 }` turns its timeout off rather than
-// making it a single check.
-async function expectFocusKept(locator: Locator, ms: number): Promise<void> {
-  for (let elapsed = 0; elapsed < ms; elapsed += FOCUS_CHECK_INTERVAL_MS) {
-    expect(await locator.evaluate((element) => element === document.activeElement)).toBe(true);
-    await sleep(FOCUS_CHECK_INTERVAL_MS);
-  }
-  expect(await locator.evaluate((element) => element === document.activeElement)).toBe(true);
-}
-
-/**
- * Presses the retry button with the answer held and checks the hold caught exactly the refresh of `path`. `answerArrived`
- * settles when the released refresh's status and headers arrive, not when its body ends: Playwright's body-end wait on
- * the response does not reliably resolve after `route.continue()` of a held refresh, so waiting for it can hang the test.
- */
-async function pressRetryHeld(
-  page: Page,
-  path: string,
-  hold: HeldRefresh,
-): Promise<{ answerArrived: Promise<void> }> {
-  const responseDone = page.waitForResponse((response) => isRefreshOf(response.request(), path));
-  await page.getByRole("main").getByRole("button", { name: retryLabel }).click();
-  await expect.poll(hold.heldCount).toBe(1);
-  const answerArrived = responseDone.then(() => undefined);
-  return { answerArrived };
-}
 
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */
 async function shiftTabToTopBar(page: Page): Promise<Locator> {
