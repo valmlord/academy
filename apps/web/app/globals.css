@@ -217,6 +217,13 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* design/system/README.md "Dark-mode rules", "UA colour scheme". */
+  html {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
   /* design/system/README.md "Focus ring": 2px solid ring outside the element, not shadcn's 50 % halo,
      which halves the measured 3:1 contrast. */
   :focus-visible {
