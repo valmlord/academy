@@ -287,9 +287,9 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    It prints `rebuild` after a pull that changed `images/workspace/`, and also when the image is absent (Docker
    then also prints `No such image`). It sees committed content only: an image built from uncommitted changes
    carries `<tree>-dirty` and always reads `rebuild`; uncommitted edits made after a build are not detected. A
-   rebuild reaches only workspaces created afterwards; existing workspace containers keep the image they were
-   created with until they are removed (step 4e), and the previous image stays on disk untagged until you run the
-   `docker image rm` line the script printed, once no container uses it.
+   rebuild reaches each workspace at its next start: a stopped one is re-created from the new image when you start
+   it, with its files kept, and a running one once it has stopped (ADR-0002 item 5). The previous image stays on
+   disk untagged until you run the `docker image rm` line the script printed, once no container uses it.
 3. The agent CLI in a workspace, with an API key or with `/login`.
 
    **Optional: the agent key.** Copy the key, then run these lines one at a time in the repository root, so the key
@@ -355,7 +355,9 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    The second line prints an empty line: the override is off. If it prints an image name, the service still has
    the override: check 4b and run 4c again.
 
-   4d. List the workspace containers that were created from another image. Only containers that carry the
+   4d. Since #92 4d and 4e are optional: the service re-creates each of these containers from
+   `academy-workspace:dev` at its next start (ADR-0002 item 5); they only free the old image sooner. List the
+   workspace containers that were created from another image. Only containers that carry the
    service's labels for instance `local` and are named `wks-local-...` are listed, so nothing of compose project
    `academy` (`academy-db-1`, `academy-web-1`, the `workspace` service, volume `academy_db-data`, the
    `academy-web:*` and `academy-workspace-service:*` images) can match:
