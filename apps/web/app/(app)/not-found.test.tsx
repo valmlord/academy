@@ -95,7 +95,7 @@ function RetriedPage({
       </>
     );
   }
-  return <CourseError isPageHeading successTargetId={successTargetId} />;
+  return <CourseError successTargetId={successTargetId} />;
 }
 
 async function pressRetry(): Promise<void> {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
+import { FocusOnMount } from "@/components/focus-on-mount";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { headingLinkClassName, inlineLinkClassName } from "@/components/ui/link-styles";
 import { courseErrorTitle, nextLessonLinkLabel, noReadyLessonsMessage } from "@/lib/copy";
@@ -8,6 +9,9 @@ import type { CourseBlockView } from "@/lib/course/view";
 import { catalogPath, lessonPath } from "@/lib/routes";
 import { CourseProgress } from "./course-progress";
 import { LoadErrorAlert } from "./load-error";
+
+// RG2: a block retry's guard block is the block's own section.
+const BLOCK_GUARD_SELECTOR = "section";
 
 // design/pages/dashboard F20.2-F20.4 and ES1: one course's block, named by its h2. In the readable and empty
 // forms the h2's whole text links to the course's catalog; the readable form adds the next-lesson link into this
@@ -26,6 +30,8 @@ export function CourseBlock({ block }: { block: CourseBlockView }): ReactElement
           titleLevel={3}
           title={courseErrorTitle}
           describedById={headingId}
+          successTargetId={headingId}
+          guardBlockSelector={BLOCK_GUARD_SELECTOR}
         />
       </section>
     );
@@ -37,6 +43,9 @@ export function CourseBlock({ block }: { block: CourseBlockView }): ReactElement
           {block.courseTitle}
         </Link>
       </h2>
+      {/* Absent from the error form, so a retry of this block that loads finds it mounting in that retry's own
+      commit. */}
+      <FocusOnMount id={headingId} />
       {block.form === "readable" ? (
         <>
           {block.nextLesson === null ? null : (

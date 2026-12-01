@@ -71,7 +71,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
     return (
       <main id="main" tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
         <div className="flex max-w-3xl flex-col gap-8">
-          <CourseError isPageHeading successTargetId={LESSON_TITLE_ID} />
+          <CourseError successTargetId={LESSON_TITLE_ID} />
         </div>
       </main>
     );

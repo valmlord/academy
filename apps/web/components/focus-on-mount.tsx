@@ -7,8 +7,8 @@ export interface FocusOnMountProps {
   /** The element to focus. */
   id: string;
   /**
-   * The success target the retry named, when this view replaces it: the dashboard's Card heading is the
-   * target, but a course without ready lessons renders `main` instead. Defaults to `id`.
+   * The success target the retry named, when this view does not render it and focuses `id` in its place.
+   * Defaults to `id`.
    */
   retryTargetId?: string;
 }

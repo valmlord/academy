@@ -52,7 +52,7 @@ export default async function CatalogPage({
     return (
       <main id="main" tabIndex={-1} data-region className={MAIN_CLASS_NAME}>
         <div className={COLUMN_CLASS_NAME}>
-          <CourseError isPageHeading successTargetId={TITLE_ID} />
+          <CourseError successTargetId={TITLE_ID} />
           {course.kind === "course-failure" ? await otherCoursesOf(courseId) : null}
         </div>
       </main>
