@@ -13,6 +13,11 @@ const FRAGMENT_RUN = /[\p{L}\p{N} ,.:/_-]{24,}/gu;
 const FRAGMENT_LENGTH = 24;
 /** Smaller grader files are left to the image check's name scan (C4); their runs are too generic. */
 const MIN_GRADER_FILE_BYTES = 64;
+/**
+ * The floor of a healthy forbidden set: a smaller one means the grader read broke, and a scan against it
+ * would pass vacuously.
+ */
+export const MIN_FRAGMENTS = 1_000;
 // Not `title`: check titles are learner text (ADR-0009 as amended by #101) and join the allowed corpus.
 const CHECK_FIELDS = ["run", "file", "rubric", "task", "verify", "answers"];
 

@@ -3,7 +3,7 @@ import { breadcrumbLabel, notFoundTitle, taskTabLabel } from "../lib/copy";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { repoCatalog, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { FragmentScanner, forbiddenFragments, sha256 } from "./leak-fragments";
+import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -16,7 +16,6 @@ test.beforeEach(async ({ page }) => {
 // each page kind is scanned for grader fragments. Prefetch is never relied on: every lesson is visited.
 
 const TEST_TIMEOUT_MS = 60_000;
-const MIN_FRAGMENTS = 1_000;
 const TEXT_TYPE = /text\/html|javascript|json|text\/plain|text\/x-component/;
 
 type BodyRead = { isRead: true; text: string } | { isRead: false; reason: string };
