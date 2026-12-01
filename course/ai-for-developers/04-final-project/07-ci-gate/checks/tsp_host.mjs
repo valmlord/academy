@@ -1,5 +1,6 @@
 // TypeSpec compile host of module 04 (design #44, section 7.2). Copied unchanged into the checks of every
-// lesson that compiles the learner's contract; a demo asserts the copies are byte-identical.
+// lesson that compiles the learner's contract; the module's `shared_files.py check`, which
+// `pnpm content:validate` runs, asserts the copies are byte-identical.
 //
 // The grader (final_runtime.py) has already copied the learner's regular *.tsp files into <src> and placed
 // a `node_modules` link there to the pinned TypeSpec install, so library imports resolve only to it.

@@ -3,7 +3,6 @@ import { expect, type Locator, type Page, type TestInfo, test } from "@playwrigh
 import {
   cancelLabel,
   environmentPaneTabLabel,
-  environmentRunningStatus,
   environmentStartingStatus,
   environmentStoppedStatus,
   paneSwitchLabel,
@@ -15,6 +14,7 @@ import {
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { useOwnBucket } from "./fixtures";
+import { runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
   attachCount,
@@ -144,7 +144,7 @@ test("E-reset: the folder goes back to the lesson's files and the note says so",
   await dialogButton(dialog, resetConfirmLabel).click();
 
   // Never waitForShell here: its whole-text match fails while the note follows the status.
-  await expect(environmentStatus(page)).toHaveText(environmentRunningStatus + workspaceResetNote, {
+  await expect(environmentStatus(page)).toHaveText(runningStatusPattern(workspaceResetNote), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
   await expect(actionsTrigger(page)).toBeFocused();

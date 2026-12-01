@@ -6,7 +6,7 @@ import { createDb, lessonProgress, users } from "@academy/db";
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { toOklch } from "../lib/computed-colour";
-import { environmentRunningStatus, resetConfirmLabel, volumeRecreatedNote } from "../lib/copy";
+import { resetConfirmLabel, volumeRecreatedNote } from "../lib/copy";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import {
   checkServiceInstance,
@@ -21,6 +21,7 @@ import {
   STACK_WORKSPACE_INSTANCE,
 } from "../playwright.config";
 import { credentials, useOwnBucket } from "./fixtures";
+import { runningStatusPattern } from "./running-status";
 import {
   dialogButton,
   ENVIRONMENT_START_TIMEOUT_MS,
@@ -40,10 +41,11 @@ import {
 // The lesson page after its working folder was removed (#192). One test: it types into one lesson's terminal so
 // its lesson_progress row exists, closes the page, removes that lesson's workspace container and then its volume
 // (lib/stack-workspace-objects.ts decides which, and removes nothing unless exactly one of each matches), opens the
-// lesson again and expects "Окружение работает" plus the recreated note. On that page it writes the screenshots at
-// 1280 and 375, light and dark, and the destructive button's computed colours in both themes, each as read and
-// converted to oklch, read with the reset dialog open and closed with Escape. Runs only with E2E_VOLUME_RECREATED=1;
-// with the switch on, a refused destructive decision or lookup fails the test.
+// lesson again and expects the running status, then the recreated note, then optionally the agent key note
+// (runningStatusPattern). On that page it writes the screenshots at 1280 and 375, light and dark, and the destructive
+// button's computed colours in both themes, each as read and converted to oklch, read with the reset dialog open and
+// closed with Escape. Runs only with E2E_VOLUME_RECREATED=1; with the switch on, a refused destructive decision or
+// lookup fails the test.
 
 test.skip(
   !isSwitchOn("E2E_VOLUME_RECREATED"),
@@ -125,7 +127,7 @@ function shotsRoot(testInfo: TestInfo): string {
 }
 
 async function expectRecreatedNote(page: Page): Promise<void> {
-  await expect(environmentStatus(page)).toHaveText(environmentRunningStatus + volumeRecreatedNote, {
+  await expect(environmentStatus(page)).toHaveText(runningStatusPattern(volumeRecreatedNote), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
 }

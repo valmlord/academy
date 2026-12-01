@@ -56,6 +56,7 @@ function retryFocusLayoutOf(view: DashboardPageView | null): RetryFocusLayout {
       courseId: block.courseId,
       headingId: courseElementId(block.courseId, "heading"),
       errorTitleId: block.form === "error" ? courseElementId(block.courseId, "error-title") : null,
+      courseName: block.form === "error" ? block.courseName : block.courseTitle,
     })),
     cardHeadingId: view.card === null ? null : NEXT_LESSON_HEADING_ID,
     rootErrorTitleId: null,

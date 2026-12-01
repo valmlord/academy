@@ -13,8 +13,8 @@ import type {
 } from "./client";
 
 // The logic of the lesson page's environment actions (#32 design 3.3 layer 1); the server action module only
-// wires the data access layer in. Every action reads the session first, takes nothing but the course and
-// lesson ids from the browser, and builds the workspace key from the session's own user id.
+// wires the data access layer in. Every action reads the session first and takes nothing but the course and
+// lesson ids from the browser.
 
 /** What the environment region can show (design 3.6); results cross the server action boundary as-is. */
 export type EnvironmentResult =
@@ -56,6 +56,12 @@ export type LessonStartedResult =
 export type IdleResult =
   | { kind: "idle"; warnInMs: number; stopInMs: number; warningMinutes: number }
   | { kind: "none" }
+  | { kind: "unauthenticated" }
+  | { kind: "failed" };
+
+/** `readAgentKeyStatus`'s answer: whether the platform has an agent API key, nothing else. */
+export type AgentKeyResult =
+  | { kind: "known"; hasAgentApiKey: boolean }
   | { kind: "unauthenticated" }
   | { kind: "failed" };
 
@@ -175,6 +181,8 @@ export interface EnvironmentActions {
     courseId: unknown,
     lessonId: unknown,
   ): Promise<ActivityResult>;
+  /** `GET /v1/settings`: whether the platform has an agent API key. */
+  readAgentKeyStatus(readSession: ReadSession): Promise<AgentKeyResult>;
 }
 
 /** The session's expiry in epoch ms when it is a valid date after `now`; Better Auth's cache may hand back a string. */
@@ -336,6 +344,15 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
       const answer = await deps.client.activity(lookup.key);
       if (answer.kind === "recorded" || answer.kind === "not-running") return answer;
       return { kind: "failed" };
+    },
+
+    async readAgentKeyStatus(readSession) {
+      const session = await readSession();
+      if (session === null) return { kind: "unauthenticated" };
+      const answer = await deps.client.settings();
+      if (answer.kind === "failed") return answer;
+      // A fresh object, so nothing but the boolean crosses the server action boundary.
+      return { kind: "known", hasAgentApiKey: answer.hasAgentApiKey };
     },
   };
 }

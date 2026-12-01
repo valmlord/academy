@@ -257,8 +257,7 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       OOM) no kill exec runs, and a shell opened before keeps its key until its container stops; a process the
       learner detached with `setsid` keeps it until the container stops in either case.
     - **Who can read it.** The terminal shell and every process it starts, including the agent CLI's own
-      subprocesses (its subprocess environment scrub is not set; whether its PID-namespace isolation works under
-      `CapDrop: ALL`, `no-new-privileges` and Docker's default seccomp profile is not verified); every other uid-1000
+      subprocesses (its subprocess environment scrub is not set, see **Subprocess scrub** below); every other uid-1000
       process in that container through `/proc/<pid>/environ` (same uid passes the `PTRACE_MODE_READ_FSCREDS` check
       while the target is dumpable, proc_pid_environ(5); observed 2026-11-16 with a fake value on Docker Desktop,
       `node:22.23.4-alpine`, with this item's user, init, `CapDrop` and `no-new-privileges` settings), which includes
@@ -272,6 +271,20 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       environment). Process listings are no barrier: procps `ps e` prints a process's environment to any caller
       that may read its `/proc/<pid>/environ`, and process listings add no reader beyond the uid-1000 and
       socket-holder readers above.
+    - **Subprocess scrub** (#169). The agent CLI's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` removes the key from the
+      environment of its Bash tool, hooks and stdio MCP servers and, on Linux, runs its Bash subprocesses in a PID
+      namespace, per its documentation (read 2026-12-01). It is not set, because under this ADR's hardening the CLI
+      does not start with it. Measured 2026-12-01 with CLI 2.1.311 on Docker Desktop 29.9.2 (linux/arm64), in a
+      container from an item 10 image with item 5's create settings and no network: `claude -p` exits 1 at startup
+      with `error: bubblewrap is required for subprocess env scrubbing and isolation` and runs
+      neither the Bash tool nor the two hooks configured for the run (SessionStart, PreToolUse); interactive `claude`
+      exits 1 with the same line. The image has no bubblewrap. In that container
+      `unshare(2)` with `CLONE_NEWUSER` or with `CLONE_NEWPID` fails with EPERM; in a container with the same user,
+      `CapDrop: ALL` and `no-new-privileges` plus `--security-opt seccomp=unconfined` the `CLONE_NEWUSER` call
+      succeeds, which points to Docker's default seccomp profile. Turning it on is an open decision. The
+      smoke rows `SCRUB-*` (`images/workspace/test/smoke.sh --key-test`, run by CI job `image` of
+      `.github/workflows/workspace-image.yml`) pin the refusal and check, against a stub API, that no Bash tool or
+      SessionStart hook probe sees the key when the scrub is set, with the unscrubbed run as their control.
     - **Where copies can go.** Terminal output when a process prints it (the service-held scrollback and web's
       relay; terminal logs carry no input or output); files on the volume (the agent CLI's transcripts and its record
       of the approval); `~/.bash_history` on the volume if the learner types or pastes it; out through item 6's

@@ -58,6 +58,15 @@ export async function expectFocusKept(locator: Locator, ms: number): Promise<voi
   expect(await locator.evaluate((element) => element === document.activeElement)).toBe(true);
 }
 
+/** expectFocusKept for a text: one read per interval, so a write that lands inside the window goes red. */
+export async function expectTextKept(locator: Locator, text: string, ms: number): Promise<void> {
+  for (let elapsed = 0; elapsed < ms; elapsed += FOCUS_CHECK_INTERVAL_MS) {
+    expect(await locator.textContent()).toBe(text);
+    await sleep(FOCUS_CHECK_INTERVAL_MS);
+  }
+  expect(await locator.textContent()).toBe(text);
+}
+
 /**
  * Presses the retry button with the answer held and checks the hold caught exactly the refresh of `path`. `answerArrived`
  * settles when the released refresh's status and headers arrive, not when its body ends: Playwright's body-end wait on

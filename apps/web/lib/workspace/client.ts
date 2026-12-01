@@ -3,10 +3,9 @@ import { z } from "zod";
 import { workspaceServiceConfig } from "./config";
 import type { WorkspaceServiceConfig } from "./env";
 
-// Web's client of the workspace service (ADR-0010). Every answer, refusal and network failure becomes a result
-// the environment states of #32 design 3.6 can show; nothing here throws. Responses are untrusted input and
-// validated with zod. Log lines carry the operation, the status and a code from a closed charset, never the
-// secret, a header, a body or an error message.
+// Web's client of the workspace service (ADR-0010). Every answer, refusal and network failure becomes a result;
+// nothing here throws. Responses are untrusted input and validated with zod. Log lines carry the operation, the
+// status and a code from a closed charset, never the secret, a header, a body or an error message.
 
 export interface WorkspaceKey {
   userId: string;
@@ -50,6 +49,12 @@ export type WorkspaceAnswer =
   | { kind: "not-found" }
   | WorkspaceFailure;
 
+// ADR-0010 item 5 as amended by #115. Only the boolean is kept: z.object drops every other field of the body.
+const SettingsSchema = z.object({ hasAgentApiKey: z.boolean() });
+
+/** `GET /v1/settings`'s answer: whether the platform has an agent API key, or a failure. */
+export type SettingsAnswer = { kind: "settings"; hasAgentApiKey: boolean } | { kind: "failed" };
+
 /** `DELETE W`'s answer: the contract's 204, the volume still in use (409 `workspace-busy`), or a failure. */
 export type RemoveAnswer = { kind: "removed" } | { kind: "busy" } | WorkspaceFailure;
 
@@ -67,9 +72,11 @@ export interface WorkspaceClient {
   remove(key: WorkspaceKey): Promise<RemoveAnswer>;
   /** `POST W/activity`: moves the idle window of a running workspace. */
   activity(key: WorkspaceKey): Promise<ActivityAnswer>;
+  /** `GET /v1/settings`; answers `hasAgentApiKey` only. */
+  settings(): Promise<SettingsAnswer>;
 }
 
-// GET is a few Docker reads. PUT is at most 102 engine calls and up to 10 s of waiting on a name another process
+// GET W is a few Docker reads. PUT is at most 102 engine calls and up to 10 s of waiting on a name another process
 // holds, each call bounded only by the service's 30 s inactivity timeout (ADR-0010 item 8 as amended by #181):
 // 120 s covers a slow create without leaving the learner waiting forever.
 export const GET_TIMEOUT_MS = 10_000;
@@ -80,6 +87,9 @@ export const STOP_TIMEOUT_MS = 120_000;
 export const REMOVE_TIMEOUT_MS = 120_000;
 // Activity takes no lock and makes no Docker call.
 export const ACTIVITY_TIMEOUT_MS = 10_000;
+// GET settings makes no Docker call: the service answers it from memory. 2 s is far above that; a slower answer is
+// `failed`.
+export const SETTINGS_TIMEOUT_MS = 2_000;
 
 export interface WorkspaceClientDeps {
   config: () => WorkspaceServiceConfig;
@@ -144,6 +154,19 @@ type Sent = { kind: "sent"; status: number; body: unknown } | { kind: "failed" }
 
 const NO_CONTENT = 204;
 
+/** Where a request goes: one workspace's route, or the service settings. */
+type Target =
+  | { kind: "workspace"; key: WorkspaceKey; suffix: "" | "/stop" | "/activity" }
+  | { kind: "settings" };
+
+function pathOf(target: Target): string {
+  if (target.kind === "settings") return "/v1/settings";
+  const { key, suffix } = target;
+  return `/v1/users/${encodeURIComponent(key.userId)}/courses/${encodeURIComponent(
+    key.courseId,
+  )}/lessons/${encodeURIComponent(key.lessonId)}/workspace${suffix}`;
+}
+
 export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClient {
   const getTimeoutMs = deps.getTimeoutMs ?? GET_TIMEOUT_MS;
   const ensureTimeoutMs = deps.ensureTimeoutMs ?? ENSURE_TIMEOUT_MS;
@@ -156,17 +179,13 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
   async function send(
     label: string,
     method: "GET" | "PUT" | "POST" | "DELETE",
-    key: WorkspaceKey,
-    pathSuffix: "" | "/stop" | "/activity",
+    target: Target,
     timeoutMs: number,
   ): Promise<Sent> {
     try {
       const config = deps.config();
       if (config.kind === "unconfigured") return fail(label, "unconfigured");
-      const path = `/v1/users/${encodeURIComponent(key.userId)}/courses/${encodeURIComponent(
-        key.courseId,
-      )}/lessons/${encodeURIComponent(key.lessonId)}/workspace${pathSuffix}`;
-      const response = await deps.fetch(new URL(path, config.baseUrl), {
+      const response = await deps.fetch(new URL(pathOf(target), config.baseUrl), {
         method,
         headers: { authorization: `Bearer ${config.secret}` },
         redirect: "error",
@@ -183,7 +202,8 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
     deps.log(`web: workspace service ${label} failed: ${status} ${loggable(code, LOGGED_CODE)}`);
   }
 
-  // A refusal that every operation maps alike; `not-found` is meaningful only where the caller asks for it.
+  // A refusal that every workspace operation maps alike; `not-found` is meaningful only where the caller asks
+  // for it.
   function failureOf(label: string, status: number, body: unknown): WorkspaceFailure {
     logRefusal(label, status, body);
     const answer = answerForError(status, body);
@@ -197,7 +217,12 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
     pathSuffix: "" | "/stop",
     timeoutMs: number,
   ): Promise<WorkspaceAnswer> {
-    const sent = await send(label, method, key, pathSuffix, timeoutMs);
+    const sent = await send(
+      label,
+      method,
+      { kind: "workspace", key, suffix: pathSuffix },
+      timeoutMs,
+    );
     if (sent.kind === "failed") return sent;
     const { status, body } = sent;
     if (status >= 200 && status < 300) {
@@ -214,7 +239,12 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
 
   async function remove(key: WorkspaceKey): Promise<RemoveAnswer> {
     const label = "DELETE";
-    const sent = await send(label, "DELETE", key, "", REMOVE_TIMEOUT_MS);
+    const sent = await send(
+      label,
+      "DELETE",
+      { kind: "workspace", key, suffix: "" },
+      REMOVE_TIMEOUT_MS,
+    );
     if (sent.kind === "failed") return sent;
     const { status, body } = sent;
     // The contract answers exactly 204; another 2xx is not proof that the volume is gone.
@@ -229,7 +259,12 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
 
   async function activity(key: WorkspaceKey): Promise<ActivityAnswer> {
     const label = "POST activity";
-    const sent = await send(label, "POST", key, "/activity", ACTIVITY_TIMEOUT_MS);
+    const sent = await send(
+      label,
+      "POST",
+      { kind: "workspace", key, suffix: "/activity" },
+      ACTIVITY_TIMEOUT_MS,
+    );
     if (sent.kind === "failed") return sent;
     const { status, body } = sent;
     if (status === NO_CONTENT) return { kind: "recorded" };
@@ -244,12 +279,27 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
     return failureOf(label, status, body);
   }
 
+  async function settings(): Promise<SettingsAnswer> {
+    const label = "GET settings";
+    const sent = await send(label, "GET", { kind: "settings" }, SETTINGS_TIMEOUT_MS);
+    if (sent.kind === "failed") return sent;
+    const { status, body } = sent;
+    if (status >= 200 && status < 300) {
+      const parsed = SettingsSchema.safeParse(body);
+      if (!parsed.success) return fail(label, `invalid response (${status})`);
+      return { kind: "settings", hasAgentApiKey: parsed.data.hasAgentApiKey };
+    }
+    logRefusal(label, status, body);
+    return { kind: "failed" };
+  }
+
   return {
     get: (key) => workspaceRequest("GET", "GET", key, "", getTimeoutMs),
     ensure: (key) => workspaceRequest("PUT", "PUT", key, "", ensureTimeoutMs),
     stop: (key) => workspaceRequest("POST stop", "POST", key, "/stop", STOP_TIMEOUT_MS),
     remove,
     activity,
+    settings,
   };
 }
 

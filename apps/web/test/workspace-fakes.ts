@@ -24,6 +24,7 @@ export function fakeWorkspaceClient(overrides: Partial<WorkspaceClient>): Worksp
     stop: overrides.stop ?? unexpected("stop"),
     remove: overrides.remove ?? unexpected("remove"),
     activity: overrides.activity ?? unexpected("activity"),
+    settings: overrides.settings ?? unexpected("settings"),
   };
 }
 

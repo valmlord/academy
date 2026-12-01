@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { volumeRecreatedNote, workspaceResetNote } from "@/lib/copy";
+import { agentApiKeyNote, volumeRecreatedNote, workspaceResetNote } from "@/lib/copy";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import { statusView } from "./status-view";
 
 // #106 design 2.5: the icon, the switch tab's attention, the details code and the reset note per status
-// (prototype.html F8.1 for the icons; D3 for the codes).
+// (prototype.html F8.1 for the icons; D3 for the codes), and the agent API key note (#170).
 
 const STOPPED: TerminalStatus = { kind: "stopped", isMemoryLimit: false };
 const DOCKER_DOWN: TerminalStatus = { kind: "failed", failure: { kind: "docker-down" } };
@@ -157,5 +157,18 @@ describe("statusView recreated folder note", () => {
     };
 
     expect(statusView(status).note).toBe(volumeRecreatedNote);
+  });
+});
+
+describe("statusView agent API key note", () => {
+  it.each<TerminalStatus>([
+    { kind: "running", isAgentKeyMissing: true },
+    { kind: "connecting", isAgentKeyMissing: true },
+  ])("gives the key note with no action and no details code ($kind)", (status) => {
+    const view = statusView(status);
+
+    expect(view.agentKeyNote).toBe(agentApiKeyNote);
+    expect(view.action).toBeNull();
+    expect(view.detailsCode).toBeNull();
   });
 });
