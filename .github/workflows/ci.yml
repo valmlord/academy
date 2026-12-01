@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33).
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
@@ -159,8 +159,10 @@ jobs:
       - run: docker compose config --quiet
       # The network probe's helper container runs it.
       - run: docker pull node:22.23.4-alpine
+      # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
+      # (#258). The job's 35 leaves room for the later steps (up to 5.5 min), so this step times out before the job.
       - name: build the workspace image the lessons name
-        timeout-minutes: 15
+        timeout-minutes: 25
         shell: bash
         run: bash scripts/build-workspace-image.sh academy-workspace:dev
       # #201: an added or removed interface address can make Chromium flush its socket pools (ERR_NETWORK_CHANGED).
