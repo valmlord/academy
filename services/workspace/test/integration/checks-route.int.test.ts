@@ -59,6 +59,7 @@ const TIMEOUT_TEST_TIMEOUT_MS = 160_000;
 const PAIR_TEST_TIMEOUT_MS = 160_000;
 const ABORT_TEST_TIMEOUT_MS = 140_000;
 const ABORT_READ_TEST_TIMEOUT_MS = 105_000;
+const STOP_TEST_TIMEOUT_MS = 150_000;
 
 const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
 
@@ -135,7 +136,7 @@ async function buildStack(): Promise<Stack> {
     mutex,
     log,
     now: Date.now,
-    stopHooks: fanOutStopHooks(() => [terminals], log),
+    stopHooks: fanOutStopHooks(() => [terminals, runner], log),
   });
   const terminals = new TerminalRegistry({
     runtime,
@@ -425,6 +426,44 @@ describe("the check route on the real daemon", () => {
       expect(left).toEqual([[], []]);
     },
     PAIR_TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    { name: "POST W/stop", method: "POST", suffix: "/stop", status: 200, state: "exited" },
+    { name: "DELETE W", method: "DELETE", suffix: "", status: 204, state: null },
+  ] as const)(
+    "I-r-stop, I-r-delete: a $name during a running check ends it service-stop and leaves the container $state",
+    async ({ method, suffix, status, state }) => {
+      const stack = await buildStack();
+      const key = keyFor(`route-stop-${method.toLowerCase()}`);
+      const containerId = await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "long");
+      const isSeen = await graderSeen(containerId, checkUid(0), "sleep 4272");
+      expect(isSeen, "the probe saw the grader").toBe(true);
+      expect(stack.runner.busySlots(idOf(key))).toEqual([0]);
+      const stopped = valueOrFail(
+        await withCap(
+          stack.app.inject({ method, url: `${workspacePath(key)}${suffix}`, headers: AUTHORIZED }),
+          PUT_CAP_MS,
+        ),
+        method,
+      );
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+
+      expect(stream.lines().at(-1)).toEqual({ t: "end", end: "service-stop" });
+      expect(stopped.statusCode).toBe(status);
+      const logs = await logsWithCleanups(stack, 1);
+      expect(endLogs(logs).map((entry) => entry.msg)).toEqual([
+        expect.stringContaining(
+          "end=service-stop stage=none exit=none reason=workspace-stop phase=running",
+        ),
+      ]);
+      expect(cleanupLogs(logs)).toHaveLength(1);
+      expect(await freeSlots(stack, key)).toEqual([]);
+      expect((await inspectObject("container", containerId))?.state ?? null).toBe(state);
+    },
+    STOP_TEST_TIMEOUT_MS,
   );
 
   it(

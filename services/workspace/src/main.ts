@@ -81,8 +81,9 @@ async function main(): Promise<void> {
     mutex,
     log,
     now: Date.now,
-    // The registry is built just below; a stop reaches these hooks only after the server is listening.
-    stopHooks: fanOutStopHooks(() => [terminals], log),
+    // The registry and the runner are built just below; a stop, remove or idle stop reads the getter only after the
+    // server is listening.
+    stopHooks: fanOutStopHooks(() => [terminals, checks], log),
   });
   const terminals = new TerminalRegistry({
     runtime,

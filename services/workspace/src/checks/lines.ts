@@ -10,7 +10,7 @@ import type { CheckStage, CleanupResult, ExitStatus } from "../runtime.js";
 
 export type CheckEndLine =
   | { t: "end"; end: "exit"; exitCode: number; stdout: string; truncated: boolean }
-  | { t: "end"; end: "timeout-kill" | "no-result" | "container-ended" }
+  | { t: "end"; end: "timeout-kill" | "no-result" | "container-ended" | "service-stop" }
   | { t: "end"; end: "not-started"; stage: CheckStage };
 export type CheckLine = { t: "keepalive" } | { t: "started" } | CheckEndLine;
 
@@ -90,6 +90,7 @@ const INFO_REASONS: ReadonlySet<string> = new Set([
   "work-dir",
   "home-dir",
   "tmp-dir",
+  "workspace-stop",
 ]);
 
 /**

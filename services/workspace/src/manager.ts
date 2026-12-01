@@ -32,8 +32,8 @@ export interface ServiceLog {
 }
 
 /**
- * The terminal registry's view of a stop (design 3.2.1 rows 22 and 23): told before the runtime call, so the
- * exec end that follows reads as the environment stopping, and told again if that call throws.
+ * What a stop tells its listeners (design 3.2.1 rows 22 and 23): told before the runtime call, so the terminal
+ * registry reads the exec end that follows as the environment stopping, and told again if that call throws.
  */
 export interface StopHooks {
   onStopping(id: string): void;
@@ -84,7 +84,7 @@ export interface ManagerOptions {
   log: ServiceLog;
   /** The clock of the idle sweep; the same one the tracker uses. */
   now: () => number;
-  /** In the service, `fanOutStopHooks` over the terminal registry (#32). */
+  /** In the service, `fanOutStopHooks` over the terminal registry (#32) and the check runner (#272). */
   stopHooks?: StopHooks;
 }
 
@@ -215,7 +215,7 @@ export class WorkspaceManager {
     tracker.forget(id);
   }
 
-  /** A runtime call that stops the workspace's container, with the terminal told before and on failure. */
+  /** A runtime call that stops the workspace's container. */
   async #stopping<T>(id: string, stopCall: () => Promise<T>): Promise<T> {
     const hooks = this.#options.stopHooks ?? NO_STOP_HOOKS;
     hooks.onStopping(id);

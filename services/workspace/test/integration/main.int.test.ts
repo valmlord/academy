@@ -1,11 +1,29 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { CLOSE_CAP_MS, withCap } from "./check-stream.js";
+import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../src/identity.js";
+import { TEST_LABEL } from "../support/sweep-predicate.js";
+import {
+  type CheckStream,
+  CLOSE_CAP_MS,
+  checksCourseRoot,
+  END_CAP_MS,
+  graderSeen,
+  PUT_CAP_MS,
+  pollUntil,
+  RESPONSE_CAP_MS,
+  readCheckStream,
+  STARTED_CAP_MS,
+  STDOUT_LINE_CAP_MS,
+  valueOrFail,
+  withCap,
+} from "./check-stream.js";
+import { inspectObject, TEST_IMAGE } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT } from "./fixtures.js";
 import { onCleanup, useTestInstance } from "./harness.js";
 
@@ -21,6 +39,16 @@ const SHUTDOWN_TIMEOUT_MS = 5_000;
 const POLL_MS = 100;
 /** A fake value with no real key's prefix. */
 const AGENT_KEY = "t115-fake-agent-key-not-real";
+const AUTHORIZED = { authorization: `Bearer ${SECRET}` };
+const CHECK_KEY: WorkspaceKey = {
+  userId: "main-check-user",
+  courseId: "sample-course",
+  lessonId: "with-workspace",
+};
+const WORKSPACE_PATH = `/v1/users/${CHECK_KEY.userId}/courses/${CHECK_KEY.courseId}/lessons/${CHECK_KEY.lessonId}/workspace`;
+const MAIN_STOP_TEST_TIMEOUT_MS = 145_000;
+
+const pinoLineSchema = z.looseObject({ msg: z.string().optional() });
 
 const settingsSchema = z.object({
   idleStopMinutes: z.number(),
@@ -97,6 +125,72 @@ function serviceEnv(port: number): Record<string, string> {
   };
 }
 
+function checkMessages(stdout: string): string[] {
+  return stdout
+    .split("\n")
+    .filter((line) => line.startsWith("{"))
+    .map((line) => pinoLineSchema.parse(JSON.parse(line)).msg ?? "")
+    .filter((msg) => msg.startsWith("check "));
+}
+
+async function checksServiceEnv(port: number): Promise<Record<string, string>> {
+  const root = await checksCourseRoot();
+  onCleanup(() => rm(root, { recursive: true, force: true }));
+  return {
+    ...serviceEnv(port),
+    COURSE_ROOT: root,
+    WORKSPACE_IMAGE: TEST_IMAGE,
+    WORKSPACE_CPU_LIMIT: "1",
+    WORKSPACE_MEMORY_LIMIT: "256m",
+    WORKSPACE_PIDS_LIMIT: "64",
+  };
+}
+
+interface RunningCheck {
+  started: Started;
+  base: string;
+  containerId: string;
+  stream: CheckStream;
+}
+
+async function startWithRunningCheck(): Promise<RunningCheck> {
+  const port = await freePort();
+  const base = `http://127.0.0.1:${String(port)}`;
+  const started = startMain(await checksServiceEnv(port));
+  expect(await healthzOnceUp(base), "healthz").toBe(200);
+  const put = valueOrFail(
+    await withCap(
+      fetch(`${base}${WORKSPACE_PATH}`, { method: "PUT", headers: AUTHORIZED }),
+      PUT_CAP_MS,
+    ),
+    "PUT",
+  );
+  expect(put.status, "PUT status").toBe(200);
+  const name = workspaceNames(instance, workspaceId(instance, CHECK_KEY)).container;
+  const inspected = await inspectObject("container", name);
+  expect(inspected?.labels[TEST_LABEL.instance], "the container's instance label").toBe(instance);
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const response = valueOrFail(
+    await withCap(
+      fetch(`${base}${WORKSPACE_PATH}/checks/long/run`, {
+        method: "POST",
+        headers: AUTHORIZED,
+        signal: controller.signal,
+      }),
+      RESPONSE_CAP_MS,
+    ),
+    "the run's response headers",
+  );
+  const stream = readCheckStream(response);
+  expect(await stream.until((line) => line.t === "started", STARTED_CAP_MS), "started").toBe(true);
+  const containerId = inspected?.id ?? name;
+  expect(await graderSeen(containerId, checkUid(0), "sleep 4272"), "the probe saw the grader").toBe(
+    true,
+  );
+  return { started, base, containerId, stream };
+}
+
 describe("main", () => {
   it("I-main: serves /healthz and the authorized settings, and exits 0 within 5 s of SIGTERM", async () => {
     const port = await freePort();
@@ -156,4 +250,43 @@ describe("main", () => {
     expect(closed, "the child's output was read to the end").not.toBe("timed-out");
     expect(started.stderr()).toContain("WORKSPACE_SERVICE_SECRET");
   });
+
+  it(
+    "I-main-stop: a POST W/stop during a running check ends it service-stop in the service as compose runs it",
+    async () => {
+      const { started, base, containerId, stream } = await startWithRunningCheck();
+
+      const stopped = valueOrFail(
+        await withCap(
+          fetch(`${base}${WORKSPACE_PATH}/stop`, { method: "POST", headers: AUTHORIZED }),
+          PUT_CAP_MS,
+        ),
+        "POST W/stop",
+      );
+      expect(await stream.until((line) => line.t === "end", END_CAP_MS), "end line").toBe(true);
+
+      expect(stream.lines().filter((line) => line.t === "end")).toEqual([
+        { t: "end", end: "service-stop" },
+      ]);
+      expect(stopped.status).toBe(200);
+      const messages = await pollUntil(
+        () => checkMessages(started.stdout()),
+        (lines) => lines.some((msg) => msg.includes("end=service-stop")),
+        POLL_MS,
+        STDOUT_LINE_CAP_MS,
+      );
+      expect(messages.filter((msg) => msg.includes("end=service-stop"))).toEqual([
+        expect.stringContaining("reason=workspace-stop"),
+      ]);
+      expect((await inspectObject("container", containerId))?.state).toBe("exited");
+
+      started.child.kill("SIGTERM");
+      expect(await withCap(started.exit, SHUTDOWN_TIMEOUT_MS), "exit after SIGTERM").toEqual({
+        ok: true,
+        value: 0,
+      });
+      expect(await withCap(started.closed, CLOSE_CAP_MS), "closed").not.toBe("timed-out");
+    },
+    MAIN_STOP_TEST_TIMEOUT_MS,
+  );
 });

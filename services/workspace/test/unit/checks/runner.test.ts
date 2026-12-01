@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CheckLine, CheckLogLevel, CheckRunLog } from "../../../src/checks/lines.js";
+import type {
+  CheckLine,
+  CheckLogLevel,
+  CheckPhase,
+  CheckRunLog,
+} from "../../../src/checks/lines.js";
 import {
   type CheckLineSink,
   CheckRunFailedError,
@@ -27,6 +32,7 @@ import {
 const INSTANCE = "local";
 const KEY: WorkspaceKey = { userId: "user-1", courseId: "course-a", lessonId: "with-workspace" };
 const ID = workspaceId(INSTANCE, KEY);
+const KEY2: WorkspaceKey = { ...KEY, userId: "user-2" };
 const LOCK_KEY = `lock-${ID}`;
 const CHECK: CommandCheck = { id: "verify", run: "sh verify.sh", timeoutSec: 120 };
 const CHECKS_TAR = Buffer.from("checks tar");
@@ -80,7 +86,7 @@ interface Harness {
   readTar: Buffer;
   touches: number;
   logs: Array<{ level: CheckLogLevel; message: string }>;
-  run(check?: CommandCheck): Handle;
+  run(check?: CommandCheck, key?: WorkspaceKey): Handle;
 }
 
 function harness(): Harness {
@@ -116,9 +122,9 @@ function harness(): Harness {
     readTar: CHECKS_TAR,
     touches: 0,
     logs,
-    run: (check = CHECK) => {
+    run: (check = CHECK, key = KEY) => {
       const sink = fakeSink();
-      return { done: h.runner.run({ key: KEY, lessonDir: "lesson", check }, sink, log), sink };
+      return { done: h.runner.run({ key, lessonDir: "lesson", check }, sink, log), sink };
     },
   };
   return h;
@@ -151,8 +157,8 @@ async function tick(ms: number): Promise<void> {
 }
 
 /** A run whose startCheck is in flight. */
-async function begin(h: Harness, check = CHECK): Promise<Handle> {
-  const handle = h.run(check);
+async function begin(h: Harness, check = CHECK, key = KEY): Promise<Handle> {
+  const handle = h.run(check, key);
   await flush();
   return handle;
 }
@@ -164,8 +170,12 @@ async function adopt(h: Harness): Promise<FakeCheckProcess> {
   return process;
 }
 
-async function started(h: Harness, check = CHECK): Promise<Handle & { process: FakeCheckProcess }> {
-  const handle = await begin(h, check);
+async function started(
+  h: Harness,
+  check = CHECK,
+  key = KEY,
+): Promise<Handle & { process: FakeCheckProcess }> {
+  const handle = await begin(h, check, key);
   const process = await adopt(h);
   process.setupAnswer.resolve({ kind: "started" });
   await flush();
@@ -578,6 +588,7 @@ interface AwaitState {
   answer: (h: Harness, reached: Reached) => Promise<FakeCheckProcess | null>;
   startCalls: number;
   terminates: number;
+  phase: CheckPhase;
 }
 
 const NO_RELEASE = (): void => undefined;
@@ -608,6 +619,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 0,
     terminates: 0,
+    phase: "reading",
   },
   {
     state: "S2",
@@ -621,8 +633,16 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 0,
     terminates: 0,
+    phase: "lock-wait",
   },
-  { state: "S3 resolving", reach: inFlight, answer: (h) => adopt(h), startCalls: 1, terminates: 1 },
+  {
+    state: "S3 resolving",
+    reach: inFlight,
+    answer: (h) => adopt(h),
+    startCalls: 1,
+    terminates: 1,
+    phase: "starting",
+  },
   {
     state: "S3 rejecting",
     reach: inFlight,
@@ -632,6 +652,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 0,
+    phase: "starting",
   },
   {
     state: "S4",
@@ -645,6 +666,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 1,
+    phase: "setup",
   },
   {
     state: "S5",
@@ -661,6 +683,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 1,
+    phase: "setup-exit",
   },
   {
     state: "S6",
@@ -671,6 +694,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 1,
+    phase: "running",
   },
   {
     state: "S7",
@@ -681,6 +705,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 1,
+    phase: "deciding",
   },
   {
     state: "S7b",
@@ -695,6 +720,7 @@ const AWAIT_STATES: AwaitState[] = [
     },
     startCalls: 1,
     terminates: 1,
+    phase: "deciding",
   },
 ];
 
@@ -743,7 +769,28 @@ const ENDS: Record<string, (h: Harness) => Promise<void>> = {
     sink.closeByCaller();
     await flush();
   },
+  E19: async (h) => {
+    await started(h);
+    h.runner.onStopping(ID);
+    await flush();
+  },
 };
+
+interface StopColumn {
+  name: string;
+  stop: (h: Harness) => void;
+  wait: boolean;
+  reason: string;
+}
+
+const STOP_COLUMNS: StopColumn[] = [
+  {
+    name: "onStopping",
+    stop: (h) => h.runner.onStopping(ID),
+    wait: true,
+    reason: "workspace-stop",
+  },
+];
 
 describe("rule T and the timers", () => {
   it.each(AWAIT_STATES)(
@@ -860,6 +907,73 @@ describe("rule T and the timers", () => {
     expect(h.logs.filter((entry) => entry.level === "error")).toEqual([
       { level: "error", message: `check ${ID} slot=0 check=verify: failed=finish cause=Error` },
     ]);
+  });
+});
+
+describe("stops and shutdown", () => {
+  it.each(STOP_COLUMNS.flatMap((column) => AWAIT_STATES.map((row) => ({ ...row, ...column }))))(
+    "a $name in $state writes service-stop at once, holds the slot until the awaited call settles and terminates exactly once with the column's wait mode",
+    async ({ reach, answer, startCalls, terminates, phase, stop, wait, reason }) => {
+      const h = harness();
+      const reached = await reach(h);
+
+      stop(h);
+      await flush();
+      const linesAfterStop = endLines(reached.sink);
+      const endsAfterStop = reached.sink.ends;
+      const heldAfterStop = h.runner.busySlots(ID);
+      const process = await answer(h, reached);
+      await flush();
+      const terminateCalls = [...(process?.terminateCalls ?? [])];
+      process?.terminateAnswer.resolve(CLEAN);
+      await flush();
+
+      expect(linesAfterStop).toEqual([{ t: "end", end: "service-stop" }]);
+      expect(endsAfterStop).toBe(1);
+      expect(heldAfterStop).toEqual([0]);
+      expect(h.starts.calls).toHaveLength(startCalls);
+      expect(terminateCalls).toEqual(Array.from({ length: terminates }, () => ({ wait })));
+      expect(endLogs(h)).toEqual([
+        {
+          level: "info",
+          message: `check ${ID} slot=0 check=verify: end=service-stop stage=none exit=none reason=${reason} phase=${phase}`,
+        },
+      ]);
+      expect(h.runner.busySlots(ID)).toEqual([]);
+    },
+  );
+
+  it.each(STOP_COLUMNS)(
+    "a $name after the end line writes nothing, logs no second end line and calls no second terminate",
+    async ({ stop }) => {
+      const h = harness();
+      const { sink, process } = await deciding(h);
+      await answerExit(process, 0);
+      await answerRunning(process, true);
+      const lines = sink.lines.length;
+
+      stop(h);
+      await flush();
+
+      expect(sink.lines).toHaveLength(lines);
+      expect(endLogs(h)).toHaveLength(1);
+      expect(process.terminateCalls).toEqual([{ wait: true }]);
+    },
+  );
+
+  it("onStopping ends only the runs of its workspace, and an id with no run is a no-op", async () => {
+    const h = harness();
+    const a = await started(h, CHECK, KEY);
+    const b = await started(h, CHECK, KEY2);
+
+    h.runner.onStopping("wks-none");
+    h.runner.onStopping(ID);
+    await flush();
+
+    expect(endLines(a.sink)).toEqual([{ t: "end", end: "service-stop" }]);
+    expect(endLines(b.sink)).toEqual([]);
+    expect(b.process.terminateCalls).toEqual([]);
+    expect(a.process.terminateCalls).toEqual([{ wait: true }]);
   });
 });
 

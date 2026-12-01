@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ndjsonSink } from "../../../src/checks/route.js";
 import { type CheckLineSink, CheckRunFailedError } from "../../../src/checks/runner.js";
 import { workspaceId } from "../../../src/identity.js";
-import type { CheckProcess, CheckStartSpec } from "../../../src/runtime.js";
-import { deferred, fakeCheckProcess } from "../../support/fake-check.js";
+import type { CheckProcess, CheckStartSpec, CleanupResult } from "../../../src/runtime.js";
+import { deferred, fakeCheckProcess, flush, scriptedStartCheck } from "../../support/fake-check.js";
 import {
   AUTHORIZED,
   INSTANCE,
@@ -24,6 +24,8 @@ const ID = workspaceId(INSTANCE, KEY);
 const opened: TestApp[] = [];
 /** Real time for the backstop to destroy the stream; it does so within a few microtasks of the rejection. */
 const STREAM_CLOSE_WAIT_MS = 1000;
+const MAX_FLUSHES = 10;
+const CLEAN: CleanupResult = { kind: "clean", exitCode: 0, httpStatus: null };
 
 function openApp(overrides: TestAppOverrides = {}): TestApp {
   const built = testApp(overrides);
@@ -51,6 +53,24 @@ function logLines(app: TestApp): Array<Record<string, unknown>> {
     .split("\n")
     .filter((line) => line !== "")
     .map((line): Record<string, unknown> => JSON.parse(line));
+}
+
+async function flushUntil(condition: () => boolean): Promise<boolean> {
+  for (let round = 0; round < MAX_FLUSHES && !condition(); round += 1) await flush();
+  return condition();
+}
+
+function bodyLines(body: string): unknown[] {
+  return body
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): unknown => JSON.parse(line));
+}
+
+function endLogMessages(app: TestApp): string[] {
+  return logLines(app)
+    .map((line) => String(line.msg))
+    .filter((msg) => msg.includes(": end="));
 }
 
 async function readAll(stream: PassThrough): Promise<string> {
@@ -158,6 +178,48 @@ describe("POST W/checks/:checkId/run", () => {
         level: 50,
         msg: `check ${ID} slot=2 check=verify: failed=run cause=Error`,
       }),
+    ]);
+  });
+});
+
+describe("stops and the check route", () => {
+  it("a stop queued behind a check's start ends the check after the start answered and before the runner adopted it, terminating it with wait true", async () => {
+    const starts = scriptedStartCheck();
+    const built = openApp({ startCheck: starts.startCheck });
+    await built.manager.ensure(KEY);
+    const response = built.app.inject({
+      method: "POST",
+      url: `${W}/checks/verify/run`,
+      headers: AUTHORIZED,
+    });
+    let isAnswered = false;
+    void response.then(() => {
+      isAnswered = true;
+    });
+    expect(await flushUntil(() => starts.calls.length === 1), "startCheck called").toBe(true);
+
+    const stopping = built.manager.stop(KEY);
+    await flush();
+
+    expect(endLogMessages(built)).toEqual([]);
+    expect(isAnswered).toBe(false);
+
+    const process = fakeCheckProcess();
+    starts.calls[0]?.resolve(process);
+    await flush();
+    await stopping;
+
+    expect(endLogMessages(built)).toEqual([
+      expect.stringContaining("reason=workspace-stop phase=starting"),
+    ]);
+    expect(process.terminateCalls).toEqual([{ wait: true }]);
+
+    process.terminateAnswer.resolve(CLEAN);
+    const answered = await response;
+
+    expect(bodyLines(answered.body)).toEqual([
+      { t: "keepalive" },
+      { t: "end", end: "service-stop" },
     ]);
   });
 });

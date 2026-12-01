@@ -71,7 +71,7 @@ type EndOutcome = EndDetail &
   (
     | { end: "exit"; exit: number; process: CheckProcess }
     | { end: "not-started"; stage: CheckStage }
-    | { end: "timeout-kill" | "no-result" | "container-ended" | "aborted" }
+    | { end: "timeout-kill" | "no-result" | "container-ended" | "aborted" | "service-stop" }
   );
 
 interface CheckRun {
@@ -205,6 +205,16 @@ export class CheckRunner {
       this.#releaseSlot(run);
     }
   }
+
+  /** `StopHooks`; synchronous, because it runs inside the stop's lock hold, where nothing may wait for the runner. */
+  onStopping(id: string): void {
+    for (const run of this.#slots.get(id) ?? []) {
+      if (run !== null) this.#finish(run, { end: "service-stop", reason: "workspace-stop" });
+    }
+  }
+
+  /** `StopHooks`: a `service-stop` line already sent cannot be withdrawn. */
+  onStopRejected(_id: string): void {}
 
   /** Read-only sorted copy for tests, as `KeyedMutex.size` is. */
   busySlots(id: string): CheckSlot[] {

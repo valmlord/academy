@@ -13,7 +13,7 @@ import { FIXTURE_COURSE_ROOT, FIXTURE_LESSON_DIR } from "./fixtures.js";
 // Helpers for the check route's integration tests, with waits that each take a cap, so a wait that runs out
 // returns and the assertion after it is the one that fails.
 
-/** A PUT: the engine's inactivity timeout for one call (`ENGINE_TIMEOUT_MS`). */
+/** A PUT, a POST stop or a DELETE: the engine's inactivity timeout for one call (`ENGINE_TIMEOUT_MS`). */
 export const PUT_CAP_MS = ENGINE_TIMEOUT_MS;
 /**
  * A run's `fetch` until its response headers: the route reads the course before it answers, and the runner writes

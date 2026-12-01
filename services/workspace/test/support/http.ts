@@ -73,9 +73,10 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
   });
   const mutex = new KeyedMutex();
   const readCourse = overrides.readCourse ?? (async () => TEST_COURSE);
-  // The manager and the registry know each other, as in the service; the hooks run only once a stop does.
   const managerLog: ServiceLog = { info: () => {}, warn: () => {} };
-  const stopHooks = fanOutStopHooks(() => [terminals], managerLog);
+  // The manager, the registry and the runner know each other, as in the service; the hooks run only once a stop
+  // does.
+  const stopHooks = fanOutStopHooks(() => [terminals, runner], managerLog);
   const manager =
     overrides.manager ??
     new WorkspaceManager({
