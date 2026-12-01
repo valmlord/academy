@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from "node:fs";
+import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeAnyRetryFocus } from "@/components/retry-button";
@@ -177,6 +178,33 @@ describe("the dashboard retry focus", () => {
     await releaseRetryAnswer();
 
     expect(document.activeElement).toBe(byId(`course-${FIXTURE_COURSE_ID}-error-title`));
+  });
+
+  it("focuses the Card heading when the root error's retry loads a Card (AC86, RO3)", async () => {
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await renderDashboard();
+    useCourseRoot(fixture.root);
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("next-lesson-heading"));
+  });
+
+  it("focuses the first block's h2 when the root error's retry loads no Card (AC87, RO4)", async () => {
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await renderDashboard();
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    writeTheoryOnlyCourse(fixture, "z-theory-course");
+    useCourseRoot(fixture.root);
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(byId(`course-${BROKEN_COURSE_ID}-heading`));
   });
 
   it("keeps focus on another block's link that the learner moved to before the block loads (AC82, RG2)", async () => {

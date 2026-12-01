@@ -5,6 +5,7 @@ import { LoadErrorAlert } from "@/components/dashboard/load-error";
 import { NEXT_LESSON_HEADING_ID, NextLessonCard } from "@/components/dashboard/next-lesson-card";
 import { FocusOnMount } from "@/components/focus-on-mount";
 import { homeTitle, rootErrorTitle } from "@/lib/copy";
+import { courseElementId } from "@/lib/course/element-id";
 import { getEveryCourse } from "@/lib/course/server";
 import { type DashboardPageView, toDashboardPage } from "@/lib/course/view";
 import { requireSession } from "@/lib/session";
@@ -41,11 +42,17 @@ export default async function DashboardPage(): Promise<ReactElement> {
 }
 
 function DashboardContent({ view }: { view: DashboardPageView }): ReactElement {
+  const firstBlock = view.blocks[0];
   return (
     <>
       {view.card === null ? (
-        // No Card heading to take a successful retry's focus, so main takes it.
-        <FocusOnMount id={MAIN_ID} retryTargetId={NEXT_LESSON_HEADING_ID} />
+        // A root retry names the Card heading; with no Card this loaded view answers with the first block's h2.
+        firstBlock === undefined ? null : (
+          <FocusOnMount
+            id={courseElementId(firstBlock.courseId, "heading")}
+            retryTargetId={NEXT_LESSON_HEADING_ID}
+          />
+        )
       ) : (
         <NextLessonCard
           courseId={view.card.courseId}
