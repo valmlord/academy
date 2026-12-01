@@ -208,22 +208,34 @@ test("a lesson row draws the global focus ring, not a registry ring (E-ring)", a
   await page.keyboard.press("Tab");
 
   const firstRow = page.locator("main ul[aria-labelledby] > li > a").first();
-  await expect(firstRow).toBeFocused();
-  const ring = await firstRow.evaluate((element) => {
+  // Read right after the key press, in one evaluate: a retrying assertion would wait out a fade of
+  // outline-color (the risk item.tsx describes). The probe sits inside the row, so var(--ring) resolves in
+  // the row's own theme scope and the test holds no colour value.
+  const read = await firstRow.evaluate((element) => {
     const style = getComputedStyle(element);
-    return {
+    const ring = {
+      isFocused: element === document.activeElement,
       isFocusVisible: element.matches(":focus-visible"),
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
       outlineOffset: style.outlineOffset,
+      outlineColor: style.outlineColor,
       boxShadow: style.boxShadow,
     };
+    const probe = document.createElement("span");
+    probe.style.outlineColor = "var(--ring)";
+    element.append(probe);
+    const ringColor = getComputedStyle(probe).outlineColor;
+    probe.remove();
+    return { ring, ringColor };
   });
-  expect(ring).toEqual({
+  expect(read.ring).toEqual({
+    isFocused: true,
     isFocusVisible: true,
     outlineStyle: "solid",
     outlineWidth: "2px",
     outlineOffset: "2px",
+    outlineColor: read.ringColor,
     boxShadow: "none",
   });
 });

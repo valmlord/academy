@@ -359,7 +359,7 @@ async function probe(exec: ProbeExec, address: string): Promise<ProbeOutcome> {
   return parseProbe(await exec(["node", "-e", TCP_PROBE, address, String(LISTEN_PORT)]));
 }
 
-/** Logs are read only from helpers this test started, which print nothing but the listener's error lines. */
+/** Logs are read only from helpers this test started, so the diagnosis shows no other container's output. */
 async function helperStatus(helper: Helper): Promise<HelperStatus> {
   const inspected = await inspectObject("container", helper.containerId);
   const state = inspected === null ? "missing" : (inspected.state ?? "unknown");

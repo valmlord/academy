@@ -240,16 +240,39 @@ function focusedRegionName(page: Page): Promise<string | null | undefined> {
   });
 }
 
-test("the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({ page }) => {
+test("the module crumb, the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({
+  page,
+}) => {
   await page.goto(pathOf(firstLesson));
   await waitForHydration(
     page.getByRole("tab", { name: theoryTabLabel }),
     "hydrated before the Tab",
   );
-  await page
-    .getByRole("navigation", { name: breadcrumbLabel })
-    .getByRole("link", { name: firstLesson.view.module.title })
-    .focus();
+  const crumbs = page.getByRole("navigation", { name: breadcrumbLabel });
+  // The module crumb has the same named hover fade as Item (breadcrumb.tsx), so its ring is read right
+  // after the Tab, before any retrying assertion.
+  await crumbs.getByRole("link", { name: firstLesson.view.courseTitle, exact: true }).focus();
+
+  await page.keyboard.press("Tab");
+  const crumbRing = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (element === null) return { ring: {}, ringColor: "" };
+    const style = getComputedStyle(element);
+    const ring = {
+      isFocusVisible: element.matches(":focus-visible"),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      outlineOffset: style.outlineOffset,
+      outlineColor: style.outlineColor,
+    };
+    const probe = document.createElement("span");
+    probe.style.outlineColor = "var(--ring)";
+    element.append(probe);
+    const ringColor = getComputedStyle(probe).outlineColor;
+    probe.remove();
+    return { ring, ringColor };
+  });
+  await expect(crumbs.getByRole("link", { name: firstLesson.view.module.title })).toBeFocused();
 
   await page.keyboard.press("Tab");
   const trigger = page.getByRole("tab", { name: theoryTabLabel });
@@ -267,6 +290,7 @@ test("the tab trigger and the tab panel draw the global focus ring (E-ring)", as
     outlineWidth: "2px",
     outlineOffset: "2px",
   };
+  expect(crumbRing.ring, "module crumb").toEqual({ ...ring, outlineColor: crumbRing.ringColor });
   expect(triggerRing, "tab trigger").toEqual(ring);
   expect(panelRing, "tab panel").toEqual(ring);
 });
