@@ -173,9 +173,12 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
-`E2E_WEBKIT=1` adds the region-key spec in WebKit (once:
-`pnpm --filter @academy/web exec playwright install chromium webkit`); `E2E_FIREFOX=1` adds it in Firefox as the last
-project (`playwright install firefox`), which does not launch on macOS 27 with Playwright's Firefox build 1555. Each switch is `1` or unset
+`E2E_WEBKIT=1` adds the region-key spec in WebKit and `E2E_FIREFOX=1` in Firefox, as the last project (once:
+`pnpm --filter @academy/web exec playwright install chromium webkit firefox`). Playwright's Firefox does not
+launch on macOS 27 by itself ("Could not find profile folder.", measured with Playwright 1.64.1 and 1.65.1), so on
+macOS the config starts it with `CFFIXED_USER_HOME` set to `academy-playwright-firefox-home-<uid>` under the temp
+folder (`/tmp` under `isolated-stack.sh`). That folder is reused by every run; `rm -rf` of it may stop at
+`Library/Application Support` with "Permission denied". Each switch is `1` or unset
 (any other value stops the run); export it in the shell, never in `.env`.
 
 `apps/web/app/globals.css` carries `design/system/tokens.css` verbatim between the `design-tokens`
@@ -221,7 +224,7 @@ yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<r
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
 over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the
-terminal specs (the region keys in Chromium and WebKit; Firefox is checked by hand), the volume-recreated spec (line
+terminal specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line
 `volume-recreated`), the course-unreadable spec
 with a check that the web user can read `course.yaml` again, the service-down spec and the fixture-root stage.
 That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
