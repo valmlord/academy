@@ -12,6 +12,11 @@ import {
 import type { CatalogLessonView } from "@/lib/course/view";
 import { lessonPath } from "@/lib/routes";
 
+// Exported so code that needs the served row text calls this template instead of copying it.
+export function lessonRowTitle(lesson: CatalogLessonView): string {
+  return `${lesson.number}. ${lesson.title}`;
+}
+
 export interface LessonRowProps {
   courseId: string;
   lesson: CatalogLessonView;
@@ -26,7 +31,7 @@ export function LessonRow({ courseId, lesson }: LessonRowProps): ReactElement {
       <Item asChild>
         <Link href={lessonPath(courseId, lesson.id)}>
           <ItemContent>
-            <ItemTitle>{`${lesson.number}. ${lesson.title}`}</ItemTitle>
+            <ItemTitle>{lessonRowTitle(lesson)}</ItemTitle>
             <ItemDescription>
               {lessonRowMeta(lessonTypeLabels[lesson.type], lesson.estimatedMinutes)}
             </ItemDescription>
