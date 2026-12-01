@@ -17,9 +17,9 @@ set -euo pipefail
 # K0's "no key" holds by construction, whatever the caller exported.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 
-# One per expect/expect_all call: SETUP 1 + S1 1 + S2 8 + S3 2 + S4 4 + S5 14 + S6 3 + S7 11 + S8 2 + S9 1 +
+# One per expect/expect_all call: SETUP 1 + S1 1 + S2 8 + S3 2 + S4 4 + S5 15 + S6 3 + S7 11 + S8 2 + S9 1 +
 # S10 4 + S11 1 + S12 5 + S13 11 + S14 2 + S15 3 + S16 1 + S17 6 + S18 2.
-SMOKE_CHECKS_EXPECTED=82
+SMOKE_CHECKS_EXPECTED=83
 # SETUP, K-env, K0, K1, K1-diff.
 SMOKE_KEY_CHECKS_EXPECTED=5
 
@@ -239,7 +239,7 @@ expect S4-names 0 eq "$env_names_want" -- env_names "$id"
 # One name per call: dash's command -v with several names reports only on the first.
 for tool in python3=/usr/bin/python3 git=/usr/bin/git make=/usr/bin/make rg=/usr/bin/rg node=/opt/node/bin/node \
   npm=/opt/node/bin/npm npx=/opt/node/bin/npx go=/usr/local/go/bin/go claude=/opt/claude/bin/claude \
-  tsp=/opt/academy/bin/tsp openapi-typescript=/opt/academy/bin/openapi-typescript; do
+  tsp=/opt/academy/bin/tsp openapi-typescript=/opt/academy/bin/openapi-typescript pkill=/usr/bin/pkill; do
   expect "S5-${tool%%=*}" 0 eq "${tool#*=}" -- x sh -c 'command -v "$1"' sh "${tool%%=*}"
 done
 expect S5-python3-real 0 eq /usr/bin/python3.12 -- x realpath /usr/bin/python3
