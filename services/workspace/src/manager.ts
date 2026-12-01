@@ -42,6 +42,33 @@ export interface StopHooks {
 
 const NO_STOP_HOOKS: StopHooks = { onStopping: () => undefined, onStopRejected: () => undefined };
 
+/**
+ * A throw from the getter or from a hook does not leave the fan-out, so it cannot reject the stop. A getter,
+ * because in the service the hooks are built after the manager.
+ */
+export function fanOutStopHooks(hooks: () => readonly StopHooks[], log: ServiceLog): StopHooks {
+  const tell = (method: keyof StopHooks, id: string): void => {
+    let listeners: readonly StopHooks[];
+    try {
+      listeners = hooks();
+    } catch (error: unknown) {
+      log.warn(`stop hook failed: ${method}: ${id}: hooks: ${errorKind(error)}`);
+      return;
+    }
+    for (const [index, hook] of listeners.entries()) {
+      try {
+        hook[method](id);
+      } catch (error: unknown) {
+        log.warn(`stop hook failed: ${method}: ${id}: hook ${index}: ${errorKind(error)}`);
+      }
+    }
+  };
+  return {
+    onStopping: (id) => tell("onStopping", id),
+    onStopRejected: (id) => tell("onStopRejected", id),
+  };
+}
+
 export interface ManagerOptions {
   runtime: WorkspaceRuntime;
   /**
@@ -57,7 +84,7 @@ export interface ManagerOptions {
   log: ServiceLog;
   /** The clock of the idle sweep; the same one the tracker uses. */
   now: () => number;
-  /** The terminal registry (#32); none when no terminal runs, as in the manager's own tests. */
+  /** In the service, `fanOutStopHooks` over the terminal registry (#32). */
   stopHooks?: StopHooks;
 }
 

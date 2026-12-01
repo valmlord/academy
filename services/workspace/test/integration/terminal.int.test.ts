@@ -10,7 +10,7 @@ import { buildApp } from "../../src/http/app.js";
 import type { WorkspaceKey } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { processArgs, TEST_IMAGE } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT, TEST_LIMITS } from "./fixtures.js";
@@ -86,10 +86,7 @@ async function startService(): Promise<Service> {
   });
   const mutex = new KeyedMutex();
   const log: ServiceLog = { info: () => {}, warn: () => {} };
-  const stopHooks = {
-    onStopping: (id: string) => terminals.onStopping(id),
-    onStopRejected: (id: string) => terminals.onStopRejected(id),
-  };
+  const stopHooks = fanOutStopHooks(() => [terminals], log);
   const readCourse = (courseId: string) => readCourseById(FIXTURE_COURSE_ROOT, courseId);
   const manager = new WorkspaceManager({
     runtime,

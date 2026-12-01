@@ -8,7 +8,7 @@ import { buildApp } from "./http/app.js";
 import { IdleTracker } from "./idle.js";
 import { KeyedMutex } from "./lock.js";
 import { errorKindAndCode } from "./log-fields.js";
-import { type ServiceLog, WorkspaceManager } from "./manager.js";
+import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "./manager.js";
 import { Reconciler } from "./reconcile.js";
 import { sweepOrphanShells } from "./terminal/orphan-sweep.js";
 import { TerminalRegistry } from "./terminal/registry.js";
@@ -82,10 +82,7 @@ async function main(): Promise<void> {
     log,
     now: Date.now,
     // The registry is built just below; a stop reaches these hooks only after the server is listening.
-    stopHooks: {
-      onStopping: (id) => terminals.onStopping(id),
-      onStopRejected: (id) => terminals.onStopRejected(id),
-    },
+    stopHooks: fanOutStopHooks(() => [terminals], log),
   });
   const terminals = new TerminalRegistry({
     runtime,
