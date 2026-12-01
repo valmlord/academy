@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
-import { FocusOnMount } from "@/components/focus-on-mount";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { headingLinkClassName, inlineLinkClassName } from "@/components/ui/link-styles";
 import { courseErrorTitle, nextLessonLinkLabel, noReadyLessonsMessage } from "@/lib/copy";
@@ -43,9 +42,6 @@ export function CourseBlock({ block }: { block: CourseBlockView }): ReactElement
           {block.courseTitle}
         </Link>
       </h2>
-      {/* Absent from the error form, so a retry of this block that loads finds it mounting in that retry's own
-      commit. */}
-      <FocusOnMount id={headingId} />
       {block.form === "readable" ? (
         <>
           {block.nextLesson === null ? null : (

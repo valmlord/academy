@@ -1089,7 +1089,10 @@ filed and linked here, or when it is done.
   `apps/web/components/lesson/lesson-text.tsx` renders the title "Не удалось загрузить текст урока"
   as an `h2` with `tabIndex={-1}`, one id per tab (Теория, Задание), the error target in place of the
   button; `apps/web/components/retry-button.tsx` focuses itself on press when the press did not (a pointer
-  press may not, Safari). The guard: `retry-button.tsx` makes its error move, and `focus-on-mount.tsx` its
+  press may not, Safari). Off the dashboard (there, from #220, `apps/web/components/dashboard/retry-focus.tsx`
+  judges the guard before the result renders and moves focus by [RO1](#RO1)-[RO5](#RO5), [RG1](#RG1) and
+  [FB1](#FB1), [FB2](#FB2), [FB5](#FB5)-[FB7](#FB7)), the guard: `retry-button.tsx` makes its error move, and
+  `focus-on-mount.tsx` its
   success move, only when focus is then on the button, on `body` (where it falls when the success view
   removed the block it was in) or inside the retry's block, and the target is shown; otherwise neither moves
   focus. e2e: on each text load error, a "Повторить" that fails again leaves focus on that h2, and a second

@@ -9,7 +9,7 @@ export interface LoadErrorAlertProps {
   title: string;
   /** The element whose text describes the retry button. */
   describedById?: string;
-  /** What the retry button focuses once the read loads. */
+  /** The success target id the retry hands over in its flag; who moves focus: the header of retry-button.tsx. */
   successTargetId: string;
   /** The retry focus guard's block, passed through to RetryButton. */
   guardBlockSelector?: string;
