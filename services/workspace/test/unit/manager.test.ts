@@ -139,6 +139,23 @@ describe("WorkspaceManager.ensure and get", () => {
     expect(courseReads.courseIds).toEqual(["course-a"]);
   });
 
+  it("L1: logs one info line with the workspace id and the reason when the runtime re-created the container", async () => {
+    const { manager, runtime, logged } = setup();
+    runtime.recreateNext = "image";
+
+    await manager.ensure(KEY);
+
+    expect(logged).toEqual([`workspace re-created: ${ID} (image)`]);
+  });
+
+  it("L2: logs nothing for an ensure that did not re-create", async () => {
+    const { manager, logged } = setup();
+
+    await manager.ensure(KEY);
+
+    expect(logged).toEqual([]);
+  });
+
   it("answers lesson-not-found when the root lists no such course, before any runtime call", async () => {
     const { manager, runtime } = setup({ courseUnlisted: true });
 

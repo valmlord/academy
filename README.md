@@ -444,6 +444,15 @@ docker network ls --filter label=academy.workspace.instance --format '{{.ID}} {{
   | grep -E "$pattern" | cut -d' ' -f1 | xargs -r docker network rm
 ```
 
+I-image-rebuilt tags a run-scoped image `wks-rebuilt-image:<run id>`, which the commands above do not reach. List
+them, then remove each by its tag, never by its Id and never with `-f`: a tag left by a run that failed before its
+commit still names the shared `node` image, and only the tag form merely untags it.
+
+```bash
+docker image ls --filter reference=wks-rebuilt-image --format '{{.Repository}}:{{.Tag}}'
+docker image ls --filter reference=wks-rebuilt-image --format '{{.Repository}}:{{.Tag}}' | xargs -r -n1 docker image rm
+```
+
 ### Build cache
 
 Every build of the `web` and `workspace` images leaves build cache records on the Docker disk, also the builds

@@ -79,7 +79,7 @@ export class WorkspaceManager {
    * for this ensure instead of overtaking it during the read (ADR-0010 item 8).
    */
   async ensure(key: WorkspaceKey): Promise<EnsureView> {
-    const { runtime, readCourse, imageOverride, tracker, mutex } = this.#options;
+    const { runtime, readCourse, imageOverride, tracker, mutex, log } = this.#options;
     return mutex.run(this.lockKey(key), async () => {
       const course = await readCourse(key.courseId);
       if (course === null) throw new LessonNotFoundError(key.courseId, key.lessonId);
@@ -93,6 +93,9 @@ export class WorkspaceManager {
         image: imageOverride ?? image,
         starter: { lessonDir: lesson.lessonDir, relPath: starter },
       });
+      if (result.recreated !== null) {
+        log.info(`workspace re-created: ${result.workspace.id} (${result.recreated})`);
+      }
       tracker.touch(result.workspace.id, key);
       return { outcome: result.outcome, workspace: this.#view(result.workspace) };
     });
