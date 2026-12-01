@@ -11,7 +11,9 @@ are byte-identical. It holds one rule set:
 - 7.3 the Go environment lockdown;
 - 7.5 grader-owned servers: building `refserver/`, exec from a memfd, the AF_UNIX config handshake;
 - 7.7 and 7.8 helpers: the neutral User-Agent and the HTTP probe client, the tzdata self-check, the strict
-  JSON reader, the response RFC 3339 reader and the schema validator (with `unevaluatedProperties`).
+  JSON reader, the response RFC 3339 reader and the schema validator (with `unevaluatedProperties`);
+- the port-ownership check of #274: every connection to a learner server's port is checked in /proc before its
+  first byte.
 
 Verdicts (7.4) are never taken from learner tool output: every function here returns data the
 grader compares with checks/data, or raises `GraderError` when the grader itself cannot run.
@@ -763,12 +765,16 @@ def run_filter(argv: list[str], cwd: Path, env: dict[str, str], input_bytes: byt
                         b"".join(captured["stderr"]), time.monotonic() - started)
 
 class BackgroundChild:
-    """A learner child that keeps running (a server): new session, capped output, group kill on stop."""
+    """A learner child that keeps running (a server): new session, capped output, group kill on stop.
 
-    def __init__(self, argv: list[str], cwd: Path, env: dict[str, str]) -> None:
+    Registering `listen_port` makes every grader connection to that port go through `check_port_owner`."""
+
+    def __init__(self, argv: list[str], cwd: Path, env: dict[str, str], listen_port: int | None = None) -> None:
         self.started = time.monotonic()
         self.process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, start_new_session=True)
+        if listen_port is not None:
+            _LEARNER_PORTS[listen_port] = _PortClaim(self.process.pid, set())
         self._chunks: list[bytes] = []
         self._size = 0
         self._reader = threading.Thread(target=self._drain, daemon=True)
@@ -797,6 +803,143 @@ def free_loopback_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(("127.0.0.1", 0))
         return int(probe.getsockname()[1])
+
+
+# ---------------------------------------------------------------------------------------------------
+# Port ownership of learner servers (#274)
+# ---------------------------------------------------------------------------------------------------
+
+PORT_HELD_BY_OTHER_MESSAGE = (
+    "порт {port}: его слушает не ваш сервер, а другой процесс, поэтому проверка не отправила туда ни одного "
+    "запроса. Ваш сервер это процесс, который запустила проверка, и процессы, которые он запустил и которые "
+    "не отделились от него через setsid. Сервер должен сам слушать HOST и PORT из окружения.")
+PORT_OWNER_UNREADABLE_MESSAGE = (
+    "порт {port}: проверка не может посмотреть, какие файлы и сокеты открыты у вашего сервера, поэтому не может "
+    "убедиться, что порт слушает он, и не отправила туда ни одного запроса. Так бывает, если сервер вызывает "
+    "prctl(PR_SET_DUMPABLE, 0) или если файл сервера можно только запускать, но не читать. Уберите такой вызов "
+    "и дайте файлу право на чтение.")
+
+
+class PortOwnershipError(Exception):
+    """The listener behind a learner server's port is not proven to be that server's; the check fails, counted (#274)."""
+
+    def __init__(self, port: int, is_owner_unreadable: bool) -> None:
+        template = PORT_OWNER_UNREADABLE_MESSAGE if is_owner_unreadable else PORT_HELD_BY_OTHER_MESSAGE
+        super().__init__(template.format(port=port))
+
+
+@dataclass
+class _PortClaim:
+    session_id: int
+    proven_inodes: set[int]
+
+
+_LEARNER_PORTS: dict[int, _PortClaim] = {}
+
+
+@dataclass(frozen=True)
+class _TcpRow:
+    address: bytes
+    port: int
+    remote_address: bytes
+    remote_port: int
+    state: str
+    uid: int
+    inode: int
+
+
+# Every local address that takes a connection to 127.0.0.1:P, so a foreign holder of any of them can answer
+# the grader (measured, research #274 section 3).
+_COVERING = frozenset({socket.inet_aton("127.0.0.1"), socket.inet_aton("0.0.0.0"),
+                       socket.inet_pton(socket.AF_INET6, "::"), socket.inet_pton(socket.AF_INET6, "::ffff:127.0.0.1")})
+_LOOPBACK = frozenset({socket.inet_aton("127.0.0.1"), socket.inet_pton(socket.AF_INET6, "::ffff:127.0.0.1")})
+_LISTEN = "0A"
+_TIME_WAIT = "06"
+
+
+def _proc_net_endpoint(text: str) -> tuple[bytes, int]:
+    """`0100007F:1F90` into (address bytes, port); /proc/net prints each 32-bit word in host byte order."""
+    address_hex, _, port_hex = text.partition(":")
+    words = [address_hex[index:index + 8] for index in range(0, len(address_hex), 8)]
+    return b"".join(struct.pack("=I", int(word, 16)) for word in words), int(port_hex, 16)
+
+
+def _tcp_rows() -> list[_TcpRow]:
+    rows: list[_TcpRow] = []
+    for name in ("tcp", "tcp6"):
+        try:
+            lines = Path(f"/proc/net/{name}").read_text(encoding="ascii").splitlines()[1:]
+        except FileNotFoundError as error:
+            if name == "tcp":
+                raise GraderError("нет /proc/net/tcp") from error
+            continue  # a kernel without IPv6 has no tcp6 rows to check
+        for line in lines:
+            fields = line.split()
+            address, port = _proc_net_endpoint(fields[1])
+            remote_address, remote_port = _proc_net_endpoint(fields[2])
+            rows.append(_TcpRow(address, port, remote_address, remote_port, fields[3], int(fields[7]), int(fields[9])))
+    return rows
+
+
+def _session_socket_inodes(session_id: int) -> tuple[set[int], bool]:
+    """Socket inodes held by the live members of a session, and whether any member's fds were unreadable."""
+    inodes: set[int] = set()
+    is_unreadable = False
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            stat_bytes = Path(f"/proc/{entry}/stat").read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        # The command name in parentheses may hold spaces and ')', so the fields are read after the last ')'.
+        state, _ppid, _pgrp, session = stat_bytes[stat_bytes.rindex(b")") + 1:].split()[:4]
+        if int(session) != session_id or state == b"Z":
+            continue
+        try:
+            fds = os.listdir(f"/proc/{entry}/fd")
+        except PermissionError:
+            is_unreadable = True
+            continue
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        for fd in fds:
+            try:
+                target = os.readlink(f"/proc/{entry}/fd/{fd}")
+            except PermissionError:
+                is_unreadable = True
+                continue
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            if target.startswith("socket:[") and target.endswith("]"):
+                inodes.add(int(target[len("socket:["):-1]))
+    return inodes, is_unreadable
+
+
+def check_port_owner(sock: socket.socket, port: int) -> None:
+    """Called on a connected socket before its first byte: the listener and this connection's accepted row
+    must belong to the learner server registered for `port` (design #274, sections 1 and 3.1)."""
+    claim = _LEARNER_PORTS.get(port)
+    # macOS demos have no /proc, as in `_tracer_pid`.
+    if claim is None or not sys.platform.startswith("linux"):
+        return
+    client_port = sock.getsockname()[1]
+    rows = _tcp_rows()
+    listeners = [row for row in rows if row.state == _LISTEN and row.port == port and row.address in _COVERING]
+    peers = [row for row in rows if row.port == port and row.address in _LOOPBACK and row.remote_port == client_port
+             and row.remote_address in _LOOPBACK and row.state != _TIME_WAIT]
+    if any(row.uid != os.getuid() for row in listeners + peers):
+        raise PortOwnershipError(port, False)
+    if not listeners or not peers:
+        raise ProbeTransportError(f"порт {port}: сервер его не слушает или закрыл соединение до запроса")
+    unproven = {row.inode for row in listeners} - claim.proven_inodes
+    if not unproven:
+        return
+    inodes, is_unreadable = _session_socket_inodes(claim.session_id)
+    if unproven - inodes:
+        raise PortOwnershipError(port, is_unreadable)
+    # Cached per listener: a slot-uid inode can reach another uid only if the server hands it over (residual R-a).
+    claim.proven_inodes |= unproven
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -834,8 +977,10 @@ def http_probe(port: int, method: str, target: str, body: bytes | None = None,
     for name, value in extra_headers:
         headers[name] = value
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout_sec)
-    started = time.monotonic()
     try:
+        connection.connect()
+        check_port_owner(connection.sock, port)
+        started = time.monotonic()
         connection.request(method, target, body=body, headers=headers)
         response = connection.getresponse()
         data = response.read(OUTPUT_LIMIT_BYTES + 1)
