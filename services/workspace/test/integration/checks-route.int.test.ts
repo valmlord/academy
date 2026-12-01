@@ -1,0 +1,500 @@
+import { once } from "node:events";
+import { rm } from "node:fs/promises";
+import type { Socket } from "node:net";
+import { Writable } from "node:stream";
+import type { FastifyInstance } from "fastify";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { CheckRunner, checksTarReader } from "../../src/checks/runner.js";
+import { readCourseById } from "../../src/course/lessons.js";
+import { DockerEngine } from "../../src/docker/engine.js";
+import { DockerRuntime } from "../../src/docker/runtime.js";
+import { buildApp } from "../../src/http/app.js";
+import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../src/identity.js";
+import { IdleTracker } from "../../src/idle.js";
+import { KeyedMutex } from "../../src/lock.js";
+import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { TerminalRegistry } from "../../src/terminal/registry.js";
+import { deferred } from "../support/fake-check.js";
+import { TEST_LABEL } from "../support/sweep-predicate.js";
+import {
+  type Capped,
+  type CheckStream,
+  CLEANUP_LINE_CAP_MS,
+  checksCourseRoot,
+  END_CAP_MS,
+  GATE_CAP_MS,
+  graderLeft,
+  graderSeen,
+  PUT_CAP_MS,
+  pollUntil,
+  RESPONSE_CAP_MS,
+  readCheckStream,
+  SLOT_FREE_CAP_MS,
+  STARTED_CAP_MS,
+  type StreamLine,
+  slotOf,
+  valueOrFail,
+  withCap,
+} from "./check-stream.js";
+import { inspectObject, TEST_IMAGE } from "./docker-cli.js";
+import { TEST_LIMITS } from "./fixtures.js";
+import { onCleanup, useTestInstance } from "./harness.js";
+
+// Each test builds its own stack: its `startCheck` count, read gate and logs are its own.
+
+const { instance } = useTestInstance("checks-route.int.test.ts");
+
+const SECRET = "i-checks-secret-0123456789abcdef-0123";
+const AUTHORIZED = { authorization: `Bearer ${SECRET}` };
+const COURSE_ID = "sample-course";
+const LESSON_ID = "with-workspace";
+const LOG_POLL_MS = 100;
+const SLOW_TIMEOUT_MS = 10_000;
+const PAIR_SLEEP_MS = 10_000;
+const PINO_WARN = 40;
+
+const PASS_TIMEOUT_MS = 110_000;
+const TIMEOUT_TEST_TIMEOUT_MS = 160_000;
+const PAIR_TEST_TIMEOUT_MS = 160_000;
+const ABORT_TEST_TIMEOUT_MS = 140_000;
+const ABORT_READ_TEST_TIMEOUT_MS = 105_000;
+
+const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
+
+interface LogEntry {
+  level: number;
+  msg: string;
+}
+
+interface ReadGate {
+  isArmed: boolean;
+  entered: Promise<void>;
+  release: () => void;
+  pass: () => Promise<void>;
+}
+
+/** Holds the route's course read while armed, so a test can abort a run before it took a slot (#196 F10). */
+function readGate(): ReadGate {
+  const entered = deferred();
+  const released = deferred();
+  const gate: ReadGate = {
+    isArmed: false,
+    entered: entered.promise,
+    release: () => released.resolve(),
+    pass: async () => {
+      if (!gate.isArmed) return;
+      entered.resolve();
+      await released.promise;
+    },
+  };
+  return gate;
+}
+
+interface Stack {
+  app: FastifyInstance;
+  base: string;
+  runner: CheckRunner;
+  gate: ReadGate;
+  startCalls: () => number;
+  checkLogs: () => LogEntry[];
+  socketsClosed: Promise<void>[];
+  controllers: AbortController[];
+}
+
+function keyFor(userId: string): WorkspaceKey {
+  return { userId, courseId: COURSE_ID, lessonId: LESSON_ID };
+}
+
+function workspacePath(key: WorkspaceKey): string {
+  return `/v1/users/${key.userId}/courses/${key.courseId}/lessons/${key.lessonId}/workspace`;
+}
+
+function idOf(key: WorkspaceKey): string {
+  return workspaceId(instance, key);
+}
+
+async function buildStack(): Promise<Stack> {
+  const root = await checksCourseRoot();
+  const runtime = new DockerRuntime({
+    engine: new DockerEngine(),
+    instance,
+    courseRoot: root,
+    limits: TEST_LIMITS,
+    agentApiKey: null,
+  });
+  const mutex = new KeyedMutex();
+  const log: ServiceLog = { info: () => {}, warn: () => {} };
+  const readCourse = (courseId: string) => readCourseById(root, courseId);
+  const manager = new WorkspaceManager({
+    runtime,
+    readCourse,
+    instance,
+    imageOverride: TEST_IMAGE,
+    tracker: new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now: Date.now }),
+    mutex,
+    log,
+    now: Date.now,
+    stopHooks: fanOutStopHooks(() => [terminals], log),
+  });
+  const terminals = new TerminalRegistry({
+    runtime,
+    workspaces: manager,
+    mutex,
+    instance,
+    shell: "/bin/sh",
+    scrollbackLines: 1000,
+    log,
+  });
+  let startCalls = 0;
+  const runner = new CheckRunner({
+    startCheck: (spec) => {
+      startCalls += 1;
+      return runtime.startCheck(spec);
+    },
+    mutex,
+    lockKey: (key) => manager.lockKey(key),
+    touch: (key) => manager.touchFromCheck(key),
+    readChecksTar: checksTarReader(root),
+    instance,
+  });
+  const gate = readGate();
+  const chunks: string[] = [];
+  const logStream = new Writable({
+    decodeStrings: false,
+    write(chunk: unknown, _encoding, callback): void {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk));
+      callback();
+    },
+  });
+  const { app } = buildApp({
+    secret: SECRET,
+    manager,
+    settings: {
+      idleStopMinutes: 30,
+      idleWarningMinutes: 5,
+      startSlowSeconds: 10,
+      hasAgentApiKey: false,
+    },
+    limits: TEST_LIMITS,
+    terminals,
+    checks: {
+      runner,
+      readCourse: async (courseId) => {
+        await gate.pass();
+        return readCourse(courseId);
+      },
+    },
+    logStream,
+  });
+  const socketsClosed: Promise<void>[] = [];
+  app.server.on("connection", (socket: Socket) => {
+    socketsClosed.push(once(socket, "close").then(() => undefined));
+  });
+  const controllers: AbortController[] = [];
+  onCleanup(async () => {
+    // Abort first: a red test's open stream would hold `app.close()` until the hook timeout.
+    for (const controller of controllers) controller.abort();
+    terminals.closeAll();
+    await app.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const base = await app.listen({ host: "127.0.0.1", port: 0 });
+  return {
+    app,
+    base,
+    runner,
+    gate,
+    startCalls: () => startCalls,
+    checkLogs: () =>
+      chunks
+        .join("")
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .map((line) => pinoLineSchema.parse(JSON.parse(line)))
+        .flatMap((line) =>
+          line.msg?.startsWith("check ") === true ? [{ level: line.level, msg: line.msg }] : [],
+        ),
+    socketsClosed,
+    controllers,
+  };
+}
+
+async function put(stack: Stack, key: WorkspaceKey): Promise<string> {
+  const answer = valueOrFail(
+    await withCap(
+      stack.app.inject({ method: "PUT", url: workspacePath(key), headers: AUTHORIZED }),
+      PUT_CAP_MS,
+    ),
+    "PUT",
+  );
+  expect(answer.statusCode, "PUT status").toBe(200);
+  const name = workspaceNames(instance, idOf(key)).container;
+  const inspected = await inspectObject("container", name);
+  expect(inspected?.labels[TEST_LABEL.instance], "the container's instance label").toBe(instance);
+  return inspected?.id ?? name;
+}
+
+interface Run {
+  response: Promise<Capped<Response>>;
+  controller: AbortController;
+}
+
+function startRun(stack: Stack, key: WorkspaceKey, checkId: string): Run {
+  const controller = new AbortController();
+  stack.controllers.push(controller);
+  const response = withCap(
+    fetch(`${stack.base}${workspacePath(key)}/checks/${checkId}/run`, {
+      method: "POST",
+      headers: AUTHORIZED,
+      signal: controller.signal,
+    }),
+    RESPONSE_CAP_MS,
+  );
+  return { response, controller };
+}
+
+async function openRun(
+  stack: Stack,
+  key: WorkspaceKey,
+  checkId: string,
+): Promise<{ stream: CheckStream; controller: AbortController }> {
+  const run = startRun(stack, key, checkId);
+  const response = valueOrFail(await run.response, `${checkId}: response headers`);
+  expect(response.status, `${checkId}: response status`).toBe(200);
+  return { stream: readCheckStream(response), controller: run.controller };
+}
+
+function isStarted(line: StreamLine): boolean {
+  return line.t === "started";
+}
+
+function isEnd(line: StreamLine): boolean {
+  return line.t === "end";
+}
+
+function withoutKeepalives(lines: readonly StreamLine[]): StreamLine[] {
+  return lines.filter((line) => line.t !== "keepalive");
+}
+
+function endLogs(logs: readonly LogEntry[]): LogEntry[] {
+  return logs.filter((entry) => entry.msg.includes(": end="));
+}
+
+function cleanupLogs(logs: readonly LogEntry[]): LogEntry[] {
+  return logs.filter((entry) => entry.msg.includes(": cleanup="));
+}
+
+function logsWithCleanups(stack: Stack, count: number): Promise<LogEntry[]> {
+  return pollUntil(
+    () => stack.checkLogs(),
+    (logs) => cleanupLogs(logs).length >= count,
+    LOG_POLL_MS,
+    CLEANUP_LINE_CAP_MS,
+  );
+}
+
+function freeSlots(stack: Stack, key: WorkspaceKey): Promise<number[]> {
+  return pollUntil(
+    () => stack.runner.busySlots(idOf(key)),
+    (slots) => slots.length === 0,
+    LOG_POLL_MS,
+    SLOT_FREE_CAP_MS,
+  );
+}
+
+async function startedRun(
+  stack: Stack,
+  key: WorkspaceKey,
+  checkId: string,
+): Promise<{ stream: CheckStream; controller: AbortController }> {
+  const run = await openRun(stack, key, checkId);
+  expect(await run.stream.until(isStarted, STARTED_CAP_MS), `${checkId}: started`).toBe(true);
+  return run;
+}
+
+describe("the check route on the real daemon", () => {
+  it(
+    "I-r-pass: a passing check answers started and its exit with the output, then a clean cleanup",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-pass");
+      await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "pass");
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+      const logs = await logsWithCleanups(stack, 1);
+
+      expect(withoutKeepalives(stream.lines())).toEqual([
+        { t: "started" },
+        { t: "end", end: "exit", exitCode: 0, stdout: "route-ok\n", truncated: false },
+      ]);
+      const messages = logs.map((entry) => entry.msg);
+      const endAt = messages.findIndex((msg) => msg.includes(": end=exit "));
+      const cleanupAt = messages.findIndex((msg) => msg.includes(": cleanup=clean "));
+      expect(endAt, "end=exit logged").toBeGreaterThanOrEqual(0);
+      expect(cleanupAt, "cleanup=clean logged after end=exit").toBeGreaterThan(endAt);
+    },
+    PASS_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-exit: a failing check answers its exit code and output, and logs one cleanup",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-exit");
+      await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "fail");
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+      const logs = await logsWithCleanups(stack, 1);
+
+      expect(stream.lines().filter(isEnd)).toEqual([
+        { t: "end", end: "exit", exitCode: 3, stdout: "three\n", truncated: false },
+      ]);
+      expect(cleanupLogs(logs)).toHaveLength(1);
+    },
+    PASS_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-timeout: a check past its timeoutSec ends timeout-kill, frees its slot and leaves no grader",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-timeout");
+      const containerId = await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "slow");
+      const isSeen = await graderSeen(containerId, checkUid(0), "sleep 4271");
+      expect(isSeen, "the probe saw the grader").toBe(true);
+      expect(stack.runner.busySlots(idOf(key))).toEqual([0]);
+      expect(await stream.until(isEnd, SLOW_TIMEOUT_MS + END_CAP_MS), "end line").toBe(true);
+      expect(withoutKeepalives(stream.lines())).toEqual([
+        { t: "started" },
+        { t: "end", end: "timeout-kill" },
+      ]);
+      const logs = await logsWithCleanups(stack, 1);
+      expect(cleanupLogs(logs).map((entry) => entry.msg)).toEqual([
+        expect.stringContaining(": cleanup=clean "),
+      ]);
+      expect(await freeSlots(stack, key)).toEqual([]);
+      const slot = slotOf(endLogs(logs)[0]?.msg ?? "");
+      expect(slot, "the end log line's slot").toBe(0);
+      expect(await graderLeft(containerId, checkUid(slot ?? 0))).toEqual([]);
+    },
+    TIMEOUT_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-pair: two runs of one workspace take two slots, both exit and leave no grader in either",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-pair");
+      const containerId = await put(stack, key);
+
+      const runs = await Promise.all([openRun(stack, key, "pair"), openRun(stack, key, "pair")]);
+      const started = await Promise.all(
+        runs.map(({ stream }) => stream.until(isStarted, STARTED_CAP_MS)),
+      );
+      expect(started, "both started").toEqual([true, true]);
+      const seen = await Promise.all([
+        graderSeen(containerId, checkUid(0), "sleep 10"),
+        graderSeen(containerId, checkUid(1), "sleep 10"),
+      ]);
+      expect(seen, "the probes saw both graders").toEqual([true, true]);
+      expect(stack.runner.busySlots(idOf(key))).toEqual([0, 1]);
+      const ended = await Promise.all(
+        runs.map(({ stream }) => stream.until(isEnd, PAIR_SLEEP_MS + END_CAP_MS)),
+      );
+      expect(ended, "both ended").toEqual([true, true]);
+      for (const { stream } of runs) {
+        expect(stream.lines().filter(isEnd)).toEqual([
+          { t: "end", end: "exit", exitCode: 0, stdout: "pair-ok\n", truncated: false },
+        ]);
+      }
+      const logs = await logsWithCleanups(stack, 2);
+      const slots = endLogs(logs)
+        .filter((entry) => entry.msg.includes(": end=exit "))
+        .map((entry) => slotOf(entry.msg))
+        .sort();
+      expect(slots, "the end=exit log lines' slots").toEqual([0, 1]);
+      expect(await freeSlots(stack, key)).toEqual([]);
+      const left = await Promise.all(
+        slots.map((slot) => graderLeft(containerId, checkUid(slot ?? 0))),
+      );
+      expect(left).toEqual([[], []]);
+    },
+    PAIR_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-abort: a caller that goes away ends the run aborted, cleans its slot and leaves no grader",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-abort");
+      const containerId = await put(stack, key);
+
+      const { controller } = await startedRun(stack, key, "long");
+      const isSeen = await graderSeen(containerId, checkUid(0), "sleep 4272");
+      expect(isSeen, "the probe saw the grader").toBe(true);
+      expect(stack.runner.busySlots(idOf(key))).toEqual([0]);
+      controller.abort();
+      const logs = await logsWithCleanups(stack, 1);
+
+      const [end] = endLogs(logs);
+      expect(end?.msg).toContain("end=aborted stage=none exit=none reason=caller-close");
+      const slot = slotOf(end?.msg ?? "");
+      expect(slot, "the end log line's slot").toBe(0);
+      expect(cleanupLogs(logs).map((entry) => entry.msg)).toEqual([
+        expect.stringContaining(": cleanup=clean "),
+      ]);
+      expect(await freeSlots(stack, key)).toEqual([]);
+      expect(await graderLeft(containerId, checkUid(slot ?? 0))).toEqual([]);
+    },
+    ABORT_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-abort-read: a caller gone during the course read ends the run aborted before any startCheck",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-abort-read");
+      await put(stack, key);
+      stack.gate.isArmed = true;
+
+      const run = startRun(stack, key, "long");
+      const entered = await withCap(stack.gate.entered, GATE_CAP_MS);
+      expect(entered, "the course read was entered").toEqual({ ok: true, value: undefined });
+      run.controller.abort();
+      const closed = await withCap(Promise.all(stack.socketsClosed), GATE_CAP_MS);
+      expect(closed, "the server socket closed").not.toBe("timed-out");
+      stack.gate.release();
+      const logs = await pollUntil(
+        () => stack.checkLogs(),
+        (entries) => endLogs(entries).length > 0,
+        LOG_POLL_MS,
+        END_CAP_MS,
+      );
+
+      expect(endLogs(logs).map((entry) => entry.msg)).toEqual([
+        expect.stringContaining("end=aborted stage=none exit=none reason=caller-close"),
+      ]);
+      expect(cleanupLogs(logs)).toEqual([]);
+      expect(stack.startCalls()).toBe(0);
+
+      stack.gate.isArmed = false;
+      const { stream } = await startedRun(stack, key, "pass");
+      expect(await stream.until(isEnd, END_CAP_MS), "the pass run's end line").toBe(true);
+      const after = await pollUntil(
+        () => stack.checkLogs(),
+        (entries) => endLogs(entries).length > 1,
+        LOG_POLL_MS,
+        END_CAP_MS,
+      );
+      expect(stream.lines().filter(isEnd)).toMatchObject([{ end: "exit", exitCode: 0 }]);
+      expect(slotOf(endLogs(after)[1]?.msg ?? ""), "the pass run's slot").toBe(0);
+      expect(stack.startCalls()).toBe(1);
+    },
+    ABORT_READ_TEST_TIMEOUT_MS,
+  );
+});

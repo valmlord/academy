@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { CLOSE_CAP_MS, withCap } from "./check-stream.js";
 import { FIXTURE_COURSE_ROOT } from "./fixtures.js";
 import { onCleanup, useTestInstance } from "./harness.js";
 
@@ -45,6 +46,8 @@ interface Started {
   stdout: () => string;
   stderr: () => string;
   exit: Promise<number | null>;
+  /** The child's `close`: its stdout and stderr have been read to the end. `exit` can fire before that. */
+  closed: Promise<void>;
 }
 
 function startMain(env: Readonly<Record<string, string>>): Started {
@@ -65,10 +68,11 @@ function startMain(env: Readonly<Record<string, string>>): Started {
   const exit = once(child, "exit").then(([code]: unknown[]) =>
     typeof code === "number" ? code : null,
   );
+  const closed = once(child, "close").then(() => undefined);
   onCleanup(() => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   });
-  return { child, stdout: () => stdout, stderr: () => stderr, exit };
+  return { child, stdout: () => stdout, stderr: () => stderr, exit, closed };
 }
 
 async function healthzOnceUp(base: string): Promise<number> {
@@ -131,9 +135,10 @@ describe("main", () => {
     });
     const settingsText = await settings.text();
     started.child.kill("SIGTERM");
-    // After the exit, so everything the process wrote has been collected.
     await Promise.race([started.exit, sleep(SHUTDOWN_TIMEOUT_MS, "timeout")]);
+    const closed = await withCap(started.closed, CLOSE_CAP_MS);
 
+    expect(closed, "the child's output was read to the end").not.toBe("timed-out");
     expect(settingsSchema.parse(JSON.parse(settingsText)).hasAgentApiKey).toBe(true);
     expect(settingsText).not.toContain(AGENT_KEY);
     expect(started.stdout()).not.toContain(AGENT_KEY);
@@ -145,8 +150,10 @@ describe("main", () => {
     const started = startMain(env);
 
     const code = await started.exit;
+    const closed = await withCap(started.closed, CLOSE_CAP_MS);
 
     expect(code).toBe(1);
+    expect(closed, "the child's output was read to the end").not.toBe("timed-out");
     expect(started.stderr()).toContain("WORKSPACE_SERVICE_SECRET");
   });
 });
