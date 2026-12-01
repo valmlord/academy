@@ -31,7 +31,7 @@ jobs:
   image:
     name: workspace image build, smoke, layer scan
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,8 +56,9 @@ jobs:
           printf 'ANTHROPIC_API_KEY=%s\n' "$canary" > images/workspace/.env
           printf '//registry.npmjs.org/:_authToken=%s\n' "$canary" > images/workspace/.npmrc
           printf '%s\n' "$canary" > images/workspace/test/canary.txt
+      # 25 min, and the job's 35, for the same slow snapshot mirror as the e2e build step in ci.yml (#258).
       - name: build and smoke-test the image, with the canary in the build environment
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: ANTHROPIC_API_KEY="$CANARY" NPM_TOKEN="$CANARY" bash scripts/build-workspace-image.sh academy-workspace:ci
       - name: no canary in any layer, the history or the config; size within budget
         run: python3 -I images/workspace/test/scan_layers.py academy-workspace:ci "$CANARY"

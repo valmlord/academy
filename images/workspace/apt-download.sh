@@ -6,8 +6,9 @@
 # so a missing pocket would resolve other versions. With it (the download stage's unpinned tools) a failed index
 # ends the attempt only when the packages then do not resolve, as an unreachable pocket they do not need was only
 # a warning before #130.
-# Bounded by attempts, not by time: a slow mirror is not an outage (green CI apt phases took up to 431 s on
-# 2026-11-10); each try ends after 30 s without data; a stalled request costs about 6.5 min, so a full stall
+# Bounded by attempts, not by time: a slow mirror is not an outage. On 2026-11-25 green CI snapshot apt RUNs took
+# up to 802 s, and three attempts of run 45597284278 were cut by that day's 15-minute step timeout while apt was
+# still progressing. Each try ends after 30 s without data; a stalled request costs about 6.5 min, so a full stall
 # ends at the CI step timeout, which is the only wall bound.
 # Lists are cleaned per attempt; debs do not survive an update (the base's docker-clean deletes them), so a
 # retry downloads everything again, and on success the last apt call here is the download.
@@ -17,9 +18,10 @@
 # accepted, and no package may contain "/" (apt-get install takes such an argument as a local .deb and installs it
 # without a signature check), so no caller can weaken apt's signature or date checks. It never falls back to
 # another mirror: the dated snapshot is what makes a rebuild install the same packages (ADR-0002 item 10).
-# 3 attempts 60 s apart and 5 apt retries cover the 1- to 2-minute outage windows of 2026-11-10, and a fast-failing
-# give-up fits the 15-minute CI build step, while a stall or a slow source may reach that step timeout first, with
-# no give-up line; 30 s is the no-data timeout per request.
+# 3 attempts 60 s apart and 5 apt retries cover the 1- to 2-minute outage windows of 2026-11-10. The wall bound is
+# the image build step's timeout-minutes in .github/workflows/ci.yml (e2e job) and workspace-image.yml: it must
+# leave room for a fast-failing give-up, while a stall or a slow source may reach it first, with no give-up line;
+# 30 s is the no-data timeout per request.
 set -euo pipefail
 
 attempts_max=3
