@@ -52,7 +52,7 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | quiz | quiz | квиз | |
 | quiz question | question | вопрос, only as "Вопрос I из Q" and in the quiz strings | the hint level "Вопрос" (row "hint") is another concept with the same word: it is a level name in the hint ladder in Проверки (F17, D3) and never carries a number, while the quiz word always does and shows only in the Квиз tab, so the two never stand in one panel (#70) |
 | mentor | mentor | ментор | also the grader of a rubric check ("оценка ментора"); never called "агент" |
-| agent | agent | агент | Claude Code (or another coding agent) the learner runs in the terminal, as in "Ключ API для агента не задан: агент в терминале не запустится..."; also the agent a hidden-task check runs on the learner's files, named only in check titles (data). Never the rubric grader (that is the mentor). Lesson type "оценка агента" keeps this meaning. Check copy names no agent: the budget confirmation names the spend, not the spender (#69) |
+| agent | agent | агент | Claude Code (or another coding agent) the learner runs in the terminal, as in the key note "Ключ API для агента не задан: агент в терминале работает после входа командой /login..." (`/login` is the agent CLI's own command, shown as is); also the agent a hidden-task check runs on the learner's files, named only in check titles (data). Never the rubric grader (that is the mentor). Lesson type "оценка агента" keeps this meaning. Check copy names no agent: the budget confirmation names the spend, not the spender (#69) |
 | mentor review | mentor review | разбор | from task.md "разбор с ментором"; the action is always "Разобрать с ментором" |
 | quiz review (F15.5) | quiz review | no word of its own: the verdicts, marks and "Пояснение" (set "quiz") | the answers view of a passed or closed quiz. Bare "review" names it only next to the quiz (`quiz.md`, the `.review-*` classes and the quiz items of `design/system/` and `design/pages/`); every other bare "review" is the mentor review. A sentence that names both (the closed quiz block, F15.6, holds both) writes "quiz review" and "mentor review" (#71) |
 | hint | hint | подсказка; levels "Вопрос", "Направление", "Скелет", "Скажи прямо" | learning-process §3 |
@@ -87,8 +87,8 @@ one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A7
 | check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M"; notes after "Пройдено: N из M" only: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); empty on load except in the nothing-to-run state (S3, or a passed lesson whose counted checks all spend tokens, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
 | disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
 | check kind (hidden in v1; registered for later) | "команда", "квиз", "оценка ментора", "скрытая задача", "поиск багов" (`command`, `quiz`, `rubric`, `hidden-task`, `bug-hunt`) | check row, after the title | not shown in any release designed so far; showing it is its own DESIGN task once a lesson lists a second kind (#36 or #37), `checks.md` "Check kind" |
-| environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит <памяти \| процессов \| CPU>. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале не запустится. Добавьте ключ в .env и перезапустите платформу." | environment status bar (F8, F10, F11) | v1 |
-| terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
+| environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит памяти. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению.", "Не удалось запустить окружение."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." (from #170, `lesson-environment.md` [A108-4](lesson-environment.md#A108-4)) | environment status bar (F8, F10, F11) | v1 |
+| terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Терминал открыт в другой вкладке.", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
 | one-pane switch suffix | "остановлено", "ошибка" (appended to the accessible name of the tab "Окружение") | the switch "Урок / Окружение" (A8) | v1 |
 | page alert (region "Уведомления") | "Сессия закончилась. Файлы в рабочей папке сохранены.", "Окружение остановится через N мин без активности. Файлы сохранятся."; quiz notice (P9, from #36), exactly these and no other combination (`quiz.md`, "Quiz notice (P9)", rows 1-11): "Ответы квиза проверены. Верно C из Q. Нужно K.", "Ответы квиза проверены. Верно C из Q. Нужно K. Осталась 1 попытка.", "Квиз пройден.", "Квиз пройден. Урок пройден.", "Квиз пройден. Урок завершён: не пройден. Пройдено: N из M.", "Квиз не пройден: попытки исчерпаны.", "Квиз не пройден: попытки исчерпаны. Урок завершён: не пройден. Пройдено: N из M.", "Ответы квиза не отправлены. Попробуйте снова.", "Ответы квиза не приняты: квиз изменился в другой вкладке." | every page with the top bar (F2.1), lesson (F10.1; the quiz notice, F15) | v1; the quiz notice D2, after #36 |
 | quiz (D2; designed in #70) | "Нужно K из Q", "Попытка A из M", "Попытка A" (limit unknown, R7), "Верно C из Q. Нужно K.", "Верно C из Q.", "Квиз пройден", "Квиз не пройден: попытки исчерпаны", "Ответы не отправлялись" (quiz check row, in place of "Не запускалась"), question verdicts "Верно" / "Неверно" and option marks "Ваш ответ" / "Верный ответ" (quiz review), "Ответьте на все вопросы: осталось U", "Ответы не отправлены. Попробуйте снова.", "Не удалось загрузить квиз" (the load error's title, an h3 under the panel heading, R2 page-level retry table; also the one text of the quiz load status container, R2), refusal result block (a send refused because the quiz changed in another browser tab): title "Ответы не приняты: квиз изменился в другой вкладке." and, while the quiz is open, "Последний результат: Верно C из Q. Нужно K." | Квиз tab (F15); from #35 "Верно C из Q." alone also in an open attempt of the history (F19.2, a quiz result, `progress.md` A72-17); the quiz check row in Проверки, which otherwise uses the check status set ("Пройдено", "Не пройдено", "Закрыта: не пройдено"), the check row meta set ("Осталась 1 попытка", also in the quiz header) and the check row note set ("Неудачных попыток: N", "Неудачных попыток: N из M") | D2, after #36; "из M" and "Осталась 1 попытка" only with a known limit (R7, from #68). Q, K, C, A and M come from the server (`quiz.md`, Stepan's decision P2); the letters: `quiz.md` "Placeholders". "Нужно N%", "Результат: N%. Нужно N%." and "Несколько вариантов" (#50) are replaced (#70) |
@@ -145,8 +145,9 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | reset the files | "Сбросить рабочую папку"; dialog buttons "Сбросить" / "Отмена" | F11 | yes |
 | toggle the terminal screen reader mode | "Режим для экранного диктора" (a checkbox item in "Действия") | F9, F11 | yes |
 | reconnect the terminal | "Переподключиться"; new shell "Открыть новый сеанс" | F9 | yes |
+| take the terminal back into this tab | "Открыть здесь" | F9 | yes |
 | reconnect to the check result stream | "Переподключиться" (the same label: the same job on another stream; like the terminal's, it starts a new reconnect cycle) | F13 | yes |
-| show raw error details | "Подробности" | F8, F13, F19 | yes (F13: inside an open runner-error row); F19 from #35, inside an open attempt panel |
+| show error details | "Подробности" | F8, F13, F19 | yes (F8: the service's error code only, `lesson-environment.md` [A108-3](lesson-environment.md#A108-3); F13: the raw error, inside an open runner-error row); F19 from #35, the raw error, inside an open attempt panel |
 | run the checks | "Проверить" | F13 | yes |
 | open the results | "Открыть результаты" | F13 | yes |
 | move focus to the environment | "К окружению" | F13 | yes |
@@ -219,7 +220,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   `aria-hidden` on the rest of the page and spares only `[aria-live]` nodes and their ancestors (`quiz.md`
   "Away"; FU11). The container is the only live element: a component inside it drops its own live role (the
   app's `Alert` renders `role="alert"` by default, `ui/alert.tsx:36`, and takes `role={undefined}` there, as
-  `notifications.tsx:57-58` does for F2.1), so nothing is announced twice or with another politeness.
+  `notifications.tsx` does for F2.1, its `Alert` with `role={undefined}`), so nothing is announced twice or with another politeness.
 - Live containers on the lesson page whose course was read, and nothing else: the environment status text
   (`role="status"`), the check bar status line (`role="status"`, empty on load except in the nothing-to-run
   state; which changes are announced and which are rendered silently, by one rule: `checks.md` "Live
@@ -320,7 +321,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   (P9)").
 - Focus when an activated control removes itself (R1 and R2 share this rule; R1 keeps a blocked control in
   place, so this is only about a control the new state replaces): a status-bar action ("Повторить",
-  "Запустить снова", "Переподключиться", "Открыть новый сеанс") moves focus to what the R3 table names for
+  "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый сеанс") moves focus to what the R3 table names for
   the region's new state (for example "Действия" while starting); the check bar's "Переподключиться" (F13)
   moves focus to "Проверить", the R3 landing of "Проверка". A page-level "Повторить" moves focus to
   what replaced the block (`tabindex="-1"`, its heading when it has one), or, when the load fails again, to
@@ -405,6 +406,10 @@ below) is no stop.
   Ctrl+Shift+, (previous), matched by `KeyboardEvent.code` (`Period`, `Comma`), so it works under the
   Russian layout, where these are the physical keys Ю and Б; Ctrl, not Cmd, on macOS too. Why this chord:
   `lesson-environment.md` F9, "Leave key decision".
+- While any menu or modal dialog is open (for example the user menu, "Действия", the reset dialog or the
+  budget confirmation; the class is `quiz.md` "Open menu or modal dialog"), the cycle is off: the page
+  consumes `F6`, Shift+`F6` and the chord, and focus stays inside. Esc closes a menu onto its trigger, and
+  `F6` works from there (#106 items 9 and 11), because a modal keeps focus until it closes.
 - Focus lands on the region's first focusable element in DOM order. Every region in every state has one,
   because disabled actions stay focusable (R1):
 
@@ -421,20 +426,23 @@ below) is no stop.
 | Проверка | every state of a lesson with checks the platform runs: before a run, running (own or attached), result stream reconnecting or failed, environment creating, starting, stopped or failed, after a run, nothing to run (S3; a passed lesson with only token-spending checks, S12) | "Проверить" (enabled, or `aria-disabled` with its reason, R1) |
 | Проверка | the M0 lesson; a lesson with no check the platform runs (R6) | no stop: the region does not exist |
 | Окружение | one-pane mode, either pane shown | the switch tab "Окружение" (`F6` shows the pane if it was hidden) |
-| Окружение | two panes: creating, starting, slow start, running, reconnecting, API key warning | "Действия" |
-| Окружение | two panes: Docker not running, image missing | "Повторить" |
+| Окружение | two panes: creating, starting, slow start, running, reconnecting, API key note | "Действия" |
+| Окружение | two panes: Docker not running, image missing, start failed | "Повторить" |
 | Окружение | two panes: stopped (F10.3), limits hit | "Запустить снова" |
-| Окружение | two panes: environment rejected | "Открыть курс" |
+| Окружение | two panes: environment rejected (another service version) | "Открыть курс" |
+| Окружение | two panes: taken over | "Открыть здесь" |
 | Окружение | two panes: reconnect failed | "Переподключиться" |
 | Окружение | two panes: shell exited | "Открыть новый сеанс" |
+| Окружение | two panes: session expired (F2.1) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
 | Окружение | the M0 lesson; a lesson without the `workspace` field | no stop: the region does not exist |
 
   In the status bar the order is status action, "Подробности", "Действия", then the tab list Терминал /
   Редактор, then (one more Tab) the terminal. In one-pane mode the switch comes before all of them.
 - **One-pane mode** (below 1024 px, down to 320 px, decision A8): "Урок" and "Окружение" share one area
   and the same order holds. The switch "Урок / Окружение" (a tab list of two tabs) is drawn at the top of
-  the area and belongs to the shown pane's region as its first focusable element; the hidden pane is
-  `hidden`, so exactly one switch is in the accessibility tree. When the cycle reaches the hidden pane,
+  the area and belongs to the shown pane's region as its first focusable element; the hidden pane is out of
+  sight and unreachable by pointer, keyboard and the accessibility tree, so exactly one switch is in that
+  tree (the app keeps it laid out, so the terminal keeps its fitted size, #106). When the cycle reaches the hidden pane,
   `F6` shows that pane and focuses its switch tab, so the order does not depend on the width. Arrow keys in
   the switch change the pane (WAI-ARIA tabs). Every control that moves focus into the other pane switches
   the area first: "К окружению" to "Окружение", "Открыть результаты" to "Урок". The check bar stays visible
@@ -471,7 +479,7 @@ below) is no stop.
   stop. In the Квиз panel a code block has no "Копировать", so it is one stop while it overflows and none
   otherwise: a prompt's block ("Код к вопросу") and, in the quiz review, an explanation's block ("Блок кода")
   (`quiz.md`, "Question block").
-- One-pane mode with "Окружение" shown: "Урок" is `hidden`, so Tab goes from the top bar (or
+- One-pane mode with "Окружение" shown: Tab goes from the top bar (or
   "Уведомления") to "Проверка" and then to the switch at the top of the area. This is deliberate: the
   check bar is a sibling between the two panes in the DOM so that the `F6` cycle and the Tab order are
   the same at every width (R3); the check bar is drawn at the bottom, but it is short and always visible,
@@ -1048,16 +1056,11 @@ filed and linked here, or when it is done.
 - **FU9. test(content): task.md "нужно K верных" equals the server's K** (dev, with #36, from #70). The
   header shows K from the server (`quiz.md`, P2) and the Задание tab shows task.md's K; a content check
   that computes K from `passScore` and the question count, by the server's rule, keeps them equal.
-- **FU11. fix(web): explicit `aria-live` on every live container** (dev, from the #70 accessibility review).
-  `apps/web/components/notifications.tsx` renders the F2.1 `role="alert"` and the F10.1 `role="status"`
-  containers without `aria-live`, so the user menu (a modal Radix DropdownMenu, whose `hideOthers` spares only
-  `[aria-live]` nodes) hides them while it is open, and an idle warning set then is not announced. Add
-  `aria-live="assertive"` / `aria-live="polite"` (R2); the lesson prototype's containers (`page-alert`,
-  `page-status`, `check-status`, `env-status`) get the same in the author phase of #70. The F10.1 idle warning,
-  when it is built into the `role="status"` container, is the app's `Alert` with `role={undefined}`, as F2.1's
-  is (R2: the container is the only live element). e2e: with the user menu open, each container and its
-  ancestors carry no `aria-hidden`; the F10.1 container (and from #36 the quiz notice container) holds no
-  `[role="alert"]` or `[role="status"]` descendant.
+- **FU11. fix(web): explicit `aria-live` on the quiz notice container** (dev, with #36; from the #70
+  accessibility review, narrowed by #108). #106 gave `aria-live` to the two "Уведомления" containers and the
+  environment status text, and dropped the inner `Alert`'s role (`notifications.tsx`). Left: the quiz notice
+  container (R2) gets `aria-live="polite"` and holds no `[role="alert"]` or `[role="status"]` descendant;
+  e2e: with the user menu open, it and its ancestors carry no `aria-hidden`.
 - **FU12. design: mentor remarks on the dashboard** (design, Stepan, #72 architect brief, O9).
   learning-process §4 lists "mentor remarks" on the dashboard; no flow has them. Follow-up issue #102.
   (Numbered FU8 on the #72 branch before #70 merged and took FU7-FU11.)

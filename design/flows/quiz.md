@@ -402,7 +402,7 @@ the page counts. On the lesson page these are every DropdownMenu, the user menu 
 non-modal "Действия" would need this table re-read). A focus move out of one cannot happen (the trap sends focus
 back) and the rest of the page is hidden from a screen reader, so a result block focused behind it would be
 announced nowhere (WCAG 4.1.3). The Tooltip of the split handle holds nothing focusable, and "Подробности" is a
-disclosure in its row, not a dialog.
+disclosure in its row, not a dialog. The same class turns the `F6` cycle off (`ia.md` R3).
 
 **The notice stays audible while a menu or dialog is open.** `hideOthers` (`aria-hidden` 1.2.6, used by the
 Radix menu above, and by `@radix-ui/react-dialog` 1.3.1, which the app already has through the umbrella
@@ -414,7 +414,8 @@ attribute is not spared, so the quiz notice set while the menu is open would lan
 and be announced nowhere. So every live container of R2 (`ia.md`) carries an explicit `aria-live` that matches
 its role (`aria-live="polite"` with `role="status"`, `aria-live="assertive"` with `role="alert"`), present from
 page load with the container; the quiz notice container is one of them, and the idle warning (F10.1) and the
-F2.1 session alert share the fix (FU11 in `ia.md` for the app's `notifications.tsx`). The prototype draws no
+F2.1 session alert share the fix (done in the app's `notifications.tsx` by #106; FU11 in `ia.md` keeps the
+quiz notice container). The prototype draws no
 away answer with a dialog open: its native `dialog.showModal()` makes the rest of the page inert, which no
 attribute exempts, so the case is a test of the app (Requirements for #36, item 9).
 
@@ -432,7 +433,7 @@ and with it not shown; "-" marks a combination that cannot occur.
 | "Проверка": "Проверить" and its reason, "К окружению", "Открыть результаты", "Переподключиться" (#69's check bar control, `ia.md:295`, R3) | not away | away (another left-pane tab selected, or one-pane mode with "Окружение" shown) | shown: the check bar sits under the panel and is pressed, not worked in; not shown: the panel axis |
 | the budget confirmation (from #37 / #39), a modal opened from "Проверка" | away ("an open menu or modal dialog anywhere on the page") | away | a send answered while a modal dialog is open must never pull focus out of it |
 | the split handle (belongs to no region, R3; two panes only) | away | away | it is operated by repeated arrow keys (F9.3); a focus move mid-adjust would send the next arrow key to the result block |
-| "Окружение", two panes: the status action ("Повторить", "Запустить снова", "Переподключиться", "Открыть новый сеанс", "Открыть курс"), "Подробности" and its content, "Действия", the Терминал / Редактор tab list, the terminal, the editor (from #40) | away | away | the learner works there; this is where `F6` into "Окружение" lands ("Действия", R3) |
+| "Окружение", two panes: the status action ("Повторить", "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый сеанс", "Открыть курс"), "Подробности" and its content, "Действия", the Терминал / Редактор tab list, the terminal, the editor (from #40) | away | away | the learner works there; this is where `F6` into "Окружение" lands ("Действия", R3) |
 | the "Действия" menu and its items (including "Режим для экранного диктора"), and every dialog opened from the region ("Сбросить рабочую папку?", F11.3), wherever they render in the DOM | away ("a menu or dialog opened from it") | away | portalled out of the pane but opened from it; a modal must keep focus |
 | "Окружение", one-pane mode with it shown | - | away | the panel is not shown |
 | `body` (a mouse learner in Safari, whose clicks focus no button, radio or checkbox, MDN "Clicking and focus", WebKit bug 22261; or a click on non-focusable page background) | not away | away | shown: deciding by "focus in the panel" alone made every Safari mouse learner away; not shown: the panel axis (a Safari mouse learner who clicked another tab) |
@@ -530,7 +531,7 @@ be shown together, and replacing a shared container's content would announce the
 notice is an Alert (default variant, a leading info `.status-icon`, the same composition as the idle warning
 F10.1): the title is the notice text, then "Открыть квиз" in its actions. The Alert has no role of its own:
 the app's `Alert` renders `role="alert"` by default (`apps/web/components/ui/alert.tsx:36`) and takes
-`role={undefined}` here, as `notifications.tsx:57-58` does for F2.1, because the container is the only live
+`role={undefined}` here, as `notifications.tsx` does for F2.1, because the container is the only live
 element (R2); a `role="alert"` inside the polite container would interrupt the learner and could announce the
 text twice. It is inserted into the existing empty container, so it is announced once; while it is shown the
 wrapper is a `region` landmark (R2).

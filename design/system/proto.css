@@ -702,14 +702,14 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .env-status { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1 1 16rem; min-width: 0; }
 .env-status-text { display: flex; flex-direction: column; }
 .env-status-note { color: var(--muted-foreground); }
-/* A note that warns (the missing API key, F8.3): warning icon first, words in card-foreground, as the
+/* A note that warns (the agent API key note, F8.3): warning icon first, words in card-foreground, as the
    warning Alert. The icon stays on the first line when the text wraps. */
 .env-status-note[data-tone="warning"] { display: flex; align-items: flex-start; gap: var(--space-1-5); color: var(--card-foreground); }
 .env-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .env-hint { flex-basis: 100%; color: var(--muted-foreground); font-size: var(--text-xs); line-height: var(--text-xs-line); }
-/* "Подробности": the raw error as the server gives it, opened by a ghost sm .collapsible-trigger. One class
-   for the environment status bar and the check row panel; flex-basis takes the full row in the status bar
-   and is inert in the panel. */
+/* "Подробности": the error as the server gives it, opened by a ghost sm .collapsible-trigger: the workspace
+   service's error code in the environment status bar, the runner's raw error in the check row panel. One
+   class for both; flex-basis takes the full row in the status bar and is inert in the panel. */
 .error-details {
   flex-basis: 100%; margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md);
   background: var(--muted); color: var(--foreground); font-family: var(--font-mono); font-size: var(--text-xs); line-height: var(--text-xs-line);

@@ -387,7 +387,7 @@ note, author phase).
 | B17 | The manual cycle ends: run going / run ended / still unreachable | summary 1 / its end text (the baseline becomes its id) / summary 3 again, at least the text gap after summary 2 | on failure "Переподключиться" comes back after "Проверить" | focus is on "Проверить", stays |
 | B18 | A check's result arrives during a run | unchanged (rows are silent) | that row's panel is replaced (it showed only the counter while "В очереди" or "Идёт") | - |
 | B19 | The run ends (own or attached) | its end text (4-7); the baseline becomes its id | - ("Открыть результаты" is added) | - |
-| B20 | The environment stops (idle stop, limits, platform restart), no run going | unchanged (the environment status announces it) | - ("К окружению" is added after "Проверить") | - |
+| B20 | The environment stops (idle stop, memory limit, a Docker restart), no run going | unchanged (the environment status announces it) | - ("К окружению" is added after "Проверить") | - |
 | B21 | The environment stops during a run | the run ends with runner errors: its end text (4 or 7 with "Проверок со сбоем: N") | as B19, then B20 | - |
 | B22 | The environment becomes creating, starting or running (its own action, auto-start, another tab) | unchanged (silent) | "К окружению" | "Проверить" |
 | B23 | Budget confirmation open, and a change alters its list, its sum or the state of "Проверить" (B8-B10, B20, B22, any re-read) | as that change, set after the dialog has closed and focus is on "Проверить" | the dialog closes, nothing runs | "Проверить" |
@@ -466,7 +466,7 @@ focused element is removed or the dialog holding it closes.
   approve a list the learner did not read; pressing "Проверить" again shows the current list. In B6 and
   B23 the order is: close the dialog, move focus to "Проверить", then set the status-line text, because
   while the modal is open the rest of the page is inert and a status change there may not be announced. The `F6`
-  cycle is off while the dialog is open (R3). The dialog does not count as activity for the idle stop
+  cycle is off while any menu or modal dialog is open, this dialog included (R3). The dialog does not count as activity for the idle stop
   (F10); while it is open the idle warning in "Уведомления" is behind the modal (design note, residuals).
 
 **Success:** every counted check passed: the check bar reads "Урок пройден", the lesson status becomes
