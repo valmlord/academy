@@ -165,9 +165,30 @@ a 2px offset, the selected border is 1px and hugs it. Label and status icon are 
 - The theme is a class: `proto.js` sets `.dark` on `<html>` from `prefers-color-scheme` and follows its
   changes until a `[data-theme-toggle]` button is used (the next-themes `attribute="class"` strategy).
 - Every colour token has a light and a dark value; nothing in `proto.css` picks a colour by theme except
-  the prototype-only `--scrim` and shadows (a mix with `foreground` in light, with `background` in dark).
+  the prototype-only `--scrim` and shadows (a mix with `foreground` in light, with `background` in dark),
+  and `color-scheme` ("UA colour scheme" below).
 - Status fills invert: dark fill with near-white text in light, light fill with near-black text in dark.
 - The terminal is dark in both themes; its focus ring is measured on it in both.
+- UA colour scheme: `html { color-scheme: light }` and `.dark { color-scheme: dark }`, the second on any
+  element with the class (not `html.dark`). The root is `light`, not `light dark` and not unset, because
+  neither of those follows the class.
+- JS off: outside forced colours, with no class the page is light, tokens and UA parts alike, whatever the
+  OS.
+- No meta: no `<meta name="color-scheme">` and no framework equivalent (Next `viewport.colorScheme`),
+  because a static meta cannot follow the class and a second declaration is a second place to drift.
+- Terminal frame: the terminal frame declares `color-scheme: dark` in both themes.
+- Scrollbars: no `scrollbar-color`, `scrollbar-width`, `::-webkit-scrollbar` or `accent-color` on any
+  element, because a UA-drawn scrollbar falls under WCAG 1.4.11's user-agent exception and a styled one
+  would carry a 3:1 obligation.
+- App: the app follows "UA colour scheme", "No meta" and "Terminal frame". The "UA colour scheme"
+  declarations go into `apps/web/app/globals.css` outside the design-tokens block (in the base layer), not
+  as a `dark:` utility: `@custom-variant dark` matches descendants of `.dark` only. The "Terminal frame" in
+  the app is `[data-terminal-frame]`. xterm draws its own scrollbar from `ITheme.scrollbarSlider*`;
+  `color-scheme` does not reach it, and it is not designed here. The dev tester checks in the light theme,
+  in Chromium with classic scrollbars, that no light native scrollbar shows in or around the terminal; a
+  light first paint on a hard load on a dark OS goes back to design. An e2e asserts the computed
+  `color-scheme` of `<html>` under each emulated scheme and of the terminal frame in both, and is watched
+  fail with the declaration removed.
 - No opacity on text or on any container with text (disabled controls, a lost terminal connection): it
   would lower contrast below what was measured. Disabled uses `muted` / `muted-foreground`; a lost
   connection uses a dashed `warning` frame and hides the cursor.
@@ -194,7 +215,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note` | catalog, dashboard, lesson | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link |
 | Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`) |
 | Resizable | `.lesson-layout`, `.resizable-handle` | lesson | horizontal, presets 50 / 35 / 65 |
-| ScrollArea | `.scroll-area` | lesson | native overflow (a styled scrollbar is the app's) |
+| ScrollArea | `.scroll-area` | lesson | native overflow; scrollbar: "Dark-mode rules", "Scrollbars" |
 | AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description) |
 | Spinner | `.spinner` | lesson, sign-in | one |
 | Kbd | `.kbd` | lesson | one |
@@ -585,15 +606,18 @@ scroll" and `design/flows/quiz.md` "Question block".
   the block and never crosses the header's bottom border. The `pre`'s corners take the block's inner radius
   where they meet the block's corners and are square under the header ("Radius"). Contrast: on `muted`
   ("Focus ring").
-- Over a classic (non-overlay) scrollbar the ring's bottom edge is drawn on top of the track (checked
-  2026-11-18 in headless Chromium with classic scrollbars, `components.html` "Composition: prose" and the
-  quiz demo, light and dark; WebKit draws overlay scrollbars there). The track is light in both themes,
-  because neither the prototype nor the app sets `color-scheme`: Chromium's track `#fafafa`, thumb
-  `#c1c1c1`. Bottom edge, inner side: light 4.543:1 on the track, 2.634:1 on the thumb; dark 2.475:1 on the
-  track, 1.435:1 on the thumb. Outer side, on the block's border: light 3.764:1 (`#e5e5e5`), dark 4.270:1
-  (`#3c3c3c`). So in dark the edge is below 3:1 on the track and the thumb, and every segment keeps 3:1
-  against at least one neighbour (the block's border). The other three sides keep 4.349:1 / 5.857:1 on
-  `muted`. A dark scrollbar (`color-scheme` on `.dark`) is valmlord/academy#211.
+- Over a classic (non-overlay) scrollbar the ring's bottom edge is drawn on top of the track (measured
+  2026-12-01 in headless Chromium 156 with classic scrollbars, Playwright 1.64 with `--hide-scrollbars`
+  dropped and `--disable-features=OverlayScrollbar,OverlayScrollbars`: `components.html` "Composition:
+  prose" and the quiz demo in both columns at 320 and 1280 px, the lesson's `#code-ollama` and quiz prompt
+  at 320 px, light and dark). The track follows the theme ("Dark-mode rules", "UA colour scheme"): light
+  track `#fafafa`, thumb `#c1c1c1`; dark track `#2b2b2b` to `#2c2c2c`, thumb `#6b6b6b`. The thumb ends
+  1px above the ring, so the ring's inner side borders the track along the whole edge: light 4.543:1,
+  dark 5.405:1 to 5.480:1; against the thumb one pixel further, light 2.634:1, dark 2.063:1. Outer side,
+  on the block's border: light 3.764:1 (`#e5e5e5`), dark 4.270:1 (`#3c3c3c`). So every segment keeps 3:1
+  against both its neighbours (track and border) in both themes. The other three sides keep 4.349:1 /
+  5.857:1 on `muted`. WebKit (Playwright's WebKit 27.2) draws overlay scrollbars there, so no track lies
+  under the ring; its knob does not show in headless screenshots and is not measured.
 - Decided on load, on showing again and on every width change: in the prototype by proto.js ("Scrollable
   code (proto.js)" below), in the app by FU17 (`design/flows/ia.md`).
 
