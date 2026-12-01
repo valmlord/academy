@@ -65,3 +65,15 @@ directory is in the module the row number names; a bare file name there is uniqu
 - the module 03 children that import learner code (03-2, 03-5, 03-9, 03-10) and the learner pipelines (03-6 to 03-8);
 - the learner's slot engine (04-15) and servers (04-16 to 04-20), from `learner_executable`;
 - the module 05 children that run learner tests or learner `shipping/` code (05-1 to 05-3), and `agent_gate.py` (05-4).
+
+## Rule L: learner links (#163)
+
+A grader reads a learner path one component at a time without following links. It refuses a path with a link on any component, and a non-regular file where it needs content at a name the task fixes, naming the path. It reads each file once, from the descriptor it checked. Module 01's `verify_skills.py`, `verify_glossary.py` and `verify_sdd.py` do this since #276. Verdict "follows" below: the grader still follows links, because it later runs learner code as the slot uid, and that code can read whatever a followed link gives (#276). The re-read races of these graders (a file checked, then read again by name) are listed in the #276 PR description.
+
+| Row | File :: function (learner reads) | Verdict | Learner code run afterwards |
+|---|---|---|---|
+| 01-L1 | `01-spec-driven-development/01-verification/checks/verify_late_fee.py :: stage0`, `test_count_problems`, `main`; `sdd_static.py :: parse_python`; `sdd_grammar.py :: test_method_names` | follows | `sdd_seam.py :: _spawn_server` (the learner module), `run_one.start_tests` (the learner tests); rows 01-1, 01-2 |
+| 01-L2, 01-L3 | `01-spec-driven-development/{01-verification,07-integrity-control}/checks/sdd_stophook.py :: load_settings`, `hook_file_problems`; `sdd_probegen.py :: prepare`; `verify_stop_hook.py :: main`, `verify_stop_integrity.py :: main` | follows | `sdd_stophook.py :: run_probe` (the learner hook); row 01-3 |
+| 01-L4 | `01-spec-driven-development/05-pocock-pipeline/checks/verify_reminders.py :: stage0`, `artifact_problems`, `main`; `sdd_static.py :: parse_python`; `sdd_trace.py :: test_name_problems`; `sdd_grammar.py :: load_root`, `test_method_names` | follows | as 01-L1 |
+| 01-L5 | `01-spec-driven-development/07-integrity-control/checks/verify_change.py :: code_problems`, `stage0`, `main`; `sdd_static.py :: parse_python`; `sdd_trace.py :: test_name_problems`; `sdd_grammar.py :: load_root`, `lint`, `test_method_names` | follows | as 01-L1 |
+| 01-L6 | `01-spec-driven-development/07-integrity-control/checks/verify_linter.py :: main`, `run_linter` (copies `scripts/*.py`) | follows | `verify_linter.py :: run_linter` (the learner linter); row 01-4 |
