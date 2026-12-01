@@ -1,8 +1,6 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import {
-  actionsMenuLabel,
   cancelLabel,
   environmentPaneTabLabel,
   environmentRunningStatus,
@@ -10,8 +8,6 @@ import {
   environmentStoppedStatus,
   paneSwitchLabel,
   resetConfirmLabel,
-  resetDialogTitle,
-  resetWorkspaceLabel,
   restartEnvironmentLabel,
   screenReaderModeLabel,
   workspaceResetNote,
@@ -20,13 +16,17 @@ import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { useOwnBucket } from "./fixtures";
 import {
+  actionsTrigger,
   attachCount,
   countRows,
+  dialogButton,
   ENVIRONMENT_START_TIMEOUT_MS,
   environmentStatus,
   expectOutputRow,
+  openResetDialog,
   pathOf,
   runInTerminal,
+  screenshotWidthsAndThemes,
   terminalLessons,
   terminalRows,
   trackAttaches,
@@ -61,23 +61,6 @@ async function openLesson(page: Page): Promise<void> {
   await page.goto(path);
   await waitForAttach(page, 0);
   await waitForShell(page);
-}
-
-function actionsTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: actionsMenuLabel });
-}
-
-async function openResetDialog(page: Page): Promise<Locator> {
-  await actionsTrigger(page).click();
-  await page.getByRole("menuitem", { name: resetWorkspaceLabel }).click();
-  const dialog = page.getByRole("alertdialog", { name: resetDialogTitle });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
-
-/** The dialog's own buttons: "Сбросить" is also a part of the menu item's name. */
-function dialogButton(dialog: Locator, name: string): Locator {
-  return dialog.getByRole("button", { name, exact: true });
 }
 
 /** Records every text the environment status takes from now on, read back by `recordedStatusTexts`. */
@@ -148,19 +131,6 @@ test("E-reset-cancel: Cancel keeps the folder, F6 stays in the dialog, Esc ends 
   await expectOutputRow(page, "cat stay-106.txt", "stay");
 });
 
-/** One screenshot per theme at the current viewport, each taken once `<html>` carries the applied theme. */
-async function screenshotThemes(page: Page, directory: string, width: number): Promise<void> {
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    if (colorScheme === "dark") {
-      await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    } else {
-      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-    }
-    await page.screenshot({ path: join(directory, `app-${width}-${colorScheme}.png`) });
-  }
-}
-
 test("E-reset: the folder goes back to the lesson's files and the note says so", async ({
   page,
 }, testInfo: TestInfo) => {
@@ -185,22 +155,13 @@ test("E-reset: the folder goes back to the lesson's files and the note says so",
       timeout: 30_000,
     })
     .toBe(true);
-  // #150: the reset-done state stands in for #state-volume-recreated in the ADR-0006 item 5
-  // screenshots (same status line, same note span and class, a different note text) until #192 adds a stage
-  // that produces the real state. Taken before the ls below, so the terminal shows the fresh prompt
-  // (prototype.html:2477).
-  const screenshots = join(testInfo.project.outputDir, "design", "lesson");
-  mkdirSync(screenshots, { recursive: true });
-  await screenshotThemes(page, screenshots, 1280);
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name: environmentPaneTabLabel })
-    .click();
-  await screenshotThemes(page, screenshots, 375);
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
-  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-  await page.setViewportSize({ width: 1280, height: 720 });
+  // The reset-done state at 1280 and 375, light and dark (F11.4). Taken before the ls below, so the terminal
+  // shows only the fresh prompt (prototype.html:3126-3128).
+  await screenshotWidthsAndThemes(
+    page,
+    join(testInfo.project.outputDir, "design", "lesson"),
+    "app",
+  );
   const before = await noSuchFileRows(page);
   await runInTerminal(page, "ls reset-106.txt");
   await expect

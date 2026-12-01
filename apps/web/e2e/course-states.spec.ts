@@ -13,12 +13,7 @@ import {
 import { type CourseStage, createCourseStage } from "../lib/course-stage";
 import { catalogPath } from "../lib/routes";
 import { COURSE_DIR, type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
-import {
-  baseURL,
-  COURSE_UNREADABLE_PROJECT,
-  DESTRUCTIVE_E2E,
-  isSwitchOn,
-} from "../playwright.config";
+import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
@@ -88,7 +83,7 @@ test.beforeEach(async () => {
   stage = undefined;
   if (!DESTRUCTIVE_E2E.isAllowed) throw new CourseStatesRefusedError(DESTRUCTIVE_E2E.reason);
   const containerId = await resolveStackWebContainer(
-    { hostPort: new URL(baseURL).port, expectedProject: COURSE_UNREADABLE_PROJECT },
+    { hostPort: new URL(baseURL).port, expectedProject: STACK_COMPOSE_PROJECT },
     docker,
   );
   stage = createCourseStage(containerId, docker);
