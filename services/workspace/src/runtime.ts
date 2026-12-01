@@ -104,6 +104,12 @@ export interface CheckStartSpec {
   /** The check's `run` text, handed to `/bin/sh -c` after the setup. */
   run: string;
   slot: CheckSlot;
+  /**
+   * Called once, synchronously, right before the attached exec start is sent; from that call on Docker may have
+   * started the exec. It only notifies and cannot stop the start. It must not throw: `startCheck` would then
+   * reject with an error other than `CheckNotStartedError`, which the port forbids.
+   */
+  beforeExecStart?: () => void;
 }
 
 /**

@@ -346,6 +346,7 @@ export class DockerRuntime implements WorkspaceRuntime {
       throw new CheckNotStartedError(stageOfExecCreateFailure(error), "exec-create", error);
     }
     let socket: Duplex;
+    spec.beforeExecStart?.();
     try {
       socket = await this.#engine.startAttachedExec(execId);
     } catch (error: unknown) {
