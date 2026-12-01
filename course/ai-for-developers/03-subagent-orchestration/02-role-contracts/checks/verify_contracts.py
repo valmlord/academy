@@ -2,7 +2,7 @@
 
 Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_contracts.py"`. Exit 0 pass, 1 fail. No
 learner code runs: the check reads `pipeline/contracts/<role>.md` and `<role>.schema.json`, each a regular file
-reached through real folders; a link or a non-regular file on that path is refused by name (rule L).
+reached through real folders; a link on that path is refused by name (rule L).
 
 - C1: each contract has the sections "Цель", "Формат вывода", "Границы", each non-empty (form only; the
   rubric grades the meaning).

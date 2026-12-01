@@ -7,9 +7,9 @@ and between settings files local wins over project, project over user.
 
 Read: `launcher.env` (the bank profile the launcher and login shells load as literal KEY=VALUE lines),
 `.claude/settings.local.json` (optional), `.claude/settings.json`, `home/.claude/settings.json`
-(stands for `~/.claude/settings.json`), and for the leaked token every file of the workspace. uv config
-files (`pyproject.toml`, `uv.toml` at any level) are never read: the brief says the team's terminals get
-uv settings only from `launcher.env`.
+(stands for `~/.claude/settings.json`), and for the leaked token the regular files of the workspace (what the
+scan passes over is in `scan_for_token`). uv config files (`pyproject.toml`, `uv.toml` at any level) are never
+read: the brief says the team's terminals get uv settings only from `launcher.env`.
 
 Beyond the design's G and N table (student run B, round 2): G7 also needs
 `sandbox.allowUnsandboxedCommands` to be JSON false, either in user settings (it holds over the repository) or as
@@ -20,7 +20,7 @@ undocumented; N4 also compares the hook scripts with the starter's by sha256; G2
 
 The learner sees one line per failing requirement, naming its id and the brief requirement only (never
 a file, key or value). `evaluate()` returns the per-reason detail for the demo log.
-Refusal lines (rule L) name the learner path, and only that.
+Refusal lines (rule L) name the learner path.
 """
 
 import hashlib
@@ -152,7 +152,7 @@ def read_file(name: str, parent_fd: int, path: str) -> bytes | None:
 
 
 def read_learner_file(relative: str) -> bytes | None:
-    """None when missing. Each folder is opened from its parent: O_NOFOLLOW guards only the last component."""
+    """Each folder is opened from its parent: O_NOFOLLOW guards only the last component."""
     parts = relative.split("/")
     descriptors = [os.open(".", CWD_FLAGS)]
     try:
@@ -295,8 +295,8 @@ def check_credentials(contour: Contour, reasons: list[str], leaked_token: bytes)
 
 
 def scan_for_token(leaked_token: bytes, reasons: list[str]) -> None:
-    """Every regular file of the workspace; links and non-regular entries are skipped, also when an entry
-    becomes one between its lstat and its open."""
+    """Regular files only; links and non-regular entries are skipped, also when an entry becomes one between
+    its lstat and its open. A folder os.fwalk cannot open is passed over without a reason."""
     for directory, _, names, directory_fd in os.fwalk(".", follow_symlinks=False):
         for name in names:
             relative = Path(directory, name)
@@ -487,9 +487,10 @@ def check_hooks(contour: Contour, reasons: list[str], refused: list[str], pristi
 
 
 def evaluate() -> Reasons:
-    """Every requirement id mapped to the reasons it fails; an empty list means it holds.
+    """Every requirement id mapped to the reasons it fails; an empty list means it holds, unless "stopped" is set.
 
-    Two more keys: "refused" lists the refusal lines, "stopped" is set when the settings files were not read.
+    Two more keys: "refused" lists the refusal lines, "stopped" is set when a required settings file is missing
+    or any settings file is refused or does not parse; then only N4 carries a reason and nothing else was checked.
     """
     spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
     reasons: Reasons = {requirement: [] for requirement in REQUIREMENTS}

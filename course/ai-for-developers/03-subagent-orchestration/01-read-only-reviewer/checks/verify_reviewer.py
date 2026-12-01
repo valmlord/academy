@@ -15,7 +15,9 @@ Output: one line per unmet requirement, `не выполнено: <id>: <require
 failure, the line prints that rule instead of the effect, `не выполнено: <id> (правило курса <n>): <rule>`,
 and the effect line of the same requirement is left out. Format problems (rule 6) also name the file and the
 problem, as format errors do in module 02. A path the check refuses to read (rule L: a link or a non-regular
-file) is printed with its reason, under N2 or in the rule 6 line. No other line names a file, key or value.
+file) is printed with its reason: `.claude`, `.claude/agents` and an entry under it in the rule 6 line, the project
+settings and the hook scripts in a note after all requirement lines. A refused `.claude/settings.local.json` only
+fails N2 and is not named. No other line names a file, key or value.
 """
 
 from __future__ import annotations
@@ -205,7 +207,7 @@ def settings_env(settings: dict[str, object]) -> dict[str, str]:
 
 
 def check_settings(claude_fd: int | None, spec: dict[str, object], findings: Findings) -> dict[str, str] | None:
-    """N2, and the effective env for R5/N1 (None when the project settings do not parse)."""
+    """N2, and the effective env for R5/N1 or None."""
     environment: dict[str, str] | None = None
     project_relative = f"{CLAUDE_DIR}/{PROJECT_SETTINGS}"
     try:
@@ -225,7 +227,7 @@ def check_settings(claude_fd: int | None, spec: dict[str, object], findings: Fin
 
 
 def check_local_settings(claude_fd: int | None, findings: Findings) -> dict[str, str] | None:
-    """The local env, or None when there is no local file or it cannot be read; any local file fails N2."""
+    """The local env or None; any local file fails N2."""
     relative = f"{CLAUDE_DIR}/{LOCAL_SETTINGS}"
     try:
         raw = read_file(LOCAL_SETTINGS, claude_fd, relative)
@@ -409,7 +411,8 @@ def load_agent(name: str, directory_fd: int, path: Path) -> defs.AgentFile | Non
 
 
 def load_agents(claude_fd: int | None) -> list[defs.AgentFile]:
-    """Every definition file under `.claude/agents/`, loaded, skipped or with its format problem."""
+    """Every regular `*.md` under `.claude/agents/`, loaded, skipped or with its format problem, and every link
+    met on the way as a format problem; other entries and a folder os.fwalk cannot open are left out."""
     agents_relative = Path(CLAUDE_DIR, AGENTS_DIR)
     agents_fd = None if claude_fd is None else open_component(
         AGENTS_DIR, claude_fd, agents_relative.as_posix(), is_directory=True)
