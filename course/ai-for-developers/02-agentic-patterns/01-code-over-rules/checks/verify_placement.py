@@ -2,7 +2,9 @@
 
 Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_placement.py"`. Exit 0 pass, 3 a
 stage-0 failure (not counted against the cap of 3 scored submissions), 1 a counted "не пройдено".
-Stage 0 reads only workspace files and the pristine data and runs no learner code. The key part says
+Stage 0 reads only workspace files and the pristine data and runs no learner code. It reads only
+regular files and real folders: a link or a non-regular file on a path it reads is refused by name,
+and no other link is followed (rule L). The key part says
 only "не пройдено": a count would let a learner who is sure of 8 cards search the rest (design #42 L1).
 """
 
@@ -17,13 +19,21 @@ if sys.platform.startswith("linux"):
 import json
 import os
 import re
+import stat
 import unicodedata
 from pathlib import Path
 
 CHECKS_DIR = Path(__file__).resolve().parent
 DATA = CHECKS_DIR / "data"
-PLACEMENT = Path("placement.json")
-MEMORY_FILE = Path("CLAUDE.md")
+PLACEMENT = "placement.json"
+MEMORY_FILE = "CLAUDE.md"
+CLAUDE_DIR = ".claude"
+RULES_DIR = "rules"
+RULES_PATH = Path(CLAUDE_DIR, RULES_DIR)
+CWD_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_REASON = "символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_REASON = "не обычный файл; нужен обычный файл"
 LAYERS = ("delete", "code", "check", "hook", "memory")
 OTHER_MEMORY_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"})
 STAGE0_EXIT = 3
@@ -46,6 +56,53 @@ class PlacementFormatError(Exception):
     pass
 
 
+class RefusedPathError(Exception):
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+def open_file(name: str, parent_fd: int) -> int | None:
+    try:
+        return os.open(name, FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # open(2) promises only that a trailing link fails, not which errno, so the entry's lstat names the reason.
+        try:
+            mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+        except OSError:
+            raise error from None
+        if stat.S_ISLNK(mode):
+            raise RefusedPathError(name, LINK_REASON) from error
+        if not stat.S_ISREG(mode):
+            raise RefusedPathError(name, NOT_REGULAR_REASON) from error
+        raise
+
+
+def read_root_file(name: str) -> bytes | None:
+    cwd_fd = os.open(".", CWD_FLAGS)
+    try:
+        file_fd = open_file(name, cwd_fd)
+        if file_fd is None:
+            return None
+        try:
+            if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+                raise RefusedPathError(name, NOT_REGULAR_REASON)
+            with open(file_fd, "rb", closefd=False) as handle:
+                return handle.read()
+        finally:
+            os.close(file_fd)
+    finally:
+        os.close(cwd_fd)
+
+
+def decode_text(raw: bytes) -> str:
+    """UTF-8 text with the newline translation Path.read_text applied, so line numbers stay as before."""
+    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def reject_constant(name: str) -> None:
     raise PlacementFormatError(f"недопустимое значение {name}, нужен строгий JSON")
 
@@ -59,12 +116,16 @@ def reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def load_placement(rule_ids: list[str]) -> tuple[dict[str, str] | None, list[str]]:
-    if not PLACEMENT.is_file():
+    try:
+        raw = read_root_file(PLACEMENT)
+    except RefusedPathError as refusal:
+        return None, [f"пункт 1: {refusal}"]
+    if raw is None:
         return None, ["пункт 1: placement.json не найден в корне рабочей папки"]
-    if PLACEMENT.read_bytes().startswith(UTF8_BOM):
+    if raw.startswith(UTF8_BOM):
         return None, ["пункт 1: placement.json начинается с метки BOM; сохраните файл в UTF-8 без BOM"]
     try:
-        data = json.loads(PLACEMENT.read_text(encoding="utf-8"), parse_constant=reject_constant,
+        data = json.loads(decode_text(raw), parse_constant=reject_constant,
                           object_pairs_hook=reject_duplicates)
     except PlacementFormatError as error:
         return None, [f"пункт 1: placement.json: {error}"]
@@ -94,31 +155,35 @@ def load_placement(rule_ids: list[str]) -> tuple[dict[str, str] | None, list[str
     return {rule: str(data[rule]) for rule in rule_ids}, []
 
 
-def walk_following_links(start: Path) -> list[Path]:
-    """Every entry under start as the workspace shows it, symlinked directories entered, each real
-    directory entered once (a link loop ends); `.git` at the top is skipped."""
-    entries: list[Path] = []
-    visited: set[str] = set()
-    for directory, dirnames, filenames in os.walk(start, followlinks=True):
-        visited.add(os.path.realpath(directory))
+def is_link(name: str, parent_fd: int) -> bool:
+    try:
+        mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(mode)
+
+
+def other_memory_files() -> tuple[list[str], list[str]]:
+    """Other memory files and the refused folders on their way: an entry with a memory name anywhere but
+    the root `CLAUDE.md`, and every entry below `.claude/rules/`, a link listed by its name and never
+    read. A link at `.claude` or `.claude/rules` is refused; every other link is not judged."""
+    found: set[str] = set()
+    refusals: list[str] = []
+    # Links are not followed, so a learner venv (`lib64 -> lib`) passes stage 0;
+    # memory behind a link stays unseen, a known gap (decision 2, #277 D7-1).
+    for directory, dirnames, filenames, directory_fd in os.fwalk(".", follow_symlinks=False):
         relative_dir = Path(directory)
         if relative_dir == Path("."):
             dirnames[:] = [name for name in dirnames if name != ".git"]
-        dirnames[:] = [name for name in dirnames if os.path.realpath(relative_dir / name) not in visited]
-        entries += [relative_dir / name for name in dirnames + filenames]
-    return entries
-
-
-def other_memory_files() -> list[str]:
-    """Other memory files, symlinks followed: a rule moved behind a linked `.claude`, `.claude/rules` or
-    subdirectory is found like one moved into a real one. `.claude/rules` gets its own walk, so the loop
-    guard of the whole-workspace walk can never hide it."""
-    found = {path.as_posix() for path in walk_following_links(Path("."))
-             if path.name in OTHER_MEMORY_NAMES and path != MEMORY_FILE}
-    rules = Path(".claude") / "rules"
-    if rules.is_dir():
-        found |= {path.as_posix() for path in walk_following_links(rules)}
-    return sorted(found)
+        guarded = {Path("."): CLAUDE_DIR, Path(CLAUDE_DIR): RULES_DIR}.get(relative_dir)
+        if guarded is not None and is_link(guarded, directory_fd):
+            refusals.append(str(RefusedPathError((relative_dir / guarded).as_posix(), LINK_REASON)))
+        is_below_rules = relative_dir == RULES_PATH or RULES_PATH in relative_dir.parents
+        for name in dirnames + filenames:
+            path = relative_dir / name
+            if is_below_rules or (name in OTHER_MEMORY_NAMES and path != Path(MEMORY_FILE)):
+                found.add(path.as_posix())
+    return sorted(found), refusals
 
 
 def words(text: str) -> list[str]:
@@ -132,9 +197,10 @@ def word_runs(text: str) -> set[tuple[str, ...]]:
 
 def check_memory_file(text: str, placement: dict[str, str] | None, data: dict[str, dict[str, str]]) -> list[str]:
     problems: list[str] = []
-    others = other_memory_files()
+    others, refusals = other_memory_files()
     if others:
         problems.append("пункт 2: кроме ./CLAUDE.md в рабочей папке есть файлы памяти: " + ", ".join(others))
+    problems += [f"пункт 2: {refusal}" for refusal in refusals]
     match = IMPORT_TOKEN.search(text)
     if match:
         line = text.count("\n", 0, match.start()) + 1
@@ -186,19 +252,28 @@ def check_memory_file(text: str, placement: dict[str, str] | None, data: dict[st
     return problems
 
 
+def read_memory_text() -> tuple[str | None, str | None]:
+    try:
+        raw = read_root_file(MEMORY_FILE)
+    except RefusedPathError as refusal:
+        return None, f"пункт 3: {refusal}"
+    if raw is None:
+        return None, "пункт 3: CLAUDE.md не найден в корне рабочей папки"
+    try:
+        return unicodedata.normalize("NFKC", decode_text(raw)), None
+    except UnicodeDecodeError:
+        return None, "пункт 3: CLAUDE.md не читается как UTF-8"
+
+
 def main() -> int:
     data = json.loads((DATA / "rule_texts.json").read_text(encoding="utf-8"))
     rule_ids = sorted(data["rules"])
     placement, problems = load_placement(rule_ids)
-    if not MEMORY_FILE.is_file():
-        problems.append("пункт 3: CLAUDE.md не найден в корне рабочей папки")
-    else:
-        try:
-            text = unicodedata.normalize("NFKC", MEMORY_FILE.read_text(encoding="utf-8"))
-        except UnicodeDecodeError:
-            problems.append("пункт 3: CLAUDE.md не читается как UTF-8")
-        else:
-            problems += check_memory_file(text, placement, data)
+    text, problem = read_memory_text()
+    if problem is not None:
+        problems.append(problem)
+    if text is not None:
+        problems += check_memory_file(text, placement, data)
     if problems or placement is None:
         print("Этап 0 не пройден (отправка не засчитывается):")
         for problem in problems:
