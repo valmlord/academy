@@ -1,11 +1,12 @@
 "use client";
 
 import { Component, createRef, type ReactNode } from "react";
-import { isFocusLeftToRetry, takePendingRetry } from "@/components/retry-button";
+import { isFocusLeftToRetry, RETRY_START_EVENT, takePendingRetry } from "@/components/retry-button";
 import {
   type FocusPlace,
   type RetryFocusLayout,
   resolveRetryFocus,
+  retryAnnouncement,
   type TakenRetry,
 } from "@/lib/dashboard-retry-focus";
 
@@ -20,6 +21,8 @@ import {
 // remount gets no snapshot and moves no focus.
 //
 // ES6's status container is rendered here, before the children (#263 design D8), so it follows the h1 in every state.
+// AN1 (ia.md) writes it from componentDidUpdate after the move, one task later (D1), only in a commit that took a retry
+// flag (D3); a RetryButton press empties it through RETRY_START_EVENT (D2).
 
 export interface DashboardRetryFocusProps {
   layout: RetryFocusLayout;
@@ -56,6 +59,22 @@ function placeOf(element: Element | null, layout: RetryFocusLayout): FocusPlace 
 
 export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
   private readonly status = createRef<HTMLDivElement>();
+  private pendingStatus: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly emptyStatus = (): void => {
+    clearTimeout(this.pendingStatus);
+    this.pendingStatus = undefined;
+    if (this.status.current !== null) this.status.current.textContent = "";
+  };
+
+  componentDidMount(): void {
+    window.addEventListener(RETRY_START_EVENT, this.emptyStatus);
+  }
+
+  componentWillUnmount(): void {
+    window.removeEventListener(RETRY_START_EVENT, this.emptyStatus);
+    clearTimeout(this.pendingStatus);
+  }
 
   getSnapshotBeforeUpdate(prevProps: DashboardRetryFocusProps): FocusSnapshot {
     const focused = document.activeElement;
@@ -73,7 +92,7 @@ export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
   }
 
   componentDidUpdate(
-    _prevProps: DashboardRetryFocusProps,
+    prevProps: DashboardRetryFocusProps,
     _prevState: unknown,
     snapshot: FocusSnapshot,
   ): void {
@@ -83,7 +102,16 @@ export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
       focus: { place: snapshot.place, isRemoved },
       after: this.props.layout,
     });
-    if (targetId !== null) document.getElementById(targetId)?.focus();
+    const target = targetId === null ? null : document.getElementById(targetId);
+    target?.focus();
+    if (snapshot.retry === null) return;
+    // #263 design D6: "landed" means focus is on the target after the call.
+    const landedTitleId = target !== null && document.activeElement === target ? targetId : null;
+    const text = retryAnnouncement(prevProps.layout, this.props.layout, landedTitleId);
+    if (text === null) return;
+    this.pendingStatus = setTimeout(() => {
+      if (this.status.current !== null) this.status.current.textContent = text;
+    }, 0);
   }
 
   render(): ReactNode {

@@ -3,7 +3,7 @@ import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeAnyRetryFocus } from "@/components/retry-button";
-import { nextLessonHeading, retryLabel } from "@/lib/copy";
+import { courseErrorTitle, nextLessonHeading, retryLabel, rootErrorTitle } from "@/lib/copy";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -11,6 +11,7 @@ import {
   createCourseFixture,
   FIXTURE_COURSE_ID,
   makeBrokenCourseReadable,
+  THEORY_COURSE_TITLE,
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { useCourseRoot } from "@/test/course-server-fake";
@@ -355,5 +356,288 @@ describe("the dashboard retry focus judged before the result renders", () => {
     await releaseRetryAnswer();
 
     expect(document.activeElement).toBe(byId("root-error-title"));
+  });
+});
+
+// broken-course's own module: with its course.yaml readable, breaking it fails the course with the title known.
+const BROKEN_MODULE = `${BROKEN_COURSE_ID}/00-only/module.yaml`;
+
+function statusText(): string | null {
+  return byId("dashboard-status").textContent;
+}
+
+function runPendingTimers(): void {
+  act(() => {
+    vi.runOnlyPendingTimers();
+  });
+}
+
+/**
+ * A1's walk up to the answer's commit: fixture-course loads, broken-course breaks meanwhile with its title known.
+ * Returns the step that restores broken-course's module.
+ */
+async function walkToOtherBroke(): Promise<() => void> {
+  const restoreFixture = await renderFixtureModuleBroken();
+  restoreFixture();
+  const restoreBroken = breakFile(BROKEN_MODULE);
+  await queueDashboard();
+  await pressRetry(FIXTURE_COURSE_ID);
+  await releaseRetryAnswer();
+  return restoreBroken;
+}
+
+describe("the dashboard status container after a retry (AN1)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("announces a course that broke meanwhile one task after the focus move (AC83, AN1)", async () => {
+    await walkToOtherBroke();
+
+    expect(document.activeElement).toBe(byId(`course-${FIXTURE_COURSE_ID}-heading`));
+    expect(statusText()).toBe("");
+    runPendingTimers();
+    expect(statusText()).toBe(`${courseErrorTitle}: Broken course`);
+  });
+
+  // The focus target after the release proves the re-read committed, so the empty text is not a missed commit.
+  it.each<[string, () => Promise<string | undefined>, string]>([
+    [
+      "a RO1 Card before and after",
+      async () => {
+        const restore = await renderFixtureModuleBroken();
+        restore();
+        return FIXTURE_COURSE_ID;
+      },
+      `course-${FIXTURE_COURSE_ID}-heading`,
+    ],
+    [
+      "b RO2 the course fails again",
+      async () => {
+        await renderFixtureModuleBroken();
+        return FIXTURE_COURSE_ID;
+      },
+      `course-${FIXTURE_COURSE_ID}-error-title`,
+    ],
+    [
+      "c RO3 the root error loads",
+      async () => {
+        useCourseRoot(path.join(fixture.root, "absent"));
+        await renderDashboard();
+        makeBrokenCourseReadable(fixture);
+        useCourseRoot(fixture.root);
+        return undefined;
+      },
+      "next-lesson-heading",
+    ],
+    [
+      "d RO5 the root error fails again",
+      async () => {
+        useCourseRoot(path.join(fixture.root, "absent"));
+        await renderDashboard();
+        return undefined;
+      },
+      "root-error-title",
+    ],
+    [
+      "e FB7 the root became unreadable",
+      async () => {
+        await renderFixtureModuleBroken();
+        useCourseRoot(path.join(fixture.root, "absent"));
+        return FIXTURE_COURSE_ID;
+      },
+      "root-error-title",
+    ],
+    [
+      "f FB2 the retried course was removed",
+      async () => {
+        await renderFixtureModuleBroken();
+        rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+        return FIXTURE_COURSE_ID;
+      },
+      `course-${BROKEN_COURSE_ID}-heading`,
+    ],
+    [
+      "g FB2 the retried course was renamed",
+      async () => {
+        await renderFixtureModuleBroken();
+        rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+        writeTheoryOnlyCourse(fixture, "fixture-renamed");
+        return FIXTURE_COURSE_ID;
+      },
+      "course-fixture-renamed-heading",
+    ],
+    [
+      "h another course still fails as before",
+      async () => {
+        const restore = breakFile(FIXTURE_MODULE);
+        useCourseRoot(fixture.root);
+        await renderDashboard();
+        restore();
+        return FIXTURE_COURSE_ID;
+      },
+      `course-${FIXTURE_COURSE_ID}-heading`,
+    ],
+  ])("announces nothing when %s (AN1, AC83)", async (_case, arrange, focusTargetId) => {
+    const courseId = await arrange();
+    await queueDashboard();
+
+    await pressRetry(courseId);
+    await releaseRetryAnswer();
+    expect(document.activeElement).toBe(byId(focusTargetId));
+    runPendingTimers();
+
+    expect(statusText()).toBe("");
+  });
+
+  it("announces a newly broken course beside a retried course that fails again (AN1)", async () => {
+    await renderFixtureModuleBroken();
+    breakFile(BROKEN_MODULE);
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    await releaseRetryAnswer();
+    runPendingTimers();
+
+    expect(document.activeElement).toBe(byId(`course-${FIXTURE_COURSE_ID}-error-title`));
+    expect(statusText()).toBe(`${courseErrorTitle}: Broken course`);
+  });
+
+  it("announces the root error when focus did not land on its title (AN1)", async () => {
+    await renderFixtureModuleBroken();
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(() => undefined);
+    try {
+      await releaseRetryAnswer();
+    } finally {
+      focus.mockRestore();
+    }
+    expect(document.activeElement).toBe(document.body);
+    runPendingTimers();
+
+    expect(statusText()).toBe(rootErrorTitle);
+  });
+
+  it("announces a newly broken course when the learner moved focus outside main (AN1, RG1)", async () => {
+    makeBrokenCourseReadable(fixture);
+    const restore = breakFile(FIXTURE_MODULE);
+    useCourseRoot(fixture.root);
+    const outside = await renderDashboardAfterOutsideLink();
+    restore();
+    breakFile(BROKEN_MODULE);
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    outside.focus();
+    await releaseRetryAnswer();
+    runPendingTimers();
+
+    expect(document.activeElement).toBe(outside);
+    expect(statusText()).toBe(`${courseErrorTitle}: Broken course`);
+  });
+
+  it("announces the root error when the learner moved focus outside main (AN1, RG1)", async () => {
+    makeBrokenCourseReadable(fixture);
+    const restore = breakFile(FIXTURE_MODULE);
+    useCourseRoot(fixture.root);
+    const outside = await renderDashboardAfterOutsideLink();
+    restore();
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    outside.focus();
+    await releaseRetryAnswer();
+    runPendingTimers();
+
+    expect(document.activeElement).toBe(outside);
+    expect(statusText()).toBe(rootErrorTitle);
+  });
+
+  it("announces each error block the root error's retry shows (AN1, D4)", async () => {
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await renderDashboard();
+    useCourseRoot(fixture.root);
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+    runPendingTimers();
+
+    expect(document.activeElement).toBe(byId("next-lesson-heading"));
+    expect(statusText()).toBe(`${courseErrorTitle}: ${BROKEN_COURSE_ID}`);
+  });
+
+  it("announces a renamed course that still fails (AN1, FB2)", async () => {
+    await renderFixtureModuleBroken();
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    writeTheoryOnlyCourse(fixture, "fixture-renamed");
+    breakFile("fixture-renamed/00-reading/module.yaml");
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    await releaseRetryAnswer();
+    runPendingTimers();
+
+    expect(document.activeElement).toBe(byId("course-fixture-renamed-heading"));
+    expect(statusText()).toBe(`${courseErrorTitle}: ${THEORY_COURSE_TITLE}`);
+  });
+
+  it("announces nothing on an update without a retry (AN1, D3)", async () => {
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    const { rerender } = render(await DashboardPage());
+    breakFile(BROKEN_MODULE);
+    const page = await DashboardPage();
+
+    act(() => {
+      rerender(page);
+    });
+    expect(byId(`course-${BROKEN_COURSE_ID}-error-title`)).toBeInTheDocument();
+    runPendingTimers();
+
+    expect(statusText()).toBe("");
+  });
+
+  it("empties the status container when the next retry is pressed (AN1)", async () => {
+    const restore = await walkToOtherBroke();
+    runPendingTimers();
+    expect(statusText()).toBe(`${courseErrorTitle}: Broken course`);
+    restore();
+    await queueDashboard();
+
+    await pressRetry(BROKEN_COURSE_ID);
+    expect(statusText()).toBe("");
+    await releaseRetryAnswer();
+    expect(document.activeElement).toBe(byId(`course-${BROKEN_COURSE_ID}-heading`));
+    runPendingTimers();
+
+    expect(statusText()).toBe("");
+  });
+
+  it("drops a scheduled text when the next retry is pressed before it is written (AN1)", async () => {
+    const restore = await walkToOtherBroke();
+    expect(statusText()).toBe("");
+    restore();
+    await queueDashboard();
+
+    await pressRetry(BROKEN_COURSE_ID);
+    // An async act: after a sync one here the release below does not commit and focus stays on the button.
+    await act(async () => {
+      vi.runOnlyPendingTimers();
+    });
+    expect(statusText()).toBe("");
+    await releaseRetryAnswer();
+    expect(document.activeElement).toBe(byId(`course-${BROKEN_COURSE_ID}-heading`));
+    runPendingTimers();
+
+    expect(statusText()).toBe("");
   });
 });
