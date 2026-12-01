@@ -61,8 +61,8 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    visible lessons in v1 (only `command` shipped), 35 once #36 ships `quiz`.
 2. F18.2 Learner sees one row per module in course order, by the first form that matches: a module with
    one or more counted lessons shows title, "2 из 6 уроков" over its counted lessons (N stored "Пройден", M
-   counted) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (#101 D6,
-   accepted: the row counts what can be finished); a module with visible lessons but no counted lesson
+   all counted lessons) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (#101 D6,
+   accepted: the row counts what can be finished); a module with visible lessons and no counted lesson
    (state 2 of #147, not reachable with today's course) shows its title and the status "Доступен" (`ia.md`
    module status set) with no count and no bar; a module with no visible lesson shows "Готовится" and no
    bar. Because: ADR-0007 gives a module with 0 counted lessons no status and no percentage, so "0 из 0
@@ -119,7 +119,7 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 - Session expired during the read: F2 (the page-level alert), not this error state.
 
 **Empty states:**
-- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted; a
+- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted lessons; a
   module with no counted lesson "Доступен" or "Готовится", F18.2). Before #35 the
   F18.3-F18.5 sections are not rendered at all (R6): no heading, no placeholder, no "$0". From #35:
   section "Последние попытки" with the text "Попыток пока нет", section "Где трудно" with "Пока нет
@@ -129,7 +129,7 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
   `ready`): "Последние попытки" shows "Попыток пока нет"; the total (#37) still counts their cost (A72-3).
 - No check qualifies for "Где трудно" (nothing failed twice, nothing closed, or every such check passed
   later): "Пока нет проверок, которые не удаются".
-- No counted lesson (no visible lesson, or visible lessons none of which is counted), course error, before
+- No counted lesson (no visible lesson, or visible lessons and no counted lesson), course error, before
   #30: no progress section at all (`dashboard.md`); until #220 (from #220 the course's block has no course
   line and no module rows: `ia.md` "Rules (#218)" rows "course block", "dashboard order", "root error";
   [ES1](ia.md#ES1)), because a course line over 0 counted lessons would be "0 из 0" (ADR-0007 rule 8).

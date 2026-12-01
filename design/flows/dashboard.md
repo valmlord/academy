@@ -82,7 +82,7 @@ or #34 ships no lesson can be started, so the card always reads "Начать" (
   and the catalog shows each one's "Не пройден".
 - No `ready` lesson at all: until #220 "В курсе пока нет готовых уроков" with no button; from #220 the Card
   by `ia.md` A218-2, the blocks by "Rules (#218)" row "course block".
-- Visible lessons, none counted (state 1 of #147; no course reaches it today, only a content change or a
+- Visible lessons and no counted lesson (state 1 of #147; no course reaches it today, only a content change or a
   fixture): from #220 the course's block in the empty form, with "Платформа пока не проверяет ни один урок
   курса" in place of "В курсе пока нет готовых уроков" ("Rules (#218)" row "course block"). Because "В курсе
   пока нет готовых уроков" would be false (the lessons are `ready` and listed in the catalog), and ADR-0007
