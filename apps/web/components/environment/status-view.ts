@@ -1,4 +1,5 @@
 import {
+  agentApiKeyNote,
   connectionLostStatus,
   dockerDownStatus,
   environmentCreatingStatus,
@@ -26,7 +27,8 @@ import type { EnvironmentNote, TerminalFailure, TerminalStatus } from "@/lib/ter
 import type { StatusIconKind } from "../status-icon";
 
 // What the environment region shows for a machine status: #32 design 3.6 copy table, with Delta 2.2's
-// starting row. Kept apart from the component so each row is checked without rendering a terminal.
+// starting row, and the agent API key note (F8.3). Kept apart from the component so each row is checked without
+// rendering a terminal.
 
 /** `act` calls the machine's status action; `course` is the link to the course page (rejected). */
 export type StatusAction = { kind: "act"; label: string } | { kind: "course"; label: string };
@@ -38,6 +40,8 @@ export interface StatusView {
   text: string;
   /** The slow-start, reset or recreated-folder note, appended inside the status line. */
   note: string | null;
+  /** The agent API key note (F8.3), a warning; null while it does not show. */
+  agentKeyNote: string | null;
   /** The icon before the status (prototype.html F8.1); `null` while starting, where the spinner shows. */
   icon: StatusIconKind | null;
   attention: EnvironmentAttention | null;
@@ -62,6 +66,7 @@ export interface StatusView {
 
 const QUIET: Omit<StatusView, "text" | "icon"> = {
   note: null,
+  agentKeyNote: null,
   attention: null,
   detailsCode: null,
   action: null,
@@ -87,6 +92,7 @@ export function statusView(status: TerminalStatus): StatusView {
         icon: "success",
         text: environmentRunningStatus,
         note: noteText(status.note),
+        agentKeyNote: status.isAgentKeyMissing ? agentApiKeyNote : null,
         isAwaitingAttach: true,
         isHintShown: true,
       };
@@ -96,6 +102,7 @@ export function statusView(status: TerminalStatus): StatusView {
         icon: "success",
         text: environmentRunningStatus,
         note: noteText(status.note),
+        agentKeyNote: status.isAgentKeyMissing ? agentApiKeyNote : null,
         isHintShown: true,
       };
     case "reconnecting":
