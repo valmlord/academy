@@ -16,28 +16,48 @@ export const TEST_IMAGE = "node:22.23.4-alpine";
 
 export type ObjectKind = "container" | "volume" | "network";
 
+function failureMessage(args: readonly string[], stderr: string, exitCode: number | null): string {
+  const command = `docker ${args.join(" ")}`;
+  if (exitCode === null) return `${command} failed: ${stderr.trim()}`;
+  return `${command} failed with exit code ${String(exitCode)}: ${stderr.trim()}`;
+}
+
 export class DockerCliError extends Error {
   readonly args: readonly string[];
+  /** Untrimmed: readers match substrings of it. */
   readonly stderr: string;
+  /**
+   * `null` when no non-zero exit of the CLI caused the error: the CLI never started, was killed by a signal or
+   * overflowed the output buffer, or the harness raised the error itself. The constructor requires it, so every
+   * throw site states whether an exit code exists.
+   */
+  readonly exitCode: number | null;
 
-  constructor(args: readonly string[], stderr: string) {
-    super(`docker ${args.join(" ")} failed: ${stderr.trim()}`);
+  constructor(args: readonly string[], stderr: string, exitCode: number | null) {
+    super(failureMessage(args, stderr, exitCode));
     this.name = "DockerCliError";
     this.args = args;
     this.stderr = stderr;
+    this.exitCode = exitCode;
   }
 }
 
 /** Large enough for a listing of every object on a busy daemon. */
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
+// Node's execFile rejection has an integer `code` only when the command ran and exited non-zero: it is null
+// after a signal and a string for a spawn error, an output overflow or an abort.
+const exitedSchema = z.object({ code: z.number().int(), stdout: z.string(), stderr: z.string() });
+
 export async function docker(args: readonly string[]): Promise<string> {
   try {
     const { stdout } = await run("docker", [...args], { maxBuffer: MAX_OUTPUT_BYTES });
     return stdout;
   } catch (error: unknown) {
+    const exit = exitedSchema.safeParse(error);
+    if (exit.success) throw new DockerCliError(args, exit.data.stderr, exit.data.code);
     const stderr = z.object({ stderr: z.string() }).safeParse(error);
-    throw new DockerCliError(args, stderr.success ? stderr.data.stderr : String(error));
+    throw new DockerCliError(args, stderr.success ? stderr.data.stderr : String(error), null);
   }
 }
 
@@ -46,8 +66,6 @@ export interface CliResult {
   stdout: string;
   stderr: string;
 }
-
-const exitedSchema = z.object({ code: z.number().int(), stdout: z.string(), stderr: z.string() });
 
 /** For a command whose non-zero exit is the result under test (an OOM kill, a failed fork), not a failure. */
 export async function dockerResult(args: readonly string[]): Promise<CliResult> {
@@ -60,7 +78,7 @@ export async function dockerResult(args: readonly string[]): Promise<CliResult> 
       const { code, stdout, stderr } = exited.data;
       return { exitCode: code, stdout, stderr };
     }
-    throw new DockerCliError(args, String(error));
+    throw new DockerCliError(args, String(error), null);
   }
 }
 
@@ -111,7 +129,11 @@ export async function uidProcesses(containerId: string, uid: number): Promise<Ui
 export async function stopOwnContainer(containerId: string, instance: string): Promise<void> {
   const inspected = await inspectObject("container", containerId);
   if (inspected?.labels[TEST_LABEL.instance] !== instance) {
-    throw new DockerCliError(["stop", containerId], `not a container of instance ${instance}`);
+    throw new DockerCliError(
+      ["stop", containerId],
+      `not a container of instance ${instance}`,
+      null,
+    );
   }
   await docker(["stop", "-t", "1", containerId]);
 }
@@ -190,7 +212,7 @@ export async function inspectObject(
     throw error;
   }
   const [parsed] = parseJsonLines(output, inspectedSchema);
-  if (parsed === undefined) throw new DockerCliError(args, "inspect printed nothing");
+  if (parsed === undefined) throw new DockerCliError(args, "inspect printed nothing", null);
   return {
     kind,
     id: parsed.id,
