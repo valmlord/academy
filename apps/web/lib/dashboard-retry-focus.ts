@@ -1,11 +1,16 @@
-// design/flows/ia.md RO1-RO5, RG1 and FB1, FB2, FB5-FB7 on the dashboard as one function of plain data, so the
-// rules are tested without a DOM. FB3, FB4 and the progress error's part of FB5 come with #35.
+// design/flows/ia.md RO1-RO5, RG1 and FB1, FB2, FB5-FB7 on the dashboard as one function of plain data, and AN1's
+// newly shown errors, so the rules are tested without a DOM. FB3, FB4 and the progress error's part of FB5 come with
+// #35.
+
+import { courseErrorStatus, rootErrorTitle } from "@/lib/copy";
 
 export interface RetryFocusBlock {
   courseId: string;
   headingId: string;
   /** The block's error title id, null unless the block is in the error form. */
   errorTitleId: string | null;
+  /** The text the block's h2 shows: the course title, or the error form's name (ES10). */
+  courseName: string;
 }
 
 export interface RetryFocusLayout {
@@ -73,4 +78,48 @@ export function resolveRetryFocus({ retry, focus, after }: RetryFocusInput): str
   }
   if (focus.isRemoved && focus.place.kind !== "outside") return fallback(focus.place, after);
   return null;
+}
+
+/** One error a re-read shows: its title element's id and its AN1 text. */
+export interface ShownError {
+  titleId: string;
+  text: string;
+}
+
+// AN1 joins the texts of several newly shown errors into one status text.
+const STATUS_JOIN = ". ";
+
+function hasErrorBlock(layout: RetryFocusLayout, courseId: string): boolean {
+  return layout.blocks.some((block) => block.courseId === courseId && block.errorTitleId !== null);
+}
+
+/** AN1 (ia.md): the errors `after` shows that `before` did not, in DOM order. */
+export function newlyShownErrors(before: RetryFocusLayout, after: RetryFocusLayout): ShownError[] {
+  const shown: ShownError[] = [];
+  // The root error comes first: page.tsx's retryFocusLayoutOf never builds a layout with both the root error and
+  // blocks, so this is DOM order. #35's progress error, which sits between the Card and the blocks, is not in this
+  // order yet.
+  if (after.rootErrorTitleId !== null && before.rootErrorTitleId === null) {
+    shown.push({ titleId: after.rootErrorTitleId, text: rootErrorTitle });
+  }
+  for (const block of after.blocks) {
+    if (block.errorTitleId === null || hasErrorBlock(before, block.courseId)) continue;
+    shown.push({ titleId: block.errorTitleId, text: courseErrorStatus(block.courseName) });
+  }
+  return shown;
+}
+
+/**
+ * AN1: the dashboard status text after a re-read, or null when nothing is to be said. `landedTitleId` is the
+ * element the re-read's focus move landed on, null when it moved nowhere.
+ */
+export function retryAnnouncement(
+  before: RetryFocusLayout,
+  after: RetryFocusLayout,
+  landedTitleId: string | null,
+): string | null {
+  const texts = newlyShownErrors(before, after)
+    .filter((error) => error.titleId !== landedTitleId)
+    .map((error) => error.text);
+  return texts.length === 0 ? null : texts.join(STATUS_JOIN);
 }

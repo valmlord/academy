@@ -1,20 +1,23 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { courseErrorTitle, rootErrorTitle } from "@/lib/copy";
 import {
   type FocusPlace,
+  newlyShownErrors,
   type RetryFocusBlock,
   type RetryFocusInput,
   type RetryFocusLayout,
   resolveRetryFocus,
+  retryAnnouncement,
   type TakenRetry,
 } from "./dashboard-retry-focus";
 
-function readable(courseId: string): RetryFocusBlock {
-  return { courseId, headingId: `${courseId}-h2`, errorTitleId: null };
+function readable(courseId: string, courseName = `${courseId} name`): RetryFocusBlock {
+  return { courseId, headingId: `${courseId}-h2`, errorTitleId: null, courseName };
 }
 
-function failing(courseId: string): RetryFocusBlock {
-  return { courseId, headingId: `${courseId}-h2`, errorTitleId: `${courseId}-error` };
+function failing(courseId: string, courseName = `${courseId} name`): RetryFocusBlock {
+  return { courseId, headingId: `${courseId}-h2`, errorTitleId: `${courseId}-error`, courseName };
 }
 
 function layout(blocks: RetryFocusBlock[], card: boolean, rootError = false): RetryFocusLayout {
@@ -275,6 +278,149 @@ describe("resolveRetryFocus over drawn layouts", () => {
         if (result !== null) expect(shown).toContain(result);
         const mustMove = retry?.isGuardPassed === true || (isRemoved && place.kind !== "outside");
         if (mustMove) expect(result).not.toBeNull();
+      }),
+    );
+  });
+});
+
+// Written out, not built with courseErrorStatus or the module's join, so a wrong builder or join goes red.
+function courseText(name: string): string {
+  return `${courseErrorTitle}: ${name}`;
+}
+
+describe("retryAnnouncement", () => {
+  it.each<[string, RetryFocusLayout, RetryFocusLayout, string | null, string | null]>([
+    [
+      "U1 errors shown before are not said again",
+      layout([failing("a"), failing("b")], false),
+      layout([failing("a"), failing("b")], false),
+      null,
+      null,
+    ],
+    [
+      "U2 a retried block that loads says nothing",
+      layout([readable("a"), failing("b")], true),
+      layout([readable("a"), readable("b")], true),
+      "b-h2",
+      null,
+    ],
+    [
+      "U3 a course that broke meanwhile is said",
+      layout([readable("a"), failing("b")], true),
+      layout([failing("a"), readable("b")], false),
+      "b-h2",
+      courseText("a name"),
+    ],
+    [
+      "U4 a newly broken course beside a retried error that fails again",
+      layout([readable("a"), failing("b")], false),
+      layout([failing("a"), failing("b")], false),
+      "b-error",
+      courseText("a name"),
+    ],
+    [
+      "U5 the root error focus landed on is not said",
+      layout([readable("a"), failing("b")], false),
+      ROOT_ONLY,
+      "root-error",
+      null,
+    ],
+    [
+      "U6 the root error is said when focus landed nowhere",
+      layout([readable("a"), failing("b")], false),
+      ROOT_ONLY,
+      null,
+      rootErrorTitle,
+    ],
+    [
+      "U7 every error block after a root error, in list order",
+      ROOT_ONLY,
+      layout([failing("a"), failing("b")], false),
+      "a-h2",
+      `${courseText("a name")}. ${courseText("b name")}`,
+    ],
+    [
+      "U8 the error block after a root error beside a Card",
+      ROOT_ONLY,
+      layout([readable("a"), failing("b")], true),
+      "card-h2",
+      courseText("b name"),
+    ],
+    [
+      "U9 a renamed course still failing counts as newly shown",
+      layout([readable("a"), failing("b")], false),
+      layout([readable("a"), failing("b2")], false),
+      "b2-h2",
+      courseText("b2 name"),
+    ],
+    [
+      "U10 a removed course says nothing",
+      layout([readable("a"), failing("b")], false),
+      layout([readable("a")], false),
+      "a-h2",
+      null,
+    ],
+    [
+      "U11a the root error failing again where focus landed",
+      ROOT_ONLY,
+      ROOT_ONLY,
+      "root-error",
+      null,
+    ],
+    ["U11b the root error failing again with no move", ROOT_ONLY, ROOT_ONLY, null, null],
+    [
+      "U12 the landed title is dropped and the other said",
+      layout([readable("a"), readable("b")], false),
+      layout([failing("a"), failing("b")], false),
+      "a-error",
+      courseText("b name"),
+    ],
+    [
+      "U13 a name ending in a full stop is joined literally",
+      ROOT_ONLY,
+      layout([failing("a", "v1."), failing("b")], false),
+      "a-h2",
+      `${courseText("v1.")}. ${courseText("b name")}`,
+    ],
+  ])("%s (AN1)", (_row, before, after, landed, expected) => {
+    expect(retryAnnouncement(before, after, landed)).toBe(expected);
+  });
+});
+
+describe("retryAnnouncement over drawn layouts", () => {
+  it("says nothing when the layout did not change (P2)", () => {
+    fc.assert(
+      fc.property(layoutArb, fc.option(targetArb), (shown, landed) => {
+        expect(retryAnnouncement(shown, shown, landed)).toBeNull();
+      }),
+    );
+  });
+
+  it("lists only errors of after that before did not show, in after's order (P3)", () => {
+    fc.assert(
+      fc.property(layoutArb, layoutArb, (before, after) => {
+        const titleIds = newlyShownErrors(before, after).map((error) => error.titleId);
+        const order = [
+          after.rootErrorTitleId,
+          ...after.blocks.map((block) => block.errorTitleId),
+        ].filter((id): id is string => id !== null);
+        let next = 0;
+        for (const titleId of titleIds) {
+          const found = order.indexOf(titleId, next);
+          expect(found).toBeGreaterThanOrEqual(next);
+          next = found + 1;
+        }
+        for (const titleId of titleIds) {
+          if (titleId === after.rootErrorTitleId) {
+            expect(before.rootErrorTitleId).toBeNull();
+            continue;
+          }
+          const block = after.blocks.find((shown) => shown.errorTitleId === titleId);
+          const wasFailing = before.blocks.some(
+            (old) => old.courseId === block?.courseId && old.errorTitleId !== null,
+          );
+          expect(wasFailing).toBe(false);
+        }
       }),
     );
   });

@@ -19,7 +19,8 @@ import { retryLabel } from "@/lib/copy";
 // drops one set on another. The button drops its own flag in a later macrotask after the commit that removes it, so a
 // flag no taker took there never moves focus later. FocusOnMount, FocusOnAnyRetry and the button must therefore run in
 // the refresh's own commit: the first two mount there, the button stays mounted there (no Suspense boundary between a
-// page and its taker).
+// page and its taker). `retry()` also dispatches RETRY_START_EVENT on window at each press, which the dashboard's
+// coordinator listens to.
 //
 // The press focuses the button (Safari leaves focus where it was on a pointer press) and stores the retry's
 // block in the flag. The retry focus guard then lets FocusOnMount and the button move focus only when, at the
@@ -44,6 +45,9 @@ const ALERT_BLOCK_SELECTOR = '[data-slot="alert"]';
 const GUARD_OUTSIDE_SELECTOR = "[data-retry-guard-outside]";
 
 let pendingRetryFocus: RetryFocusFlag | null = null;
+
+/** Dispatched on window when a retry's re-read starts, before its refresh is requested. */
+export const RETRY_START_EVENT = "academy:retry-start";
 
 // For a router navigation or refresh, Next writes the URL in an insertion effect of the commit that shows the
 // route (app-router.js HistoryUpdater), so a passive effect of that commit reads that route's pathname. Back and
@@ -173,6 +177,8 @@ export function RetryButton({
     };
     pendingRetryFocus = flag;
     ownFlag.current = flag;
+    // AN1: the dashboard's coordinator empties its status container.
+    window.dispatchEvent(new Event(RETRY_START_EVENT));
     startTransition(() => {
       router.refresh();
     });

@@ -20,8 +20,15 @@ import {
   isSwitchOn,
 } from "../playwright.config";
 import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
+import { dashboardStatus, expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
+import {
+  expectFocusKept,
+  expectTextKept,
+  holdRefresh,
+  pressRetryHeld,
+  STAY_WINDOW_MS,
+} from "./held-refresh";
 
 // The dashboard and catalog course states (#222: ES1 beside a readable course, ES2, ES7 with RG2, RO1 with and
 // without a Card, FB1 (a stand-in for the progress walk), FB2 for a removed course, FB6 and FB7) on the stack's own
@@ -57,6 +64,13 @@ class NoRepoCourseError extends Error {
   }
 }
 
+class NoRepoModuleError extends Error {
+  constructor(courseId: string) {
+    super(`course ${courseId} lists no module, so no module file can be made unreadable`);
+    this.name = "NoRepoModuleError";
+  }
+}
+
 class StagedCourseIdTakenError extends Error {
   constructor(id: string) {
     super(`course/ holds a course ${id}, the id this spec stages and removes`);
@@ -81,6 +95,10 @@ if (lastRepoId === undefined) throw new NoRepoCourseError();
 const course = await repoCourse();
 const stagedTitle = (await fixtureCourse(STAGED_ID)).title;
 const repoCourseFile = `${COURSE_DIR}/${course.id}/course.yaml`;
+const firstRepoModule = course.modules[0];
+if (firstRepoModule === undefined) throw new NoRepoModuleError(course.id);
+// Not in the stack's course record (isolated-stack.sh, ci.yml): the stage's own undo restores and verifies its mode.
+const repoModuleFile = `${COURSE_DIR}/${firstRepoModule.dir}/module.yaml`;
 
 let stage: CourseStage | undefined;
 
@@ -191,6 +209,7 @@ test("E4 a course root that cannot be read shows the root error alone (ES2)", as
   await expect(main.locator('section[aria-labelledby^="course-"]')).toHaveCount(0);
   await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
+  await expectEmptyDashboardStatus(main);
 });
 
 /** The repo course's catalog failing beside the staged course; resolves with the staged course's link. */
@@ -293,7 +312,7 @@ test("E9 a focused Card link that the re-read removes with the Card leaves focus
   await expect(page.locator("#next-lesson-heading")).toHaveCount(0);
 });
 
-test("E10 a block retry that finds the course root unreadable focuses the root error title (FB7, AC97)", async ({
+test("E10 a block retry that finds the course root unreadable focuses the root error title and announces nothing (FB7, AC97, AN1)", async ({
   page,
 }) => {
   await staged().makeDir(STAGED);
@@ -303,4 +322,58 @@ test("E10 a block retry that finds the course root unreadable focuses the root e
   await blockOf(page, STAGED_ID).getByRole("button", { name: retryLabel }).click();
 
   await expect(page.locator("#root-error-title")).toBeFocused();
+  await expectTextKept(dashboardStatus(page), "", STAY_WINDOW_MS);
+});
+
+/** E11's walk: the staged block loads while the repo course's module became unreadable. */
+async function retryStagedWhileRepoModuleBreaks(page: Page): Promise<void> {
+  await staged().makeDir(STAGED);
+  await openDashboardWithStagedError(page);
+  await makeStagedCourseReadable();
+  await staged().chmod(repoModuleFile, "a-r");
+
+  await blockOf(page, STAGED_ID).getByRole("button", { name: retryLabel }).click();
+}
+
+test("E11 a block retry that loads announces a course that broke meanwhile by its title (AC83, AN1)", async ({
+  page,
+}) => {
+  await retryStagedWhileRepoModuleBreaks(page);
+
+  await expect(page.locator(`#course-${STAGED_ID}-heading`)).toBeFocused();
+  await expect(dashboardStatus(page)).toHaveText(`${courseErrorTitle}: ${course.title}`);
+});
+
+test("E13 a root retry that loads only error blocks announces each in list order (RO4, AN1)", async ({
+  page,
+}) => {
+  await staged().makeDir(STAGED);
+  for (const id of repoIds) await staged().chmod(`${COURSE_DIR}/${id}/course.yaml`, "a-r");
+  await staged().chmod(COURSE_DIR, "a-r");
+  await page.goto("/");
+  await waitForHydration(page.locator("#root-error-title"), "root error hydrated");
+  await staged().restoreMode(COURSE_DIR);
+
+  await page.getByRole("main").getByRole("button", { name: retryLabel }).click();
+
+  // The default sort, as node-fs.ts lists the course root.
+  const ids = [...repoIds, STAGED_ID].sort();
+  await expect(page.locator(`#course-${ids[0]}-heading`)).toBeFocused();
+  await expect(dashboardStatus(page)).toHaveText(
+    ids.map((id) => `${courseErrorTitle}: ${id}`).join(". "),
+  );
+});
+
+test("E14 the next retry empties the status container at the press (AN1)", async ({ page }) => {
+  await retryStagedWhileRepoModuleBreaks(page);
+  const status = dashboardStatus(page);
+  await expect(status).toHaveText(`${courseErrorTitle}: ${course.title}`);
+  await staged().restoreMode(repoModuleFile);
+
+  await retryDashboardHeld(page, async () => {
+    await expect(status).toBeEmpty();
+  });
+
+  await expect(page.locator(`#course-${course.id}-heading`)).toBeFocused();
+  await expectTextKept(status, "", STAY_WINDOW_MS);
 });
