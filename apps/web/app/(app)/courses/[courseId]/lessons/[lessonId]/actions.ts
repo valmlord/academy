@@ -11,6 +11,7 @@ import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceClient } from "@/lib/workspace/client";
 import {
   type ActivityResult,
+  type AgentKeyResult,
   createEnvironmentActions,
   type EnvironmentResult,
   type IdleResult,
@@ -86,4 +87,8 @@ export async function recordEnvironmentActivity(
   lessonId: unknown,
 ): Promise<ActivityResult> {
   return environment.recordEnvironmentActivity(() => getSession(), courseId, lessonId);
+}
+
+export async function readAgentKeyStatus(): Promise<AgentKeyResult> {
+  return environment.readAgentKeyStatus(() => getSession());
 }

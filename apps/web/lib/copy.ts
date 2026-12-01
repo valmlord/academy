@@ -244,6 +244,9 @@ export const workspaceResetNote = "Рабочая папка сброшена";
 // gone (F10 error states).
 export const volumeRecreatedNote =
   "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.";
+// design/pages/lesson/acceptance.md, Copy "environment notes": the agent API key note (F8.3).
+export const agentApiKeyNote =
+  "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.";
 
 // design/pages/lesson/acceptance.md, Copy "status actions": the disclosure of the error code (D3).
 export const detailsLabel = "Подробности";

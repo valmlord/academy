@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   actionsMenuLabel,
+  agentApiKeyNote,
   cancelLabel,
   connectionLostStatus,
   detailsLabel,
@@ -666,6 +667,36 @@ describe("EnvironmentPanel status bar (#106)", () => {
     act(() => socket.receive({ t: "attached", resumed: false }));
 
     expect(statusText()).toBe(environmentRunningStatus + volumeRecreatedNote);
+  });
+
+  it("shows the recreated note, then the key note, after the running status", async () => {
+    const env = setup();
+
+    await answer(env.peeks, { kind: "absent" });
+    await answer(env.starts, { kind: "running", outcome: "created", isVolumeRecreated: true });
+    await answer(env.opens, { kind: "ticket", ticket: "t", renewInMs: null });
+    const socket = lastSocket();
+    act(() => socket.receive({ t: "attached", resumed: false }));
+    await answer(env.agentKeyReads, { kind: "known", hasAgentApiKey: false });
+
+    expect(statusText()).toBe(environmentRunningStatus + volumeRecreatedNote + agentApiKeyNote);
+  });
+
+  it("puts the key note with its warning icon inside the status", async () => {
+    const env = setup();
+    await reachRunning(env);
+
+    await answer(env.agentKeyReads, { kind: "known", hasAgentApiKey: false });
+
+    expect(statusText()).toBe(environmentRunningStatus + agentApiKeyNote);
+    const status = screen.getByRole("status");
+    const icon = status.querySelector('svg[data-status="warning"]');
+    expect(icon).not.toBeNull();
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    const note = Array.from(status.querySelectorAll("span")).find(
+      (span) => span.textContent === agentApiKeyNote,
+    );
+    expect(note?.firstElementChild).toBe(icon);
   });
 
   it("shows the running status without a note on a first visit whose start created the workspace", async () => {

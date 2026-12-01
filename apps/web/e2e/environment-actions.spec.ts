@@ -5,7 +5,6 @@ import {
   actionsMenuLabel,
   cancelLabel,
   environmentPaneTabLabel,
-  environmentRunningStatus,
   environmentStartingStatus,
   environmentStoppedStatus,
   paneSwitchLabel,
@@ -19,6 +18,7 @@ import {
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { useOwnBucket } from "./fixtures";
+import { runningStatusPattern } from "./running-status";
 import {
   attachCount,
   countRows,
@@ -174,7 +174,7 @@ test("E-reset: the folder goes back to the lesson's files and the note says so",
   await dialogButton(dialog, resetConfirmLabel).click();
 
   // Never waitForShell here: its whole-text match fails while the note follows the status.
-  await expect(environmentStatus(page)).toHaveText(environmentRunningStatus + workspaceResetNote, {
+  await expect(environmentStatus(page)).toHaveText(runningStatusPattern(workspaceResetNote), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
   await expect(actionsTrigger(page)).toBeFocused();
@@ -185,10 +185,9 @@ test("E-reset: the folder goes back to the lesson's files and the note says so",
       timeout: 30_000,
     })
     .toBe(true);
-  // #150: the reset-done state stands in for #state-volume-recreated in the ADR-0006 item 5
-  // screenshots (same status line, same note span and class, a different note text) until #192 adds a stage
-  // that produces the real state. Taken before the ls below, so the terminal shows the fresh prompt
-  // (prototype.html:2477).
+  // #150: the reset-done state stands in for #state-volume-recreated in the ADR-0006 item 5 screenshots until
+  // #192 adds a stage that produces the real state. Taken before the ls below, so the terminal shows the fresh
+  // prompt (prototype.html:2477).
   const screenshots = join(testInfo.project.outputDir, "design", "lesson");
   mkdirSync(screenshots, { recursive: true });
   await screenshotThemes(page, screenshots, 1280);

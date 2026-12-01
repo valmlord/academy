@@ -3,6 +3,7 @@ import { type MachineOptions, TerminalMachine } from "@/lib/terminal/machine";
 import type { SocketHandlers, TerminalSize, TerminalSocket } from "@/lib/terminal/protocol";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import type {
+  AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
   OpenTerminalResult,
@@ -123,6 +124,9 @@ export interface Harness {
   records: Deferred<LessonStartedResult>[];
   restarts: Deferred<EnvironmentResult>[];
   resets: Deferred<EnvironmentResult>[];
+  agentKeyReads: Deferred<AgentKeyResult>[];
+  /** For each agent key read: how many start and openTerminal calls were issued before it. */
+  agentKeyReadIssuedAfter: number[];
   statuses: TerminalStatus[];
   sessionExpired: ReturnType<typeof vi.fn>;
   size: TerminalSize;
@@ -146,6 +150,8 @@ export function harness(options: HarnessOptions = {}): Harness {
   const records: Deferred<LessonStartedResult>[] = [];
   const restarts: Deferred<EnvironmentResult>[] = [];
   const resets: Deferred<EnvironmentResult>[] = [];
+  const agentKeyReads: Deferred<AgentKeyResult>[] = [];
+  const agentKeyReadIssuedAfter: number[] = [];
   const statuses: TerminalStatus[] = [];
   const sessionExpired = vi.fn();
   const size: TerminalSize = { cols: 120, rows: 40 };
@@ -162,6 +168,10 @@ export function harness(options: HarnessOptions = {}): Harness {
       recordLessonStarted: () => next(records),
       restartEnvironment: () => next(restarts),
       resetEnvironment: () => next(resets),
+      readAgentKeyStatus: () => {
+        agentKeyReadIssuedAfter.push(starts.length + opens.length);
+        return next(agentKeyReads);
+      },
     },
     terminal,
     openSocket: (ticket, handlers) => {
@@ -193,6 +203,8 @@ export function harness(options: HarnessOptions = {}): Harness {
     records,
     restarts,
     resets,
+    agentKeyReads,
+    agentKeyReadIssuedAfter,
     statuses,
     sessionExpired,
     size,

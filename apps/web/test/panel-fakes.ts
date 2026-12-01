@@ -5,6 +5,7 @@ import type { IdleActions } from "@/lib/environment/idle";
 import type { EnvironmentActions } from "@/lib/terminal/machine";
 import type {
   ActivityResult,
+  AgentKeyResult,
   EnvironmentResult,
   IdleResult,
   LessonStartedResult,
@@ -109,6 +110,7 @@ export interface PanelActions {
   resets: Deferred<EnvironmentResult>[];
   idleReads: Deferred<IdleResult>[];
   activities: Deferred<ActivityResult>[];
+  agentKeyReads: Deferred<AgentKeyResult>[];
 }
 
 /** Server actions whose every call waits in its queue until the test answers it. */
@@ -121,6 +123,7 @@ export function fakePanelActions(): PanelActions {
   const resets: Deferred<EnvironmentResult>[] = [];
   const idleReads: Deferred<IdleResult>[] = [];
   const activities: Deferred<ActivityResult>[] = [];
+  const agentKeyReads: Deferred<AgentKeyResult>[] = [];
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
     queue.push(deferred);
@@ -136,6 +139,7 @@ export function fakePanelActions(): PanelActions {
       resetEnvironment: () => next(resets),
       readEnvironmentIdle: () => next(idleReads),
       recordEnvironmentActivity: () => next(activities),
+      readAgentKeyStatus: () => next(agentKeyReads),
     },
     peeks,
     starts,
@@ -145,5 +149,6 @@ export function fakePanelActions(): PanelActions {
     resets,
     idleReads,
     activities,
+    agentKeyReads,
   };
 }

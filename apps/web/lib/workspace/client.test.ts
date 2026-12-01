@@ -332,6 +332,77 @@ describe("workspace client stop, remove and activity", () => {
   );
 });
 
+const SETTINGS = {
+  idleStopMinutes: 30,
+  idleWarningMinutes: 5,
+  startSlowSeconds: 20,
+  hasAgentApiKey: false,
+};
+
+describe("workspace client settings", () => {
+  it("sends GET /v1/settings with the Bearer secret and answers hasAgentApiKey", async () => {
+    const { baseUrl, recorded } = await serve(json(200, SETTINGS));
+    const { client, log } = clientFor(baseUrl);
+
+    const answer = await client.settings();
+
+    expect(answer).toEqual({ kind: "settings", hasAgentApiKey: false });
+    expect(recorded).toEqual([
+      { method: "GET", url: "/v1/settings", authorization: `Bearer ${SECRET}` },
+    ]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("answers only the boolean when the settings body carries other fields", async () => {
+    const { baseUrl } = await serve(
+      json(200, { ...SETTINGS, hasAgentApiKey: true, agentApiKey: "canary-agent-key" }),
+    );
+    const { client } = clientFor(baseUrl);
+
+    const answer = await client.settings();
+
+    expect(answer).toStrictEqual({ kind: "settings", hasAgentApiKey: true });
+  });
+
+  it("answers failed and logs the status for a settings body outside the contract", async () => {
+    const { baseUrl } = await serve(json(200, { ...SETTINGS, hasAgentApiKey: "yes" }));
+    const { client, log } = clientFor(baseUrl);
+
+    const answer = await client.settings();
+
+    expect(answer).toEqual({ kind: "failed" });
+    expect(log.mock.calls).toEqual([
+      ["web: workspace service GET settings failed: invalid response (200)"],
+    ]);
+  });
+
+  it("answers failed for a settings read refused as unauthorized", async () => {
+    const { baseUrl } = await serve(
+      json(401, { error: { code: "unauthorized", message: `canary-message ${SECRET}` } }),
+    );
+    const { client, log } = clientFor(baseUrl);
+
+    const answer = await client.settings();
+
+    expect(answer).toEqual({ kind: "failed" });
+    expect(log.mock.calls).toEqual([
+      ["web: workspace service GET settings failed: 401 unauthorized"],
+    ]);
+    expect(logged(log)).not.toContain("canary");
+  });
+
+  it("answers failed within the settings bound when the service does not answer", async () => {
+    // Never answers. A GET W bound far above the test's timeout proves settings() uses its own bound.
+    const { baseUrl } = await serve(() => {});
+    const { client, log } = clientFor(baseUrl, { getTimeoutMs: 60_000 });
+
+    const answer = await client.settings();
+
+    expect(answer).toEqual({ kind: "failed" });
+    expect(log.mock.calls).toEqual([["web: workspace service GET settings failed: TimeoutError"]]);
+  }, 4_000);
+});
+
 describe("answerForError (U-state-map)", () => {
   const body = (code: string, extra: Record<string, string> = {}) => ({
     error: { code, message: "m", ...extra },

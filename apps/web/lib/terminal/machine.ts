@@ -1,4 +1,5 @@
 import type {
+  AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
   OpenTerminalResult,
@@ -23,8 +24,8 @@ import {
 } from "./state";
 
 // The browser terminal state machine of #32 design 3.6.1 (rows 1-38, rules G1-G6) with Delta 2's page-open rows
-// 0a-0h and rule G7. Row numbers in the comments are the design's. It holds no React state: the region feeds it
-// events and renders the status it reports.
+// 0a-0h and rule G7, and the agent API key read of #170. Row numbers in the comments are the design's. It holds
+// no React state: the region feeds it events and renders the status it reports.
 
 /** 3.6.1 timers. */
 const ATTACH_TIMEOUT_MS = 10_000;
@@ -37,7 +38,7 @@ const FIT_DEBOUNCE_MS = 100;
 /** Design 3.4: a failed `recordLessonStarted` is retried on a later input, at most once per 30 s. */
 const STARTED_RETRY_MS = 30_000;
 
-/** The lesson page's server actions, already bound to the course and lesson. */
+/** The lesson page's server actions. */
 export interface EnvironmentActions {
   peekEnvironment(): Promise<EnvironmentResult>;
   startEnvironment(): Promise<EnvironmentResult>;
@@ -45,6 +46,7 @@ export interface EnvironmentActions {
   recordLessonStarted(): Promise<LessonStartedResult>;
   restartEnvironment(): Promise<EnvironmentResult>;
   resetEnvironment(): Promise<EnvironmentResult>;
+  readAgentKeyStatus(): Promise<AgentKeyResult>;
 }
 
 /**
@@ -177,6 +179,10 @@ export class TerminalMachine {
    */
   #note: EnvironmentNote | null = null;
   #unmountedStatus: TerminalStatus = { kind: "connecting" };
+  /** The last applied agent key answer; null while unknown (none applied, or the last one was not `known`). */
+  #hasAgentApiKey: boolean | null = null;
+  #agentKeyReadSeq = 0;
+  #agentKeyAppliedSeq = 0;
   readonly #backoffTimer: TimerSlot;
   readonly #renewTimer: TimerSlot;
   readonly #renewRetryTimer: TimerSlot;
@@ -192,7 +198,12 @@ export class TerminalMachine {
     this.#fitTimer = new TimerSlot(options.clock);
   }
 
+  /** The base status, with the agent API key flag composed on while the last applied answer says no key. */
   get status(): TerminalStatus {
+    return withAgentKeyNote(this.#baseStatus(), this.#hasAgentApiKey === false);
+  }
+
+  #baseStatus(): TerminalStatus {
     switch (this.#state) {
       case "idle":
       case "ST":
@@ -243,7 +254,7 @@ export class TerminalMachine {
   /** Row 38. */
   unmount(): void {
     if (!this.#isMounted) return;
-    this.#unmountedStatus = this.status;
+    this.#unmountedStatus = this.#baseStatus();
     this.#isMounted = false;
     this.#gen += 1;
     this.#drop(this.#current);
@@ -380,7 +391,7 @@ export class TerminalMachine {
   }
 
   #enterSessionExpired(): void {
-    const shown = this.status;
+    const shown = this.#baseStatus();
     this.#expiredShown = shown.kind === "session-expired" ? shown.shown : shown;
     this.#setState("SE");
     this.#options.onSessionExpired();
@@ -469,25 +480,54 @@ export class TerminalMachine {
   #peek(): void {
     this.#call(
       () => this.#options.actions.peekEnvironment(),
+      // The agent key read goes last in every outcome, so it is never issued before the row's own call.
       (result) => {
         switch (result.kind) {
           case "running":
             this.#openTerminal();
+            this.#readAgentKey();
             return;
           case "absent":
             this.#startCopy = "creating";
             this.#startInPlace();
+            this.#readAgentKey();
             return;
           case "stopped":
           case "limits":
             this.#startCopy = "starting";
             this.#startInPlace();
+            this.#readAgentKey();
             return;
           default:
             this.#onStartFailure(result);
+            this.#readAgentKey();
         }
       },
-      () => this.#enterFailed({ kind: "start-failed" }),
+      () => {
+        this.#enterFailed({ kind: "start-failed" });
+        this.#readAgentKey();
+      },
+    );
+  }
+
+  /**
+   * Reads whether the platform has an agent API key. Not through `#call`: its `gen` check would drop the answer at
+   * the next state change. An answer applies while mounted and when it is newer than the last applied one, so an
+   * older answer never overwrites a newer one; issuing a read leaves the value as it is.
+   */
+  #readAgentKey(): void {
+    this.#agentKeyReadSeq += 1;
+    const seq = this.#agentKeyReadSeq;
+    const apply = (hasAgentApiKey: boolean | null): void => {
+      if (!this.#isMounted || seq <= this.#agentKeyAppliedSeq) return;
+      this.#agentKeyAppliedSeq = seq;
+      this.#hasAgentApiKey = hasAgentApiKey;
+      this.#emit();
+    };
+    this.#options.actions.readAgentKeyStatus().then(
+      // `unauthenticated` is unknown too: this advisory read never enters SE.
+      (result) => apply(result.kind === "known" ? result.hasAgentApiKey : null),
+      () => apply(null),
     );
   }
 
@@ -732,6 +772,8 @@ export class TerminalMachine {
     this.#armRenewTimer(entry.timing);
     this.#setState("RU");
     this.#emit();
+    // A new shell (`resumed: false`): the agent key is read again.
+    if (!isResumed) this.#readAgentKey();
   }
 
   /** Rows 24 and 24a. */
@@ -751,6 +793,7 @@ export class TerminalMachine {
     this.#armRenewTimer(entry.timing);
     this.#setState("RU");
     this.#emit();
+    if (!isResumed) this.#readAgentKey();
   }
 
   /** Row 10 and G3. */
@@ -896,6 +939,23 @@ function recreatedNote(
   result: Extract<EnvironmentResult, { kind: "running" }>,
 ): EnvironmentNote | null {
   return result.isVolumeRecreated ? "volume-recreated" : null;
+}
+
+/**
+ * When `isAgentKeyMissing`: connecting and running carry the flag, session-expired through its `shown`; every
+ * other status is as is.
+ */
+function withAgentKeyNote(status: TerminalStatus, isAgentKeyMissing: boolean): TerminalStatus {
+  if (!isAgentKeyMissing) return status;
+  switch (status.kind) {
+    case "connecting":
+    case "running":
+      return { ...status, isAgentKeyMissing: true };
+    case "session-expired":
+      return { kind: "session-expired", shown: withAgentKeyNote(status.shown, true) };
+    default:
+      return status;
+  }
 }
 
 function renewDeadlineAt(timing: TicketTiming): number {

@@ -1,5 +1,6 @@
 // What the environment region shows for each state of the terminal machine (design 3.6 copy table, 3.6.1,
-// Delta 2 section 2.2). The machine produces it; the region maps it to copy and actions.
+// Delta 2 section 2.2, and F8.3 for `isAgentKeyMissing`). The machine produces it; the region maps it to copy
+// and actions.
 
 /** The window event the machine's session-expired rows dispatch; `Notifications` shows the F2 alert on it. */
 export const SESSION_EXPIRED_EVENT = "academy:session-expired";
@@ -18,10 +19,13 @@ export type EnvironmentNote = "workspace-reset" | "volume-recreated";
 export type TerminalStatus =
   /** ST: `startedAt` is `performance.now()` at entry, for the `role="timer"`; `isSlow` after `startSlowSeconds`. */
   | { kind: "starting"; copy: "creating" | "starting"; startedAt: number; isSlow: boolean }
-  /** CO and AP: the environment answered running; the copy says it runs. `note` only while one shows. */
-  | { kind: "connecting"; note?: EnvironmentNote }
-  /** RU, and RN while `current` is open. `note` only while one shows. */
-  | { kind: "running"; note?: EnvironmentNote }
+  /**
+   * CO and AP: the environment answered running; the copy says it runs. `note` only while one shows.
+   * `isAgentKeyMissing`: the page knows the platform has no agent API key (F8.3).
+   */
+  | { kind: "connecting"; note?: EnvironmentNote; isAgentKeyMissing?: true }
+  /** RU, and RN while `current` is open. `note` and `isAgentKeyMissing` as for connecting. */
+  | { kind: "running"; note?: EnvironmentNote; isAgentKeyMissing?: true }
   /** RC, and RN while `current` is closed (row 29): the lost-connection frame, input dropped. */
   | { kind: "reconnecting" }
   | { kind: "taken-over" }

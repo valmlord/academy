@@ -17,7 +17,7 @@ import type { StatusView } from "./status-view";
 
 // design/system/proto.css `.env-statusbar`: the status with its icon or spinner and the start timer, the actions
 // (the status action, the details disclosure, the actions menu), the error code and the key hint (prototype.html
-// F8.1, F8.4). The status span keeps only the text and the note, so every textContent read of it stays the same.
+// F8.1, F8.4).
 
 export interface StatusBarProps {
   view: StatusView | null;
@@ -113,6 +113,13 @@ function StatusText({ view }: { view: StatusView }): ReactElement {
     <>
       <span>{view.text}</span>
       {view.note === null ? null : <span className="text-muted-foreground">{view.note}</span>}
+      {view.agentKeyNote === null ? null : (
+        // prototype.html F8.3: a warning note, the icon before the text; the colour stays the bar's.
+        <span className="flex items-start gap-1.5">
+          <StatusIcon kind="warning" />
+          {view.agentKeyNote}
+        </span>
+      )}
     </>
   );
 }
