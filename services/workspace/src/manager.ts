@@ -124,8 +124,8 @@ export class WorkspaceManager {
   }
 
   /**
-   * `POST W/activity`: moves the idle window (#34 calls it at the start and the end of a check; terminal
-   * traffic goes through `touchFromTerminal`). No Docker call: the tracker knows every workspace this process
+   * `POST W/activity`: moves the idle window (a running check moves it itself through `touchFromCheck`, terminal
+   * traffic through `touchFromTerminal`). No Docker call: the tracker knows every workspace this process
    * started or adopted, and an untracked one is not running as far as idle stop is concerned.
    */
   activity(key: WorkspaceKey): void {
@@ -140,6 +140,18 @@ export class WorkspaceManager {
    * attached. A workspace the tracker does not know (after a restart, before reconcile adopts it) is ignored.
    */
   touchFromTerminal(key: WorkspaceKey): void {
+    this.#touchIfTracked(key);
+  }
+
+  /**
+   * A running check's activity. Ignored for an untracked workspace for the reason of `touchFromTerminal`, where
+   * `activity` would throw 409 into a check that is already running.
+   */
+  touchFromCheck(key: WorkspaceKey): void {
+    this.#touchIfTracked(key);
+  }
+
+  #touchIfTracked(key: WorkspaceKey): void {
     const { tracker, instance } = this.#options;
     const id = workspaceId(instance, key);
     if (tracker.isTracked(id)) tracker.touch(id, key);
