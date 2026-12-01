@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  CheckNotFoundError,
   ContainerNameUnresolvedError,
   CourseFileError,
   CourseReadError,
@@ -40,6 +41,7 @@ type ErrorClass = abstract new (...args: never[]) => Error;
 const CLASS_MAP: ReadonlyArray<readonly [ErrorClass, number, string]> = [
   [InvalidWorkspaceKeyError, 400, "invalid-workspace-key"],
   [LessonNotFoundError, 404, "lesson-not-found"],
+  [CheckNotFoundError, 404, "check-not-found"],
   [WorkspaceNotFoundError, 404, "workspace-not-found"],
   [ImageMissingError, 409, "image-missing"],
   [WorkspaceNotRunningError, 409, "workspace-not-running"],

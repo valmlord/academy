@@ -180,3 +180,12 @@ WebSocket). Facts, with sources:
   once when it sent a HUP, sends KILL to those sessions and removes every file it looked at, valid or not. The service
   releases the lock when the exec ended, 6 s after its start, or when Docker rejects the exec's start or an inspect of
   it.
+- #199 (Proposed), 2026-12-01. Consequences gain a bullet after the "Accepted residuals" bullet: "Lesson checks run
+  in the same container as slot uids 2000 to 2003 (ADR-0002 item 12 as amended by #199). The terminal's execs
+  (uid 1000) cannot signal them, and a check's setup and cleanup (`kill -9 -1` as the slot uid) cannot signal the
+  terminal's processes. They share the container's pids limit: a check that fills it makes the terminal's execs
+  fail to start until the check's processes end or the container stops. A check whose cleanup does not resolve
+  `clean` makes the service stop the container, which ends the terminal session too (ADR-0002 item 12,
+  Slot trust). After every restart of the workspace service, a check request in a container started before
+  the restart stops that container as well (ADR-0010 item 14), which ends the terminal session the learner
+  opened after the restart."

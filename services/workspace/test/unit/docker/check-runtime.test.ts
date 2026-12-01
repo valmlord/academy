@@ -489,6 +489,20 @@ describe("startCheck stages and the exec it sends (U-runtime-check)", () => {
     expect(Object.keys(JSON.parse(raw))).not.toContain("Env");
     expect(raw).not.toContain(FAKE_KEY);
   });
+
+  it("beforeExecStart runs once, after the exec create answered and before the attached start is sent", async () => {
+    const daemon = await startDaemon();
+    const runtime = runtimeOn(new DockerEngine({ socketPath: daemon.socketPath }));
+    const seen: Array<{ creates: number; starts: number }> = [];
+
+    await runtime.startCheck({
+      ...SPEC,
+      beforeExecStart: () =>
+        seen.push({ creates: daemon.count("exec-create"), starts: daemon.count("exec-start") }),
+    });
+
+    expect(seen).toEqual([{ creates: 1, starts: 0 }]);
+  });
 });
 
 describe("the end of a started check's attach stream (U-runtime-check)", () => {

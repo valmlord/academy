@@ -1,5 +1,6 @@
 import type { Writable } from "node:stream";
 import Fastify, { type FastifyInstance } from "fastify";
+import { type CheckRouteDeps, registerCheckRoute } from "../checks/route.js";
 import type { WorkspaceLimits } from "../config.js";
 import type { WorkspaceManager } from "../manager.js";
 import type { TerminalRegistry } from "../terminal/registry.js";
@@ -26,6 +27,8 @@ export interface AppDeps {
   limits: WorkspaceLimits;
   /** The terminal sessions behind `GET W/terminal` (#32). */
   terminals: TerminalRegistry;
+  /** `POST W/checks/:checkId/run`; required, so a missing runner fails the compile instead of dropping the route. */
+  checks: CheckRouteDeps;
   /** Where pino writes; tests pass a stream they read, the service leaves it to stdout. */
   logStream?: Writable;
 }
@@ -75,6 +78,7 @@ export function buildApp(deps: AppDeps): BuiltApp {
   // Compose's healthcheck calls it every 5 s: at info level its request lines would bury the real events.
   app.get("/healthz", { logLevel: "warn" }, async () => ({ ok: true }));
   registerRoutes(app, deps);
+  registerCheckRoute(app, deps.checks);
   // Plugins load at `ready()`, after this function returned: the root hooks and the error handling above
   // already apply to the child, and the websocket plugin's route hook exists before the terminal route.
   app.register(websocketPlugin, websocketOptions);

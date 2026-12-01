@@ -217,6 +217,26 @@ describe("WorkspaceManager.stop, remove and activity", () => {
     expect((await manager.get(KEY)).idle?.stopAt).toBe(T0 + 40 * MINUTE);
   });
 
+  it("a check touch moves the window of a tracked workspace and ignores an untracked one", async () => {
+    const { manager, clock } = setup();
+    manager.touchFromCheck(KEY);
+    const untracked = (() => {
+      try {
+        manager.activity(KEY);
+        return null;
+      } catch (error: unknown) {
+        return error;
+      }
+    })();
+    await manager.ensure(KEY);
+    clock.now = T0 + 10 * MINUTE;
+
+    manager.touchFromCheck(KEY);
+
+    expect(untracked).toBeInstanceOf(WorkspaceNotRunningError);
+    expect((await manager.get(KEY)).idle?.stopAt).toBe(T0 + 40 * MINUTE);
+  });
+
   it("runs a delete that arrives after an ensure only once that ensure is done, however slow the course read", async () => {
     let releaseCourse = (): void => {};
     const courseGate = new Promise<void>((resolve) => {

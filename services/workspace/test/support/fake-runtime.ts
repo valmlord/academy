@@ -185,7 +185,7 @@ export class FakeRuntime implements WorkspaceRuntime {
     return "done";
   }
 
-  // No manager path starts a check yet, so no test scripts one.
+  // The check runner's tests script startCheck through test/support/fake-check.ts; this runtime starts none.
   async startCheck(_spec: CheckStartSpec): Promise<CheckProcess> {
     throw new Error("startCheck is not scripted in FakeRuntime");
   }
