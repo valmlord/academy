@@ -170,6 +170,11 @@ describe("end log levels", () => {
       fields: fields({ end: "service-stop", reason: "workspace-stop", phase: "running" }),
       level: "info",
     },
+    {
+      row: "E20 shutdown",
+      fields: fields({ end: "service-stop", reason: "shutdown", phase: "slot" }),
+      level: "info",
+    },
   ];
 
   it.each(rows)("gives each end of the end table its level: $row", ({ fields: end, level }) => {

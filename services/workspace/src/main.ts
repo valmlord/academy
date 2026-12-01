@@ -15,8 +15,9 @@ import { TerminalRegistry } from "./terminal/registry.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
-// (#125). SIGTERM and SIGINT clear the timers and close the server, so no idle stop or reconcile starts during
-// shutdown; terminal sessions end with 1001 before the server closes.
+// (#125). SIGTERM and SIGINT clear the timers, close the check runner, end terminal sessions with 1001, then close
+// the server. Every check response is ended before the server closes, though a client that stops reading can
+// still hold the close.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: NodeJS.Signals): void => {
     app.log.info(`workspace: ${signal}, shutting down`);
     for (const timer of timers) clearInterval(timer);
+    checks.stopAll();
     terminals.closeAll();
     void app.close().then(() => {
       process.exitCode = 0;

@@ -41,7 +41,8 @@ import { inspectObject, TEST_IMAGE } from "./docker-cli.js";
 import { TEST_LIMITS } from "./fixtures.js";
 import { onCleanup, useTestInstance } from "./harness.js";
 
-// Each test builds its own stack: its `startCheck` count, read gate and logs are its own.
+// Each test builds its own stack: its `startCheck` count, read gate and logs are its own, and a `stopAll` closes the
+// runner for good.
 
 const { instance } = useTestInstance("checks-route.int.test.ts");
 
@@ -60,6 +61,7 @@ const PAIR_TEST_TIMEOUT_MS = 160_000;
 const ABORT_TEST_TIMEOUT_MS = 140_000;
 const ABORT_READ_TEST_TIMEOUT_MS = 105_000;
 const STOP_TEST_TIMEOUT_MS = 150_000;
+const STOP_ALL_TEST_TIMEOUT_MS = 160_000;
 
 const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
 
@@ -196,6 +198,7 @@ async function buildStack(): Promise<Stack> {
   onCleanup(async () => {
     // Abort first: a red test's open stream would hold `app.close()` until the hook timeout.
     for (const controller of controllers) controller.abort();
+    runner.stopAll();
     terminals.closeAll();
     await app.close();
     await rm(root, { recursive: true, force: true });
@@ -464,6 +467,50 @@ describe("the check route on the real daemon", () => {
       expect((await inspectObject("container", containerId))?.state ?? null).toBe(state);
     },
     STOP_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-r-stopall: stopAll ends a running check service-stop, starts its cleanup, leaves the workspace running and closes the runner",
+    async () => {
+      const stack = await buildStack();
+      const key = keyFor("route-stopall");
+      const containerId = await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "long");
+      const isSeen = await graderSeen(containerId, checkUid(0), "sleep 4272");
+      expect(isSeen, "the probe saw the grader").toBe(true);
+      expect(stack.runner.busySlots(idOf(key))).toEqual([0]);
+      expect(stack.startCalls()).toBe(1);
+      stack.runner.stopAll();
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+      const hasEnded = await pollUntil(
+        () => stream.hasEnded(),
+        (value) => value,
+        LOG_POLL_MS,
+        END_CAP_MS,
+      );
+
+      expect(stream.lines().at(-1)).toEqual({ t: "end", end: "service-stop" });
+      expect(hasEnded, "the stream ended").toBe(true);
+      const logs = await logsWithCleanups(stack, 1);
+      const [end] = endLogs(logs);
+      expect(end?.msg).toContain(
+        "end=service-stop stage=none exit=none reason=shutdown phase=running",
+      );
+      const slot = slotOf(end?.msg ?? "");
+      expect(slot, "the end log line's slot").toBe(0);
+      expect(cleanupLogs(logs)).toEqual([
+        { level: PINO_WARN, msg: expect.stringContaining(": cleanup=cleanup-started ") },
+      ]);
+      expect((await inspectObject("container", containerId))?.state).toBe("running");
+      expect(await graderLeft(containerId, checkUid(slot ?? 0))).toEqual([]);
+
+      const second = await openRun(stack, key, "pass");
+      expect(await second.stream.until(isEnd, END_CAP_MS), "the second run's end line").toBe(true);
+      expect(second.stream.lines()).toEqual([{ t: "end", end: "service-stop" }]);
+      expect(stack.startCalls()).toBe(1);
+    },
+    STOP_ALL_TEST_TIMEOUT_MS,
   );
 
   it(

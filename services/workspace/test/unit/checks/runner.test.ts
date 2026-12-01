@@ -774,6 +774,11 @@ const ENDS: Record<string, (h: Harness) => Promise<void>> = {
     h.runner.onStopping(ID);
     await flush();
   },
+  E20: async (h) => {
+    await started(h);
+    h.runner.stopAll();
+    await flush();
+  },
 };
 
 interface StopColumn {
@@ -790,6 +795,7 @@ const STOP_COLUMNS: StopColumn[] = [
     wait: true,
     reason: "workspace-stop",
   },
+  { name: "stopAll", stop: (h) => h.runner.stopAll(), wait: false, reason: "shutdown" },
 ];
 
 describe("rule T and the timers", () => {
@@ -974,6 +980,55 @@ describe("stops and shutdown", () => {
     expect(endLines(b.sink)).toEqual([]);
     expect(b.process.terminateCalls).toEqual([]);
     expect(a.process.terminateCalls).toEqual([{ wait: true }]);
+  });
+
+  it("a run after stopAll ends service-stop as its whole response, with no slot, read, lock or startCheck", async () => {
+    const h = harness();
+    h.readAnswer = "hold";
+
+    h.runner.stopAll();
+    const { sink } = h.run();
+    await flush();
+
+    expect(sink.lines).toEqual([{ t: "end", end: "service-stop" }]);
+    expect(sink.ends).toBe(1);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+    expect(h.starts.calls).toHaveLength(0);
+    expect(h.reads).toHaveLength(0);
+    expect(h.mutex.size).toBe(0);
+    expect(endLogs(h)).toEqual([
+      {
+        level: "info",
+        message: `check ${ID} slot=none check=verify: end=service-stop stage=none exit=none reason=shutdown phase=slot`,
+      },
+    ]);
+  });
+
+  it("stopAll twice ends each run once and terminates it once", async () => {
+    const h = harness();
+    const { sink, process } = await started(h);
+
+    h.runner.stopAll();
+    await flush();
+    h.runner.stopAll();
+    await flush();
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "service-stop" }]);
+    expect(endLogs(h)).toHaveLength(1);
+    expect(process.terminateCalls).toEqual([{ wait: false }]);
+  });
+
+  it("a run closed by its caller while its start is in flight is terminated with wait false when the start resolves after stopAll", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    sink.closeByCaller();
+    await flush();
+
+    h.runner.stopAll();
+    const process = await adopt(h);
+
+    expect(endLines(sink)).toEqual([]);
+    expect(process.terminateCalls).toEqual([{ wait: false }]);
   });
 });
 

@@ -42,7 +42,10 @@ export const CLEANUP_LINE_CAP_MS = CHECK_CLEANUP_TIMEOUT_MS + 5_000;
  * the terminate.
  */
 export const SLOT_FREE_CAP_MS = 1_000;
-/** The oracle: the cleanup's own cap (`CHECK_CLEANUP_TIMEOUT_MS`). */
+/**
+ * The oracle: the cleanup's own cap (`CHECK_CLEANUP_TIMEOUT_MS`). After a shutdown, whose cleanups are not awaited,
+ * the oracle is the only wait for the grader's end.
+ */
 export const ORACLE_CAP_MS = CHECK_CLEANUP_TIMEOUT_MS;
 /** The read gate's `entered` signal and the server socket's `close`: local events. */
 export const GATE_CAP_MS = 5_000;
@@ -118,6 +121,7 @@ export function valueOrFail<T>(capped: Capped<T>, step: string): T {
 export interface CheckStream {
   until(predicate: (line: StreamLine) => boolean, capMs: number): Promise<boolean>;
   lines(): StreamLine[];
+  hasEnded(): boolean;
 }
 
 /**
@@ -161,6 +165,7 @@ export function readCheckStream(response: Response): CheckStream {
   void pump().then(finish, finish);
   return {
     lines: () => [...lines],
+    hasEnded: () => isDone,
     until: async (predicate, capMs) => {
       const deadline = Date.now() + capMs;
       for (;;) {

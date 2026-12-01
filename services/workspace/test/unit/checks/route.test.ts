@@ -10,6 +10,7 @@ import { deferred, fakeCheckProcess, flush, scriptedStartCheck } from "../../sup
 import {
   AUTHORIZED,
   INSTANCE,
+  TEST_COURSE,
   type TestApp,
   type TestAppOverrides,
   testApp,
@@ -183,6 +184,37 @@ describe("POST W/checks/:checkId/run", () => {
 });
 
 describe("stops and the check route", () => {
+  it("a run whose course read outlasts stopAll answers 200 with service-stop as its whole body and calls no startCheck", async () => {
+    const specs: CheckStartSpec[] = [];
+    const read = deferred();
+    let isEntered = false;
+    const built = openApp({
+      readCourse: async () => {
+        isEntered = true;
+        await read.promise;
+        return TEST_COURSE;
+      },
+      startCheck: async (spec) => {
+        specs.push(spec);
+        return passingProcess();
+      },
+    });
+    const response = built.app.inject({
+      method: "POST",
+      url: `${W}/checks/verify/run`,
+      headers: AUTHORIZED,
+    });
+    expect(await flushUntil(() => isEntered), "the course read was entered").toBe(true);
+
+    built.runner.stopAll();
+    read.resolve();
+    const answered = await response;
+
+    expect(answered.statusCode).toBe(200);
+    expect(bodyLines(answered.body)).toEqual([{ t: "end", end: "service-stop" }]);
+    expect(specs).toEqual([]);
+  });
+
   it("a stop queued behind a check's start ends the check after the start answered and before the runner adopted it, terminating it with wait true", async () => {
     const starts = scriptedStartCheck();
     const built = openApp({ startCheck: starts.startCheck });

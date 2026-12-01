@@ -91,11 +91,12 @@ const INFO_REASONS: ReadonlySet<string> = new Set([
   "home-dir",
   "tmp-dir",
   "workspace-stop",
+  "shutdown",
 ]);
 
 /**
  * `error` for a runner defect; `warn` when Docker, the course or one of the runner's own bounds caused the end;
- * `info` for the learner's own outcome or the workspace's state. An unknown reason is `warn`.
+ * `info` for the learner's own outcome, the workspace's state or a service shutdown. An unknown reason is `warn`.
  */
 export function endLogLevel(fields: EndLogFields): CheckLogLevel {
   const { reason } = fields;

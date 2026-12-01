@@ -13,6 +13,7 @@ import {
   CLOSE_CAP_MS,
   checksCourseRoot,
   END_CAP_MS,
+  graderLeft,
   graderSeen,
   PUT_CAP_MS,
   pollUntil,
@@ -20,6 +21,7 @@ import {
   readCheckStream,
   STARTED_CAP_MS,
   STDOUT_LINE_CAP_MS,
+  slotOf,
   valueOrFail,
   withCap,
 } from "./check-stream.js";
@@ -47,6 +49,7 @@ const CHECK_KEY: WorkspaceKey = {
 };
 const WORKSPACE_PATH = `/v1/users/${CHECK_KEY.userId}/courses/${CHECK_KEY.courseId}/lessons/${CHECK_KEY.lessonId}/workspace`;
 const MAIN_STOP_TEST_TIMEOUT_MS = 145_000;
+const MAIN_SIGTERM_TEST_TIMEOUT_MS = 125_000;
 
 const pinoLineSchema = z.looseObject({ msg: z.string().optional() });
 
@@ -288,5 +291,38 @@ describe("main", () => {
       expect(await withCap(started.closed, CLOSE_CAP_MS), "closed").not.toBe("timed-out");
     },
     MAIN_STOP_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-main-sigterm: SIGTERM during a running check ends it service-stop, starts its cleanup and exits 0 within 5 s, half of compose's 10 s grace",
+    async () => {
+      const { started, containerId, stream } = await startWithRunningCheck();
+
+      const stoppingAt = Date.now();
+      started.child.kill("SIGTERM");
+      const [exit] = await Promise.all([
+        withCap(started.exit, SHUTDOWN_TIMEOUT_MS),
+        stream.until((line) => line.t === "end", SHUTDOWN_TIMEOUT_MS),
+      ]);
+      const elapsedMs = Date.now() - stoppingAt;
+      const closed = await withCap(started.closed, CLOSE_CAP_MS);
+
+      expect(stream.lines().filter((line) => line.t === "end")).toEqual([
+        { t: "end", end: "service-stop" },
+      ]);
+      expect(exit, "exit after SIGTERM").toEqual({ ok: true, value: 0 });
+      expect(elapsedMs).toBeLessThan(SHUTDOWN_TIMEOUT_MS);
+      expect(closed, "closed").toEqual({ ok: true, value: undefined });
+      const messages = checkMessages(started.stdout());
+      const ends = messages.filter((msg) => msg.includes("end=service-stop"));
+      expect(ends).toEqual([expect.stringContaining("reason=shutdown")]);
+      const slot = slotOf(ends[0] ?? "");
+      expect(slot, "the end log line's slot").toBe(0);
+      expect(messages.filter((msg) => msg.includes(": cleanup="))).toEqual([
+        expect.stringContaining(": cleanup=cleanup-started "),
+      ]);
+      expect(await graderLeft(containerId, checkUid(slot ?? 0))).toEqual([]);
+    },
+    MAIN_SIGTERM_TEST_TIMEOUT_MS,
   );
 });
