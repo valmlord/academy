@@ -9,7 +9,12 @@ import {
   releaseRetryAnswer,
 } from "@/test/retried-page";
 import { FocusOnMount } from "./focus-on-mount";
-import { RetryButton, takeAnyRetryFocus } from "./retry-button";
+import {
+  type PendingRetry,
+  RetryButton,
+  takeAnyRetryFocus,
+  takePendingRetry,
+} from "./retry-button";
 
 // router.refresh re-renders the page from the server inside the button's transition; the mock does the
 // same with a state update, so the transition ends in the commit that shows the new view.
@@ -78,28 +83,6 @@ describe("RetryButton and FocusOnMount", () => {
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "error" }));
-  });
-
-  it("focuses another element that takes the success target's place", async () => {
-    function EmptyPage(): ReactElement {
-      const [isLoaded, setIsLoaded] = useState(false);
-      refreshOutcome = () => setIsLoaded(true);
-      if (isLoaded) {
-        return (
-          <main id="main-target" tabIndex={-1}>
-            <FocusOnMount id="main-target" retryTargetId="success-target" />
-          </main>
-        );
-      }
-      return <RetryButton successTargetId="success-target" errorTargetId="error-target" />;
-    }
-    render(<EmptyPage />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: retryLabel }));
-    });
-
-    expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
   it("leaves focus alone when a target mounts without a retry", () => {
@@ -198,6 +181,43 @@ describe("the retry flag outside its own page", () => {
     await act(async () => showPhase("target"));
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the pending retry for one taker", () => {
+  it("hands over both targets and the block, and leaves the button's own effect no flag", async () => {
+    render(<StagedPage />);
+    let taken: PendingRetry | null = null;
+    refreshOutcome = () => {
+      taken = takePendingRetry();
+      rerenderPage();
+    };
+
+    await pressRetry();
+
+    const button = screen.getByRole("button", { name: retryLabel });
+    expect(taken).toEqual({
+      successTargetId: "success-target",
+      errorTargetId: "error-target",
+      block: button,
+    });
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("drops a pending retry set on another pathname and hands over nothing", async () => {
+    window.history.replaceState(null, "", "/courses/a");
+    render(<StagedPage />);
+    let taken: PendingRetry | null | undefined;
+    refreshOutcome = () => {
+      window.history.replaceState(null, "", "/courses/b");
+      taken = takePendingRetry();
+      rerenderPage();
+    };
+
+    await pressRetry();
+
+    expect(taken).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: retryLabel }));
   });
 });
 

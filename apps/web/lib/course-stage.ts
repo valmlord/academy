@@ -1,7 +1,8 @@
 // Stages course states inside one accepted web container (lib/stack-web-container.ts) for e2e/course-states.spec.ts:
 // a chmod records the path's mode first, a directory is made only where none exists, and a file is written only
-// directly inside a directory this stage made, so undo puts back exactly what was there. Every docker call is an
-// argument array; a path or a file's text reaches `sh -c` only as a positional argument, never inside the script.
+// directly inside a directory this stage made, so undo puts back exactly what was there. A directory it made can be
+// removed early, and only such a directory. Every docker call is an argument array; a path or a file's text reaches
+// `sh -c` only as a positional argument, never inside the script.
 // Erasable syntax only (no enum, namespace or parameter property), like its neighbour.
 
 import { posix } from "node:path";
@@ -65,6 +66,7 @@ export interface CourseStage {
   makeDir(path: string): Promise<void>;
   writeFile(path: string, text: string): Promise<void>;
   restoreMode(path: string): Promise<void>;
+  removeDir(path: string): Promise<void>;
   undo(): Promise<void>;
 }
 
@@ -152,6 +154,16 @@ export function createCourseStage(containerId: string, docker: DockerRun): Cours
       if (mode === undefined)
         throw new CourseStageRefusedError("restore", path, "no recorded mode");
       await restore(path, mode);
+    },
+    async removeDir(path) {
+      if (!createdDirs.includes(path)) {
+        throw new CourseStageRefusedError("remove", path, "not a directory this stage made");
+      }
+      await remove(path);
+      // Gone with it: undo must not remove them again.
+      const left = createdDirs.filter((dir) => dir !== path && !dir.startsWith(`${path}/`));
+      createdDirs.length = 0;
+      createdDirs.push(...left);
     },
     async undo() {
       const failures: string[] = [];

@@ -24,9 +24,10 @@ import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The dashboard and catalog course states (#222: ES1 beside a readable course, ES2, ES7 with RG2, RO1 with and
-// without a Card) on the stack's own course root. Each test stages its state inside the stack's web container with
-// `docker exec -u 0` through lib/course-stage.ts and undoes it after, so it has the same gate as
-// course-unreadable.spec.ts: the switch, the destructive decision and E2E_COMPOSE_PROJECT.
+// without a Card, FB1 (a stand-in for the progress walk), FB2 for a removed course, FB6 and FB7) on the stack's own
+// course root. Each test stages its state inside the stack's web container with `docker exec -u 0` through
+// lib/course-stage.ts and undoes it after, so it has the same gate as course-unreadable.spec.ts: the switch, the
+// destructive decision and E2E_COMPOSE_PROJECT.
 
 test.skip(
   !isSwitchOn("E2E_COURSE_UNREADABLE"),
@@ -49,6 +50,13 @@ class NoCourseStageError extends Error {
   }
 }
 
+class NoRepoCourseError extends Error {
+  constructor() {
+    super("course/ holds no course, so no repo block stays beside the staged one");
+    this.name = "NoRepoCourseError";
+  }
+}
+
 class StagedCourseIdTakenError extends Error {
   constructor(id: string) {
     super(`course/ holds a course ${id}, the id this spec stages and removes`);
@@ -68,6 +76,8 @@ const STAGED_FILES = ["course.yaml", `${STAGED_MODULE_DIR}/module.yaml`];
 
 const repoIds = (await repoCourses()).map((tree) => tree.id);
 if (repoIds.includes(STAGED_ID)) throw new StagedCourseIdTakenError(STAGED_ID);
+const lastRepoId = repoIds.at(-1);
+if (lastRepoId === undefined) throw new NoRepoCourseError();
 const course = await repoCourse();
 const stagedTitle = (await fixtureCourse(STAGED_ID)).title;
 const repoCourseFile = `${COURSE_DIR}/${course.id}/course.yaml`;
@@ -220,4 +230,77 @@ test("E6 an other-courses link focused while the catalog retry is held keeps foc
     hold.release();
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+});
+
+/** Holds the dashboard's refresh, presses the only retry in main, runs `whileHeld`, then lets the answer in. */
+async function retryDashboardHeld(page: Page, whileHeld: () => Promise<void>): Promise<void> {
+  const hold = await holdRefresh(page, "/");
+  try {
+    const { answerArrived } = await pressRetryHeld(page, "/", hold);
+    await whileHeld();
+    hold.release();
+    await answerArrived;
+  } finally {
+    hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+}
+
+test("E7 a focused module row that the re-read removes leaves focus on its block's h2 (FB1 stand-in, AC81, AC91)", async ({
+  page,
+}) => {
+  await staged().makeDir(STAGED);
+  await openDashboardWithStagedError(page);
+  await makeStagedCourseReadable();
+  await staged().chmod(repoCourseFile, "a-r");
+
+  await retryDashboardHeld(page, async () => {
+    await blockOf(page, course.title).getByRole("link").last().focus();
+  });
+
+  await expect(page.locator(`#course-${course.id}-heading`)).toBeFocused();
+});
+
+test("E8 a block retry whose course was removed focuses the last block's h2 (FB2, AC92)", async ({
+  page,
+}) => {
+  await staged().makeDir(STAGED);
+  await openDashboardWithStagedError(page);
+  await staged().removeDir(STAGED);
+
+  await blockOf(page, STAGED_ID).getByRole("button", { name: retryLabel }).click();
+
+  await expect(page.locator(`#course-${lastRepoId}-heading`)).toBeFocused();
+});
+
+test("E9 a focused Card link that the re-read removes with the Card leaves focus on the first block's h2 (FB6, AC96)", async ({
+  page,
+}) => {
+  await staged().makeDir(STAGED);
+  await openDashboardWithStagedError(page);
+  await makeStagedCourseReadable();
+  for (const id of repoIds) await staged().chmod(`${COURSE_DIR}/${id}/course.yaml`, "a-r");
+
+  await retryDashboardHeld(page, async () => {
+    await page
+      .getByRole("main")
+      .getByRole("region", { name: nextLessonHeading, exact: true })
+      .getByRole("link")
+      .focus();
+  });
+
+  await expect(page.locator(`#course-${course.id}-heading`)).toBeFocused();
+  await expect(page.locator("#next-lesson-heading")).toHaveCount(0);
+});
+
+test("E10 a block retry that finds the course root unreadable focuses the root error title (FB7, AC97)", async ({
+  page,
+}) => {
+  await staged().makeDir(STAGED);
+  await openDashboardWithStagedError(page);
+  await staged().chmod(COURSE_DIR, "a-r");
+
+  await blockOf(page, STAGED_ID).getByRole("button", { name: retryLabel }).click();
+
+  await expect(page.locator("#root-error-title")).toBeFocused();
 });

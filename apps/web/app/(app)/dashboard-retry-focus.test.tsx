@@ -72,6 +72,17 @@ async function renderDashboard(): Promise<void> {
   render(<RetriedPage initial={await DashboardPage()} />);
 }
 
+/** The dashboard after a link that stands in for the top bar, outside `main`. */
+async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
+  render(
+    <>
+      <a href="/">Главная</a>
+      <RetriedPage initial={await DashboardPage()} />
+    </>,
+  );
+  return screen.getByRole("link", { name: "Главная" });
+}
+
 /** Queues the page as the fixture reads now; a retry's answer must be queued before its press. */
 async function queueDashboard(): Promise<void> {
   queueRetryAnswer(await DashboardPage());
@@ -246,5 +257,103 @@ describe("the dashboard retry focus", () => {
 
     const shown = screen.getByRole("region", { name: nextLessonHeading });
     expect(within(shown).getByText("Broken course")).toBeInTheDocument();
+  });
+});
+
+describe("the dashboard retry focus judged before the result renders", () => {
+  it("keeps focus on a link outside main that the learner moved to before the block loads (AC81)", async () => {
+    makeBrokenCourseReadable(fixture);
+    const restore = breakFile(FIXTURE_MODULE);
+    useCourseRoot(fixture.root);
+    const outside = await renderDashboardAfterOutsideLink();
+    restore();
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    outside.focus();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(outside);
+    expect(
+      within(byId(`course-${FIXTURE_COURSE_ID}-heading`)).getByRole("link"),
+    ).toBeInTheDocument();
+  });
+
+  it("focuses the h2 of the block whose focused module row the re-read removed (AC81, AC91 stand-in, FB1)", async () => {
+    const restore = await renderFixtureModuleBroken();
+    restore();
+    breakFile(`${BROKEN_COURSE_ID}/course.yaml`);
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    within(blockOf(BROKEN_COURSE_ID))
+      .getByRole("link", { name: /Only module/ })
+      .focus();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId(`course-${BROKEN_COURSE_ID}-heading`));
+    expect(byId(`course-${BROKEN_COURSE_ID}-error-title`)).toBeInTheDocument();
+  });
+
+  it.each<[string, string, () => void]>([
+    [
+      "G3a renamed",
+      "fixture-renamed",
+      () => {
+        rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+        writeTheoryOnlyCourse(fixture, "fixture-renamed");
+      },
+    ],
+    [
+      "G3b removed",
+      BROKEN_COURSE_ID,
+      () => {
+        rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+      },
+    ],
+  ])(
+    "focuses the block in the retried block's place when the retried course is %s (AC92, FB2)",
+    async (row, expectedCourseId, change) => {
+      await renderFixtureModuleBroken();
+      change();
+      await queueDashboard();
+
+      await pressRetry(FIXTURE_COURSE_ID);
+      await releaseRetryAnswer();
+
+      expect(document.activeElement).toBe(byId(`course-${expectedCourseId}-heading`));
+    },
+  );
+
+  it("focuses the first block's h2 when the re-read removes the Card with its focused link (AC96, FB6)", async () => {
+    makeBrokenCourseReadable(fixture);
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    writeTheoryOnlyCourse(fixture, "z-theory-course");
+    const restore = breakFile("z-theory-course/course.yaml");
+    useCourseRoot(fixture.root);
+    await renderDashboard();
+    restore();
+    breakFile(`${BROKEN_COURSE_ID}/course.yaml`);
+    await queueDashboard();
+
+    await pressRetry("z-theory-course");
+    const shownCard = card();
+    if (shownCard === null) throw new Error("no Card before the retry");
+    within(shownCard).getByRole("link").focus();
+    await releaseRetryAnswer();
+
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(byId(`course-${BROKEN_COURSE_ID}-heading`));
+  });
+
+  it("focuses the root error title when a block's retry finds the course root unreadable (AC97, FB7)", async () => {
+    await renderFixtureModuleBroken();
+    useCourseRoot(path.join(fixture.root, "absent"));
+    await queueDashboard();
+
+    await pressRetry(FIXTURE_COURSE_ID);
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("root-error-title"));
   });
 });

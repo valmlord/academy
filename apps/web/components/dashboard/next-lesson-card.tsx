@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
-import { FocusOnMount } from "@/components/focus-on-mount";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
@@ -47,7 +46,6 @@ export function NextLessonCard({
           </Button>
         </CardFooter>
       </Card>
-      <FocusOnMount id={NEXT_LESSON_HEADING_ID} />
     </section>
   );
 }
