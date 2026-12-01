@@ -7,7 +7,7 @@
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I3 of
-# check-image-migrations.sh, with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
+# check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable and course-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
@@ -495,6 +495,8 @@ api reach
 echo "$PREFIX OK workspace service reaches Docker (P7)"
 "${envv[@]}" "COMPOSE_FILE=docker-compose.yml:$OVERRIDE" bash apps/web/scripts/check-image-migrations.sh
 echo "$PREFIX OK check-image-migrations.sh"
+"${envv[@]}" bash services/workspace/test/network/probe-egress.sh "$PROJECT"
+echo "$PREFIX OK probe egress"
 if [ -n "$with_e2e" ]; then run_e2e_stages; fi
 probe "docker-compose.yml:$OVERRIDE" --rows c2
 echo "$PREFIX OK probe c2 (db published: the D-row target is reachable, positive control)"

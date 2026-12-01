@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33).
-    timeout-minutes: 52
+    timeout-minutes: 60
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
@@ -244,9 +244,9 @@ jobs:
           du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
           df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 52 covers the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
-      # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps
-      # and 7 for the volume-recreated step, 49.75 in all. So this step times out before the job.
+      # (#258). The job's 60 covers the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
+      # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
+      # 7 for the volume-recreated step and 8 for the egress proxy step, 57.75 in all. So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -317,6 +317,9 @@ jobs:
         run: docker compose exec -T workspace node --input-type=module - reach < services/workspace/test/network/api.mjs
       - name: workspace network isolation
         run: bash services/workspace/test/network/probe-isolation.sh academy-ci "$WORKSPACE_INSTANCE" --rows all
+      - name: egress proxy
+        timeout-minutes: 8
+        run: bash services/workspace/test/network/probe-egress.sh academy-ci
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
