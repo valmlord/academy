@@ -81,9 +81,11 @@ export interface ShellSpec {
 /**
  * One running terminal shell (design 3.5): the attached TTY stream in both directions. Destroying the stream
  * releases only the service's side: Docker keeps a TTY exec running after its attach connection closes, so the
- * shell lives on until `terminate` or the container stops.
+ * shell lives on until `terminate`, the next service start's sweep (#125), or the container stops.
  */
 export interface ShellHandle {
+  /** The per-shell tag naming the shell's pid file (#110); the startup sweep skips the files of live tags (#125). */
+  tag: string;
   stream: Duplex;
   /** Rejects with the runtime's classified errors (an ended exec: 404 or 409); callers decide what to ignore. */
   resize(cols: number, rows: number): Promise<void>;

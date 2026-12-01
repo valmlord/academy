@@ -287,6 +287,7 @@ export class DockerRuntime implements WorkspaceRuntime {
     const stream = await this.#engine.startExec(execId);
     const engine = this.#engine;
     return {
+      tag,
       stream,
       resize: (cols, rows) => engine.resizeExec(execId, cols, rows),
       exitCode: async () => {

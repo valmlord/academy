@@ -27,6 +27,8 @@ const STOPPED_EXIT_CODE = 143;
  * shell's output, what it reads there is the input the unit under test sent.
  */
 export interface FakeShell {
+  /** `fake-tag-<n>`, `n` the shell's index in `shells`, so every shell's tag differs. */
+  tag: string;
   key: WorkspaceKey;
   spec: ShellSpec;
   /** The end the unit under test holds, as `ShellHandle.stream`. */
@@ -182,6 +184,7 @@ export class FakeRuntime implements WorkspaceRuntime {
     if (failure !== undefined) throw failure;
     const [stream, peer] = duplexPair();
     const shell: FakeShell = {
+      tag: `fake-tag-${this.shells.length}`,
       key,
       spec,
       stream,
@@ -196,6 +199,7 @@ export class FakeRuntime implements WorkspaceRuntime {
     };
     this.shells.push(shell);
     return {
+      tag: shell.tag,
       stream,
       resize: async (cols, rows) => {
         const size = `${cols}x${rows}`;
