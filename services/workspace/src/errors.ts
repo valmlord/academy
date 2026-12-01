@@ -88,6 +88,17 @@ export class CourseReadError extends Error {
   }
 }
 
+/**
+ * The lesson has no command check with the requested id (HTTP 404 `check-not-found`). It takes no argument, so
+ * no caller can put the requested id into the message: the id is raw request text, unlike a validated slug.
+ */
+export class CheckNotFoundError extends Error {
+  constructor() {
+    super("check not found");
+    this.name = "CheckNotFoundError";
+  }
+}
+
 /** The course has no lesson with this id (HTTP 404 `lesson-not-found`). Ids are validated slugs. */
 export class LessonNotFoundError extends Error {
   readonly courseId: string;
