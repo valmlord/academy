@@ -64,7 +64,7 @@ while the shell that starts it has exported `COMPOSE_FILE=docker-compose.yml:com
 `127.0.0.1:5432` (`DB_PORT`). While that port is published on Docker Desktop, every running workspace
 container reaches Postgres as the superuser (on Linux, as in CI, neither the host path nor the db container's
 IP was observed reachable), an accepted residual until the workspace egress filter ships
-([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5, #88). So stop workspaces first
+([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5, #293). So stop workspaces first
 (command under "Workspace service") and, when done, unset the variable and recreate db without the port:
 
 ```bash
@@ -215,6 +215,14 @@ Rollback (a `git revert` of the #31 commits): first run the stop command above, 
 publishes db on the host again and running workspaces would reach it. Then `docker compose up -d --remove-orphans`
 removes the orphaned `workspace` container. It leaves the network `academy_workspace-api` behind; remove it with
 `docker network rm academy_workspace-api`. The workspaces' volumes stay for a later return.
+
+Compose also starts `egress` (#88, [ADR-0002](docs/adr/0002-workspace-runtime.md) item 15), a CONNECT proxy run
+from the service image. It lets through only `api.anthropic.com`, `registry.npmjs.org` and `platform.claude.com` on
+port 443, refuses a name that resolves to a loopback, private, link-local or other non-public address, and logs one
+JSON line per decision and per tunnel end. It is the only member of the network `academy_egress` and publishes no
+port. `egress` filters no workspace until #293 routes workspace networks through it. Rollback (a `git revert` of the
+#88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
+`docker network rm academy_egress`.
 
 `services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the

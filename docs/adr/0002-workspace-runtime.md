@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #88 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -483,3 +483,51 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     learner code; a check run as uid 1000 can still read a live shell's environment (above)." reads: "Lesson checks
     (#34) never get it in their environment: the check and cleanup exec bodies have no `Env` and the runtime passes
     no key toward them (item 12), and a check runs as a slot uid, which cannot read a shell's environment (above)."
+- #88 (Proposed), 2026-12-01. Egress proxy, part A. Proposed until Stepan accepts it in the #88 PR; the text above
+  stays, and the text here wins once accepted.
+  - In item 6, "Three zones: `default` (...); `workspace-api` (...); `wks-<instance>-net` (...)." gains a fourth zone:
+    "`egress` (`academy_egress`, not internal: the egress proxy of item 15 only)." No workspace, web or db joins it,
+    and no workspace uses the proxy until #293 routes workspace networks through it.
+  - End conditions: #88 ships the proxy and routes no workspace through it, so every end condition above that names
+    #88 now reads #293: the Decision bullet ("until the workspace egress filter ships (#88), and after it for every
+    workspace created before it unless #88 re-creates existing ones"), item 5 ("the egress filter of #88"), the
+    heading of item 6's egress residual ("follow-up #88 ... unless #88 re-creates it") and its residual 5 ("until the
+    egress filter ships (#88) ... created before #88"). "The egress filter" there is #293's routing of workspace
+    networks through the proxy of item 15. The #31 entry under Alternatives ("moved to #88") stays as history.
+  - New item 15, **Egress proxy** (#88). Compose service `egress`: the image of item 1 started with
+    `node dist/egress/main.js`, user `65534:65534`, read-only root filesystem, `cap_drop: [ALL]`,
+    `no-new-privileges:true`, `init: true`, `restart: unless-stopped`, memory 256 MiB, 64 pids, 1 CPU, on network
+    `egress` only, no published port, no mount, no environment. It listens on TCP 3128 and accepts only
+    `CONNECT <host>:443` where `<host>` is exactly one of `api.anthropic.com`, `registry.npmjs.org`,
+    `platform.claude.com` (`ALLOWED_HOSTS` in `services/workspace/src/egress/policy.ts`; changing the list is a
+    reviewed code change with its test). It resolves the name once and refuses the request when the answer is empty or
+    any returned address is not public: IPv4 in `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`,
+    `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`,
+    `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`; IPv6 outside `2000::/3` or inside `2001::/32`, `2001:db8::/32`,
+    `2002::/16`, `3fff::/20` (so loopback, unspecified, IPv4-mapped, ULA, link-local and multicast are refused). It
+    connects to exactly the address it checked. Docker's host-gateway addresses fall inside these ranges in the
+    default configurations (Docker Desktop 29.9.2: `192.168.65.254`, `fdc4:f303:9324::254`). Bounds: 8 KiB of request
+    header, 5 s to send it, 10 s to resolve and connect, 15 min of tunnel inactivity, 10 s for a socket left
+    draining after the other side closed cleanly (then it is destroyed and its unsent tail lost), 128 slots, each held
+    from the request's acceptance until its name lookup and connect have returned and both of its sockets have closed
+    (`503`, logged as capacity, beyond). One log line per decision and per tunnel end (target, checked address, client address, byte counts),
+    never a header or tunnel content. `probe-egress.sh` (CI e2e job, `isolated-stack.sh`) checks the allowed hosts
+    with a real TLS handshake, the refusals, and allowed names mapped to loopback, private, link-local, CGNAT and
+    host-gateway addresses.
+    **Residuals once #293 routes workspaces through it** (none applies in #88, where nothing uses it): (1) the
+    allowlist limits the edge addresses reached, not the sites served there: allowed names sit on CDN edges
+    (`registry.npmjs.org` resolves to Cloudflare), a shared edge serves other sites by SNI and Host, and the proxy
+    does not look inside the tunnel, so a tunnel to an allowed name may reach other sites on that edge (inferred, not
+    verified); the allowed sites themselves also take data, so a workspace can upload data to an Anthropic account or
+    publish an npm package with credentials it brings; (2) a daemon whose `host-gateway-ip` is set to a public address is not
+    refused; (3) the proxy itself has unrestricted outbound network, including the Mac's loopback and LAN on Docker
+    Desktop, so code execution in the proxy process is egress anywhere; (4) the proxy trusts the resolver Docker gives
+    it (embedded DNS, then the host's); (5) the healthcheck only opens a TCP connection, so it reports the proxy
+    healthy while every slot is held, for example by lookups a slow or hung resolver keeps pending (each keeps its
+    slot past the `504` until it returns).
+  - Alternatives: squid or tinyproxy (a third-party image and config language for three rules), an own package (a
+    third image build), the workspace service hosting the proxy (a learner-facing parser next to the socket), and
+    `proxy.golang.org`/`sum.golang.org` on the list (the module proxy fetches arbitrary module paths from their
+    origins; lessons 04 and 05 fall back to the standard library) were declined.
+  - Rollback (`git revert` of the #88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned
+    `egress` container; then `docker network rm academy_egress`. Nothing else holds state.

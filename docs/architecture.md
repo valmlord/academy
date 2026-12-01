@@ -35,7 +35,9 @@
 - `workspace-api` (`academy_workspace-api`, internal, no route out): web and the workspace service, whose port is
   never published.
 - `wks-<instance>-net` (created by the workspace service): workspace containers only, with outbound internet;
-  they are on no compose network. What they can still reach is the accepted residual of ADR-0002 item 6 (#88).
+  they are on no compose network. What they can still reach is the accepted residual of ADR-0002 item 6 (#293).
+- `egress` (`academy_egress`, not internal): the egress proxy of ADR-0002 item 15, its only member; no workspace
+  uses it until #293.
 
 ## Decisions that are costly to change (each has its own ADR)
 - Lesson format: ADR-0001
