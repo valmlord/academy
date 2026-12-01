@@ -59,7 +59,8 @@ export function setupExitReason(status: ExitStatus | "rejected"): {
 
 export interface CheckLogContext {
   workspaceId: string;
-  slot: CheckSlot | null;
+  /** `unknown` only for a failure the route cannot attribute to a run. */
+  slot: CheckSlot | null | "unknown";
   checkId: string;
 }
 

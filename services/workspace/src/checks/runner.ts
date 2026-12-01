@@ -149,6 +149,17 @@ function decision(
   return { end: isRunning.value ? "no-result" : "container-ended", reason: "exec-gone" };
 }
 
+/** A rejection that escaped `CheckRunner.run`: a runner defect. A slot it names may stay busy until restart. */
+export class CheckRunFailedError extends Error {
+  readonly context: CheckLogContext;
+
+  constructor(context: CheckLogContext, cause: unknown) {
+    super("check run failed", { cause });
+    this.name = "CheckRunFailedError";
+    this.context = context;
+  }
+}
+
 export class CheckRunner {
   readonly #options: CheckRunnerOptions;
   /** Per workspace id, the run holding each slot; an entry exists only while one of its slots is held. */
@@ -158,9 +169,20 @@ export class CheckRunner {
     this.#options = options;
   }
 
-  /** Never rejects; resolves once the check's slot is released (at once when no slot was free). */
+  /**
+   * Resolves once the check's slot is released (at once when no slot was free). Built never to reject; a defect
+   * that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it may still hold.
+   */
   async run(target: CheckRunTarget, sink: CheckLineSink, log: CheckRunLog): Promise<void> {
     const run = this.#open(target, sink, log);
+    try {
+      await this.#run(run);
+    } catch (error: unknown) {
+      throw new CheckRunFailedError(this.#context(run), error);
+    }
+  }
+
+  async #run(run: CheckRun): Promise<void> {
     // Choosing the lowest free slot and recording the run in it is one synchronous step: with an await between
     // them, two runs of one tick would read the same free slot and run under one uid. A refused run returns here,
     // before the `try`, so it never reaches `#releaseSlot` and cannot free a slot another run holds.

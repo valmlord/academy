@@ -1,0 +1,177 @@
+import { once } from "node:events";
+import { PassThrough } from "node:stream";
+import { afterEach, describe, expect, it } from "vitest";
+import { ndjsonSink } from "../../../src/checks/route.js";
+import { CheckRunFailedError } from "../../../src/checks/runner.js";
+import { workspaceId } from "../../../src/identity.js";
+import type { CheckProcess, CheckStartSpec } from "../../../src/runtime.js";
+import { fakeCheckProcess } from "../../support/fake-check.js";
+import {
+  AUTHORIZED,
+  INSTANCE,
+  type TestApp,
+  type TestAppOverrides,
+  testApp,
+} from "../../support/http.js";
+
+// U-check-route: `POST W/checks/:checkId/run` over `testApp`, with a scripted startCheck, and `ndjsonSink` over a
+// bare PassThrough.
+
+const KEY = { userId: "user-1", courseId: "course-a", lessonId: "with-workspace" };
+const W = `/v1/users/${KEY.userId}/courses/${KEY.courseId}/lessons/${KEY.lessonId}/workspace`;
+const ID = workspaceId(INSTANCE, KEY);
+const opened: TestApp[] = [];
+
+function openApp(overrides: TestAppOverrides = {}): TestApp {
+  const built = testApp(overrides);
+  opened.push(built);
+  return built;
+}
+
+afterEach(async () => {
+  for (const built of opened.splice(0)) await built.app.close();
+});
+
+/** A check that prints its marker, ends its output and exits 0 at once. */
+function passingProcess(): CheckProcess {
+  const process = fakeCheckProcess();
+  process.setupAnswer.resolve({ kind: "started" });
+  process.endedAnswer.resolve("eof");
+  process.terminateAnswer.resolve({ kind: "clean", exitCode: 0, httpStatus: null });
+  process.stdoutText = { text: "ok", truncated: false };
+  return { ...process, exitStatus: async () => 0, isContainerRunning: async () => true };
+}
+
+function logLines(app: TestApp): Array<Record<string, unknown>> {
+  return app
+    .logs()
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line): Record<string, unknown> => JSON.parse(line));
+}
+
+async function readAll(stream: PassThrough): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+describe("POST W/checks/:checkId/run", () => {
+  it.each(["canary-0d9e4b", "constructor", "__proto__"])(
+    "answers 404 check-not-found for a check the lesson does not have, never echoing the id, with no slot and no startCheck call: %s",
+    async (checkId) => {
+      const specs: CheckStartSpec[] = [];
+      const built = openApp({
+        startCheck: async (spec) => {
+          specs.push(spec);
+          return passingProcess();
+        },
+      });
+
+      const response = await built.app.inject({
+        method: "POST",
+        url: `${W}/checks/${checkId}/run`,
+        headers: AUTHORIZED,
+      });
+
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({
+        error: { code: "check-not-found", message: "check not found" },
+      });
+      expect(response.body).not.toContain(checkId);
+      expect(specs).toHaveLength(0);
+      expect(built.runner.busySlots(ID)).toEqual([]);
+    },
+  );
+
+  it("streams a keepalive, started and the end as NDJSON with content type application/x-ndjson", async () => {
+    const { app } = openApp({ startCheck: async () => passingProcess() });
+
+    const response = await app.inject({
+      method: "POST",
+      url: `${W}/checks/verify/run`,
+      headers: AUTHORIZED,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("application/x-ndjson");
+    expect(
+      response.body
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      { t: "keepalive" },
+      { t: "started" },
+      { t: "end", end: "exit", exitCode: 0, stdout: "ok", truncated: false },
+    ]);
+  });
+
+  it("the end and cleanup log lines carry the reqId of their request", async () => {
+    const built = openApp({ startCheck: async () => passingProcess() });
+
+    await built.app.inject({ method: "POST", url: `${W}/checks/verify/run`, headers: AUTHORIZED });
+    const lines = logLines(built);
+    const incoming = lines.find((line) => line.msg === "incoming request");
+    const checkLines = lines.filter((line) => String(line.msg).startsWith("check "));
+
+    expect(checkLines.map((line) => String(line.msg).split(": ")[1]?.split(" ")[0])).toEqual([
+      "end=exit",
+      "cleanup=clean",
+    ]);
+    expect(checkLines.map((line) => line.reqId)).toEqual([incoming?.reqId, incoming?.reqId]);
+  });
+
+  it("a run that rejects is logged failed=run at error and its stream is destroyed", async () => {
+    const built = openApp({
+      runner: {
+        run: async () => {
+          throw new CheckRunFailedError(
+            { workspaceId: ID, slot: 2, checkId: "verify" },
+            new Error("defect"),
+          );
+        },
+      },
+    });
+
+    // An open stream would keep the request from finishing, so returning at all shows it was destroyed.
+    await built.app.inject({ method: "POST", url: `${W}/checks/verify/run`, headers: AUTHORIZED });
+
+    expect(logLines(built).filter((line) => String(line.msg).includes("failed=run"))).toEqual([
+      expect.objectContaining({
+        level: 50,
+        msg: `check ${ID} slot=2 check=verify: failed=run cause=Error`,
+      }),
+    ]);
+  });
+});
+
+describe("ndjsonSink", () => {
+  it("a destroyed response stream reaches the sink's close listener", async () => {
+    const stream = new PassThrough();
+    let closes = 0;
+    ndjsonSink(stream).onClose(() => {
+      closes += 1;
+    });
+
+    stream.destroy();
+    await once(stream, "close");
+
+    expect(closes).toBe(1);
+  });
+
+  it("one line per object, whatever the stdout holds", async () => {
+    const stream = new PassThrough();
+    const sink = ndjsonSink(stream);
+    const stdout = 'a\n{"t":"end","end":"exit","exitCode":0}\r\nb\u2028\u2029';
+
+    sink.write({ t: "end", end: "exit", exitCode: 1, stdout, truncated: false });
+    sink.end();
+    const text = await readAll(stream);
+    const lines = text.split("\n").filter((line) => line !== "");
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/[\r\u2028\u2029]/);
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({ stdout });
+  });
+});

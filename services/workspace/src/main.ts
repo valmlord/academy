@@ -1,3 +1,4 @@
+import { CheckRunner, checksTarReader } from "./checks/runner.js";
 import { type Config, loadConfig } from "./config.js";
 import { readCourseById, readEveryCourse } from "./course/lessons.js";
 import { DockerEngine } from "./docker/engine.js";
@@ -102,6 +103,15 @@ async function main(): Promise<void> {
     mutex,
     log,
   });
+  // Each run logs through its own request's logger, so its lines carry the request id; the runner has no logger.
+  const checks = new CheckRunner({
+    startCheck: (spec) => runtime.startCheck(spec),
+    mutex,
+    lockKey: (key) => manager.lockKey(key),
+    touch: (key) => manager.touchFromCheck(key),
+    readChecksTar: checksTarReader(config.courseRoot),
+    instance: config.instance,
+  });
   const { app } = buildApp({
     secret: config.secret,
     manager,
@@ -113,6 +123,7 @@ async function main(): Promise<void> {
     },
     limits: config.limits,
     terminals,
+    checks: { runner: checks, readCourse },
   });
   logTarget.current = app.log;
 
