@@ -34,6 +34,7 @@ interface FakeSink extends CheckLineSink {
   lines: CheckLine[];
   ends: number;
   throwOnEnd: boolean;
+  throwOnKeepalive: boolean;
   closeByCaller(): void;
 }
 
@@ -43,8 +44,10 @@ function fakeSink(): FakeSink {
     lines: [],
     ends: 0,
     throwOnEnd: false,
+    throwOnKeepalive: false,
     write: (line) => {
       if (sink.throwOnEnd && line.t === "end") throw new Error("the sink broke");
+      if (sink.throwOnKeepalive && line.t === "keepalive") throw new Error("the sink broke");
       sink.lines.push(line);
     },
     end: () => {
@@ -865,6 +868,25 @@ describe("activity, keepalive and logs", () => {
 
     expect(sink.lines.filter((line) => line.t === "keepalive")).toHaveLength(4);
     expect(sink.lines.at(-1)).toEqual({ t: "end", end: "no-result" });
+  });
+
+  it("a keepalive write that throws ends the run no-result internal at error instead of escaping the timer", async () => {
+    const h = harness();
+    const { sink, process, done } = await started(h);
+    sink.throwOnKeepalive = true;
+
+    await tick(15_000);
+    process.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+    expect(endLogs(h)).toEqual([
+      {
+        level: "error",
+        message: `check ${ID} slot=0 check=verify: end=no-result stage=none exit=none reason=internal phase=running cause=Error`,
+      },
+    ]);
+    expect(process.terminateCalls).toEqual([{ wait: true }]);
   });
 
   it("end and cleanup lines carry no stdout, run text, checks content, refused checks path or Docker error text", async () => {
