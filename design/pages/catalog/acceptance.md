@@ -196,7 +196,7 @@ Not-found is its own page (`design/pages/not-found/`), not a catalog state.
   `tabindex="-1"`) with `<title>` "Не удалось загрузить курс" on a second failure; the not-found h1 with
   `<title>` "Страница не найдена" when the course loads but its id is not the URL's. A pointer press on
   "Повторить" that did not focus it (Safari) puts focus on it before the retry ends (`ia.md` R2). The
-  closing focus move follows the R2 retry focus guard (`ia.md:338-353`); the guard covers the course h1 and
+  closing focus move follows the R2 retry focus guard (`ia.md:369-387`); the guard covers the course h1 and
   error h1 moves; the not-found move keeps its statement (#95). The prototype simulates the first outcome
   only (proto.js `data-goto-state="default-until-220"`, `data-focus="#course-title"`) and draws neither the
   press focus nor the guard.
@@ -267,11 +267,15 @@ AC1-AC7, AC9-AC12 apply in both releases; AC8 is the one-course form until #220 
 AC13-AC19 apply from #220.
 
 - AC1: the page lists every module of `course.yaml` in order with number, title and status "Доступен"
-  (has `ready` lessons) or "Готовится" (`planned`, or `ready` without a `ready` lesson).
+  (has `ready` lessons) or "Готовится" (`planned`, or `ready` without a `ready` lesson): content status only,
+  counted or not; the dashboard shows the same word for the same module (dashboard `module-uncounted`).
 - AC2: a module link moves focus to its section heading and sets the fragment; arriving with
   `#<moduleId>` focuses that heading.
 - AC3: a ready module section shows summary, "Чему научитесь" with the module outcomes, and only `ready`
-  lessons, each as one link with number, title, "<type>, около N мин" and a lesson status by R5.
+  lessons, each as one link with number, title, "<type>, около N мин" and a lesson status by R5; every visible
+  lesson is listed, counted or not, with no mark; a lesson with no counted check shows "Не начат" or
+  "В процессе", or "Пройден" when it was passed before a deploy left it with no counted check (ADR-0007
+  rule 4, `ia.md` R5).
 - AC4: a planned module, or a ready one with no ready lesson, shows "Уроки модуля готовятся" and no list.
 - AC5: a lesson whose prerequisite is not passed shows "Сначала пройдите: " with one link per missing
   lesson right after its row in the Tab order; a broken prerequisite id is not shown; passed ones are not

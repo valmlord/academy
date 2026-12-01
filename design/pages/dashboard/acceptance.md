@@ -37,8 +37,8 @@ F4.1-F4.3 and F18.1-F18.2: from #30. Before #30 the page has elements only for F
 
 By release (`ia.md` R6, "Progress by release (#72)"; `dashboard.md` "Dashboard by release"): from #30 no
 element of F18.3-F18.5 is drawn, not even as an empty slot (states `courses-two`, `courses-one-empty`,
-`courses-all-passed`, `all-finished`, `first-run`, `in-progress`, `all-passed`, `no-ready-lessons`, `loading`,
-`session-expired`, `user-menu`); from #35 F18.3 and F18.4 are drawn with their empty texts and no cost element
+`courses-all-passed`, `all-finished`, `first-run`, `in-progress`, `all-passed`, `no-ready-lessons`,
+`no-counted-lessons`, `module-uncounted`, `loading`, `session-expired`, `user-menu`); from #35 F18.3 and F18.4 are drawn with their empty texts and no cost element
 anywhere (the states labelled "#220, #35 ..."); from #37 also the attempt cost in the rows that spend and the
 total F18.5, "$0.00" included (the states labelled "#220, #37 ...").
 
@@ -87,8 +87,9 @@ progress section, in this order: the course line (an h2), the module rows, from 
 "Где трудно", from #37 the total; the parts are `space-4` apart and each part from #35 on has `space-4` more
 above it (`space-8` in all).
 - 1280 and 768: the column sits at the left of the page container; module rows (from #30) show title, "N из
-  M уроков" and a bar, or the "Готовится" Badge at the right (no sample module is planned: every module of
-  the basis is `ready`, so the prototype draws no Badge). An attempt row (from #35) shows the status icon
+  M уроков" and a bar, or the "Готовится" Badge at the right, or the "Доступен" Badge with no count and no
+  bar (a module with visible lessons and no counted lesson, `module-uncounted`). No sample module is
+  planned: every module of the basis is `ready`, so of the two Badges the prototype draws only "Доступен". An attempt row (from #35) shows the status icon
   at the left, then three lines: the lesson title (`font-weight` 500), the date and time, the summary (from #37
   with ". Потрачено: ..." on the same line), both muted `text-sm`. A "Где трудно" row shows three lines: the
   check title (500), the lesson title, then "Закрыта: не пройдено" or the counter (muted `text-sm`), no icon.
@@ -106,14 +107,14 @@ above it (`space-8` in all).
 
 | shadcn | Usage |
 |--------|-------|
-| Card | "Следующий урок"; the end Card "Все доступные уроки пройдены", from #220 also "Все доступные уроки завершены". From #220 both name the Card course in `.card-description` under the title (A218-7), in every state with a Card; not focusable |
+| Card | "Следующий урок"; the end Card: until #220 "Все доступные уроки пройдены"; from #220 "Все уроки, которые проверяет платформа, пройдены" or "Все уроки, которые проверяет платформа, завершены" (#147 D6). From #220 both name the Card course in `.card-description` under the title (A218-7), in every state with a Card; not focusable |
 | Button | "Начать" / "Продолжить" (default, as a link), "Открыть курс" (outline, link), "Повторить" (secondary, sm) |
-| Badge | lesson type (`outline`, e.g. "артефакт"); module status "Готовится" (`outline`, `data-tone="muted"`) |
+| Badge | lesson type (`outline`, e.g. "артефакт"); module status "Готовится" (`outline`, `data-tone="muted"`) and "Доступен" (`secondary`, as the catalog's) |
 | Progress | course bar (`role="progressbar"`, labelled by the course line, `aria-valuetext` "N из M"): from #220 one per readable block that shows its course line (not under [ES3](../../flows/ia.md#ES3)), labelled by that block's `p` (`#course-<courseId>-line`); until #220 labelled by the h2 `#progress-heading`. Module bars inside the row links are `aria-hidden` (the row text already says "N из M уроков") |
 | Item | module rows, each one link to the catalog section (from #220 in each readable block, not under [ES3](../../flows/ia.md#ES3)); from #35 the "Последние попытки" rows and the "Где трудно" rows, each one link (`a.item`) in an `ul.item-group` |
 | Alert | until #220 the course load error (destructive, static; its title is an h2, `tabindex="-1"`); from #220 the block error form ([ES1](../../flows/ia.md#ES1): destructive, static, its title an h3 `.alert-title.text-sm`) and the root error ([ES2](../../flows/ia.md#ES2): the same Alert, its title an h2); session expired in "Уведомления" (destructive). No Alert in `main` carries a live role |
 | DropdownMenu | user menu: label with the email and "Выйти" (link item) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
-| Empty | "В курсе пока нет готовых уроков": from #220 inside a block in the empty form (`.empty-description` only), before #30 in `main` (`.empty-title`); from #35 the empty texts "Попыток пока нет" and "Пока нет проверок, которые не удаются" (`.empty-description` only, no title), each in place of its `ul` |
+| Empty | "В курсе пока нет готовых уроков": from #220 inside a block in the empty form (`.empty-description` only), before #30 in `main` (`.empty-title`); "Платформа пока не проверяет ни один урок курса" (from #220, a block in the empty form whose course has visible lessons and no counted lesson; `.empty-description` only); from #35 the empty texts "Попыток пока нет" and "Пока нет проверок, которые не удаются" (`.empty-description` only, no title), each in place of its `ul` |
 | Skeleton | loading; from #35 also over F18.3-F18.5 |
 
 Card, Badge, Progress, Item, Skeleton and the Button uses in the table above ("Начать" / "Продолжить",
@@ -146,22 +147,27 @@ and the course line h2 `#progress-heading`; their from-#220 forms are the error 
 **past** (`before-catalog`).
 
 Sample data, every class: course 1 `ai-for-developers` "ИИ для разработчиков" as `course/` holds it: six
-modules, all `ready`, with 6, 7, 5, 6, 8 and 5 `ready` lessons (37). Course 2 is the #217 stub
+modules, all `ready`, with 6, 7, 5, 6, 8 and 5 `ready` lessons (37), of which 34 count in v1: 6, 6, 4, 6, 8
+and 4 per module (01/06, 02/05 and 05/01 have no `command` check). Course 2 is the #217 stub
 `zz-stub-course` "Пробный курс" (sorts after course 1, `courses.md` Q5): one module "Пробный модуль", one
 lesson "Пробный урок" (артефакт, около 15 мин), one check "Пробная проверка", no attempt limit; "stub
-empty" is the same course with that lesson not `ready`.
+empty" is the same course with that lesson not `ready`. Variant "no counted lesson": course 1 with visible
+lessons and no counted lesson. Variant "module 01 with no counted lesson": module 01 with visible lessons and
+no counted lesson, so course 1 counts 28.
 
 | State | Anchor | Class | What shows |
 |-------|--------|-------|------------|
-| two courses | `#state-courses-two` | from #220 | Card (A218-2: course 2, enrolled after course 1's newest attempt): "Пробный курс", "Пробный урок", "Пробный модуль", "около 15 мин", "Начать". Block "ИИ для разработчиков": "Следующий урок: Устройство агента: цикл, харнесс, инструменты, MCP" (A218-4), "Пройдено уроков: 1 из 37", module rows ("1 из 6 уроков", then "0 из N уроков"). Block "Пробный курс": no next-lesson link (A218-5), "Пока нет пройденных уроков", row "Пробный модуль" "0 из 1 уроков". F20.1-F20.4 |
-| two courses, course 2 without ready lessons | `#state-courses-one-empty` | from #220 | Card: course 1 "ИИ для разработчиков", lesson 02 "Устройство агента: цикл, харнесс, инструменты, MCP", "около 60 мин", "Продолжить". Block 1 without a next-lesson link (A218-5), "Пройдено уроков: 1 из 37", module rows. Block "Пробный курс" in the empty form: its heading and "В курсе пока нет готовых уроков" |
-| two courses, all passed | `#state-courses-all-passed` | from #220 | end Card "Все доступные уроки пройдены" of course 1 (A218-2), "ИИ для разработчиков", "Открыть курс". Block 1 "Пройдено уроков: 37 из 37", every row "N из N уроков"; block 2 "Пройдено уроков: 1 из 1", "1 из 1 уроков"; no next-lesson link |
-| #35 two courses | `#state-attempts-two-courses` | from #220, from #35 | Card: course 2, "Пробный урок", "Продолжить" (R5). Block 1 with "Следующий урок: Устройство агента: цикл, харнесс, инструменты, MCP", "Пройдено уроков: 1 из 37"; block 2 "Пока нет пройденных уроков". "Последние попытки": "Пробный урок. Пробный курс. 5 ноября, 15:45. Пройдено проверок: 0 из 1" and the same at 15:30 (both `destructive`), then rows 1-3 of `attempts`, each with "ИИ для разработчиков" after the lesson title (A218-13). "Где трудно": "Пробная проверка. Пробный урок. Пробный курс. Неудачных попыток: 2" first, then the three rows of `attempts`, each with "ИИ для разработчиков" after the lesson title. No cost |
-| all finished, one not passed | `#state-all-finished` | from #220 | end Card "Все доступные уроки завершены" (A218-2), "ИИ для разработчиков", "Открыть курс". One block: "Пройдено уроков: 36 из 37"; "Работа с legacy-кодом" "4 из 5 уроков" (sample: its one closed lesson not passed), every other row "N из N уроков" |
+| two courses | `#state-courses-two` | from #220 | Card (A218-2: course 2, enrolled after course 1's newest attempt): "Пробный курс", "Пробный урок", "Пробный модуль", "около 15 мин", "Начать". Block "ИИ для разработчиков": "Следующий урок: Устройство агента: цикл, харнесс, инструменты, MCP" (A218-4), "Пройдено уроков: 1 из 34", module rows ("1 из 6 уроков", then "0 из N уроков"). Block "Пробный курс": no next-lesson link (A218-5), "Пока нет пройденных уроков", row "Пробный модуль" "0 из 1 уроков". F20.1-F20.4 |
+| two courses, course 2 without ready lessons | `#state-courses-one-empty` | from #220 | Card: course 1 "ИИ для разработчиков", lesson 02 "Устройство агента: цикл, харнесс, инструменты, MCP", "около 60 мин", "Продолжить". Block 1 without a next-lesson link (A218-5), "Пройдено уроков: 1 из 34", module rows. Block "Пробный курс" in the empty form: its heading and "В курсе пока нет готовых уроков" |
+| two courses, all passed | `#state-courses-all-passed` | from #220 | end Card "Все уроки, которые проверяет платформа, пройдены" of course 1 (A218-2), "ИИ для разработчиков", "Открыть курс". Block 1 "Пройдено уроков: 34 из 34", every row "N из N уроков"; block 2 "Пройдено уроков: 1 из 1", "1 из 1 уроков"; no next-lesson link |
+| #35 two courses | `#state-attempts-two-courses` | from #220, from #35 | Card: course 2, "Пробный урок", "Продолжить" (R5). Block 1 with "Следующий урок: Устройство агента: цикл, харнесс, инструменты, MCP", "Пройдено уроков: 1 из 34"; block 2 "Пока нет пройденных уроков". "Последние попытки": "Пробный урок. Пробный курс. 5 ноября, 15:45. Пройдено проверок: 0 из 1" and the same at 15:30 (both `destructive`), then rows 1-3 of `attempts`, each with "ИИ для разработчиков" after the lesson title (A218-13). "Где трудно": "Пробная проверка. Пробный урок. Пробный курс. Неудачных попыток: 2" first, then the three rows of `attempts`, each with "ИИ для разработчиков" after the lesson title. No cost |
+| all finished, one not passed | `#state-all-finished` | from #220 | end Card "Все уроки, которые проверяет платформа, завершены" (A218-2), "ИИ для разработчиков", "Открыть курс". One block: "Пройдено уроков: 33 из 34"; "Работа с legacy-кодом" "3 из 4 уроков" (sample: its one closed lesson not passed), every other row "N из N уроков" |
 | first run (default) | `#state-first-run` | from #220 | Card: first lesson of the first module, "ИИ для разработчиков", "Начать". One block: heading, no next-lesson link (A218-5), "Пока нет пройденных уроков", bar 0, rows "0 из N уроков" |
-| in progress | `#state-in-progress` | from #220 | Card: the started next lesson (sample: 02 "Устройство агента: цикл, харнесс, инструменты, MCP", около 60 мин; 01 passed, the story of the catalog default), "Продолжить"; block "Пройдено уроков: 1 из 37", module 00 "1 из 6 уроков" |
-| all ready lessons passed | `#state-all-passed` | from #220 | end Card "Все доступные уроки пройдены", "ИИ для разработчиков", "Открыть курс"; block "Пройдено уроков: 37 из 37" |
+| in progress | `#state-in-progress` | from #220 | Card: the started next lesson (sample: 02 "Устройство агента: цикл, харнесс, инструменты, MCP", около 60 мин; 01 passed, the story of the catalog default), "Продолжить"; block "Пройдено уроков: 1 из 34", module 00 "1 из 6 уроков" |
+| all counted lessons passed | `#state-all-passed` | from #220 | end Card "Все уроки, которые проверяет платформа, пройдены", "ИИ для разработчиков", "Открыть курс"; block "Пройдено уроков: 34 из 34" |
 | no ready lessons | `#state-no-ready-lessons` | from #220 | no Card (A218-2); one block in the empty form: heading link "ИИ для разработчиков" and "В курсе пока нет готовых уроков" (sample variant: the course has no `ready` lesson) |
+| no counted lesson | `#state-no-counted-lessons` | from #220 | #147 D2: as `no-ready-lessons`, but the empty form reads "Платформа пока не проверяет ни один урок курса" (sample variant "no counted lesson"); no Card (A218-2); the heading link "ИИ для разработчиков" opens the catalog default (L4); `F6` to `main` lands on it |
+| a module with no counted lesson | `#state-module-uncounted` | from #220 | #147 D3: as `in-progress` (Card "Устройство агента: цикл, харнесс, инструменты, MCP", "около 60 мин", "Продолжить"), sample variant "module 01 with no counted lesson": course line "Пройдено уроков: 1 из 28" and its bar; module 00 "1 из 6 уроков"; module 01 "Spec Driven Development" with the Badge "Доступен" and no count, no bar, its row linking `#spec-driven-development` as every row (the catalog default reads module 01 "Доступен", L4); modules 02-05 "0 из 4", "0 из 6", "0 из 8", "0 из 4 уроков" |
 | loading | `#state-loading` | from #220 | Skeletons for the Card and one block (`aria-hidden`; "Rules (#218)" row "loading") |
 | session expired (F2.1) | `#state-session-expired` | from #220 | in-progress content plus the Alert in "Уведомления" with "Войти снова" |
 | user menu open (F3.1) | `#state-user-menu` | from #220 | in-progress content with the user menu open |
@@ -201,7 +207,7 @@ empty" is the same course with that lesson not `ready`.
 | course load error, "Повторить" fails again, until #220 | `#state-course-error-fails-again` | until #220 | the same Alert and top bar as `#state-course-error`; its "Повторить" stands for a second failure: it opens `#state-course-error` with focus on the h2 "Не удалось загрузить курс" (`ia.md` R2, page-level retry table). From #220: `one-course-error-fails-again` |
 | progress unavailable (F4 and F18 errors), until #220 | `#state-progress-unavailable` | until #220 | Card: first lesson, "Начать", line "Прогресс недоступен, показан первый урок"; progress section: line "Прогресс недоступен" and "Повторить", which opens `in-progress-until-220` with focus on its course line h2 `#progress-heading`; "Курс" to the catalog's `#state-progress-unavailable`. From #35 no F18.3-F18.5 element is rendered (A72-4). From #220: `one-course-progress-unavailable` |
 | first run, until #220 | `#state-first-run-until-220` | until #220 | today's first run: Card without a course name, "Начать"; course line h2 "Пока нет пройденных уроков", bar 0, rows "0 из N уроков"; "Курс" to the catalog's `#state-default-until-220`. The state a course error "Повторить" opens |
-| in progress, until #220 | `#state-in-progress-until-220` | until #220 | today's in progress: Card lesson 02, "Продолжить"; course line h2 "Пройдено уроков: 1 из 37", module 00 "1 из 6 уроков"; "Курс" to the catalog's `#state-default-until-220`. The state the progress "Повторить" opens |
+| in progress, until #220 | `#state-in-progress-until-220` | until #220 | today's in progress: Card lesson 02, "Продолжить"; course line h2 "Пройдено уроков: 1 из 34", module 00 "1 из 6 уроков"; "Курс" to the catalog's `#state-default-until-220`. The state the progress "Повторить" opens |
 | before #30 (no catalog) | `#state-before-catalog` | past | top bar "Академия", "Главная", user menu, no "Курс" (ia.md R6, "Before the catalog ships"); main as "no ready lessons" before #30: h1 and Empty "В курсе пока нет готовых уроков", nothing focusable |
 
 In every state "Академия" and "Главная" open that state's own `#state-<name>` (`session-expired` and
@@ -227,7 +233,7 @@ the three error states `course-error`, `course-error-fails-again`,
 `progress-unavailable`; the other #30 states of that release are today's drawing of the same content, not
 drawn again); the states labelled "#220, #35 ..." are #35 and those labelled "#220, #37 ..." #37, drawn in the #220 form, because
 #35 waits for #220 (`ia.md` "Open follow-ups", FU21). A state of an earlier release that is not redrawn in a
-later one (all passed, no ready lessons, session expired, user menu) gains in the later release exactly what
+later one (all passed, no ready lessons, no counted lesson, a module with no counted lesson, session expired, user menu) gains in the later release exactly what
 that release adds after the course blocks, when it has a Card. Before #30 the F2.1 alert and the user menu
 work on top of `before-catalog` (the bar of `before-catalog`, the alert of `session-expired`, the menu of
 `user-menu`); they are not drawn as separate states.
@@ -255,7 +261,7 @@ state of the same release class that its outcome renders, States), except:
   one lesson (module 00 lesson 01), so every course-1 Card button and every next-lesson link of a from-#220
   state opens it (on Задание for "Продолжить"), and the kept Cards open its `#state-m0`; catalog `default` is
   lesson 01 passed and 02 started, which the heading links, module rows and end Card "Открыть курс" of
-  `first-run`, `all-passed`, `all-finished`, `no-ready-lessons`, `attempts-first-run`,
+  `first-run`, `all-passed`, `all-finished`, `no-ready-lessons`, `no-counted-lessons`, `module-uncounted`, `attempts-first-run`,
   `attempts-running-first`, `attempts-mixed`, `attempts`, `attempts-weak-none`, `cost-first-run`, `cost`,
   `cost-at-least` and `cost-no-data` open, and the six block-1 module rows of `courses-all-passed` and
   `attempts-two-courses` too; the block headings of `courses-all-passed` and `attempts-two-courses`, the end
@@ -340,10 +346,10 @@ separate target.
   h2 "Не удалось загрузить курс" (`#course-error-title`, `tabindex="-1"`, the Alert title in the Card's
   place), on every later failure too, and the `<title>` stays "Главная" (`ia.md` R2, page-level retry
   table). A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry
-  ends, so a failure always moves focus from "Повторить" to the error heading (`ia.md:323-353`). The closing
+  ends, so a failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing
   focus move happens only while focus is still on "Повторить", on `body` or inside the Alert, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:338-353`, retry focus guard). A
+  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard). A
   Shift+Tab to the top bar before the retry ends keeps focus there,
   in both outcomes. Prototype limit: proto.js draws neither the press focus nor the guard;
   `#state-course-error-fails-again` draws the second failure.
@@ -353,10 +359,10 @@ separate target.
   same one read loads F18.3 and F18.4 too (from #37 F18.5), rendered together with F18.1-F18.2; nothing
   else moves focus. Fails again: focus to "Прогресс недоступен" (R2 row "dashboard progress section").
   A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a
-  failure always moves focus from "Повторить" to the error heading (`ia.md:323-353`). The closing focus move
+  failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing focus move
   happens only while focus is still on "Повторить", on `body` or inside the progress section, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:338-353`, retry focus guard).
+  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
 - From #220, a block's "Повторить" ([F21](../../flows/courses.md#f21-retry-a-course-that-cannot-be-read); the block in the error form, [ES1](../../flows/ia.md#ES1)): re-reads the dashboard
   ([RR1](../../flows/ia.md#RR1)); its focus move is [RO1](../../flows/ia.md#RO1) or [RO2](../../flows/ia.md#RO2), made or kept by the R2 retry focus guard as [RG1](../../flows/ia.md#RG1) and
   [RG2](../../flows/ia.md#RG2) judge it, and placed by [FB1](../../flows/ia.md#FB1)-[FB7](../../flows/ia.md#FB7) when they apply; the status container text is [AN1](../../flows/ia.md#AN1)'s;
@@ -419,18 +425,20 @@ separate target.
 | retry | Повторить |
 | progress unavailable, card | Прогресс недоступен, показан первый урок |
 | progress unavailable, section (until #220; from #220 the progress error's h2, [ES3](../../flows/ia.md#ES3)) | Прогресс недоступен |
-| all passed | Все доступные уроки пройдены |
+| all passed (until #220) | Все доступные уроки пройдены |
 | all passed description (until #220; from #220 the end Card is A218-2, so no kept state draws it) | Новые модули появятся в каталоге |
-| all finished (#220) | Все доступные уроки завершены |
+| end Card, all passed (#220) | Все уроки, которые проверяет платформа, пройдены |
+| end Card, all finished (#220) | Все уроки, которые проверяет платформа, завершены |
 | next-lesson link (#220) | Следующий урок: <lesson title> |
 | course name (#220; Card, end Card, block heading link, F18.3 and F18.4 rows with two or more blocks) | the course's `course.yaml` `title` (data, A218-7) |
 | open catalog | Открыть курс |
 | no ready lessons | В курсе пока нет готовых уроков |
+| no counted lesson (#220, block empty form) | Платформа пока не проверяет ни один урок курса |
 | course line | Пройдено уроков: N из M |
 | course line, first run | Пока нет пройденных уроков |
 | module row | N из M уроков |
 | progress value text | N из M |
-| module status | Готовится |
+| module status | Доступен; Готовится |
 | lesson type | артефакт (any of the `ia.md` lesson type set) |
 | recent attempts heading, list name (#35) | Последние попытки |
 | recent attempts empty (#35) | Попыток пока нет |
@@ -538,10 +546,11 @@ shown whatever the course holds (AC14). AC14 applies before #30 only (`ia.md` R6
 AC15-AC44 apply from #35; AC45-AC59 apply from #37 (`ia.md` R6, "Progress by release (#72)"); AC60
 applies from #36 with #35; AC61-AC71 apply from #220, AC67 from #220 with #35 (`ia.md` "Several courses
 (#218)"); AC72-AC97 apply from #220 (`ia.md` [Error and focus states (#222)](../../flows/ia.md#errors-222)), AC93 and AC94 from
-#220 with #35. AC6, AC7, AC8, AC9, AC26, AC27, AC31 and AC59 hold until #220 as written; their from-#220 form is
+#220 with #35; AC98 and AC99 apply from #220 (#147). AC6, AC7, AC8, AC9, AC26, AC27, AC31 and AC59 hold until #220 as written; their from-#220 form is
 named in each. AC3 is scoped by release in its text.
 
-- AC1: the Card shows the first `ready` lesson in catalog order that is not finished, with module title,
+- AC1: the Card shows the first counted lesson (a visible lesson with at least one counted check, ADR-0007 rule
+  8) in catalog order that is not finished, with module title,
   lesson type Badge, "около N мин" and one button.
 - AC2: the button reads "Продолжить" exactly when R5 says the lesson is started, else "Начать"; "Начать"
   opens the lesson on Теория (Задание when there is no theory), "Продолжить" on Задание.
@@ -550,9 +559,11 @@ named in each. AC3 is scoped by release in its text.
   placeholder (R6). From #35 "Последние попытки" shows "Попыток пока нет" and "Где трудно" shows "Пока нет
   проверок, которые не удаются", with no cost element. From #37 also "Потрачено на проверки и разборы:
   $0.00" with "Расход агента в терминале сюда не входит" (A72-13).
-- AC4: the course line counts passed `ready` lessons ("Пройдено уроков: N из M"); the bar exposes
+- AC4: the course line counts passed counted lessons; a "Не пройден" lesson is in M only ("Пройдено уроков: N из
+  M"); the bar exposes
   `aria-valuetext` "N из M".
-- AC5: a module with status "Готовится" shows the Badge and no bar; a module row opens
+- AC5: a module with status "Готовится" shows the Badge and no bar; a module with visible lessons and no counted
+  lesson shows the Badge "Доступен" and no count, no bar; a module row opens
   `/courses/[courseId]#[moduleId]` and focus lands on that module heading.
 - AC6: (until #220) all ready lessons passed shows "Все доступные уроки пройдены", "Новые модули появятся в
   каталоге" and "Открыть курс" to the catalog. From #220: the end Card of A218-2 (AC64).
@@ -565,20 +576,20 @@ named in each. AC3 is scoped by release in its text.
   reloads and focuses the Card heading; if the course fails again, focus moves to the h2 "Не удалось
   загрузить курс" (`tabindex="-1"`), and again on every later failure; `<title>` "Главная". A pointer press on
   "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a failure always moves
-  focus from "Повторить" to the error heading (`ia.md:323-353`).
+  focus from "Повторить" to the error heading (`ia.md:330-387`).
   The closing focus move happens only while focus is still on "Повторить", on `body` or inside the Alert, and
   its target is shown; otherwise focus stays where the learner put it and nothing is announced, because the
-  error is unchanged on screen and a load that succeeds is page content (`ia.md:338-353`, retry focus guard).
+  error is unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
   Test: a Shift+Tab to the top bar before the retry ends keeps focus there, in both
   outcomes.
 - AC9: (until #220; from #220: AC76, AC89, AC90) a progress read failure shows the first lesson with "Начать" and "Прогресс недоступен, показан
   первый урок", and the progress section "Прогресс недоступен" with "Повторить"; "Повторить" reloads the
   section and the Card and focuses the section heading. A pointer press on "Повторить" that did not focus it
   (Safari) puts focus on it before the retry ends, so a failure always moves focus from "Повторить" to the
-  error heading (`ia.md:323-353`). The closing focus move happens only while focus is still on "Повторить", on
+  error heading (`ia.md:330-387`). The closing focus move happens only while focus is still on "Повторить", on
   `body` or inside the progress section, and its target is shown; otherwise focus stays where the learner put
   it and nothing is announced, because the error is unchanged on screen and a load that succeeds is page
-  content (`ia.md:338-353`, retry focus guard).
+  content (`ia.md:369-387`, retry focus guard).
 - AC10: a rejected request mid-session puts "Сессия закончилась. Файлы в рабочей папке сохранены." with
   "Войти снова" into the existing `role="alert"` container without moving focus; the wrapper becomes the
   "Уведомления" region; "Войти снова" goes to `/sign-in?next=/`.
@@ -619,7 +630,8 @@ named in each. AC3 is scoped by release in its text.
 - AC24: (#35) "Где трудно" lists at most 5 checks (`WEAK_CHECKS_SHOWN`) of `ready` lessons that the platform
   runs, not passed, closed or with at least 2 counted failed results (`WEAK_CHECK_MIN_FAILED_COUNT`, A72-2);
   ordered by the latest counted failure, newest first (a closed check by the failure that closed it), then by
-  counted failed results, most first; a closed check has no precedence; a check passed later is not listed.
+  counted failed results, most first; a closed check has no precedence; a check passed later is not listed; a
+  check of a lesson stored "Пройден" is listed when it qualifies (`progress.md` F18.4).
   None qualifies: "Пока нет проверок, которые не удаются" (`attempts-mixed`, `attempts-weak-none`).
 - AC25: (#35) each "Где трудно" row is one link whose accessible name is check title, lesson title, then
   "Закрыта: не пройдено" for a closed check, "Неудачных попыток: N из M" with a known limit (R7) or
@@ -637,10 +649,10 @@ named in each. AC3 is scoped by release in its text.
   text, no second "Повторить" (A72-4); the one "Повторить" that loads renders F18.1-F18.4 (from #37 F18.5)
   together and focuses the course line; one that fails focuses "Прогресс недоступен" (`progress-unavailable`).
   A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a
-  failure always moves focus from "Повторить" to the error heading (`ia.md:323-353`). The closing focus move
+  failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing focus move
   happens only while focus is still on "Повторить", on `body` or inside the progress section, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:338-353`, retry focus guard).
+  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
 - AC32: (#35) a progress section that renders also renders both "Последние попытки" and "Где трудно" (each
   with its rows or its empty text); no state shows one without the other.
 - AC33: (#35) `attempts` row 1 (and `attempts-weak-none` row 1) "5 ноября, 15:20. Идёт проверка" opens
@@ -731,8 +743,8 @@ named in each. AC3 is scoped by release in its text.
 - AC61: (#220) `main` follows "Rules (#218)" rows "dashboard order" and "course block" (A218-1, A218-6):
   `courses-two` shows h1 "Главная", the Card, the block "ИИ для разработчиков" and the block "Пробный курс", each
   block a `section` named by its h2, the h2's whole text one link (`.heading-link`); a readable block (outside [ES3](../../flows/ia.md#ES3)) holds its
-  course line `p` labelling its Progress ("Пройдено уроков: 1 из 37" / "Пока нет пройденных уроков") and its
-  module rows (six in course 1, one in course 2). With one course (`first-run`, `in-progress`, `all-passed`,
+  course line `p` labelling its Progress ("Пройдено уроков: 1 из 34" / "Пока нет пройденных уроков") and its
+  module rows (six in course 1, one in course 2). With one course (`first-run`, `in-progress`, `module-uncounted`, `all-passed`,
   `all-finished`, `session-expired`, `user-menu`, `attempts-first-run`, `attempts-running-first`,
   `attempts-mixed`, `attempts`, `attempts-weak-none`, `cost-first-run`, `cost`, `cost-at-least`,
   `cost-no-data`) the same block, once.
@@ -742,9 +754,11 @@ named in each. AC3 is scoped by release in its text.
 - AC63: (#220) the next-lesson link follows A218-4 and A218-5: `courses-two` and `attempts-two-courses` show
   "Следующий урок: Устройство агента: цикл, харнесс, инструменты, MCP" in block 1 only; no other drawn state
   shows one. A block in the empty form ("Rules (#218)" row "course block") shows its heading link and "В курсе
-  пока нет готовых уроков", no line, no rows (`courses-one-empty` block 2, `no-ready-lessons`).
-- AC64: (#220) the end Card follows A218-2: "Все доступные уроки пройдены" (`all-passed`,
-  `courses-all-passed`) or "Все доступные уроки завершены" (`all-finished`), the Card course's name and
+  пока нет готовых уроков", no line, no rows (`courses-one-empty` block 2, `no-ready-lessons`); a course with
+  visible lessons and no counted lesson shows "Платформа пока не проверяет ни один урок курса" instead
+  (`no-counted-lessons`).
+- AC64: (#220) the end Card follows A218-2: "Все уроки, которые проверяет платформа, пройдены" (`all-passed`,
+  `courses-all-passed`) or "Все уроки, которые проверяет платформа, завершены" (`all-finished`) (#147 D6), the Card course's name and
   "Открыть курс" to `/courses/[courseId]` of that course; "Новые модули появятся в каталоге" appears in no
   state.
 - AC65: (#220) the top bar follows A218-3 on this page: in every from-#220 state and in `before-catalog`
@@ -753,10 +767,10 @@ named in each. AC3 is scoped by release in its text.
 - AC66: (#220) Tab order and `F6` follow "Rules (#218)" row "Tab order in `main`, `F6`". Measured landings of
   `F6` to `main` and of the first Tab after the skip link, on a fresh load of each state: "Начать"
   (`courses-two`, `first-run`, `attempts-first-run`, `cost-first-run`), "Продолжить" (`courses-one-empty`,
-  `attempts-two-courses`, `in-progress`, `session-expired`, `user-menu`, `attempts-running-first`,
+  `attempts-two-courses`, `in-progress`, `module-uncounted`, `session-expired`, `user-menu`, `attempts-running-first`,
   `attempts-mixed`, `attempts`, `attempts-weak-none`, `cost`, `cost-at-least`, `cost-no-data`), "Открыть курс"
   (`courses-all-passed`, `all-finished`, `all-passed`), the heading link "ИИ для разработчиков"
-  (`no-ready-lessons`), `main` itself (`loading`, `attempts-loading`, R3: nothing focusable). Tab order in
+  (`no-ready-lessons`, `no-counted-lessons`), `main` itself (`loading`, `attempts-loading`, R3: nothing focusable). Tab order in
   `main` of `courses-two`: "Начать", "ИИ для разработчиков", "Следующий урок: ...", the six module rows,
   "Пробный курс", "Пробный модуль".
 - AC67: (#220 with #35) with two or more course blocks each F18.3 and F18.4 row names its course after the
@@ -866,6 +880,11 @@ named in each. AC3 is scoped by release in its text.
   FB6 names, hands focus to the first block's h2.
 - AC97: (#220, [FB7](../../flows/ia.md#FB7)) not drawn; app test: a block retry whose re-read finds the root error lands on
   `#root-error-title`.
+- AC98: (#220, #147 D2) `no-counted-lessons` per its States row: no Card, no course line, no module rows, the
+  block's heading link "ИИ для разработчиков" and "Платформа пока не проверяет ни один урок курса"; `F6` to
+  `main` lands on the heading link.
+- AC99: (#220, #147 D3) in `module-uncounted` module 01's row shows "Доступен" and no count or bar, and opens the
+  catalog section whose module reads "Доступен".
 
 ## Open questions
 
