@@ -374,7 +374,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   screen, and in every row a load that succeeds is page content, not a message about it; the quiz load
   error's loading state replaces the error with Skeletons, so a failure there is visible again and the quiz
   load status container says it (list above); a dashboard re-read from #220: [AN1](#AN1). The guard covers the "Loads" and "Fails again" columns; the
-  not-found column keeps its statement here and is #95's (FU1-FU4). Sign-in's "Повторить" sends the form, so focus moves to "Войти", which reads "Входим..." (R1
+  not-found column keeps its statement here and is #95's (FU1). Sign-in's "Повторить" sends the form, so focus moves to "Войти", which reads "Входим..." (R1
   row).
 - Focus never falls back to `body`.
 
@@ -1031,11 +1031,6 @@ filed and linked here, or when it is done.
 - **FU3. chore(web): reword the prose-heading comment in globals.css** (dev, from #83). The comment above
   `.prose h4` in `apps/web/app/globals.css` says proto.css has no `.prose h4` and draws prose heading
   rings outside; both stop being true when #83 lands. Comment only.
-- **FU4. test(web): E-ring asserts the ring colour at once after keyboard focus** (tester, from #30 code
-  review G1). The E-ring e2e (`apps/web/e2e/catalog.spec.ts`) checks outline style, width and offset but
-  not `outline-color` right after focus, so a `transition-colors` that animates the ring in on catalog rows
-  and breadcrumb links would pass. Assert `outline-color` against a probe styled `var(--ring)` at once
-  after the key press, and watch it fail with `transition-colors` restored.
 - **FU7. docs(adr): lesson status when a quiz closes or a check kind ships after completion** (dev, ADR
   change approved by Stepan, from #70). ADR-0007 makes `completed` sticky and has no "finished, not
   passed" lesson; A19 counts a check only once its runner ships, so a module 00 lesson completed by its
