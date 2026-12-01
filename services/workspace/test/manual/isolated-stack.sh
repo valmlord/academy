@@ -158,9 +158,11 @@ expect(name === project, "name");
 expect(services.db?.image === "postgres:17.6-alpine", "services.db.image");
 expect(services.web?.image === `academy-web:${tag}`, "services.web.image");
 expect(services.workspace?.image === `academy-workspace-service:${tag}`, "services.workspace.image");
+expect(services.egress?.image === `academy-workspace-service:${tag}`, "services.egress.image");
 expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name");
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
+expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
 for (const [kind, map] of [["networks", networks], ["volumes", volumes]]) {
   for (const [key, value] of Object.entries(map)) {
     expect(value.name.startsWith(`${project}_`) && value.external !== true, `${kind}.${key}`);
@@ -243,6 +245,11 @@ teardown() {
   # Before down: a probe workspace still on a stack network (red runs s-row, d-row) would block its removal.
   ids=$(docker ps -aq "${MANAGED[@]}") || tfail "list of $INSTANCE workspace containers"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of $INSTANCE workspace containers"; fi
+  # Before down too: an egress probe container left on ${PROJECT}_egress would block the network's removal and,
+  # running the service image, the image removal below.
+  ids=$(docker ps -aq --filter "name=^egress-rebind-$PROJECT-" --filter "name=^egress-client-$PROJECT-" \
+    --filter label=academy.workspace.test-run) || tfail "list of egress probe containers"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of egress probe containers"; fi
   "${base[@]}" down --remove-orphans || tfail "compose down --remove-orphans"
   ids=$(docker volume ls -q "${MANAGED[@]}") || tfail "list of $INSTANCE workspace volumes"
   if [ -n "$ids" ]; then docker volume rm $ids >/dev/null || tfail "docker volume rm of $INSTANCE workspace volumes"; fi
