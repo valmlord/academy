@@ -1,10 +1,11 @@
-// Finds the web container that e2e/course-unreadable.spec.ts may change with `docker exec -u 0`. It accepts a
+// Finds the web container that e2e/course-unreadable.spec.ts and e2e/course-states.spec.ts may change with
+// `docker exec -u 0`: chmod, mkdir and file writes, all inside its course directory. It accepts a
 // container only when it is the one running container publishing the base URL's port, its compose labels name the
 // web service of the project the stage expects (never the owner's), its 3000/tcp is bound on 127.0.0.1:<port> and
 // nowhere else, and no entry of `docker inspect .Mounts` (binds, volumes, `--mount type=tmpfs`) has a destination
 // at, under or above the course directory. A `--tmpfs` mount is kept in HostConfig.Tmpfs, not in .Mounts, and is
-// not checked. So the course directory of an accepted container is image content, where a chmod lands in that
-// container's writable layer, or lies in a `--tmpfs` of that container. Either way the chmod reaches no host file
+// not checked. So the course directory of an accepted container is image content, where a change lands in that
+// container's writable layer, or lies in a `--tmpfs` of that container. Either way the change reaches no host file
 // and no other container, provided the course holds no symlink, which this module does not check.
 // Erasable syntax only (no enum, namespace or parameter property): playwright.config.ts imports this file by its
 // .ts path, as it does lib/disposable-stack.ts.

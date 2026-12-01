@@ -74,7 +74,8 @@ isSwitchOn("E2E_FIXTURE_COURSE_ROOT");
 // runs the terminal suite, a skip would hide a lost wiring: the config fails at load instead.
 const rootEnvKeys = readRootEnvKeys({ env: process.env, file: rootEnvFile });
 export const DESTRUCTIVE_E2E = destructiveE2eDecision({ env: process.env, rootEnvKeys, baseURL });
-// e2e/course-unreadable.spec.ts changes only a container of this compose project, which its stage names.
+// e2e/course-unreadable.spec.ts and e2e/course-states.spec.ts change only a container of this compose project,
+// which their stage names.
 export const COURSE_UNREADABLE_PROJECT = expectedProjectFromShell(process.env, rootEnvKeys);
 requireDestructiveE2eInCi({ env: process.env, rootEnvKeys, decision: DESTRUCTIVE_E2E });
 

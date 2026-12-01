@@ -226,12 +226,20 @@ jobs:
             echo "web logged a server error during the e2e run (matching lines above)"
             exit 1
           fi
-      # #96: the lesson page while course.yaml cannot be read. Called directly, not through turbo, whose strict env
-      # would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT (turbo.json test:e2e passThroughEnv). The spec
-      # changes only a web container of the compose project E2E_COMPOSE_PROJECT names.
+      # #255: the course root's listing and modes before the specs below change it, for the restore step to put
+      # back and compare. `sh -c` so the glob expands in the container. If this fails, the specs and the restore
+      # are skipped, and nothing was staged.
+      - name: record the course root
+        run: |
+          docker compose exec -T web sh -c 'ls -1A /app/course' > "$RUNNER_TEMP/course-listing.txt"
+          docker compose exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" > "$RUNNER_TEMP/course-modes.txt"
+      # #96: the lesson page while course.yaml cannot be read; #255: the dashboard and catalog course states. Called
+      # directly, not through turbo, whose strict env would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT
+      # (turbo.json test:e2e passThroughEnv). The specs change only a web container of the compose project
+      # E2E_COMPOSE_PROJECT names.
       - id: course_unreadable
         name: course-unreadable e2e
-        run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
+        run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
         env:
           E2E_BASE_URL: http://127.0.0.1:53082
           E2E_DISPOSABLE_STACK: "1"
@@ -242,7 +250,11 @@ jobs:
       - name: course.yaml readable again
         if: always() && steps.course_unreadable.outcome != 'skipped'
         run: |
-          docker compose exec -u 0 -T web sh -c 'chmod a+r /app/course/*/course.yaml'
+          docker compose exec -u 0 -T web rm -rf /app/course/zzz-empty-course
+          # One exec reads every mode: a docker compose exec inside a host `while read` loop consumes its stdin.
+          docker compose exec -u 0 -T web sh -c 'while read -r mode path; do chmod "$mode" "$path"; done' < "$RUNNER_TEMP/course-modes.txt"
+          docker compose exec -T web sh -c 'ls -1A /app/course' | diff "$RUNNER_TEMP/course-listing.txt" -
+          docker compose exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" | diff "$RUNNER_TEMP/course-modes.txt" -
           docker compose exec -T web sh -c 'cat /app/course/*/course.yaml >/dev/null'
       - name: course-unreadable report counts
         if: always() && steps.course_unreadable.outcome != 'skipped'

@@ -7,8 +7,9 @@
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I3 of
-# check-image-migrations.sh, with --e2e the seed, the e2e suite, the course-unreadable spec with its restore, the
-# service-down spec and the several-course spec on a web recreated over the fixture root (#241; with --design-shots
+# check-image-migrations.sh, with --e2e the seed, the e2e suite, the course-unreadable and course-states specs
+# between a record of the course root and its restore, the service-down spec and the several-course spec on a web
+# recreated over the fixture root (#241; with --design-shots
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs of design 12.5 marked "Mac recipe", each between `<PREFIX> RED <name> BEGIN` and
 # `<PREFIX> RED <name> END`. Teardown and a final check always run once the preflight passed.
@@ -338,8 +339,8 @@ fixture_spec() {
     report_ran_every_test "$name"
 }
 
-# run_e2e_stages: seed, the e2e suite, the course-unreadable spec, the service-down spec and the fixture-root stage
-# against this stack (design 9, order 10). A failed stage sets status and the run goes on, so fixture-restore and
+# run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable and course-states specs, the
+# course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order 10). A failed stage sets status and the run goes on, so fixture-restore and
 # service-back always run before the probes. The seed password lives only in this function's arguments and is never echoed.
 run_e2e_stages() {
   local seed_password ids
@@ -350,22 +351,43 @@ run_e2e_stages() {
   if "${e2e_env[@]}" pnpm seed; then echo "$PREFIX OK seed"; else echo "$PREFIX FAIL seed"; status=1; fi
   if "${e2e_env[@]}" pnpm test:e2e; then echo "$PREFIX OK e2e"; else echo "$PREFIX FAIL e2e"; status=1; fi
   if web_log_clean web-log; then echo "$PREFIX OK web-log"; else status=1; fi
-  # #96: the spec makes course.yaml unreadable in this run's web container only (E2E_COMPOSE_PROJECT), and the
-  # restore after it runs whatever the spec did, so service-down gets a course the web user can read.
-  if "${e2e_env[@]}" E2E_COURSE_UNREADABLE=1 "E2E_COMPOSE_PROJECT=$PROJECT" \
-    PLAYWRIGHT_JSON_OUTPUT_NAME=test-results/course-unreadable.json pnpm --filter @academy/web exec \
-    playwright test e2e/course-unreadable.spec.ts --project=chromium --workers=1 \
-    --output test-results/course-unreadable --reporter=list,json; then
-    echo "$PREFIX OK course-unreadable"
+  # #96, #255: course-unreadable.spec.ts and course-states.spec.ts change the course root in this run's web
+  # container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts back and
+  # compares, whatever they did, so service-down gets the course root as it was. Without a record neither runs:
+  # nothing is staged without the specs, and an exact restore needs the record.
+  local has_course_record=0
+  if "${base[@]}" exec -T web sh -c 'ls -1A /app/course' >"$tmp/course-listing.txt" &&
+    "${base[@]}" exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" >"$tmp/course-modes.txt"; then
+    has_course_record=1
+    echo "$PREFIX OK course-record"
   else
-    echo "$PREFIX FAIL course-unreadable"
+    echo "$PREFIX FAIL course-record"
     status=1
   fi
-  if "${base[@]}" exec -u 0 -T web sh -c 'chmod a+r /app/course/*/course.yaml' &&
-    "${base[@]}" exec -T web sh -c 'cat /app/course/*/course.yaml >/dev/null'; then
-    echo "$PREFIX OK course-restore"
+  if [ "$has_course_record" = 1 ]; then
+    if "${e2e_env[@]}" E2E_COURSE_UNREADABLE=1 "E2E_COMPOSE_PROJECT=$PROJECT" \
+      PLAYWRIGHT_JSON_OUTPUT_NAME=test-results/course-unreadable.json pnpm --filter @academy/web exec \
+      playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts --project=chromium --workers=1 \
+      --output test-results/course-unreadable --reporter=list,json; then
+      echo "$PREFIX OK course-unreadable"
+    else
+      echo "$PREFIX FAIL course-unreadable"
+      status=1
+    fi
+    # One exec reads every mode: a docker compose exec inside a host `while read` loop consumes its stdin.
+    if "${base[@]}" exec -u 0 -T web rm -rf /app/course/zzz-empty-course &&
+      "${base[@]}" exec -u 0 -T web sh -c 'while read -r mode path; do chmod "$mode" "$path"; done' <"$tmp/course-modes.txt" &&
+      "${base[@]}" exec -T web sh -c 'ls -1A /app/course' | diff "$tmp/course-listing.txt" - &&
+      "${base[@]}" exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" | diff "$tmp/course-modes.txt" - &&
+      "${base[@]}" exec -T web sh -c 'cat /app/course/*/course.yaml >/dev/null'; then
+      echo "$PREFIX OK course-restore"
+    else
+      echo "$PREFIX FAIL course-restore"
+      status=1
+    fi
   else
-    echo "$PREFIX FAIL course-restore"
+    echo "$PREFIX FAIL course-unreadable: no course root record"
+    echo "$PREFIX FAIL course-restore: no course root record"
     status=1
   fi
   if "${base[@]}" stop workspace &&
