@@ -1,4 +1,4 @@
-// The course routes, built in one place for the top bar, the pages and the e2e specs. A plain module:
+// The course routes, built in one place for the pages and the e2e specs. A plain module:
 // a function exported from a "use client" file reaches a server component as a client reference, not a
 // function. Ids are slugs (lesson-schema), so they need no encoding. The pages also build sign-in return
 // paths from route params, which Next hands over still percent-encoded (`/courses/a%3Fb` gives `a%3Fb`), so
@@ -14,4 +14,13 @@ export function moduleAnchorPath(courseId: string, moduleId: string): string {
 
 export function lessonPath(courseId: string, lessonId: string): string {
   return `${catalogPath(courseId)}/lessons/${lessonId}`;
+}
+
+// Exactly `/courses/<c>/lessons/<l>`: two non-empty segments and nothing after them.
+const LESSON_PATH = /^\/courses\/([^/]+)\/lessons\/[^/]+$/;
+
+/** The course segment of a lesson path, raw as Next passes it in params, or undefined for any other path. */
+export function lessonPathCourseId(pathname: string | null): string | undefined {
+  if (pathname === null) return undefined;
+  return LESSON_PATH.exec(pathname)?.[1];
 }

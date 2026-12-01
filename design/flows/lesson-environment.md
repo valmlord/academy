@@ -8,9 +8,11 @@ R3 in `ia.md` (Верхняя панель, Уведомления, Урок, П
 While the course cannot be read none of these parts exists: `main` holds only the course error (F7 error
 states; "Lesson page by release").
 Sources: `docs/learning-process.md` §1, #30 (theory and task on the left, the environment on the right), #31 (create, start, stop, delete; GC; recovery), #32 (terminal over WebSocket,
-reconnect), #33 (missing API key), #40 (editor), ADR-0002 (files in a named volume, Docker Desktop
-required), research §3, §5, §8. Checks are in `checks.md`, the quiz in `quiz.md`, the mentor in
-`mentor.md`.
+reconnect), #115 (the agent API key; its note is built by #170), #40 (editor), ADR-0002 (files in a named
+volume, Docker Desktop required), ADR-0010, ADR-0011, research §3, §5, §8. #108 settled the states #32 and
+#106 shipped (section "Decisions after #32 and #106 (#108)"); #286 settled how the status notes wrap
+(section "Decisions (#286)"). Checks are in `checks.md`, the quiz
+in `quiz.md`, the mentor in `mentor.md`.
 
 "Окружение" (English: environment) is the running container, "рабочая папка" is its files (decision A1 in
 the #50 design notes). A lesson without the `workspace` field in `lesson.yaml` has no environment and no
@@ -53,6 +55,8 @@ set of tabs and controls (rule R6 in `ia.md`).
 - **M0 lesson with environment** (#31 and #32 shipped, #34 not yet): the M0 lesson plus the "Окружение"
   region, the one-pane switch and F8-F11; still no check bar and no Проверки tab. The M0 line is
   dropped, because the environment explains itself and the page then reads like a lesson with no checks.
+  A lesson without the `workspace` field is still drawn as the M0 lesson, the M0 line included, until #34
+  ships ([A108-6](#A108-6)).
 - **v1 lesson** (#34 shipped): the page as designed in this PR. Tabs Теория, Задание, Проверки; the check
   bar; "Окружение" for a lesson with the `workspace` field. Only `command` checks are listed and run; no
   quiz, mentor or hint control (R6). The lesson prototype of #50 draws this state and the M0 lesson.
@@ -61,8 +65,8 @@ set of tabs and controls (rule R6 in `ia.md`).
 
 Rule R2 in `ia.md` names every live container on this page and how it is inserted; this page adds only:
 
-- The environment status text changes only when the status changes (creating, starting, running, stopped,
-  an error, terminal connection lost or restored, an appended note).
+- The environment status text changes when the status changes (creating, starting, running, stopped,
+  an error, terminal connection lost, taken over by another tab or restored, an appended note shown).
 - The terminal itself is not a live region; xterm.js `screenReaderMode` handles terminal output (F9).
 
 ## F7: Read the theory and the task
@@ -71,16 +75,17 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
 ("theory ... starts from a concrete problem"; "task ... what to do and how to tell that it is done");
 #30 e2e "see the theory"; G2.
 
-**Entry:** F4.3, F5.4, or a direct link to the lesson.
+**Entry:** F4.3, F5.4, from #220 F20.3, or a direct link to the lesson.
 
 **Steps (5):**
 
-1. F7.1 Learner sees the lesson header: breadcrumbs, title, type ("теория", "квиз", "артефакт", "оценка
+1. F7.1 Learner sees the lesson header: breadcrumbs (from #220 the course crumb, `ia.md` A218-8), title, type ("теория", "квиз", "артефакт", "оценка
    агента", "поиск багов", "проект"), "около N мин", and "Чему научитесь" (the lesson outcomes, collapsed
    to the first one with "Показать все" when there are more than two; expanded, the button reads
    "Свернуть").
 2. F7.2 Learner reads the Теория tab: a "Содержание" list of the H2 sections at the top, then the
-   markdown (tables, code blocks with "Копировать"), then "Источники" (title, link, "проверено <date>").
+   markdown (tables, code blocks with "Копировать"; a block whose lines overflow scrolls sideways and takes
+   Tab, "Code blocks that scroll" below), then "Источники" (title, link, "проверено <date>").
 3. F7.3 Learner jumps to a section from "Содержание"; focus moves to that heading.
 4. F7.4 Learner switches to the Задание tab: "Что в рабочей папке", "Что сделать", "Что значит
    "готово"", "Как проверяется", "Попытки и подсказки" (the task.md sections, rendered as written).
@@ -93,15 +98,14 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
   first thing a learner can meet): the page is the catalog's course error, not a lesson with a gap.
   `<title>` and h1 "Не удалось загрузить курс" (the h1 is the Alert title, `tabindex="-1"`), "Повторить";
   nothing else in `main`: no breadcrumb, lesson header, M0 line, prerequisite alert or tabs, because each
-  of them is course data. The URL's course and lesson ids are not checked: without the course the page
-  cannot tell a hidden lesson from a real one, and saying "not found" could be wrong. Regions: `ia.md` R3
+  of them is course data. Not-found ways: `ia.md` page inventory, not-found Route. Regions: `ia.md` R3
   (`main` is the `F6` stop and lands on "Повторить"); top bar: R6, with `aria-current` on neither link and
   "Курс" kept unless the course id is unknown. "Повторить" reloads: the lesson opens with focus on its h1
   (`<title>` the lesson title); a second failure focuses the error h1 (`<title>` unchanged); a course that
   loads while the URL is a way into the not-found page (`ia.md` page inventory, not-found Route) shows the
   not-found page with focus on its h1 (`<title>` "Страница не найдена"; R2, page-level retry table). The
   lesson h1 and error h1 moves happen only while focus is still on "Повторить", on `body` or in `main` (R2,
-  retry focus guard).
+  retry focus guard). From #220: `ia.md` [ES8](ia.md#ES8), [ES9](ia.md#ES9), [RG1](ia.md#RG1).
 - A direct link that is a way into the not-found page (`ia.md` page inventory, not-found Route, ways (3)
   and (4)): the not-found page (`catalog.md` F5 error states).
 - theory.md or task.md cannot be read: the tab shows "Не удалось загрузить текст урока" with
@@ -127,13 +131,56 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
 **Empty states:** a lesson with no theory.md (a pure quiz lesson): the Теория tab is not shown and the
 page opens on Задание. A lesson with no sources: the "Источники" block is not shown.
 
-**Exit:** F7.5 into F9; F13 via "Проверить"; breadcrumbs to the catalog. From the course error:
-"Повторить", or "Главная" / "Курс" in the top bar (R6).
+**Exit:** F7.5 into F9; F13 via "Проверить"; breadcrumbs to the catalog (from #220 F22). From the course error:
+"Повторить", or "Главная" / "Курс" in the top bar (R6) until #220; from #220 `ia.md` [ES8](ia.md#ES8), [ES9](ia.md#ES9).
 
 **Keyboard path:** the tab list is one Tab stop, arrow keys switch tabs (WAI-ARIA tabs), Tab moves into
-the tab panel. "Содержание" links are in order; Enter moves focus to the heading. While the course cannot
-be read: Tab order and `F6` as `ia.md` R4 and R3 state for that case ("Повторить" is the only control in
-`main`).
+the tab panel. "Содержание" links are in order; Enter moves focus to the heading. A code block is "Копировать", then
+its `pre` while it overflows; on the `pre` the Left and Right arrow keys scroll it sideways, Tab and
+Shift+Tab leave it ("Code blocks that scroll" below). While the course cannot be read: Tab order and `F6`
+as `ia.md` R4 and R3 state for that case ("Повторить" is the only control in `main`).
+
+**Code blocks that scroll** (#136; goal: read a long code line with the keyboard, WCAG 2.1.1; F7.2, F7.5):
+
+- Scope: every `.code-block` the lesson Markdown renders, so Теория and Задание alike: both tabs use one
+  renderer (`apps/web/components/markdown/lesson-markdown.tsx`), so one rule covers both. A fenced block in a
+  quiz explanation takes the same rule and name, without the header (`quiz.md`, "Question block").
+- The rule is `design/system/README.md` "Scrollable code": the quiz prompt's rule (#70), moved there by #136
+  and applied to every `.code-block` `pre`; this section keeps only what is local to the lesson page.
+  Because a second rule for the same element would let the two drift, and the quiz's reasons hold here
+  unchanged: a fitting block has nothing to scroll, and a `pre` may not be named without a role (HTML-ARIA,
+  `pre`: role `generic`, naming prohibited, https://www.w3.org/TR/html-aria/), while `group` is no landmark,
+  which matters on a theory text with many blocks.
+- Name: "Блок кода", one fixed string for every block (`ia.md` page copy, row "lesson (F6-F13, F19)").
+  Because it is the course's own word (task.md: "ни в одном блоке кода нет больше 15 строк подряд",
+  `course/ai-for-developers/00-introduction/04-context-and-planning/task.md`), it stays UI copy rather than
+  lesson data, and the alternatives fail on real lessons: the fence language is no name for 11 of the 67
+  fences in `course/**/theory.md` and `task.md` (`text`) and absent on 3; a section heading is shared by
+  several blocks and absent before the first h2. Several groups with one name on a page are allowed (ARIA
+  does not require unique group names). The quiz prompt keeps "Код к вопросу" (#70).
+- The group is the `pre` alone; "Копировать" stays outside it, in the header. Because the `pre` is the scroll
+  container and the element that takes focus; a group on the whole `.code-block` would either have to be the
+  scroll container (the header and its button would scroll away with the code) or be an unfocused wrapper
+  whose name only some screen readers read on entry. In reading order the button comes right before the code
+  it copies.
+- Tab order: "Копировать", then the `pre` while it overflows: DOM order, which is the drawn order (header
+  above the code, WCAG 2.4.3). An overflowing block costs two stops and a fitting one one stop; both are
+  needed, one to copy and one to scroll.
+- The attributes are explicit on purpose. Firefox, and Chrome since 132, make a scroller with no focusable
+  child a Tab stop by themselves (https://developer.chrome.com/blog/keyboard-focusable-scrollers), so an
+  overflowing `pre` is already a stop there, unnamed; Safari does not, with no plan to
+  (https://adrianroselli.com/2022/06/keyboard-only-scrolling-areas.html). `tabindex="0"` is there for Safari
+  and `role` plus the name for every browser; do not remove them as redundant.
+- Focus ring: on the `pre`, drawn inset, with square corners under the header (`design/system/README.md`
+  "Scrollable code"). Because an outside ring on a `pre` with a header above it would cross the header's
+  bottom border and run outside the block on the other three sides.
+- What changes a block's width on this page, so the decision reruns: a tab panel shown again (a hidden
+  panel's `pre` has no width), the split handle, the one-pane switch, window width, zoom, text size.
+- Error and empty states: copy denial lengthens the label and wraps the header, but not the `pre`'s width, so
+  the stop is unchanged; its "выделите текст вручную" stays a pointer task for a keyboard learner (follow-up
+  FU19 in `ia.md`). A block that fits has no stop. A text load error shows no blocks.
+- Not in this rule: wide prose tables (`.prose .table-wrap`), the same gap in another composition (FU18). The
+  app side is FU17.
 
 **Time limits:** none for reading.
 
@@ -153,9 +200,11 @@ while the learner reads hides the wait (decision A10).
    "Запускаем окружение" (container exists, stopped), with a spinner and elapsed seconds (`role="timer"`).
    Meanwhile "Проверить", when the lesson has a check bar, is `aria-disabled` with the reason "Окружение запускается, проверка станет
    доступна после запуска" (R1).
-2. F8.2 The status bar shows "Окружение работает" and the Терминал tab connects (F9).
-3. F8.3 If the agent API key is missing, the status bar adds a warning (see error states); the terminal
-   still works.
+2. F8.2 The status bar shows "Окружение работает" and the Терминал tab connects (F9). Until the service
+   reports the terminal attached, the cursor is hidden and the Терминал tab panel is `aria-busy`; keys typed
+   then are dropped, not sent ([A108-7](#A108-7)).
+3. F8.3 When the platform runs without an agent API key, the status text adds the key note (error states,
+   "Agent API key note"); the terminal works either way.
 4. F8.4 Learner sees in the status bar the actions menu "Действия" (F11) and the key hint "`F6` или
    Ctrl+Shift+. (клавиша Ю): следующая область" (on macOS "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю):
    следующая область"). The words клавиша Ю name the physical key, because under the Russian layout the key
@@ -163,23 +212,58 @@ while the learner reads hides the wait (decision A10).
 
 **Success:** "Окружение работает", the terminal prompt is in the working folder.
 
-**Error states:** each names what broke and what to do, in plain words first, raw details behind
-"Подробности" (research §1: the learner has little Linux and container experience).
-- Docker not running: "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"."
+**Error states:** each names what broke and what to do, in plain words first (research §1: the learner
+has little Linux and container experience). "Подробности" holds the workspace service's error code
+named in the bullet, nothing else ([A108-3](#A108-3)); a state whose bullet names no code has no
+"Подробности". Every state in this list except the key note and the slow start is an error: destructive
+status icon, and the one-pane switch suffix "ошибка" (the limits stop: "остановлено").
+An appended note (the slow start note and the key note below, the recreated note of F10, "Рабочая папка
+сброшена" of F11.4) starts on its own line under the status and wraps; none
+is shortened, truncated or given a reserved row. The terminal frame takes the height the status bar leaves.
+When that height changes while the terminal is attached, as when the key note appears or goes (also when the
+read answers after the attach of a reload), the terminal reflows and sends its size again, and a program
+running in the shell gets that resize ([A286-1](#A286-1)).
+- Docker not running: "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"."; code
+  `docker-unavailable`.
 - Image missing: "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите
-  "Повторить"." The image name is data from `lesson.yaml` `workspace.image`, shown as is.
-- Container limits hit (CPU, memory, pids; ADR-0002): "Окружение остановлено: превышен лимит <памяти |
-  процессов | CPU>. Файлы сохранены." with "Запустить снова".
-- Environment rejected (it belongs to another user, #32): "Нет доступа к этому окружению." with "Открыть
-  курс". Only reachable by a bug or a hand-edited URL; it still needs a state.
-- Agent API key missing (#33), a warning, not an error: "Ключ API для агента не задан: агент в терминале
-  не запустится. Добавьте ключ в .env и перезапустите платформу." Bash keeps working.
+  "Повторить"." The image name is data from `lesson.yaml` `workspace.image`, shown as is; code
+  `image-missing`.
+- Memory limit hit (ADR-0002): "Окружение остановлено: превышен лимит памяти. Файлы сохранены." with
+  "Запустить снова"; code `memory-limit`. Memory is the only limit the service reports as the cause of a
+  stop (ADR-0010 item 4: `exit.reason` is `memory-limit` or `exited`); any other stop reads as F10.3.
+- Environment rejected: "Нет доступа к этому окружению." with "Открыть курс" (from #220: `ia.md` "Rules
+  (#218)" row "course of each control"); code `workspace-identity-mismatch`. The one reachable cause: the
+  Docker that runs the lesson holds objects under this environment's names that another version of the
+  workspace service created (ADR-0010 item 12), for example after a rollback. Fixing it is an operator's
+  job outside the page ([A108-2](#A108-2)).
+- Start failed, every other failure to start: the workspace service does not answer (down, unreachable,
+  timed out), or answers with an error that has no state above (a 502, another 500, any other refusal) or
+  with a body the page cannot read: "Не удалось запустить окружение." with "Повторить", which starts again
+  (F8.1). No code is shown, because the unreachable case has none and the learner can act on none of the
+  others ([A108-5](#A108-5)).
 - Start takes longer than a threshold (parameter `ENVIRONMENT_START_SLOW_SECONDS`, set by #31): the text
   adds "Запуск идёт дольше обычного", with no cancel, because a half-created container is worse than a
   slow one.
+- Agent API key note (#115, built by #170; decided in [A108-4](#A108-4)), a warning, not an error: the
+  appended note "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в
+  каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." with the
+  warning icon before it.
+  - Shown only while the status reads "Окружение работает" (the terminal connecting or connected, F8.2),
+    and only when the page knows the platform has no key (`hasAgentApiKey` false in `GET /v1/settings`).
+    Hidden in every other status, and while the value is unknown (no read has answered, or the latest read
+    failed). A read in flight keeps the previous value.
+  - Read on page load and again on each attach that gives this page a new shell (the service answers
+    `resumed: false`: F9, "New shell after a platform restart", F10.4, F11), because the key reaches only
+    shells opened after the platform restarted with it.
+  - With the reset note ("Рабочая папка сброшена", F11.4) or the recreated note (F10 error states) the key
+    note comes last; both show. The other note goes at the next status change, the key note stays while
+    its condition holds.
+  - It is part of the status text, so it is announced with it (R2): when the status becomes "Окружение
+    работает" and when the note appears.
+  - The agent and bash work either way; the note is advice, so it has no action and no "Подробности".
 
-**Empty states:** lesson without the `workspace` field: no "Окружение" region, no F8; the check bar
-still shows for checks that need no environment.
+**Empty states:** lesson without the `workspace` field: no "Окружение" region, no F8; from #34 the check
+bar still shows for checks that need no environment (before #34: "Lesson page by release").
 
 **Exit:** F8.2 into F9.
 
@@ -216,12 +300,15 @@ session); research §8 (keys the agent needs); G2, G6.
 **Split handle (two-pane mode only):**
 - Single pointer, without dragging (WCAG 2.2 SC 2.5.7): a click on the handle (press and release with
   less than 4 px of movement) cycles the preset splits of the left pane, 50 %, 35 %, 65 %, then 50 %
-  again. A press that moves further is a drag. The library's double-click reset is turned off
+  again. A press that moves further is a drag, which moves the split by the pointer's movement, so the
+  handle keeps the offset at which it was grabbed. The library's double-click reset is turned off
   (`disableDoubleClick` on the shadcn Resizable handle, react-resizable-panels `Separator`), because two
   clicks of the cycle would otherwise also reset the split.
 - Keyboard (react-resizable-panels `Separator`, docs fetched 2026-10-29): the handle is a focusable
   `separator` with `aria-valuenow`; Left / Right arrow move the split by 5 %, Home / End to the left
-  pane's smallest / largest size; Enter cycles the same presets as a click (the library's Enter collapse
+  pane's smallest / largest size. These are the effective limits, which dragging also stops at: the larger
+  of 25 % and `20rem`, and the smaller of 75 % and the width that leaves "Окружение" `20rem` (at 1280 px:
+  25 % and 73 %); `aria-valuemin` / `aria-valuemax` carry them. Enter cycles the same presets as a click (the library's Enter collapse
   toggle does nothing here, because neither pane is `collapsible`). The library's own `F6` (next
   separator) never fires: the page's capture-phase `F6` listener handles the key first (R3; verified by
   the #32 acceptance test, #50 design notes P2).
@@ -273,8 +360,23 @@ by keyboard.
   and "Переподключиться" again. The check bar's "Переподключиться" works the same way (`checks.md` F13
   error states). Typed input during the drop is not sent and not buffered, because replaying keys into an
   unknown shell state is unsafe.
-- The environment stopped underneath (idle stop, limits, platform restart): F10.
-- Session expired: F2.
+- The environment stopped underneath (idle stop, memory limit, a Docker restart): F10. A restart of the
+  platform alone does not stop it (next bullet).
+- New shell after a platform restart: restarting the platform ends every terminal session and its
+  processes, but the environment keeps running (ADR-0011 item 4, ADR-0002 item 8). The page sees a dropped
+  connection and reconnects as in the first bullet; the service has no session left to resume, so the
+  terminal attaches to a new shell: the screen clears to a fresh prompt and the status reads "Окружение
+  работает". Scrollback and running processes are gone, the files are kept. If the platform is
+  back only after the reconnect attempts ran out, "Переподключиться" opens the new shell the same way.
+  ([A108-1](#A108-1)).
+- Taken over: the lesson's terminal was opened in another browser tab or window. A lesson has one terminal
+  session and the newest connection takes it (ADR-0011 items 5 and 6), so this tab's terminal is cut off:
+  "Терминал открыт в другой вкладке." with "Открыть здесь". The environment keeps running: muted status
+  icon, no one-pane switch suffix, "Действия" items and "Проверить" stay enabled, the key hint stays, the
+  terminal frame stays solid with the cursor shown ([A108-5](#A108-5)); keys typed into it go nowhere.
+  "Открыть здесь" takes the session back with its output, and the other tab now shows this state.
+- Session expired: F2. The status bar keeps the text it showed, notes included, without its status action
+  ([A108-7](#A108-7)).
 - The shell process exits (`exit`, Ctrl+D): "Сеанс терминала завершён" with "Открыть новый сеанс"; the
   environment keeps running.
 
@@ -282,10 +384,12 @@ by keyboard.
 
 **Exit:** F9.4; leaving the page (the session keeps running in the environment until the idle stop).
 
-**Keyboard path:** as in the steps. Screen readers: xterm.js `screenReaderMode` is on when the OS reports
-a screen reader or the learner turns on "Режим для экранного диктора" in "Действия" (research §8).
-"Переподключиться" and "Открыть новый сеанс" are the status bar's status action, so `F6` to
-"Окружение" lands on them (R3).
+**Keyboard path:** as in the steps. Screen readers: xterm.js `screenReaderMode` is on while the checkbox
+item "Режим для экранного диктора" in "Действия" is checked (research §8). It is off by default and the
+choice is remembered in this browser for every lesson; when the browser refuses storage it holds until the
+page is left. The page never turns it on by itself, because browsers expose no signal that a screen reader
+runs (#106, Stepan's D7). "Переподключиться", "Открыть здесь" and "Открыть новый сеанс" are the status
+bar's status action, so `F6` to "Окружение" lands on them (R3).
 
 **Time limits:** idle stop of the environment, see F10.
 
@@ -296,14 +400,18 @@ kept in a volume, so you can close the browser and come back later"); ADR-0002; 
 containers, recovery after restart); research §5, §9 (Codespaces separates "stopped, files kept" from
 "deleted"); G3.
 
-**Entry:** the learner opens a lesson whose environment was stopped (idle stop, platform restart); or the
-environment is stopped by the idle stop while the page is open; or the idle warning appears.
+**Entry:** the learner opens a lesson whose environment was stopped (idle stop, memory limit, a Docker
+restart); or the environment is stopped by the idle stop while the page is open; or the idle warning
+appears. A restart of the platform alone stops no environment (F9 error states, "New shell after a
+platform restart").
 
 **Steps (4):**
 
 1. F10.1 Idle warning, only when the server reports an idle limit: a non-modal alert in the region
    "Уведомления" (under the top bar, outside both panes, so it is visible whichever pane is shown),
-   "Окружение остановится через N мин без активности. Файлы сохранятся." with "Продолжить работу".
+   "Окружение остановится через N мин без активности. Файлы сохранятся." with "Продолжить работу". N is
+   the service's lead time, `stopAt` minus `warningAt` in the workspace's `idle` (ADR-0010 item 5), which
+   equals `ENVIRONMENT_IDLE_WARNING_MINUTES`.
 2. F10.2 Learner presses "Продолжить работу" (counts as activity) or ignores it.
 3. F10.3 After the stop the status bar reads "Окружение остановлено. Файлы в рабочей папке сохранены.
    Запущенные процессы завершены." with "Запустить снова"; the idle warning's text is cleared from
@@ -316,7 +424,8 @@ the stopped state says so.
 
 **Error states:** restart fails: F8 error states. The volume is gone (GC deleted it, or Docker data was
 wiped): "Рабочая папка не найдена, создано новое окружение из исходных файлов урока." appended to
-"Окружение работает" in the status text after F8.2 until the next status change, because silently giving the learner starter files would look like lost work with no explanation.
+"Окружение работает" in the status text after F8.2 until the next status change (it wraps as F8 error
+states (intro) say), because silently giving the learner starter files would look like lost work with no explanation.
 
 **Empty states:** none.
 
@@ -326,15 +435,15 @@ wiped): "Рабочая папка не найдена, создано ново�
 is text inserted into the always-present `role="status"` container (R2), announced once, and it does not
 steal focus from the terminal. After "Продолжить работу" focus returns where it was (R2).
 
-**Time limits:** the idle limit is a parameter, `ENVIRONMENT_IDLE_STOP_MINUTES`, owned by #31; the design
-does not set a number (research §5: none is defined). The warning appears
-`ENVIRONMENT_IDLE_WARNING_MINUTES` before the stop (proposed default 5, at least 1; WCAG 2.2 SC 2.2.1 asks
-for a warning and at least 20 seconds to extend with a simple action). When #31 defines no idle limit, no
-alert is shown and F10 starts at F10.3. Activity means terminal input, a check run or "Продолжить работу"
-(#31 decides the server-side signal). Terminal output is not activity in this definition, so an agent
-working alone for longer than the limit can be stopped mid-run; #31 should count a running foreground
-process or recent output as activity (#50 design notes, P2). A countdown of the session lifetime is not shown
-(F2).
+**Time limits:** the idle limit is the service's parameter `ENVIRONMENT_IDLE_STOP_MINUTES` (default 30,
+ADR-0010 item 5). The warning appears `ENVIRONMENT_IDLE_WARNING_MINUTES` before the stop (default 5; WCAG
+2.2 SC 2.2.1 asks for a warning and at least 20 seconds to extend with a simple action). When the service
+reports no idle limit for the workspace (`idle` is `null`), no alert is shown and F10 starts at F10.3.
+Activity is what the service counts (ADR-0010 item 9 as amended by #32, #101 and #106; ADR-0011 item 8):
+terminal input, a terminal resize and terminal output while a browser is attached to the session, a check
+run (from its start to its end), and "Продолжить работу". Output while no browser is attached does not
+count, so an agent left working with every tab of the lesson closed can be stopped mid-run
+([A108-8](#A108-8)). A countdown of the session lifetime is not shown (F2).
 
 ## F11: Reset the working folder or restart the environment
 
@@ -354,9 +463,10 @@ delete, recovery).
 3. F11.3 Learner chooses "Сбросить рабочую папку": a confirmation dialog (AlertDialog) "Сбросить рабочую
    папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не
    обнулятся.", "Сбросить" (destructive) and "Отмена" (default focus).
-4. F11.4 After "Сбросить", the environment is recreated from `starter/` (F8.1) and the status text
-   reads "Окружение работает" with the appended note "Рабочая папка сброшена" (announced once, until the
-   next status change).
+4. F11.4 After "Сбросить", the environment is recreated from `starter/`: the status bar goes through
+   "Создаём окружение" (F8.1, a new container and folder), then the status text reads "Окружение работает"
+   with the appended note "Рабочая папка сброшена" (announced once, until the next status change; it wraps
+   as F8 error states (intro) say).
 
 **Success:** a running environment with the expected files; attempt counters unchanged.
 
@@ -368,7 +478,9 @@ A run this page does not know of is going (started in another tab, #34 lock): th
 action, the dialog (if open) closes, nothing is restarted or reset, and the page attaches to the run as in
 `checks.md` F13 error states: the check bar announces "Идёт проверка", both items become `aria-disabled`
 with "Дождитесь окончания проверки", and focus returns to "Действия". No new text is needed, because the
-status line already says why. Recreate fails: F8 error states.
+status line already says why. Recreate or restart fails: F8 error states, whose action starts what is left
+(the old folder, if the reset failed before it was deleted); the text does not say whether the folder was
+reset ([A108-9](#A108-9)).
 
 **Empty states:** none.
 
@@ -376,7 +488,8 @@ status line already says why. Recreate fails: F8 error states.
 
 **Keyboard path:** `F6` to "Окружение" lands on "Действия" (from inside the terminal: Shift+`F6`, then
 `F6`), Enter, arrow keys, Enter. In the dialog focus starts on "Отмена"; Tab cycles inside the dialog; Esc
-cancels.
+cancels. While the menu or the dialog is open `F6` does nothing, as while any menu or modal dialog is open
+(`ia.md` R3).
 
 **Time limits:** none. The course text's "сброс урока" and "сброс рабочей папки" are one UI action,
 "Сбросить рабочую папку" (assumption A11 in the #50 design notes).
@@ -409,3 +522,100 @@ verified), so neither `F6` nor the fallback chord may reach the page from inside
 issue for the editor tab resolves the leave key before #40 starts (#50 design notes, deferred D5).
 
 **Time limits:** the environment idle stop (F10) applies; editor activity should count as activity (#40).
+
+## Decisions after #32 and #106 (#108)
+
+#32 and #106 shipped the environment before the design had every state. #108 records what the design now
+follows. Each decision says where its behaviour is stated; it is stated only there. A108-1 to A108-4 and
+A108-11 were decided for #108 by the orchestrator on Stepan's behalf, from the sources each one names.
+
+- <a id="A108-1"></a>**A108-1. New shell after a platform restart: no notice of its own.** Because it matches the shipped
+  app, and the page cannot tell why the shell is new (a restarted service, or a shell that ended while no
+  browser was attached). A Docker restart stops the environment (F10); a platform restart ends the shell
+  only. Stated in: F9 error states, "New shell after a platform restart".
+- <a id="A108-2"></a>**A108-2. Environment rejected keeps "Нет доступа к этому окружению." with "Открыть
+  курс".** Because it matches the shipped app and the cause is an operator situation that nothing on the
+  page fixes. "Another user's environment" and a hand-edited URL cannot reach it: the service takes the user
+  from the session (ADR-0011 item 3). Stated in: F8 error states.
+- <a id="A108-3"></a>**A108-3. "Подробности" of the environment shows the service's error code only.**
+  Because ADR-0010 item 6 and Stepan's D3 (both cited in item 1 of the #106 deviations) keep Docker's text
+  out of the service's answers, and its messages are English developer text; the code is what a bug report
+  needs. The check row and attempt "Подробности" keep their own rule (`checks.md` F13, `progress.md` F19).
+  Stated in: F8 error states.
+- <a id="A108-4"></a>**A108-4. The agent API key note.** Copy written for #108 from the facts in the owner
+  comment on #108 of 2026-11-16 (#115), because the agent works after `/login` and web cannot know whether
+  the learner logged in; warning icon, because the note asks for an action that saves a login in every
+  lesson; shown with "Окружение работает" only, because it is advice about using the terminal; re-read on
+  each new shell, because only a new shell gets a key added later. IDs kept for #170: step F8.3, prototype
+  `#state-api-key`. Stated in: F8 error states, "Agent API key note".
+- <a id="A108-5"></a>**A108-5. The D8 states.** Copy and actions are Stepan's (#32 D8, recorded in #108's
+  body): taken over "Терминал открыт в другой вкладке." with "Открыть здесь", start failed "Не удалось
+  запустить окружение." with "Повторить". Icons as shipped (#106 item 8): start failed is an F8 error like
+  Docker down; taken over leaves the environment running, like shell exited. Taken over keeps a solid frame
+  with the cursor shown, because the dashed frame means "reconnecting" and here the page is not, and the
+  status action names the one way back. Stated in: F8 and F9 error states.
+- <a id="A108-6"></a>**A108-6. A lesson without `workspace` before #34 is drawn as the M0 lesson.** As
+  shipped. Its M0 line says the environment will come, which is not true for such a lesson; accepted,
+  because every `lesson.yaml` of the course has the field, and from #34 the lesson renders as the v1 lesson
+  without "Окружение". Stated in: "Lesson page by release".
+- <a id="A108-7"></a>**A108-7. Two shipped details accepted.** The cursor hidden and the panel busy until
+  the terminal is attached, because keys sent then would be lost; session expired keeps the status text
+  without its action, because the action would fail without a session. Stated in: F8.2; F9 error states;
+  `ia.md` R3.
+- <a id="A108-8"></a>**A108-8. Activity is what the service counts.** Because the service owns the idle
+  stop (ADR-0010 item 9 as amended). The case left: an agent working with every tab of the lesson closed can
+  be stopped. Stated in: F10 time limits.
+- <a id="A108-9"></a>**A108-9. A reset that failed shows the F8 error only.** As shipped (#106 item 12),
+  because the "Рабочая папка сброшена" note shows only after a reset that finished, and after an error the
+  page cannot tell a deleted folder from one that was kept. Stated in: F11 error states.
+- <a id="A108-10"></a>**A108-10. Settled with nothing to change.** F9 "the terminal dims": #69 (PR #123)
+  already made it a dashed `warning` frame with the cursor hidden, no opacity, which the app draws. The R3
+  landing on "Действия": #106 renders "Действия" in every environment state, so every R3 row has its
+  target.
+- <a id="A108-11"></a>**A108-11. A press on the split handle closes its tooltip.** As shipped (#106 item
+  16), because a press is a user action, which WCAG 1.4.13 allows to dismiss the tip, and it keeps a click
+  from leaving the tip pinned open. Stated in: `design/system/README.md` "Tooltip" and the lesson acceptance
+  notes, "Handle tooltip (1.4.13)" (author phase of #108).
+
+**#106 deviations** (owner comment on #108 of 2026-11-11, items 1-16). "Accepted" means the design follows
+the app.
+
+| # | Outcome | Stated in |
+|---|---------|-----------|
+| 1 | accepted ([A108-3](#A108-3)) | F8 error states |
+| 2 | accepted | F9 keyboard path |
+| 3 | accepted | F8 error states, memory limit |
+| 4 | accepted | F9 "Split handle" |
+| 5 | accepted; the prototype still jumps to the pointer (a prototype limitation of the lesson page) | F9 "Split handle" |
+| 6 | accepted | `ia.md` R3, one-pane bullet |
+| 7 | accepted | F11.2, F11.4 |
+| 8 | accepted ([A108-5](#A108-5)) | F8 error states (intro), F9 error states (taken over) |
+| 9 | accepted | `ia.md` R3, the bullet on an open dialog or menu |
+| 10 | accepted | F10.1 |
+| 11 | accepted; the prototype's menu is not modal (a prototype limitation) | `ia.md` R3, the bullet on an open dialog or menu |
+| 12 | accepted ([A108-9](#A108-9)) | F11 error states |
+| 13 | accepted | Sources; F8 error states, "Agent API key note" |
+| 14 | accepted: the terminal keeps `12rem` and the pane scrolls; the `1rem` under the terminal at the end of that scroll is not kept, because a tab panel that cannot shrink below its content would let the terminal grow with the window and never shrink back | this row (the lesson acceptance notes, Layout, point here) |
+| 15 | accepted | `ia.md` R2 (citation) and FU11; `quiz.md` |
+| 16 | accepted ([A108-11](#A108-11)); the prototype keeps the tip open on a press (a prototype limitation) | `design/system/README.md` "Tooltip"; lesson acceptance notes, "Handle tooltip (1.4.13)" |
+
+## Decisions (#286)
+
+#286 asked whether the agent API key note may wrap the status bar and take terminal rows. Decided by the
+orchestrator on Stepan's behalf, from the #286 research (`plans/286-research.md`). As in "Decisions after #32
+and #106 (#108)", each decision says where its behaviour is stated; it is stated only there.
+
+- <a id="A286-1"></a>**A286-1. Notes wrap the status text; the terminal takes the height that is left.**
+  Because the key note's facts (a `/login` in every lesson; the key in `.env` and a platform restart) are why
+  it exists (A108-4), and they fit one line at none of the measured viewports: unwrapped the note is 1251 px
+  wide at 14 px (prototype, Chromium; 1250 px in WebKit). It takes 3 lines at 1280x720 and 1280x800 and 5 at
+  1024x720 (two panes, 50 %), and 3 at 768x1024, 5 at 375x667 and 6 at 320x568 (one pane); prototype,
+  Chromium and WebKit on macOS, the same counts in both. The cost at 1280x720 (two panes, 50 %), the CI viewport: the status bar
+  grows from 79 to 127 px, 3 terminal rows (prototype, Chromium; the app on CI, Chromium on Linux, sent 30
+  rows, then 27). At 375x667 and 320x568 (one pane) the terminal frame is already at its `12rem` floor, so its
+  rows stay and the pane scrolls, as the #106 deviations table, row 14, already accepts (at 375x667 82 px of
+  the frame lie below the pane's bottom, at 320x568 the whole frame; prototype, Chromium); taller one-pane
+  viewports lose rows instead (375x812: 21 to 13 rows; prototype, Chromium). Sending the size again to a
+  running program is accepted, because the shell's size then matches the grid the learner types into.
+  The note has no dismiss: A108-4 stands. Stated in: F8 error states (intro); F10 error states and F11.4
+  point there.

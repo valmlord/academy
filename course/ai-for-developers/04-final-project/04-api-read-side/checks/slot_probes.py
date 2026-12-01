@@ -11,7 +11,8 @@ seeds from the system; nothing here is secret, and every stratum is asserted in 
   that would not tell a decision apart is redrawn. Drawing all candidates first and selecting afterwards
   keeps the time spent independent of anything a server could learn.
 
-The same file is copied unchanged into the L3 and L4 checks; a demo asserts the copies are equal.
+The same file is copied unchanged into the checks that use it; the module's `shared_files.py check`, which
+`pnpm content:validate` runs, asserts the copies are byte-identical.
 """
 
 from __future__ import annotations

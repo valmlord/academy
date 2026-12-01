@@ -6,14 +6,30 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
+import { CLEANUP_EXIT_KINDS } from "../../../src/docker/check-process.js";
+import { CHECK_MARKER } from "../../../src/docker/demux.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
 import {
+  CHECK_CLEANUP_SCRIPT,
+  CHECK_SCRIPT,
+  checkCleanupExecCreateBody,
+  checkExecCreateBody,
+  checkExecStartBody,
   detachedExecStartBody,
   execCreateBody,
   execStartBody,
   killExecCreateBody,
+  shellSweepExecCreateBody,
 } from "../../../src/docker/spec.js";
 import { DockerApiError } from "../../../src/errors.js";
+import {
+  CHECK_SLOTS,
+  type CheckSlot,
+  checkUid,
+  GRADER_SCRATCH_ROOT,
+  LEARNER_UID,
+  WORK_DIR,
+} from "../../../src/identity.js";
 
 // U-exec-body and the engine's exec calls (design 3.2, 3.5, #110) against a fake daemon on a temp unix socket, so the
 // bodies are asserted as the daemon receives them and `pnpm test` stays Docker-free.
@@ -27,6 +43,8 @@ const IDLE_MS = 500;
 /** A shell's pid-file tag, as the adapter generates it (16 hex characters). */
 const TAG = "0123456789abcdef";
 const AGENT_KEY = "t115-fake-agent-key-not-real";
+/** A lesson's `run` text, as the check body carries it. */
+const CHECK_RUN = "node checks/grade.js";
 /**
  * With 0 docker-modem sets no `req.setTimeout` (modem.js:296 `if (self.timeout)`; engine.ts keeps the 0, dockerode
  * docker.js:34 and modem.js:93 pass it through), so nothing in the client closes an idle socket by itself. Neither
@@ -230,6 +248,48 @@ describe("exec bodies (U-exec-body)", () => {
     });
   });
 
+  it("builds the exact sweep exec create body", () => {
+    const otherTag = "fedcba9876543210";
+
+    expect(shellSweepExecCreateBody([TAG, otherTag])).toStrictEqual({
+      AttachStdin: false,
+      AttachStdout: false,
+      AttachStderr: false,
+      Tty: false,
+      Cmd: [
+        "/bin/sh",
+        "-c",
+        [
+          'live=" $* "',
+          "set --",
+          "n=0; sids=; capped=",
+          "for f in /tmp/.terminal-*.pid; do",
+          '  [ -e "$f" ] || continue',
+          "  t=${f#/tmp/.terminal-}; t=${t%.pid}",
+          '  case "$live" in *" $t "*) continue ;; esac',
+          '  [ "$n" -lt 32 ] || { capped=1; break; }',
+          '  n=$((n + 1)); set -- "$@" "$f"',
+          '  [ -f "$f" ] || continue',
+          '  sid=; read -r sid < "$f"',
+          '  [ "$sid" -gt 1 ] 2>/dev/null || continue',
+          '  pkill -HUP -s "$sid"; sids="$sids $sid"',
+          "done",
+          '[ -z "$sids" ] || sleep 2',
+          'for sid in $sids; do pkill -KILL -s "$sid"; done',
+          '[ "$#" -eq 0 ] || rm -f "$@"',
+          '[ -z "$capped" ] || exit 11',
+          '[ "$n" -eq 0 ] || exit 10',
+          "exit 0",
+        ].join("\n"),
+        "terminal-sweep",
+        TAG,
+        otherTag,
+      ],
+      User: "1000:1000",
+      WorkingDir: "/",
+    });
+  });
+
   it("builds the exact exec start body", () => {
     expect(execStartBody()).toStrictEqual({ Detach: false, Tty: true });
   });
@@ -241,6 +301,9 @@ describe("exec bodies (U-exec-body)", () => {
   it.each([
     ["shell", execCreateBody("/bin/bash", TAG, null)],
     ["kill", killExecCreateBody(TAG)],
+    ["sweep", shellSweepExecCreateBody([TAG])],
+    ["check", checkExecCreateBody(2000, CHECK_RUN)],
+    ["cleanup", checkCleanupExecCreateBody(2000)],
   ])("sends the %s create body as JSON with no other key and no query", async (_name, body) => {
     const daemon = await fakeDaemon();
     const engine = new DockerEngine({ socketPath: daemon.socketPath });
@@ -251,6 +314,150 @@ describe("exec bodies (U-exec-body)", () => {
     expect(daemon.requests).toHaveLength(1);
     expect(daemon.requests[0]?.url).toBe(`/v1.44/containers/${CONTAINER_ID}/exec`);
     expect(JSON.parse(daemon.requests[0]?.body ?? "")).toStrictEqual(body);
+  });
+});
+
+describe("check exec bodies (U-exec-check)", () => {
+  // Restated line by line, as the shell receives it: this list is the reviewed script.
+  const CHECK_SCRIPT_LINES = [
+    'u="$1"',
+    's="/workspace/.academy-grader/$u"',
+    'd="$s/checks"',
+    "kill -9 -1 2>/dev/null",
+    'rm -rf "$s"/* "$s"/.[!.]* "$s"/..?* 2>/dev/null',
+    'n=$(ls -A "$s") && [ -z "$n" ] || exit 119',
+    'cd -P /workspace/home/work && [ "$PWD" = /workspace/home/work ] || exit 123',
+    'chmod 700 "$s" || exit 120',
+    'mkdir -m 700 "$s/home" || exit 124',
+    'mkdir -m 700 "$s/tmp" || exit 125',
+    'mkdir -m 700 "$d" || exit 121',
+    'tar -x -C "$d" || exit 122',
+    "exec 0</dev/null",
+    'export ACADEMY_CHECKS_DIR="$d" ACADEMY_GRADER_SCRATCH="$s" HOME="$s/home" TMPDIR="$s/tmp"',
+    "printf 'academy-check-started\\n'",
+    'exec /bin/sh -c "$2"',
+  ];
+
+  it("builds the exact check create body", () => {
+    expect(checkExecCreateBody(2001, CHECK_RUN)).toStrictEqual({
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+      Cmd: ["/bin/sh", "-c", CHECK_SCRIPT_LINES.join("\n"), "academy-check", "2001", CHECK_RUN],
+      User: "2001:2001",
+      WorkingDir: "/",
+    });
+  });
+
+  it("builds the exact check start body", () => {
+    expect(checkExecStartBody()).toStrictEqual({ Detach: false, Tty: false });
+  });
+
+  it("E2: neither check body names the agent key variable", () => {
+    expect(JSON.stringify(checkExecCreateBody(2000, CHECK_RUN)), "E2 check body").not.toContain(
+      "ANTHROPIC_API_KEY",
+    );
+    expect(JSON.stringify(checkCleanupExecCreateBody(2000)), "E2 cleanup body").not.toContain(
+      "ANTHROPIC_API_KEY",
+    );
+  });
+
+  it("prints exactly the marker with its printf line, and the script has 16 lines", () => {
+    const lines = CHECK_SCRIPT.split("\n");
+    const printfLine = lines.find((line) => line.startsWith("printf "));
+
+    expect(lines).toHaveLength(16);
+    expect(printfLine).toBe("printf 'academy-check-started\\n'");
+    // printf turns the backslash and the n into the newline that ends the marker.
+    const printed = (printfLine ?? "").slice("printf '".length, -"'".length).replace("\\n", "\n");
+    expect(Buffer.from(printed, "utf8").equals(CHECK_MARKER)).toBe(true);
+  });
+
+  it("the work dir line comes right after the emptiness check", () => {
+    const lines = CHECK_SCRIPT.split("\n");
+
+    expect(lines[5]).toBe('n=$(ls -A "$s") && [ -z "$n" ] || exit 119');
+    expect(lines[6]).toBe(`cd -P ${WORK_DIR} && [ "$PWD" = ${WORK_DIR} ] || exit 123`);
+  });
+
+  it("keeps the slot dir under the grader scratch root and interpolates nothing", () => {
+    expect(CHECK_SCRIPT).toContain(`s="${GRADER_SCRATCH_ROOT}/$u"`);
+    expect(CHECK_SCRIPT).not.toContain("${");
+    expect(CHECK_SCRIPT).not.toContain("/tmp/");
+  });
+
+  it("gives every slot its own uid, none of them the learner's", () => {
+    const slots: CheckSlot[] = [0, 1, 2, 3];
+    const uids = slots.map(checkUid);
+
+    expect(slots).toHaveLength(CHECK_SLOTS);
+    expect(uids).toStrictEqual([2000, 2001, 2002, 2003]);
+    expect(new Set(uids).size).toBe(CHECK_SLOTS);
+    expect(uids).not.toContain(LEARNER_UID);
+  });
+});
+
+describe("check cleanup exec body (U-exec-check)", () => {
+  // Restated line by line, as the shell receives it: this list is the reviewed script.
+  const CHECK_CLEANUP_SCRIPT_LINES = [
+    'u="$1"',
+    's="/workspace/.academy-grader/$u"',
+    "for r in 1 2 3 4 5; do",
+    "  kill -9 -1 2>/dev/null",
+    "  n=0",
+    "  for f in /proc/[0-9]*/status; do",
+    '    k= z=; [ "$f" = "/proc/$$/status" ] && continue',
+    "    while read -r k v w; do",
+    '      case "$k" in State:) z="$v" ;; Uid:) break ;; esac',
+    '    done 2>/dev/null < "$f"',
+    '    [ "$k" = Uid: ] && [ "$v" = "$u" ] && [ "$z" != Z ] && n=$((n + 1))',
+    "  done",
+    '  [ "$n" -eq 0 ] || [ "$r" = 5 ] && break',
+    "  sleep 1",
+    "done",
+    'rm -rf "$s"/* "$s"/.[!.]* "$s"/..?* 2>/dev/null',
+    'm=$(ls -A "$s") && [ -z "$m" ] && q=0 || q=1',
+    '[ -r "/proc/$$/status" ] || exit 6',
+    'case "$n:$q" in 0:0) exit 0 ;; 0:1) exit 5 ;; *:0) exit 4 ;; *) exit 7 ;; esac',
+  ];
+
+  it("E1: builds the exact cleanup create body", () => {
+    expect(checkCleanupExecCreateBody(2001), "E1 body").toStrictEqual({
+      AttachStdin: false,
+      AttachStdout: false,
+      AttachStderr: false,
+      Tty: false,
+      Cmd: ["/bin/sh", "-c", CHECK_CLEANUP_SCRIPT_LINES.join("\n"), "academy-cleanup", "2001"],
+      User: "2001:2001",
+      WorkingDir: "/",
+    });
+  });
+
+  it("E3: the cleanup script has 19 lines, keeps the slot dir under the grader scratch root and interpolates nothing", () => {
+    expect(CHECK_CLEANUP_SCRIPT.split("\n"), "E3 19 lines").toHaveLength(19);
+    expect(CHECK_CLEANUP_SCRIPT, "E3 slot dir").toContain(`s="${GRADER_SCRATCH_ROOT}/$u"`);
+    expect(CHECK_CLEANUP_SCRIPT, "E3 no interpolation").not.toContain("${");
+    expect(CHECK_CLEANUP_SCRIPT, "E3 no tmp").not.toContain("/tmp/");
+    expect(CHECK_CLEANUP_SCRIPT, "E3 no backslash").not.toContain("\\");
+  });
+
+  it("E5: every exit code the cleanup script names maps to its own cleanup kind", () => {
+    const codes = [...CHECK_CLEANUP_SCRIPT.matchAll(/exit (\d+)/g)]
+      .map((match) => Number(match[1]))
+      .sort((left, right) => left - right);
+
+    expect(codes, "E5 codes").toStrictEqual([0, 4, 5, 6, 7]);
+    expect(
+      codes.map((code) => CLEANUP_EXIT_KINDS.get(code)),
+      "E5 kinds",
+    ).toStrictEqual([
+      "clean",
+      "processes-left",
+      "files-left",
+      "no-proc",
+      "processes-and-files-left",
+    ]);
   });
 });
 
@@ -345,5 +552,39 @@ describe("DockerEngine exec calls", () => {
     const engine = new DockerEngine({ socketPath: daemon.socketPath });
 
     expect(await engine.inspectExec(EXEC_ID)).toStrictEqual({ Running: false, ExitCode: 3 });
+  });
+});
+
+describe("attached check exec (U-engine-attached)", () => {
+  it("starts a check exec attached without a TTY with exactly the check start body", async () => {
+    const daemon = await fakeDaemon();
+    const engine = new DockerEngine({ socketPath: daemon.socketPath });
+
+    const stream = await engine.startAttachedExec(EXEC_ID);
+    await daemon.shell;
+
+    expect(daemon.requests[0]?.url).toBe(`/v1.44/exec/${EXEC_ID}/start`);
+    expect(JSON.parse(daemon.requests[0]?.body ?? "")).toStrictEqual({ Detach: false, Tty: false });
+    stream.destroy();
+  });
+
+  it("an attached check socket survives the inactivity timeout", async () => {
+    const daemon = await fakeDaemon();
+    const engine = new DockerEngine({ socketPath: daemon.socketPath, timeoutMs: TIMEOUT_MS });
+    const stream = await engine.startAttachedExec(EXEC_ID);
+    const shell = await daemon.shell;
+    let timedOut = false;
+    stream.on("timeout", () => {
+      timedOut = true;
+    });
+
+    await sleep(IDLE_MS);
+    const fromShell = nextData(stream);
+    shell.write("alive");
+
+    expect(timedOut).toBe(false);
+    expect(stream.destroyed).toBe(false);
+    expect(await fromShell).toBe("alive");
+    stream.destroy();
   });
 });

@@ -40,11 +40,14 @@ class each release shows is listed once, in `ia.md` R6, "Progress by release (#7
 
 ## F18: See progress by module
 
-**Goal:** see how far I am in the course, where I stumble and what my attempts cost. Source:
+**Goal:** see how far I am in each course, where I stumble and what my attempts cost. Source:
 learning-process §4; #35; G5.
 
 **Entry:** the dashboard, below the "Следующий урок" card (F4), from #30. Before #30 the dashboard shows no
 progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before the catalog ships").
+
+From #220: F18.1-F18.2 by `ia.md` "Rules (#218)" row "course block" and A218-6, F18.3-F18.5 by A218-13
+and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error and focus states (#222)](ia.md#errors-222).
 
 **Steps (5):**
 
@@ -58,7 +61,7 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
    visible lessons in v1 (only `command` shipped), 35 once #36 ships `quiz`.
 2. F18.2 Learner sees one row per module in course order, by the first form that matches: a module with
    one or more counted lessons shows title, "2 из 6 уроков" over its counted lessons (N stored "Пройден", M
-   counted) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (D6,
+   counted) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (#101 D6,
    accepted: the row counts what can be finished); a module with visible lessons but no counted lesson
    (state 2 of #147, not reachable with today's course) shows its title and the status "Доступен" (`ia.md`
    module status set) with no count and no bar; a module with no visible lesson shows "Готовится" and no
@@ -68,7 +71,7 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
    the other. A module holding a "Не пройден" lesson never reads "M из M уроков" (state 5): the dashboard has
    no word for a module's progress status, so "in progress" is the count and the bar below full. Data: today
    `DashboardModuleView.isAvailable` counts counted lessons, so the app shows "Готовится" for state 2; the
-   row needs availability over visible lessons, as the catalog's (`ia.md` FU16).
+   row needs availability over visible lessons, as the catalog's (`ia.md` FU27).
 3. F18.3 From #35, learner sees section "Последние попытки": the `RECENT_ATTEMPTS_SHOWN` (5, A72-1) newest
    attempts (runs and, from #36, quiz attempt records, A72-17) over every `ready` lesson of the course, newest first by `attempts.started_at`
    (`schema.ts:193`). Each row is one link, its accessible name its visible text in DOM order with the
@@ -87,7 +90,7 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
    runs (R6), not passed, and either closed or with at least `WEAK_CHECK_MIN_FAILED_COUNT` (2) counted
    failed results (A72-2). The lesson's status is no criterion: a check added to a lesson after it was
    passed, or one whose kind shipped later, that closes or fails twice is listed although the lesson stays
-   "Пройден" (D5, ADR-0007 rule 4; state 4 of #147), because the row is about the check, and the learner did
+   "Пройден" (#101 D5, ADR-0007 rule 4; state 4 of #147), because the row is about the check, and the learner did
    stumble there. A check of a lesson with no counted check is never listed: it is not counted, so it has no
    counted results (ADR-0007 rule 1). Order: by the latest counted failure, newest first (for a closed check, the failure
    that closed it), then by counted failed results, most first; closed checks get no precedence, so a check
@@ -107,8 +110,9 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
 **Success:** the learner knows where they are, where they stumble and where to go back.
 
 **Error states:**
-- Progress cannot be read: the section shows "Прогресс недоступен" with "Повторить"; F4 still works (see
-  its error state). F18.3-F18.5 come from the same read (A72-4), so none of them is rendered then: no
+- Progress cannot be read (until #220; from #220 `ia.md` [ES3](ia.md#ES3), [ES4](ia.md#ES4),
+  [RO6](ia.md#RO6), [RO7](ia.md#RO7)): the section shows "Прогресс недоступен" with "Повторить"; F4 still
+  works (see its error state). F18.3-F18.5 come from the same read (A72-4), so none of them is rendered then: no
   second error text, no second "Повторить". The retry and its focus are unchanged (`ia.md` R2, row
   "dashboard progress section", and its retry focus guard: the move happens only while focus is still on
   "Повторить", on `body` or in the section); a retry that loads renders F18.1-F18.5 together.
@@ -121,18 +125,19 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
   section "Последние попытки" with the text "Попыток пока нет", section "Где трудно" with "Пока нет
   проверок, которые не удаются". From #37 also the total "Потрачено на проверки и разборы: $0.00" and its
   note, because from #37 the total is a true figure, not a placeholder (A72-13).
-- Attempts exist, but none of a `ready` lesson (every attempted lesson left the course or is no longer
+- Attempts exist, but none of a `ready` lesson (every attempted lesson left its course or is no longer
   `ready`): "Последние попытки" shows "Попыток пока нет"; the total (#37) still counts their cost (A72-3).
 - No check qualifies for "Где трудно" (nothing failed twice, nothing closed, or every such check passed
   later): "Пока нет проверок, которые не удаются".
 - No counted lesson (no visible lesson, or visible lessons none of which is counted), course error, before
-  #30: no progress section at all (`dashboard.md` Empty states), because a course line over 0 counted
-  lessons would be "0 из 0" (ADR-0007 rule 8).
-- Every counted lesson finished (from #35): the progress section is unchanged ("Пройдено уроков: N из M",
-  below full while a lesson is "Не пройден"); only the Card changes (`dashboard.md` Empty states).
+  #30: no progress section at all (`dashboard.md`); until #220 (from #220 the course's block has no course
+  line and no module rows: `ia.md` "Rules (#218)" rows "course block", "dashboard order", "root error";
+  [ES1](ia.md#ES1)), because a course line over 0 counted lessons would be "0 из 0" (ADR-0007 rule 8).
+- Every counted lesson finished (from #35): the course line is unchanged ("Пройдено уроков: N из M",
+  below full while a lesson is "Не пройден"); only the Card changes, to the end Card (`ia.md` A218-2).
 
-**Loading:** the Skeleton of the progress section (`dashboard/acceptance.md`, `#state-loading`) covers
-F18.3-F18.5 too (`aria-hidden`), because they come from the same read (A72-4).
+**Loading** (until #220; from #220 `ia.md` "Rules (#218)" row "loading"): the Skeleton of the progress
+section (`dashboard/acceptance.md`, `#state-loading`) covers F18.3-F18.5 too (`aria-hidden`), because they come from the same read (A72-4).
 
 **Exit:** a module row opens its catalog section (F5.2); from #35 a "Последние попытки" row opens F19 with
 that attempt open, and a "Где трудно" row opens the lesson's Проверки tab, where the check rows of F13 show
@@ -147,10 +152,11 @@ section (F18.3, F18.4) is a `section` labelled by its h2; each list is a `ul` la
 (F18.5) is a `section` with no accessible name, so it is no `region` landmark: its h2 is a figure
 ("Потрачено на проверки и разборы: $1.24"), and a landmark named by a figure is noise in the landmark
 list, while heading navigation still reaches the h2 (as the F19 section). In an empty state the section
-holds its empty text in place of the `ul` (no empty named list is rendered). Nothing in F18 is live, and
+holds its empty text in place of the `ul` (no empty named list is rendered). Until #220 (from #220 `ia.md`
+[RR1](ia.md#RR1), [AN1](ia.md#AN1), [FB3](ia.md#FB3), [FB4](ia.md#FB4)): nothing in F18 is live, and
 nothing needs to be: F18.3-F18.5 render with the page and are never re-read in the background, so after
 load they change only through the progress section's "Повторить", which moves focus to what it shows
-(`ia.md` R2, row "dashboard progress section", under its retry focus guard); the rows show the state of the read; an attempt still
+(`ia.md` R2, row "dashboard progress section", under its retry focus guard). The rows show the state of the read; an attempt still
 `running` reads "Идёт проверка" with the `running` ring held still until the next load (A72-8, A72-9).
 
 **Time limits:** none.
@@ -167,7 +173,7 @@ latest result, "the earlier message returns with the attempt history", #69 desig
 the Проверки tab is selected and, for a finished attempt with a check result, that attempt's disclosure is
 expanded, scrolled into view and focused. Every other arrival (a finished attempt with no check result, a
 running attempt, the history read failed, an id that is not an attempt of this lesson and this user, the
-check state read failed, the tab not shown, the lesson not `ready`, the course error, an expired session)
+check state read failed, the tab not shown, a not-found URL, the course error, an expired session)
 and its focus target are stated once, in the table of `ia.md` Navigation model, "Attempt deep link"
 (A72-18); in one-pane mode the area shows "Урок" on load in that table's rows 1-6. An `attempt` value never leads to the
 not-found page by itself, because the lesson exists. Before #35 the section is not shown (R6); the text
@@ -218,8 +224,7 @@ not-found page by itself, because the lesson exists. Before #35 the section is n
      designs the review block (`mentor.md` F16); a whole-attempt review (`check_id` null) after the last
      result. For a quiz result the same rule: a review asked for by "Разобрать с ментором" in the closed
      quiz block (F15.6) belongs to the quiz attempt record of the closing send (a requirement on #37,
-     A72-17), so it shows in that record's panel after "Верно C из Q.". Hints are shown from the release
-     that stores them with the attempt (A72-16).
+     A72-17), so it shows in that record's panel after "Верно C из Q.". Hints: A72-16.
 
    The words and "Подробности" of an old result need its flags and raw error stored with that result, not
    only with the latest one: #34 stores `isCounted`, `isFormatError`, `isBudgetExhausted` and the runner
@@ -339,7 +344,7 @@ their expanded state and focus. "Learns of a record" is:
 - from #36 an answered quiz send (failed, passed, closed, or refused, because a refusal means another
   browser tab sent one): the history is read in the same server read as the check states the send
   re-reads (A72-17); a send error re-reads nothing;
-- from #36 a visibility re-read (B9-B11, B27) whose `latestAttemptRecordId` differs from the history
+- from #36 a visibility re-read (B8-B11, B27) whose `latestAttemptRecordId` differs from the history
   baseline: a quiz send this page has not shown (B27: sent in another browser tab, or this page's own send
   that timed out and the server recorded) is such a record, which the run baseline does not see.
   Every visibility re-read reads the history in the same server read as the check states, so the quiz check
@@ -353,7 +358,7 @@ because no record was added.
 **Keyboard path:** the history is inside the Проверки tab panel of region "Урок"; the `F6` cycle is
 unchanged (R3). From the last check row (or its open panel) Tab reaches the history's disclosure buttons in
 order, newest first; Enter or Space expands and collapses one, focus stays on it; inside an open panel Tab
-reaches each "Подробности" disclosure, and from #37 the review block's controls (D3), then the next
+reaches each "Подробности" disclosure, then the next
 attempt's button; Shift+Tab goes back. A plain item (no check result) is skipped by Tab. In the error
 state Tab reaches "Повторить". A deep link moves focus once, on load, to the target its table row names
 (`ia.md` "Attempt deep link"). The section is a `section` with no accessible name, so it is no `region`
@@ -415,13 +420,12 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   limit spent is where the learner stumbled most; on arrival (`?tab=checks`) its check row reads
   "Закрыта: не пройдено" and its panel holds the closed note and the last grader message (`checks.md`
   "Open panel by status word"), which is what the learner can reread in #35; from #37 the same panel also
-  offers the mentor review and the hint levels "Скелет" and "Скажи прямо", which only a closed check
-  unlocks (F16, F17.4, the hint lock "Откроется, когда проверка будет закрыта"). From #36 a quiz check
+  holds what `ia.md` A71-1 and A71-6 give a closed check (F16, F17). From #36 a quiz check
   qualifies by the same rule, and its row links the Квиз tab (`?tab=quiz`), not Проверки, because there
   its Проверки row would show nothing the "Где трудно" row has not said: the panel holds the counter only,
   no closed note and no grader message (`quiz.md`, "Quiz check row in Проверки"), while the Квиз panel holds
   what the learner can do about that check: the questions with "Попытка A из M" while it is open, the
-  review with explanations once closed (F15.5), and from #37 "Разобрать с ментором" (F15.6). The arrival
+  quiz review with explanations once closed (F15.5), and from #37 "Разобрать с ментором" (F15.6). The arrival
   follows `ia.md` "Deep links" (`?tab=quiz`, no focus move on load; a quiz check gone from the lesson
   falls back to Теория). The link target is the one difference from the other rows; the row's name and
   fields are the same (A72-19). The heading "Где трудно" names the learner's experience and
@@ -430,7 +434,8 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   only attempts of `ready` lessons in the current tree, because a row must open F19 and such a lesson has
   no route (it is not-found, `ia.md` inventory), and ADR-0007 item 5 "Dashboard" ignores such rows. The total
   (F18.5) still counts them (ADR-0007 item 11), because that money was spent.
-- **A72-4. One dashboard read.** F18.1-F18.5 come from one read with one loading and one error state,
+- **A72-4. One dashboard read.** F18.1-F18.5 come from one read with one loading and one error state (from
+  #220: `ia.md` [ES3](ia.md#ES3)),
   because they read the same tables and a second error text and "Повторить" in one section would make the
   learner retry twice.
 - **A72-5. F19 shows every finished attempt, no paging.** Collapsed rows are one line each, the read is
@@ -575,9 +580,7 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
 - **A72-15. Results of removed checks stay in the history.** Shown by their stored id with "Этой проверки
   больше нет в уроке", after the current checks, because `check_results` keeps what was graded
   (`schema.ts:224`) and the title is not stored; hiding them would lose part of what happened.
-- **A72-16. Hints in F19.2 only once they are stored.** No table stores hints (#72 research §1.2), so F19.2
-  promises none in #35 or #37; `mentor.md` F17 "saved with the attempt" stays a requirement on #37, and when
-  a release stores them F19.2 lists them as D3 designs them.
+- **A72-16. Hints in F19.2.** Since #71: `ia.md` A71-11.
 - **A72-17. Quiz attempt records are attempt records.** From #36 every answered quiz send is an attempt record with
   one check result, the quiz check's, because ADR-0007 has no other place for it: a `check_results` row
   needs its `attempt_id` (`schema.ts:222`, not null), #36 is one of item 5's writers, and #70 stores the
@@ -602,7 +605,7 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
     из Q." from the quiz set (`ia.md`), with C and Q of that attempt, which #36 stores with the result. Not
     `details` verbatim: it holds the selected answers, and from a failed attempt it must not lead to which
     answers were wrong before the quiz is passed or closed (`quiz.md`, "Requirements for #36", item 1); the
-    review with verdicts and explanations is the Квиз tab's (F15.5). Not "Нужно K.", because K is the
+    quiz review with verdicts and explanations is the Квиз tab's (F15.5). Not "Нужно K.", because K is the
     quiz's current threshold and an old attempt's line must stay true if the quiz changes; the result word
     already says whether it passed. No "Стоимость попытки" (a quiz result spends nothing: its null
     `cost_usd` is zero, ADR-0007 item 11), so the record shows no "Потрачено: $N" either, unless from #37 a

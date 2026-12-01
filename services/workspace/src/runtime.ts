@@ -1,5 +1,5 @@
 import type { Duplex } from "node:stream";
-import type { Labels, WorkspaceKey } from "./identity.js";
+import type { CheckSlot, Labels, WorkspaceKey } from "./identity.js";
 
 // The port between the manager and whatever runs workspaces (design 4.8, ADR-0002's adapter promise). The
 // manager's rules are tested against an in-memory fake; `DockerRuntime` is the one real adapter.
@@ -81,9 +81,11 @@ export interface ShellSpec {
 /**
  * One running terminal shell (design 3.5): the attached TTY stream in both directions. Destroying the stream
  * releases only the service's side: Docker keeps a TTY exec running after its attach connection closes, so the
- * shell lives on until `terminate` or the container stops.
+ * shell lives on until `terminate`, the next service start's sweep (#125), or the container stops.
  */
 export interface ShellHandle {
+  /** The per-shell tag naming the shell's pid file (#110); the startup sweep skips the files of live tags (#125). */
+  tag: string;
   stream: Duplex;
   /** Rejects with the runtime's classified errors (an ended exec: 404 or 409); callers decide what to ignore. */
   resize(cols: number, rows: number): Promise<void>;
@@ -94,6 +96,98 @@ export interface ShellHandle {
    * once Docker started it; the grace runs in the container. Rejects with the runtime's classified errors.
    */
   terminate(): Promise<void>;
+}
+
+/** One command check to start: the caller has read the lesson's checks and holds the key lock. */
+export interface CheckStartSpec {
+  key: WorkspaceKey;
+  /** The lesson's `checks/` as a tar, unpacked by the setup into the slot's checks dir. */
+  checksTar: Buffer;
+  /** The check's `run` text, handed to `/bin/sh -c` after the setup. */
+  run: string;
+  slot: CheckSlot;
+}
+
+/**
+ * Where a check that did not start stopped. `checks-missing` is the caller's, decided before the runtime is
+ * called; the runtime rejects with the other three.
+ */
+export type CheckStage = "checks-missing" | "container-not-running" | "exec-create" | "exec-start";
+
+/** How the attach stream ended: at a frame boundary, broken framing, or a socket that went away. */
+export type StreamEnd = "eof" | "framing" | "socket-error";
+
+/** `started` means the setup printed the marker; anything else means the run never began. */
+export type SetupOutcome =
+  | { kind: "started" }
+  | {
+      kind: "not-started";
+      reason:
+        | "marker-mismatch"
+        | "ended-before-marker"
+        | "framing"
+        | "socket-error"
+        | "stdin-failed";
+    };
+
+/** The exec's exit code, `running` while it runs, `gone` when Docker no longer knows the exec. */
+export type ExitStatus = number | "running" | "gone";
+
+/**
+ * How a check's cleanup ended (ADR-0002 item 12 "Cleanup"): the cleanup script's own exits first, then Docker's
+ * refusals and the service's wait. Only `clean` leaves the slot trusted for its next check; after any other kind
+ * the caller stops the container before the slot runs another check (ADR-0002 item 12 "Slot trust").
+ */
+export type CleanupKind =
+  | "clean"
+  | "processes-left"
+  | "files-left"
+  | "processes-and-files-left"
+  | "no-proc"
+  | "not-started"
+  | "killed"
+  | "unexpected-exit"
+  | "container-stopped"
+  | "timed-out"
+  | "docker-error"
+  | "cleanup-started";
+
+/** The cleanup exec's exit code and Docker's error status, each `null` when there is none. */
+export interface CleanupResult {
+  readonly kind: CleanupKind;
+  readonly exitCode: number | null;
+  readonly httpStatus: number | null;
+}
+
+/**
+ * With `wait: false`, `terminate` resolves once Docker answered the cleanup's create, and its start when one was
+ * sent: `cleanup-started` when the start succeeded, the mapped failure otherwise. For a shutdown that must not wait
+ * for the cleanup's end.
+ */
+export interface TerminateOptions {
+  readonly wait: boolean;
+}
+
+/** One started check exec, read through its attach stream and Docker's exec record. */
+export interface CheckProcess {
+  /** Settles once the marker, a mismatch, the end or a broken stream decides it; never rejects. */
+  setup: Promise<SetupOutcome>;
+  /** Settles once, with the first of eof, framing and socket-error; never rejects. */
+  ended: Promise<StreamEnd>;
+  /** Stdout after the marker, capped; Docker's text before it is never kept. */
+  stdout(): { text: string; truncated: boolean };
+  /** Rejects with the runtime's classified Docker errors, also when Docker reports an ended exec with no code. */
+  exitStatus(): Promise<ExitStatus>;
+  /**
+   * A fresh inspect by the container Id `startCheck` used: `false` when the container is gone or not running.
+   * Rejects with the runtime's classified Docker errors.
+   */
+  isContainerRunning(): Promise<boolean>;
+  /**
+   * Ends the check and cleans up its slot (ADR-0002 item 12 "Cleanup"): destroys the attach socket, then creates and
+   * starts the cleanup exec. Never rejects; a second call returns the first call's promise, whatever its options.
+   */
+  terminate(options: TerminateOptions): Promise<CleanupResult>;
 }
 
 export interface WorkspaceRuntime {
@@ -112,4 +206,32 @@ export interface WorkspaceRuntime {
   removeContainer(containerId: string): Promise<GcResult>;
   /** Opens a shell in the workspace's running container, after a fresh inspect with the label check. */
   openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle>;
+  /**
+   * Starts one command check in the workspace's running container, as the slot's uid. The caller holds the key
+   * lock and has already read the checks. Rejects only with `CheckNotStartedError`, whose stage is
+   * `container-not-running`, `exec-create` or `exec-start`. A rejection with stage `exec-start` leaves the container
+   * untrusted (ADR-0002 item 12 "Slot trust"): Docker may have started the exec, and no `CheckProcess` exists to
+   * clean it up.
+   */
+  startCheck(spec: CheckStartSpec): Promise<CheckProcess>;
+  /**
+   * The startup sweep of one workspace (#125): the label-checked inspect by key, then the sweep exec by the inspected
+   * Id, which ends the sessions of every pid file whose tag is not in `liveTags`. Resolves after the exec ended or the
+   * wait's cap fired; rejects with the runtime's classified errors, as `terminate` does. Several tags because the
+   * script takes any number: one session per workspace is the registry's rule, not the runtime's.
+   */
+  sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult>;
 }
+
+/**
+ * How a startup sweep of one container ended: by the script's own exit (no other file found, files handled, the
+ * per-start file limit reached), with the container gone or stopped, with the wait's cap, or with any other exit
+ * code, `null` when Docker reports none. After `timed-out` the exec may still run.
+ */
+export type ShellSweepResult =
+  | { kind: "nothing-owed" }
+  | { kind: "swept" }
+  | { kind: "file-cap-reached" }
+  | { kind: "container-not-running" }
+  | { kind: "timed-out" }
+  | { kind: "unexpected-exit"; exitCode: number | null };

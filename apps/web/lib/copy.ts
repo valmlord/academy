@@ -56,14 +56,26 @@ export const noReadyLessonsMessage = "В курсе пока нет готовы
 export const copyLabel = "Копировать";
 export const copyDeniedLabel = "Не скопировано, выделите текст вручную";
 
-// design/flows/ia.md, table "Action labels": the two "open the catalog" labels, "Курс" in the top bar and
-// the lesson breadcrumb, "Открыть курс" on the dashboard and the not-found page.
-export const courseLinkLabel = "Курс";
+// design/flows/ia.md page copy, row "lesson (F6-F13, F19)"; design/pages/lesson/acceptance.md, Copy "code block
+// name" (#136): the name of a theory or task code block, set while it overflows and kept while it holds focus
+// after it fits.
+export const codeBlockLabel = "Блок кода";
+
+// design/flows/ia.md, table "Action labels": "Открыть курс" on the dashboard and the not-found page.
 export const openCourseLabel = "Открыть курс";
 
 // design/flows/ia.md, copy register "catalog (F5, F6)" and "dashboard (F4, F18)": the course read error
 // (catalog AC8, dashboard AC8).
 export const courseErrorTitle = "Не удалось загрузить курс";
+
+// design/flows/ia.md ES2; design/pages/dashboard/acceptance.md, Copy "root error".
+export const rootErrorTitle = "Не удалось загрузить курсы";
+
+// design/flows/ia.md AN1; design/pages/dashboard/acceptance.md, Copy "status container": a course error the
+// dashboard's re-read newly shows, named as its block's h2 names it.
+export function courseErrorStatus(courseName: string): string {
+  return `${courseErrorTitle}: ${courseName}`;
+}
 
 // design/flows/ia.md, copy register "not-found (F5, F7)": the title and h1, and the one sentence under the h1 in
 // every state.
@@ -94,6 +106,9 @@ export const modulePreparingLabel = "Готовится";
 
 // design/flows/ia.md, copy register "catalog (F5, F6)": a module without ready lessons (catalog AC4).
 export const noModuleLessonsMessage = "Уроки модуля готовятся";
+
+// design/pages/catalog/acceptance.md, Copy "other courses heading" (A218-14).
+export const otherCoursesHeading = "Другие курсы";
 
 // design/pages/catalog/acceptance.md, Copy "lesson row meta": "<lesson type>, около N мин".
 export function lessonRowMeta(typeLabel: string, minutes: number): string {
@@ -151,6 +166,10 @@ export const collapseOutcomesLabel = "Свернуть";
 export const nextLessonHeading = "Следующий урок";
 export const startLessonLabel = "Начать";
 export const noPassedLessonsMessage = "Пока нет пройденных уроков";
+// design/flows/ia.md vocabulary "next-lesson link": a course block's link to its next lesson.
+export function nextLessonLinkLabel(lessonTitle: string): string {
+  return `Следующий урок: ${lessonTitle}`;
+}
 export function moduleProgressLabel(passed: number, total: number): string {
   return `${passed} из ${total} уроков`;
 }
@@ -225,6 +244,9 @@ export const workspaceResetNote = "Рабочая папка сброшена";
 // gone (F10 error states).
 export const volumeRecreatedNote =
   "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.";
+// design/pages/lesson/acceptance.md, Copy "environment notes": the agent API key note (F8.3).
+export const agentApiKeyNote =
+  "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.";
 
 // design/pages/lesson/acceptance.md, Copy "status actions": the disclosure of the error code (D3).
 export const detailsLabel = "Подробности";

@@ -2,12 +2,15 @@ import { type Duplex, duplexPair } from "node:stream";
 import { WorkspaceNotFoundError } from "../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import type {
+  CheckProcess,
+  CheckStartSpec,
   EnsureResult,
   GcResult,
   ManagedContainer,
   ManagedVolume,
   ShellHandle,
   ShellSpec,
+  ShellSweepResult,
   WorkspaceInfo,
   WorkspaceRuntime,
   WorkspaceSpec,
@@ -25,6 +28,8 @@ const STOPPED_EXIT_CODE = 143;
  * shell's output, what it reads there is the input the unit under test sent.
  */
 export interface FakeShell {
+  /** `fake-tag-<n>`, `n` the shell's index in `shells`, so every shell's tag differs. */
+  tag: string;
   key: WorkspaceKey;
   spec: ShellSpec;
   /** The end the unit under test holds, as `ShellHandle.stream`. */
@@ -44,6 +49,17 @@ export interface FakeShell {
   terminations: number;
   /** How `terminate` fails: a rejected promise, a synchronous throw, or not at all (`null`). */
   terminateFailure: { when: "async"; error: unknown } | { when: "sync"; error: Error } | null;
+}
+
+/** One `sweepShells` call: the workspace id and the live tags it was given. */
+export interface FakeSweep {
+  id: string;
+  liveTags: readonly string[];
+}
+
+/** A `sweepShells` call held by `holdSweeps`; `release` settles it with `result`, `nothing-owed` by default. */
+export interface HeldSweep extends FakeSweep {
+  release(result?: ShellSweepResult): void;
 }
 
 /** What a GC primitive answers for one container Id, or what it throws. */
@@ -169,12 +185,21 @@ export class FakeRuntime implements WorkspaceRuntime {
     return "done";
   }
 
+  // No manager path starts a check yet, so no test scripts one.
+  async startCheck(_spec: CheckStartSpec): Promise<CheckProcess> {
+    throw new Error("startCheck is not scripted in FakeRuntime");
+  }
+
   async openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle> {
     this.calls.push(`openShell ${this.#id(key)}`);
+    if (this.holdOpenShells) {
+      await new Promise<void>((resolve) => this.heldOpenShells.push({ release: resolve }));
+    }
     const failure = this.openShellFailures.shift();
     if (failure !== undefined) throw failure;
     const [stream, peer] = duplexPair();
     const shell: FakeShell = {
+      tag: `fake-tag-${this.shells.length}`,
       key,
       spec,
       stream,
@@ -189,6 +214,7 @@ export class FakeRuntime implements WorkspaceRuntime {
     };
     this.shells.push(shell);
     return {
+      tag: shell.tag,
       stream,
       resize: async (cols, rows) => {
         const size = `${cols}x${rows}`;
@@ -214,6 +240,35 @@ export class FakeRuntime implements WorkspaceRuntime {
         return Promise.reject(failure.error);
       },
     };
+  }
+
+  /** Every `sweepShells` call, in order. */
+  readonly sweeps: FakeSweep[] = [];
+  /** What `sweepShells` answers per workspace id, or what it rejects with; `nothing-owed` when unset. */
+  readonly sweepBehaviour = new Map<string, ShellSweepResult | Error>();
+  /** `sweepShells` calls stay unsettled until the test releases them through `heldSweeps`, like a running exec. */
+  holdSweeps = false;
+  readonly heldSweeps: HeldSweep[] = [];
+  /** `openShell` calls wait, after their `calls` entry, until the test releases them, like a slow exec create. */
+  holdOpenShells = false;
+  readonly heldOpenShells: { release(): void }[] = [];
+
+  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
+    const id = this.#id(key);
+    this.calls.push(`sweepShells ${id}`);
+    const sweep: FakeSweep = { id, liveTags: [...liveTags] };
+    this.sweeps.push(sweep);
+    if (this.holdSweeps) {
+      return new Promise<ShellSweepResult>((resolve) => {
+        this.heldSweeps.push({
+          ...sweep,
+          release: (result) => resolve(result ?? { kind: "nothing-owed" }),
+        });
+      });
+    }
+    const behaviour = this.sweepBehaviour.get(id);
+    if (behaviour instanceof Error) throw behaviour;
+    return behaviour ?? { kind: "nothing-owed" };
   }
 
   #id(key: WorkspaceKey): string {

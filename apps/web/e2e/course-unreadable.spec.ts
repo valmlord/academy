@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   brandName,
   courseErrorTitle,
-  courseLinkLabel,
   homeTitle,
   notFoundTitle,
   openCourseLabel,
@@ -12,17 +11,14 @@ import {
 } from "../lib/copy";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
-import {
-  baseURL,
-  COURSE_UNREADABLE_PROJECT,
-  DESTRUCTIVE_E2E,
-  isSwitchOn,
-} from "../playwright.config";
+import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoLessons } from "./course";
+import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
-// The lesson and catalog pages while course.yaml cannot be read, so the course id is unknown, and the retry
-// after it became readable again (#96). Each test makes the file unreadable inside the stack's web container
+// The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
+// reads, and the retry after it became readable again (#96). Each test makes the file unreadable inside the stack's web container
 // with `docker exec -u 0`, so besides the switch it needs the destructive decision to allow the base URL and
 // E2E_COMPOSE_PROJECT to name the stack's compose project, as CI and isolated-stack.sh --e2e set it. With the
 // switch on, a gate that refuses fails every test with its reason.
@@ -56,6 +52,8 @@ const COURSE_FILES = "/app/course/*/course.yaml";
 const COURSE_ERROR_TITLE_ID = "course-error-title";
 const NOT_FOUND_TITLE_ID = "not-found-title";
 const CATALOG_TITLE_ID = "course-title";
+// The course blocks only: each is a section labelled by its course-...-heading h2.
+const BLOCK = 'section[aria-labelledby^="course-"]';
 
 const [firstLesson] = await repoLessons();
 if (firstLesson === undefined) throw new Error("the course needs a visible lesson");
@@ -69,7 +67,7 @@ test.beforeEach(async () => {
   containerId = undefined;
   if (!DESTRUCTIVE_E2E.isAllowed) throw new CourseUnreadableRefusedError(DESTRUCTIVE_E2E.reason);
   containerId = await resolveStackWebContainer(
-    { hostPort: new URL(baseURL).port, expectedProject: COURSE_UNREADABLE_PROJECT },
+    { hostPort: new URL(baseURL).port, expectedProject: STACK_COMPOSE_PROJECT },
     docker,
   );
 });
@@ -130,9 +128,9 @@ test("L1 a lesson whose course cannot be read shows only the course error, statu
   expect((await main.innerText()).replace(/\s/g, "")).toBe(
     `${courseErrorTitle}${retryLabel}`.replace(/\s/g, ""),
   );
-  // AC19: with the course id unknown the top bar has no Курс link and marks no page as current.
+  // AC19: the top bar links the brand and the home page and marks no page as current.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link", { name: courseLinkLabel, exact: true })).toHaveCount(0);
+  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
   await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
     "aria-current",
     /.*/,
@@ -210,9 +208,7 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   expect(response?.status(), "status of the not-found response").toBe(404);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: courseLinkLabel, exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName, homeTitle]);
   await expect(main.getByRole("link", { name: openCourseLabel })).toHaveCount(0);
   // AC4: with nothing focusable in main, the second F6 focuses main itself.
   await page.keyboard.press("F6");
@@ -221,27 +217,34 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   await expect(main).toBeFocused();
 });
 
-test("U2 catalog Повторить on an unknown course after the course became readable focuses the not-found h1", async ({
+test("U2 an unknown course while every course is unreadable answers 404 with the not-found page", async ({
   page,
 }) => {
-  await retryAfterReadable(page, unknownCoursePath);
+  await makeCourseUnreadable();
 
-  await expect(page.getByRole("heading", { level: 1, name: notFoundTitle })).toBeFocused();
+  const response = await page.goto(unknownCoursePath);
+
+  // The id names no directory of the root, so no course file is read and no course error is shown.
+  expect(response?.status(), "status of the not-found response").toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("button", { name: retryLabel })).toHaveCount(0);
 });
 
-test("U2t catalog Повторить on an unknown course after the course became readable leaves <title> Страница не найдена", async ({
+test("U2t an unknown course while every course is unreadable has <title> Страница не найдена", async ({
   page,
 }) => {
-  await retryAfterReadable(page, unknownCoursePath);
+  await makeCourseUnreadable();
+
+  await page.goto(unknownCoursePath);
 
   await expect(page.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
   await expect(page).toHaveTitle(notFoundTitle);
 });
 
-test("U3 Открыть курс after that retry opens the catalog without focusing its h1", async ({
+test("U3 Открыть курс after the retry on an unknown lesson opens the catalog without focusing its h1", async ({
   page,
 }) => {
-  await retryAfterReadable(page, unknownCoursePath);
+  await retryAfterReadable(page, unknownLessonPath);
   await expect(page.getByRole("heading", { level: 1, name: notFoundTitle })).toBeFocused();
 
   await page.getByRole("main").getByRole("link", { name: openCourseLabel }).click();
@@ -253,4 +256,104 @@ test("U3 Открыть курс after that retry opens the catalog without focu
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).not.toBeFocused();
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
+});
+
+test("E1 the dashboard while every course.yaml is unreadable shows one static error block named by the course id (dashboard ES1, ES10)", async ({
+  page,
+}) => {
+  await makeCourseUnreadable();
+
+  await page.goto("/");
+  await waitForHydration(
+    page.locator(`#course-${catalog.id}-error-title`),
+    "dashboard error block hydrated",
+  );
+
+  const main = page.getByRole("main");
+  await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
+  await expect(main.locator(BLOCK)).toHaveCount(1);
+  const block = main.getByRole("region", { name: catalog.id, exact: true });
+  const heading = block.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(catalog.id);
+  await expect(heading).not.toHaveText(catalog.title);
+  await expect(block.getByRole("link")).toHaveCount(0);
+  await expect(
+    block.getByRole("heading", { level: 3, name: courseErrorTitle, exact: true }),
+  ).toHaveAttribute("tabindex", "-1");
+  const button = block.getByRole("button");
+  await expect(button).toHaveText([retryLabel]);
+  await expect(button).toHaveAccessibleDescription(catalog.id);
+  await expect(main.locator('[role="alert"]')).toHaveCount(0);
+  await expectEmptyDashboardStatus(main);
+});
+
+/** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */
+async function shiftTabToTopBar(page: Page): Promise<Locator> {
+  await page.keyboard.press("Shift+Tab");
+  const userMenuButton = page.getByRole("banner").getByRole("button");
+  await expect(userMenuButton).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: courseErrorTitle })).toBeVisible();
+  return userMenuButton;
+}
+
+test("a Shift+Tab to the top bar while the answer is held keeps focus there when the lesson loads (AC19, RG1)", async ({
+  page,
+}) => {
+  await openCourseError(page, lessonPathOfFirst);
+  await chmodCourse("a+r");
+  const hold = await holdRefresh(page, lessonPathOfFirst);
+  try {
+    const { answerArrived } = await pressRetryHeld(page, lessonPathOfFirst, hold);
+    const userMenuButton = await shiftTabToTopBar(page);
+
+    hold.release();
+    await answerArrived;
+    await expect(
+      page.getByRole("heading", { level: 1, name: firstLesson.view.title }),
+    ).toBeVisible();
+
+    await expectFocusKept(userMenuButton, STAY_WINDOW_MS);
+  } finally {
+    hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+test("a Shift+Tab to the top bar while the answer is held keeps focus there when the course fails again (AC19, RG1)", async ({
+  page,
+}) => {
+  await openCourseError(page, lessonPathOfFirst);
+  const hold = await holdRefresh(page, lessonPathOfFirst);
+  try {
+    const { answerArrived } = await pressRetryHeld(page, lessonPathOfFirst, hold);
+    const userMenuButton = await shiftTabToTopBar(page);
+
+    hold.release();
+    await answerArrived;
+
+    await expectFocusKept(userMenuButton, STAY_WINDOW_MS);
+  } finally {
+    hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+test("control: with focus left on Повторить, a held answer that fails again moves focus to the error h1 within the stay window", async ({
+  page,
+}) => {
+  await openCourseError(page, lessonPathOfFirst);
+  const hold = await holdRefresh(page, lessonPathOfFirst);
+  try {
+    const { answerArrived } = await pressRetryHeld(page, lessonPathOfFirst, hold);
+
+    hold.release();
+    await answerArrived;
+
+    await expect(page.getByRole("heading", { level: 1, name: courseErrorTitle })).toBeFocused({
+      timeout: STAY_WINDOW_MS,
+    });
+  } finally {
+    hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });

@@ -63,7 +63,7 @@ Sizes are Tailwind's, so every value is a class in the app.
 | Step | Size / line height | Used for |
 |------|--------------------|----------|
 | `text-xs` | 0.75rem / 1rem | badges, key hint, R1 reason in a menu item, gallery notes |
-| `text-sm` | 0.875rem / 1.25rem | controls, labels, status bars, check rows, alerts, breadcrumbs, tables, code |
+| `text-sm` | 0.875rem / 1.25rem | controls, labels, status bars, check rows, alerts, breadcrumbs, tables, code; the h4 of a mentor block (weight 600) |
 | `text-base` | 1rem / 1.5rem | body text, inputs (16px avoids iOS zoom on focus) |
 | `text-lg` | 1.125rem / 1.75rem | card and dialog titles; empty-state titles; h3 on pages (quiz question); h4 in prose |
 | `text-xl` | 1.25rem / 1.75rem | h2 on pages; h3 in prose |
@@ -79,7 +79,8 @@ use `tabular-nums`.
 `space-8` above h3, `space-6` above h4; lists indented `space-6`; inline `code` in `text-sm` (`--text-sm`,
 not an `em` factor); tables full width in a horizontally scrollable wrapper
 (`.table-wrap`), `text-sm`, row rules in `border`; inline `code` on `muted`; code blocks (`.code-block`)
-on `muted` with a header holding "Копировать", scrolling sideways inside the block only; headings that
+on `muted` with a header holding "Копировать", scrolling sideways inside the block only; a block that
+overflows takes Tab ("Scrollable code"); headings that
 "Содержание" jumps to carry `tabindex="-1"`.
 
 ## Spacing scale
@@ -99,7 +100,12 @@ uses 1px. Fixed sizes: status icon 1.25rem (`space-5`, one `text-sm` line), in a
 
 Links: underline offset `--underline-offset` (0.2em, so it scales with the text and clears descenders),
 hover thickens the underline to `--underline-hover-width` (2px, the stroke width above); both in
-`proto.css`, used by `a` and the link Button. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
+`proto.css`, used by `a` and the link Button. Heading link `.heading-link`: on an `h2` whose whole
+text is one `a` (the dashboard course block heading, `ia.md` "Rules (#218)" row "course
+block"). The heading keeps its level, size and weight; the link inherits them and the heading's colour,
+keeps the underline and hover of every `a`, and is an `inline-block` with `max-width: 100%`, so a long name
+wraps inside it and the target is the whole box, at least one heading line tall. Focus: the global ring ("Focus ring"), outside
+the link. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
 
 ## Radius
 
@@ -109,10 +115,12 @@ icon), md 0.8x (buttons, inputs, badges, tabs, code blocks), lg 1x (alerts, dial
 xl 1.4x (cards), full (`--radius-full: calc(infinity * 1px)`, Tailwind's `rounded-full`; the Progress track,
 status icons, the radio and its review indicator, the radio dot, the "Ваш ответ" dot and the top of the lock
 shackle). 2xl-4xl exist for parity and are unused in v1. `--radius-full` lives only in `proto.css`:
-`rounded-full` is a Tailwind utility, not a theme token. One value is not a step: the `pre` of a header-less
-code block (a quiz prompt) is `calc(var(--radius-md) - 1px)`, the block's inner radius inside its 1px border,
-so the focus ring the `pre` takes when it overflows follows the block's corners (in the app
-`rounded-[calc(var(--radius-md)-1px)]`).
+`rounded-full` is a Tailwind utility, not a theme token. One value is not a step: the corners of a code
+block's `pre` that meet the block's corners are `calc(var(--radius-md) - 1px)`, the block's inner radius
+inside its 1px border, so the inset focus ring the `pre` takes when it overflows ("Scrollable code") follows
+the block's corners. Which corners: all four in a header-less block (a quiz prompt, a quiz explanation), the
+bottom two under a header (lesson prose), whose top corners are square (0). In the app per corner:
+`rounded-[calc(var(--radius-md)-1px)]` header-less, `rounded-b-[calc(var(--radius-md)-1px)]` under a header.
 
 ## Motion and reduced motion
 
@@ -135,7 +143,14 @@ DropdownMenu items keep shadcn's `accent` background on focus but also draw the 
 (`outline-offset: -2px`) so it stays inside the menu; `aria-disabled` items draw it on `muted`. shadcn's
 `focus:bg-accent outline-hidden` alone measures 1.090:1 (light) and 1.185:1 (dark) on `popover`. The
 ring measures 4.742:1 / 6.939:1 on `popover` and 4.349:1 / 5.857:1 on `accent` = `muted` (light / dark,
-"Contrast runs"). The browser decides `:focus-visible`: the ring Radix Tabs draws on the first mouse click
+"Contrast runs"). A code block's `pre` that is a Tab stop (it overflows, "Scrollable code") draws the ring
+inset (`outline-offset: calc(var(--focus-offset) * -1)`), inside the block, so it lies on `muted`: the
+4.349:1 / 5.857:1 above. Two `tabindex="-1"` targets draw the ring outside instead (2px offset), and only these two: a
+received hint level (`.hint-level`) and the busy display (`.mentor-busy`), because neither has padding and an
+inset ring would lie on its first glyph; outside, it lies on the check row panel's `background`, the pair the
+validator measures for `ring`. The other mentor focus targets keep the inset ring of `tabindex="-1"`: the
+block's `h4`, the review text (`pre.check-row-message`, which has padding) and a failed call's
+`p.alert-title`. The browser decides `:focus-visible`: the ring Radix Tabs draws on the first mouse click
 on a tab is accepted (ia.md R4).
 
 Selected tab: shadcn's default pill (`background` on the `muted` tab list, `shadow-sm`), with a 1px
@@ -150,9 +165,30 @@ a 2px offset, the selected border is 1px and hugs it. Label and status icon are 
 - The theme is a class: `proto.js` sets `.dark` on `<html>` from `prefers-color-scheme` and follows its
   changes until a `[data-theme-toggle]` button is used (the next-themes `attribute="class"` strategy).
 - Every colour token has a light and a dark value; nothing in `proto.css` picks a colour by theme except
-  the prototype-only `--scrim` and shadows (a mix with `foreground` in light, with `background` in dark).
+  the prototype-only `--scrim` and shadows (a mix with `foreground` in light, with `background` in dark),
+  and `color-scheme` ("UA colour scheme" below).
 - Status fills invert: dark fill with near-white text in light, light fill with near-black text in dark.
 - The terminal is dark in both themes; its focus ring is measured on it in both.
+- UA colour scheme: `html { color-scheme: light }` and `.dark { color-scheme: dark }`, the second on any
+  element with the class (not `html.dark`). The root is `light`, not `light dark` and not unset, because
+  neither of those follows the class.
+- JS off: outside forced colours, with no class the page is light, tokens and UA parts alike, whatever the
+  OS.
+- No meta: no `<meta name="color-scheme">` and no framework equivalent (Next `viewport.colorScheme`),
+  because a static meta cannot follow the class and a second declaration is a second place to drift.
+- Terminal frame: the terminal frame declares `color-scheme: dark` in both themes.
+- Scrollbars: no `scrollbar-color`, `scrollbar-width`, `::-webkit-scrollbar` or `accent-color` on any
+  element, because a UA-drawn scrollbar falls under WCAG 1.4.11's user-agent exception and a styled one
+  would carry a 3:1 obligation.
+- App: the app follows "UA colour scheme", "No meta" and "Terminal frame". The "UA colour scheme"
+  declarations go into `apps/web/app/globals.css` outside the design-tokens block (in the base layer), not
+  as a `dark:` utility: `@custom-variant dark` matches descendants of `.dark` only. The "Terminal frame" in
+  the app is `[data-terminal-frame]`. xterm draws its own scrollbar from `ITheme.scrollbarSlider*`;
+  `color-scheme` does not reach it, and it is not designed here. The dev tester checks in the light theme,
+  in Chromium with classic scrollbars, that no light native scrollbar shows in or around the terminal; a
+  light first paint on a hard load on a dark OS goes back to design. An e2e asserts the computed
+  `color-scheme` of `<html>` under each emulated scheme and of the terminal frame in both, and is watched
+  fail with the declaration removed.
 - No opacity on text or on any container with text (disabled controls, a lost terminal connection): it
   would lower contrast below what was measured. Disabled uses `muted` / `muted-foreground`; a lost
   connection uses a dashed `warning` frame and hides the cursor.
@@ -179,7 +215,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note` | catalog, dashboard, lesson | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link |
 | Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`) |
 | Resizable | `.lesson-layout`, `.resizable-handle` | lesson | horizontal, presets 50 / 35 / 65 |
-| ScrollArea | `.scroll-area` | lesson | native overflow (a styled scrollbar is the app's) |
+| ScrollArea | `.scroll-area` | lesson | native overflow; scrollbar: "Dark-mode rules", "Scrollbars" |
 | AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description) |
 | Spinner | `.spinner` | lesson, sign-in | one |
 | Kbd | `.kbd` | lesson | one |
@@ -187,6 +223,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Skeleton | `.skeleton` | dashboard, catalog, lesson | one |
 | Empty | `.empty`, `.empty-title`, `.empty-description` | dashboard, catalog | one |
 | Separator | `.separator` (`data-orientation`) | catalog, lesson | horizontal, vertical |
+| none: a composition of Button, Alert and Spinner ("Hint ladder" below) | `.mentor-block`, `.hint-levels`, `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy` | lesson, Проверки (check row panel, attempt panel) and Квиз (closed quiz block) (from #37) | review block: pending, done (with the transcript note and the cost line), failed and budget spent (destructive Alert with "Повторить" in its `.alert-actions`); ladder: nothing received, levels received, a locked level (its controls `aria-disabled` with one lock reason), every control `aria-disabled` with one reason (a call running, no mentor key), a failed hint (destructive Alert); busy display: plain (review block) and focusable (ladder). shadcn has no ladder or stepper; ButtonGroup (`ui/button-group.tsx`, new-york-v4) joins its buttons into one segmented control (`rounded-l-none`, `border-l-0` on every button after the first, `w-fit`, no wrap), so it leaves no room for each control's "до $N" and cannot wrap at 320px |
 
 Custom pieces, each with its reason: `.status-icon` (`data-status` success, destructive, warning, info,
 queued, running, running-still, muted, closed, chosen): one icon per status with a different shape, except
@@ -203,8 +240,12 @@ quiz review mark "Ваш ответ": a solid `foreground` ring with a dot, a sh
 reads as a result ("Верный ответ" takes the `success` check mark); `.choice-indicator`
 (`data-type="radio|checkbox"`, `data-checked="true"`, `aria-hidden`): the RadioGroup or Checkbox drawing on a
 span, for the quiz review, which shows answers without inputs; `.disabled-reason`: the R1
-reason text; `.timer`: a standalone elapsed time, `role="timer"`, used in the check bar and the environment
-status bar, a sibling of their `[data-live-key]` container, never inside a button or a live container;
+reason text, next to its control, or, for a row of adjacent controls that share a reason (R1's row form: the
+hint ladder's controls, `ia.md` A71-6, A71-7), one `p.disabled-reason` right after the row, its `id` in the
+`aria-describedby` of every `aria-disabled` control of the row and of no enabled one; `.timer`: a standalone
+elapsed time, `role="timer"`, used in the check bar, the environment status bar and the mentor busy display
+(`.mentor-busy`, `ia.md` A71-7, from #37), a sibling of their `[data-live-key]` container or of the busy
+display's words, never inside a button or a live container;
 `.check-row-time`: the running time inside a check row button ("0:42 из 2:00"), no role, read as part of
 the button's name, because a button's children are presentational and a role there is dropped; one rule
 gives both the same look (`tabular-nums`, `muted-foreground`); `.icon-note`: a muted `text-sm` line with a leading `.status-icon`
@@ -230,7 +271,8 @@ Compositions (no new primitives): `.topbar` (with `.topbar-brand`, `.topbar-nav`
 the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-bar` (`.check-bar-controls`,
 `.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-title`, `.check-row-status`,
 `.check-row-meta` with `.check-row-time` and `[data-tone="warning"]`) / `.check-row-panel` /
-`.check-row-message` / `.error-details`, the attempt row and attempt panel (`.history-plain`,
+`.check-row-message` / `.error-details`, the mentor block and hint ladder (`.mentor-block`, `.hint-levels`,
+`.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy`; "Hint ladder" below), the attempt row and attempt panel (`.history-plain`,
 `.history-results`, `.history-result-title`; below),
 `.prose` (`.table-wrap`, `.code-block`, `.toc`), `.terminal-frame` (`.terminal-output`, `.ansi-<color>`,
 `.ansi-bright-<color>`, `.terminal-cursor`, `.terminal-selection`, `data-connection="lost"`,
@@ -334,6 +376,78 @@ spinner, tabs). The environment status bar and its timer shipped with #105
 (`components/environment/environment-panel.tsx:178`, `:262`), after this paragraph was first written. #34
 builds the check pieces from this section and `checks.md`; nothing here describes a shipped difference.
 
+### Hint ladder and mentor busy display (F16, F17, from #37)
+
+`design/flows/ia.md` A71-1, A71-2, A71-4 to A71-8, A71-10. None of it is in `apps/web`; #37 builds it from
+this section. No new token: every colour is one the check row panel and the Alert already use
+(`foreground`, `muted-foreground` on `background` and on `card`, `muted`, the outline, secondary and
+disabled Button, the destructive Alert), each measured in "Contrast runs" or by the validator.
+
+- Mentor block: `div.mentor-block`, led by an `h4` ("Подсказки", or "Разбор ментора" for the review block,
+  which reuses the same class) in `text-sm`, weight 600, its own items `space-2` apart; a hidden item takes
+  no space. Placements, each with its parent and the gap above the block (`proto.css` "mentor block"):
+
+  | Placement (flows) | Parent | Gap above | Why this gap |
+  |-------------------|--------|-----------|--------------|
+  | check row panel, Проверки: review block and ladder (A71-5, A71-6) | `.check-row-panel` | `space-4` | one step above the panel's `space-2`, so the `h4` starts a part of the row |
+  | closed quiz block, Квиз: review block (A71-5) | `.quiz` (a direct child, after the closed result Alert) | `space-6` | the quiz panel's part gap: the review is one of its parts, as the result block and each question; no override |
+  | attempt panel, Проверки history: done review (A71-10) | `.history-results > li` | `space-2` | results are `space-4` apart; a larger gap would put the review as far from its result as from the next result |
+
+  "Разобрать с ментором" sits in the same parent at the same gap: after the counter in the check row panel
+  (`space-2`, a panel item), after the closed result Alert in the quiz (`space-6`).
+- Score line (A71-4): `p.text-sm` in `foreground`, "Оценка S%, нужно P%", the first item of a rubric row's
+  panel, right before the grader message, `space-2` apart like every panel item. Not muted: it says why the
+  row failed or passed, as the grader message does; the muted lines (cost, counter) are bookkeeping. Not in
+  attempt panels.
+- Review block forms (A71-5), in the `h4`'s block: pending, the busy display (below); done, the review in
+  `pre.check-row-message` with `tabindex="-1"` and an `id` (the A71-8 focus target), then the transcript note
+  `p.icon-note` with the `info` status icon ("Ментор не видел транскрипт работы с агентом") when it applies,
+  then "Стоимость разбора: $N" as `p.text-sm.muted`; failed and budget spent, the destructive Alert (no live
+  role) with its `p.alert-title` ("Ментор не ответил", "Бюджет на разбор исчерпан") with `tabindex="-1"` and
+  an `id`, the A71-8 focus target; the budget form puts "Стоимость разбора: $N" in the Alert as a
+  `p.alert-description` after the title (A71-5: the Alert "with the cost line"). Then, inside the Alert, the
+  retry: `div.alert-actions` holding one `div.mentor-action` with a secondary sm Button "Повторить" and its
+  `span.text-sm.muted` "до $N" (`aria-describedby`, A71-2). Its cost sits beside it as on every mentor
+  control; `muted-foreground` on `card` measures
+  5.251:1 / 6.939:1 ("Contrast runs"). When it is `aria-disabled` (another call on the check, no mentor key:
+  A71-7) its reason is a `p.disabled-reason` right after `.alert-actions`, still in the Alert's text column,
+  and the Button lists it first: `aria-describedby="<reason id> <cost id>"`. The attempt panel draws the done
+  form only, without a control (A71-10).
+- Levels: `ol.hint-levels` with `role="list"` (WebKit drops the list role when `list-style` is none), four
+  `li.hint-level` in ladder order, each `p.hint-level-name` ("Вопрос", "Направление", "Скелет", "Скажи
+  прямо"). A level not received shows its name only, `muted-foreground`; a received level is
+  `data-received="true"` and `tabindex="-1"` (A71-8 focuses it when its hint arrives), its name in
+  `foreground` at weight 500, followed by the hint in `pre.check-row-message`, `space-1` below the name.
+  The grader message's `pre` is reused because a hint is data shown verbatim (A71-6) and the "Скелет" level
+  holds code whose line breaks and indentation `pre-wrap` keeps; it wraps, so it never overflows and is no
+  Tab stop. A locked level looks like any level not received: the lock is on its controls, with its reason
+  text, because the copy set "mentor (D3)" has no lock word for an item and colour or an icon alone would
+  say it without words.
+- Controls: `div.mentor-actions` after the list, one `div.mentor-action` per control: an outline sm Button
+  ("Попросить подсказку" or "Следующая подсказка", then "Скелет" and "Скажи прямо" where A71-6 offers
+  them), then its visible cost `span.text-sm.muted` "до $N" with an `id`, named in the Button's
+  `aria-describedby` (A71-2). Outline, as "Пройти квиз": the check area's one default action is
+  "Проверить". Pairs are `space-4` apart and wrap as whole pairs; inside a pair the cost moves under its
+  Button when the panel is too narrow (320px). An `aria-disabled` control lists the reason first, then its
+  cost: `aria-describedby="<reason id> <cost id>"`. The reason is one `p.disabled-reason` right after
+  `.mentor-actions` (R1 row form): "Откроется, когда проверка будет закрыта" on the controls that ask
+  "Скелет" or "Скажи прямо" (the others stay enabled), "Дождитесь ответа ментора" or "Ключ API для ментора
+  не задан" on all of them. "Разобрать с ментором" is one `.mentor-action` directly in the check row
+  panel or the `.quiz`, on a line of its own (`width: fit-content`), its reason a `p.disabled-reason` right
+  after it.
+- Failed hint: the destructive Alert after the controls and their reason, no live role, its `p.alert-title`
+  ("Ментор не ответил", "Бюджет на подсказку исчерпан") with `tabindex="-1"` and an `id`, the A71-8 focus
+  target. The review's failed Alert without `.alert-actions`: A71-6 gives the hint no retry in the Alert (the
+  controls stay and a press of the same ladder button asks again), so there is no "Повторить" here and the
+  secondary retry look does not apply.
+- Busy display: `div.mentor-busy` holding `span.spinner` (`aria-hidden`), the words in a `span` ("Ментор
+  читает попытку", "Ментор готовит подсказку") and `span.timer` with `role="timer"`, never a live region
+  (R2). In the ladder it comes after the controls and their reason and takes focus after a press (A71-6):
+  `role="group"`, `tabindex="-1"`, `aria-labelledby` the words' `id`, so it is named by its words and not
+  by the ticking time (the Alert's focus form, for the same reason: a name on a `div` without a role is not
+  exposed). In the review block it follows the `h4`, which holds focus, so it has no role and no tabindex.
+  The time counts from the server's request time (A71-7); the prototypes draw it still, as every timer.
+
 ### Quiz panel (F15, from #36)
 
 The Квиз tab panel, `design/flows/quiz.md` "Quiz panel, in DOM order" and "Question block". None of it is in
@@ -432,8 +546,7 @@ Markup, in DOM order (ids are the page's):
   arrow keys before Radix handles them (`quiz.md` "Sending").
 - Prompt code: the `.code-block` composition without its header; the `pre` carries
   `data-scroll-label="Код к вопросу"`, and proto.js gives it `tabindex="0"`, `role="group"` and that
-  `aria-label` only while it overflows ("proto.js API"). Its focus ring is the global outline, rounded to the
-  block's corners.
+  `aria-label` only while it overflows. The rule and the inset ring: "Scrollable code".
 - Result block, error summary, send error: the focusable-message Alert (inventory, Alert), never
   `role="alert"`; the app's `Alert` renders `role="alert"` (`ui/alert.tsx:36`) and is overridden with
   `role="group" tabIndex={-1}` as sign-in does (`components/sign-in-form.tsx:232-238`). Result block: default
@@ -471,7 +584,42 @@ the bar's gaps tighten to `space-2`): the trigger's accessible name stays the fu
 `.dropdown-label` shows it in full, wrapping. When the row still does not fit (320px, 400 % zoom) the bar
 wraps and `.topbar-end` moves to a second row, right-aligned. Pages add no top bar overrides. The nav's links
 follow the release, the same on every page (`ia.md` R6, "Before the catalog ships"): "Главная" before #30,
-"Главная" and "Курс" from #30.
+"Главная" and "Курс" from #30 until #220; from #220 the nav is `ia.md` A218-3 (R6 "Top bar by release").
+
+### Scrollable code
+
+The one statement of the rule for a code block that is wider than its box (WCAG 2.1.1, #136; #70 had it
+for the quiz prompt only). The flows point here: `design/flows/lesson-environment.md` "Code blocks that
+scroll" and `design/flows/quiz.md` "Question block".
+
+- Applies to every `.code-block` `pre`: in lesson prose (Теория and Задание) with a header holding
+  "Копировать"; in a quiz prompt and a quiz explanation without one.
+- The block keeps its lines and scrolls sideways inside itself; the page never scrolls sideways.
+- Only while `scrollWidth > clientWidth` the `pre` has `tabindex="0"`, `role="group"` and `aria-label` with
+  its name; otherwise none of them, because a block that fits has nothing to scroll. A focused `pre` that
+  stops overflowing keeps them until it loses focus, so focus never falls to `body`.
+- Names (`design/flows/ia.md` page copy): "Блок кода" (Теория, Задание, quiz explanations), "Код к вопросу"
+  (quiz prompt). Several blocks may share the name.
+- The attributes are not redundant in any browser; do not remove them. The reasons (role, name, Safari):
+  `design/flows/lesson-environment.md` "Code blocks that scroll".
+- Focus ring: on the `pre`, inset (`outline-offset: calc(var(--focus-offset) * -1)`), so it stays inside
+  the block and never crosses the header's bottom border. The `pre`'s corners take the block's inner radius
+  where they meet the block's corners and are square under the header ("Radius"). Contrast: on `muted`
+  ("Focus ring").
+- Over a classic (non-overlay) scrollbar the ring's bottom edge is drawn on top of the track (measured
+  2026-12-01 in headless Chromium 156 with classic scrollbars, Playwright 1.64 with `--hide-scrollbars`
+  dropped and `--disable-features=OverlayScrollbar,OverlayScrollbars`: `components.html` "Composition:
+  prose" and the quiz demo in both columns at 320 and 1280 px, the lesson's `#code-ollama` and quiz prompt
+  at 320 px, light and dark). The track follows the theme ("Dark-mode rules", "UA colour scheme"): light
+  track `#fafafa`, thumb `#c1c1c1`; dark track `#2b2b2b` to `#2c2c2c`, thumb `#6b6b6b`. The thumb ends
+  1px above the ring, so the ring's inner side borders the track along the whole edge: light 4.543:1,
+  dark 5.405:1 to 5.480:1; against the thumb one pixel further, light 2.634:1, dark 2.063:1. Outer side,
+  on the block's border: light 3.764:1 (`#e5e5e5`), dark 4.270:1 (`#3c3c3c`). So every segment keeps 3:1
+  against both its neighbours (track and border) in both themes. The other three sides keep 4.349:1 /
+  5.857:1 on `muted`. WebKit (Playwright's WebKit 27.2) draws overlay scrollbars there, so no track lies
+  under the ring; its knob does not show in headless screenshots and is not measured.
+- Decided on load, on showing again and on every width change: in the prototype by proto.js ("Scrollable
+  code (proto.js)" below), in the app by FU17 (`design/flows/ia.md`).
 
 ## proto.js API
 
@@ -617,7 +765,7 @@ All behaviour is delegated on `document`; no per-page script is needed.
   `data-label-expanded` (text goes into `[data-collapsible-label]` or the button).
 - **Tooltip.** Wrap in `.tooltip-anchor`; trigger `data-tooltip="<tip id>" aria-describedby="<tip id>"`;
   `<span class="tooltip" role="tooltip" id>`; the anchor may itself be the trigger. Hover and keyboard
-  focus (`:focus-visible`) open it, it stays while hovered, Esc closes; leaving the anchor with the pointer
+  focus (`:focus-visible`) open it, it stays while hovered, a press on the trigger closes it, Esc closes; leaving the anchor with the pointer
   closes it unless the trigger has keyboard focus (a click's focus does not pin it). A transparent
   `.tooltip::before` bridge covers the `space-2` gap on the tip's side, so the pointer can travel from the
   trigger onto the tip without the tip closing (WCAG 1.4.13; traced on the split handle).
@@ -626,8 +774,8 @@ All behaviour is delegated on `document`; no per-page script is needed.
   keys are cancelled too, in the capture phase: the click capture alone keeps the checked state (a
   cancelled click restores it), but an arrow key would still move focus to an unchecked radio; with the keys
   cancelled nothing changes and focus stays on the option (Chromium and WebKit, headless; Firefox not run).
-- **Scrollable code.** `data-scroll-label="<name>"` on a `pre` (the quiz prompt's code block,
-  `aria-label` "Код к вопросу"): while its lines overflow it has `tabindex="0"`, `role="group"` and
+- **Scrollable code (proto.js).** `data-scroll-label="<name>"` on a `pre` (every `.code-block` `pre`; the
+  rule and the names: "Scrollable code"): while its lines overflow it has `tabindex="0"`, `role="group"` and
   `aria-label="<name>"`, otherwise none of them, decided by a `ResizeObserver` (load, state changes, the
   one-pane switch, the window width); a focused one that stops overflowing keeps them until it loses focus.
   Only elements present at start are observed.

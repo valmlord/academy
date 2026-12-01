@@ -7,6 +7,12 @@ import type { CatalogModuleView } from "@/lib/course/view";
 import { LessonRow } from "./lesson-row";
 import { ModuleStatusBadge, moduleHeading } from "./module-list";
 
+// Exported so code that needs the heading id calls this template instead of copying it. FragmentFocus
+// builds the same id on its own to focus the heading on a `#<moduleId>` arrival, so both must change together.
+export function moduleHeadingId(moduleId: string): string {
+  return `${moduleId}-heading`;
+}
+
 export interface ModuleSectionProps {
   courseId: string;
   module: CatalogModuleView;
@@ -17,7 +23,7 @@ export interface ModuleSectionProps {
 // outcomes (planned modules have none); the "no lessons yet" Empty instead of the list when no lesson is
 // visible (catalog AC4).
 export function ModuleSection({ courseId, module }: ModuleSectionProps): ReactElement {
-  const headingId = `${module.id}-heading`;
+  const headingId = moduleHeadingId(module.id);
   return (
     <section id={module.id} aria-labelledby={headingId} className="flex flex-col gap-4 pt-8">
       <Separator />

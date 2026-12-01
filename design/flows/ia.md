@@ -4,6 +4,10 @@ Issue #50 (PR #67), architect phase. "research §n" cites the #50 research notes
 (decisions An, Dn, Pn and sections §n) cites the #50 design. Both are working notes, kept on the author's
 machine and not published.
 
+Several courses (#218, built by #220): section "Several courses (#218)" below, which says which rules
+of this file it replaces from #220. Error and focus states from #220: section
+[Error and focus states (#222)](#errors-222), except `courses.md` "Requirements for #220" item 9.
+
 Notation: `F6` in backticks is the keyboard key; F6 without backticks is the flow "Open a lesson whose
 prerequisites are not passed". R1-R7 are the interaction rules below; flows refer to them by id instead
 of restating them. "The #69 design note" (`plans/69-check-panel-detail-design.md`) and Stepan's decisions
@@ -21,8 +25,16 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 
 | Concept | English (docs, ids) | Russian (UI) | Note |
 |---------|---------------------|--------------|------|
-| course | course | курс | |
-| catalog (the course page `/courses/[courseId]`, page inventory) | catalog | каталог, only as the place in a sentence: "Новые модули появятся в каталоге", "Уроки можно открыть в каталоге", "Уроки, которые платформа пока не проверяет, можно открыть в каталоге" | a control that opens the page names what it opens, the course: the top-bar "Курс" and the button "Открыть курс"; a sentence names where the lessons are listed, the catalog (registered by #147; the existing dashboard string "Новые модули появятся в каталоге" already used the word, and renaming it would change shipped copy for no gain). One phrasing for "go there for the lessons": "можно открыть в каталоге". Not the file-system "каталог" (a directory), which appears only in course text, rendered as written |
+| course | course | курс | from #220: [A218-7](#A218-7) |
+| course block (#218) | course block | - | [A218-1](#A218-1); its readable and empty forms: "Rules (#218)"; its error form: [ES1](#ES1) |
+| Card course (#218) | Card course | - | [A218-2](#A218-2) |
+| Card heading (#222) | Card heading | "Следующий урок"; "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены" (end Card, #147) | the h2 of the Card or of the end Card, `tabindex="-1"`; a focus target of R2, [RO3](#RO3), [RO6](#RO6) and [FB5](#FB5) |
+| progress error (#222) | progress error | "Прогресс недоступен" | from #220: [ES3](#ES3) |
+| dashboard status container (#222) | dashboard status container | no label of its own (visually hidden) | from #220: [ES6](#ES6), [AN1](#AN1) |
+| end Card | end Card | until #220 "Все доступные уроки пройдены"; from #220 "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены" (#147) | [A218-2](#A218-2) |
+| next-lesson link (#218) | next-lesson link | "Следующий урок: <lesson title>" | [A218-4](#A218-4) |
+| root error (#218) | root error | "Не удалось загрузить курсы" | "Rules (#218)" |
+| other-courses list (#218) | other-courses list | "Другие курсы" | [A218-14](#A218-14) |
 | module | module | модуль | |
 | lesson | lesson | урок | never "занятие", never "класс" |
 | visible lesson (#147) | visible lesson: a lesson whose own status and whose module's status are both `ready` (ADR-0009 item 5); the set the catalog lists and every counted lesson belongs to. "`ready` lesson" (of the course, "in the current tree") in older text means the same set and is not a second concept: a `ready` lesson of a `planned` module is not visible and is called neither | no word of its own: the catalog lists these lessons; "готовых" in "В курсе пока нет готовых уроков" is content readiness, true exactly when no lesson is visible | a lesson that is not visible does not exist for the learner (its URL is not found, ADR-0009 item 5); new text says "visible lesson" |
@@ -36,15 +48,16 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | attempt (one check's result) | attempt in per-check compounds only: "attempt limit", "last attempt" / "last-attempt warning", "attempts left" / "remain" / "leaves one attempt", "counted" / "uncounted" / "failed attempt", "spends an attempt", "attempt counter", a quiz attempt (one sent quiz as one result of the quiz check, `quiz.md`; its record is a "quiz attempt record", row above); fields `attemptLimit`, `lastAttemptCount`, `failedCount`. These count one check's results (ADR-0007 `check_results` rows), never runs: `failedCount >= attemptLimit` compares counted failed results of that check | попытка, in every check-row, limit and quiz string: "Неудачных попыток: N", "Неудачных попыток: N из M", "Осталась 1 попытка", "Проверок на последней попытке: N", "..., попытка не засчитана" (three check statuses and status-line summary 4, where it says no result of the run counts), "Проверок с незасчитанной попыткой: N" (attempt summary note, #72), "Стоимость попытки: $N", "Проверка закрыта: попытки исчерпаны. ...", "Счётчики попыток не обнулятся." (reset dialog), "Попытка A из M", "Попытка A" (quiz) | the unit an attempt limit counts. Not this concept and not the run: sign-in attempts ("Слишком много попыток входа...", `auth.md`) and the reconnect tries `CHECK_STREAM_RECONNECT_ATTEMPTS` / `TERMINAL_RECONNECT_ATTEMPTS` (parameter names, no UI text). Course quotes ("Попытки и подсказки", "Квиз: не больше 3 попыток") are task.md text, rendered as written |
 | attempt limit | attempt limit (one check's results, row above) | no word of its own: "из M" in the counter and "Осталась 1 попытка" (R7) | from #68 |
 | closed check | closed | "Закрыта: не пройдено", "Проверка закрыта" | final: nothing reopens it (S2) |
-| counted and uncounted check, counted and uncounted lesson (#147) | counted: a check whose kind is in `SHIPPED_CHECK_KINDS` (ADR-0007 "Amended by #101", rule 1; v1 `command`); a visible lesson with at least one counted check (rule 8). Uncounted: a check whose kind is not shipped yet; a visible lesson with no counted check (v1: 01/06, 02/05, 05/01). In this sense docs write "counted" / "uncounted" next to its noun ("counted check", "uncounted lesson", or "a lesson with no counted check") or as the predicate of a sentence whose subject is that check or lesson ("a lesson that is not counted", "every visible lesson, counted or not"), never as a noun of its own ("the uncounted ones", "being uncounted", "none counted"). The rule is about this sense only: "counted" / "uncounted" next to "attempt", "result", "timeout" or a status variant ("an uncounted timeout", "the uncounted variant", "it went uncounted") is the per-check sense below and stays as written. "Counted result" (rule 2) and the compounds "counted attempt" / "uncounted attempt" are the per-check sense of row "attempt (one check's result)" (whether one result counts toward the attempt limit, "попытка не засчитана") and are not this concept: an uncounted lesson has no result at all, an uncounted attempt is a result of a counted check | no word of its own; the copy says what the platform does: "Платформа пока не проверяет ни один урок курса", "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены", "Уроки, которые платформа пока не проверяет, можно открыть в каталоге", "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" | never "готов" / "готовится", which mean content readiness (`status: ready`, "Готовится", "В курсе пока нет готовых уроков", "Уроки модуля готовятся"); never "засчитан", which counts one check's results ("попытка не засчитана") or a check's pass ("Проверка уже засчитана"). "Проверяет" names the same act as the button "Проверить": running a lesson's checks |
+| counted and uncounted check, counted and uncounted lesson (#147) | counted: a check whose kind is in `SHIPPED_CHECK_KINDS` (ADR-0007 "Amended by #101", rule 1; v1 `command`); a visible lesson with at least one counted check (rule 8). Uncounted: a check whose kind is not shipped yet; a visible lesson with no counted check (v1: 01/06, 02/05, 05/01). In this sense docs write "counted" / "uncounted" next to its noun ("counted check", "uncounted lesson", or "a lesson with no counted check") or as the predicate of a sentence whose subject is that check or lesson ("a lesson that is not counted", "every visible lesson, counted or not"), never as a noun of its own ("the uncounted ones", "being uncounted", "none counted"). The rule is about this sense only: "counted" / "uncounted" next to "attempt", "result", "timeout" or a status variant ("an uncounted timeout", "the uncounted variant", "it went uncounted") is the per-check sense below and stays as written. "Counted result" (rule 2) and the compounds "counted attempt" / "uncounted attempt" are the per-check sense of row "attempt (one check's result)" (whether one result counts toward the attempt limit, "попытка не засчитана") and are not this concept: an uncounted lesson has no result at all, an uncounted attempt is a result of a counted check | no word of its own; the copy says what the platform does: "Платформа пока не проверяет ни один урок курса", "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены", "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" | never "готов" / "готовится", which mean content readiness (`status: ready`, "Готовится", "В курсе пока нет готовых уроков", "Уроки модуля готовятся"); never "засчитан", which counts one check's results ("попытка не засчитана") or a check's pass ("Проверка уже засчитана"). "Проверяет" names the same act as the button "Проверить": running a lesson's checks |
 | runner error (the platform could not grade) | runner error | "Сбой проверки" | ADR-0007 `error`; never "ошибка проверки", because "ошибка формата" is the learner's |
 | cost of one check's result | cost | "Стоимость попытки" | per check row, from that check's latest result, never a run total; from #37 / #39. A run total has its own label: the row "cost of one attempt record (#72)" |
 | tokens (what a rubric or hidden-task check spends from the learner's API key) | tokens | токены, as in "Эта проверка расходует токены:" | learning-process §2 "Agent checks ... spend tokens"; only in the budget confirmation (#69) |
 | quiz | quiz | квиз | |
 | quiz question | question | вопрос, only as "Вопрос I из Q" and in the quiz strings | the hint level "Вопрос" (row "hint") is another concept with the same word: it is a level name in the hint ladder in Проверки (F17, D3) and never carries a number, while the quiz word always does and shows only in the Квиз tab, so the two never stand in one panel (#70) |
 | mentor | mentor | ментор | also the grader of a rubric check ("оценка ментора"); never called "агент" |
-| agent | agent | агент | Claude Code (or another coding agent) the learner runs in the terminal, as in "Ключ API для агента не задан: агент в терминале не запустится..."; also the agent a hidden-task check runs on the learner's files, named only in check titles (data). Never the rubric grader (that is the mentor). Lesson type "оценка агента" keeps this meaning. Check copy names no agent: the budget confirmation names the spend, not the spender (#69) |
+| agent | agent | агент | Claude Code (or another coding agent) the learner runs in the terminal, as in the key note "Ключ API для агента не задан: агент в терминале работает после входа командой /login..." (`/login` is the agent CLI's own command, shown as is); also the agent a hidden-task check runs on the learner's files, named only in check titles (data). Never the rubric grader (that is the mentor). Lesson type "оценка агента" keeps this meaning. Check copy names no agent: the budget confirmation names the spend, not the spender (#69) |
 | mentor review | mentor review | разбор | from task.md "разбор с ментором"; the action is always "Разобрать с ментором" |
+| quiz review (F15.5) | quiz review | no word of its own: the verdicts, marks and "Пояснение" (set "quiz") | the answers view of a passed or closed quiz. Bare "review" names it only next to the quiz (`quiz.md`, the `.review-*` classes and the quiz items of `design/system/` and `design/pages/`); every other bare "review" is the mentor review. A sentence that names both (the closed quiz block, F15.6, holds both) writes "quiz review" and "mentor review" (#71) |
 | hint | hint | подсказка; levels "Вопрос", "Направление", "Скелет", "Скажи прямо" | learning-process §3 |
 | outcomes | outcomes | "Чему научитесь" | the schema field `outcomes` |
 | prerequisites | prerequisites | "Сначала пройдите" | |
@@ -63,26 +76,26 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 Every status the UI shows comes from exactly one of these sets. A set holds base labels plus named
 variants; a variant is listed here verbatim (with `N`, `M`, `$N`, `<...>` as placeholders; the quiz set, the
 quiz notice in the page alert set and the page copy row "lesson, quiz" also use `A`, `C`, `I`, `K`, `Q`, `U`,
-one meaning each, `quiz.md` "Placeholders") or it does not exist. "When" says which release shows it: v1
+one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A71-4](#A71-4)) or it does not exist. "When" says which release shows it: v1
 (this PR's prototypes), or the deferred design that owns it (D1-D5 in the #50 design notes).
 
 | Set | Labels (Russian, exact) | Where | When |
 |-----|-------------------------|-------|------|
-| lesson status (masculine, agrees with "урок") | "Не начат", "В процессе", "Пройден", "Не пройден" | catalog rows (F5.3), dashboard (F4, F18) | v1; "Не пройден" only once the server reports a lesson finished and not passed (ADR-0007 "Amended by #101", rule 4; F14, R5, assumption A9); a lesson with no counted check "Не начат" or "В процессе" (rule 8), or "Пройден" when it was passed before a deploy left it with no counted check (rule 4, sticky; R5). The lesson page never shows a lesson status; its check bar says "Урок пройден" (or its second form "Урок пройден. Пройдено: N из M", D5) or "Урок завершён: не пройден. Пройдено: N из M" from the same server status, and so does the quiz result block after a send that changes it (`quiz.md`, "Lesson outcome after a send") |
+| lesson status (masculine, agrees with "урок") | "Не начат", "В процессе", "Пройден", "Не пройден" | catalog rows (F5.3), dashboard (F4, F18) | v1; "Не пройден" only once the server reports a lesson finished and not passed (ADR-0007 "Amended by #101", rule 4; F14, R5, assumption A9); a lesson with no counted check "Не начат" or "В процессе" (rule 8), or "Пройден" when it was passed before a deploy left it with no counted check (rule 4, sticky; R5). The lesson page never shows a lesson status; its check bar says "Урок пройден" (or its second form "Урок пройден. Пройдено: N из M", #147) or "Урок завершён: не пройден. Пройдено: N из M" from the same server status, and so does the quiz result block after a send that changes it (`quiz.md`, "Lesson outcome after a send") |
 | module status (masculine, agrees with "модуль") | "Доступен", "Готовится" | catalog module list (F5.1), dashboard module rows (F18.2) | v1. "Доступен": has `ready` lessons; "Готовится": `planned`, or `ready` with no `ready` lesson. Content status only, counted or not, the same word on both pages (#147). On the dashboard a row with one or more counted lessons shows "N из M уроков" and no status; "Доступен" shows there only for a module with visible lessons none of which is counted, with no count and no bar (`progress.md` F18.2) |
 | lesson type | "теория", "квиз", "артефакт", "оценка агента", "поиск багов", "проект" | lesson header (F7.1), dashboard card (F4.1), catalog rows (F5.3) | v1; the schema `type` values |
 | check status (one check; neuter "пройдено" as in task.md) | base: "Не запускалась", "В очереди", "Идёт", "Пройдено", "Не пройдено", "Время вышло", "Ошибка формата, попытка не засчитана", "Сбой проверки, попытка не засчитана", "Закрыта: не пройдено"; variants: "Время вышло, попытка не засчитана", "Не пройдено: исчерпан бюджет $N" | check rows in Проверки (F13.3, F14.3), quiz check row (F15: only "Пройдено", "Не пройдено", "Закрыта: не пройдено"; `quiz.md`), attempt history panels (F19.2; a quiz result only "Пройдено" or "Не пройдено", `progress.md` A72-17), "Где трудно" rows (F18.4), "Закрыта: не пройдено" only | v1 (#34 with the ADR-0007 amendment); the budget variant from #39. The table in `checks.md` maps each to its token, icon, counting and release. "Не удалось запустить проверку" (#50) is replaced by "Сбой проверки, попытка не засчитана" (#69) |
 | check row meta (collapsed row, after the status word) | running timer "M:SS из M:SS"; "лимит M:SS"; "Осталась 1 попытка" | collapsed check row (F13.3, F14.1) | v1 the timer and "лимит M:SS"; "Осталась 1 попытка" only with a known limit (R7, from #68). Each item only next to the status words of `checks.md` "Row meta by status word": the timer only with "Идёт", "лимит M:SS" only with the two "Время вышло" words, "Осталась 1 попытка" never with "Пройдено" or "Закрыта: не пройдено" |
 | check row note (open row panel, in this order) | "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.", "Проверка уже засчитана. Последний результат: не пройдено", "Проверка уже засчитана. Последний результат: сбой проверки", "Стоимость попытки: $N", "Неудачных попыток: N", "Неудачных попыток: N из M" | open check row (F13.5, F14.3), "Где трудно" rows (F18.4), "Неудачных попыток: N" and "Неудачных попыток: N из M" only | v1 except "Стоимость попытки: $N" (from #37 / #39) and "из M" (R7, from #68). Which note shows with which status word: `checks.md` "Open panel by status word". In the sticky-pass note "не пройдено" is a group word for every latest result that is not a pass and not a runner error (failed, budget spent, timeout counted or not, format error); "сбой проверки" is the runner error |
-| check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, D5, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M"; notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
-| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта" | "Проверить" (F13, F14), "Действия" items (F11), hint levels (F17) | v1 except the hint lock (D3). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
+| check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M"; notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
+| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
 | check kind (hidden in v1; registered for later) | "команда", "квиз", "оценка ментора", "скрытая задача", "поиск багов" (`command`, `quiz`, `rubric`, `hidden-task`, `bug-hunt`) | check row, after the title | not shown in any release designed so far; showing it is its own DESIGN task once a lesson lists a second kind (#36 or #37), `checks.md` "Check kind" |
-| environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит <памяти \| процессов \| CPU>. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале не запустится. Добавьте ключ в .env и перезапустите платформу." | environment status bar (F8, F10, F11) | v1 |
-| terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
+| environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит памяти. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению.", "Не удалось запустить окружение."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." (from #170, `lesson-environment.md` [A108-4](lesson-environment.md#A108-4)) | environment status bar (F8, F10, F11) | v1 |
+| terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Терминал открыт в другой вкладке.", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
 | one-pane switch suffix | "остановлено", "ошибка" (appended to the accessible name of the tab "Окружение") | the switch "Урок / Окружение" (A8) | v1 |
 | page alert (region "Уведомления") | "Сессия закончилась. Файлы в рабочей папке сохранены.", "Окружение остановится через N мин без активности. Файлы сохранятся."; quiz notice (P9, from #36), exactly these and no other combination (`quiz.md`, "Quiz notice (P9)", rows 1-11): "Ответы квиза проверены. Верно C из Q. Нужно K.", "Ответы квиза проверены. Верно C из Q. Нужно K. Осталась 1 попытка.", "Квиз пройден.", "Квиз пройден. Урок пройден.", "Квиз пройден. Урок завершён: не пройден. Пройдено: N из M.", "Квиз не пройден: попытки исчерпаны.", "Квиз не пройден: попытки исчерпаны. Урок завершён: не пройден. Пройдено: N из M.", "Ответы квиза не отправлены. Попробуйте снова.", "Ответы квиза не приняты: квиз изменился в другой вкладке." | every page with the top bar (F2.1), lesson (F10.1; the quiz notice, F15) | v1; the quiz notice D2, after #36 |
-| quiz (D2; designed in #70) | "Нужно K из Q", "Попытка A из M", "Попытка A" (limit unknown, R7), "Верно C из Q. Нужно K.", "Верно C из Q.", "Квиз пройден", "Квиз не пройден: попытки исчерпаны", "Ответы не отправлялись" (quiz check row, in place of "Не запускалась"), question verdicts "Верно" / "Неверно" and option marks "Ваш ответ" / "Верный ответ" (review), "Ответьте на все вопросы: осталось U", "Ответы не отправлены. Попробуйте снова.", "Не удалось загрузить квиз" (the load error's title, an h3 under the panel heading, R2 page-level retry table; also the one text of the quiz load status container, R2), refusal result block (a send refused because the quiz changed in another browser tab): title "Ответы не приняты: квиз изменился в другой вкладке." and, while the quiz is open, "Последний результат: Верно C из Q. Нужно K." | Квиз tab (F15); from #35 "Верно C из Q." alone also in an open attempt of the history (F19.2, a quiz result, `progress.md` A72-17); the quiz check row in Проверки, which otherwise uses the check status set ("Пройдено", "Не пройдено", "Закрыта: не пройдено"), the check row meta set ("Осталась 1 попытка", also in the quiz header) and the check row note set ("Неудачных попыток: N", "Неудачных попыток: N из M") | D2, after #36; "из M" and "Осталась 1 попытка" only with a known limit (R7, from #68). Q, K, C, A and M come from the server (`quiz.md`, Stepan's decision P2); the letters: `quiz.md` "Placeholders". "Нужно N%", "Результат: N%. Нужно N%." and "Несколько вариантов" (#50) are replaced (#70) |
-| mentor (D3) | "Ментор читает попытку", "до $N", "Оценка N из M, нужно N", "Стоимость разбора: $N", "Разбор готов", "Бюджет на разбор исчерпан", "Ментор не ответил", "Ключ API не задан, разбор недоступен. Добавьте ключ в .env.", "Ментор не видел транскрипт работы с агентом" | review block and hint ladder in Проверки (F16, F17) | D3, after #37 |
+| quiz (D2; designed in #70) | "Нужно K из Q", "Попытка A из M", "Попытка A" (limit unknown, R7), "Верно C из Q. Нужно K.", "Верно C из Q.", "Квиз пройден", "Квиз не пройден: попытки исчерпаны", "Ответы не отправлялись" (quiz check row, in place of "Не запускалась"), question verdicts "Верно" / "Неверно" and option marks "Ваш ответ" / "Верный ответ" (quiz review), "Ответьте на все вопросы: осталось U", "Ответы не отправлены. Попробуйте снова.", "Не удалось загрузить квиз" (the load error's title, an h3 under the panel heading, R2 page-level retry table; also the one text of the quiz load status container, R2), refusal result block (a send refused because the quiz changed in another browser tab): title "Ответы не приняты: квиз изменился в другой вкладке." and, while the quiz is open, "Последний результат: Верно C из Q. Нужно K." | Квиз tab (F15); from #35 "Верно C из Q." alone also in an open attempt of the history (F19.2, a quiz result, `progress.md` A72-17); the quiz check row in Проверки, which otherwise uses the check status set ("Пройдено", "Не пройдено", "Закрыта: не пройдено"), the check row meta set ("Осталась 1 попытка", also in the quiz header) and the check row note set ("Неудачных попыток: N", "Неудачных попыток: N из M") | D2, after #36; "из M" and "Осталась 1 попытка" only with a known limit (R7, from #68). Q, K, C, A and M come from the server (`quiz.md`, Stepan's decision P2); the letters: `quiz.md` "Placeholders". "Нужно N%", "Результат: N%. Нужно N%." and "Несколько вариантов" (#50) are replaced (#70) |
+| mentor (D3) | mentor controls ([A71-2](#A71-2)): the button description "до $N"; busy display ([A71-7](#A71-7)): "Ментор читает попытку" (review), "Ментор готовит подсказку" (hint); review block: h4 "Разбор ментора", "Ментор не видел транскрипт работы с агентом", "Стоимость разбора: $N", "Ментор не ответил", "Бюджет на разбор исчерпан"; hint ladder: h4 "Подсказки", the level names (vocabulary, "hint"), "Ментор не ответил", "Бюджет на подсказку исчерпан"; score line "Оценка S%, нужно P%"; mentor status container: "Разбор готов: <check title>", "Подсказка готова: <check title>", "Ментор не ответил: <check title>", "Бюджет на разбор исчерпан: <check title>", "Бюджет на подсказку исчерпан: <check title>" | [A71-2](#A71-2), [A71-4](#A71-4) to [A71-10](#A71-10) (F16, F17) | from #37 ([A71-12](#A71-12)) |
 | budget confirmation (AlertDialog) | title "Потратить до $N с вашего ключа API?"; description "Эта проверка расходует токены:" (one listed check) or "Эти проверки расходуют токены:" (two or more); list item "<check title>: до $N"; buttons "Отмена", "Запустить" | budget confirmation (F13.1) | from #37 / #39; lists only checks the run includes, never a passed one (S11). "Проверка с агентом потратит до $N" (#50) is replaced (#69) |
 | editor (D5) | "Загружаем редактор", "Редактор не отвечает" | Редактор tab (F12) | D5, after #40 |
 | attempt summary (one attempt record, #72) | summaries, the first that matches: "Идёт проверка" (status `running`; #69's run word, check bar summary 1), "Сбой проверки, попытка не засчитана" (the attempt has no check result, or every result is a runner error, as the check bar's summary 4 in `checks.md`, #69), "Пройдено проверок: N из M" (otherwise; M results in this attempt, N of them with the word "Пройдено"); one note after "Пройдено проверок: N из M" only, joined with ". ": "Проверок с незасчитанной попыткой: N" (N is the count K, at least 1: the results of this attempt whose own word, set "check status", contains "попытка не засчитана": "Время вышло, попытка не засчитана", "Ошибка формата, попытка не засчитана", "Сбой проверки, попытка не засчитана"; no other result, whatever its counting flag, so K always equals the number of such words in the attempt's panel). #69's "Проверок со сбоем: N" is not an attempt-row note (a runner error is one of the K). Each result kind and how it enters: `progress.md` A72-6; icon of each form: A72-8 | "Последние попытки" rows (F18.3), "История попыток" rows and plain items (F19.1) | from #35 (`progress.md`, A72-6). "Идёт проверка" shows only on the dashboard, with the `running` ring held still (the dashboard row is a snapshot): the history lists finished attempts (A72-9) |
@@ -97,16 +110,16 @@ text only from this list or from the two tables above and below. Quotes of cours
 | Page | Copy (Russian, exact) |
 |------|----------------------|
 | sign-in (F1, F3) | "Вход" (`<title>` and h1), field labels "Почта" and "Пароль", "Входим..." (busy label of "Войти"), "Неверная почта или пароль", "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.", "Введите почту", "Введите пароль", "Слишком много попыток входа. Подождите и попробуйте снова.", "Пользователя создаёт скрипт seed, см. README", "Вы вышли" |
-| dashboard (F4, F18) | "Следующий урок", "около N мин", "Не удалось загрузить курс" (the course error's title, an h2 in the Card's place, R2 page-level retry table), "Прогресс недоступен, показан первый урок", finished Card titles (from #35, #147) "Все уроки, которые проверяет платформа, пройдены" and "Все уроки, которые проверяет платформа, завершены" (replacing #50's "Все доступные уроки пройдены"), finished Card descriptions, exactly these four: "Новые модули появятся в каталоге", "Уроки, которые платформа пока не проверяет, можно открыть в каталоге" (passed Card), "Не пройдено уроков: N. Новые модули появятся в каталоге", "Не пройдено уроков: N. Уроки, которые платформа пока не проверяет, можно открыть в каталоге" (finished Card; `dashboard.md` Empty states), "В курсе пока нет готовых уроков" (no visible lesson), the no-counted-lesson Empty (#147) title "Платформа пока не проверяет ни один урок курса" and description "Уроки можно открыть в каталоге", "Пройдено уроков: N из M", "N из M уроков", "N из M", "Пока нет пройденных уроков", "Прогресс недоступен"; F18.3-F18.5: the row "dashboard, progress (#72)" |
+| dashboard (F4, F18, F20, F21) | "Следующий урок", "около N мин", "Не удалось загрузить курс" (the course error's title: until #220 an h2 in the Card's place, R2 page-level retry table; from #220 [ES1](#ES1)), "Прогресс недоступен, показан первый урок", "Все доступные уроки пройдены" and "Новые модули появятся в каталоге" (until #220), "В курсе пока нет готовых уроков" (no visible lesson), "Пройдено уроков: N из M", "N из M уроков", "N из M", "Пока нет пройденных уроков", "Прогресс недоступен" (until #220 the progress section's; from #220 [ES3](#ES3)); from #220 (#218): "Не удалось загрузить курсы", "Следующий урок: <lesson title>", the course name (data); from #220 (#218, #147) the end Card titles ([A218-2](#A218-2)) "Все уроки, которые проверяет платформа, пройдены" and "Все уроки, которые проверяет платформа, завершены", and "Платформа пока не проверяет ни один урок курса" (a block in the empty form whose course has visible lessons and no counted lesson, "Rules (#218)" row "course block"); from #220 (#222) the dashboard status container texts ([AN1](#AN1)), among them "Не удалось загрузить курс: <course name>"; F18.3-F18.5: the row "dashboard, progress (#72)" |
 | dashboard, progress (#72) | F18.3 (from #35): section h2 "Последние попытки" (also the name of its `ul`, `aria-labelledby`), the empty text "Попыток пока нет"; each row one link whose name is its fields joined by ". " (`progress.md` A72-19): lesson title (data), date and time (data, format below), the attempt summary (set "attempt summary"), from #37 the attempt cost (set "cost"), for example "Закрытый контур. 3 ноября, 18:40. Пройдено проверок: 1 из 1". F18.4 (from #35): section h2 "Где трудно" (also the name of its `ul`), the empty text "Пока нет проверок, которые не удаются"; each row one link whose name is its fields joined by ". ": check title (data), lesson title (data), and "Закрыта: не пройдено" (set "check status") or "Неудачных попыток: N" / "Неудачных попыток: N из M" (set "check row note", one check's results). An empty section holds its empty text in place of the `ul`. F18.5 (from #37): h2 the total (set "cost"), the note "Расход агента в терминале сюда не входит"; its `section` has no accessible name (`progress.md` F18 keyboard path). Date and time format (both pages): day, month name in the genitive, hours and minutes in the learner's local time, "4 ноября, 14:05"; the year after the month when it is not the current year, "4 ноября 2025, 14:05"; in `<time datetime="<ISO 8601>">`. The #50 strings "Слабые темы" and "Слабых тем пока нет" are dropped (vocabulary, "checks where the learner struggles") |
 | lesson, attempt history (F19; #72) | from #35, below the check list of the Проверки tab: section h3 "История попыток" (also the name of its `ul`); in the error state the h3 reads "История попыток недоступна" with "Повторить", and when the re-read started by the first attempt record (the first run's end, the first answered quiz send, or a visibility re-read that finds a record this page has not shown: sent in another browser tab, or this page's own timed-out send the server recorded) fails the same text is written once into the visually hidden history status container (R2, `progress.md` F19 error states); the empty text "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (in place of the `ul`), and "Попыток пока нет" alone from the moment the first run disables "Проверить" ("Дождитесь окончания проверки", "Результат проверки ещё не получен") until the history re-read after that run returns, and in place of the long text on a lesson whose check bar has no "Проверить" (a quiz-only lesson, from #36, not drawn) (`progress.md` F19 empty states); each attempt row a disclosure button whose name is its fields joined by ". " (`progress.md` A72-19): "№ N" (vocabulary, "attempt number"), date and time (format in the row above), the attempt summary, from #37 the attempt cost, for example "№ 3. 4 ноября, 14:05. Пройдено проверок: 1 из 2. Проверок с незасчитанной попыткой: 1"; an attempt with no check result a plain list item (`li`, `tabindex="-1"`, not a button) whose text holds the same fields, joins and order and the summary "Сбой проверки, попытка не засчитана", for example "№ 2. 4 ноября, 13:50. Сбой проверки, попытка не засчитана"; in an open panel per result: check title (data) or check id (data) with "Этой проверки больше нет в уроке", the result's status word (set "check status", result words only, `progress.md` F19.2), the grader message (data), for a quiz result "Верно C из Q." (set "quiz") in its place, "Подробности" with the raw error (data), from #37 / #39 "Стоимость попытки: $N" (set "check row note", #69), from #37 the review block (set "mentor"). The panel's list has no name of its own; the section has none either (no `region` landmark inside "Урок", `progress.md` F19 keyboard path). The three strings "История попыток", "Попыток пока нет. ..." and "История попыток недоступна" are also in the row "lesson (F6-F13, F19)" below, marked "(from #35, F19)" there |
-| catalog (F5, F6) | "Не удалось загрузить курс" (the course error's title, the page h1, R2 page-level retry table), "Прогресс недоступен", "Уроки модуля готовятся", "Сначала пройдите: <lesson title>" |
-| not-found (F5, F7) | "Страница не найдена" (`<title>` and h1), "Возможно, в адресе опечатка или ссылка устарела." (the one sentence under the h1, in every state), and the action "Открыть курс" (only while the course id is known, R6 "Course id unknown"). No other text in `main`: no "404", no breadcrumb, no search |
+| catalog (F5, F6) | "Не удалось загрузить курс" (the course error's title, the page h1, R2 page-level retry table), "Прогресс недоступен", "Уроки модуля готовятся", "Сначала пройдите: <lesson title>"; from #220 (#218) "Другие курсы" and its links (data) |
+| not-found (F5, F7) | "Страница не найдена" (`<title>` and h1), "Возможно, в адресе опечатка или ссылка устарела." (the one sentence under the h1, in every state), and the action "Открыть курс" (only while the course id is known, R6 "Course id unknown"; from #220 [A218-12](#A218-12)). No other text in `main`: no "404", no breadcrumb, no search |
 | lesson tabs | left pane "Теория", "Задание", "Проверки", "Квиз" (D2); environment "Терминал", "Редактор" (D5); one-pane switch "Урок", "Окружение" |
-| lesson (F6-F13, F19) | "Не удалось загрузить курс" (`<title>` and h1 when the course cannot be read, F7 error states), "около N мин", "Чему научитесь", "Содержание", "Источники", "проверено <date>", "Не удалось загрузить текст урока" (the text load error's title, an h2 in the tab panel, R2 page-level retry table), "Не скопировано, выделите текст вручную", "Окружение и проверки появятся в следующей версии платформы" (M0 lesson only), "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" (from #34, a lesson with a `workspace` and no counted check, `checks.md` "A lesson with no counted check"; #147), the key hint "`F6` или Ctrl+Shift+. (клавиша Ю): следующая область" (macOS: "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю): следующая область"), the split handle's accessible name "Граница панелей" and its tooltip "Перетащите или щёлкните, чтобы сменить ширину" (F9.3), the reset dialog "Сбросить рабочую папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.", the tab name "Проверки, идёт проверка" (visually hidden part during a run), "История попыток", "Попыток пока нет. Нажмите "Проверить", когда будете готовы.", "История попыток недоступна" (from #35, F19). The Задание tab renders task.md's own headings ("Что в рабочей папке", "Что сделать", "Что значит "готово"", "Как проверяется", "Попытки и подсказки") as written |
+| lesson (F6-F13, F19) | "Не удалось загрузить курс" (`<title>` and h1 when the course cannot be read, F7 error states), "около N мин", "Чему научитесь", "Содержание", "Источники", "проверено <date>", "Не удалось загрузить текст урока" (the text load error's title, an h2 in the tab panel, R2 page-level retry table), "Не скопировано, выделите текст вручную", "Блок кода" (accessible name of a Теория, Задание or quiz explanation code block that overflows and so takes Tab, #136; `lesson-environment.md` "Code blocks that scroll"), "Окружение и проверки появятся в следующей версии платформы" (M0 lesson only), "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" (from #34, a lesson with a `workspace` and no counted check, `checks.md` "A lesson with no counted check"; #147), the key hint "`F6` или Ctrl+Shift+. (клавиша Ю): следующая область" (macOS: "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю): следующая область"), the split handle's accessible name "Граница панелей" and its tooltip "Перетащите или щёлкните, чтобы сменить ширину" (F9.3), the reset dialog "Сбросить рабочую папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.", the tab name "Проверки, идёт проверка" (visually hidden part during a run), "История попыток", "Попыток пока нет. Нажмите "Проверить", когда будете готовы.", "История попыток недоступна" (from #35, F19). The Задание tab renders task.md's own headings ("Что в рабочей папке", "Что сделать", "Что значит "готово"", "Как проверяется", "Попытки и подсказки") as written |
 | lesson, accessible names (#69) | "Навигация" (breadcrumb `nav` label), "Область" (one-pane switch tab list label), "Разделы урока" (left-pane tab list label), "Окружение" (environment tab list label), "Терминал" (terminal frame name), the visually hidden region headings "Урок", "Проверка", "Окружение", "Уведомления" (the page region row of the vocabulary). The user menu is named by its trigger, the email (data, not copy) |
 | lesson, checks (F13, F14; #69) | the Проверки tab panel heading "Проверки"; the tab's visually hidden running part ", идёт проверка"; every check status, row meta, row note, status line text, disabled reason and the budget confirmation copy are in the closed sets above, and every button in Action labels. Grader messages and raw errors under "Подробности" are data, shown verbatim, not copy |
-| lesson, quiz (F15; #70, from #36) | the tab label "Квиз" with no state suffix (unlike "Проверки, идёт проверка", nothing in the quiz changes while the learner is on another tab); the panel heading is the quiz check `title` (data); the question heading "Вопрос I из Q", which is also the accessible name of its radio group or checkbox group (the prompt is the group's description); "Код к вопросу" (accessible name of a prompt's code block that overflows and so takes Tab); "Засчитывается только точный набор ответов" (note under every `multiple` prompt); per-question errors "Выберите ответ" (`single`) and "Выберите хотя бы один вариант" (`multiple`); error-summary links "Вопрос I из Q: выберите ответ" and "Вопрос I из Q: выберите хотя бы один вариант"; "Отправляем..." (busy label of "Отправить ответы"); result descriptions "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." (limit known), "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." (limit unknown), never after a refused send, and "Ниже верные ответы и пояснения." (pass, close, and a refusal that finds the quiz passed or closed); the explanation heading "Пояснение"; the result block's lesson line reuses the check bar's "Урок пройден" (from #69 also "Урок завершён: не пройден. Пройдено: N из M"). Prompts, options and explanations, including "Выберите все верные.", are quiz content (data), not copy |
+| lesson, quiz (F15; #70, from #36) | the tab label "Квиз" with no state suffix (unlike "Проверки, идёт проверка", nothing in the quiz changes while the learner is on another tab); the panel heading is the quiz check `title` (data); the question heading "Вопрос I из Q", which is also the accessible name of its radio group or checkbox group (the prompt is the group's description); "Код к вопросу" (accessible name of a prompt's code block that overflows and so takes Tab); "Засчитывается только точный набор ответов" (note under every `multiple` prompt); per-question errors "Выберите ответ" (`single`) and "Выберите хотя бы один вариант" (`multiple`); error-summary links "Вопрос I из Q: выберите ответ" and "Вопрос I из Q: выберите хотя бы один вариант"; "Отправляем..." (busy label of "Отправить ответы"); result descriptions "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." (limit known), "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." (limit unknown), never after a refused send, and "Ниже верные ответы и пояснения." (pass, close, and a refusal that finds the quiz passed or closed); the explanation heading "Пояснение"; a fenced block in an explanation that overflows is named "Блок кода" (the row "lesson (F6-F13, F19)"; #136), not "Код к вопросу"; the result block's lesson line reuses the check bar's "Урок пройден" (from #69 also "Урок завершён: не пройден. Пройдено: N из M"). Prompts, options and explanations, including "Выберите все верные.", are quiz content (data), not copy |
 
 ### Action labels
 
@@ -116,14 +129,16 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | Action | Label | Flows | v1 |
 |--------|-------|-------|----|
 | skip to the content | "К содержимому" | every page | yes |
-| open the dashboard (top bar) | "Академия" (brand link), "Главная" (nav link) | F4 | yes, every page with the top bar |
-| open the catalog (top bar, lesson breadcrumb) | "Курс" | F5 | yes, from #30 (R6, "Before the catalog ships"); not while the course id is unknown (R6, "Course id unknown") |
+| open the dashboard (top bar) | "Академия" (brand link), "Главная" (nav link) | F4; from #220 F20, F21, F22 | yes, every page with the top bar |
+| open the catalog (top bar, lesson breadcrumb) | "Курс" | F5 | yes, from #30 (R6, "Before the catalog ships"); not while the course id is unknown (R6, "Course id unknown"); until #220 |
+| open a course's catalog (block heading, course crumb, "Другие курсы" link) | the course name (data) | F20, F22, F5 | from #220 (#218) |
+| open a course's next lesson (course block) | "Следующий урок: <lesson title>" | F20 | from #220 ([A218-4](#A218-4)) |
 | sign in | "Войти" | F1 | yes |
 | sign in again after expiry | "Войти снова" | F2 | yes |
 | sign out | "Выйти" | F3 | yes |
 | open the next lesson | "Начать" (lesson not started, R5) / "Продолжить" (started) | F4 | yes |
-| open the catalog | "Открыть курс" | F4, F5, F7, F8 | yes, from #30 (R6, "Before the catalog ships"); on the not-found page not while the course id is unknown (R6, "Course id unknown") |
-| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F15, F16, F18, F19 | yes where its flow is v1 (F1, F4, F5, F7, F8, F18); F15 D2; F16 D3; F19 from #35. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states) |
+| open its course's catalog | "Открыть курс" | F4, F5, F7, F8; from #220 F20, F22 | yes, from #30 (R6, "Before the catalog ships"); on the not-found page not while the course id is unknown (R6, "Course id unknown"); from #220 [A218-12](#A218-12) |
+| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F15, F16, F18, F19, F21 | yes where its flow is v1 (F1, F4, F5, F7, F8, F18); F15 D2; F16 D3; F19 from #35; F21 from #220. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states) |
 | expand / collapse the outcomes | "Показать все" / "Свернуть" | F7 | yes |
 | copy a code block | "Копировать" | F7 | yes |
 | start a stopped environment | "Запустить снова" | F8, F10 | yes |
@@ -133,16 +148,17 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | reset the files | "Сбросить рабочую папку"; dialog buttons "Сбросить" / "Отмена" | F11 | yes |
 | toggle the terminal screen reader mode | "Режим для экранного диктора" (a checkbox item in "Действия") | F9, F11 | yes |
 | reconnect the terminal | "Переподключиться"; new shell "Открыть новый сеанс" | F9 | yes |
+| take the terminal back into this tab | "Открыть здесь" | F9 | yes |
 | reconnect to the check result stream | "Переподключиться" (the same label: the same job on another stream; like the terminal's, it starts a new reconnect cycle) | F13 | yes |
-| show raw error details | "Подробности" | F8, F13, F19 | yes (F13: inside an open runner-error row); F19 from #35, inside an open attempt panel |
+| show error details | "Подробности" | F8, F13, F19 | yes (F8: the service's error code only, `lesson-environment.md` [A108-3](lesson-environment.md#A108-3); F13: the raw error, inside an open runner-error row); F19 from #35, the raw error, inside an open attempt panel |
 | run the checks | "Проверить" | F13 | yes |
 | open the results | "Открыть результаты" | F13 | yes |
 | move focus to the environment | "К окружению" | F13 | yes |
 | confirm a run that spends tokens | "Запустить" / "Отмена" (budget confirmation) | F13 | no, from #37 / #39 |
 | take the quiz | "Пройти квиз"; send "Отправить ответы" | F13, F15 | no, D2 (#36) |
 | open the quiz outcome from the quiz notice | "Открыть квиз" | F15 | no, D2 (#36) |
-| ask for a review | "Разобрать с ментором"; reply "Ответить" | F13, F14, F15, F16 | no, D3 (#37) |
-| ask for a hint | "Попросить подсказку"; next level "Следующая подсказка" | F13, F17 | no, D3 (#37) |
+| ask for a review | "Разобрать с ментором" | F13, F14, F15, F16 | no, from #37 ([A71-12](#A71-12)) |
+| ask for a hint | "Попросить подсказку"; next level "Следующая подсказка"; a level by name "Скелет", "Скажи прямо" | F13, F14, F17 | no, from #37 ([A71-12](#A71-12)) |
 | reload the editor | "Перезагрузить редактор" | F12 | no, D5 (#40) |
 
 ## Interaction rules
@@ -165,7 +181,7 @@ are the "disabled reason" set above. Every disabled control in v1:
 | "Проверить" (F13) | the environment is stopped or failed to start (F8 errors, F10.3) | "Сначала запустите окружение" | "К окружению", right after it in the Tab order; then "Открыть результаты" if a run ended on this page (F13.4) |
 | "Проверить" (F13) | a run of this lesson is going, started in this tab, another tab or before a reload, or its result stream is reconnecting, automatically or after "Переподключиться" (F13.2, F13 error states) | "Дождитесь окончания проверки" | "Открыть результаты" only after the run |
 | "Проверить" (F13) | reconnecting the result stream failed (F13 error states) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order |
-| "Проверить" (F13, F14) | nothing to run (`checks.md` "Run composition"), only on a lesson with a counted check: the server reports the lesson "Не пройден", no counted check open and at least one closed (S3, F14.4; a "Пройден" lesson whose added check closed is not S3, D5); or, from #37 / #39, the lesson is passed and a run would include no check (S12, following from S11 and S2) | "Проверки завершены" | "Открыть результаты", from page load |
+| "Проверить" (F13, F14) | nothing to run (`checks.md` "Run composition"), only on a lesson with a counted check: the server reports the lesson "Не пройден", no counted check open and at least one closed (S3, F14.4; a "Пройден" lesson whose added check closed is not S3, #147); or, from #37 / #39, the lesson is passed and a run would include no check (S12, following from S11 and S2) | "Проверки завершены" | "Открыть результаты", from page load |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | a run is going, once this page knows of it (its own run, or attached after a refusal, F11 error states) | "Дождитесь окончания проверки" | - |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the environment is not running (creating, starting, stopped, an F8 error) | "Доступно, когда окружение работает" | the status bar's own action ("Повторить", "Запустить снова") |
 | "Войти" (F1.3) | the form is being sent | none: the busy label "Входим..." replaces the label and is the reason | - |
@@ -189,8 +205,10 @@ counted check never shows this reason: it has no check bar (`checks.md` "A lesso
 the Tab order are the same in every state, and its reason says why nothing runs. The reason "Проверка уже
 идёт в другой вкладке" (#50) is dropped (S8).
 
-Deferred cases follow the same rule: locked hint levels with "Откроется, когда проверка будет закрыта"
-(D3). A menu item in "Действия" carries its reason as a second line inside the item, with the same
+Deferred cases follow the same rule: from #37 the mentor controls and the mentor reason of "Проверить",
+with its place in the order above ([A71-7](#A71-7)). For a row of adjacent controls that share a reason,
+one reason text right after the row, tied to each of them by `aria-describedby`, is the text next to each.
+A menu item in "Действия" carries its reason as a second line inside the item, with the same
 `aria-describedby`.
 
 ### R2: live regions
@@ -210,7 +228,7 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   `aria-hidden` on the rest of the page and spares only `[aria-live]` nodes and their ancestors (`quiz.md`
   "Away"; FU11). The container is the only live element: a component inside it drops its own live role (the
   app's `Alert` renders `role="alert"` by default, `ui/alert.tsx:36`, and takes `role={undefined}` there, as
-  `notifications.tsx:57-58` does for F2.1), so nothing is announced twice or with another politeness.
+  `notifications.tsx` does for F2.1, its `Alert` with `role={undefined}`), so nothing is announced twice or with another politeness.
 - Live containers on the lesson page whose course was read, and nothing else: the environment status text
   (`role="status"`), the check bar status line (`role="status"`, empty on load except in the nothing-to-run
   state; which changes are announced and which are rendered silently, by one rule: `checks.md` "Live
@@ -251,9 +269,9 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   (`quiz.md` "Loading"). It never meets the history status container, because each is written only while
   its own left-pane tab panel is shown. Not the quiz notice, for the reason given for the history error
   (a landmark and `F6` stop for a message of one tab panel) and because the notice is P9's channel for a
-  send. D3 adds the review's `role="status"` ("Разбор готов"). Other pages with the top bar, and the lesson
+  send. From #37 the mentor status container ([A71-9](#A71-9)). Other pages with the top bar, and the lesson
   page whose course cannot be read (no "Проверка" or "Окружение" region exists then, R3): the
-  "Уведомления" containers only.
+  "Уведомления" containers only; from #220 the dashboard also holds [ES6](#ES6).
   Sign-in has no live container: every error after "Войти" moves focus to its message, and a submit with
   an empty field moves focus to the first empty field (`auth.md` F1, keyboard path), so a screen reader
   reads the error at the focus point.
@@ -289,12 +307,13 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   next reached. A change that removes nothing focused moves no focus. When the budget confirmation closes
   because of such a change, focus moves to "Проверить" first and the status text is set after (#69's
   `checks.md` B6, B23), because the page behind an open modal is inert. Every such transition of the checks
-  is listed with its focus target in `checks.md` "Background changes and focus" (B1-B26). The same order
+  is listed with its focus target in `checks.md` "Background changes and focus" (B1-B26), from #37 the
+  mentor controls' in [A71-7](#A71-7) and [A71-8](#A71-8). The same order
   resolves a return target that is gone (next bullet).
 - Focus when a focused alert disappears: after "Продолжить работу" (F10.2) focus returns to the element
   that had it before focus entered "Уведомления", or, if there was none, to the R3 landing of the shown pane's
   region. If that element is gone or no longer focusable when the warning closes (an answer to a quiz send
-  replaced the busy button or the options with the review; P8 removed "К окружению"), focus goes where the
+  replaced the busy button or the options with the quiz review; P8 removed "К окружению"), focus goes where the
   rule above sends it for the place the element was in. The page's other focus returns (a menu closing to its
   trigger, the reset dialog to "Действия", the budget confirmation to "Проверить") go to controls that are
   always rendered while the menu or dialog is open ("Действия" and the user menu button in every state,
@@ -310,17 +329,19 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   (P9)").
 - Focus when an activated control removes itself (R1 and R2 share this rule; R1 keeps a blocked control in
   place, so this is only about a control the new state replaces): a status-bar action ("Повторить",
-  "Запустить снова", "Переподключиться", "Открыть новый сеанс") moves focus to what the R3 table names for
+  "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый сеанс") moves focus to what the R3 table names for
   the region's new state (for example "Действия" while starting); the check bar's "Переподключиться" (F13)
   moves focus to "Проверить", the R3 landing of "Проверка". A page-level "Повторить" moves focus to
   what replaced the block (`tabindex="-1"`, its heading when it has one), or, when the load fails again, to
-  the error's own heading, and the `<title>` is the one of the page now shown. The target of each
+  the error's own heading, and the `<title>` is the one of the page now shown (from #220 on the dashboard
+  also [FB1](#FB1)-[FB7](#FB7)). The target of each
   page-level retry, per outcome, under the retry focus guard below the table:
 
   | Retry | Loads | Fails again | Loads, but the URL is a way into the not-found page (page inventory, not-found Route) |
   |-------|-------|-------------|----------------------------------------------------------------|
-  | dashboard course error | the h2 (`tabindex="-1"`) of what now stands in the Card's place: the Card heading "Следующий урок"; from #35 the finished Card title "Все уроки, которые проверяет платформа, пройдены" or "... завершены"; the no-counted-lesson Empty title "Платформа пока не проверяет ни один урок курса" (#147); with no visible lesson `main` itself, whose Empty has no heading and nothing focusable (`dashboard.md` F4 error states); `<title>` "Главная" | the error heading "Не удалось загрузить курс" (h2, `tabindex="-1"`, the Alert title, in the Card's place); `<title>` "Главная" | - (the dashboard URL names no course) |
-  | dashboard progress section | the section heading (the course line) | the section heading "Прогресс недоступен" | - |
+  | dashboard course error (until #220) | the Card heading (vocabulary row "Card heading"); `<title>` "Главная" | the error heading "Не удалось загрузить курс" (h2, `tabindex="-1"`, the Alert title, in the Card's place); `<title>` "Главная" | - (the dashboard URL names no course) |
+  | dashboard progress section (until #220) | the section heading (the course line) | the section heading "Прогресс недоступен" | - |
+  | dashboard course block, root and progress errors (from #220) | [RO1](#RO1), [RO3](#RO3), [RO4](#RO4), [RO6](#RO6) | [RO2](#RO2), [RO5](#RO5), [RO7](#RO7) | - (the dashboard URL names no course) |
   | catalog course error | the course h1; `<title>` the course title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson course error | the lesson h1; `<title>` the lesson title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson text load error | the reloaded tab panel; `<title>` unchanged | the error heading "Не удалось загрузить текст урока" (h2, `tabindex="-1"`, the Alert title, in the tab panel); `<title>` unchanged | - (the course was read) |
@@ -328,28 +349,32 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   | quiz load error (from #36) | the quiz panel heading (the check title); `<title>` unchanged | the error heading "Не удалось загрузить квиз" (h3, `tabindex="-1"`, the Alert title, under the panel heading); when the guard keeps focus where it is and the Квиз panel is shown, the quiz load status container says "Не удалось загрузить квиз" (list above, `quiz.md` "Loading"); `<title>` unchanged | - (the course was read) |
 
   The not-found h1 (`tabindex="-1"`) is the target in the last column because it is the heading of what
-  replaced the block and it is read before "Открыть курс"; the not-found page reached any other way does not
+  replaced the block and it is read before "Открыть курс" (from #220 where [A218-12](#A218-12) shows it); the not-found page reached any other way does not
   move focus. Every "Fails again" target is a heading with `tabindex="-1"` that names the error (in the
   course, text and quiz load errors the Alert title itself, in the catalog `#state-course-error`
-  composition, `.alert-title` sized `text-sm`; in the progress and history rows the section heading), and
+  composition, `.alert-title` sized `text-sm`; in the progress and history rows the section heading; from
+  #220 the targets of [RO2](#RO2), [RO5](#RO5) and [RO7](#RO7)), and
   never "Повторить" itself, because focus on an element that already has it fires no focus event (HTML focusing steps), so a screen
   reader would say nothing. The retry starts on "Повторить" (or, for the quiz, on the panel heading its
   loading state focuses) and ends on the heading, a different element, so the focus move is real and the
   heading is read with its level, also on a second, third or later failure whose text equals the first one's.
-  A "Fails again" move needs no live container and no text gap, because no text is set; the one container a
-  retry writes is the quiz load status container, for a quiz failure that the guard keeps from moving focus
-  (list above). Pressing a page-level "Повторить" that stays rendered while its retry runs (every row except the
+  A "Fails again" move needs no live container and no text gap, because no text is set for it; the containers a
+  retry writes are the quiz load status container, for a quiz failure that the guard keeps from moving focus
+  (list above), and from #220 the dashboard status container ([AN1](#AN1)). Pressing a page-level "Повторить" that stays rendered while its retry runs (every row except the
   quiz load error, whose loading state removes it) puts focus on it when the press did not, because a
   pointer press may not focus the button (Safari, MDN "Clicking and focus"), and the retry then starts on
   "Повторить" in every browser, so the "Fails again" move always goes to a different element. A `tabindex="-1"` heading is skipped by the `F6`
   landing (R3) and by Tab, so no landing and no Tab order changes; the next Tab from the heading reaches
   "Повторить".
-  **Retry focus guard.** A retry's closing focus move (its "Loads" or "Fails again" target) is made only
-  when focus is still on "Повторить", on `body`, or inside the block the retry belongs to, and the target is
-  shown; otherwise focus stays where the learner put it. The block: the dashboard course error's Alert, the
-  dashboard progress section, `main` for the catalog and lesson course errors, the text load error's tab
-  panel, the F19 history section, and for the quiz the Квиз tab panel (its heading, which the loading state
-  focuses, included). Because a learner who moved on before the answer must not be pulled back: two panes,
+  <a id="retry-focus-guard"></a>**Retry focus guard.** A retry's closing focus move (its "Loads" or "Fails
+  again" target) is made only when focus is still on "Повторить", on `body`, or inside the block the retry
+  belongs to, and the target is shown; otherwise focus stays where the learner put it (from #220 on the
+  dashboard: [FB1](#FB1)-[FB7](#FB7)).
+  When it is judged:
+  [RG1](#RG1). The block: until #220 the dashboard course error's Alert and the dashboard progress section;
+  `main` for the catalog and lesson course errors (from #220 the dashboard and catalog blocks: [RG2](#RG2));
+  the text load error's tab panel, the F19 history section, and for the quiz the Квиз tab panel (its
+  heading, which the loading state focuses, included). Because a learner who moved on before the answer must not be pulled back: two panes,
   "Повторить" pressed, then a click into the terminal; a Shift+Tab to the top bar or the Квиз tab, whose arrow
   keys then keep working; an open menu, whose focus trap (Radix `FocusScope`) would fight a script focus move
   or close the menu. A hidden target cannot take focus at all (HTML focusing steps), so a retry that ends
@@ -357,8 +382,8 @@ Deferred cases follow the same rule: locked hint levels with "Откроется
   but the quiz the error stays rendered, unchanged, while its retry runs, so a failure changes nothing on
   screen, and in every row a load that succeeds is page content, not a message about it; the quiz load
   error's loading state replaces the error with Skeletons, so a failure there is visible again and the quiz
-  load status container says it (list above). The guard covers the "Loads" and "Fails again" columns; the
-  not-found column keeps its statement here and is #95's (FU1-FU4). Sign-in's "Повторить" sends the form, so focus moves to "Войти", which reads "Входим..." (R1
+  load status container says it (list above); a dashboard re-read from #220: [AN1](#AN1). The guard covers the "Loads" and "Fails again" columns; the
+  not-found column keeps its statement here and is #95's (FU1). Sign-in's "Повторить" sends the form, so focus moves to "Войти", which reads "Входим..." (R1
   row).
 - Focus never falls back to `body`.
 
@@ -389,6 +414,10 @@ below) is no stop.
   Ctrl+Shift+, (previous), matched by `KeyboardEvent.code` (`Period`, `Comma`), so it works under the
   Russian layout, where these are the physical keys Ю and Б; Ctrl, not Cmd, on macOS too. Why this chord:
   `lesson-environment.md` F9, "Leave key decision".
+- While any menu or modal dialog is open (for example the user menu, "Действия", the reset dialog or the
+  budget confirmation; the class is `quiz.md` "Open menu or modal dialog"), the cycle is off: the page
+  consumes `F6`, Shift+`F6` and the chord, and focus stays inside. Esc closes a menu onto its trigger, and
+  `F6` works from there (#106 items 9 and 11), because a modal keeps focus until it closes.
 - Focus lands on the region's first focusable element in DOM order. Every region in every state has one,
   because disabled actions stay focusable (R1):
 
@@ -405,29 +434,31 @@ below) is no stop.
 | Проверка | every state of a lesson with checks the platform runs: before a run, running (own or attached), result stream reconnecting or failed, environment creating, starting, stopped or failed, after a run, nothing to run (S3; a passed lesson for which a run would include no check, S12) | "Проверить" (enabled, or `aria-disabled` with its reason, R1) |
 | Проверка | the M0 lesson; a lesson with no check the platform runs (no counted check, R6; its line "Платформа пока не проверяет этот урок..." is in "Урок" and not focusable) | no stop: the region does not exist |
 | Окружение | one-pane mode, either pane shown | the switch tab "Окружение" (`F6` shows the pane if it was hidden) |
-| Окружение | two panes: creating, starting, slow start, running, reconnecting, API key warning | "Действия" |
-| Окружение | two panes: Docker not running, image missing | "Повторить" |
+| Окружение | two panes: creating, starting, slow start, running, reconnecting, API key note | "Действия" |
+| Окружение | two panes: Docker not running, image missing, start failed | "Повторить" |
 | Окружение | two panes: stopped (F10.3), limits hit | "Запустить снова" |
-| Окружение | two panes: environment rejected | "Открыть курс" |
+| Окружение | two panes: environment rejected (another service version) | "Открыть курс" |
+| Окружение | two panes: taken over | "Открыть здесь" |
 | Окружение | two panes: reconnect failed | "Переподключиться" |
 | Окружение | two panes: shell exited | "Открыть новый сеанс" |
+| Окружение | two panes: session expired (F2.1) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
 | Окружение | the M0 lesson; a lesson without the `workspace` field | no stop: the region does not exist |
 
   In the status bar the order is status action, "Подробности", "Действия", then the tab list Терминал /
   Редактор, then (one more Tab) the terminal. In one-pane mode the switch comes before all of them.
 - **One-pane mode** (below 1024 px, down to 320 px, decision A8): "Урок" and "Окружение" share one area
   and the same order holds. The switch "Урок / Окружение" (a tab list of two tabs) is drawn at the top of
-  the area and belongs to the shown pane's region as its first focusable element; the hidden pane is
-  `hidden`, so exactly one switch is in the accessibility tree. When the cycle reaches the hidden pane,
+  the area and belongs to the shown pane's region as its first focusable element; the hidden pane is out of
+  sight and unreachable by pointer, keyboard and the accessibility tree, so exactly one switch is in that
+  tree (the app keeps it laid out, so the terminal keeps its fitted size, #106). When the cycle reaches the hidden pane,
   `F6` shows that pane and focuses its switch tab, so the order does not depend on the width. Arrow keys in
   the switch change the pane (WAI-ARIA tabs). Every control that moves focus into the other pane switches
   the area first: "К окружению" to "Окружение", "Открыть результаты" to "Урок". The check bar stays visible
   under the area at every width.
 - On pages other than the lesson page the cycle is "Верхняя панель", "Уведомления" (if non-empty), `main`;
   in `main` focus lands on its first focusable element (dashboard: the card's button or "Повторить", or
-  "Открыть курс" in the finished Cards and the no-counted-lesson Empty, #147; catalog: the first module link
-  or "Повторить"; not-found: "Открыть курс"); with nothing focusable in `main` ("В курсе пока нет готовых
-  уроков", no visible lesson; not-found while the course id is unknown), on
+  "Открыть курс", until #220; from #220 the "Rules (#218)" row "Tab order in `main`, `F6`"; catalog: the first module link or "Повторить"; not-found: "Открыть курс"); with nothing
+  focusable in `main` ("В курсе пока нет готовых уроков"; not-found while the course id is unknown), on
   `main` itself (`tabindex="-1"`). The lesson page whose course cannot be read follows this bullet too:
   its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in has no top bar and no
   cycle; `F6` keeps its browser meaning there. Tab order alone also reaches everything on these pages.
@@ -451,7 +482,12 @@ below) is no stop.
   handle (F9.3), which sits in the DOM after "Проверка" and before "Окружение" and belongs to no region
   (no `F6` stop); "Окружение" in the order of R3. The prerequisite links are therefore the first controls
   after the lesson header, not the first of `main`.
-- One-pane mode with "Окружение" shown: "Урок" is `hidden`, so Tab goes from the top bar (or
+- Inside a Теория or Задание tab panel each code block is "Копировать", then its `pre` only while the `pre`
+  overflows (from #136, `lesson-environment.md` "Code blocks that scroll"); a code block that fits is one
+  stop. In the Квиз panel a code block has no "Копировать", so it is one stop while it overflows and none
+  otherwise: a prompt's block ("Код к вопросу") and, in the quiz review, an explanation's block ("Блок кода")
+  (`quiz.md`, "Question block").
+- One-pane mode with "Окружение" shown: Tab goes from the top bar (or
   "Уведомления") to "Проверка" and then to the switch at the top of the area. This is deliberate: the
   check bar is a sibling between the two panes in the DOM so that the `F6` cycle and the Tab order are
   the same at every width (R3); the check bar is drawn at the bottom, but it is short and always visible,
@@ -480,7 +516,7 @@ per-lesson flag, #50 design notes P2). Opening the page, reading, and the automa
 - lesson status, as the server stores it (`lesson_progress.status` through `storedOutcome`, ADR-0007
   "Amended by #101", rules 4 and 8): "Не начат" = not started (no progress row); "В процессе" = started and
   not finished; "Пройден" once every counted check (R6) is passed, and from then on for good: a check added
-  later, a newly shipped kind, or such a check closing never reopens it (D5, rule 4); "Не пройден" when no
+  later, a newly shipped kind, or such a check closing never reopens it (#101 D5, rule 4); "Не пройден" when no
   counted check is open and at least one is closed, for a lesson that was not "Пройден" (F14.4), and it
   goes back to "В процессе" if a counted check is open again after a deploy, or becomes "Пройден" if its
   closed checks left the lesson and every remaining counted check is passed (rule 4). A lesson with no
@@ -489,8 +525,8 @@ per-lesson flag, #50 design notes P2). Opening the page, reading, and the automa
   процессе", unless it was "Пройден" before a deploy removed its counted checks: the writer keeps
   `completed` whatever the new facts (`nextStoredStatus` in `rules.ts`) and the startup recompute runs on
   `completed` rows too (rule 7), so it stays "Пройден". Either way it counts in no course or module figure
-  and is never the next lesson (rule 8, D6). ADR-0007 rule 8 says such a lesson shows its status "(not
-  started or in progress)", which rule 4 contradicts for that case (FU18, for Stepan). The server computes
+  and is never the next lesson (rule 8, #101 D6). ADR-0007 rule 8 says such a lesson shows its status "(not
+  started or in progress)", which rule 4 contradicts for that case (FU29, for Stepan). The server computes
   this status and every page shows it as received (the dashboard, the catalog, and the check bar's "Урок пройден" in either form / "Урок
   завершён: не пройден"), because two places computing it would disagree; ADR-0007 counts counted checks
   only (rule 1), so the pages and the server share one count;
@@ -506,7 +542,7 @@ with no counted check), but no page reads progress before #35, so the pages stil
 
 A control appears only when the feature behind it works; a control that does nothing is a dead end
 (assumption A15). In v1 these are not shown: the Редактор tab (#40), the Agent tab (D6), the Квиз tab and
-every quiz control (#36), "Разобрать с ментором", "Попросить подсказку" and the review block (#37), the
+every quiz control (#36), the mentor controls and blocks ([A71-12](#A71-12), #37), the
 budget confirmation, "Стоимость попытки: $N" and "Не пройдено: исчерпан бюджет $N" (#37, #39), recent
 attempts, weak topics and attempt history (#35; every member by release: "Progress by release (#72)" below). A check whose kind has
 no shipped runner is not listed, not run and not counted in "Пройдено: N из M" or in the lesson status
@@ -516,7 +552,7 @@ runs `command` checks only (#34); `quiz` arrives with #36, `rubric` with #37, `h
 `bug-hunt` with an issue not yet filed (P3 in the #50 design notes). A lesson with no check the platform
 runs (no counted check) renders as a lesson with no checks: no check bar, no Проверки tab; from #34 it shows
 the line "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" under the header
-(`checks.md` "A lesson with no counted check"). The dashboard skips it (D6, `dashboard.md` "Rule for "next
+(`checks.md` "A lesson with no counted check"). The dashboard skips it (#101 D6, `dashboard.md` "Rule for "next
 lesson""), and the catalog lists it like any lesson. Release states
 of the lesson page (the M0 lesson, v1): `lesson-environment.md`, "Lesson page by release".
 
@@ -538,7 +574,8 @@ The one exception is a course state, not a page: "Course id unknown" below.
 | Release | Pages with the top bar | Top bar, in Tab order after "К содержимому" | `F6` regions (landing) |
 |---------|------------------------|---------------------------------------------|------------------------|
 | before #30 (as #29 shipped) | dashboard | "Академия", "Главная", user menu | "Верхняя панель" ("Академия"); "Уведомления" ("Войти снова", only with the alert); `main` (`main` itself, nothing focusable) |
-| from #30 | dashboard, catalog, lesson, not-found | "Академия", "Главная", "Курс" (left out on all four while the course id is unknown), user menu | R3: lesson page regions; other pages "Верхняя панель" ("Академия"), "Уведомления", `main` |
+| from #30 until #220 | dashboard, catalog, lesson, not-found | "Академия", "Главная", "Курс" (left out on all four while the course id is unknown), user menu | R3: lesson page regions; other pages "Верхняя панель" ("Академия"), "Уведомления", `main` |
+| from #220 (#218) | dashboard, catalog, lesson, not-found | [A218-3](#A218-3) | as from #30 |
 
 "Главная" carries `aria-current="page"` on the dashboard, "Курс" on the catalog; the lesson page and
 not-found put `aria-current` on neither top-bar link. `F6` lands on "Академия" in "Верхняя панель" in
@@ -587,13 +624,13 @@ element on. The whole class, and what each release renders:
 | "Стоимость попытки: $N" in a history panel | lesson, Проверки | F19.2 | not rendered | not rendered | rendered when the result spends (#37 rubric, #39 hidden-task) |
 | "Не пройдено: исчерпан бюджет $N" in a history panel | lesson, Проверки | F19.2 | not rendered | not rendered | from #39 |
 | the mentor review in a history panel | lesson, Проверки | F19.2 | not rendered | not rendered | rendered (D3 designs the block) |
-| hints in a history panel | lesson, Проверки | F19.2 | not rendered | not rendered | from the release that stores hints with the attempt (`progress.md` A72-16) |
+| hints in a history panel | lesson, Проверки | F19.2 | not rendered | not rendered | not rendered ([A71-11](#A71-11)) |
 | the query parameter `attempt` (Navigation model, "Attempt deep link") | lesson URL | F19 entry | ignored | read | read |
 | "Слабые темы", "Слабых тем пока нет" (#50) | dashboard | - | dropped: no release renders them | - | - |
 
 Every other F18 and F19 statement holds in every release from #30. The `F6` landings (R3) do not change in
-any of these releases: on the dashboard `main` lands on the Card's button, and the history is inside the
-"Урок" region.
+any of these releases: on the dashboard `main` lands on the Card's button (from #220 the "Rules (#218)"
+row "Tab order in `main`, `F6`"), and the history is inside the "Урок" region.
 
 ### R7: attempt limits, known and unknown
 
@@ -606,6 +643,275 @@ server reports it. A quiz follows the same rule ("Попытка A из M" / "П
 closes and its later failures are not counted (S1); a closed check is final (S2). Every element it touches:
 `checks.md` "Attempt limits". The few and many plural forms written out there ("Осталось 2 попытки",
 "Осталось 5 попыток") are a record for a later change of S4, not UI text: nothing renders them.
+
+### Mentor review and hints (#71)
+
+The one statement of how F16 and F17 (`mentor.md`) behave, from #37. Each decision answers a question of
+the #71 research note (`plans/71-mentor-review-research.md` §5, Q1-Q14, a working note like the #50 ones);
+Stepan confirms the decisions, and where they depart from the note's defaults, in the #71 PR. No rule here
+depends on the course, so "Several courses (#218)" is unchanged.
+
+- <a id="A71-1"></a>**A71-1. When a review is offered.** "Разобрать с ментором" is in the open panel of a
+  check row, the quiz check row excepted, whose check has a result, is not passed, and whose latest result
+  is not a runner error; and in the closed quiz block (F15.6). It reviews the check's latest result, only
+  on a press; once that result has a review block (A71-5), the button does not return for it. Because
+  task.md promises "после 5 неудачных интерфейс предложит ментора" and "разбор с ментором" after a close,
+  and the threshold field `attempts.mentorAfter` is optional (no module 04 check has it), so an offer from
+  the first failure on reaches every check; every review is paid, so it runs only on a press (Q1); a runner
+  error graded nothing the learner did; and the quiz says which answers are wrong only once passed or
+  closed (F15.4, F15.5), so an earlier review would tell what the quiz withholds.
+- <a id="A71-2"></a>**A71-2. Consent and cost.** "Разобрать с ментором", the review's "Повторить" and each
+  hint control open no dialog: each is described by "до $N" (visible, `aria-describedby`), $N the per-call
+  budget of #37. A review adds to its attempt's cost and to the total (ADR-0007 item 11). Because a
+  dialog per rung would double the presses of a four-level ladder (Q2).
+- <a id="A71-3"></a>**A71-3. Grading is not a review.** A rubric check's grading is a check result of the
+  run, under the run's budget confirmation: status word, grader message and score line (A71-4). A review of
+  it is offered by A71-1 like any other. Because ADR-0007 stores the two apart (`check_results`,
+  `mentor_reviews`) and one text in two places would be read twice (Q3).
+- <a id="A71-4"></a>**A71-4. The score line.** In the open panel of a rubric check row, right before the
+  grader message: "Оценка S%, нужно P%", S the latest result's `score` rounded down to a whole percent, P
+  the check's `passScore` in percent. Shown only when the result passed with S >= P or failed with S < P;
+  otherwise (a gate, a criterion at zero, an inverted rule) the grader message alone says why. Not in history
+  panels. Because course text says "нужно 70%" and the stored score is a fraction; rounding down never shows
+  a miss as reaching the bar, and a bar line next to a gated fail would misinform (Q4).
+- <a id="A71-5"></a>**A71-5. The review block.** After a press the block, pending, takes the place of
+  "Разобрать с ментором" (after the counter, the last item of `checks.md` "Open panel"; in the quiz, where
+  F15.6 offers the button) or of its own failed form, and focus moves to its h4 "Разбор ментора"
+  (`tabindex="-1"`). States: pending, the busy display (A71-7); done,
+  the review text (data, verbatim, `pre` as the grader message), "Ментор не видел транскрипт работы с
+  агентом" when the reviewed attempt has no transcript (Q13), "Стоимость разбора: $N" when the server reports
+  a cost (`checks.md` "Money"); failed or timed out, the Alert "Ментор не ответил" with "Повторить" (A71-2),
+  no countdown before (Q14); budget spent, the Alert "Бюджет на разбор исчерпан" with the cost line and
+  "Повторить" (A71-2), no partial text. It shows the review of the latest result only; an older result's
+  review is in the history (A71-10). No reply field. Because nothing stores a reply and each would be
+  another paid call (Q5); the SDK's budget error carries no text and a Socratic text cut mid-sentence
+  misleads (Q9); a spent budget is retried like a failure, and like a
+  hint's (A71-6), because on a closed check or quiz no newer result ever comes (S2), so without it the
+  review task.md promises after a close would be lost.
+- <a id="A71-6"></a>**A71-6. The hint ladder.** In the open panel of a check row, the quiz check row
+  excepted (hints for the quiz are not designed in #71), whose check is not passed and has a result, after
+  the review block or its button, or after the counter when the panel has neither: h4
+  "Подсказки", an `ol` of "Вопрос", "Направление", "Скелет", "Скажи прямо", each received level holding its
+  hint (data, verbatim); then "Попросить подсказку" (nothing received: asks "Вопрос") or "Следующая
+  подсказка" (one level above the highest received; not rendered once "Скажи прямо" is received), then
+  "Скелет" and "Скажи прямо", each only while above the level that "Попросить подсказку" or "Следующая
+  подсказка" asks; a level below the highest received is not asked again. A press puts the busy display
+  (A71-7, `tabindex="-1"`) after the controls and their reason text and moves focus to it. The ladder holds the latest result's
+  hints; a newer result starts an empty one. Lock: on a check with a known attempt limit (R7) that is not
+  closed, every control that asks "Скелет" or "Скажи прямо" is `aria-disabled` with "Откроется, когда
+  проверка будет закрыта" (R1, one text after the row). A failed call shows "Ментор не ответил" or "Бюджет на
+  подсказку исчерпан" after the controls until the next press; the controls stay, and a press asks again (as
+  S7 for runs, and the review's retry, A71-5). Because
+  learning-process §3 names "подсказка", "скелет" and "скажи прямо", a hint answers the files as they are
+  now, task.md locks these levels where they "выдали бы ключ", a check that never closes would keep a
+  false reason forever (Q6, Q7), and on the pressed control, now `aria-disabled`, the new reason is read
+  only when it is next reached (R2).
+- <a id="A71-7"></a>**A71-7. Mentor controls.** The mentor controls are "Разобрать с ментором", the review's
+  "Повторить" and the ladder's controls. During a run that includes the check, none of its mentor controls,
+  block or ladder is rendered, as its grader message is not (`checks.md` "Open panel by status word"); when
+  one of them held focus: R2 "Focus after a background change". A call and a run never overlap: while a
+  call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа ментора" (after "Результат проверки ещё не получен" in R1's order,
+  and winning over the environment reasons as "Дождитесь окончания проверки" does; it never meets that
+  reason or "Проверки завершены", which leave no such check), and the server refuses a run then, and such a
+  call during a run (A71-13 item 3). So the result a call answers stays its check's latest until the call
+  ends, in every tab and across a reload; a closed check or quiz is in no run (S2), so its call blocks
+  nothing. One call per check: until it ends, every mentor control of that check is `aria-disabled`. The
+  busy display, one form for both kinds: "Ментор читает попытку" for a review (it reads the attempt),
+  "Ментор готовит подсказку" for a hint (it reads the files), with the elapsed time (`role="timer"`, R2)
+  counted from the request time the server reports, so every tab and a reload show the same time. Reasons,
+  each next to its control, the ladder's as one text after its row (R1): with no mentor key, reported
+  before any call (FU16), "Ключ API для ментора не задан" (Q10); during a call, "Дождитесь ответа
+  ментора". One reason at a time: the key, the call, the lock (A71-6). The call goes on on the server when the page is left or
+  the session expires (F2) and shows on return (Q12); it needs no running environment and is not activity
+  for the idle stop (F10). Because a learner who only lacks a key must still find the
+  feature (R1), two paid calls on one check help nobody, and a run under a pending call would leave a paid
+  answer with no result on screen to belong to.
+- <a id="A71-8"></a>**A71-8. A call's end and a refused press.** By A71-7 a call ends on the result it
+  answers, so its outcome stands in that check's row panel or closed quiz block, shown or not. At the end,
+  when focus is on `body` or inside that row panel or closed quiz block and the outcome is shown, focus
+  moves to it and nothing is written: a done review to its text (`tabindex="-1"`), a failed or spent review
+  to its Alert title (`tabindex="-1"`), a done hint to its level's item (`tabindex="-1"`), a failed hint to
+  its error text (`tabindex="-1"`). Otherwise focus stays where it is (also with the row collapsed or its
+  tab not shown) and the mentor status container says the outcome (A71-9). "Проверить" drops "Дождитесь
+  ответа ментора" silently (R1). A press the server refuses by A71-13 item 3 (a mentor press, or a run
+  asked while a call runs; only a tab that has not re-read shows such a control enabled) re-reads
+  the check states as a visibility re-read does (`checks.md` B8-B11); a focused control the re-read removes moves
+  focus by R2 "Focus after a background change". Because a 30-60 s call sends the learner to the terminal
+  or another tab (Q11), a learner who moved on must not be pulled back, the outcome is said once, and after
+  a refusal the page shows what the server holds.
+- <a id="A71-9"></a>**A71-9. The mentor status container.** On a lesson page with the region "Проверка",
+  one `role="status"` container (`aria-live="polite"`, visually hidden) inside "Проверка" after the status
+  line, present and empty from load (R2). Texts: "Разбор готов: <check title>", "Подсказка готова: <check
+  title>", "Ментор не ответил: <check title>", "Бюджет на разбор исчерпан: <check title>", "Бюджет на
+  подсказку исчерпан: <check title>"; each no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the status
+  line's or its own last text; emptied silently when a call starts. Because "Проверка" is never unmounted
+  (the Проверки panel may be, FU15), and in "Уведомления" the text would add a landmark and an `F6` stop, as
+  for the history error (R2). This replaces Q11's notice in "Уведомления".
+- <a id="A71-10"></a>**A71-10. Reviews in the history.** In an open history panel (F19.2) a done review of a
+  result follows that result's items in A71-5's done form, with no control; a pending or failed review is not
+  shown there. Because the history records what was said, and a call is asked and retried in the check row.
+- <a id="A71-11"></a>**A71-11. Hints are not in the history.** F19.2 lists no hint, though #37 stores each
+  with the result it answers (A71-13 item 2), until a later DESIGN task draws them there, because the
+  ladder's form has controls that a history panel must not have.
+- <a id="A71-12"></a>**A71-12. Release.** Before #37 none of these is rendered, from #37 all: "Разобрать с
+  ментором" (A71-1), the score line (A71-4), the review block
+  (A71-5), the hint ladder (A71-6), the busy display and the mentor reasons, "Проверить"'s included (A71-7), the mentor status container (A71-9), reviews in
+  history panels (A71-10). One boundary for every member, so no class table (R6).
+- <a id="A71-13"></a>**A71-13. Requirements for #37.** (1) The server reports each check's per-call budget
+  (A71-2) and, with each rubric result, `score` and `passScore` (A71-4). (2) A review is a `mentor_reviews`
+  row with the attempt id of the result it answers and the check id (A71-5, A71-10); a hint is stored with
+  the same two ids and its level (A71-6, A71-11), its storage a schema change of #37 in ADR-0007. (3) At
+  most one pending call per check, a second request refused; no run while a call runs on a check that is
+  not closed, and no such call during a run; a call names the result it answers and is refused unless that
+  is the check's latest result and it holds no done review (for a review) or no done hint of the asked
+  level (for a hint); each refusal a 409, as #34's lock; the check-state read reports, per check, the
+  latest result's review and hints and a pending call with its kind and request time (A71-7, A71-8). (4) A
+  mentor-key signal before any call (A71-7, FU16). (5) On a check with a known limit that is not closed the server refuses "Скелет" and
+  "Скажи прямо", and the mentor names no per-item verdict, because a UI lock cannot bind what the mentor
+  writes (`00-introduction/01-models-and-effort/task.md`: "не говорит, какая карточка или какой вопрос
+  неверны"). (6) No streamed text; the whole body at the end, none after a budget stop (A71-5). (7) A call's end reaches an open page (A71-8). (8) A
+  review reads the transcript of its own attempt only (#38).
+
+## Several courses (#218)
+
+From #220 (FU20). The normal states with several courses and the root error; the error and focus states
+and F21: [Error and focus states (#222)](#errors-222), except `courses.md` "Requirements for #220" item 9.
+From #220 the decisions and rules below replace
+what this file and the other flow files state for the one-course app about the top-bar and breadcrumb
+"Курс" and R6 "Course id unknown", the dashboard's Tab order and `F6` landing, the not-found action, its
+landing and its way on, where F18.1-F18.2 sit ("Rules (#218)" row "course block", A218-6), and the
+courses F18.3-F18.5 cover and the F18.3 and F18.4 row names (A218-13); from #220 the rules of
+[Error and focus states (#222)](#errors-222) replace what they name. `courses.md` holds F20, F22, "Questions for #219" (Q1-Q10) and
+"Requirements for #220". "#218 research §n" cites `plans/218-research.md`, a working note like the #50
+ones.
+
+### Decisions
+
+- <a id="A218-1"></a>**A218-1. The dashboard is the course list.** `/` shows one course block per course
+  of the root; no other page or route lists courses, except "Другие курсы" ([A218-14](#A218-14)). Because
+  for few courses the dashboard already answers "what next", as on Coursera and Open edX (#218 research
+  §5).
+- <a id="A218-2"></a>**A218-2. The Card course.** At most one "Следующий урок" Card: the next lesson of the
+  course with the newest learner activity (`courses.md` Q5) among the courses with a next lesson, else of
+  the first of them in list order. With no next lesson anywhere, the end Card of the course chosen the same
+  way among the courses with a counted lesson (#147, `dashboard.md` "Rule for "next lesson""): "Все уроки,
+  которые проверяет платформа, пройдены" when each of its counted lessons is "Пройден", else "Все уроки,
+  которые проверяет платформа, завершены"; with no counted lesson anywhere, no Card. Because G1 asks for
+  one next step, "пройдены" would misinform about a closed lesson, and "доступные" would claim the visible
+  lessons with no counted check, which cannot be passed (`dashboard.md` Empty states). Progress error:
+  [ES3](#ES3).
+- <a id="A218-3"></a>**A218-3. No course link in the top bar.** "Академия", "Главная", the user menu; no
+  "Курс", no course switcher; `aria-current` only on "Главная" on the dashboard. Because with several
+  courses "Курс" has no single target (GOV.UK, #218 research §5).
+- <a id="A218-4"></a>**A218-4. A block's next lesson.** The next-lesson link "Следующий урок: <lesson
+  title>" opens F4's next lesson within the block's course; a course without one has no link. Because a
+  block speaks for its own course.
+- <a id="A218-5"></a>**A218-5. No next-lesson link in the Card course's block**, because the Card holds
+  that lesson.
+- <a id="A218-6"></a>**A218-6. Module rows in every readable block**, at every course count, because one
+  course keeps one layout (FU21).
+- <a id="A218-7"></a>**A218-7. The course name.** `course.yaml` `title`, as is, wherever one course is
+  named: the Card, the block heading, the course crumb, the catalog h1 and `<title>`, the "Другие курсы"
+  links, the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
+  [ES10](#ES10).
+- <a id="A218-8"></a>**A218-8. The course crumb.** The breadcrumb reads course name / module title / lesson
+  title, with no "Главная" crumb, because the top bar already links home (NN/g, #218 research §5).
+- **A218-9, A218-10, A218-11:** retired, not reused; what they held is
+  [Error and focus states (#222)](#errors-222).
+- <a id="A218-12"></a>**A218-12. The not-found action.** "Открыть курс" only in way (4), where `F6` to
+  `main` lands on it; in ways (1)-(3) no action, `F6` to `main` lands on `main` itself, and the top bar
+  ("Академия", "Главная") is the way on. Because in ways (1)-(3) any course would be a guess.
+- <a id="A218-13"></a>**A218-13. Cross-course rows.** F18.3 and F18.4 list every course's attempts and
+  checks, F18.5 sums them; with two or more course blocks a row's name adds the course name after the
+  lesson title: "<lesson title>. <course name>. <date and time>. <summary>" (F18.3, from #37 the cost
+  after it), "<check title>. <lesson title>. <course name>. <status or counter>" (F18.4). Because lesson
+  titles can repeat across courses. Error form: [ES1](#ES1).
+- <a id="A218-14"></a>**A218-14. "Другие курсы".** With two or more courses, the catalog ends, after the
+  module sections, with a `section` labelled by its h2 "Другие курсы" and a `ul` of links to
+  `/courses/<courseId>`, one per other course in list order, named by the course name, with or without a
+  `ready` lesson; one Tab per link, no `F6` landing change. Because A218-3 removed a second way to each
+  catalog (WCAG 2.4.5). Course error and root error: [ES7](#ES7), [ES8](#ES8).
+
+### Rules (#218)
+
+| Rule | From #220 |
+|------|-----------|
+| dashboard order | h1 "Главная"; the Card ([A218-2](#A218-2)); the course blocks in list order (`courses.md` Q5); after the last block F18.3, F18.4 (#35) and F18.5 (#37), rendered exactly when a Card is, except in the progress error ([ES3](#ES3)); where the progress error and the dashboard status container sit: [ES3](#ES3), [ES6](#ES6) |
+| course block | a `section` labelled by its h2. Readable form (a course with a counted lesson, #147): the heading (the course name as a link to its catalog), the next-lesson link ([A218-4](#A218-4), [A218-5](#A218-5)), the course line (a `p` that labels the Progress, F18.1) with the Progress, the module rows (F18.2). Empty form (no counted lesson): the heading (the same link) and "В курсе пока нет готовых уроков" when the course has no `ready` lesson (`courses.md` Q6), "Платформа пока не проверяет ни один урок курса" when it has visible lessons and none is counted (#147, `dashboard.md` Empty states). Error form: [ES1](#ES1); forms in the progress error: [ES3](#ES3) |
+| root error | a root that cannot be read or holds no course (`courses.md` Q3): the Alert "Не удалось загрузить курсы" in the Card's place, no blocks, no F18.3-F18.5; its title: [ES2](#ES2); its retry: [RO3](#RO3), [RO4](#RO4), [RO5](#RO5) |
+| loading | Skeletons for the Card and one block (`aria-hidden`; from #35 also F18.3-F18.5), because the number of courses is known only after the read |
+| Tab order in `main`, `F6` | the Card's button ("Начать" / "Продолжить", or "Открыть курс" in the end Card); per block in list order (readable and empty forms) its heading link, next-lesson link, module rows; from #35 the "Последние попытки" rows, then the "Где трудно" rows; error states: [ES12](#ES12). `F6` to `main` lands on the first of these; a block is no `F6` stop |
+| course of each control | dashboard: the Card's controls the Card course, a block's controls its course, an F18.3 or F18.4 row its lesson's course; catalog, lesson and not-found (the environment-rejected "Открыть курс" included): the URL's course, except the "Другие курсы" links |
+| course crumb landing | the R3 table's "the breadcrumb "Курс"" is the course crumb ([A218-8](#A218-8)): `F6` to "Урок" lands on it in two panes or full width; in one-pane mode `F6` lands on the switch tab "Урок" and the course crumb is the next Tab |
+| ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
+| URLs | routes unchanged (`/courses/[courseId]`, `/courses/[courseId]/lessons/[lessonId]`); the course id is the directory name (`courses.md` Q1); no `/courses` route (not-found way (1), `courses.md` Q8); the not-found ways: page inventory |
+
+## Error and focus states (#222)
+
+<a id="errors-222"></a>From #220, at every course count, one course included; "from #220" in the flow files
+means this. Each rule below is stated only here, and the flows and the other sections of this file name it
+by id. Assumptions: `courses.md` Q1-Q4, Q9.
+
+### States
+
+| Id | Page | Trigger | Renders | Why |
+|----|------|---------|---------|-----|
+| <a id="ES1"></a>ES1 | dashboard | a course cannot be read (an ADR-0009 item 7 failure of that course, `courses.md` Q2) | its block in the **error form**: a `section` labelled by its h2, which holds the course name ([A218-7](#A218-7)) as plain text, no link; then the Alert: title h3 "Не удалось загрузить курс" (`tabindex="-1"`) and "Повторить", described by the block's h2 (`aria-describedby`). For [A218-2](#A218-2) and [A218-13](#A218-13) it is a course with no `ready` lesson, so it gives no Card and no F18.3 or F18.4 row; F18.5 still sums its attempts (ADR-0007 item 11) | one broken course must not hide the others (#218 scope item 5); the h2 tells one "Повторить" from another (WCAG 2.4.6); which of its lessons are `ready` is unknown |
+| <a id="ES2"></a>ES2 | dashboard | the root error ("Rules (#218)") | its Alert title is an h2 "Не удалось загрузить курсы" (`tabindex="-1"`) | the target of [RO5](#RO5) and [FB7](#FB7); an h2, because the h1 "Главная" is the only heading above it |
+| <a id="ES3"></a>ES3 | dashboard | progress cannot be read and a Card is shown | the Card: F4's progress-unavailable Card (`dashboard.md` F4 error states) of the first course in list order that can be read and has a counted lesson (#147). Then the **progress error**: h2 "Прогресс недоступен" (`tabindex="-1"`) and "Повторить", between the Card and the first block. A block in the readable form shows its heading only; the empty and error forms are unchanged; no F18.3-F18.5 | no activity can be read to choose the Card course by; progress is one read for every course, so one error and one retry, not one per block; the rest of the readable form and F18.3-F18.5 are progress data (`progress.md` A72-4), the empty and error forms show none |
+| <a id="ES4"></a>ES4 | dashboard | progress cannot be read and no Card is shown | no progress error; each block in its form | no block then shows progress data, so nothing is lost |
+| <a id="ES5"></a>ES5 | dashboard | every state | `tabindex="-1"` on each block's h2 (every form) and from #35 on the F18.3 and F18.4 section h2s (their empty-text states included) | focus targets of [RO1](#RO1), [RO4](#RO4), [FB1](#FB1)-[FB3](#FB3) and [FB6](#FB6) |
+| <a id="ES6"></a>ES6 | dashboard | every state | the **dashboard status container**: `role="status"`, `aria-live="polite"`, visually hidden, in `main` right after the h1 "Главная", under R2's first bullet; [AN1](#AN1) is the one rule that writes it | visually hidden and holding no control, so no Tab stop and no `F6` change; not the "Уведомления" status container, because a text there makes "Уведомления" a landmark and an `F6` stop for an error that stays in view in `main` (as R2 says of the history status container) |
+| <a id="ES7"></a>ES7 | catalog | the URL's course cannot be read, the root was read | the page course error (F5) and, after the Alert, "Другие курсы" ([A218-14](#A218-14)) when the root holds another course | the root was read, so the list is known, and it keeps the way to the other catalogs |
+| <a id="ES8"></a>ES8 | catalog, lesson | the root cannot be read or holds no course (`courses.md` Q3) | the page course error (F5, F7); no "Другие курсы" | no list is known, and an empty section is a dead end (R6) |
+| <a id="ES9"></a>ES9 | lesson | the URL's course cannot be read | the page course error (F7); the lessons of the other courses are unchanged | as [ES1](#ES1); "Главная" in the top bar is the way to the other courses |
+| <a id="ES10"></a>ES10 | every page | a course whose `course.yaml` `title` cannot be read | the course id (`courses.md` Q1) where that course is named: its block's h2, a "Другие курсы" link, the [AN1](#AN1) text | the id is the only name the page has |
+| <a id="ES11"></a>ES11 | dashboard, catalog, lesson | only if #219 drops Q1 (`courses.md` Q4): two course directories whose `course.yaml` give one id | neither course can be read: one block in the error form per directory, in list order by directory name; the catalog and lesson URLs of that id are [ES7](#ES7) and [ES9](#ES9); "Другие курсы" holds one link for that id, named by it. Each of the two blocks is named by its directory name in its h2 and in the [AN1](#AN1) text, and [AN1](#AN1) and [FB2](#FB2) key it by its directory name, not by the shared id. Not drawn | one URL cannot choose between two courses, and a guess would open the wrong one; the state ends when one `course.yaml` id is changed or one directory removed, and a block's "Повторить" then reads it |
+| <a id="ES12"></a>ES12 | dashboard, catalog | Tab order in `main` in the error states | dashboard: the root error's "Повторить" in the Card's place; the progress error's "Повторить" after the Card's button; a block in the error form: its "Повторить" in the block's place. Catalog course error: "Повторить", then the "Другие курсы" links ([ES7](#ES7)) | each error's action stands where its content would |
+
+### Re-read, guard and announcement
+
+| Id | Rule | Why |
+|----|------|-----|
+| <a id="RR1"></a>RR1 | Every dashboard "Повторить" ([RO1](#RO1)-[RO7](#RO7)) re-reads the whole dashboard: every block, the Card, the progress error, the root error and F18.3-F18.5. Its focus follows [RG1](#RG1), the RO row and [FB1](#FB1)-[FB7](#FB7), not R2 "Focus after a background change" | ADR-0009 item 8 reads per request, and the Card course depends on every course, so reading one block alone would leave the Card stale; the learner started the re-read, so it is no background change |
+| <a id="RG1"></a>RG1 | The retry focus guard (R2) is judged once, on `document.activeElement` read immediately before the retry's result renders, so an element the result removes counts as where it was, never as `body`. A focused element outside the retry's block that the result removes: on the dashboard [FB1](#FB1)-[FB7](#FB7) place focus; on every other page the move of the retry's row is made, as for `body` | judged after the render, a removed element would leave focus on `body` and the move would pull back a learner who had moved on; on every page but the dashboard both timings give the same result, so FU14's check after mount holds there |
+| <a id="RG2"></a>RG2 | The guard's block (R2): for a block's "Повторить" its `section`; for the root error's its Alert; for the progress error's its h2 and "Повторить"; for the catalog course error's `main` without "Другие курсы" ([ES7](#ES7)) | a learner who moved on into the list or another block is not pulled back |
+| <a id="AN1"></a>AN1 | An error is newly shown when a re-read ([RR1](#RR1)) renders it and the page did not show it immediately before: the root error, the progress error, or a block in the error form whose course id (`courses.md` Q1, so a renamed course counts) had no block in the error form before. After the re-read renders and after its focus move, the dashboard status container ([ES6](#ES6)) is set once to the titles of the newly shown errors whose title (the h3 of [ES1](#ES1), the h2 of [ES2](#ES2) or [ES3](#ES3)) no focus move of this re-read landed on, in DOM order, joined by ". ": "Не удалось загрузить курсы", "Прогресс недоступен", "Не удалось загрузить курс: <course name>" ([A218-7](#A218-7), [ES10](#ES10)); with none left it is not set. It is emptied, silently, when the next re-read starts. Every other change of a re-read renders with no announcement | the page cannot tell a database outage or a file the system cannot read (ADR-0009 item 7, `unreadable (<errno code>)`) from the learner's own edit of `course/`, and an error takes content or an action away (WCAG 4.1.3); every other change adds content, follows an edit only the learner makes, or comes with an error said here. A title focus landed on is read there, so it is not said twice; a block's title carries the course name because every block error has the same title |
+
+### Retry outcomes
+
+`<title>` "Главная" in every row. Each move: R2 [retry focus guard](#retry-focus-guard), [RG1](#RG1),
+[RG2](#RG2); fallback: [FB1](#FB1)-[FB7](#FB7); every other newly shown error: [AN1](#AN1).
+
+| Id | "Повторить" of | Outcome | Focus moves to | Announced by |
+|----|----------------|---------|----------------|--------------|
+| <a id="RO1"></a>RO1 | a block in the error form (F21) | the course loads | the block's h2 | the focused h2, the course name |
+| <a id="RO2"></a>RO2 | a block in the error form (F21) | it fails again | its Alert title, the h3 "Не удалось загрузить курс" | the focused h3 |
+| <a id="RO3"></a>RO3 | the root error | it loads, a Card is shown | the Card heading | the focused Card heading |
+| <a id="RO4"></a>RO4 | the root error | it loads, no Card is shown | the first block's h2 | the focused h2, the course name |
+| <a id="RO5"></a>RO5 | the root error | it fails again | its h2 "Не удалось загрузить курсы" ([ES2](#ES2)) | the focused h2 |
+| <a id="RO6"></a>RO6 | the progress error | progress loads | the Card heading | the focused Card heading |
+| <a id="RO7"></a>RO7 | the progress error | it fails again | its h2 "Прогресс недоступен" | the focused h2 |
+
+### Focus fallback
+
+When a re-read ([RR1](#RR1)) removes the element that holds focus ([RG1](#RG1)), or the retry focus guard
+(R2) lets the move of its RO row be made and that row's target is not rendered, focus moves to the target
+of the first row below that holds for where that element, or that row's "Повторить", was. Never `body`.
+
+| Id | Where the element was | Focus moves to |
+|----|-----------------------|----------------|
+| <a id="FB1"></a>FB1 | in a course block that remains | that block's h2 |
+| <a id="FB2"></a>FB2 | in a course block that is gone (its course left the root: removed, or renamed, a new id by `courses.md` Q1) | the h2 of the block now at its position in list order (the n-th, when it was the n-th); with fewer than n blocks, the last block's h2; with none, [FB7](#FB7) |
+| <a id="FB3"></a>FB3 | from #35, in an F18.3 or F18.4 row whose section remains | that section's h2 |
+| <a id="FB4"></a>FB4 | from #35, in an F18.3 or F18.4 section that is gone, with the progress error shown | the progress error's h2 |
+| <a id="FB5"></a>FB5 | in the Card or the progress error, with a Card shown | the Card heading |
+| <a id="FB6"></a>FB6 | anywhere else in `main`, with a course block left | the first block's h2 |
+| <a id="FB7"></a>FB7 | with no course block left | the root error's h2 ([ES2](#ES2)) |
+
+Why: the nearest heading keeps the learner's place, and a heading is read with its text on focus. FB3
+keeps a row's focus in its section, because a block retry that loads adds that course's attempts, so the
+five newest rows can reshuffle while both sections stay.
 
 ## Sitemap
 
@@ -620,10 +926,11 @@ flowchart TD
   catalog --> dash
 ```
 
-The sitemap is the one from #30. Before #30 only sign-in and the dashboard exist, and no link leads to a
+The sitemap is the one from #30; from #220 also [A218-14](#A218-14). Before #30 only sign-in and the dashboard exist, and no link leads to a
 `/courses/...` route (R6, "Before the catalog ships").
 
-Module pages are sections of the catalog (`/courses/[courseId]#[moduleId]`), not routes (decision A6).
+Module pages are sections of their course's catalog (`/courses/[courseId]#[moduleId]`), not routes
+(decision A6).
 Progress is a section of the dashboard plus an attempts list on the lesson page, not a page (decision A7).
 The quiz and the mentor review live in the lesson page's left pane, not on routes of their own: both are
 part of one lesson's checks, and leaving the route would leave the environment (decision in `quiz.md`
@@ -645,12 +952,14 @@ and `mentor.md`).
 - **Breadcrumbs** on the lesson page: "Курс" / module title / lesson title. The module crumb links to
   the catalog anchor of that module; the lesson crumb is the current page (`aria-current="page"`, not a
   link). Not shown when the course cannot be read (F7 error states). No breadcrumb on the not-found page: it names
-  no place in the course (GOV.UK page-not-found pattern, #83 research §5).
-- **Primary action per page**: dashboard "Продолжить" / "Начать" (the next lesson; from #30, before it the
-  dashboard has no primary action, R6 "Before the catalog ships"); catalog: a lesson row; lesson page:
+  no place in a course (GOV.UK page-not-found pattern, #83 research §5).
+- **Primary action per page**: dashboard "Продолжить" / "Начать" (the next lesson, from #220
+  [A218-2](#A218-2); from #30, before it the dashboard has no primary action, R6 "Before the
+  catalog ships"); catalog: a lesson row; lesson page:
   "Проверить"; not-found page: "Открыть курс" (none while the course id is unknown, R6 "Course id
   unknown"). While the course cannot be read, the dashboard, catalog and lesson page show the course error
-  instead and its "Повторить" is the only action in `main`.
+  instead and its "Повторить" is the only action in `main` (until #220; from #220 [ES1](#ES1),
+  "Rules (#218)" row "root error", [ES7](#ES7), [ES8](#ES8), [ES9](#ES9), [ES12](#ES12)).
 - **Skip link** "К содержимому": R4.
 - **Return after sign-in**: any protected route redirects to `/sign-in?next=<path>`; after sign-in the
   learner lands on `next` (only same-origin paths) or on the dashboard.
@@ -675,8 +984,8 @@ and `mentor.md`).
   | 5 | an id the dashboard does not emit for this lesson: malformed, unknown, another user's (ADR-0007 item 8 owner check), another lesson's; history read | nothing expanded | not moved, as any load (A72-18) |
   | 6 | any value; the check state cannot be read | no history section (`progress.md` F19 error states); the tab's state is #69's (FU13, Q1) | not moved until #69 answers Q1 |
   | 7 | any value; the Проверки tab is not shown (before #35, or a lesson with no check the platform runs, R6) | the `tab` fallback (Теория, or Задание) | not moved |
-  | 8 | any value; the lesson is not a `ready` lesson of the course (it left the course after the dashboard read) | the not-found page (inventory way 4) | the not-found rules (focus not moved on arrival) |
-  | 9 | any value; the course cannot be read | the lesson course error (F7) | its rules (R2, R3) |
+  | 8 | any value; the URL is not-found way (4), from #220 way (3) or (4) (page inventory) | the not-found page | the not-found rules (focus not moved on arrival) |
+  | 9 | any value; the course cannot be read (from #220 [ES8](#ES8), [ES9](#ES9)) | the lesson course error (F7) | its rules (R2, R3) |
   | 10 | any value; the session expired | F2, `next` keeps `tab` and `attempt` | after sign-in, rows 1-9 apply |
 
   An id of a finished attempt of this lesson and user is always in the read history (F19.1 lists every
@@ -684,8 +993,8 @@ and `mentor.md`).
   (F19 loading) never moves focus, and "Повторить" after row 4 follows R2 (row "lesson attempt history")
   without applying `attempt` again, because the one focus move on load has happened. When more than one
   row applies, the first in the order 10, 9, 8, 7, 6, 4 wins, because each of them describes a page state
-  that hides or replaces what the rows after it need (the session, the course, the lesson, the tab, the
-  check state, the history); if none of these applies, exactly one of rows 1, 2, 3 and 5 does, because they
+  that hides or replaces what the rows after it need (the session, the course read, the URL's course and
+  lesson, the tab, the check state, the history); if none of these applies, exactly one of rows 1, 2, 3 and 5 does, because they
   describe disjoint ids. So a malformed id while the history cannot be read is row 4. A quiz attempt
   record (from #36, `progress.md` A72-17) is row 1 like any other: it opens in Проверки, where the history
   is, not in Квиз, whose panel shows the quiz's current state only. It is never row 2 or 3, because it
@@ -699,13 +1008,12 @@ Flows column: every flow whose Entry line or steps happen on the page.
 | Slug | Route | Russian title (`<title>` / h1) | Purpose | Flows | Prototype in #50 |
 |------|-------|-------------------------------|---------|-------|------------------|
 | sign-in | `/sign-in` | "Вход" | email and password for the single local user | F1, F2 (F2.2-F2.3), F3 (F3.3) | yes |
-| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)") | F1 (F1.4), F2, F3, F4, F5 (entry "Открыть курс", from #30), F18, F19 (entry F18.3, from #35) | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
-| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such | F2, F3, F5, F6 | yes |
-| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entry: module crumb), F6, F7-F17, F19 | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
-| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown") | F2, F3, F5, F7 | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
+| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21 | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
+| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)) | F2, F3, F5, F6, F20, F22 | yes |
+| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22 | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
+| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains. From #220 (#218): (2) a catalog URL and (3) a lesson URL whose course id names no course of the root; (4) a lesson URL of a readable course whose lesson id names no `ready` lesson of it; (2) and (3) need the root read and (4) also that course; while they cannot be read: [ES7](#ES7), [ES8](#ES8), [ES9](#ES9) (HTTP 200) | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown"); from #220 [A218-12](#A218-12) | F2, F3, F5, F7, F22 | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
 
-Every page is reachable from the catalog: the catalog links to every `ready` lesson and, through the
-top bar, to the dashboard; sign-in is the entry before any page and is reached by sign-out (F3) or an
+Every page is reachable from a catalog: each catalog links to every `ready` lesson of its course and through the top bar to the dashboard; sign-in is the entry before any page and is reached by sign-out (F3) or an
 expired session (F2). Release: sign-in and the dashboard from #29; catalog, lesson and not-found from #30.
 Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog ships").
 
@@ -728,12 +1036,15 @@ Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog s
 | F13 | `checks.md` | Run the checks and read the result | 6 |
 | F14 | `checks.md` | Reach the attempt limit of a check | 4 |
 | F15 | `quiz.md` | Take a quiz | 6 |
-| F16 | `mentor.md` | Read the mentor review of an attempt | 5 |
+| F16 | `mentor.md` | Read the mentor review of an attempt | 4 |
 | F17 | `mentor.md` | Ask the mentor for a hint | 4 |
 | F18 | `progress.md` | See progress by module | 5 |
 | F19 | `progress.md` | Review the attempts of a lesson | 3 |
+| F20 | `courses.md` | Choose a course on the dashboard | 4 |
+| F21 | `courses.md` | Retry a course that cannot be read | 3 |
+| F22 | `courses.md` | Tell which course a lesson belongs to and go back to it | 2 |
 
-A new flow takes the next free number (F20). An existing flow keeps its id even if it moves to another
+A new flow takes the next free number (F23). An existing flow keeps its id even if it moves to another
 file.
 
 ## Open follow-ups
@@ -747,18 +1058,14 @@ filed and linked here, or when it is done.
   устарела." (page copy above), its h1 gets `tabindex="-1"`, and a catalog or lesson "Повторить" that ends
   on the not-found page focuses that h1 (R2, page-level retry table; today focus falls to `body`). e2e:
   the sentence, the course-id-unknown case (no "Курс", no "Открыть курс", `F6` to `main` lands on `main`),
-  the retry focus, and that an ordinary arrival does not move focus.
+  the retry focus, and that an ordinary arrival does not move focus. If #220 lands first, the e2e tests
+  [A218-12](#A218-12) in place of the course-id-unknown case.
 - **FU2. test(web): e2e for the lesson page whose course cannot be read** (dev or tester, from #83). Only
   the Alert with "Не удалось загрузить курс" and "Повторить" in `main`, `<title>` "Не удалось загрузить
   курс", `F6` to `main` lands on "Повторить", and the three retry outcomes of R2 with their `<title>`.
 - **FU3. chore(web): reword the prose-heading comment in globals.css** (dev, from #83). The comment above
   `.prose h4` in `apps/web/app/globals.css` says proto.css has no `.prose h4` and draws prose heading
   rings outside; both stop being true when #83 lands. Comment only.
-- **FU4. test(web): E-ring asserts the ring colour at once after keyboard focus** (tester, from #30 code
-  review G1). The E-ring e2e (`apps/web/e2e/catalog.spec.ts`) checks outline style, width and offset but
-  not `outline-color` right after focus, so a `transition-colors` that animates the ring in on catalog rows
-  and breadcrumb links would pass. Assert `outline-color` against a probe styled `var(--ring)` at once
-  after the key press, and watch it fail with `transition-colors` restored.
 - **FU7. docs(adr): lesson status when a quiz closes or a check kind ships after completion** (dev, ADR
   change approved by Stepan, from #70). ADR-0007 makes `completed` sticky and has no "finished, not
   passed" lesson; A19 counts a check only once its runner ships, so a module 00 lesson completed by its
@@ -775,21 +1082,11 @@ filed and linked here, or when it is done.
 - **FU9. test(content): task.md "нужно K верных" equals the server's K** (dev, with #36, from #70). The
   header shows K from the server (`quiz.md`, P2) and the Задание tab shows task.md's K; a content check
   that computes K from `passScore` and the question count, by the server's rule, keeps them equal.
-- **FU10. design: Теория code blocks that overflow cannot be scrolled by keyboard** (design, from the #70
-  accessibility review). The quiz prompt's `pre` takes `tabindex="0"`, `role="group"` and a name only when
-  it overflows (`quiz.md`, "Question block"); the Теория `.code-block` `pre`
-  (`design/pages/lesson/prototype.html`, `#code-ollama`) has no `tabindex`, so a long line that scrolls is
-  out of reach of the keyboard (WCAG 2.1.1). Apply the same rule to prose code blocks and their app twin.
-- **FU11. fix(web): explicit `aria-live` on every live container** (dev, from the #70 accessibility review).
-  `apps/web/components/notifications.tsx` renders the F2.1 `role="alert"` and the F10.1 `role="status"`
-  containers without `aria-live`, so the user menu (a modal Radix DropdownMenu, whose `hideOthers` spares only
-  `[aria-live]` nodes) hides them while it is open, and an idle warning set then is not announced. Add
-  `aria-live="assertive"` / `aria-live="polite"` (R2); the lesson prototype's containers (`page-alert`,
-  `page-status`, `check-status`, `env-status`) get the same in the author phase of #70. The F10.1 idle warning,
-  when it is built into the `role="status"` container, is the app's `Alert` with `role={undefined}`, as F2.1's
-  is (R2: the container is the only live element). e2e: with the user menu open, each container and its
-  ancestors carry no `aria-hidden`; the F10.1 container (and from #36 the quiz notice container) holds no
-  `[role="alert"]` or `[role="status"]` descendant.
+- **FU11. fix(web): explicit `aria-live` on the quiz notice container** (dev, with #36; from the #70
+  accessibility review, narrowed by #108). #106 gave `aria-live` to the two "Уведомления" containers and the
+  environment status text, and dropped the inner `Alert`'s role (`notifications.tsx`). Left: the quiz notice
+  container (R2) gets `aria-live="polite"` and holds no `[role="alert"]` or `[role="status"]` descendant;
+  e2e: with the user menu open, it and its ancestors carry no `aria-hidden`.
 - **FU12. design: mentor remarks on the dashboard** (design, Stepan, #72 architect brief, O9).
   learning-process §4 lists "mentor remarks" on the dashboard; no flow has them. Follow-up issue #102.
   (Numbered FU8 on the #72 branch before #70 merged and took FU7-FU11.)
@@ -818,25 +1115,23 @@ filed and linked here, or when it is done.
 - **FU14. fix(web): a retry that fails again focuses the error heading** (dev, from #99). R2, page-level
   retry table, rows "dashboard course error" and "lesson text load error", the prose under the table and
   its retry focus guard.
-  `apps/web/components/course-error.tsx` renders the dashboard's Alert title (`isPageHeading={false}`) as
-  an `h2` with `tabIndex={-1}` and `text-sm font-semibold` and makes it the error target in place of the
-  button; `apps/web/components/lesson/lesson-text.tsx` renders the title "Не удалось загрузить текст урока"
+  `apps/web/components/lesson/lesson-text.tsx` renders the title "Не удалось загрузить текст урока"
   as an `h2` with `tabIndex={-1}`, one id per tab (Теория, Задание), the error target in place of the
   button; `apps/web/components/retry-button.tsx` focuses itself on press when the press did not (a pointer
-  press may not, Safari). The guard: `retry-button.tsx` makes its error move, and `focus-on-mount.tsx` its
+  press may not, Safari). Off the dashboard (there, from #220, `apps/web/components/dashboard/retry-focus.tsx`
+  judges the guard before the result renders and moves focus by [RO1](#RO1)-[RO5](#RO5), [RG1](#RG1) and
+  [FB1](#FB1), [FB2](#FB2), [FB5](#FB5)-[FB7](#FB7)), the guard: `retry-button.tsx` makes its error move, and
+  `focus-on-mount.tsx` its
   success move, only when focus is then on the button, on `body` (where it falls when the success view
   removed the block it was in) or inside the retry's block, and the target is shown; otherwise neither moves
-  focus. This applies to every retry built on the button (dashboard and catalog and lesson course errors,
-  text load errors). e2e: on the dashboard course error and on each text load error, a "Повторить" that
-  fails again leaves focus on that h2, and a second press that fails again ends there again; a mouse click on
-  "Повторить" in WebKit while focus is on the heading moves focus to the button before the retry ends, here
-  and on the catalog and lesson course error, which use the same button; the skip link plus Tab, and `F6`
-  to `main` on the dashboard, still land on "Повторить"; with two panes and a text load error on Теория,
-  "Повторить" pressed and then a click into the terminal before the retry ends leaves focus in the terminal,
-  both when it fails again and when it loads, and on the dashboard a Shift+Tab to the top bar before the
-  retry ends leaves focus there in both outcomes. The quiz load error gets the same from #36
-  (`quiz.md` "Requirements for #36", item 9); the progress section and history retries get the press rule
-  and the guard when #35 builds them on the same button. `retry-button.tsx` is also changed by #95 (FU1).
+  focus. e2e: on each text load error, a "Повторить" that fails again leaves focus on that h2, and a second
+  press that fails again ends there again; a mouse click on "Повторить" in WebKit while focus is on the
+  heading moves focus to the button before the retry ends, here and on the catalog and lesson course error,
+  which use the same button; with two panes and a text load error on Теория, "Повторить" pressed and then a
+  click into the terminal before the retry ends leaves focus in the terminal, both when it fails again and
+  when it loads. The quiz load error gets the same from #36 (`quiz.md` "Requirements for #36", item 9); the
+  history retries get the press rule and the guard when #35 builds them on the same button.
+  `retry-button.tsx` is also changed by #95 (FU1).
 - **FU15. design: the history status container mounted with the Проверки panel** (design, from the #99
   accessibility review, for #35 or the next F19 design task). Radix may unmount an inactive tab panel
   (`apps/web/components/lesson/lesson-tabs.tsx` passes no `forceMount`), and the history status container
@@ -847,29 +1142,76 @@ filed and linked here, or when it is done.
   `QUIZ_LOAD_STATUS_MIN_AGE_MS`, `quiz.md` "The quiz load status container"). To decide: the same minimum
   age, counted from the section's mount, or a container kept outside the unmounted panel. Not designed in
   #99, whose scope is the retry feedback.
-
-- **FU16. feat(web): uncounted lessons on the dashboard and the lesson page** (dev, from #147; the
+- **FU16. design: which key the mentor uses and what the learner sees without it** (design, for #37, from
+  #172). What the mentor controls do without a key: [A71-7](#A71-7). ADR-0002 item 14 "Consumers" gives
+  the agent API key of #115 to the terminal shell only and leaves the mentor (#37) to its own amendment. To
+  decide in #37: which key the mentor uses and where it is set; the signal of [A71-13](#A71-13) item 4; what
+  a rubric check shows without the key; the learner action and the final wording of the reason, in the
+  disabled reason set. Two wording notes for the same decision: ADR-0007 item 11 "Unit"
+  says the terminal agent "uses the same API key", written before #115 made that key terminal-only; and
+  `checks.md` "Named" cites `learning-process.md` §1 for "the learner's API key", but §1 speaks of the
+  terminal key only. Both are confirmed or re-pointed to #37's amendment once it names the key.
+- **FU17. feat(web): lesson code blocks that overflow take Tab** (dev, from #136). The app side of
+  `lesson-environment.md` "Code blocks that scroll" and `design/system/README.md` "Scrollable code", as
+  requirements: (1) one client component around the `pre` of `apps/web/components/markdown/lesson-markdown.tsx`
+  (Теория and Задание), taking the name as a prop ("Блок кода" here and for #36's explanation fences,
+  "Код к вопросу" for #36's prompts, from the copy module), so the quiz reuses it; `LessonMarkdown` stays a
+  server component; (2) the server HTML carries no `tabindex`, `role` or `aria-label` on the `pre`; the component decides after mount, because
+  overflow is known only after layout and server markup that guessed would mismatch at hydration; (3) a
+  `ResizeObserver` on the `pre` reruns the decision (pane split, one-pane switch, window width, zoom, text
+  size, a tab panel shown again: a hidden panel's `pre` has width 0); overflowing is `scrollWidth >
+  clientWidth`; (4) while it overflows the `pre` has `tabindex="0"`, `role="group"` and the name; otherwise
+  none of them, except that a focused `pre` keeps them until `blur`; (5) the focus ring per README "Scrollable
+  code" (inset, corners as drawn) in `apps/web/app/globals.css`, which today gives `.code-block pre` no radius,
+  and not caught by the `[tabindex="-1"]` rule; (6) tests: jsdom has no layout (`apps/web/test/dom-stubs.ts`
+  `RecordingResizeObserver` never calls back), so the overflow decision is tested only in Playwright: at a
+  width where a known course line overflows the `pre` has the three attributes and Tab goes "Копировать" then
+  the `pre`, an arrow key changes `scrollLeft`; at a width where it fits it has none; a resize that makes the
+  focused `pre` fit keeps focus on it until Tab. The e2e runs only Chromium, which since 132 makes a scroller
+  focusable by itself, so a test that checks only that Tab reaches the `pre` passes without the component:
+  assert the attributes, and watch the test fail with the component removed.
+- **FU18. design: wide prose tables cannot be scrolled by keyboard** (design, from #136). `.prose .table-wrap`
+  scrolls sideways (`design/system/proto.css`, app `globals.css`) and has the WCAG 2.1.1 gap that #136
+  closed for code blocks. Not designed in #136, because the scroll container is the wrapper `div`, not a
+  `pre`, and a table already has a name source of its own (a caption or the section heading); decide whether
+  "Scrollable code" extends to it or tables get a rule of their own.
+- **FU19. design: the copy-denied fallback is a pointer task** (design, from #136). On denial the label says
+  "Не скопировано, выделите текст вручную", but a focused `pre` scrolls and does not select with the keyboard
+  (no caret outside caret browsing), and a block that fits is no Tab stop at all. Decide the keyboard way to
+  take the text, together with lesson acceptance Open question 2: its option "moving focus to the code
+  block" would focus a `pre` that, when it fits, has no name under "Scrollable code", so that option must
+  set the name as well.
+- **FU20. feat(web): several courses** (dev, #220, from #218). Builds `courses.md` "Requirements for #220"
+  on the pages the #218 author phase marks `ready`; a #219 decision against a `courses.md` assumption
+  (Q1-Q10) first goes to a follow-up DESIGN task.
+- **FU21. design/dev: dashboard progress for several courses** (#35, from #218). Builds F18.3-F18.5 on the
+  #220 dashboard ([A218-13](#A218-13), "Rules (#218)"), so #35 waits for #220 (Stepan's call), with
+  [ES5](#ES5), [FB3](#FB3) and [FB4](#FB4). Revisit [A218-6](#A218-6) when the dashboard grows long.
+- **FU22. design: where mentor remarks sit with several courses** (#102, from #218). Per-course content
+  goes inside a block after the module rows, cross-course content after the last block and before F18.5;
+  #102 decides which its remarks are.
+- **FU24. content: per-course reference program folder** (#221, from #218). `docs/courses/<course-id>/`,
+  the course id of `courses.md` Q1.
+- **FU25. docs(adr): the questions of the ADR-0009 amendment** (#219, from #218). `courses.md` "Questions
+  for #219", Q1-Q10.
+- **FU26. design: a second way to every lesson page (WCAG 2.4.5)** (design, from the #218 accessibility
+  review). Since #30 the one way every lesson page has is its catalog row; #218 does not change that.
+  Candidate: previous and next lesson links on the
+  lesson page (G125), a lesson-page DESIGN task. Not a blocker for #220.
+- **FU27. feat(web): uncounted lessons on the dashboard and the lesson page** (dev, from #147; the
   dashboard and catalog pages once their #147 author phase is `ready` on `main`, the lesson line with #34).
-  Fields: `DashboardView.visibleLessonCount` (visible lessons, counted or not), so the page tells "no
-  visible lesson" ("В курсе пока нет готовых уроков") from "no counted lesson" (the no-counted-lesson Empty);
+  The empty course block tells "no visible lesson" ("В курсе пока нет готовых уроков") from "visible lessons,
+  none counted" ("Платформа пока не проверяет ни один урок курса"; `CourseBlockView` form `empty` in
+  `apps/web/lib/course/view.ts` `toDashboardPage`, chosen today by `next === null` alone);
   `DashboardModuleView.isAvailable` over visible lessons, as `CatalogModuleView.isAvailable`, with
-  `lessonCount` still counted, so a module with visible lessons and 0 counted lessons reads "Доступен" with no count
-  and no bar (`apps/web/lib/course/view.ts` `toDashboardView`, `components/dashboard/course-progress.tsx`,
-  `view.test.ts` module rows); from #35 `DashboardView.notPassedLessonCount`, and `next` null with
-  `totalLessons` >= 1 shows a finished Card (the invariant at `view.ts` `toDashboardView`'s doc comment ends
-  there); `LessonView.hasCountedCheck` from `countedCheckCount` (course tree only, ADR-0009 item 3: a boolean,
-  no checks), for the lesson line from #34. Retry focus (R2 row "dashboard course error"): the
-  no-counted-lesson Empty title and each finished Card title render as an h2 with `tabindex="-1"` and an id,
-  and each of those views mounts a `FocusOnMount` that takes the course error's retry flag (the flag names
-  `NEXT_LESSON_HEADING_ID`, `retry-button.tsx:8-15`) and focuses its own h2, as the no-visible-lesson Empty
-  already does for `main` (`app/(app)/page.tsx`). Copy into `apps/web/lib/copy.ts` from the page Copy
-  tables. e2e with a fixture course: each dashboard state, `F6` to `main` landing on "Открыть курс" in the
-  no-counted-lesson Empty (`dashboard.spec.ts` Tab order), the module row "Доступен" and the same module
-  reading "Доступен" in the catalog; a course error whose "Повторить" loads the no-counted-lesson Empty
-  leaves focus on its h2 "Платформа пока не проверяет ни один урок курса", and from #35 one that loads
-  each finished Card leaves focus on that Card's h2; one that loads the no-visible-lesson Empty leaves it
-  on `main`; never on `body`.
-- **FU17. design: quiz send against summary 5's second form** (design, owner of `quiz.md`, for #36).
+  `lessonCount` still counted, so a module with visible lessons and 0 counted lessons reads "Доступен" with
+  no count and no bar (`toDashboardView`, `components/dashboard/course-progress.tsx`); from #35 the end
+  Card's choice of course and title over counted lessons ([A218-2](#A218-2)); `LessonView.hasCountedCheck`
+  from `countedCheckCount` (course tree only, ADR-0009 item 3: a boolean, no checks), for the lesson line
+  from #34. Copy into `apps/web/lib/copy.ts` from the page Copy tables. e2e with a fixture course whose
+  visible lessons have no counted check: its block's empty text; and a module row "Доступен" whose module
+  reads "Доступен" in the catalog.
+- **FU28. design: quiz send against summary 5's second form** (design, owner of `quiz.md`, for #36).
   `quiz.md` "Check bar after a quiz send" (P7) names summary 7 only; the second form "Урок пройден.
   Пройдено: N из M" holds the same notes, so a quiz send that passes or closes the added quiz makes it
   untrue as well. Extend P7 to it, and drop FU7 from `quiz.md` "Not designed here" (decided by #101).
@@ -877,7 +1219,7 @@ filed and linked here, or when it is done.
   пройден", not "every counted check passed or closed"), the refused row scoped to summary 5's first form
   (the second form points to P7), and the S12 sentence after the notes list ("a run would include no
   check"). No quiz behaviour changed.
-- **FU18. docs(adr): ADR-0007 "Amended by #101" still reads "Proposed"** (Stepan, from #147). PR #149
+- **FU29. docs(adr): ADR-0007 "Amended by #101" still reads "Proposed"** (Stepan, from #147). PR #149
   merged and the code implements rules 1, 4 and 8 (`rules.ts`, `view.ts`), but the heading and item 10 say
   Proposed until Stepan accepts it. The design cites the rules as the reference; the status is his call.
   With it, one wording for Stepan: rule 8 says a lesson with no counted check "shows its status (not

@@ -1,5 +1,5 @@
 import { type Config, loadConfig } from "./config.js";
-import { readCourseLessons } from "./course/lessons.js";
+import { readCourseById, readEveryCourse } from "./course/lessons.js";
 import { DockerEngine } from "./docker/engine.js";
 import { DockerRuntime } from "./docker/runtime.js";
 import { InvalidConfigError } from "./errors.js";
@@ -9,12 +9,13 @@ import { KeyedMutex } from "./lock.js";
 import { errorKindAndCode } from "./log-fields.js";
 import { type ServiceLog, WorkspaceManager } from "./manager.js";
 import { Reconciler } from "./reconcile.js";
+import { sweepOrphanShells } from "./terminal/orphan-sweep.js";
 import { TerminalRegistry } from "./terminal/registry.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
-// down, answering 503), then reconcile and the timers. SIGTERM and SIGINT clear the timers and close the
-// server, so no idle stop or reconcile starts during shutdown; terminal sessions end with 1001 before the server
-// closes.
+// down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
+// (#125). SIGTERM and SIGINT clear the timers and close the server, so no idle stop or reconcile starts during
+// shutdown; terminal sessions end with 1001 before the server closes.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
@@ -63,7 +64,7 @@ async function main(): Promise<void> {
     now: Date.now,
   });
   const mutex = new KeyedMutex();
-  const readCourse = () => readCourseLessons(config.courseRoot);
+  const readCourse = (courseId: string) => readCourseById(config.courseRoot, courseId);
   // The manager and reconcile log through Fastify's logger, which exists only once the app is built.
   const logTarget: { current: ServiceLog } = { current: console };
   const log: ServiceLog = {
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
   });
   const reconciler = new Reconciler({
     runtime,
-    readCourse,
+    readCourses: () => readEveryCourse(config.courseRoot),
     instance: config.instance,
     tracker,
     mutex,
@@ -132,6 +133,14 @@ async function main(): Promise<void> {
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
   await reconciler.runPass();
+  await sweepOrphanShells({
+    runtime,
+    terminals,
+    workspaces: manager,
+    mutex,
+    instance: config.instance,
+    log,
+  });
 }
 
 main().catch((error: unknown) => {

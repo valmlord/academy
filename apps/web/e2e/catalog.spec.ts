@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
   brandName,
-  courseLinkLabel,
   homeTitle,
   lessonNotStartedLabel,
   lessonRowMeta,
@@ -127,7 +126,7 @@ test("a prerequisite note follows its row in the Tab order (AC5)", async ({ page
   ).toHaveAttribute("href", `${catalogPath(catalog.id)}/lessons/${firstPrerequisite.id}`);
 });
 
-test("the course link is the current page, F6 reaches the first module link, no horizontal scroll (AC11, AC12)", async ({
+test("the top bar marks no link current, F6 reaches the first module link, no horizontal scroll (AC11, AC12, AC13)", async ({
   page,
 }) => {
   const catalog = await repoCatalog();
@@ -137,11 +136,8 @@ test("the course link is the current page, F6 reaches the first module link, no 
   await page.goto(catalogPath(catalog.id));
 
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link", { name: courseLinkLabel })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await expect(banner.getByRole("link", { name: homeTitle })).not.toHaveAttribute(
+  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
+  await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
     "aria-current",
     /.*/,
   );
@@ -212,22 +208,34 @@ test("a lesson row draws the global focus ring, not a registry ring (E-ring)", a
   await page.keyboard.press("Tab");
 
   const firstRow = page.locator("main ul[aria-labelledby] > li > a").first();
-  await expect(firstRow).toBeFocused();
-  const ring = await firstRow.evaluate((element) => {
+  // Read right after the key press, in one evaluate: a retrying assertion would wait out a fade of
+  // outline-color (the risk item.tsx describes). The probe sits inside the row, so var(--ring) resolves in
+  // the row's own theme scope and the test holds no colour value.
+  const read = await firstRow.evaluate((element) => {
     const style = getComputedStyle(element);
-    return {
+    const ring = {
+      isFocused: element === document.activeElement,
       isFocusVisible: element.matches(":focus-visible"),
       outlineStyle: style.outlineStyle,
       outlineWidth: style.outlineWidth,
       outlineOffset: style.outlineOffset,
+      outlineColor: style.outlineColor,
       boxShadow: style.boxShadow,
     };
+    const probe = document.createElement("span");
+    probe.style.outlineColor = "var(--ring)";
+    element.append(probe);
+    const ringColor = getComputedStyle(probe).outlineColor;
+    probe.remove();
+    return { ring, ringColor };
   });
-  expect(ring).toEqual({
+  expect(read.ring).toEqual({
+    isFocused: true,
     isFocusVisible: true,
     outlineStyle: "solid",
     outlineWidth: "2px",
     outlineOffset: "2px",
+    outlineColor: read.ringColor,
     boxShadow: "none",
   });
 });

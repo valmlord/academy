@@ -101,8 +101,12 @@ html {
   line-height: var(--text-base-line);
   color: var(--foreground);
   background: var(--background);
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
+
+/* README "Dark-mode rules", "UA colour scheme". */
+.dark { color-scheme: dark; }
 
 body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); }
 
@@ -116,6 +120,9 @@ p { margin: 0; }
 
 a { color: var(--foreground); text-decoration: underline; text-underline-offset: var(--underline-offset); }
 a:hover { text-decoration-thickness: var(--underline-hover-width); }
+/* A heading whose whole text is one link (the dashboard course block h2). inline-block makes the target
+   the whole wrapped box, at least one heading line tall, and the focus ring one rectangle around it. */
+.heading-link > a { display: inline-block; max-width: 100%; color: inherit; }
 
 :focus { outline: none; }
 :focus-visible {
@@ -699,14 +706,14 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .env-status { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1 1 16rem; min-width: 0; }
 .env-status-text { display: flex; flex-direction: column; }
 .env-status-note { color: var(--muted-foreground); }
-/* A note that warns (the missing API key, F8.3): warning icon first, words in card-foreground, as the
+/* A note that warns (the agent API key note, F8.3): warning icon first, words in card-foreground, as the
    warning Alert. The icon stays on the first line when the text wraps. */
 .env-status-note[data-tone="warning"] { display: flex; align-items: flex-start; gap: var(--space-1-5); color: var(--card-foreground); }
 .env-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .env-hint { flex-basis: 100%; color: var(--muted-foreground); font-size: var(--text-xs); line-height: var(--text-xs-line); }
-/* "Подробности": the raw error as the server gives it, opened by a ghost sm .collapsible-trigger. One class
-   for the environment status bar and the check row panel; flex-basis takes the full row in the status bar
-   and is inert in the panel. */
+/* "Подробности": the error as the server gives it, opened by a ghost sm .collapsible-trigger: the workspace
+   service's error code in the environment status bar, the runner's raw error in the check row panel. One
+   class for both; flex-basis takes the full row in the status bar and is inert in the panel. */
 .error-details {
   flex-basis: 100%; margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md);
   background: var(--muted); color: var(--foreground); font-family: var(--font-mono); font-size: var(--text-xs); line-height: var(--text-xs-line);
@@ -730,6 +737,7 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--terminal); color: var(--terminal-foreground);
   font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line);
+  color-scheme: dark; /* README "Dark-mode rules", "Terminal frame". */
 }
 .terminal-frame:focus-visible, .terminal-frame:focus-within {
   outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset);
@@ -820,6 +828,45 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .history-results > li > :not([hidden]) ~ :not([hidden]) { margin-top: var(--space-2); }
 .history-result-title { font-weight: 500; overflow-wrap: anywhere; }
 
+/* ---------- Composition: mentor block, hint ladder, busy display (F16, F17, from #37) ---------- */
+
+/* A mentor block (the review block, the hint ladder) is led by an h4 and keeps space-2 between its own items.
+   Three parents, each with its own gap above the block (README "Hint ladder", Placements):
+   - a check row panel: space-4 below the panel item before it, one step above the panel's space-2, so the
+     heading starts a part of the row;
+   - the closed quiz block (a child of .quiz): the quiz's part gap, space-6 (.quiz rule), no override;
+   - an attempt panel (.history-results > li): the result's space-2, because results are space-4 apart and a
+     larger gap would set the review as far from its result as from the next one.
+   The h4 is text-sm, as the .outcomes and .toc headings: it heads a part of one row, below the row title. */
+.mentor-block > :not([hidden]) ~ :not([hidden]) { margin-top: var(--space-2); }
+.check-row-panel > :not([hidden]) ~ .mentor-block:not([hidden]) { margin-top: var(--space-4); }
+.mentor-block > h4 { font-size: var(--text-sm); line-height: var(--text-sm-line); }
+/* The four levels in ladder order. role="list" on the ol: WebKit drops the list role when list-style is
+   none. A level not yet received shows only its name, muted; a received one its name in foreground and the
+   hint as the grader message is shown (pre.check-row-message: data, verbatim, with its line breaks and the
+   skeleton's indentation). */
+.hint-levels { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.hint-level { font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
+.hint-level[data-received="true"] { color: var(--foreground); }
+.hint-level[data-received="true"] > .hint-level-name { font-weight: 500; }
+.hint-level > .check-row-message { margin-top: var(--space-1); }
+/* Mentor controls: each Button with its visible "до $N" (span.text-sm.muted, its aria-describedby) in one
+   .mentor-action, so a narrow panel wraps a whole pair before it splits one; pairs are space-4 apart, a
+   button and its cost space-2. "Разобрать с ментором" is a .mentor-action of its own, on a line of its own
+   in the panel or the quiz. The review's "Повторить" is a .mentor-action inside the Alert's .alert-actions. */
+.mentor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.mentor-action { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.check-row-panel > .mentor-action, .quiz > .mentor-action { display: flex; width: fit-content; max-width: 100%; }
+/* The busy display: spinner, the words, the elapsed .timer (role="timer"), never a live region (R2). In the
+   ladder it takes focus after a press (role="group", tabindex="-1", named by its words). */
+.mentor-busy {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%;
+  font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+/* Focus targets with no padding of their own: the ring goes outside, on the panel's background, because the
+   inset ring of [tabindex="-1"] would lie on the first glyph. Same specificity as that rule, so it comes after. */
+.hint-level:focus-visible, .mentor-busy:focus-visible { outline-offset: var(--focus-offset); }
+
 /* ---------- Composition: prose (theory.md, task.md) ---------- */
 
 .prose { max-width: var(--prose-measure); font-size: var(--text-base); line-height: var(--prose-line); overflow-wrap: break-word; }
@@ -842,9 +889,13 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .code-block { position: relative; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--muted); }
 .code-block pre { margin: 0; padding: var(--space-3) var(--space-4); overflow-x: auto; font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .code-block pre code { padding: 0; background: transparent; font-size: inherit; }
-/* A header-less block (a quiz prompt) whose pre takes Tab when it overflows: the ring follows the block's
-   corners. md minus the 1px border is the block's inner radius, not a scale step (README "Radius"). */
+/* Every code block's pre takes Tab while it overflows (README "Scrollable code"), and its ring is drawn
+   inset: an outside ring would cross the header's bottom border and run outside the block. So the pre's
+   corners are the block's inner corners: md minus the 1px border where they meet the block's corners (not a
+   scale step, README "Radius"), square under a header. */
 .code-block > pre { border-radius: calc(var(--radius-md) - 1px); }
+.code-block > .code-block-header + pre { border-top-left-radius: 0; border-top-right-radius: 0; }
+.code-block > pre:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .code-block-header { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
 .toc { font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .toc > :is(h2, h3, h4) { font-size: var(--text-sm); line-height: var(--text-sm-line); }

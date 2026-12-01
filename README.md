@@ -14,7 +14,8 @@ while the agents design and review.
 docs/learning-process.md  how learning works (start here)
 docs/architecture.md      platform components
 docs/adr/                 architecture decisions
-docs/course-reference.md  reference course program
+docs/courses/<course-id>/ reference program of each course (reference.md)
+docs/check-exit-codes.md  how a command check's grader ends, for every course
 packages/lesson-schema/   lesson contract between the teams + validator
 course/                   course content (written by the methodologists)
 design/                   flows, design system and page prototypes (written by the design team, ADR-0006)
@@ -85,18 +86,33 @@ Always pass `--build` after a change: compose tags the images `academy-web:local
 
 ### Course content
 
-The catalog and lesson pages read `course/` at request time (ADR-0009). The image carries a copy of the
-learner-visible files only, in `/app/course`: `course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
+The catalog and lesson pages read `course/` at request time (ADR-0009). Every directory in it is a course
+named by its id, which its `course.yaml` must repeat. The image carries a copy of the learner-visible files of
+every course only, in `/app/course`: each `<course>/course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
 `theory.md`, `task.md` of every listed lesson; never `checks/`, `starter/` or `quiz.yaml`. So a content change
 shows up in the compose stack only after `docker compose up -d --build`; `pnpm dev` shows it on reload.
 `bash apps/web/scripts/check-image-course.sh` checks the image against the current `course/` and prints the
 lines `C1 OK` to `C4 OK`.
 
-`COURSE_ROOT` names the directory that holds the course, as an absolute path. Unset, `pnpm dev` reads the
+`COURSE_ROOT` names the directory that holds the courses, as an absolute path. Unset, `pnpm dev` reads the
 repository's `course/`; the image sets `/app/course`; a relative path puts the course pages into their course
-error state and logs `web: course read failed: COURSE_ROOT: must be an absolute path`. The line
-`web: course read failed: .: missing` means the course root itself does not exist: `COURSE_ROOT` points
-nowhere, or the image was built without `/app/course`.
+error state and logs `web: course read failed: root: COURSE_ROOT: must be an absolute path`. The line
+`web: course read failed: root: .: missing` means the course root itself does not exist: `COURSE_ROOT` points
+nowhere, or the image was built without `/app/course`; `root: .: no course` means it holds no directory, and
+`root: .: unreadable (E...)` that it cannot be listed.
+
+Each line names a course or the root, a file relative to the root and a closed reason, never file contents; a
+course id that is not in the id form is printed JSON-quoted. A request logs each failing course it reads once:
+
+- `web: course read failed: course <id>: <file>: <reason>`: that course shows its course error, the others
+  read. A `course.yaml` whose `id` is not its directory's name gives `id is not the directory name`.
+- `web: lesson outcome recompute skipped: root: <file>: <reason>`: at startup, no outcome was recomputed.
+- `web: lesson outcome recompute skipped: course <id>: <file>: <reason>`: at startup, that course's progress
+  rows were left alone; the other courses were recomputed.
+- `web: lesson outcome recompute skipped: course <id>: no course directory, rows: <n>`: progress rows of a
+  course id that has no directory, usually a renamed course; renaming the directory back restores them.
+- `export-course: CourseExportError: course <id>: <file>: <reason>` (one per failing course) and
+  `export-course: CourseExportError: root: <file>: <reason>`: the image build failed and copied nothing.
 
 `ACADEMY_SKIP_ROOT_ENV` is for isolated test runs that must not read the root `.env`. Unset, which is the
 normal case, `pnpm dev`, `pnpm build`, `pnpm seed` and `pnpm test:e2e` load the root `.env` exactly as
@@ -148,6 +164,15 @@ against your own stack. `E2E_DISPOSABLE_STACK=1` is set only by CI and `isolated
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`, which makes
 `course.yaml` unreadable inside that stack's web container.
+`E2E_VOLUME_RECREATED=1` is set only by CI and `isolated-stack.sh --e2e`, together with
+`E2E_DISPOSABLE_STACK=1`, `E2E_COMPOSE_PROJECT` and `E2E_WORKSPACE_INSTANCE` naming that stack's compose project and
+workspace instance (never `local`); it runs `volume-recreated.spec.ts`, which removes one lesson's workspace container
+and volume of that instance and writes `lesson/app-recreated-*` screenshots and the destructive button colours under
+`E2E_DESIGN_SHOTS_DIR`, or under its test-results output when that is unset.
+`E2E_FIXTURE_COURSE_ROOT=1` runs `several-courses.spec.ts` and, when `E2E_DESIGN_SHOTS_DIR` is an absolute path,
+`design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
+export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
+spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
 `E2E_WEBKIT=1` adds the region-key spec in WebKit (once:
 `pnpm --filter @academy/web exec playwright install chromium webkit`); `E2E_FIREFOX=1` adds it in Firefox as the last
 project (`playwright install firefox`), which does not launch on macOS 27 with Playwright's Firefox build 1555. Each switch is `1` or unset
@@ -191,13 +216,21 @@ publishes db on the host again and running workspaces would reach it. Then `dock
 removes the orphaned `workspace` container. It leaves the network `academy_workspace-api` behind; remove it with
 `docker network rm academy_workspace-api`. The workspaces' volumes stay for a later return.
 
-`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e]` runs a throwaway compose stack next to
+`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
 over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the
-terminal specs (the region keys in Chromium and WebKit; Firefox is checked by hand), the course-unreadable spec
-with a check that the web user can read `course.yaml` again, and the service-down spec.
+terminal specs (the region keys in Chromium and WebKit; Firefox is checked by hand), the volume-recreated spec (line
+`volume-recreated`), the course-unreadable spec
+with a check that the web user can read `course.yaml` again, the service-down spec and the fixture-root stage.
+That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
+the seeded user and the stopped workspace service. It runs `several-courses.spec.ts` (line `fixture-root`) and, with
+`--design-shots=<dir>`, `design-shots.spec.ts`, which writes its screenshots under `<dir>` (line `design-shots`); each
+fails unless its JSON report counts no unexpected and no skipped test and more passed tests than the one setup
+test. It then checks the recreated web's log for a
+server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
+`--design-shots` needs `--e2e` and the absolute path of an existing directory.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.
 

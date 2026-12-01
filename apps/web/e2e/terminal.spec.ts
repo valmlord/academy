@@ -98,6 +98,9 @@ test("E-echo: echo ok prints ok, and the first input marks the lesson started", 
     .toBe("in-progress");
 });
 
+/** Bounds the wait for the last resize, the drawn rows and `stty size` to agree. */
+const STABLE_FRAME_TIMEOUT_MS = 30_000;
+
 test("E-size: the shell has the size of the visible frame, not 24x80", async ({ page }) => {
   const resizes: { cols: number; rows: number }[] = [];
   page.on("websocket", (socket) => {
@@ -113,14 +116,46 @@ test("E-size: the shell has the size of the visible frame, not 24x80", async ({ 
   });
 
   await openTerminalLesson(page);
-  const sent = resizes.at(-1);
-  if (sent === undefined) throw new Error("the client sent no resize after attaching");
-  const visibleRows = await page.locator(".xterm-rows > div").count();
-  await expectOutputRow(page, "stty size", `${visibleRows} ${sent.cols}`);
+  // Retried until one attempt sees the last resize, the drawn rows and `stty size` agree, with no resize sent
+  // in between.
+  let attempt = 0;
+  let stableSize = "";
+  await expect(async () => {
+    attempt += 1;
+    const sent = resizes.at(-1);
+    if (sent === undefined) throw new Error("the client sent no resize after attaching");
+    const visibleRows = await page.locator(".xterm-rows > div").count();
+    expect(sent.rows, "the resize sent equals the rows xterm draws").toBe(visibleRows);
+    const printed = await printedSize(page, attempt);
+    expect(printed, "stty size prints the size sent").toBe(`${visibleRows} ${sent.cols}`);
+    expect(resizes.at(-1), "no resize was sent while stty size ran").toBe(sent);
+    stableSize = printed;
+  }).toPass({ timeout: STABLE_FRAME_TIMEOUT_MS });
 
-  expect(sent.rows, "the resize sent equals the rows xterm draws").toBe(visibleRows);
-  expect(`${visibleRows} ${sent.cols}`).not.toBe("24 80");
+  expect(stableSize).not.toBe("24 80");
 });
+
+/**
+ * Prints `stty size` behind a marker unique to `attempt` and returns the printed "rows cols", so a row left by an
+ * earlier attempt is never read.
+ */
+async function printedSize(page: Page, attempt: number): Promise<string> {
+  const pattern = new RegExp(`^size-${attempt} (\\d+ \\d+)$`);
+  await runInTerminal(page, `echo "size-${attempt} $(stty size)"`);
+  let printed: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        printed = (await terminalRows(page))
+          .map((row) => pattern.exec(row)?.[1])
+          .find((size) => size !== undefined);
+        return printed;
+      },
+      { message: `the row size-${attempt} printed by stty size` },
+    )
+    .toBeDefined();
+  return printed ?? "";
+}
 
 test("E-reconnect: a dropped connection resumes the same shell and screen", async ({ page }) => {
   const routes: WebSocketRoute[] = [];

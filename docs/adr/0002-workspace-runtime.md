@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -237,9 +237,12 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     image of item 10 has), `User 1000:1000`, `WorkingDir /workspace/home/work`, `Env` adds `TERM=xterm-256color` and
     `LANG=C.UTF-8` to the container's `HOME`, and the agent API key as item 14 says; the exec create and start
     bodies are exact allowlists like the container create body. A second exact allowlist, the kill exec (no TTY,
-    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends (#110). The image must provide `/bin/sh`,
-    `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
-    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle can `terminate` the shell. Residual 3 of item 6 is now in effect: web holds
+    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends
+    (#110). A third, the sweep exec (#125; the kill exec's settings, the live session's tag as its argument), ends at
+    startup the sessions whose pid files no live session owns (ADR-0011 amendment #125). The image must provide
+    `/bin/sh`, `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
+    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle carries the shell's tag and can `terminate` the shell,
+    and `sweepShells`. Residual 3 of item 6 is now in effect: web holds
     `WORKSPACE_SERVICE_SECRET` and relays long-lived terminal connections; a workspace that reaches web's port still
     needs a ticket minted for a signed-in session to open one, and malformed requests cannot stop web.
 14. **Agent API key** (#115, Proposed until Stepan accepts the #115 PR).
@@ -251,14 +254,14 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       refuses a non-empty value that is not 1-1024 printable ASCII characters without space, naming the variable and
       the rule, never the value.
     - **Entry.** Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body (item 13).
-      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill exec, any `Cmd` element or the
-      image. A key change reaches every shell opened after the service restarted with it, in existing containers
-      too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed (SIGKILL,
-      OOM) no kill exec runs, and a shell opened before keeps its key until its container stops; a process the
+      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill and sweep execs, any `Cmd`
+      element or the image. A key change reaches every shell opened after the service restarted with it, in existing
+      containers too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed
+      (SIGKILL, OOM) no kill exec runs, and a shell opened before keeps its key until the next start of the service
+      sweeps it (#125) or its container stops; a process the
       learner detached with `setsid` keeps it until the container stops in either case.
     - **Who can read it.** The terminal shell and every process it starts, including the agent CLI's own
-      subprocesses (its subprocess environment scrub is not set; whether its PID-namespace isolation works under
-      `CapDrop: ALL`, `no-new-privileges` and Docker's default seccomp profile is not verified); every other uid-1000
+      subprocesses (its subprocess environment scrub is not set, see **Subprocess scrub** below); every other uid-1000
       process in that container through `/proc/<pid>/environ` (same uid passes the `PTRACE_MODE_READ_FSCREDS` check
       while the target is dumpable, proc_pid_environ(5); observed 2026-11-16 with a fake value on Docker Desktop,
       `node:22.23.4-alpine`, with this item's user, init, `CapDrop` and `no-new-privileges` settings), which includes
@@ -272,6 +275,20 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       environment). Process listings are no barrier: procps `ps e` prints a process's environment to any caller
       that may read its `/proc/<pid>/environ`, and process listings add no reader beyond the uid-1000 and
       socket-holder readers above.
+    - **Subprocess scrub** (#169). The agent CLI's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` removes the key from the
+      environment of its Bash tool, hooks and stdio MCP servers and, on Linux, runs its Bash subprocesses in a PID
+      namespace, per its documentation (read 2026-12-01). It is not set, because under this ADR's hardening the CLI
+      does not start with it. Measured 2026-12-01 with CLI 2.1.311 on Docker Desktop 29.9.2 (linux/arm64), in a
+      container from an item 10 image with item 5's create settings and no network: `claude -p` exits 1 at startup
+      with `error: bubblewrap is required for subprocess env scrubbing and isolation` and runs
+      neither the Bash tool nor the two hooks configured for the run (SessionStart, PreToolUse); interactive `claude`
+      exits 1 with the same line. The image has no bubblewrap. In that container
+      `unshare(2)` with `CLONE_NEWUSER` or with `CLONE_NEWPID` fails with EPERM; in a container with the same user,
+      `CapDrop: ALL` and `no-new-privileges` plus `--security-opt seccomp=unconfined` the `CLONE_NEWUSER` call
+      succeeds, which points to Docker's default seccomp profile. Turning it on is an open decision. The
+      smoke rows `SCRUB-*` (`images/workspace/test/smoke.sh --key-test`, run by CI job `image` of
+      `.github/workflows/workspace-image.yml`) pin the refusal and check, against a stub API, that no Bash tool or
+      SessionStart hook probe sees the key when the scrub is set, with the unscrubbed run as their control.
     - **Where copies can go.** Terminal output when a process prints it (the service-held scrollback and web's
       relay; terminal logs carry no input or output); files on the volume (the agent CLI's transcripts and its record
       of the approval); `~/.bash_history` on the volume if the learner types or pastes it; out through item 6's
@@ -324,6 +341,20 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   freezes security fixes until its date is bumped.
 - Rollback of #115 (`git revert` of its squash commit): compose stops passing the variable, the service passes no
   key, and the `.env` line becomes inert (nothing reads that name) and can be deleted. Shells open at the rollback
-  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service,
-  and processes detached with `setsid`, keep it until their container stops. The `/v1/settings` field disappears; no
-  client reads it yet.
+  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service
+  keep it until the next service start sweeps them (#125) or their container stops, and processes detached with
+  `setsid` until their container stops. The `/v1/settings` field disappears; no client reads it yet.
+
+## Amendments
+- #240 (Proposed), 2026-11-25. Several courses (ADR-0009 item 6 as amended by #219). Proposed until Stepan
+  accepts it in the #240 PR; the text above stays, and the text here wins once accepted. In item 8, the sentence
+  "Never stops or removes a running container on derived state (a lesson that left the course is adopted into idle
+  tracking, so idle stop ends it); never removes a volume; removes nothing in a pass when the course is unreadable;
+  keeps containers of another label schema, running or not." reads: "Never stops or removes a running container on
+  derived state (a lesson that left its course is adopted into idle tracking, so idle stop ends it); never removes a
+  volume; keeps containers of another label schema, running or not. Each pass reads the course root and every
+  course of it, each course all or nothing, because a reader that skipped a bad lesson would let reconcile treat
+  that lesson's workspaces as orphans. A pass in which the root fails (ADR-0009 item 7) removes nothing. Otherwise
+  it keeps every stopped container of a failing course, dead ones included, but not one whose labels are invalid
+  or name another workspace than the container's name, because its classification reads no course data; and treats
+  a container whose course id names no course of the root as one whose lesson left the course (`lesson-gone`)."

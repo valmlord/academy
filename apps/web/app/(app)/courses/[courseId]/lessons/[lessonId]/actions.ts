@@ -1,7 +1,7 @@
 "use server";
 
 import { getDb } from "@/lib/auth";
-import { getCourse } from "@/lib/course/server";
+import { getCourseById } from "@/lib/course/server";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -11,6 +11,7 @@ import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceClient } from "@/lib/workspace/client";
 import {
   type ActivityResult,
+  type AgentKeyResult,
   createEnvironmentActions,
   type EnvironmentResult,
   type IdleResult,
@@ -22,7 +23,7 @@ import {
 // read in, which the logic calls first; the arguments are typed unknown because a browser can send anything.
 
 const environment = createEnvironmentActions({
-  getCourse,
+  getCourseById,
   client: workspaceClient,
   mintTicket: mintForSession,
   now: () => Date.now(),
@@ -86,4 +87,8 @@ export async function recordEnvironmentActivity(
   lessonId: unknown,
 ): Promise<ActivityResult> {
   return environment.recordEnvironmentActivity(() => getSession(), courseId, lessonId);
+}
+
+export async function readAgentKeyStatus(): Promise<AgentKeyResult> {
+  return environment.readAgentKeyStatus(() => getSession());
 }

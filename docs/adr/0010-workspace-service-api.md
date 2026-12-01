@@ -199,3 +199,40 @@ contract between them is costly to change once #32 builds its client on it, so i
   reset, a start between another tab's reset `DELETE` and `PUT`); the known cases and misses are listed in
   ADR-0007 item 5 as amended by #150. A change of when `created` is returned therefore changes what the lesson page
   tells the learner. No route, field or error code changes.
+- #181 (Proposed), 2026-11-18. Item 8, the first four sentences ("One ensure is at most 30 engine calls" up to
+  "25, 50, 100, 200 ms.") are replaced: "One ensure is at most 102 engine calls. The 102 is the counted worst
+  case, with no margin: 52 calls on the first create path, then 50 for the start-404 retry, whose create can
+  meet a "name taken" answer from another process too. After a "name taken" answer the service inspects the
+  name and, while no container is found, waits 25, 50, 100, 200, 400, 800, 1000, 1000, 1000, 1000 ms in turn,
+  and after each wait ensures the workspace volume (an inspect, and a create when it is absent) and creates
+  the container again before the next inspect: at most 41 calls on each path. The volume is ensured first
+  because the container create names it in its mount, and Docker would create an absent volume without the
+  workspace labels, which every later ensure of the key refuses. The phase ends at the first inspect that
+  finds a container, at a create that succeeds (the first creator failed, or another process removed the
+  workspace, and Docker released the name), or once 5 s have passed since the "name taken" answer, with 502
+  `docker-error`; the calls started last may end after the 5 s. One ensure therefore waits at most 10 s on a
+  name another process holds, in addition to its engine calls." The rest of item 8 is unchanged. Item 6, row
+  502 `docker-error`: "after the bounded re-inspects (item 7)" now reads "within the 5 s of item 8 as amended
+  by #181". Consequences, first bullet: #32's `ENSURE_TIMEOUT_MS` (120 s) stays; it was sized for a slow
+  create, and the added worst case is 10 s of waiting. Consequences gain a last bullet: "Between a volume
+  ensure and the container create that follows it (before the first create and before each re-create of
+  item 8 as amended by #181) a remove by another service process can still let Docker create the volume
+  without the workspace labels; the window runs from the volume ensure until the daemon's create takes its
+  reference on the volume, after it has created the container layer, so under load it can last hundreds of
+  milliseconds or more."
+- #240 (Proposed), 2026-11-25. Several courses (ADR-0009 item 6 as amended by #219). In item 3, the sentence
+  "Only `PUT` reads the course: `GET`, `stop`, `DELETE` and `activity` work from Docker objects and the validated
+  key alone, so a workspace whose lesson left the course stays stoppable and deletable." reads: "Only `PUT` reads
+  course files: the course root's listing and its own course, never another course, so another course failing does
+  not affect it. Its course id is untrusted: after the key rule above, the service's one per-course read function
+  looks it up among the directory names the root lists and builds every path from the listed name, so an id the
+  root does not list opens no file. `GET`, `stop`, `DELETE` and `activity` work from Docker objects and the
+  validated key alone, so a workspace whose lesson left its course stays stoppable and deletable." In item 6, the
+  `lesson-not-found` row's "the course has no such lesson" reads "the root lists no course of that id (item 3), or
+  that course has no such lesson", and the `course-unreadable` row's "any course file is missing, a symlink,
+  invalid YAML or schema, or a duplicate id: the whole course is unreadable, as in the web (ADR-0009 item 7)" reads
+  "the course root or the request's course fails to read (ADR-0009 item 7 as amended by #219); the message tells a
+  root failure from a course failure". No route, field or error code changes.
+- #125 (Proposed), 2026-12-01. Item 8: at startup the terminal shell sweep (ADR-0011 amendment #125) is one more call
+  on each running workspace's lock: four engine calls and at most 6 s of exec polls; a call on that workspace queues
+  behind it. The rest of item 8 is unchanged.

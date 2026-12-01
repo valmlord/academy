@@ -26,14 +26,14 @@ theory). `<title>` and h1: the lesson title. `?tab=` is read and written:
   the `#state-` hash picks the arrival case (the dashboard prototype links each row to its own state).
 
 While the course cannot be read, `<title>` and h1 are "Не удалось загрузить курс" (HTTP 200), whatever
-course and lesson ids the URL names: without the course the page cannot tell a hidden lesson from a real
-one (F7 error states). The not-found page (`design/pages/not-found/`, HTTP 404; `ia.md` page inventory,
-not-found Route) is what a lesson URL whose course id is not the course's, or a lesson URL whose lesson id
-names no `ready` lesson of the course, opens.
+course and lesson ids the URL names (until #220, F7 error states; from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)). The not-found page
+(`design/pages/not-found/`, HTTP 404) is what a lesson URL that is a way into it opens: the `ia.md` page
+inventory, not-found Route, ways (3) and (4), in its until-#220 list and from #220 in its from-#220 list.
 
 Dev issues: #30 (M0 lesson), #31 and #32 (environment, terminal), #34 (check bar and Проверки, v1 lesson),
 #35 ("История попыток" and the attempt deep link), #36 (the Квиз tab, F15; blocked by #34, `quiz.md` P4),
-#37 and #39 (its cost elements).
+#37 and #39 (its cost elements), #220 (several courses: the top bar of `ia.md` A218-3 and the course crumb of
+A218-8; design #233).
 
 ## Prototype
 
@@ -57,7 +57,21 @@ of 3, it has none in `lesson.yaml`), and the token-spending lessons from #37 / #
 `#state-statuses-agent`, `#state-passed-paid-only`: lesson 05 with its `agents-md-rubric` and a sample
 hidden-task check "Агент решает скрытую задачу с вашим AGENTS.md", sample budgets and costs). Before #36 the
 quiz check `models-effort-quiz` is not listed anywhere (R6, A19), so the v1 count is "из 1": every state
-without the `quiz-` prefix draws this release.
+but `#state-quiz`, the `#state-quiz-*` states, `#state-history-quiz` and `#state-history-quiz-open` draws this
+release.
+
+**Several courses (from #220, #218).** Every state except `#state-m0` draws #220 (its States label starts
+"#220, "; its release words stay): the top bar is `ia.md` A218-3 ("Академия", "Главная", the user menu; no
+"Курс", `aria-current` on neither link), and the breadcrumb is A218-8, its first crumb the course name
+(A218-7): "ИИ для разработчиков" / "Введение в разработку с ИИ" / "Модель, уровень ризонинга и локальные
+модели". The course crumb is `#crumb-course`, on one element only. `#state-m0` is the M0 lesson
+(`lesson-environment.md` "Lesson page by release"), a release before #220, so it keeps that release's top
+bar ("Академия", "Главная", "Курс"; `ia.md` R6 "Top bar by release") and the crumb "Курс": both are
+`data-state="m0"` variants, the crumb one in the same `li` as `#crumb-course`, with no id. No
+`data-goto-state` targets `#state-m0` or shows in it. From #220 the page draws no new state: the lesson
+course error is the catalog's `#state-course-error` until #220 and, from #220 ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)), the catalog's
+`#state-root-error`, the same composition with the A218-3 top bar and no "Другие курсы"; a pointer here, not
+a link.
 
 **From #36, the 30 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
 lesson: `models-effort-quiz` "Квиз: effort, поверхности и локальные модели", 6 questions in file order (2
@@ -99,6 +113,48 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
    finishes the lesson not passed (S3, AC39, AC40); the close with the limit unknown (AC38); the check bar
    rows of "Check bar after a quiz send" other than empty, P7 and P8 (a run going, summary 4, summary 7 left
    true, the line at 5 or 6 with a refusal: AC40, AC43); a 401 on load (AC54).
+6. Other sample progress (design #233 rule L4): the prototype draws one lesson, so these links open a state
+   with the same courses and release but other sample progress. From #220: "Академия" and "Главная" open
+   `../dashboard/prototype.html#state-courses-two` (app route `/`, focus on arrival: none, page load); the
+   course crumb opens `../catalog/prototype.html`, the catalog's default state (route
+   `/courses/ai-for-developers`, focus: none); the prerequisite link (F6.3) opens `prototype.html`, this
+   lesson's default state (route `/courses/ai-for-developers/lessons/intro-agent-loop`, focus: none). In
+   `#state-m0`: "Академия" and "Главная" open `../dashboard/prototype.html#state-first-run-until-220` (route
+   `/`, focus: none); the top-bar and crumb "Курс" open `../catalog/prototype.html#state-default-until-220`
+   (route `/courses/ai-for-developers`, focus: none).
+7. Module crumb of `#state-m0` (design #233 rule L1): `../catalog/prototype.html#introduction` opens the
+   catalog's default state, drawn from #220, because proto.js joins no state and anchor; the app opens the
+   M0 release's catalog (route `/courses/ai-for-developers#introduction`, focus target on arrival: the
+   `#introduction` module section).
+8. Mentor states (#71, from #37). (a) A mentor control has a simulated outcome only where a drawn state
+   holds every other fact of the state it is pressed in: "Разобрать с ментором" and "Попросить подсказку"
+   in `#state-mentor-offer`, "Повторить" in `#state-mentor-review-failed` and `-review-budget` (both to
+   `#state-mentor-review-pending`), "Попросить подсказку" in `#state-mentor-hint-failed` and `-hint-budget`
+   (to `#state-mentor-hint-pending`). Every other enabled mentor control does nothing in the prototype; its
+   outcome is the same kind of state with that check's facts (AC77-AC87). (b) A call's end is a background
+   change: it is reached by its `#state-` hash or by `window.proto.setState` from the pending state, which
+   puts focus where A71-8 says (`STATE_FOCUS` in the page script). (c) "Проверить" in `#state-mentor-rubric`
+   and `-rubric-gated` does nothing: a run there opens the budget confirmation (#69), not drawn for these
+   rows. (d) The #69 and #72 states tagged "from #37" or "from #37 / #39" (`#state-budget-*`,
+   `#state-statuses-agent`, `#state-passed-paid-only`, `#state-history-cost*`) were drawn before #71 and
+   show no mentor control, review block, ladder or score line; from #37 their rows and attempt panels follow
+   the `#state-mentor-*` states (AC77, AC79, AC81, AC86): for example the passed rubric row of
+   `#state-statuses-agent` with its score line, and its budget-spent row with "Разобрать с ментором" and the
+   ladder. (e) The prototype never writes the mentor status container (AC85), and draws it only in the 20
+   `#state-mentor-*` states.
+9. The split handle drag (`lesson-environment.md` F9 "Split handle", #106 deviation 5): the prototype moves
+   the split to the pointer, so the grab offset is lost (measured in Chromium at 1280x800: grabbed 22 px into
+   the 24 px hit box and moved 100 px, the hit box's left edge ends 6 px right of the pointer, where a move by
+   the pointer's movement leaves it 22 px left). The app moves the split by the pointer's movement (AC10).
+10. The "Действия" menu is not modal (#106 deviation 11): `F6` with the menu open closes it and goes to the
+    next region. In the app the cycle is off while any menu or modal dialog is open (`ia.md` R3; AC3,
+    AC52).
+11. `F6` with the reset dialog or the budget confirmation open is not consumed by the page (`defaultPrevented`
+    false), so the browser gets the key; headless Chromium leaves focus on "Отмена". The app consumes it
+    (#106 deviation 9, `ia.md` R3; AC3).
+12. The split handle's tip stays open after a press on the handle, so a double click at one spot cycles
+    twice (50 to 65 %). In the app a press closes the tip (`lesson-environment.md` A108-11), so the second
+    press lands on the handle where it was and the double click cycles once (50 to 35 %; AC10).
 
 Limit known and limit unknown are both drawn (Stepan's decision B0, `ia.md` R7): the states marked "limit
 known (from #68)" show "из M" and the last-attempt warning; every other state shows the counter without
@@ -130,8 +186,26 @@ one event after §5.0's last: at 5 ноября, 15:22, while №8 still runs, t
 `#state-quiz-failed` ("Верно 4 из 6. Нужно 5."); #36 records it as №9, a quiz attempt record (`progress.md`
 A72-17). The dashboard reads of §5.0 (the latest at 15:21) come before it, so no dashboard state changes.
 
+**From #37, the 20 `#state-mentor-*` states (#71; `mentor.md` F16, F17; `ia.md` A71-1 to A71-13).** They
+draw the mentor review block, the hint ladder, the mentor reasons and the rubric score line (system
+composition "Hint ladder and mentor busy display", `design/system/README.md`). Content: this lesson's check
+`model-routing` with its limit 10 known (from #68), not closed, after the run of `#state-results-limit-known`
+on the same page view (status line "Пройдено: 0 из 1", "Открыть результаты"), so "Скелет" and "Скажи
+прямо" are locked (A71-6); the same check with no limit reported (`#state-mentor-offer-open`, the page of
+`#state-results`); and closed (`#state-mentor-closed`, `-closed-direct`, the page of `#state-closed`).
+**Sample data:** every review and hint text (the hints name no card while the check is open, A71-13 item
+5; "Скажи прямо", on the closed check only, gives the reference answer of the card `offline-audit`), every
+"до $0.05", "Стоимость разбора: $0.04" and "$0.05", the busy times "0:08" and "0:12"; the rubric checks R1
+`plan-rubric` (lesson 04, `passScore` 0.7) and R2 `agents-md-rubric` (lesson 05, `passScore` 0.7) of the
+history sample, drawn on this page as a later visit with their scores, costs and grader messages
+(`#state-mentor-rubric`, `-rubric-gated`; the gated fail is reported with S 80%, above the bar); the closed
+quiz block of `#state-quiz-closed` (`#state-mentor-quiz-closed`, `-quiz-review`); and "№ 4" of
+`#state-history-cost` with a done review of A's result (`#state-mentor-history`; the review adds $0.04, so
+"Потрачено: $0.12", A71-2; no dashboard state stands next to it).
+
 The course error (the course cannot be read) is not drawn in this prototype: it is the catalog's
-`#state-course-error` inside `main` (States, the row for `../catalog/prototype.html#state-course-error`).
+`#state-course-error` inside `main` until #220, and its `#state-root-error` from #220 (States, the row for
+`../catalog/prototype.html#state-course-error`).
 
 ## Flows
 
@@ -152,11 +226,13 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F8.2 | the Терминал tab panel | every running state |
 | F8.3 | the warning icon of the API key note | `#state-api-key` |
 | F8.4 | the status bar ("Действия", the key hint) | every state with "Окружение" |
+| F8 error states, start failed | the status text "Не удалось запустить окружение." and its "Повторить" (an error state has no step id) | `#state-start-failed` |
 | F9.1 | the terminal frame | `#state-terminal-focused` |
 | F9.2 | the terminal output | running states |
 | F9.3 | the split handle | `#state-split-focused`, `#state-split-cycled` |
 | F9.4 | the key hint | running states |
 | F9.5 | the Терминал tab | every state with "Окружение" |
+| F9 error states, taken over | the status text "Терминал открыт в другой вкладке." and its "Открыть здесь" (an error state has no step id) | `#state-taken-over` |
 | F10.1 | the idle Alert inside the `role="status"` container of "Уведомления" | `#state-idle-warning` |
 | F10.2 | "Продолжить работу" | `#state-idle-warning` |
 | F10.3 | the terminal area while stopped (status text in the status bar) | `#state-stopped` |
@@ -174,27 +250,48 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F14.2 | "Проверить" pressed on the last attempt (its own variant in the prototype); the run it starts keeps the row's "Осталась 1 попытка" and "Неудачных попыток: 9 из 10" | `#state-limit-warning`; the run `#state-limit-warning-running` |
 | F14.3 | the closed row's open panel: closed note, closing message, "Неудачных попыток: 10 из 10" | `#state-closed` |
 | F14.4 | the reason "Проверки завершены" of the `aria-disabled` "Проверить" (status "Урок завершён: не пройден. Пройдено: 0 из 1") | `#state-closed`, `#state-closed-limit-unknown`; mixed outcome in `#state-mixed` |
-| F15.1 | the quiz header ("Нужно 5 из 6", the attempt line, the last-attempt warning) | every `#state-quiz-*` state with questions; the warning in `#state-quiz-last-attempt`, `-notice-two-pane`, `-refused`, `-sending-last`, `-sending-refused` (from #36) |
+| F15.1 | the quiz header ("Нужно 5 из 6", the attempt line, the last-attempt warning) | `#state-quiz` and every `#state-quiz-*` state with questions; the warning in `#state-quiz-last-attempt`, `-notice-two-pane`, `-refused`, `-sending-last`, `-sending-refused` (from #36) |
 | F15.2 | the radio group of question 1 | `#state-quiz`, `#state-quiz-partial` and every state with inputs (from #36) |
 | F15.3 | "Отправить ответы" | `#state-quiz`; blocked in `#state-quiz-blocked`; busy in `#state-quiz-sending`, `-sending-failed`, `-sending-last`, `-sending-refused`, `-sending-limit-unknown` (from #36) |
 | F15.4 | the failed result block "Верно 4 из 6. Нужно 5." | `#state-quiz-failed`; also `#state-quiz-last-attempt`, `-limit-unknown` (from #36) |
 | F15.5 | the passed result block "Квиз пройден" (the review follows it) | `#state-quiz-passed`; closed review in `#state-quiz-closed` (from #36) |
 | F15.6 | the quiz check row "Закрыта: не пройдено" | `#state-quiz-row-closed`, `#state-quiz-closed`, `#state-quiz-refused-closed` (from #36) |
+| F16.1 | "Разобрать с ментором" with "до $0.05", after the counter | `#state-mentor-offer`; also `-offer-open`, `-hint-one`, `-hint-failed`, `-hint-budget`, `-closed`, `-closed-direct`, `-rubric`, `-rubric-gated`, after the closed quiz block in `#state-mentor-quiz-closed`; `aria-disabled` in `-hint-pending` and `-key-missing` (from #37) |
+| F16.2 | the busy display "Ментор читает попытку" with its time, after the focused h4 "Разбор ментора" | `#state-mentor-review-pending` (from #37) |
+| F16.3 | the review text (`pre`, focused) | `#state-mentor-review-done`; also `-review-no-transcript`, `-quiz-review`, `-hint-locked` (not focused) and the history panel of `#state-mentor-history` (from #37) |
+| F16.4 | "Стоимость разбора: $0.04"; the transcript note "Ментор не видел транскрипт работы с агентом" where it applies | `#state-mentor-review-done`; the note in `#state-mentor-review-no-transcript` and `-quiz-review` (from #37) |
+| F17.1 | the ladder: h4 "Подсказки" and the `ol` of the four levels | `#state-mentor-offer` (nothing received); received levels in `-hint-one`, `-hint-locked`, `-closed`, `-closed-direct` (from #37) |
+| F17.2 | the busy display "Ментор готовит подсказку" with its time (focused) | `#state-mentor-hint-pending` (from #37) |
+| F17.3 | the received level "Вопрос" (focused) | `#state-mentor-hint-one`; "Скажи прямо" on the closed check in `#state-mentor-closed-direct` (from #37) |
+| F17.4 | "Следующая подсказка" (it asks "Скелет"), `aria-disabled`, with "Откроется, когда проверка будет закрыта" after the row | `#state-mentor-hint-locked`; the locked "Скелет" and "Скажи прямо" also in `-offer`, `-review-done`, `-review-no-transcript`, `-review-failed`, `-review-budget`, `-hint-one`, `-hint-failed`, `-hint-budget` (from #37) |
 
 | F19.1 | the attempt list (`ul` labelled by the h3 "История попыток") | `#state-history` (also every `history-*` state with attempts, `#state-checks-weak`); with a quiz attempt record "№ 9" in `#state-history-quiz` (from #36) |
 | F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #36) |
 | F19.3 | the expanded disclosure button of "№ 3" (collapses it, focus stays) | `#state-history-open` |
+| F22.1 | the breadcrumb `nav` "Навигация", its first crumb the course name (A218-8) | `#state-theory` (from #220: every state but `#state-m0`) |
+| F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0`) |
 
-F13.6 (mentor, D3) is not drawn: no mentor or hint control in any state (R6). Before #36 no quiz control
-either; from #36 the quiz controls of F15 are drawn only in the `#state-quiz-*` states and in the two quiz
-states of the attempt history (`#state-history-quiz`, `#state-history-quiz-open`), and "Разобрать с
-ментором" in the closed quiz block is not drawn until #37 (R6, `quiz.md` "Release scope"). The mentor review
-in an attempt panel (F19.2, from #37) is D3's block and is not drawn either; hints are not shown in F19.2
-until a release stores them (`progress.md` A72-16).
+F13.6 (mentor, D3) is drawn only in the 20 `#state-mentor-*` states, from #37 (`ia.md` A71-12; the F16
+and F17 rows above). No other state draws a mentor or hint control, a review block, a score line or a
+mentor reason: the states before #37 by release (R6), and the #69 and #72 states tagged "from #37" by
+Prototype limitation 8 (d). Before #36 no quiz control either; from #36 the quiz controls of F15 are drawn
+only in `#state-quiz`, the `#state-quiz-*` states and the two quiz states of the attempt history (`#state-history-quiz`,
+`#state-history-quiz-open`); "Разобрать с ментором" in the closed quiz block from #37, in
+`#state-mentor-quiz-closed` and `-quiz-review` (`quiz.md` "Release scope", A71-1). The mentor review in an
+attempt panel (F19.2, from #37, A71-10) is drawn in `#state-mentor-history`; no hint is shown in F19.2 in
+any release designed so far (`ia.md` A71-11).
 
 ## Status
 
 Status: ready
+
+The #71 additions (the `#state-mentor-*` states and every row, Copy line and AC tagged "from #37")
+bind #37 only; what binds #34, #35 and #36 is unchanged. Open questions 12 and 13 are recorded with the
+answer the prototype draws and do not block dev (each says why).
+
+The #108 changes (`lesson-environment.md` "Decisions after #32 and #106 (#108)") match what #32 and #106
+shipped, so what binds #34-#37 is unchanged; the one new dev work they bind is #170, the agent API key note
+(AC88).
 
 ## Purpose
 
@@ -206,10 +303,12 @@ the #69 design asks for), and from #36 the lesson with its quiz (no "quiz before
 P4). Limit known needs #68 reported by the server; checks that spend tokens and the budget confirmation are
 drawn for #37 / #39. From #35 the Проверки tab also holds the attempt history of the lesson (F19,
 `progress.md`), reached from the tab or from a dashboard "Последние попытки" row by the attempt deep link;
-its cost elements come with #37 and the budget word with #39 (`ia.md` R6, "Progress by release (#72)"). The
-`#state-quiz-*` states draw #36 without #35 (no history section); `#state-history-quiz` and
+its cost elements come with #37 and the budget word with #39 (`ia.md` R6, "Progress by release (#72)"). `#state-quiz`
+and the `#state-quiz-*` states draw #36 without #35 (no history section); `#state-history-quiz` and
 `#state-history-quiz-open` draw #36 with #35, where every answered quiz send is a quiz attempt record in the
-history (`progress.md` A72-17, `quiz.md` "Requirements for #36" item 11).
+history (`progress.md` A72-17, `quiz.md` "Requirements for #36" item 11). From #37 the open panel of a check
+row also holds the mentor review and the hint ladder, and the closed quiz block the mentor review (F16, F17,
+`mentor.md`; `ia.md` A71-1 to A71-13).
 
 ## Layout and breakpoints
 
@@ -218,17 +317,29 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 "Окружение" (right pane).
 
 - **Course cannot be read:** no panes, no switch, no handle and no check bar at any width; `main` holds only
-  the course error, in the catalog's column (`../catalog/prototype.html#state-course-error`).
+  the course error, in the catalog's column (`../catalog/prototype.html#state-course-error`; from #220
+  `#state-root-error`, [ES9](../../flows/ia.md#ES9)).
 
-- **1280 (from 1024 px): two panes.** Grid columns: left `var(--split-left)` (presets 50 / 35 / 65 %, min
-  25 %, max 75 %, each pane at least `20rem`), handle `0.75rem` with a 24 px hit area, right pane the rest.
+- **1280 (from 1024 px): two panes.** Grid columns: left `var(--split-left)` (presets 50 / 35 / 65 %; its
+  limits are the effective ones of `lesson-environment.md` F9 "Split handle"), handle `0.75rem` with a 24 px hit area, right pane the rest.
   The check bar is the second row under the left pane only. The page is `100vh`; each pane scrolls on its
   own (ScrollArea); the terminal fills the right pane.
 - **768, 375 and 320 (below 1024 px): one pane.** "Урок" and "Окружение" share the area; the switch "Урок /
   Окружение" (two tabs, full width) is the first element of the shown pane; the check bar is a full-width
   row under the area at every width. The terminal reflows to the area width; nothing scrolls sideways
-  except wide tables and code blocks inside their own wrappers (checked: `scrollWidth` 320 at 320 px in
-  every state checked, and 375 at 375 px).
+  except wide tables and code blocks inside their own wrappers (checked 2026-11-18 headless at 800 px high,
+  all 124 states at 320 and 375 px, in Chromium with classic scrollbars and in WebKit with overlay
+  scrollbars: the root's `scrollWidth` equals its `clientWidth` in every state. That is the viewport width,
+  320 or 375, except in Chromium with classic scrollbars for the 30 states taller than the viewport (the
+  Проверки history states, `#state-checks-weak`, `#state-quiz-session-expired`), where the page's vertical
+  scrollbar takes 15 px: 305 / 305 and 360 / 360; the two #108 states, `#state-start-failed` and
+  `#state-taken-over`, measured the same way at 320 and 375 px: 320 / 320 and 375 / 375 in both engines,
+  Accessibility notes "Evidence, #108").
+- **Environment pane shorter than its content:** `lesson-environment.md` "Decisions after #32 and #106
+  (#108)", the #106 deviations table, row 14.
+- **Status notes and the terminal frame:** each appended note starts on its own line under the status and
+  wraps, and the terminal frame takes the height the status bar leaves, as `lesson-environment.md` F8 error
+  states (intro) and A286-1 say.
 - **400 % zoom (1280x800 at 400 % = 320x200 CSS px):** below `30rem` of height the page scrolls as one
   document (`proto.css`), so the check bar is a block after the left pane, not pinned (see Accessibility
   notes, 2.4.11).
@@ -238,18 +349,19 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
   to a second row, right-aligned). The page adds no top bar override.
 - **Квиз panel (from #36; `quiz.md` "Narrow widths and zoom"):** in "Урок" at every width; in one-pane mode
   (below 1024 px, down to 320 px, and 1280 px at 200 % zoom) at the pane's full width. Options wrap under
-  their control (`.choice-text` wraps anywhere, so long inline code never widens the page); only a prompt's
-  code block scrolls sideways, inside itself; every option label is at least 24 px high (WCAG 2.5.8).
+  their control (`.choice-text` wraps anywhere, so long inline code never widens the page); only a code
+  block (a prompt's, or in the review an explanation's) scrolls sideways, inside itself; every option
+  label is at least 24 px high (WCAG 2.5.8).
 
 ## Components
 
 | shadcn | Usage |
 |--------|-------|
-| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm) |
-| Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx:57-58` do |
+| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`) |
+| Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx` (its `Alert` with `role={undefined}`) do |
 | DropdownMenu | user menu; "Действия" with two items, their `aria-disabled` variants with a reason line, and the checkbox item "Режим для экранного диктора". **"Действия" is built modal**, as the user menu is: from `apps/web/components/ui/dropdown-menu.tsx` without `modal={false}` (Radix `DropdownMenu` defaults to `modal = true`: focus trap and `hideOthers`). The quiz "Away" rule rests on it (`quiz.md` "Away"); a non-modal "Действия" needs that table re-read in a DESIGN task |
 | RadioGroup, Checkbox (from #36) | the quiz groups: `role="radiogroup"` for `single`, `role="group"` of checkboxes for `multiple`, each named by its question `h3` and described by the prompt, the note and the error (`.choice-group`, `label.choice`); boundaries on `--input`, never `--border` (`design/system/README.md`); the locked look while sending |
-| Breadcrumb | "Курс" / module / lesson (`aria-current="page"`); not shown when the course cannot be read |
+| Breadcrumb | from #220: course name / module / lesson (`aria-current="page"`; `ia.md` A218-8, A218-7), a long course name wraps inside the crumb; until #220 (`#state-m0`): "Курс" / module / lesson (replaced by A218-8); not shown when the course cannot be read |
 | Tabs | left pane (Теория, Задание, Проверки; Квиз from #36), environment (Терминал), one-pane switch (`.pane-switch`) |
 | Badge | lesson type "артефакт" (outline) |
 | Collapsible | outcomes, check rows, "Подробности" (status bar F8, runner-error check row F13 and runner-error result in an attempt panel F19.2: the same ghost sm trigger controlling one `pre.error-details`, collapsed by default), attempt rows of "История попыток" (F19.1, from #35) |
@@ -296,6 +408,26 @@ message, the group), the verdict `.verdict` inside the `h3`, the review list `ul
 `.choice-indicator` and `.review-marks`, the explanation `.explanation` (`h4` "Пояснение", `.prose`), and the
 quiz check row (#69's check row with "Ответы не отправлялись" and "Пройти квиз"). The last-attempt warning
 in the quiz header is #69's `[data-tone="warning"]` element, the same markup as in the row meta.
+Mentor compositions (from #37, `design/system/README.md` "Hint ladder and mentor busy display", markup as
+the gallery's): "Разобрать с ментором" is one `div.mentor-action` (outline sm Button, then its visible
+"до $N" `span.text-sm.muted`, named in the Button's `aria-describedby`) on a line of its own, its R1 reason a
+`p.disabled-reason` right after it. The review's "Повторить" is the same `div.mentor-action` pair with a
+secondary sm Button, inside the destructive Alert's `.alert-actions`. The review block
+and the ladder are each a `div.mentor-block` led by an `h4` ("Разбор ментора", "Подсказки"): the review block
+holds the busy display (`div.mentor-busy`: `span.spinner`, the words, `span.timer` with `role="timer"`; no role
+and no tabindex there), or the review text (`pre.check-row-message`, `tabindex="-1"`), the transcript note
+(`.icon-note`, `info` icon) and "Стоимость разбора: $N" (`p.text-sm.muted`), or the destructive Alert (no live
+role, its `p.alert-title` `tabindex="-1"`; after the title the cost line as a `p.alert-description` when the
+budget is spent, then `.alert-actions` with "Повторить"). The ladder
+holds `ol.hint-levels` with `role="list"`, four `li.hint-level` (a received one `data-received="true"`,
+`tabindex="-1"`, its hint in `pre.check-row-message`), `div.mentor-actions` with one `div.mentor-action` per
+control, one `p.disabled-reason` after the row (R1 row form; its `id` in the `aria-describedby` of every
+`aria-disabled` control of the row, before the cost, and of no enabled one), the busy display (`role="group"`,
+`tabindex="-1"`, `aria-labelledby` its words) and the failed hint's Alert. The score line "Оценка S%, нужно P%"
+is a `p.text-sm` right before the grader message. In an attempt panel (F19.2) the done review block sits in
+the result's `li` after its items, with no tabindex and no control. The mentor status container is a
+`div.sr-only[role="status"][aria-live="polite"]#mentor-status` right after `.check-bar-status`. No page
+`<style>` rule reaches these classes.
 
 ## States
 
@@ -305,8 +437,8 @@ enabled, status line empty), tab Теория.
 
 | Anchor | What it shows |
 |--------|---------------|
-| `../catalog/prototype.html#state-course-error` (the course cannot be read; F7 error states) | that composition inside `main`: only the destructive static Alert "Не удалось загрузить курс" (its title is the h1, `tabindex="-1"`) with "Повторить". It differs from the drawn catalog prototype state in three things only: `<title>` "Не удалось загрузить курс" (the catalog app sets the same `<title>`; the static catalog prototype keeps the course title); no `aria-current` on "Курс" or "Главная" (the catalog marks "Курс"); "Повторить" targets as in Interactions and keyboard (the course error retry bullet). "Курс" is left out while the course id is unknown, only when `course.yaml` itself cannot be read (ia.md R6, "Course id unknown") |
-| `#state-theory` | default v1 lesson; running environment with the key hint |
+| `../catalog/prototype.html#state-course-error` (the course cannot be read; F7 error states) | that composition inside `main`: only the destructive static Alert "Не удалось загрузить курс" (its title is the h1, `tabindex="-1"`) with "Повторить". It differs from the drawn catalog prototype state in three things only: `<title>` "Не удалось загрузить курс" (the catalog app sets the same `<title>`; the static catalog prototype keeps the course title); no `aria-current` on "Курс" or "Главная" (the catalog marks "Курс"); "Повторить" targets as in Interactions and keyboard (the course error retry bullet). "Курс" is left out while the course id is unknown, only when `course.yaml` itself cannot be read (ia.md R6, "Course id unknown"). A catalog state kept until #220. From #220 ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)): `../catalog/prototype.html#state-root-error`, the same Alert with the A218-3 top bar (no "Курс", `aria-current` on neither link); it differs from that catalog state in `<title>` (as above) and in the "Повторить" targets |
+| `#state-theory` | default v1 lesson; running environment with the key hint. The "Локальные модели" code block (`#code-ollama`, longest line `export ANTHROPIC_BASE_URL=http://localhost:11434`, 48 characters) overflows at 320 and 375 px (`pre` `scrollWidth` / `clientWidth`: Chromium with classic scrollbars 437 / 271 and 437 / 326, WebKit with overlay scrollbars 447 / 286 and 447 / 341) and so is a Tab stop "Блок кода" after its "Копировать"; at 1280 px two-pane it fits (591 / 591 Chromium, 606 / 606 WebKit) and is no stop (README "Scrollable code", AC75) |
 | `#state-task` | Задание tab |
 | `#state-outcomes-collapsed` / `#state-outcomes-expanded` | three outcomes: first one plus "Показать все" / all three plus "Свернуть". The list collapses only with **more than two** outcomes (`lesson-environment.md` F7.1): one outcome, as in this lesson, or two show in full with no button |
 | `#state-text-error` | Теория panel: "Не удалось загрузить текст урока" (its title the h2 `#text-error-title`, `tabindex="-1"`) with "Повторить"; Задание and the environment stay usable |
@@ -317,18 +449,20 @@ enabled, status line empty), tab Теория.
 | `#state-prerequisite` | F6.2 warning Alert above the tabs |
 | `#state-session-expired` | F2.1 in "Уведомления" |
 | `#state-user-menu` | F3.1 menu open |
-| `#state-m0` | M0 lesson: "Урок" only, full width, Теория and Задание, the M0 line; no check bar, no Проверки, no "Окружение" |
+| `#state-m0` | M0 lesson: "Урок" only, full width, Теория and Задание, the M0 line; no check bar, no Проверки, no "Окружение"; a release before #220, so the top bar "Академия", "Главная", "Курс" and the crumb "Курс" (until #220; replaced by `ia.md` A218-3 and A218-8) |
 | `#state-env-creating` / `#state-env-starting` | "Создаём окружение" / "Запускаем окружение", spinner, timer; "Проверить" `aria-disabled` "Окружение запускается, проверка станет доступна после запуска"; "Действия" items `aria-disabled` "Доступно, когда окружение работает" |
 | `#state-env-slow` | starting plus "Запуск идёт дольше обычного" |
-| `#state-api-key` | running plus the API key warning note |
-| `#state-docker-down` / `#state-image-missing` | error text, "Повторить", "Подробности"; "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка" |
-| `#state-limits` | "Окружение остановлено: превышен лимит памяти. Файлы сохранены." with "Запустить снова", "Подробности"; switch marked "остановлено" |
-| `#state-rejected` | "Нет доступа к этому окружению." with "Открыть курс", "Подробности"; switch marked "ошибка" |
+| `#state-api-key` | running plus the agent API key note of `lesson-environment.md` F8 error states, "Agent API key note" (its warning icon is F8.3; string: Copy, "environment notes"), drawn alone: the key note with the reset or the recreated note is not drawn, their order is stated in the flow |
+| `#state-docker-down` / `#state-image-missing` | error text, "Повторить", "Подробности" (the service's code `docker-unavailable` / `image-missing`, nothing else; `lesson-environment.md` A108-3); "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка" |
+| `#state-limits` | "Окружение остановлено: превышен лимит памяти. Файлы сохранены." with "Запустить снова", "Подробности" (`memory-limit`); switch marked "остановлено" |
+| `#state-rejected` | "Нет доступа к этому окружению." with "Открыть курс", "Подробности" (`workspace-identity-mismatch`; the cause is another version of the workspace service, `lesson-environment.md` A108-2); switch marked "ошибка" |
+| `#state-start-failed` | F8 error, start failed (`lesson-environment.md` A108-5): "Не удалось запустить окружение." with "Повторить" and no "Подробности" (no `#env-details`); destructive status icon; "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка"; "Действия" items `aria-disabled` "Доступно, когда окружение работает"; the terminal area as in the Docker row (no frame, no key hint) |
 | `#state-no-workspace` | lesson without the `workspace` field: no "Окружение", check bar kept |
 | `#state-terminal-focused` | focus in the terminal; hint tied by `aria-describedby` |
 | `#state-reconnecting` | dashed `warning` frame, cursor hidden, "Соединение с терминалом потеряно. Переподключаемся..." |
 | `#state-reconnect-failed` | "Не удалось переподключиться" with "Переподключиться" |
 | `#state-shell-exited` | "Сеанс терминала завершён" with "Открыть новый сеанс" |
+| `#state-taken-over` | F9 error, taken over (`lesson-environment.md` A108-5): "Терминал открыт в другой вкладке." with "Открыть здесь"; muted status icon; no switch suffix and no switch icon; the terminal frame solid, with the old output and the cursor shown (`#terminal-session`); "Проверить" enabled; "Действия" items enabled; the key hint shown |
 | `#state-idle-warning` | F10.1 in "Уведомления" |
 | `#state-stopped` | F10.3 text with "Запустить снова"; check bar as in the Docker row; switch marked "остановлено" |
 | `#state-volume-recreated` | running plus "Рабочая папка не найдена, создано новое окружение из исходных файлов урока." |
@@ -447,7 +581,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | `#state-quiz-failed` | F15.4: result block focused, "Верно 4 из 6. Нужно 5." with "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки."; header "Попытка 2 из 3"; the answers kept and editable; quiz row "Не пройдено", "Неудачных попыток: 1 из 3". Also the return visit after a failed attempt (same markup; on a load focus does not move) |
 | `#state-quiz-last-attempt` | after the 2nd failure: "Верно 3 из 6. Нужно 5."; header "Попытка 3 из 3" and "Осталась 1 попытка" (warning icon); quiz row "Не пройдено" with the meta "Осталась 1 попытка", "Неудачных попыток: 2 из 3" |
 | `#state-quiz-passed` | F15.5 review: result block focused, "Квиз пройден", "Верно 5 из 6.", "Ниже верные ответы и пояснения.", "Урок пройден" (the lesson line: the `command` check had passed, so the pass made the lesson passed); header "Нужно 5 из 6" only; every `h3` with "Верно" or "Неверно" (5 and 1), each option a static row with "Ваш ответ" / "Верный ответ" where they apply, "Пояснение" under each question; no "Отправить ответы"; check bar status line empty, as before the send (P6). Also the return visit after a pass |
-| `#state-quiz-closed` | F15.5-F15.6 review after the 3rd failure: result block focused, "Квиз не пройден: попытки исчерпаны", "Верно 4 из 6. Нужно 5.", "Ниже верные ответы и пояснения." (no lesson line: the lesson is not finished); verdicts 4 and 2; quiz row lock "Закрыта: не пройдено", "Неудачных попыток: 3 из 3"; no mentor control (R6). Also the return visit after the close |
+| `#state-quiz-closed` | F15.5-F15.6 review after the 3rd failure: result block focused, "Квиз не пройден: попытки исчерпаны", "Верно 4 из 6. Нужно 5.", "Ниже верные ответы и пояснения." (no lesson line: the lesson is not finished); verdicts 4 and 2; quiz row lock "Закрыта: не пройдено", "Неудачных попыток: 3 из 3"; no mentor control (R6: the release before #37; from #37 `#state-mentor-quiz-closed`). Also the return visit after the close |
 | `#state-quiz-row` | entry from Проверки (tab Проверки): quiz row open, muted dotted ring, "Ответы не отправлялись", "Неудачных попыток: 0 из 3", then "Пройти квиз" |
 | `#state-quiz-row-closed` | F15.6 in Проверки (tab Проверки): quiz row open, lock, "Закрыта: не пройдено", "Неудачных попыток: 3 из 3", no closed note, no action, no "Попыток пока нет" text under the rows; the Квиз tab holds the review of `#state-quiz-closed` |
 | `#state-quiz-send-error` | the send error "Ответы не отправлены. Попробуйте снова." focused, right before "Отправить ответы"; answers kept and unlocked; header "Попытка 1 из 3"; no "Повторить" |
@@ -456,7 +590,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | `#state-quiz-session-expired` | F2.1 "Сессия закончилась. Файлы в рабочей папке сохранены." in "Уведомления" over `#state-quiz-partial`; "Войти снова" `next` carries `?tab=quiz`; no send error |
 | `#state-quiz-restored` | after sign-in, arrival with `?tab=quiz`: the answers of `#state-quiz-partial` back, no alert, no message, no focus move |
 | `#state-quiz-limit-unknown` | after one failure with no limit reported (R7): header "Попытка 2", no warning; "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения."; quiz row "Неудачных попыток: 1" (no "из M") |
-| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree: where its lines overflow (320 px) the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
+| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane, in both setups (`pre` `scrollWidth` / `clientWidth`: Chromium with classic scrollbars 403 / 271, 403 / 326, 591 / 591; WebKit with overlay scrollbars 413 / 286, 413 / 341, 606 / 606). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
 | `#state-quiz-passed-after-run` | sample data, P7: as `#state-quiz-passed`, after a run on this page view had shown "Пройдено: 1 из 2"; the status line is empty (emptied silently, nothing set), "Открыть результаты" still after "Проверить", "Проверить" enabled |
 | `#state-quiz-closed-finished` | sample data, P8 (S3): as `#state-quiz-closed`, on a lesson whose `command` check is closed; the result block's last line "Урок завершён: не пройден. Пройдено: 0 из 2"; status line empty; "Проверить" `aria-disabled` "Проверки завершены"; "Открыть результаты" after it |
 | `#state-quiz-answered-away` | sample data, P9: the learner pressed "Отправить ответы", then selected Проверки; the failed result arrived there: tab Проверки, focus on the Проверки tab (unchanged); quiz row "Не пройдено", "Неудачных попыток: 1 из 3"; check bar unchanged; "Уведомления" a region with "Ответы квиза проверены. Верно 4 из 6. Нужно 5." and "Открыть квиз"; the Квиз panel, when shown, holds the `#state-quiz-failed` content, result block not focused |
@@ -466,6 +600,43 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | `#state-quiz-refused` | sample data: the send was refused, another browser tab had sent attempt 2: result block focused, "Ответы не приняты: квиз изменился в другой вкладке." then "Последний результат: Верно 3 из 6. Нужно 5."; header "Попытка 3 из 3" and "Осталась 1 попытка"; the learner's unsent selection kept and unlocked; no "Ответы остались выбранными" line |
 | `#state-quiz-refused-closed` | sample data: the send of attempt 3 was refused, another browser tab had sent the last attempt and it failed: result block focused, warning icon, title "Ответы не приняты: квиз изменился в другой вкладке.", then "Квиз не пройден: попытки исчерпаны" and "Ниже верные ответы и пояснения." (no score line; no lesson line, because the `command` check has not run and the lesson status did not change); the review of `#state-quiz-closed` (verdicts 4 and 2); header "Нужно 5 из 6" only; quiz row lock "Закрыта: не пройдено", "Неудачных попыток: 3 из 3"; check bar unchanged (refused row, quiz now closed, line empty) |
 
+**From #37: the mentor states (#71; `mentor.md` F16, F17; `ia.md` A71-1 to A71-13).** Unless stated: tab
+Проверки; the run of `#state-results-limit-known` ended on this page view, so the status line holds
+"Пройдено: 0 из 1" (an equal text, so nothing is announced) and "Открыть результаты" shows; "Проверить" is
+enabled and starts `#state-limit-known-running`, whose row draws no mentor element (A71-7); the row
+`model-routing` is open: "2 из 6 карточек неверны.", "Неудачных попыток: 3 из 10", then the mentor elements
+in this order: "Разобрать с ментором" or the review block, then the ladder; every mentor control is an
+outline sm Button followed by "до $0.05" (its `aria-describedby`); the mentor status container in
+"Проверка" is present and empty; focus is not moved. Every row is tagged "(from #37)".
+
+| Anchor | What it shows |
+|--------|---------------|
+| `#state-mentor-offer` (from #37) | F16.1, F17.1: "Разобрать с ментором" (-> `#state-mentor-review-pending`, focus on its h4); the ladder: h4 "Подсказки", the four levels "Вопрос", "Направление", "Скелет", "Скажи прямо" in `muted-foreground`, nothing received; "Попросить подсказку" (-> `#state-mentor-hint-pending`, focus on the busy display), "Скелет" and "Скажи прямо" `aria-disabled`, with one "Откроется, когда проверка будет закрыта" after the row (A71-6 lock: limit known, not closed) |
+| `#state-mentor-offer-open` (from #37) | as above with no limit reported (the page of `#state-results`: "Неудачных попыток: 3"; "Проверить" starts `#state-check-running`): every ladder control enabled, no lock text |
+| `#state-mentor-review-pending` (from #37) | F16.2: the review block in the place of "Разобрать с ментором": h4 "Разбор ментора" (`tabindex="-1"`, focused), the busy display "Ментор читает попытку" "0:08" (spinner, the time `role="timer"`); every ladder control `aria-disabled` with one "Дождитесь ответа ментора" after the row (the call wins over the lock); "Проверить" `aria-disabled` with "Дождитесь ответа ментора"; "Открыть результаты" stays |
+| `#state-mentor-review-done` (from #37) | F16.3, F16.4: h4 "Разбор ментора", the review text (`pre`, `tabindex="-1"`, focused), "Стоимость разбора: $0.04"; the ladder as in `#state-mentor-offer`; no "Разобрать с ментором" (A71-1) |
+| `#state-mentor-review-no-transcript` (from #37) | as `#state-mentor-review-done`, with "Ментор не видел транскрипт работы с агентом" (`info` icon) between the text and the cost |
+| `#state-mentor-review-failed` (from #37) | h4 "Разбор ментора", the destructive Alert "Ментор не ответил" (its title `tabindex="-1"`, focused) holding "Повторить" (secondary sm) with "до $0.05" in its `.alert-actions` (-> `#state-mentor-review-pending`); no countdown; the ladder as in `#state-mentor-offer` |
+| `#state-mentor-review-budget` (from #37) | as `#state-mentor-review-failed` with the Alert "Бюджет на разбор исчерпан", which holds "Стоимость разбора: $0.05" after its title and then "Повторить"; no partial text |
+| `#state-mentor-hint-pending` (from #37) | F17.2: "Разобрать с ментором" `aria-disabled` with its own "Дождитесь ответа ментора" right after it; every ladder control `aria-disabled` with one "Дождитесь ответа ментора" after the row; then the busy display "Ментор готовит подсказку" "0:12" (`role="group"`, `tabindex="-1"`, named by its words, focused); "Проверить" `aria-disabled` with "Дождитесь ответа ментора" |
+| `#state-mentor-hint-one` (from #37) | F17.3: "Вопрос" received (its name in `foreground`, weight 500, the hint in `pre` under it; the item `tabindex="-1"`, focused); "Следующая подсказка" (asks "Направление"), then "Скелет" and "Скажи прямо" locked with the lock text; "Разобрать с ментором" stays |
+| `#state-mentor-hint-locked` (from #37) | F17.4, a later moment of the same result: the done review block, then "Вопрос" and "Направление" received; "Следующая подсказка" (asks "Скелет") and "Скажи прямо" `aria-disabled` with one "Откроется, когда проверка будет закрыта"; no enabled mentor control; focus not moved |
+| `#state-mentor-hint-failed` (from #37) | as `#state-mentor-offer`, then after the controls and the lock text the destructive Alert "Ментор не ответил" with no action (its title `tabindex="-1"`, focused); "Попросить подсказку" asks again (-> `#state-mentor-hint-pending`) |
+| `#state-mentor-hint-budget` (from #37) | as `#state-mentor-hint-failed` with "Бюджет на подсказку исчерпан" |
+| `#state-mentor-key-missing` (from #37) | no mentor key (A71-7): "Разобрать с ментором" `aria-disabled` with "Ключ API для ментора не задан" right after it; every ladder control `aria-disabled` with one "Ключ API для ментора не задан" after the row (the key wins over the lock); "Проверить" enabled |
+| `#state-mentor-closed` (from #37) | the page of `#state-closed` (status "Урок завершён: не пройден. Пройдено: 0 из 1" rendered with the page, "Проверить" `aria-disabled` with "Проверки завершены", "Открыть результаты"); the row: the closed note, "2 из 6 карточек неверны.", "Неудачных попыток: 10 из 10", "Разобрать с ментором", "Вопрос" and "Направление" received, "Следующая подсказка" (asks "Скелет") and "Скажи прямо" enabled (no lock on a closed check). A call here leaves "Проверить" as it is (A71-7: a closed check is in no run) |
+| `#state-mentor-closed-direct` (from #37) | as `#state-mentor-closed`; "Скажи прямо" received (focused) after "Вопрос" and "Направление"; "Скелет" not received and not asked again (below the highest received); no ladder control and no reason text; "Разобрать с ментором" stays |
+| `#state-mentor-rubric` (from #37; sample) | a later visit (status line empty, no "Открыть результаты", "Проверить" enabled, not simulated): R1 "Не пройдено", open: "Оценка 60%, нужно 70%", its grader message, "Стоимость попытки: $0.04", "Неудачных попыток: 1", "Разобрать с ментором", the ladder with every level open (no limit); R2 "Пройдено", open: "Оценка 80%, нужно 70%", its grader message, "Стоимость попытки: $0.04", "Неудачных попыток: 0", no mentor element |
+| `#state-mentor-rubric-gated` (from #37; sample) | R1 "Не пройдено" reported with S 80% (above P 70%): no score line, the grader message names the gate, "Стоимость попытки: $0.04", "Неудачных попыток: 2", the offer and the ladder; R2 collapsed |
+| `#state-mentor-quiz-closed` (from #37) | `#state-quiz-closed` (tab Квиз, the result block focused) with "Разобрать с ментором" and "до $0.05" right after the result block, before the questions; no ladder (A71-6: not for the quiz check); the quiz check row in Проверки unchanged ("Закрыта: не пройдено", no mentor control) |
+| `#state-mentor-quiz-review` (from #37) | as above, the review block in the place of the button: h4 "Разбор ментора" (`tabindex="-1"`), the review text (focused), "Ментор не видел транскрипт работы с агентом" (a quiz attempt record has no transcript, Open question 13), "Стоимость разбора: $0.04" |
+| `#state-mentor-history` (from #37; sample) | `#state-history-cost` with "№ 4. 5 ноября, 14:20. Пройдено проверок: 2 из 5. Потрачено: $0.12" expanded: A "Не пройдено", "2 из 6 карточек неверны.", then the done review of that result (h4 "Разбор ментора" with no tabindex, the text, "Стоимость разбора: $0.04", no control), then B, C, R1 and R2 as in `#state-history-cost-deep-link-4`; no hint (A71-11); "Проверить" starts `#state-history-cost-deep-link-running`; focus not moved |
+
+Not drawn, each specified by its AC: a pending review on a closed check or in the quiz block (the same block
+as `#state-mentor-review-pending`, "Проверить" unchanged, AC80, AC82); a call's end with focus elsewhere and
+the mentor status container's texts (AC83, AC85); a refused press (AC84); a call found pending on return
+after leaving the page or a session expiry (AC82).
+
 ## Interactions and keyboard
 
 - **`F6` cycle (R3).** `F6` / Shift+`F6` and Ctrl+Shift+. / Ctrl+Shift+, (by `KeyboardEvent.code`
@@ -474,30 +645,36 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 
   | State | Верхняя панель | Уведомления | Урок | Проверка | Окружение |
   |-------|----------------|-------------|------|----------|-----------|
-  | two panes, running, starting, slow, API key, reconnecting, reset done, after a run | "Академия" | no stop | "Курс" | "Проверить" | "Действия" |
-  | two panes, every #69 state without a dialog: limit known, last attempt, closed (both), mixed, runs (own, attached, with a closed check, spending tokens), sticky pass, runner error, stream lost, stream failed, tokens before a run and after it, nothing to run; every #72 state (`history-*`, `checks-weak`): the history is inside "Урок" and adds no stop | "Академия" | no stop | "Курс" | "Проверить" (enabled, or `aria-disabled` with its reason) | "Действия" |
+  | two panes, running, starting, slow, API key note, reconnecting, reset done, after a run | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
+  | two panes, every #69 state without a dialog: limit known, last attempt, closed (both), mixed, runs (own, attached, with a closed check, spending tokens), sticky pass, runner error, stream lost, stream failed, tokens before a run and after it, nothing to run; every #72 state (`history-*`, `checks-weak`): the history is inside "Урок" and adds no stop | "Академия" | no stop | course crumb | "Проверить" (enabled, or `aria-disabled` with its reason) | "Действия" |
   | budget confirmation open (either) | the cycle is off: `F6` and Shift+`F6` leave focus where it is in the dialog | | | | |
-  | session expired | "Академия" | "Войти снова" | "Курс" | "Проверить" | "Действия" |
-  | idle warning | "Академия" | "Продолжить работу" | "Курс" | "Проверить" | "Действия" |
-  | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | "Курс" | "Проверить" | "Действия" |
-  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired`) | "Курс" | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
-  | Docker not running, image missing | "Академия" | no stop | "Курс" | "Проверить" | "Повторить" |
-  | stopped, limits, after a run with the environment stopped | "Академия" | no stop | "Курс" | "Проверить" | "Запустить снова" |
-  | rejected | "Академия" | no stop | "Курс" | "Проверить" | "Открыть курс" |
-  | reconnect failed / shell exited | "Академия" | no stop | "Курс" | "Проверить" | "Переподключиться" / "Открыть новый сеанс" |
-  | M0 lesson | "Академия" | no stop | "Курс" | no stop | no stop |
-  | no `workspace` | "Академия" | no stop | "Курс" | "Проверить" | no stop |
-  | no check the platform runs | "Академия" | no stop | "Курс" | no stop | "Действия" |
-  | course cannot be read | "Академия" | "Войти снова" with the session alert, else no stop | no stop | no stop | no stop |
-  | one-pane mode, any state | "Академия" | as above | switch tab "Урок" (pane shown) | "Проверить" | switch tab "Окружение" (pane shown) |
+  | session expired | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" |
+  | idle warning | "Академия" | "Продолжить работу" | course crumb | "Проверить" | "Действия" |
+  | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | course crumb | "Проверить" | "Действия" |
+  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
+  | Docker not running, image missing, start failed | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
+  | stopped, limits, after a run with the environment stopped | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
+  | rejected | "Академия" | no stop | course crumb | "Проверить" | "Открыть курс" |
+  | reconnect failed / shell exited | "Академия" | no stop | course crumb | "Проверить" | "Переподключиться" / "Открыть новый сеанс" |
+  | taken over | "Академия" | no stop | course crumb | "Проверить" | "Открыть здесь" |
+  | M0 lesson | "Академия" | no stop | breadcrumb "Курс" (until #220) | no stop | no stop |
+  | no `workspace` | "Академия" | no stop | course crumb | "Проверить" | no stop |
+  | no check the platform runs | "Академия" | no stop | course crumb | no stop | "Действия" |
+  | course cannot be read (from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)) | "Академия" | "Войти снова" with the session alert, else no stop | no stop | no stop | no stop |
+  | one-pane mode, any state | "Академия" | as above | switch tab "Урок" (pane shown); the course crumb is the next Tab | "Проверить" | switch tab "Окружение" (pane shown) |
 
-  "Курс" in the Урок column is the breadcrumb "Курс", not the top-bar link. With the course unreadable,
+  "Course crumb" in the Урок column is `#crumb-course`, the course name (from #220, `ia.md` "Rules (#218)"
+  row "course crumb landing", which replaces R3's "the breadcrumb "Курс""); in one-pane mode `F6` lands on
+  the switch tab "Урок" and the course crumb is the next Tab (the same row). Until #220 (`#state-m0`) the
+  landing is the breadcrumb "Курс", not the top-bar link. With the course unreadable,
   `main` is the `F6` stop and lands on "Повторить". That row is the catalog's `#state-course-error` cycle,
-  checked there, not in this prototype. The cycle is off while either AlertDialog is open. From the split
+  checked there, not in this prototype (kept until #220; from #220 its `#state-root-error`, catalog AC19). The cycle is off while any menu or modal dialog is open (`ia.md` R3; the prototype's
+  "Действия" menu is not modal: Prototype limitations, item 10). From the split
   handle (no region) `F6` goes to the next region in DOM order ("Окружение").
 - **Tab order (R4):** with the course read: "К содержимому"; top bar; "Уведомления" when non-empty
   ("Войти снова", "Продолжить работу", from #36 "Открыть квиз", in container order); "Урок"
-  ([switch] "Курс", module crumb, "Показать все", prerequisite link, the tab list (one stop), the tab panel,
+  ([switch] course crumb (until #220 "Курс", `#state-m0`; row "course crumb landing"), module crumb, "Показать все", prerequisite link, the tab list (one stop), the tab panel
+  (in Теория and Задание each code block is "Копировать", then its `pre` only while it overflows),
   in Проверки each row button and, inside an open runner-error row, its "Подробности", inside the open quiz
   check row "Пройти квиз"; from #35 then the history: "Повторить" in its error state, else each attempt's
   disclosure button, newest first, and inside an open attempt panel each "Подробности", before the next
@@ -516,7 +693,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   target is shown; otherwise focus stays where the learner put it and nothing is announced, because the error
   is unchanged on screen and a load that succeeds is page content (`ia.md:338-353`, retry focus guard). The
   guard covers the lesson h1 and error h1 moves; the not-found move keeps its
-  statement (#95).
+  statement (#95). From #220 the guard is judged as [RG1](../../flows/ia.md#RG1) says ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9) render the error).
 - **Tabs:** arrow keys, Home, End, automatic activation; the one-pane switch the same. The ring on the first
   mouse click on a tab is accepted (ia.md R4): Radix focuses the trigger on `mousedown`, so the global
   `:focus-visible` ring shows once; tab triggers get no special focus rule.
@@ -533,6 +710,9 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   Окружение" does not touch the URL.
 - **"Содержание":** Enter on a link moves focus to that h2 (`tabindex="-1"`) and scrolls it into view.
 - **"Копировать":** copies the block's text; on denial the label changes (see Accessibility notes).
+- **Code block:** a `pre` whose lines overflow is a Tab stop right after its "Копировать" (README "Scrollable
+  code"); on it Left and Right scroll the code sideways, Tab and Shift+Tab leave it. A block that fits is no
+  stop.
 - **"Проверить":** starts a run over the checks of `checks.md` "Run composition" (S1, S2, S11); the rows of
   the run continue the rows it started from: the same checks, the same counter and limit form ("из M"),
   open rows stay open, "Осталась 1 попытка" stays under "Идёт" and "В очереди", a closed check keeps its
@@ -568,21 +748,25 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   a check.
 - **"Открыть результаты":** one-pane: area to "Урок" first; selects Проверки; focus on its h2 "Проверки".
 - **"К окружению":** one-pane: area to "Окружение" first; focus on the status action of the state
-  ("Повторить", "Запустить снова" or "Открыть курс").
-- **Status actions (R2):** "Повторить", "Запустить снова", "Переподключиться", "Открыть новый сеанс" remove
-  themselves; focus moves to "Действия" (R3 for the new state). "Открыть курс" navigates.
+  ("Повторить" of Docker not running, image missing and start failed, "Запустить снова" or "Открыть курс").
+- **Status actions (R2):** "Повторить", "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый
+  сеанс" remove themselves; focus moves to "Действия" (R3 for the new state). "Открыть здесь" takes the
+  terminal session back into this tab with its output (`lesson-environment.md` F9 error states, taken over).
+  "Открыть курс" navigates.
 - **Check row:** a disclosure button; Enter / Space toggles the open panel (notes, message, "Подробности",
   cost, counter, in that order).
 - **"Действия":** Enter opens, arrows, Home, End, Esc closes to the trigger; `aria-disabled` items stay
   focusable and do nothing. "Сбросить рабочую папку" opens the dialog; focus on "Отмена"; Tab stays in the
   dialog; Esc or "Отмена" closes with focus on "Действия"; "Сбросить" closes, recreates, focus on "Действия".
+  `F6` while the menu is open: `ia.md` R3 (Prototype limitations, item 10).
 - **Split handle (F9.3), two panes only:** a press with less than 4 px of movement cycles 50 -> 35 -> 65 ->
-  50 %; a longer press drags; Left / Right 5 %; Home / End 25 % / 75 %; Enter cycles like a click; no
-  double-click reset. **After a free drag** the value matches no preset, so the next click or Enter goes to
+  50 %; a longer press drags; Left / Right 5 %; Home / End and the drag as `lesson-environment.md` F9 "Split
+  handle" says (Prototype limitations, item 9); Enter cycles like a click; no double-click reset. **After a free drag** the value matches no preset, so the next click or Enter goes to
   the first preset, 50 % (verified: drag to 47 %, click gives 50 %; Right to 55 %, Enter gives 50 %).
 - **"Продолжить работу" (every release; `ia.md` R2, "Focus when a focused alert disappears"):** clears the
   warning; focus returns to the element that had it before focus entered "Уведомления". If there was none,
-  focus goes to the R3 landing of the shown pane's region: the breadcrumb "Курс" with two panes, the switch
+  focus goes to the R3 landing of the shown pane's region: the course crumb with two panes (from #220,
+  `ia.md` "Rules (#218)" row "course crumb landing"; until #220 the breadcrumb "Курс"), the switch
   tab "Урок" in one-pane mode with "Урок" shown, the switch tab "Окружение" in one-pane mode with "Окружение"
   shown. The shown pane does not change. If the return target is gone or no longer focusable when the
   warning closes, focus goes where R2 "Focus after a background change" sends it for the place that element
@@ -592,7 +776,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   landing for the new state; anywhere else the R3 landing of the shown pane. Never `body`; an
   `aria-disabled` target keeps focus. The prototype always takes the "there was none" branch: the button
   carries `data-keep-pane` (the theory state it goes to keeps the pane the learner had) and focuses the
-  switch tab of the shown pane, or "Курс" with two panes.
+  switch tab of the shown pane, or the course crumb `#crumb-course` with two panes.
 - **Text load "Повторить":** focus moves to the reloaded tab panel (R2); when the text fails again, focus
   moves to the h2 "Не удалось загрузить текст урока" (`#text-error-title`, `tabindex="-1"`, the Alert title),
   on every later failure too; `<title>` unchanged (`ia.md` R2, page-level retry table). A pointer press on
@@ -826,6 +1010,37 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
     the review with "Квиз пройден" or "Квиз не пройден: попытки исчерпаны", the lesson line by the rule of
     AC39, and "Ниже верные ответы и пояснения.". The check bar follows P7 or P8 by that current state; with
     the line already at summary 5 or 6 it is unchanged and no lesson line is said anywhere.
+- **Mentor review and hints (F16, F17, from #37; `ia.md` A71-1 to A71-9).** Before #37 none of this exists
+  (A71-12).
+  - **Tab order in an open row panel:** the panel's items as before (notes, message, "Подробности", cost,
+    counter), then "Разобрать с ментором" (or, in its place, the review block, whose only Tab stop is
+    "Повторить" in the failed and budget forms, inside the Alert), then the ladder's controls in DOM order, `aria-disabled`
+    ones included (R1). The h4 "Разбор ментора" of a row panel or the closed quiz block, the review text, the received levels, the busy display and the
+    Alert titles are `tabindex="-1"` targets, never Tab stops, and the `F6` landing is unchanged (R3). In
+    the closed quiz block "Разобрать с ментором" (or the review block) comes after the result block and
+    before the first question.
+  - **Keys:** Enter or Space on an enabled mentor control asks (no dialog, A71-2); on an `aria-disabled` one
+    nothing happens and focus stays (R1). No text field, no key of its own.
+  - **Focus targets (A71-5, A71-6, A71-8):**
+
+    | When | Focus moves to | Drawn in |
+    |------|----------------|----------|
+    | "Разобрать с ментором" or the review's "Повторить" pressed | the h4 "Разбор ментора" of the pending block (`tabindex="-1"`) | `#state-mentor-review-pending` |
+    | a ladder control pressed | the busy display "Ментор готовит подсказку" (`role="group"`, `tabindex="-1"`) | `#state-mentor-hint-pending` |
+    | a call ends, focus on `body` or inside that row panel or closed quiz block, and the outcome shown | a done review: its text; a failed or spent review: its Alert title; a done hint: its level item; a failed or spent hint: its Alert title (each `tabindex="-1"`); nothing is written | `#state-mentor-review-done`, `-review-no-transcript`, `-review-failed`, `-review-budget`, `-hint-one`, `-closed-direct`, `-hint-failed`, `-hint-budget`, `-quiz-review` |
+    | a call ends otherwise (focus elsewhere, the row collapsed, its tab or pane not shown) | focus stays; the mentor status container says the outcome once | not drawn (AC85) |
+    | a background change removes a focused mentor element (a run that includes the check found by a re-read, a refused press's re-read) | R2 "Focus after a background change": in a row panel (place 2) that row's disclosure button; in the closed quiz block (place 1) the quiz result block | `window.proto.setState("limit-known-running")` from a mentor state |
+
+  - **"Проверить" during a call** on a check that is not closed: `aria-disabled` with "Дождитесь ответа
+    ментора" (after "Результат проверки ещё не получен" in R1's order, winning over the environment
+    reasons); the call's end drops it silently (R1). A call on a closed check or in the closed quiz block
+    leaves "Проверить" as it is.
+  - **During a run that includes the check** no mentor control, review block or ladder is rendered in its
+    row, as its grader message is not (A71-7); they return with the run's result, the ladder empty for the
+    new result (A71-6), and the button offered again for it (A71-1).
+  - **Leaving the page:** the call goes on on the server, and on return (or after F2's sign-in) the row shows
+    it pending with the time counted from the server's request time, in every browser tab; it needs no
+    running environment and is not activity for the idle stop (F10).
 - **Back in the prototype (prototype only, the app pushes no history entry per action):** Back after a
   simulated action returns to the previous state with the same tab and `?tab=`, and focuses the control
   that was activated while it is rendered, else the background fallback above. Into a state whose dialog
@@ -871,7 +1086,8 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
     "Время вышло, попытка не засчитана"; "№ 5" A and B "Ошибка формата, попытка не засчитана", C "Сбой
     проверки, попытка не засчитана"; "№ 4" A, B, C "Не пройдено" (from #37 also R1, R2 "Пройдено" with
     their cost); "№ 9" (from #36) the quiz "Не пройдено", "Верно 4 из 6.". The panel's list has no name of
-    its own; no mentor review or hint is drawn (D3, A72-16).
+    its own; before #37 no mentor review is drawn; from #37 a done review of a result follows that result's
+    items, with no control (`#state-mentor-history`, A71-10); no hint in any release designed so far (A71-11).
   - **Empty forms:** "Попыток пока нет. Нажмите "Проверить", когда будете готовы." in place of the list
     while no finished attempt and no run is known; "Попыток пока нет" alone from the moment the first run
     makes "Проверить" `aria-disabled` ("Дождитесь окончания проверки", "Результат проверки ещё не
@@ -921,8 +1137,8 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   | 5 | an id the dashboard does not emit for this lesson (malformed, unknown, another user's, another lesson's); history read | nothing expanded | not moved | `#state-history` loaded with any `attempt` |
   | 6 | any value; the check state cannot be read | no history section; the tab's state is #69's (FU13 Q1) | not moved until #69 answers Q1 | not drawn |
   | 7 | any value; the Проверки tab is not shown (before #35, or no check the platform runs) | the `tab` fallback: Теория, or Задание | not moved | `#state-no-checks`, `#state-m0` |
-  | 8 | any value; the lesson is not `ready` | the not-found page | not moved | `../not-found/prototype.html` |
-  | 9 | any value; the course cannot be read | the lesson course error (F7) | its rules | `../catalog/prototype.html#state-course-error` |
+  | 8 | any value; the URL is not-found way (4), from #220 way (3) or (4) (`ia.md` page inventory) | the not-found page | not moved | `../not-found/prototype.html` |
+  | 9 | any value; the course cannot be read (from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)) | the lesson course error (F7) | its rules | `../catalog/prototype.html#state-course-error`; from #220 `#state-root-error` |
   | 10 | any value; the session expired | F2; `next` keeps `tab` and `attempt` | after sign-in, rows 1-9 | `#state-session-expired` |
 
   The focus move happens once, on load; a background re-read never moves focus. Arriving from a "Где
@@ -933,10 +1149,11 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
   |---------|-----------------|----------------|
   | "Войти снова" (F2.1) | `/sign-in?next=<current path with the current ?tab=, URL-encoded>` | `../sign-in/prototype.html?next=<encoded app path with the current ?tab=>#state-with-next`, rewritten on every tab selection |
   | "Выйти" (F3.2) | sign out, then `/sign-in`, which shows "Вы вышли" (F3.3) | `../sign-in/prototype.html#state-signed-out` |
-  | breadcrumb "Курс", top bar "Курс", "Открыть курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); the breadcrumb and "Открыть курс" are not rendered while the course cannot be read | `../catalog/prototype.html` |
-  | breadcrumb module | `/courses/[courseId]#<moduleId>` (`ia.md`, A6; module 00 is `introduction`) | `../catalog/prototype.html#introduction` |
-  | "Академия", "Главная" | `/` | `../dashboard/prototype.html` |
-  | prerequisite lesson link (F6.3) | `/courses/[courseId]/lessons/[lessonId]` of that lesson | `prototype.html` |
+  | course crumb `#crumb-course` (from #220, F22.2), "Открыть курс" (environment rejected) | `/courses/[courseId]`, the URL's course (`ia.md` "Rules (#218)" row "course of each control"); neither is rendered while the course cannot be read | `../catalog/prototype.html` (course crumb: Prototype limitations item 6) |
+  | until #220 (`#state-m0`): breadcrumb "Курс", top bar "Курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); replaced from #220 by the course crumb (A218-8) and no top-bar "Курс" (A218-3) | `../catalog/prototype.html#state-default-until-220` (item 6) |
+  | breadcrumb module | `/courses/[courseId]#<moduleId>` (`ia.md`, A6; module 00 is `introduction`) | `../catalog/prototype.html#introduction` (`#state-m0`: item 7) |
+  | "Академия", "Главная" | `/` | from #220 `../dashboard/prototype.html#state-courses-two`; `#state-m0` `../dashboard/prototype.html#state-first-run-until-220` (item 6) |
+  | prerequisite lesson link (F6.3) | `/courses/[courseId]/lessons/[lessonId]` of that lesson | `prototype.html` (item 6) |
   | source links | the source URL, same tab | the source URL |
 
 ## Copy
@@ -946,19 +1163,19 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | skip link | К содержимому |
 | brand | Академия |
 | nav | Главная |
-| nav | Курс (not while the course id is unknown, ia.md R6 "Course id unknown") |
+| nav | Курс: until #220 only (`#state-m0`; not while the course id is unknown, ia.md R6 "Course id unknown"); from #220 no "Курс" (A218-3) |
 | user menu item | Выйти |
 | notifications heading (hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |
 | session action | Войти снова |
-| idle alert (N from `ENVIRONMENT_IDLE_WARNING_MINUTES`, 5 in the prototype) | Окружение остановится через N мин без активности. Файлы сохранятся. |
+| idle alert (N from the service's `idle`, equal to `ENVIRONMENT_IDLE_WARNING_MINUTES`, `lesson-environment.md` F10.1; 5 in the prototype) | Окружение остановится через N мин без активности. Файлы сохранятся. |
 | idle action | Продолжить работу |
 | region headings (hidden) | Урок / Проверка / Окружение |
 | one-pane switch label | Область |
 | one-pane switch tabs | Урок / Окружение |
 | switch suffix (hidden) | остановлено / ошибка |
 | breadcrumb label | Навигация |
-| breadcrumb | Курс / <module title> / <lesson title> (not shown when the course cannot be read) |
+| breadcrumb | from #220: <course name> / <module title> / <lesson title>, the course name `course.yaml` `title` (A218-8, A218-7; sample "ИИ для разработчиков"); until #220 (`#state-m0`): Курс / <module title> / <lesson title> (not shown when the course cannot be read) |
 | lesson type | артефакт (one of "теория", "квиз", "артефакт", "оценка агента", "поиск багов", "проект") |
 | duration | около N мин |
 | outcomes heading | Чему научитесь |
@@ -971,6 +1188,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | table of contents | Содержание |
 | copy | Копировать |
 | copy denied | Не скопировано, выделите текст вручную |
+| code block name: Теория, Задание and quiz explanation, only when it overflows (#136) | Блок кода |
 | sources heading | Источники |
 | source date | проверено <date> |
 | course error | Не удалось загрузить курс |
@@ -1003,10 +1221,10 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | split handle name | Граница панелей |
 | split handle tooltip | Перетащите или щёлкните, чтобы сменить ширину |
 | environment status | Создаём окружение / Запускаем окружение / Окружение работает / Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены. |
-| environment errors | Docker не запущен. Запустите Docker Desktop и нажмите "Повторить". / Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить". / Окружение остановлено: превышен лимит <памяти \| процессов \| CPU>. Файлы сохранены. / Нет доступа к этому окружению. |
-| environment notes | Запуск идёт дольше обычного / Рабочая папка сброшена / Рабочая папка не найдена, создано новое окружение из исходных файлов урока. / Ключ API для агента не задан: агент в терминале не запустится. Добавьте ключ в .env и перезапустите платформу. |
-| terminal connection | Соединение с терминалом потеряно. Переподключаемся... / Не удалось переподключиться / Сеанс терминала завершён |
-| status actions | Повторить / Запустить снова / Открыть курс / Переподключиться / Открыть новый сеанс / Подробности |
+| environment errors | Docker не запущен. Запустите Docker Desktop и нажмите "Повторить". / Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить". / Окружение остановлено: превышен лимит памяти. Файлы сохранены. / Нет доступа к этому окружению. / Не удалось запустить окружение. |
+| environment notes | Запуск идёт дольше обычного / Рабочая папка сброшена / Рабочая папка не найдена, создано новое окружение из исходных файлов урока. / Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу. (the agent API key note, from #170) |
+| terminal connection | Соединение с терминалом потеряно. Переподключаемся... / Не удалось переподключиться / Терминал открыт в другой вкладке. / Сеанс терминала завершён |
+| status actions | Повторить / Запустить снова / Открыть курс / Переподключиться / Открыть здесь / Открыть новый сеанс / Подробности |
 | actions menu | Действия / Перезапустить окружение / Сбросить рабочую папку / Режим для экранного диктора |
 | key hint | F6 или Ctrl+Shift+. (клавиша Ю): следующая область |
 | key hint, macOS | F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область |
@@ -1032,9 +1250,18 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | quiz check row (from #36) | Ответы не отправлялись / Не пройдено / Пройдено / Закрыта: не пройдено; meta Осталась 1 попытка; Неудачных попыток: N / Неудачных попыток: N из M; Пройти квиз |
 | quiz notice (from #36; "Уведомления") | Ответы квиза проверены. Верно C из Q. Нужно K. / Ответы квиза проверены. Верно C из Q. Нужно K. Осталась 1 попытка. / Квиз пройден. / Квиз пройден. Урок пройден. / Квиз пройден. Урок завершён: не пройден. Пройдено: N из M. / Квиз не пройден: попытки исчерпаны. / Квиз не пройден: попытки исчерпаны. Урок завершён: не пройден. Пройдено: N из M. / Ответы квиза не отправлены. Попробуйте снова. / Ответы квиза не приняты: квиз изменился в другой вкладке. |
 | quiz notice action (from #36) | Открыть квиз |
+| ask for a review (from #37) | Разобрать с ментором |
+| mentor control description (from #37; every mentor control, N its per-call budget) | до $N |
+| review block (from #37) | Разбор ментора (h4) / Ментор читает попытку (busy display) / Ментор не видел транскрипт работы с агентом / Стоимость разбора: $N / Ментор не ответил / Бюджет на разбор исчерпан / Повторить |
+| hint ladder (from #37) | Подсказки (h4) / Вопрос / Направление / Скелет / Скажи прямо (level names) / Попросить подсказку / Следующая подсказка / Скелет / Скажи прямо (controls) / Ментор готовит подсказку (busy display) / Ментор не ответил / Бюджет на подсказку исчерпан |
+| rubric score line (from #37; S and P whole percents) | Оценка S%, нужно P% |
+| mentor reasons (from #37) | Ключ API для ментора не задан / Дождитесь ответа ментора (also on "Проверить") / Откроется, когда проверка будет закрыта |
+| mentor status container (from #37; visually hidden, not drawn) | Разбор готов: <check title> / Подсказка готова: <check title> / Ментор не ответил: <check title> / Бюджет на разбор исчерпан: <check title> / Бюджет на подсказку исчерпан: <check title> |
 
-"Подробности" content is the raw error from Docker, the runner or the server, shown as is (English in the
-prototype). Grader messages are shown verbatim ("2 из 6 карточек неверны."). Check titles in the rows and
+"Подробности" in the environment status bar shows the workspace service's error code only
+(`docker-unavailable`, `image-missing`, `memory-limit`, `workspace-identity-mismatch`; `lesson-environment.md`
+A108-3); start failed has none. "Подробности" of a check row and of an attempt panel shows the raw error
+from the runner or the server, shown as is (English in the prototype). Grader messages are shown verbatim ("2 из 6 карточек неверны."). Check titles in the rows and
 in the budget list are `lesson.yaml` data. Amounts: "$" and two decimals with a dot, costs rounded up to the
 cent (`checks.md` "Money"). "Осталась 1 попытка" is a fixed string, never built through plural rules.
 Every string above is in the `ia.md` register (closed sets, page copy "lesson, accessible names (#69)",
@@ -1047,7 +1274,9 @@ their Where columns). "Идёт проверка" of the set "attempt summary" i
 lists finished attempts. The letters A, C, I, K, Q, U have one meaning each (`quiz.md` "Placeholders"), and
 every number comes from the server; the page never computes K. Check titles, check ids, grader messages,
 raw errors and dates are data; prompts, options and explanations (including "Выберите все верные.") are
-quiz content, data, not copy.
+quiz content, data, not copy. The mentor strings (from #37) are the closed set "mentor (D3)", the three
+mentor reasons of the set "disabled reason" and the action labels "ask for a review", "ask for a hint" and
+"retry a failed load or start" (F16); review and hint texts, scores and amounts are data.
 
 ## Accessibility notes
 
@@ -1073,8 +1302,9 @@ quiz content, data, not copy.
   menu or dialog (Radix `hideOthers`,
   `aria-hidden` 1.2.6) sets `aria-hidden` on the rest of the page and spares only `[aria-live]` nodes and
   their ancestors; without it the quiz notice, the idle warning and the F2.1 alert set while "Действия", the
-  user menu or the reset dialog is open would be announced nowhere (`quiz.md` "Away"; FU11 for the app's
-  `notifications.tsx`). **The container is the only live element:** nothing inside one carries
+  user menu or the reset dialog is open would be announced nowhere (`quiz.md` "Away"; #106 gave the two
+  "Уведомления" containers (`notifications.tsx`) and the environment status text their `aria-live`; FU11
+  is left for the quiz notice container, with #36). **The container is the only live element:** nothing inside one carries
   `role="alert"` or `role="status"` (the F2.1, F10.1 and quiz notice Alerts render with no role; the app
   passes `role={undefined}` to `Alert`), so nothing is announced twice or with another politeness. The Квиз
   panel holds one live container, the quiz load status container (below); every message after a send takes
@@ -1183,16 +1413,44 @@ quiz content, data, not copy.
   the server reports (FU7 decides that status when a quiz closes).
 - **R6:** before #36, no Квиз tab, quiz row, "Пройти квиз", quiz notice container or other quiz control in
   any state, and the quiz check is not counted ("Пройдено: 0 из 1"); `?tab=quiz` falls back. From #36 they
-  appear on a lesson with a quiz check, the quiz check is counted ("из 2" in this lesson), and only the
-  `#state-quiz-*` states and the two quiz states of the history (`#state-history-quiz`,
+  appear on a lesson with a quiz check, the quiz check is counted ("из 2" in this lesson), and only
+  `#state-quiz`, the `#state-quiz-*` states and the two quiz states of the history (`#state-history-quiz`,
   `#state-history-quiz-open`) draw them (`quiz.md` "Release scope"). The attempt history only from #35 (the
   `history-*` and `checks-weak` states; no #69 or #70 state draws it, and `attempt` is ignored before #35);
-  a quiz attempt record in it only from #36 with #35. In every release: no mentor, hint or Редактор control,
-  and no "Разобрать с ментором" in the closed quiz block (#37). No budget control in any v1 state: the
+  a quiz attempt record in it only from #36 with #35. Before #37: no mentor or hint control, review block,
+  score line or mentor reason, and no "Разобрать с ментором" in the closed quiz block; from #37 all of them,
+  drawn only in the `#state-mentor-*` states (A71-12, one boundary). In every release designed so far: no
+  Редактор control. No budget control in any v1 state: the
   budget confirmation and the token-spending checks appear only in the states marked "from #37 / #39". No
   cost element before #37: "Потрачено: ..." appears only in the `history-cost*` states, "Стоимость попытки:
   $N" only in states marked "from #37 / #39" or "from #37", and "Не пройдено: исчерпан бюджет $N" in a
   history panel only in `#state-history-cost-budget` (#39) (`ia.md` R6, "Progress by release (#72)").
+- **Mentor review and hints (from #37; `ia.md` A71-2, A71-5 to A71-9, R1, R2).**
+  - **Headings.** The flows fix an h4 for "Разбор ментора" and "Подсказки" (A71-5, A71-6), and this page
+    keeps it. A check row has no heading: its title is the text of a disclosure button (`checks.md` "Check
+    row fields", the #34 component), so in Проверки the h4 sits under the panel's h2 "Проверки" with no h3
+    between them, one skipped level; in the Квиз panel the review block's h4 sits under the panel h2 and
+    before the question h3s. In an attempt panel (F19.2) the review block's h4 sits under the h3 "История
+    попыток", with no skip. The h4 is kept, because the visual weight (`text-sm`, 600) and the level then
+    agree in every place the block appears, and a skipped level is not a WCAG 2.2 failure (1.3.1 asks that
+    the structure is exposed, and it is: the h4 heads exactly the block it leads). Whether to remove the
+    skip is Open question 12.
+  - **R1.** Every mentor control uses `aria-disabled="true"`, never `disabled`, stays in the Tab order and
+    does nothing; "Разобрать с ментором" has its reason right after it; the ladder's controls share one
+    reason text after their row (R1 row form), whose `id` comes first in the `aria-describedby` of each
+    `aria-disabled` control of the row and in that of no enabled one; the cost "до $N" comes after it. One
+    reason at a time: the key, then the call, then the lock (A71-7). A pressed ladder control becomes
+    `aria-disabled` and keeps its place; its new reason is read when it is next reached (R2).
+  - **R2.** The busy display is never a live region; its time is `role="timer"`, a sibling of the words. In
+    the ladder it takes focus and is `role="group"` named by its words (`aria-labelledby`), so the ticking
+    time is not its name; in the review block the h4 holds focus and the display has no role. The failed
+    review and hint Alerts have no live role; their titles are focus targets. The only mentor live element
+    is the mentor status container (AC85).
+  - **Focus is never pulled back.** A call's end moves focus only from `body` or from inside the row panel or
+    closed quiz block that shows the outcome (A71-8), so a learner who went to the terminal or another tab
+    keeps their place and hears the outcome once from the mentor status container.
+  - **Colour is never alone:** a received level differs from one not received by its hint text, not only by
+    `foreground` against `muted-foreground`; a locked control says so in its reason text.
 - **Closed check (F14.3).** Lock icon in `destructive` plus the words "Закрыта: не пройдено"; the shape tells
   it from the failed cross (colour is shared). Nothing reopens it: no control in any state, and the reset
   dialog says "Счётчики попыток не обнулятся."
@@ -1224,11 +1482,13 @@ quiz content, data, not copy.
     `min-height: var(--hit-min)` in `proto.css`), so no spacing exception is needed; every option label is at
     least 24 px tall.
   - **Reflow (WCAG 1.4.10).** Option text with long inline code wraps at 320 px (`.choice-text` wraps
-    anywhere); only a prompt's code block scrolls sideways, inside itself.
+    anywhere); only a code block (a prompt's, or in the review an explanation's) scrolls sideways, inside
+    itself.
   - **Prompt code block (WCAG 2.1.1).** Only when its lines overflow does the `pre` take `tabindex="0"`,
-    `role="group"` and `aria-label="Код к вопросу"`, with the focus ring on the `pre` (decided on load and
-    on resize, by script in the prototype and in the app). When a resize makes a focused block fit it keeps
-    `tabindex="0"` until it loses focus, so focus never falls to `body`.
+    `role="group"` and `aria-label="Код к вопросу"`, with the focus ring inset on the `pre` (page-level
+    bullet "Code blocks (WCAG 2.1.1)"); the rule, keep-until-blur included, is README "Scrollable code". A
+    fenced block in an explanation (the review) is the same header-less `pre` under the same rule, named
+    "Блок кода" (`quiz.md` "Question block").
   - **Focus visible (WCAG 2.4.7).** The result block and the send error are scrolled into view as they take
     focus (no `preventScroll`), because after a press on "Отправить ответы" far down the questions they are
     above the viewport.
@@ -1305,10 +1565,41 @@ quiz content, data, not copy.
   error-summary links measure at least 24 px tall at 1280, 375 and 320 px, and the result block is focused
   and inside the viewport after the send from the bottom of the panel (12 checks). 63 quiz UI strings of
   the prototype match the Copy rows, and every quiz Copy row is in the `ia.md` register.
+- **Evidence, #108 (headless over http; Playwright 1.64.1 with Chromium 156.0.8078.4, `scrollWidth` also in
+  WebKit 27.2; local scripts, not in the repository).** Seven states, each loaded fresh by its hash in a new
+  browser context at 1280x800 and 375x667 (14 loads, focus on `body` after each load): the status text and
+  its container (`.env-status-text`, `role="status"`, `aria-live="polite"` in all 14), the status icon's
+  `data-status`, the status bar's accessibility tree (Playwright `ariaSnapshot`), the one-pane switch tab's
+  accessible name (CDP `Accessibility.getFullAXTree`, 375 px), the status actions shown, focus after each
+  status action (click and Enter, at both widths, a fresh context each: 24 activations), the `F6` landing in
+  "Окружение" (six `F6` from `body` per load: 84 presses), and `F6` with "Действия" open (five presses per
+  load: 70). 411 checks; every value matches its States row (compared by hand).
+
+  | State | Status text | Icon | Switch tab name (375) | Status bar tree at 1280 | Focus after the status action | `F6` to "Окружение" (1280 / 375) | "Подробности" |
+  |-------|-------------|------|-----------------------|-------------------------|-------------------------------|----------------------------------|---------------|
+  | `#state-start-failed` | Не удалось запустить окружение. | destructive | Окружение ошибка | status, button "Повторить", button "Действия" | "Повторить": "Действия", in `#state-env-starting` | "Повторить" / switch tab | none |
+  | `#state-taken-over` | Терминал открыт в другой вкладке. | muted | Окружение | status, button "Открыть здесь", button "Действия", key hint paragraph | "Открыть здесь": "Действия", in `#state-terminal-focused` ("Окружение работает") | "Открыть здесь" / switch tab | none |
+  | `#state-api-key` | Окружение работает, then the key note | success; the note's icon warning | Окружение | status (both texts), button "Действия", key hint paragraph | no status action | "Действия" / switch tab | none |
+  | `#state-rejected` | Нет доступа к этому окружению. | destructive | Окружение ошибка | status, link "Открыть курс", button "Подробности", button "Действия" | "Открыть курс": opens `../catalog/prototype.html` | "Открыть курс" / switch tab | `workspace-identity-mismatch` |
+  | `#state-limits` | Окружение остановлено: превышен лимит памяти. Файлы сохранены. | destructive | Окружение остановлено | status, button "Запустить снова", button "Подробности", button "Действия" | "Запустить снова": "Действия", in `#state-env-starting` | "Запустить снова" / switch tab | `memory-limit` |
+  | `#state-docker-down` | Docker не запущен. ... | destructive | Окружение ошибка | status, button "Повторить", button "Подробности", button "Действия" | "Повторить": "Действия", in `#state-env-starting` | "Повторить" / switch tab | `docker-unavailable` |
+  | `#state-image-missing` | Нет образа окружения academy-workspace. ... | destructive | Окружение ошибка | as Docker | as Docker | as Docker | `image-missing` |
+
+  In `#state-taken-over` the frame is `#terminal-session` with `border-top-style: solid`, the cursor rendered
+  and the old output (8 lines); in `#state-start-failed` no frame, the stopped placeholder, no key hint, and
+  the "Действия" items `aria-disabled` "Доступно, когда окружение работает". "Подробности" (four states)
+  opens `#env-details` holding the code alone. "К окружению" at 375 px focuses the status action in the five
+  states that show it. With "Действия" open, the first `F6` closes the menu and lands on "Академия" in all
+  14 loads (Prototype limitations, item 10). `F6` with the reset dialog or the budget confirmation open:
+  `defaultPrevented` false, focus stays on "Отмена" (3 presses each; item 11). A press on the split handle
+  leaves its tip visible, and a double click at one spot goes 50 to 65 % (item 12). `scrollWidth` equals
+  `clientWidth` (320 or 375) for the seven states at 320x800 and 375x800 in Chromium with classic scrollbars
+  and in WebKit: 28 loads, 0 mismatches.
 - **Handle hit area (2.5.8).** The visible handle is `0.75rem`, its hit box `min-width: var(--hit-min)`
   (24 px; measured 24 px wide at 1280, re-measured on the merge) across the full pane height.
-- **Handle tooltip (1.4.13).** Opens on hover and on focus, stays while the pointer is over it, and Esc hides
-  it without moving focus. The pointer can move from the handle onto the tip across the gap without closing
+- **Handle tooltip (1.4.13).** Opens on hover and on focus, stays while the pointer is over it until a
+  press on the handle, which closes it (a user dismissal, `lesson-environment.md` A108-11; the prototype keeps
+  it open: Prototype limitations, item 12), and Esc hides it without moving focus. The pointer can move from the handle onto the tip across the gap without closing
   it (a transparent bridge in `proto.css`; verified at 1024 px with a real pointer: handle, gap, tip, the tip
   stays). It reopens on the next hover or focus.
 - **Copy button name change.** On denial the button's text, and so its accessible name, becomes "Не
@@ -1316,6 +1607,14 @@ quiz content, data, not copy.
   containers), so the echo relies on the screen reader announcing a name change of the focused element.
   The dev tester verifies it with VoiceOver (Safari) and NVDA (Chrome); if one of them stays silent, that is a
   DESIGN follow-up, not a dev fix (Open questions).
+- **Code blocks (WCAG 2.1.1).** A Теория or Задание code block whose lines overflow is a Tab stop after its
+  "Копировать", `role="group"` named "Блок кода" (a quiz explanation block the same, without "Копировать";
+  the quiz prompt "Код к вопросу"). The rule is README "Scrollable code" and is not restated here. The focus
+  ring is inset on the `pre`, square under the header; its contrast over a classic scrollbar, in both themes,
+  is recorded there. `tabindex="0"` is there for Safari, which does not make a
+  scroller a Tab stop by itself, and the role and name for every browser (`lesson-environment.md` "Code
+  blocks that scroll"): do not drop them as redundant. Prototype: `#state-theory`, the "Локальные модели"
+  block (AC75).
 - **Check bar never obscures focus (2.4.11).** The check bar is a grid row, never `position: sticky` or
   `fixed`. Each pane scrolls inside its own area above it; the environment pane scrolls as a whole, so its
   terminal minimum height never paints over the check bar row. Below `30rem` of height (400 % zoom) the
@@ -1332,8 +1631,8 @@ quiz content, data, not copy.
   accessible name plus an icon; a lost connection is a dashed frame plus text, never opacity.
 - **Terminal:** dark in both themes; focus ring outside the frame (`ring` on `background` and on `terminal`
   measured in `design/system/README.md`); the hint is tied to xterm's helper textarea with
-  `aria-describedby` (the prototype ties it to the frame); "Режим для экранного диктора" toggles xterm
-  `screenReaderMode`.
+  `aria-describedby` (the prototype ties it to the frame); xterm `screenReaderMode` follows the checkbox item
+  "Режим для экранного диктора" as `lesson-environment.md` F9 "Keyboard path" says.
 - **Source links** open in the same tab (no `target`): the copy sets have no "opens in a new tab" text, and
   the browser's own new-tab gesture still works.
 
@@ -1372,12 +1671,15 @@ quiz content, data, not copy.
   with the counter: "Неудачных попыток: N" when the server reports no limit for the check, "Неудачных
   попыток: N из M" when it reports one. "Осталась 1 попытка" shows only with a known limit and exactly one
   counted attempt left, never with "Пройдено" or "Закрыта: не пройдено"; "лимит M:SS" only with a "Время
-  вышло" word; the running time only with "Идёт". No mentor or hint control. Before #36 quiz checks are
+  вышло" word; the running time only with "Идёт". Before #37 no mentor or hint control (from #37: AC77 to
+  AC87). Before #36 quiz checks are
   neither listed nor counted; from #36 the quiz check is a row of its own (AC41) and is counted in "Пройдено:
   N из M". No row shows a check kind.
 - AC10: The split handle has a hit box at least 24 px wide; a click cycles 50 / 35 / 65 %; arrows move 5 %;
-  Home / End go to the limits; Enter cycles; a double click does not reset; after a free drag the next click
-  goes to 50 %; its tooltip opens on hover and focus and closes with Esc.
+  Home / End go to the effective limits and a drag moves the split by the pointer's movement, stopping at
+  those limits (`lesson-environment.md` F9 "Split handle"); Enter cycles; a double click does not reset;
+  after a free drag the next click goes to 50 %; its tooltip opens on hover and focus and closes with Esc and
+  on a press on the handle (`lesson-environment.md` A108-11).
 - AC11: "Сбросить рабочую папку" opens the dialog with focus on "Отмена"; Esc returns focus to "Действия";
   "Сбросить" ends with "Окружение работает" plus "Рабочая папка сброшена" and focus on "Действия"; counters
   unchanged.
@@ -1406,8 +1708,9 @@ quiz content, data, not copy.
 - AC19: When the course cannot be read, `main` holds only "Не удалось загрузить курс" (the h1, `tabindex="-1"`)
   and "Повторить"; `<title>` "Не удалось загрузить курс" (the app; the catalog prototype that draws this
   composition keeps the course title); HTTP 200; `F6` to `main` lands on "Повторить"; no
-  `aria-current` on either top-bar link, and "Курс" is left out while the course id is unknown (only when
-  `course.yaml` itself cannot be read). "Повторить"
+  `aria-current` on either top-bar link; until #220 "Курс" is left out while the course id is unknown (only
+  when `course.yaml` itself cannot be read; from #220 the bar has no "Курс", `ia.md` A218-3, and the course
+  error is [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)). "Повторить"
   puts focus on the lesson h1 with `<title>` the lesson title on success; the error h1 with `<title>` "Не
   удалось загрузить курс" on a second failure; the not-found h1 with `<title>` "Страница не найдена" when
   the course loads but the URL is a way into the not-found page. A pointer press on "Повторить" that did not
@@ -1416,7 +1719,9 @@ quiz content, data, not copy.
   "Повторить", on `body` or inside `main`, and its target is shown; otherwise focus stays where the learner
   put it and nothing is announced, because the error is unchanged on screen and a load that succeeds is page
   content (`ia.md:338-353`, retry focus guard). The guard
-  covers the lesson h1 and error h1 moves; the not-found move keeps its statement (#95).
+  covers the lesson h1 and error h1 moves; the not-found move keeps its statement (#95). From #220 the guard is
+  judged as [RG1](../../flows/ia.md#RG1) says; app test: a Shift+Tab to the top bar before the answer keeps focus there in both
+  outcomes.
 - AC20: task.md `###` renders as h4 at `text-lg`, weight 600, `space-6` above; theory.md `####` the same.
   No h4 is a "Содержание" target (no `tabindex`).
 - AC21, nothing to run: when every counted check is passed or closed and at least one is closed (S3), or a
@@ -1464,7 +1769,8 @@ quiz content, data, not copy.
   that does not wrap at 320 px, the row fallback removed, and the warning dropped from the last-attempt
   run.
 - AC30, "Продолжить работу" (every release): it clears the idle warning and returns focus to the element
-  that had it before focus entered "Уведомления"; with none, to "Курс" with two panes, to the switch tab
+  that had it before focus entered "Уведомления"; with none, to the course crumb with two panes (until
+  #220 "Курс"; row "course crumb landing"), to the switch tab
   "Урок" in one-pane mode with "Урок" shown, to the switch tab "Окружение" in one-pane mode with "Окружение"
   shown, and the shown pane does not change; when the return target is gone (from #36: an answer replaced
   the busy button or the options with the review), focus goes to the R2 target of its place (the result
@@ -1477,7 +1783,7 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   the quiz check row, "Пройти квиз", the quiz notice container or "Открыть квиз", and the quiz check is not
   counted; from #36 a lesson with a quiz check shows the Квиз tab last in the tab list and the quiz check
   row in Проверки and counts the quiz; a lesson without one shows neither; "Разобрать с ментором" shows in
-  no state until #37.
+  no state until #37 (from #37 in the closed quiz block only, AC77).
 - AC32, header (F15.1, "Limit known and limit unknown", "Quiz panel, in DOM order"): the panel heading
   `h2` (`tabindex="-1"`) is the check `title`; the header reads "Нужно K из Q", then "Попытка A из M" with a
   known limit or "Попытка A" without; "Осталась 1 попытка" with the warning icon follows only with a known
@@ -1582,7 +1888,8 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   nothing; no notice is set for a load.
 - AC45, prompt code block ("Question block", second bullet; design note N2, N8): a prompt `pre` has no
   "Копировать"; it has `tabindex="0"`, `role="group"` and `aria-label="Код к вопросу"` only while its lines
-  overflow (at 320 px in `#state-quiz-code`; none of them where it fits), the focus ring on the `pre`; a
+  overflow (at 320 and 375 px in `#state-quiz-code`, in Chromium with classic scrollbars and in WebKit with
+  overlay scrollbars; none of them at 1280 px two-pane, where it fits in both), the focus ring inset on the `pre`; a
   resize that makes a focused block fit leaves focus on it until blur; the page never scrolls sideways.
 - AC46, away ("Answer while the learner is away from the Квиз panel", the "Away" table): for each place of
   the Away table (another tab selected, one-pane "Окружение", the terminal, "Действия" after `F6`, the open
@@ -1680,7 +1987,7 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
   with "Этой проверки больше нет в уроке" (`#state-history-open`: "№ 3", `cost-estimate`), each with its own
   word and #69's icon, its grader message verbatim, and for a runner error "Подробности" collapsed; a
   failure after a pass shows its own word ("№ 6": A "Не пройдено" while A's check row reads "Пройдено");
-  no mentor review, no hint; a quiz result (from #36) as AC72.
+  no hint; no mentor review before #37 (from #37: AC86); a quiz result (from #36) as AC72.
 - AC62, empty forms (from #35): with no finished attempt the h3 is followed by "Попыток пока нет. Нажмите
   "Проверить", когда будете готовы." (`#state-history-empty`) and no `ul`; once the first run makes
   "Проверить" `aria-disabled` ("Дождитесь окончания проверки" or "Результат проверки ещё не получен") by
@@ -1798,6 +2105,143 @@ quiz load status container #36's (`quiz.md` "Requirements for #36", item 9).
   was shown, sets the text about 100 ms after the showing (measured headless at 1280 and 375 px, both from
   the Квиз tab and from the one-pane switch); the Квиз panel hidden before the write leaves it empty, and an
   arrival by URL at `#state-quiz-load-error` leaves it empty.
+- AC75, Теория and Задание code blocks (#136, app side FU17; README "Scrollable code", `lesson-environment.md`
+  "Code blocks that scroll"): in `#state-theory` the "Локальные модели" `pre` has `tabindex="0"`,
+  `role="group"` and `aria-label="Блок кода"` at 320 and 375 px, where its lines overflow, and none of the
+  three at 1280 px two-pane, where they fit; Tab from its "Копировать" reaches the `pre` at 320 px and goes
+  past it at 1280 px; ArrowRight on the focused `pre` changes its `scrollLeft` (the arrow key scrolls
+  smoothly: `scrollLeft` read at once is still 0, so the check waits for the scroll to settle, in the
+  prototype 40 after about 800 ms); Shift+Tab returns to "Копировать"; a resize to 1280 px with focus on
+  the `pre` leaves focus and the attributes on it until Tab, then all three are gone; its focus ring is
+  inset (`outline-offset` -2px), corners `0 0 7px 7px`; the page never scrolls sideways (`scrollWidth`
+  equals the viewport width). A Задание block takes the same rule through the same renderer; the
+  prototype's Задание has no code block, so the app test checks it. Prototype: measured headless in
+  Chromium with classic scrollbars (Playwright's default `--hide-scrollbars` dropped and
+  `--disable-features=OverlayScrollbar,OverlayScrollbars` on macOS) and in WebKit (overlay scrollbars) at 320, 375 and
+  1280 px, numbers per engine in States (`#state-theory`); headless WebKit does not scroll a focused `pre`
+  with arrow keys and leaves buttons out of the Tab order by default, so the `scrollLeft` and Shift+Tab
+  checks are Chromium's.
+- AC76, several courses (from #220; `ia.md` A218-3, A218-7, A218-8, "Rules (#218)" rows "course crumb landing"
+  and "course of each control"; `courses.md` F22): the top bar is "Академия", "Главная" and the user menu, no
+  "Курс", `aria-current` on neither link; the breadcrumb reads course name / module title / lesson title,
+  the lesson crumb `aria-current="page"`; the course crumb opens `/courses/<courseId>` and the module crumb
+  `/courses/<courseId>#<moduleId>`, both of the URL's course; `F6` to "Урок" lands on the course crumb in
+  two panes and full width, and on the switch tab "Урок" in one-pane mode, with the course crumb the next
+  Tab; a 120-character course name wraps inside the crumb and the root's `scrollWidth` equals its
+  `clientWidth` at 320 px and at 1280 px with 200 % zoom. Prototype, measured 2026-11-24 headless in
+  Chromium (Playwright 1.64.1, a fresh context per state): all 124 states, 123 with the A218-3 bar and
+  `#crumb-course` "ИИ для разработчиков" (`a#crumb-course` the only element with that id in each state, no
+  duplicate id in any state), `#state-m0` with "Курс" in the bar and the crumb; `F6` landings in
+  `#state-theory` at 1280, 375 and 320 px, `#state-no-workspace` at 1280 and 375 px, `#state-one-pane-env`
+  at 375 and 320 px; the long name in `#state-theory`, `#state-no-workspace` and `#state-one-pane-env`
+  (Урок shown) at 320x800 and 640x400 at device scale 2, light and dark: 4 lines at 320 px, 2 at 640 px,
+  `nav.breadcrumb` `scrollWidth` equal to its `clientWidth`. The two #108 states (`#state-start-failed`,
+  `#state-taken-over`; 2026-12-01, the same engine) the same: the A218-3 bar, `#crumb-course` "ИИ для
+  разработчиков", no `aria-current` in the bar, no duplicate id.
+
+From #37, the mentor review and the hint ladder (#71; `mentor.md` F16, F17; `ia.md` A71-1 to A71-13; each AC
+names its rule). The dev tester of #37 asserts them in the `#state-mentor-*` states and, from #37, in the
+rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
+
+- AC77, offer (A71-1): "Разобрать с ментором" shows in the open panel of a check row whose check has a
+  result, is not passed and whose latest result is not a runner error, from the first failure, as the last
+  item after the counter, and after the closed quiz block's result block; never in the quiz check row, never
+  on "Пройдено" (also not with the sticky-pass note), "Не запускалась", "В очереди", "Идёт" or a runner error;
+  once the latest result has a review block it is gone for that result, and a newer result offers it again.
+- AC78, consent and cost (A71-2): no mentor control opens a dialog; each shows "до $N" next to it, $N the
+  per-call budget the server reports, and lists it in its `aria-describedby` (after its reason when it is
+  `aria-disabled`); the budget confirmation still opens only for a run (#69, F13.1). A review's cost adds to
+  its attempt's cost and the total ("№ 4 ... Потрачено: $0.12" in `#state-mentor-history`).
+- AC79, score line (A71-4): in the open panel of a rubric check row, right before the grader message,
+  "Оценка S%, нужно P%", S the latest result's `score` rounded down to a whole percent, P `passScore` in
+  percent; only when the result passed with S >= P or failed with S < P (`#state-mentor-rubric`: 60 / 70
+  failed, 80 / 70 passed); none for a fail with S >= P (`#state-mentor-rubric-gated`) or a pass with S < P;
+  never in an attempt panel. A unit test with S 0.699 and P 0.7 shows "Оценка 69%, нужно 70%".
+- AC80, review block (A71-5): after a press the block takes the button's place (or its own failed form's):
+  h4 "Разбор ментора" (`tabindex="-1"`) and the busy display "Ментор читает попытку" with the time; done:
+  the text verbatim in `pre`, "Ментор не видел транскрипт работы с агентом" only when the reviewed attempt has
+  no transcript, "Стоимость разбора: $N" when a cost is reported (money as `checks.md` "Money"); failed or
+  timed out: the destructive Alert "Ментор не ответил" with "Повторить" inside it; budget spent: the Alert "Бюджет на
+  разбор исчерпан" with the cost line and "Повторить" inside it, no partial text; no reply field; only the latest result's
+  review is shown in the row.
+- AC81, ladder (A71-6): in a check row (not the quiz's) whose check is not passed and has a result, after the review block or its
+  button, or after the counter when the panel has neither (A71-6; the last case is the
+  runner-error row, where A71-1 offers no review; not drawn): h4 "Подсказки", the `ol` of the four levels in order, each received level with
+  its hint verbatim; then "Попросить подсказку" (nothing received) or "Следующая подсказка" (asks one level
+  above the highest received; gone once "Скажи прямо" is received), then "Скелет" and "Скажи прямо" each only
+  while above the level the first control asks; no control asks a level below the highest received
+  (`#state-mentor-closed-direct`: no control). On a check with a known limit that is not closed every
+  control that asks "Скелет" or "Скажи прямо" is `aria-disabled` with one "Откроется, когда проверка будет
+  закрыта" after the row (`#state-mentor-offer`, `-hint-locked`); with no limit reported or on a closed check
+  none is locked. A failed call shows "Ментор не ответил" or "Бюджет на подсказку исчерпан" after the controls
+  until the next press, the controls stay and a press asks again. A newer result starts an empty ladder.
+- AC82, calls and runs (A71-7): during a run that includes the check none of its mentor controls, review
+  block or ladder is rendered (`#state-limit-known-running` after a press of "Проверить" in a mentor state);
+  while a call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа
+  ментора" (after "Результат проверки ещё не получен" in R1's order, over the environment reasons) and every
+  mentor control of that check is `aria-disabled` with "Дождитесь ответа ментора" (`#state-mentor-review-pending`,
+  `-hint-pending`); a call on a closed check or quiz leaves "Проверить" unchanged; with no mentor key every
+  mentor control carries "Ключ API для ментора не задан" from page load (`#state-mentor-key-missing`); one
+  reason at a time: the key, the call, the lock. The busy time counts from the server's request time, so two
+  browser tabs and a reload show the same time; the call goes on when the page is left or the session expires
+  and shows pending on return; it needs no running environment and does not reset the idle timer.
+- AC83, focus (A71-5, A71-6, A71-8): a review press moves focus to the h4; a hint press to the busy display
+  (`role="group"`, `tabindex="-1"`, named "Ментор готовит подсказку"); at a call's end with focus on `body`
+  or inside that row panel or closed quiz block and the outcome shown, focus moves to the done review's text,
+  the failed or spent review's Alert title, the done hint's level item or the failed hint's Alert title
+  (each `tabindex="-1"`) and nothing is written; otherwise focus stays where it is (also with the row
+  collapsed or its tab not shown). "Проверить" drops "Дождитесь ответа ментора" silently. Never to `body`.
+  Prototype: the press transitions of Prototype limitation 8 (a) and the `#state-` arrivals of the call ends
+  land on these targets at 1280 and 375 px, and `?tab=checks` stays (measured headless in Chromium).
+- AC84, refused press (A71-8, A71-13 item 3): a mentor press or a run the server refuses with 409 re-reads
+  the check states as a visibility re-read does (`checks.md` B8-B11); a focused control the re-read removes
+  moves focus by R2 "Focus after a background change" (`ia.md`), as the Interactions focus table's last mentor
+  row says; what
+  each refusal says is #37's (`mentor.md` "Not designed in #71").
+- AC85, mentor status container (A71-9): one `div[role="status"][aria-live="polite"]`, visually hidden,
+  inside "Проверка" right after `.check-bar-status`, present and empty from page load in every state with the
+  check bar (the prototype: the 20 `#state-mentor-*` states only, A71-12), never inserted with its text, no live role
+  inside it; written only at a call's end that A71-8 leaves unannounced by focus, with "Разбор готов: <check
+  title>", "Подсказка готова: <check title>", "Ментор не ответил: <check title>", "Бюджет на разбор исчерпан:
+  <check title>" or "Бюджет на подсказку исчерпан: <check title>", no sooner than `CHECK_STATUS_TEXT_GAP_MS`
+  after the status line's or its own last text; emptied silently when a call starts. "Уведомления" never
+  holds a mentor text, so it gains no landmark and no `F6` stop. The test fails if the gap is removed.
+- AC86, history (A71-10, A71-11): an open attempt panel shows a done review of a result after that result's
+  items in the done form (h4, text, transcript note when it applies, cost), with no control and no
+  `tabindex`; a pending or failed review is not shown there; no hint in any attempt panel.
+- AC87, release and structure (A71-12, R6): before #37 no state shows a mentor control, review block,
+  ladder, score line, mentor reason or mentor status container; from #37 all of them. The h4 "Разбор
+  ментора" and "Подсказки" are the only mentor headings (Accessibility notes, "Headings"); `ol.hint-levels`
+  keeps `role="list"`; at 320 px the control pairs wrap as whole pairs (a cost moves under its Button only
+  when one pair does not fit) and the page never scrolls sideways. Prototype: at 1280 px the 124 states drawn
+  before #71 render the same visible text and focus as before the #71 edit and show no mentor element; the 20 `#state-mentor-*` states have `scrollWidth` equal to the
+  viewport at 320, 375 and 1280 px and no duplicate `id` (measured headless in Chromium).
+- AC88, agent API key note (from #170; `lesson-environment.md` F8 error states, "Agent API key note",
+  A108-4): the note is the string of Copy "environment notes" with the warning icon before it, inside the
+  environment status text (the `role="status"` container, so it is announced with that text, R2). When it
+  shows and hides, when `GET /v1/settings` is read, and its order beside the reset note or the recreated
+  note are as that bullet list in the flow says, one test per case: shown with "Окружение работает" and
+  `hasAgentApiKey` false only; hidden in every other status and while the value is unknown (no read has
+  answered, or the latest read failed), a read in flight keeping the previous value; read on page load and
+  on each attach answered `resumed: false`; with "Рабочая папка сброшена" or the recreated note both show,
+  the key note last, and at the next status change the other note goes while the key note stays as long as
+  its condition holds; when the height the status bar leaves changes while the terminal is attached, as when
+  the key note appears or goes (also when the read answers after the attach of a reload), the terminal
+  reflows and sends its size again (A286-1). It has no action and no "Подробности". Prototype: `#state-api-key` draws the note alone (States); on a fresh load (Chromium, 1280x800 and 375x667) the status bar's accessibility tree is the
+  status "Окружение работает Ключ API для агента не задан: агент в терминале работает после входа командой
+  /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.", the
+  button "Действия" and the key hint paragraph, and the one-pane switch tab is named "Окружение".
+- AC89, start failed and taken over (#106 shipped; `lesson-environment.md` F8 and F9 error states, A108-5):
+  start failed shows "Не удалось запустить окружение." with "Повторить" and no "Подробности", the destructive
+  status icon, the one-pane switch tab named "Окружение ошибка", "Проверить" `aria-disabled` "Сначала
+  запустите окружение" followed by "К окружению", and both "Действия" items `aria-disabled` "Доступно, когда
+  окружение работает"; "Повторить" starts the environment again (F8.1) and moves focus to "Действия". Taken
+  over shows "Терминал открыт в другой вкладке." with "Открыть здесь", the muted status icon, the switch tab
+  named "Окружение" (no suffix), a solid terminal frame with the cursor shown and the old output, "Проверить"
+  and the "Действия" items enabled and the key hint; "Открыть здесь" takes the session back with its output,
+  the status becomes "Окружение работает" and focus moves to "Действия". `F6` lands as the landing table
+  says (Interactions, rows "Docker not running, image missing, start failed" and "taken over"). Prototype:
+  `#state-start-failed`, `#state-taken-over`, measured as Accessibility notes "Evidence, #108" says.
 
 ## Open questions
 
@@ -1806,6 +2250,8 @@ quiz load status container #36's (`quiz.md` "Requirements for #36", item 9).
    release that lists a second kind, whose DESIGN task decides how the row shows it.
 2. **Copy denial echo** (AC14) is unverified in a real screen reader; if it fails, the options are a
    change to R2 (one more live container) or moving focus to the code block. Design decision, not dev.
+   The second option is FU19's (`ia.md` "Open follow-ups"), and it must also name a block that fits,
+   which under README "Scrollable code" has no name.
 3. **Accessible names "Навигация", "Область" and "Разделы урока":** closed (#69): registered in `ia.md`,
    page copy "lesson, accessible names (#69)".
 4. **Loading state** of the lesson text (Skeleton) is not a flow step; if #30 loads tab text separately, a
@@ -1835,5 +2281,19 @@ quiz load status container #36's (`quiz.md` "Requirements for #36", item 9).
 10. **Quiz follow-ups (#70, `ia.md` "Open follow-ups"), none blocking these notes:** FU7 (the lesson status
     when a quiz closes, an ADR decision that blocks #36; the page shows what the server reports, AC39); FU8
     ("Проверить" when every `command` check is closed and the quiz is open: not drawn, the reason is the
-    checks design's); FU10 (keyboard scrolling of Теория code blocks, the quiz prompt rule applied to prose);
-    FU11 (explicit `aria-live` and no live role inside a container in the app's `notifications.tsx`, AC51).
+    checks design's); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
+    it, with #36, AC51; `ia.md` FU11 as narrowed by #108).
+11. **Code block follow-ups (#136, `ia.md` "Open follow-ups"), none blocking these notes:** FU17 (the app side
+    of "Scrollable code", AC75 and AC45); FU18 (keyboard scrolling of wide prose tables, `.prose .table-wrap`);
+    FU19 (the keyboard way to take the text after a copy denial, Open question 2).
+12. **Mentor heading level (#71).** The flows fix h4 for "Разбор ментора" and "Подсказки" (A71-5, A71-6), and a
+    check row has no heading, so in Проверки and in the Квиз panel one level is skipped (Accessibility notes,
+    "Headings"). The prototype keeps the h4. Removing the skip needs a heading in the check row (an h3
+    around its disclosure button, the WAI-ARIA accordion pattern), a change to the #34 check row of every
+    release, or a level that differs by place (h3 in a row, h4 in an attempt panel), a change to A71-5 and
+    A71-6; either is a flows and system decision, not dev's. Not blocking: #37 builds the h4 as drawn until
+    such a change lands.
+13. **Transcript note on a quiz review (#71).** A71-5 shows "Ментор не видел транскрипт работы с агентом"
+    whenever the reviewed attempt has no transcript; a quiz attempt record never has one, so the note shows
+    on every quiz review (`#state-mentor-quiz-review`). Whether the quiz review should drop it is a flows
+    question for #37/#38. Not blocking: the rule as written is drawn and binds until the flows change.

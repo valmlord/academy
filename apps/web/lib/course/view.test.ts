@@ -1,12 +1,23 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type CourseFixture, createCourseFixture, FIXTURE_COURSE_ID } from "@/test/course-fixture";
-import { nodeCourseFs } from "./node-fs";
-import { type CourseTree, readCourse } from "./read";
+import {
+  BROKEN_COURSE_ID,
+  type CourseFixture,
+  createCourseFixture,
+  FIXTURE_COURSE_ID,
+  fixtureSource,
+  makeBrokenCourseReadable,
+  readFixtureTree,
+  THEORY_COURSE_TITLE,
+  writeTheoryOnlyCourse,
+} from "@/test/course-fixture";
+import { readEveryCourse } from "./courses";
+import type { CourseTree } from "./read";
 import {
   type DashboardView,
   findLesson,
   toCatalogView,
+  toDashboardPage,
   toDashboardView,
   toLessonView,
 } from "./view";
@@ -21,7 +32,12 @@ afterEach(() => {
   fixture.remove();
 });
 
-const read = (): Promise<CourseTree> => readCourse(nodeCourseFs, fixture.root);
+const read = (): Promise<CourseTree> => readFixtureTree(fixture.root);
+
+/** A module.yaml that does not parse, so `fixture-course` fails after its course.yaml read. */
+function breakFixtureModule(): void {
+  fixture.write(`${FIXTURE_COURSE_ID}/00-basics/module.yaml`, "id: [unclosed\n");
+}
 
 describe("toCatalogView", () => {
   it("shows only ready lessons of ready modules, and a module without one as not available", async () => {
@@ -35,7 +51,7 @@ describe("toCatalogView", () => {
 
   it("keeps a ready module with no ready lesson as not available", async () => {
     fixture.write(
-      "course/00-basics/module.yaml",
+      "fixture-course/00-basics/module.yaml",
       "id: basics\ntitle: Basics\nsummary: S.\nstatus: ready\nlessons:\n  - 03-draft\n",
     );
 
@@ -62,7 +78,7 @@ describe("toDashboardView", () => {
   // second-lesson keeps only its quiz check, whose kind has not shipped, so no visible lesson is counted.
   const writeSecondLessonWithQuizOnly = (): void => {
     fixture.write(
-      "course/00-basics/02-second/lesson.yaml",
+      "fixture-course/00-basics/02-second/lesson.yaml",
       `id: second-lesson
 title: Second lesson
 type: artifact
@@ -128,7 +144,7 @@ checks:
 
   it("has no next lesson when nothing is visible", async () => {
     fixture.write(
-      "course/00-basics/module.yaml",
+      "fixture-course/00-basics/module.yaml",
       "id: basics\ntitle: Basics\nsummary: S.\nstatus: planned\nlessons:\n  - 01-first\n",
     );
 
@@ -137,6 +153,72 @@ checks:
     expect(view.next).toBeNull();
     expect(view.totalLessons).toBe(0);
     expectNextIffCounted(view);
+  });
+});
+
+describe("toDashboardPage", () => {
+  it("takes the Card course as the first course in list order with a next lesson", async () => {
+    makeBrokenCourseReadable(fixture);
+    writeTheoryOnlyCourse(fixture, "a-theory-course");
+    const every = await readEveryCourse(fixtureSource(fixture.root));
+
+    const page = toDashboardPage(every.kind === "courses" ? every.courses : []);
+
+    const brokenLesson = {
+      id: "broken-lesson",
+      title: "Broken lesson",
+      type: "artifact",
+      estimatedMinutes: 10,
+      moduleTitle: "Only module",
+    };
+    expect(page.card).toEqual({
+      courseId: BROKEN_COURSE_ID,
+      courseTitle: "Broken course",
+      lesson: brokenLesson,
+    });
+    expect(page.blocks).toEqual([
+      { form: "empty", courseId: "a-theory-course", courseTitle: THEORY_COURSE_TITLE },
+      {
+        form: "readable",
+        courseId: BROKEN_COURSE_ID,
+        courseTitle: "Broken course",
+        nextLesson: null,
+        totalLessons: 1,
+        modules: [{ id: "only", title: "Only module", isAvailable: true, lessonCount: 1 }],
+      },
+      {
+        form: "readable",
+        courseId: FIXTURE_COURSE_ID,
+        courseTitle: "Fixture course",
+        nextLesson: {
+          id: "second-lesson",
+          title: "Second lesson",
+          type: "artifact",
+          estimatedMinutes: 20,
+          moduleTitle: "Basics",
+        },
+        totalLessons: 1,
+        modules: [
+          { id: "basics", title: "Basics", isAvailable: true, lessonCount: 1 },
+          { id: "later", title: "Later", isAvailable: false, lessonCount: 0 },
+        ],
+      },
+    ]);
+  });
+
+  it("puts each failing course in its list place as an error block, named by its title or else its id", async () => {
+    breakFixtureModule();
+    writeTheoryOnlyCourse(fixture, "z-theory-course");
+    const every = await readEveryCourse(fixtureSource(fixture.root));
+
+    const page = toDashboardPage(every.kind === "courses" ? every.courses : []);
+
+    expect(page.card).toBeNull();
+    expect(page.blocks).toEqual([
+      { form: "error", courseId: BROKEN_COURSE_ID, courseName: BROKEN_COURSE_ID },
+      { form: "error", courseId: FIXTURE_COURSE_ID, courseName: "Fixture course" },
+      { form: "empty", courseId: "z-theory-course", courseTitle: THEORY_COURSE_TITLE },
+    ]);
   });
 });
 
@@ -150,7 +232,7 @@ describe("findLesson and toLessonView", () => {
 
   it("keeps only http and https sources", async () => {
     fixture.write(
-      "course/00-basics/01-first/lesson.yaml",
+      "fixture-course/00-basics/01-first/lesson.yaml",
       `id: first-lesson
 title: First lesson
 type: theory
@@ -172,5 +254,6 @@ sources:
       { title: "Web", url: "https://example.com/web", checkedAt: "2026-10-02" },
     ]);
     expect(view.module).toEqual({ id: "basics", title: "Basics" });
+    expect(view.courseTitle).toBe("Fixture course");
   });
 });

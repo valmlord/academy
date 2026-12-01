@@ -106,12 +106,12 @@ Every member of the class "quiz controls" that R6 hides until #36, and its scope
 | Member | Before #36 | From #36 |
 |--------|------------|----------|
 | the Квиз tab in the left-pane tab list | not rendered | rendered when the lesson has a quiz check |
-| the quiz panel and everything in it (header, questions, "Отправить ответы", result, review) | not rendered | rendered |
+| the quiz panel and everything in it (header, questions, "Отправить ответы", result, quiz review), except the mentor's (next to last row) | not rendered | rendered |
 | the quiz check row in Проверки, with "Пройти квиз" in its open panel | not listed | listed (quiz check row below) |
 | the quiz check in "Пройдено: N из M" and in the lesson status | not counted (A19) | counted |
 | "Пройти квиз" in the check bar of a quiz-only lesson (`checks.md`) | not rendered | rendered; no such lesson exists, not drawn |
 | the deep link `?tab=quiz` | falls back (Navigation model in `ia.md`) | opens the Квиз tab; on a lesson without a quiz check it falls back the same way |
-| "Разобрать с ментором" in the closed quiz block | not rendered | not rendered until #37 (R6) |
+| "Разобрать с ментором" and its mentor review block in the closed quiz block | not rendered | not rendered until #37 (`ia.md` A71-12) |
 | the quiz notice container in "Уведомления" and its notice with "Открыть квиз" (P9) | not rendered | rendered on a lesson page with a quiz check; the notice only after a send answered while away |
 
 No release state "quiz before checks" exists (P4): from #36 on, a lesson page with a quiz also has the check
@@ -152,9 +152,9 @@ check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return f
    "Верно 5 из 6." or "Квиз не пройден: попытки исчерпаны" with "Верно 4 из 6. Нужно 5.", then "Ниже верные
    ответы и пояснения." "Отправить ответы" and the attempt line are gone: no attempt follows.
 6. F15.6 After the closing failure the quiz check row in Проверки reads "Закрыта: не пройдено". The
-   learner's next action is the review itself, right below the result block, then the lesson's other open
+   learner's next action is the quiz review itself, right below the result block, then the lesson's other open
    checks (check bar) or the next lesson (top bar "Главная", F4). From #37 the closed block also offers
-   "Разобрать с ментором" (F16; R6 hides it until then).
+   "Разобрать с ментором" and its mentor review (F16, `ia.md` A71-1, A71-5; A71-12).
 
 **Limit known and limit unknown (R7, P3).** "Limit known" means the server reports the quiz check's limit M
 (from #68). Without it the page never infers 3 from task.md, because a number the platform does not enforce
@@ -210,9 +210,9 @@ includes it.
 | 4 (the run could not start, or every check errored) | any outcome that leaves a command check open to run | unchanged: the text says the run failed and stays true | the reload shows an empty line; the text is about a run, not false |
 | 7, and the send leaves N, M and every note of it true (a failed attempt that does not close the quiz) | failed, not closing | unchanged and still true: the quiz was not passed and is still not passed | the reload shows an empty line |
 | 7, and the send makes its count or a note untrue (a pass raises N; a close adds a closed check to "Закрытых проверок: N" or adds that note), including a pass that makes the lesson passed; not S3 (next row) | passed, or failed and closing | P7: the status line is emptied silently (nothing is set in its place, so nothing is announced and no text gap applies); "Открыть результаты" stays, because the rows it opens now show the quiz's new state; "Проверить" and its reason unchanged; no control is removed, so focus is on the result block when the learner is not away and stays where it was when away. The re-read baseline (`checks.md`, "Baseline of a re-read") is unchanged, because no run ended (it names runs only; a quiz attempt record never enters it, item 11 of "Requirements for #36"): a later re-read that finds the same run sets nothing, one that finds a newer run shows its end text | the reload shows an empty line without "Открыть результаты" (B1); neither state is false |
-| any, no run going, and the send leaves nothing for "Проверить" to run with the lesson finished (S3: the server now reports the lesson "Не пройден", no counted check open and at least one closed, `checks.md` "Nothing to run"; the send is the quiz's pass or close; a "Пройден" lesson whose added quiz closes is not S3 and keeps "Проверить", #147 D5) | passed, or failed and closing | P8: the status line is empty (emptied silently if it held a text); "Проверить" becomes `aria-disabled` with the R1 reason "Проверки завершены", silently (read when the learner reaches it); "Открыть результаты" is shown after it (kept if it was there); "К окружению" and "Переподключиться" go if shown, as in #69's B10. Focus: on the result block when the learner is not away; when away, it stays where it was, unless it was on "К окружению" or "Переподключиться" (the check bar is away while the Квиз panel is not shown), which P8 removes: then it moves to "Проверить", now `aria-disabled` "Проверки завершены" (`ia.md` R2, "Focus after a background change", as #69's B10). The outcome is announced once, by the result block's lesson line when the result block takes focus; when the learner is away, by the quiz notice instead (P9, "Quiz notice (P9)") | the reload renders summary 6 in the line, not announced on load (B2), with the same controls; only the unannounced text differs |
+| any, no run going, and the send leaves nothing for "Проверить" to run with the lesson finished (S3: the server now reports the lesson "Не пройден", no counted check open and at least one closed, `checks.md` "Nothing to run"; the send is the quiz's pass or close; a "Пройден" lesson whose added quiz closes is not S3 and keeps "Проверить", #147) | passed, or failed and closing | P8: the status line is empty (emptied silently if it held a text); "Проверить" becomes `aria-disabled` with the R1 reason "Проверки завершены", silently (read when the learner reaches it); "Открыть результаты" is shown after it (kept if it was there); "К окружению" and "Переподключиться" go if shown, as in #69's B10. Focus: on the result block when the learner is not away; when away, it stays where it was, unless it was on "К окружению" or "Переподключиться" (the check bar is away while the Квиз panel is not shown), which P8 removes: then it moves to "Проверить", now `aria-disabled` "Проверки завершены" (`ia.md` R2, "Focus after a background change", as #69's B10). The outcome is announced once, by the result block's lesson line when the result block takes focus; when the learner is away, by the quiz notice instead (P9, "Quiz notice (P9)") | the reload renders summary 6 in the line, not announced on load (B2), with the same controls; only the unannounced text differs |
 | any, and the send is refused because the quiz changed in another browser tab | refused; the page re-reads and shows the quiz's current state | by that current state, as if the change were this page's own, the first branch that holds: the line already at 5 or 6 and matching the current lesson status (next row): unchanged, text and controls as the run end or #69's B10 left them, and since the lesson status has not changed since the page last read it ("Lesson outcome after a send"), neither the refusal result block nor the notice carries a lesson line (the notice is row 3 or 6 text); the quiz still open: nothing changed for the bar (the rows of a failed attempt that does not close it: unchanged); the quiz now passed or closed and summary 7 untrue: P7 (line emptied silently, "Открыть результаты" stays); the quiz now passed or closed and the lesson in S3: P8 (empty line, "Проверить" `aria-disabled` "Проверки завершены", "Открыть результаты"; focus on a removed "К окружению" or "Переподключиться" moves to "Проверить", as in the P8 row). A lesson outcome that changed since the page last read it is announced once, by the refusal result block's lesson line or by notice rows 4, 5 or 7 when away; a refusal answered during a run is said again by the run's end text (row "1, 2 or 3", accepted) | as the matching row above; for the line at 5 or 6, as before the send |
-| 5 in its first form ("Урок пройден") or 6, set by a run end on this page view or by #69's re-read when the browser tab became visible (`checks.md` B9, B10) while the quiz panel kept its earlier state (the panel does not re-read on its own, Error states); the second form "Урок пройден. Пройдено: N из M" is the P7 row (`ia.md` FU17) | refused only: the first form of summary 5 means every counted check is passed, so the quiz is passed, and summary 6 means the server reports the lesson "Не пройден", no counted check open and at least one closed (S3), so the quiz is passed or closed too; a send from a panel that still shows the quiz open is refused | the refused row above, branch "line already at 5 or 6": unchanged, no lesson line anywhere. The line always matches the current status, because a passed lesson stays passed (S1) and a closed check stays closed; the branch is stated so the app has one rule | as before the send: the send changes nothing in the bar |
+| 5 in its first form ("Урок пройден") or 6, set by a run end on this page view or by #69's re-read when the browser tab became visible (`checks.md` B9, B10) while the quiz panel kept its earlier state (the panel does not re-read on its own, Error states); the second form "Урок пройден. Пройдено: N из M" is the P7 row (`ia.md` FU28) | refused only: the first form of summary 5 means every counted check is passed, so the quiz is passed, and summary 6 means the server reports the lesson "Не пройден", no counted check open and at least one closed (S3), so the quiz is passed or closed too; a send from a panel that still shows the quiz open is refused | the refused row above, branch "line already at 5 or 6": unchanged, no lesson line anywhere. The line always matches the current status, because a passed lesson stays passed (S1) and a closed check stays closed; the branch is stated so the app has one rule | as before the send: the send changes nothing in the bar |
 
 Decided for the notes of summary 7, which a later run's end text carries:
 - "Закрытых проверок: N" counts a closed quiz, because it counts the lesson's closed counted checks and the
@@ -402,7 +402,7 @@ the page counts. On the lesson page these are every DropdownMenu, the user menu 
 non-modal "Действия" would need this table re-read). A focus move out of one cannot happen (the trap sends focus
 back) and the rest of the page is hidden from a screen reader, so a result block focused behind it would be
 announced nowhere (WCAG 4.1.3). The Tooltip of the split handle holds nothing focusable, and "Подробности" is a
-disclosure in its row, not a dialog.
+disclosure in its row, not a dialog. The same class turns the `F6` cycle off (`ia.md` R3).
 
 **The notice stays audible while a menu or dialog is open.** `hideOthers` (`aria-hidden` 1.2.6, used by the
 Radix menu above, and by `@radix-ui/react-dialog` 1.3.1, which the app already has through the umbrella
@@ -414,7 +414,8 @@ attribute is not spared, so the quiz notice set while the menu is open would lan
 and be announced nowhere. So every live container of R2 (`ia.md`) carries an explicit `aria-live` that matches
 its role (`aria-live="polite"` with `role="status"`, `aria-live="assertive"` with `role="alert"`), present from
 page load with the container; the quiz notice container is one of them, and the idle warning (F10.1) and the
-F2.1 session alert share the fix (FU11 in `ia.md` for the app's `notifications.tsx`). The prototype draws no
+F2.1 session alert share the fix (done in the app's `notifications.tsx` by #106; FU11 in `ia.md` keeps the
+quiz notice container). The prototype draws no
 away answer with a dialog open: its native `dialog.showModal()` makes the rest of the page inert, which no
 attribute exempts, so the case is a test of the app (Requirements for #36, item 9).
 
@@ -424,7 +425,7 @@ and with it not shown; "-" marks a combination that cannot occur.
 
 | Place | Квиз panel shown | Квиз panel not shown | Why |
 |-------|------------------|----------------------|-----|
-| the skip link, "Верхняя панель" ("Академия", "Главная", "Курс", the user menu button with its menu closed) | not away | away | shown: the panel is in front of the learner, a short visit; not shown: the panel axis |
+| the skip link, "Верхняя панель" (its links by release, `ia.md` R6 "Top bar by release"; the user menu button with its menu closed) | not away | away | shown: the panel is in front of the learner, a short visit; not shown: the panel axis |
 | the open user menu and its item "Выйти", rendered in a portal | away ("an open menu or modal dialog anywhere on the page") | away | the menu is modal (above): focus cannot leave it and the panel is `aria-hidden` while it is open |
 | "Уведомления" ("Войти снова", "Продолжить работу"; "Открыть квиз" cannot hold focus when an answer arrives, because the start of that send removed the notice, "Removal") | away ("in the region "Уведомления"") | away | the learner is answering a page alert: "Продолжить работу" answers the idle time limit (F10, WCAG 2.2.1), and a focus move off it could let the environment stop; "Войти снова" is the way back from an expired session; the quiz notice is announced in the same region, beside the focus. When "Продолжить работу" is then pressed and the outcome has replaced the element focus is to return to (the busy button or the options, now the review), focus goes to the result block or send error (`ia.md` R2, "Focus after a background change", item 1), which also removes the notice |
 | "Урок" with Квиз selected: the one-pane switch tab "Урок", breadcrumbs, lesson header ("Показать все"), prerequisite alert links (F6.2), the left-pane tab list, the Квиз panel | not away | - (with Квиз selected the panel is hidden only together with the whole "Урок" pane, one-pane mode with "Окружение" shown, and a hidden pane holds no focus) | the panel is shown |
@@ -432,7 +433,7 @@ and with it not shown; "-" marks a combination that cannot occur.
 | "Проверка": "Проверить" and its reason, "К окружению", "Открыть результаты", "Переподключиться" (#69's check bar control, `ia.md` R3, region "Проверка") | not away | away (another left-pane tab selected, or one-pane mode with "Окружение" shown) | shown: the check bar sits under the panel and is pressed, not worked in; not shown: the panel axis |
 | the budget confirmation (from #37 / #39), a modal opened from "Проверка" | away ("an open menu or modal dialog anywhere on the page") | away | a send answered while a modal dialog is open must never pull focus out of it |
 | the split handle (belongs to no region, R3; two panes only) | away | away | it is operated by repeated arrow keys (F9.3); a focus move mid-adjust would send the next arrow key to the result block |
-| "Окружение", two panes: the status action ("Повторить", "Запустить снова", "Переподключиться", "Открыть новый сеанс", "Открыть курс"), "Подробности" and its content, "Действия", the Терминал / Редактор tab list, the terminal, the editor (from #40) | away | away | the learner works there; this is where `F6` into "Окружение" lands ("Действия", R3) |
+| "Окружение", two panes: the status action ("Повторить", "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый сеанс", "Открыть курс"), "Подробности" and its content, "Действия", the Терминал / Редактор tab list, the terminal, the editor (from #40) | away | away | the learner works there; this is where `F6` into "Окружение" lands ("Действия", R3) |
 | the "Действия" menu and its items (including "Режим для экранного диктора"), and every dialog opened from the region ("Сбросить рабочую папку?", F11.3), wherever they render in the DOM | away ("a menu or dialog opened from it") | away | portalled out of the pane but opened from it; a modal must keep focus |
 | "Окружение", one-pane mode with it shown | - | away | the panel is not shown |
 | `body` (a mouse learner in Safari, whose clicks focus no button, radio or checkbox, MDN "Clicking and focus", WebKit bug 22261; or a click on non-focusable page background) | not away | away | shown: deciding by "focus in the panel" alone made every Safari mouse learner away; not shown: the panel axis (a Safari mouse learner who clicked another tab) |
@@ -530,7 +531,7 @@ be shown together, and replacing a shared container's content would announce the
 notice is an Alert (default variant, a leading info `.status-icon`, the same composition as the idle warning
 F10.1): the title is the notice text, then "Открыть квиз" in its actions. The Alert has no role of its own:
 the app's `Alert` renders `role="alert"` by default (`apps/web/components/ui/alert.tsx:36`) and takes
-`role={undefined}` here, as `notifications.tsx:57-58` does for F2.1, because the container is the only live
+`role={undefined}` here, as `notifications.tsx` does for F2.1, because the container is the only live
 element (R2); a `role="alert"` inside the polite container would interrupt the learner and could announce the
 text twice. It is inserted into the existing empty container, so it is announced once; while it is shown the
 wrapper is a `region` landmark (R2).
@@ -599,12 +600,15 @@ else "Открыть квиз" (R3). Enter or Space activates.
   ui-designer, design note §5), not `.icon-note`, which would make the heading muted body text.
 - The prompt, rendered Markdown (`.prose`). A fenced block is a `pre` of the `.code-block` composition
   without its header (no "Копировать": copying a prompt helps nobody answer, and it would add a Tab stop
-  per block); it keeps its lines and scrolls horizontally inside itself at narrow widths. Only when its
-  lines overflow does it get `tabindex="0"`, so a keyboard user can scroll it (WCAG 2.1.1), together with
-  `role="group"` and `aria-label="Код к вопросу"`, because a focusable element needs a name and the `pre`
-  has none; a block that fits is no Tab stop, because there is nothing to scroll. When a resize makes a
-  focused block fit, it keeps `tabindex="0"` until it loses focus and drops it then, so focus stays on it
-  and never falls to `body`.
+  per block). Its keyboard scroll follows "Scrollable code" in `design/system/README.md` (from #136, which
+  moved the rule there from this bullet), with the name "Код к вопросу"; the reasons are in
+  `lesson-environment.md`, "Code blocks that scroll".
+  A fenced block in an explanation (the review, F15.5) is the same header-less `pre` under the same rule,
+  named "Блок кода". Header-less, because the review then keeps one code composition in the quiz panel and
+  no Tab stop except overflowing code blocks (Keyboard path), and an explanation of 2-5 lines explains an
+  answer rather than hands over a command to run, which Теория and Задание do with their "Копировать".
+  Named "Блок кода", the Теория name, because an explanation is not the question. Every fence in
+  `course/**/quiz.yaml` today is in a prompt; #36 builds both (Requirements for #36, item 12).
 - For `multiple` only: the note "Засчитывается только точный набор ответов" (`.field-description`: the muted
   description tied to its control by `aria-describedby`, as on sign-in; not `.icon-note`, whose leading
   status icon would mark a rule as a status). It replaces the note "Несколько вариантов" of #50: every `multiple` prompt already ends with "Выберите все
@@ -743,7 +747,7 @@ would score nothing (course rule "answers open after a pass"); this also matches
   announces, with the Квиз panel shown, is said by the quiz load status container ("Loading").
 - Session expired while answering (F2): a 401 on send or load shows the F2.1 session alert in "Уведомления",
   never the send error. Selected answers are kept in `sessionStorage` under the lesson id, the check id and the
-  attempt number on every change, so the same-tab round trip through sign-in (F2.2-F2.4, back to
+  attempt number (from #220: `courses.md` "Requirements for #220" item 9) on every change, so the same-tab round trip through sign-in (F2.2-F2.4, back to
   `?tab=quiz`) restores them, with no message (the learner sees the answers where they left them, and a
   message would need focus or a live container). They are dropped when the server's attempt number differs
   or the quiz is passed or closed, and cleared after a successful send. A different browser tab or a closed
@@ -776,9 +780,9 @@ the Tab order, locked ("Sending"). The quiz needs no terminal: `F6` and the regi
 order are R3's, the quiz is inside "Урок".
 
 **Narrow widths and zoom:** in one-pane mode (below 1024 px, down to 320 px, and a 1280 px screen at 200 %
-zoom) the quiz is in the "Урок" pane at full width; options wrap under their control; only a prompt's code
-block scrolls horizontally, inside itself; the page never scrolls sideways (WCAG 1.4.10); each option label
-is at least 24 px high (WCAG 2.5.8).
+zoom) the quiz is in the "Урок" pane at full width; options wrap under their control; only a code block (a
+prompt's, or in the review an explanation's) scrolls horizontally, inside itself; the page never scrolls
+sideways (WCAG 1.4.10); each option label is at least 24 px high (WCAG 2.5.8).
 
 **Time limits:** none (no source asks for a timed quiz). The environment idle stop (F10) and the session
 (F2) are unchanged: a learner answering a quiz for a long time may see the idle warning in "Уведомления";
@@ -917,7 +921,7 @@ the issue named.
      an answered or refused send, and every visibility re-read, read the history in the same server read;
      the history lists quiz attempt records with the runs, numbered "№ N" (`progress.md` A72-10).
    - Cost. A quiz result spends nothing: its `cost_usd` is null, read as zero (ADR-0007 item 11).
-   - Mentor review (#37). A review asked for by "Разобрать с ментором" in the closed quiz block (F15.6) is
+   - Mentor review (#37). A mentor review asked for by "Разобрать с ментором" in the closed quiz block (F15.6) is
      stored with the quiz attempt record of the closing send as its `attempt_id` and the quiz check as its
      `check_id`, so the history shows it in that record's panel (`progress.md` F19.2).
    - Tests: two answered sends in one page view give two records and two history rows; a refusal and a
@@ -926,6 +930,11 @@ the issue named.
      visibility re-read sets no status line text, applies P7 or P8 silently, and from #35 shows the new
      history row in the same render as the changed quiz check row; the history response for a quiz result
      holds C and Q and no `details`.
+12. Code blocks in the quiz (from #136): a fenced block in a prompt and in an explanation renders as a `pre`
+   of the `.code-block` composition without its header, so neither has "Копировать" ("Question block");
+   both use FU17's component (`ia.md` "Open follow-ups"), named "Код к вопросу" in a prompt and "Блок кода"
+   in an explanation. Tests: a quiz with an overflowing fence in an explanation shows the review with that
+   `pre` named "Блок кода" and no "Копировать" in the question.
 
 ## Prototype and history requirements
 
@@ -1020,7 +1029,7 @@ except FU8's and the author phase's.
 ## Not designed here
 
 - The check kind column (`checks.md`, "Check kind").
-- The mentor review of a closed quiz and A12's automatic review (#37, `mentor.md`).
+- The mentor review of a closed quiz (#71, `mentor.md` F16) and hints for the quiz.
 - The lesson status after a closed quiz against ADR-0007 sticky completion and A19 (follow-up in `ia.md`,
   FU7).
 - A quiz-only lesson's check bar beyond the existing `checks.md` sentence (no such lesson exists).
