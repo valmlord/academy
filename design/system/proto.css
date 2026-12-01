@@ -101,8 +101,12 @@ html {
   line-height: var(--text-base-line);
   color: var(--foreground);
   background: var(--background);
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
+
+/* README "Dark-mode rules", "UA colour scheme". */
+.dark { color-scheme: dark; }
 
 body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); }
 
@@ -733,6 +737,7 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--terminal); color: var(--terminal-foreground);
   font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line);
+  color-scheme: dark; /* README "Dark-mode rules", "Terminal frame". */
 }
 .terminal-frame:focus-visible, .terminal-frame:focus-within {
   outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset);

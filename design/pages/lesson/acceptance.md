@@ -1543,8 +1543,8 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
 - **Code blocks (WCAG 2.1.1).** A Теория or Задание code block whose lines overflow is a Tab stop after its
   "Копировать", `role="group"` named "Блок кода" (a quiz explanation block the same, without "Копировать";
   the quiz prompt "Код к вопросу"). The rule is README "Scrollable code" and is not restated here. The focus
-  ring is inset on the `pre`, square under the header; the gap of its bottom edge over a classic scrollbar
-  in the dark theme is recorded there (#211). `tabindex="0"` is there for Safari, which does not make a
+  ring is inset on the `pre`, square under the header; its contrast over a classic scrollbar, in both themes,
+  is recorded there. `tabindex="0"` is there for Safari, which does not make a
   scroller a Tab stop by itself, and the role and name for every browser (`lesson-environment.md` "Code
   blocks that scroll"): do not drop them as redundant. Prototype: `#state-theory`, the "Локальные модели"
   block (AC75).
