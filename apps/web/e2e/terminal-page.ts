@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { environmentRegionHeading, environmentRunningStatus } from "../lib/copy";
+import { environmentRegionHeading } from "../lib/copy";
 import { lessonPath } from "../lib/routes";
 import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { type RepoLesson, repoLessons } from "./course";
+import { runningStatusPattern } from "./running-status";
 
 // Shared by the specs that drive a lesson's terminal (#32 design 10.5). Not a spec file itself, so neither
 // Playwright project matches it.
@@ -105,7 +106,7 @@ export async function countRows(page: Page, text: string): Promise<number> {
  * attached, so a non-empty row means typed keys are sent rather than dropped (design 3.6.1 row 32).
  */
 export async function waitForShell(page: Page): Promise<void> {
-  await expect(environmentStatus(page)).toHaveText(environmentRunningStatus, {
+  await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
   await expect
