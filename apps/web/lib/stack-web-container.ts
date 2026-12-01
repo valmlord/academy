@@ -22,7 +22,7 @@ const EXPECTED_PROJECT_VARIABLE = "E2E_COMPOSE_PROJECT";
 // The web service's container port (docker-compose.yml, web `ports:`).
 const WEB_CONTAINER_PORT = "3000/tcp";
 // apps/web/Dockerfile copies the course export here (COURSE_ROOT).
-const COURSE_DIR = "/app/course";
+export const COURSE_DIR = "/app/course";
 const LOOPBACK_HOST = "127.0.0.1";
 const DECIMAL_PORT = /^[0-9]+$/;
 const CONTAINER_ID = /^[0-9a-f]{64}$/;
