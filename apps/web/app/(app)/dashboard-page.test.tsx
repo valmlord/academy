@@ -261,7 +261,9 @@ describe("the dashboard page", () => {
     expect(button).toHaveAccessibleName(retryLabel);
     expect(button).toHaveAccessibleDescription("Fixture course");
     expect(main.querySelector('[role="alert"]')).toBeNull();
-    expect(main.querySelector("[aria-live]")).toBeNull();
+    expect(Array.from(main.querySelectorAll("[aria-live]"), (element) => element.id)).toEqual([
+      "dashboard-status",
+    ]);
   });
 
   it("names a course whose title cannot be read by its id", async () => {
@@ -438,4 +440,77 @@ describe("the dashboard page", () => {
       expect(fsCalls.filter((call) => call === courseFile)).toEqual([courseFile]);
     }
   });
+
+  it.each<[string, () => string | undefined]>([
+    [
+      "one-course-error",
+      () => {
+        rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
+        breakFixtureModule();
+        return undefined;
+      },
+    ],
+    ["root-error", missingRoot],
+    [
+      "courses-no-card",
+      () => {
+        rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+        writeTheoryOnlyCourse(fixture, "z-theory-course");
+        return undefined;
+      },
+    ],
+    [
+      "courses-one-broken",
+      () => {
+        makeBrokenCourseReadable(fixture);
+        breakFixtureModule();
+        return undefined;
+      },
+    ],
+    [
+      "courses-broken-no-title",
+      () => {
+        makeBrokenCourseReadable(fixture);
+        breakFixtureCourseYaml();
+        return undefined;
+      },
+    ],
+    ["courses-other-broke", () => undefined],
+    [
+      "courses-two",
+      () => {
+        makeBrokenCourseReadable(fixture);
+        return undefined;
+      },
+    ],
+    [
+      "no-ready-lessons",
+      () => {
+        useThreeCourses();
+        return undefined;
+      },
+    ],
+  ])(
+    "renders the empty dashboard status container right after the h1 in %s (AC73, ES6)",
+    async (_state, arrange) => {
+      // An arrangement returns the root it needs when that is not the fixture root.
+      useCourseRoot(arrange() ?? fixture.root);
+
+      const main = await renderDashboard();
+
+      const status = main.querySelector("h1")?.nextElementSibling;
+      expect(status?.id).toBe("dashboard-status");
+      expect(status).toHaveAttribute("role", "status");
+      expect(status).toHaveAttribute("aria-live", "polite");
+      expect(status).toHaveClass("sr-only");
+      expect(status).not.toHaveAttribute("tabindex");
+      expect(status?.textContent).toBe("");
+      expect(
+        Array.from(
+          main.querySelectorAll('[aria-live], [role="status"], [role="alert"]'),
+          (element) => element.id,
+        ),
+      ).toEqual(["dashboard-status"]);
+    },
+  );
 });

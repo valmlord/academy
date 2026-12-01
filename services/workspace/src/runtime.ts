@@ -81,9 +81,11 @@ export interface ShellSpec {
 /**
  * One running terminal shell (design 3.5): the attached TTY stream in both directions. Destroying the stream
  * releases only the service's side: Docker keeps a TTY exec running after its attach connection closes, so the
- * shell lives on until `terminate` or the container stops.
+ * shell lives on until `terminate`, the next service start's sweep (#125), or the container stops.
  */
 export interface ShellHandle {
+  /** The per-shell tag naming the shell's pid file (#110); the startup sweep skips the files of live tags (#125). */
+  tag: string;
   stream: Duplex;
   /** Rejects with the runtime's classified errors (an ended exec: 404 or 409); callers decide what to ignore. */
   resize(cols: number, rows: number): Promise<void>;
@@ -218,4 +220,24 @@ export interface WorkspaceRuntime {
    * clean it up.
    */
   startCheck(spec: CheckStartSpec): Promise<CheckProcess>;
+  /**
+   * The startup sweep of one workspace (#125): the label-checked inspect by key, then the sweep exec by the inspected
+   * Id, which ends the sessions of every pid file whose tag is not in `liveTags`. Resolves after the exec ended or the
+   * wait's cap fired; rejects with the runtime's classified errors, as `terminate` does. Several tags because the
+   * script takes any number: one session per workspace is the registry's rule, not the runtime's.
+   */
+  sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult>;
 }
+
+/**
+ * How a startup sweep of one container ended: by the script's own exit (no other file found, files handled, the
+ * per-start file limit reached), with the container gone or stopped, with the wait's cap, or with any other exit
+ * code, `null` when Docker reports none. After `timed-out` the exec may still run.
+ */
+export type ShellSweepResult =
+  | { kind: "nothing-owed" }
+  | { kind: "swept" }
+  | { kind: "file-cap-reached" }
+  | { kind: "container-not-running" }
+  | { kind: "timed-out" }
+  | { kind: "unexpected-exit"; exitCode: number | null };

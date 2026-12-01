@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -237,9 +237,12 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     image of item 10 has), `User 1000:1000`, `WorkingDir /workspace/home/work`, `Env` adds `TERM=xterm-256color` and
     `LANG=C.UTF-8` to the container's `HOME`, and the agent API key as item 14 says; the exec create and start
     bodies are exact allowlists like the container create body. A second exact allowlist, the kill exec (no TTY,
-    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends (#110). The image must provide `/bin/sh`,
-    `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
-    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle can `terminate` the shell. Residual 3 of item 6 is now in effect: web holds
+    nothing attached, `WorkingDir /`, started detached), ends the shell's session when its terminal session ends
+    (#110). A third, the sweep exec (#125; the kill exec's settings, the live session's tag as its argument), ends at
+    startup the sessions whose pid files no live session owns (ADR-0011 amendment #125). The image must provide
+    `/bin/sh`, `pkill` with `-s`, `sleep` and `rm`: the #33 image (procps) and `node:22.23.4-alpine` (busybox) do.
+    Item 9's `WorkspaceRuntime` gains `openShell`, whose handle carries the shell's tag and can `terminate` the shell,
+    and `sweepShells`. Residual 3 of item 6 is now in effect: web holds
     `WORKSPACE_SERVICE_SECRET` and relays long-lived terminal connections; a workspace that reaches web's port still
     needs a ticket minted for a signed-in session to open one, and malformed requests cannot stop web.
 14. **Agent API key** (#115, Proposed until Stepan accepts the #115 PR).
@@ -251,14 +254,14 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       refuses a non-empty value that is not 1-1024 printable ASCII characters without space, naming the variable and
       the rule, never the value.
     - **Entry.** Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body (item 13).
-      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill exec, any `Cmd` element or the
-      image. A key change reaches every shell opened after the service restarted with it, in existing containers
-      too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed (SIGKILL,
-      OOM) no kill exec runs, and a shell opened before keeps its key until its container stops; a process the
+      Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill and sweep execs, any `Cmd`
+      element or the image. A key change reaches every shell opened after the service restarted with it, in existing
+      containers too. A graceful stop of the service ends every shell (ADR-0011 item 4). After the service is killed
+      (SIGKILL, OOM) no kill exec runs, and a shell opened before keeps its key until the next start of the service
+      sweeps it (#125) or its container stops; a process the
       learner detached with `setsid` keeps it until the container stops in either case.
     - **Who can read it.** The terminal shell and every process it starts, including the agent CLI's own
-      subprocesses (its subprocess environment scrub is not set; whether its PID-namespace isolation works under
-      `CapDrop: ALL`, `no-new-privileges` and Docker's default seccomp profile is not verified); every other uid-1000
+      subprocesses (its subprocess environment scrub is not set, see **Subprocess scrub** below); every other uid-1000
       process in that container through `/proc/<pid>/environ` (same uid passes the `PTRACE_MODE_READ_FSCREDS` check
       while the target is dumpable, proc_pid_environ(5); observed 2026-11-16 with a fake value on Docker Desktop,
       `node:22.23.4-alpine`, with this item's user, init, `CapDrop` and `no-new-privileges` settings), which includes
@@ -272,6 +275,20 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       environment). Process listings are no barrier: procps `ps e` prints a process's environment to any caller
       that may read its `/proc/<pid>/environ`, and process listings add no reader beyond the uid-1000 and
       socket-holder readers above.
+    - **Subprocess scrub** (#169). The agent CLI's `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` removes the key from the
+      environment of its Bash tool, hooks and stdio MCP servers and, on Linux, runs its Bash subprocesses in a PID
+      namespace, per its documentation (read 2026-12-01). It is not set, because under this ADR's hardening the CLI
+      does not start with it. Measured 2026-12-01 with CLI 2.1.311 on Docker Desktop 29.9.2 (linux/arm64), in a
+      container from an item 10 image with item 5's create settings and no network: `claude -p` exits 1 at startup
+      with `error: bubblewrap is required for subprocess env scrubbing and isolation` and runs
+      neither the Bash tool nor the two hooks configured for the run (SessionStart, PreToolUse); interactive `claude`
+      exits 1 with the same line. The image has no bubblewrap. In that container
+      `unshare(2)` with `CLONE_NEWUSER` or with `CLONE_NEWPID` fails with EPERM; in a container with the same user,
+      `CapDrop: ALL` and `no-new-privileges` plus `--security-opt seccomp=unconfined` the `CLONE_NEWUSER` call
+      succeeds, which points to Docker's default seccomp profile. Turning it on is an open decision. The
+      smoke rows `SCRUB-*` (`images/workspace/test/smoke.sh --key-test`, run by CI job `image` of
+      `.github/workflows/workspace-image.yml`) pin the refusal and check, against a stub API, that no Bash tool or
+      SessionStart hook probe sees the key when the scrub is set, with the unscrubbed run as their control.
     - **Where copies can go.** Terminal output when a process prints it (the service-held scrollback and web's
       relay; terminal logs carry no input or output); files on the volume (the agent CLI's transcripts and its record
       of the approval); `~/.bash_history` on the volume if the learner types or pastes it; out through item 6's
@@ -324,9 +341,9 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   freezes security fixes until its date is bumped.
 - Rollback of #115 (`git revert` of its squash commit): compose stops passing the variable, the service passes no
   key, and the `.env` line becomes inert (nothing reads that name) and can be deleted. Shells open at the rollback
-  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service,
-  and processes detached with `setsid`, keep it until their container stops. The `/v1/settings` field disappears; no
-  client reads it yet.
+  keep the key until a graceful stop of the old service ends them (ADR-0011 item 4); shells left by a killed service
+  keep it until the next service start sweeps them (#125) or their container stops, and processes detached with
+  `setsid` until their container stops. The `/v1/settings` field disappears; no client reads it yet.
 
 ## Amendments
 - #240 (Proposed), 2026-11-25. Several courses (ADR-0009 item 6 as amended by #219). Proposed until Stepan
@@ -341,3 +358,128 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   it keeps every stopped container of a failing course, dead ones included, but not one whose labels are invalid
   or name another workspace than the container's name, because its classification reads no course data; and treats
   a container whose course id names no course of the root as one whose lesson left the course (`lesson-gone`)."
+- #199 (Proposed), 2026-12-01. Lesson checks (#34): how a `command` check runs in the lesson's container (item 12);
+  the route and the runner are ADR-0010 item 14. Proposed until Stepan accepts it in the #230 PR; the text above
+  stays, and the text here wins once accepted.
+  - Decision, the bullet "Checks run in the container; `checks/` is mounted read-only only into the grader process
+    for the duration of the check. hidden-task runs in a separate copy of the workspace." reads: "Checks run in the
+    container, each as its own slot uid; `checks/` is copied into that uid's `0700` directory and is never mounted
+    (item 12). hidden-task runs in a separate copy of the workspace."
+  - Item 4 gains, after "owned by `1000:1000`.": "`/workspace/.academy-grader` is root-owned `0711`, and each check
+    slot has its own directory `/workspace/.academy-grader/<uid>`, owned by the slot uid and `0700`, put with
+    `PUT /archive` before every check (item 12). uid 1000 can neither list the first nor enter the second; the
+    starter copy writes nothing below them."
+  - Item 9 gains: "Item 12 adds `startCheck`, which returns a `CheckProcess` (`setup`, `ended`, `stdout`,
+    `exitStatus`, `isContainerRunning`, `terminate`)."
+  - Item 10, the sentence "Every process in that workspace runs as the same uid and can read it, so can anyone
+    holding the Docker socket (the service, or the host user), so can every client of the service's terminal route
+    `GET W/terminal`, which opens a uid-1000 shell in the workspace (the readers item 14 lists for that route), and
+    a process in the workspace can send it out through the outbound network that item 6 leaves open (its
+    residuals)." reads: "Every process that runs as uid 1000 in that workspace can read it; a lesson check runs as a
+    slot uid (item 12) and can read it only if the file is readable by others (the agent CLI's own mode for it is
+    not verified); so can anyone holding the Docker socket (the service, or the host user), so can every client of
+    the service's terminal route `GET W/terminal`, which opens a uid-1000 shell in the workspace (the readers item
+    14 lists for that route), and a process in the workspace can send it out through the outbound network that
+    item 6 leaves open (its residuals)."
+  - Item 12, "**Checks** (how `checks/` reaches the grader) are left to #34.", reads: "**Checks** (#34). A lesson's
+    `command` check runs in the lesson's own container, never as the learner. The route and the runner are
+    ADR-0010 item 14." It has these parts:
+    - **Identity.** A workspace has 4 check slots; slot `n` runs as uid and gid `2000 + n` (2000 to 2003, no passwd
+      entry in the image of item 10). One service process (item 3) gives a slot to one check at a time, until that
+      check's cleanup resolved or, for a check with no cleanup, until its read of `checks/` and its start settled,
+      and runs a slot's next check only under the slot-trust rule below, so no process of an earlier check of the
+      slot runs beside a later one (except residual 8).
+    - **Scratch.** Before each check the service puts `/workspace/.academy-grader` and the slot's directory
+      `/workspace/.academy-grader/<uid>` (item 4). Grader files live only there: the setup makes `checks`, `home` and
+      `tmp` inside it, and no grader material exists anywhere else the slot uid can reach.
+    - **Exec.** The check's exec is created and started by the container Id the service inspected and label-checked
+      (item 3): `Cmd ["/bin/sh", "-c", <setup>, "academy-check", <uid>, <run>]`, `User <uid>:<uid>`, `WorkingDir /`,
+      stdin, stdout and stderr attached, no TTY, no `Env` (item 14). As the slot uid the setup kills every other
+      process of the uid and empties the slot directory (exit 119 when it cannot); resolves the work dir with `cd -P`
+      and refuses it unless `$PWD` is exactly `/workspace/home/work` (exit 123), while the slot directory is still
+      empty, so the work dir is resolved before any grader material exists where the slot uid can reach it (rule W,
+      which rests on the scratch rule above); makes the slot directory private (exit 120) and `home`, `tmp` and
+      `checks` in it without `-p` (exits 124, 125, 121); unpacks the checks tar the service writes to its stdin (exit
+      122); exports `ACADEMY_CHECKS_DIR`, `ACADEMY_GRADER_SCRATCH`, `HOME` and `TMPDIR`; prints the marker
+      `academy-check-started`; and runs `/bin/sh -c <run>` in the work dir (ADR-0001 item 9). The grader has started
+      when the marker arrived. Stdout after the marker is kept up to 64 KiB; stderr is read and dropped.
+    - **Where a grader's tools look** (rule G): no program a grader starts takes code or configuration from a path uid
+      1000 can create, write, rename or replace, other than the working directory and the learner's tree. This covers
+      the path itself, every ancestor of every grader file, of the working directory and of every directory a grader
+      makes, and every place a tool searches or derives by default (module resolution, package scope, project-root and
+      config search, `PATH`, `HOME`, `TMPDIR` and every temp-file default). A grader makes its directories with the
+      temp-file default or under `$ACADEMY_GRADER_SCRATCH`, never under `/tmp`, `/dev/shm` or another directory the
+      learner can write, also for a socket that needs a short path (`$TMPDIR` is 35 bytes long).
+    - **Names the learner gives the grader** (rule L): no grader reads anything outside the learner's tree through a
+      name uid 1000 chose. It takes its tree from its working directory (`Path.cwd()`), never by opening
+      `/workspace/home/work` again by name; it does not follow a symbolic link whose target resolves outside the tree
+      and refuses a dangling one the same way; it resolves `..` and absolute paths taken from learner content and
+      refuses those that leave the tree, before opening anything; it opens each file without following a link at the
+      last component (`O_NOFOLLOW`, directories walked by descriptor, for example `os.fwalk`) and reads only what the
+      descriptor shows to be a regular file.
+    - **What a grader passes to other processes** (the argument rule): uid 1000 can read every argument and the name
+      of every process of the grader's uid while it runs, can connect to a loopback port or an abstract `AF_UNIX`
+      name, and can bind such a port or name before a grader connects to it. A grader passes grader material to a
+      process it starts only through a file in its scratch, a pipe or stdin, or the environment, and serves it only on
+      an `AF_UNIX` socket in a directory no other uid can enter; never through arguments, a process or thread name, a
+      socket another uid can reach, or a connection to a port or name another uid can bind first. The one exception
+      is material it gives learner code anyway (the inputs a probe calls the learner's code with, a server the
+      learner's code is tested against, the requests it sends to the learner's server): that is residual (1).
+    - **Cleanup.** A check whose exec start succeeded ends with one cleanup unless the service process ends without
+      its shutdown (residual 3): `CheckProcess.terminate`, called once per check by the runner of ADR-0010 item 14.
+      The service destroys the check's attach socket, then creates and starts, by the same container Id, a detached
+      exec as the slot uid (nothing attached, no TTY, `WorkingDir /`, no `Env`) that kills every process of that uid
+      in up to five rounds one second apart, confirms each round by reading the `Uid:` lines of `/proc/*/status`
+      (never by `kill`'s return code), empties the slot directory and exits 0 (clean), 4 (processes left), 5 (files
+      left), 7 (both) or 6 (it could not read `/proc`). The service waits for that exit for at most 30 s after Docker
+      answered the start, and on a shutdown not at all; the create and the start themselves are bounded only by the
+      30 s inactivity timeout of ADR-0010 item 8, and the runner releases the slot only when `terminate` resolved. A
+      process of the slot uid left by learner code can end the cleanup or keep it from running. Its result is
+      therefore an input to the slot-trust rule, never a bound by itself.
+    - **Slot trust.** A container's current start (`Id` and `State.StartedAt`) is untrusted when a check's cleanup in
+      it resolved other than `clean` (`cleanup-started` on a shutdown included), when a check's start in it failed
+      after the service sent its exec start, and when the service process did not make that start itself. The
+      service stops an untrusted container (ADR-0010 item 14), which also ends the learner's terminal session in it
+      (ADR-0011), and runs no check in it until it has started again. The container stop is the bound on every
+      process a check leaves: it ends every process in the container, whatever that process does to other processes
+      of its uid. Files a check leaves in the slot directory stay on the volume across the stop; the next start of
+      that slot, with no process of the uid alive, empties the directory and refuses with exit 119 when it cannot
+      (residual 4). Until the stop, a surviving process can read what it could already read while its check ran
+      (residual 1), and a later check's material only as residual 8 states.
+    - **Image.** The image provides `/bin/sh` with `kill`, `read` and `case` built in, `/proc`, and `sleep`, `rm`, `ls`,
+      `mkdir`, `chmod` and `tar`: the #33 image (dash, coreutils, GNU tar) and `node:22.23.4-alpine` (busybox) do.
+    - **Residuals.** (1) Learner code a grader starts runs as the slot uid and can read everything the grader can,
+      `checks/` included, and can outlive the check until the container stops (Slot trust). (2) uid 1000 reads what a
+      slot-uid process exposes: its arguments, its process and thread names, its state, sizes and times, a loopback
+      port or an abstract `AF_UNIX` name it listens on, and a port or name it connects to, which uid 1000 can bind
+      first; graders' loopback clients are #274's. (3) After the service process ends without its shutdown, no
+      cleanup runs: a grader runs on until the container stops (Slot trust). (4) An entry learner code made
+      undeletable for the slot uid survives the cleanup (exit 5) and every later start of the slot (exit 119), so
+      each check in that slot ends before its start and its cleanup's `files-left` stops the container again, until
+      `DELETE W`. (5) A check's processes share the container's CPU, memory and pids limits with the learner's
+      terminal (ADR-0011 as amended by #199): a check that fills the pids limit stops its own cleanup from starting
+      (start HTTP 500, `not-started`) until its processes end or the container stops, and the service then stops
+      the container (Slot trust), which ends the terminal session too; a uid 1000 process that fills it can make
+      the cleanup exit 2 (`unexpected-exit`) or keep it from starting, with the same stop.
+      (6) None: no grader makes a directory under `/tmp` or `/dev/shm` (rule G). (7) Graders that still follow
+      learner names out of the tree (rule L), until #275, #276, #277 and #278. (8) A process of the slot uid left
+      by learner code can stop every later process of its uid before it runs and read and write its memory, code
+      included. In principle it can therefore make a cleanup exit 0 while it survives, and then make the slot's
+      next setup skip its kill and run beside it, reading that check's `checks/`. No such forgery was built or
+      measured, and nothing here depends on its absence: against it a `clean` result is trusted as reported, and
+      the process lives until the container stops for another reason. Closing it needs an observer of the slot's
+      processes that does not run as the slot uid (#284).
+  - Item 14, "Entry", the sentence "Never in the container create body (item 5: `Env` stays exactly `HOME`), the
+    kill and sweep execs, any `Cmd` element or the image." reads: "Never in the container create body (item 5:
+    `Env` stays exactly `HOME`), any other exec, any `Cmd` element or the image."
+  - Item 14, "Who can read it": the words ", which includes lesson checks run as uid 1000" are deleted, and the
+    bullet gains a last sentence: "A lesson check runs as a slot uid (item 12), not uid 1000, so it fails the
+    `PTRACE_MODE_READ_FSCREDS` check against a terminal shell and reads no shell's environment (integration test
+    I-c12)."
+  - Item 14, "Where copies can go", gains before "out through item 6's residuals;": "a lesson check's stdout, which
+    is stored as `check_results.message` and shown to the learner (ADR-0007 item 4 additions), when a grader or
+    learner code it starts prints a copy it can read;"
+  - Item 14, "Consumers", the sentence "Lesson checks (#34) never get it in their environment, because they run
+    learner code; a check run as uid 1000 can still read a live shell's environment (above)." reads: "Lesson checks
+    (#34) never get it in their environment: the check and cleanup exec bodies have no `Env` and the runtime passes
+    no key toward them (item 12), and a check runs as a slot uid, which cannot read a shell's environment (above)."

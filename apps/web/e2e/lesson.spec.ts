@@ -752,6 +752,40 @@ test("E-layout frame: 12rem high in short viewports, hidden or shown", async ({ 
   await expect.poll(frameHeight, { message: "375x400, shown" }).toBe(192);
 });
 
+test("E-scheme: in a light system the root's UA colour scheme is light and the terminal frame's dark, and both follow a switch to dark", async ({
+  page,
+}) => {
+  await page.goto(pathOf(firstLesson));
+  const html = page.locator("html");
+  const frame = page.locator("[data-terminal-frame]");
+
+  await expect(html).toHaveCSS("color-scheme", "light");
+  await expect(frame).toHaveCSS("color-scheme", "dark");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveCSS("color-scheme", "dark");
+  await expect(frame).toHaveCSS("color-scheme", "dark");
+});
+
+test.describe("E-scheme dark system", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("E-scheme: in a dark system the root's UA colour scheme is dark and the terminal frame's too, and both follow a switch to light", async ({
+    page,
+  }) => {
+    await page.goto(pathOf(firstLesson));
+    const html = page.locator("html");
+    const frame = page.locator("[data-terminal-frame]");
+
+    await expect(html).toHaveCSS("color-scheme", "dark");
+    await expect(frame).toHaveCSS("color-scheme", "dark");
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(html).toHaveCSS("color-scheme", "light");
+    await expect(frame).toHaveCSS("color-scheme", "dark");
+  });
+});
+
 test("E-layout sizing: the terminal fits its frame at every size, narrows and shrinks (W1, W2, H1)", async ({
   page,
 }) => {

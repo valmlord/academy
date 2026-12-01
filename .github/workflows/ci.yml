@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33).
-    timeout-minutes: 35
+    timeout-minutes: 52
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
@@ -139,6 +139,9 @@ jobs:
       # disposable one (#96).
       COMPOSE_PROJECT_NAME: academy-ci
       WEB_PORT: "53082"
+      # Not the owner's default `local` (docker-compose.yml:87), so the volume-recreated stage can refuse `local`
+      # everywhere (#192).
+      WORKSPACE_INSTANCE: ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -159,12 +162,147 @@ jobs:
       - run: docker compose config --quiet
       # The network probe's helper container runs it.
       - run: docker pull node:22.23.4-alpine
+      # #271: the workspace image is kept as a docker save tarball in the actions cache, so a run that restores and
+      # loads the entry for its key builds every step CACHED and asks the snapshot mirrors for nothing. None of the
+      # cache steps can fail the job; without a usable cache the build runs from the mirrors.
+      # The key is defined here only. academy-workspace:ci-cache (build env, export, cleanup) is part of the
+      # tarball's form: changing that tag or how the export saves needs a bump of v1, or old entries load a tag
+      # nobody asks for and are never re-saved. The Docker server version is in the key because a new engine may
+      # import an old entry badly while it still hits.
+      - id: image_cache_key
+        name: workspace image cache key
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: bash
+        env:
+          INPUTS_HASH: ${{ hashFiles('images/workspace/**', 'images/workspace/.dockerignore', 'scripts/build-workspace-image.sh') }}
+        run: |
+          if ! server=$(docker version --format '{{.Server.Version}}'); then
+            echo "workspace image cache: no key (docker version failed); the build runs from the mirrors"
+            exit 0
+          fi
+          if ! [[ $server =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "workspace image cache: no key (Docker server version '$server' is not numeric); the build runs from the mirrors"
+            exit 0
+          fi
+          if ! [[ $INPUTS_HASH =~ ^[0-9a-f]{64}$ ]]; then
+            echo "workspace image cache: no key (input hash '$INPUTS_HASH' is not 64 hex digits); the build runs from the mirrors"
+            exit 0
+          fi
+          key="workspace-image-v1-${RUNNER_OS}-${RUNNER_ARCH}-docker${server}-${INPUTS_HASH}"
+          echo "workspace image cache key: $key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      # No restore-keys: a restored tarball always matches its key's inputs, so a bad entry cannot spread.
+      - id: image_cache
+        name: restore the workspace image cache
+        if: steps.image_cache_key.outputs.key != ''
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/workspace-image-cache
+          key: ${{ steps.image_cache_key.outputs.key }}
+      # rc is captured, not read after `if !`: there $? is the status of `!`, and a bare failing load would end the
+      # step under -e before the warning.
+      - id: image_cache_load
+        name: load the cached workspace image
+        if: steps.image_cache.outputs.cache-hit == 'true'
+        timeout-minutes: 3
+        continue-on-error: true
+        shell: bash
+        run: |
+          rc=0
+          docker load -i "${RUNNER_TEMP:?}/workspace-image-cache/image.tar" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning::workspace image cache: docker load failed (exit $rc); the build runs from the mirrors"
+          fi
+      # Before the build, so a restore or load killed by its timeout does not leave its files on disk through the
+      # 25-min build. actions/cache deletes only its archive file, not the $RUNNER_TEMP/<uuid> directory it creates,
+      # and a killed step deletes nothing: a directory of that form still holding cache.tzst or cache.tgz is such a
+      # leftover. No step before this one uses actions/cache otherwise. find -type d without -L skips symlinks.
+      - name: clear the restored workspace image files
+        if: always() && steps.image_cache_key.outputs.key != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -rf "${RUNNER_TEMP:?}/workspace-image-cache" || echo "workspace image cache: cleanup item 1 failed (exit $?)"
+          uuid_re='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          find "${RUNNER_TEMP:?}" -mindepth 1 -maxdepth 1 -type d -name '????????-????-????-????-????????????' -print0 |
+            while IFS= read -r -d '' dir; do
+              if ! [[ ${dir##*/} =~ $uuid_re ]]; then
+                continue
+              fi
+              if [ -f "$dir/cache.tzst" ] || [ -f "$dir/cache.tgz" ]; then
+                if rm -rf "$dir"; then
+                  echo "workspace image cache: removed $dir"
+                else
+                  echo "workspace image cache: cleanup item 2 failed (exit $?)"
+                fi
+              fi
+            done || echo "workspace image cache: cleanup item 2 failed (exit $?)"
+          du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
+          df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 35 leaves room for the later steps (up to 5.5 min), so this step times out before the job.
+      # (#258). The job's 52 covers the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
+      # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps
+      # and 7 for the volume-recreated step, 49.75 in all. So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
+        env:
+          ACADEMY_WORKSPACE_CACHE_IMAGE: academy-workspace:ci-cache
         run: bash scripts/build-workspace-image.sh academy-workspace:dev
+      # Only on a miss and after a smoke-tested build: keys are immutable, so a hit is never re-saved. Saving here,
+      # not at job end, keeps the entry when a later step fails or the run is cancelled after the save.
+      - id: image_cache_export
+        name: export the workspace image for the cache
+        if: steps.image_cache_key.outputs.key != '' && steps.image_cache.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP:?}/workspace-image-cache"
+          docker tag academy-workspace:dev academy-workspace:ci-cache
+          docker save -o "${RUNNER_TEMP:?}/workspace-image-cache/image.tar" academy-workspace:ci-cache
+          ls -l "${RUNNER_TEMP:?}/workspace-image-cache/image.tar"
+      - name: save the workspace image cache
+        if: steps.image_cache_export.outcome == 'success'
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/workspace-image-cache
+          key: ${{ steps.image_cache_key.outputs.key }}
+      # The same removal as the clear step above, now covering the export and the save, plus the ci-cache tag, so
+      # the later steps see exactly the image names they saw before #271. On a miss the tag shares :dev's Id and is
+      # only untagged; on a hit the loaded image goes with the layers :dev does not share.
+      - name: clean up the workspace image cache files
+        if: always() && steps.image_cache_key.outputs.key != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -rf "${RUNNER_TEMP:?}/workspace-image-cache" || echo "workspace image cache: cleanup item 1 failed (exit $?)"
+          uuid_re='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          find "${RUNNER_TEMP:?}" -mindepth 1 -maxdepth 1 -type d -name '????????-????-????-????-????????????' -print0 |
+            while IFS= read -r -d '' dir; do
+              if ! [[ ${dir##*/} =~ $uuid_re ]]; then
+                continue
+              fi
+              if [ -f "$dir/cache.tzst" ] || [ -f "$dir/cache.tgz" ]; then
+                if rm -rf "$dir"; then
+                  echo "workspace image cache: removed $dir"
+                else
+                  echo "workspace image cache: cleanup item 2 failed (exit $?)"
+                fi
+              fi
+            done || echo "workspace image cache: cleanup item 2 failed (exit $?)"
+          du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
+          df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
+          if docker image inspect academy-workspace:ci-cache >/dev/null 2>&1; then
+            docker image rm academy-workspace:ci-cache || echo "workspace image cache: cleanup item 4 failed (exit $?)"
+          fi
       # #201: an added or removed interface address can make Chromium flush its socket pools (ERR_NETWORK_CHANGED).
       # Interfaces created in the runner's (host) network namespace from here on (bridges and host-side veths) get no
       # IPv6, so a workspace veth that comes up adds no fe80:: address there. The setting is per namespace: container
@@ -178,7 +316,7 @@ jobs:
       - name: workspace service reaches Docker
         run: docker compose exec -T workspace node --input-type=module - reach < services/workspace/test/network/api.mjs
       - name: workspace network isolation
-        run: bash services/workspace/test/network/probe-isolation.sh academy-ci local --rows all
+        run: bash services/workspace/test/network/probe-isolation.sh academy-ci "$WORKSPACE_INSTANCE" --rows all
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -214,6 +352,34 @@ jobs:
           E2E_TERMINAL: "1"
           E2E_DISPOSABLE_STACK: "1"
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+      # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
+      # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
+      # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
+      - id: volume_recreated
+        name: volume-recreated e2e
+        timeout-minutes: 7
+        run: pnpm --filter @academy/web exec playwright test e2e/volume-recreated.spec.ts --project=chromium --output test-results/volume-recreated --reporter=github,json
+        env:
+          E2E_BASE_URL: http://127.0.0.1:53082
+          E2E_DISPOSABLE_STACK: "1"
+          E2E_VOLUME_RECREATED: "1"
+          E2E_COMPOSE_PROJECT: ${{ env.COMPOSE_PROJECT_NAME }}
+          E2E_WORKSPACE_INSTANCE: ${{ env.WORKSPACE_INSTANCE }}
+          DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/volume-recreated.json
+      - name: volume-recreated report ran every test
+        if: always() && steps.volume_recreated.outcome != 'skipped'
+        run: |
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("volume-recreated stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected>1?0:1)' apps/web/test-results/volume-recreated.json
+      # Every run, not only on failure: the shots and the colour record are the PR's Design conformance evidence.
+      - name: upload the recreated-note screenshots and colours
+        if: always() && steps.volume_recreated.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: volume-recreated-shots
+          path: apps/web/test-results/volume-recreated/design/lesson
+          if-no-files-found: error
+          retention-days: 30
       # Delta 5: a Next-logged server error during the suite is a failure even when every spec passed. D1 (no
       # __NEXT_PRIVATE_ORIGIN) left sign-out green but logged SessionReadError. Runs before service-down, which
       # makes web log errors on purpose.

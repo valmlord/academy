@@ -46,6 +46,7 @@ jobs:
       - run: >-
           MYPYPATH=images/workspace/test python -m mypy --strict --python-version 3.9
           --cache-dir "$RUNNER_TEMP/mypy-cache" images/workspace/test/scan_layers.py images/workspace/test/test_scan_layers.py
+          images/workspace/test/scrub_stub.py
       - run: python3 -m unittest discover -s images/workspace/test -v
       - name: plant canaries in the build context
         run: |
@@ -62,7 +63,7 @@ jobs:
         run: ANTHROPIC_API_KEY="$CANARY" NPM_TOKEN="$CANARY" bash scripts/build-workspace-image.sh academy-workspace:ci
       - name: no canary in any layer, the history or the config; size within budget
         run: python3 -I images/workspace/test/scan_layers.py academy-workspace:ci "$CANARY"
-      - name: claude reads ANTHROPIC_API_KEY from the environment
+      - name: claude reads ANTHROPIC_API_KEY; subprocess scrub rows (#169)
         run: bash images/workspace/test/smoke.sh academy-workspace:ci --key-test
       - name: disk usage (on failure or cancel)
         if: failure() || cancelled()

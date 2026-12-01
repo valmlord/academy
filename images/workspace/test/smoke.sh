@@ -6,8 +6,9 @@
 # Every row is one docker exec (or one host-side docker call) per checked fact, decided here in bash from its exact
 # exit code and output; a command inside the container never decides for more than one fact. The run is OK only
 # when no row failed and the number of rows that passed is the fixed constant below, so a skipped row is a FAIL.
-# --key-test runs only the rows proving that claude reads ANTHROPIC_API_KEY from its environment (fake key, no
-# spend); it needs the default bridge network.
+# --key-test runs SETUP and the agent key rows instead of the main set, with fake keys and no spend: K-env, K0 and K1
+# prove that claude reads ANTHROPIC_API_KEY from its environment; the SCRUB rows (#169) run claude against a stub API
+# in the --network none container.
 #
 # Written for bash 3.2 (macOS) and 5.2 (CI). docker is called by name only. The in-container PATH strings of S4,
 # S6, S8, K-env and S15 each stay on one line, exactly as design 5.2 prints them (4.1 interface line): the guard
@@ -20,8 +21,8 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 # One per expect/expect_all call: SETUP 1 + S1 1 + S2 8 + S3 2 + S4 4 + S5 15 + S6 3 + S7 11 + S8 2 + S9 1 +
 # S10 4 + S11 1 + S12 5 + S13 11 + S14 2 + S15 3 + S16 1 + S17 6 + S18 2.
 SMOKE_CHECKS_EXPECTED=83
-# SETUP, K-env, K0, K1, K1-diff.
-SMOKE_KEY_CHECKS_EXPECTED=5
+# SETUP, K-env, K0, K1, K1-diff and the eight SCRUB rows.
+SMOKE_KEY_CHECKS_EXPECTED=13
 
 usage() {
   echo "smoke: usage: smoke.sh academy-workspace:<tag> [--key-test]; got: $*" >&2
@@ -47,6 +48,9 @@ if ! [[ $run =~ ^[0-9a-f]{8}$ ]]; then
   echo "smoke: could not make a run id (got '${run}')" >&2
   exit 1
 fi
+test_dir=$(dirname "$0")
+# The SCRUB rows' fake key, passed to docker exec by name like K1's.
+scrub_key="academy-smoke-scrub-${run}"
 # The README sweep finds this label; the integration sweep ignores it (its run pattern is 8 hex digits only).
 run_label="academy.workspace.test-run=smoke-${run}"
 volume="academy-smoke-${run}-files"
@@ -185,6 +189,16 @@ env_names() {
   docker exec "$1" env | cut -d= -f1 | LC_ALL=C sort
 }
 
+# The SCRUB rows of --key-test need one with no network.
+if ! id=$(docker run -d --pull never --network none --label "$run_label" "${spec_flags[@]}" "$image" sleep infinity); then
+  id=''
+  echo "SMOKE result FAIL (the main container did not start)"
+  exit 1
+fi
+x() {
+  docker exec "$id" "$@"
+}
+
 if [ "$key_test" = yes ]; then
   if ! kid=$(docker run -d --pull never --network bridge --label "$run_label" "${spec_flags[@]}" "$image" sleep infinity); then
     kid=''
@@ -202,17 +216,43 @@ if [ "$key_test" = yes ]; then
   k1=$last_out
   shopt -u nocasematch
   expect K1-diff 0 eq '' -- test "$k1" != "$k0"
+
+  # #169, ADR-0002 item 14: CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is documented to keep the key out of the environment of
+  # claude's Bash tool and hooks and, on Linux, to run its Bash subprocesses in a PID namespace. No model is called:
+  # scrub_stub.py answers on the container's loopback, and a SessionStart hook runs the probe. SCRUB-off-probes is
+  # the control that the probe can see the key. SCRUB-on pins CLI 2.1.311's refusal to start without bubblewrap. A
+  # probe its sandbox keeps from writing to /tmp would leave SCRUB-on-probes green without having run.
+  write_scrub_files() {
+    docker exec -i "$id" sh -c 'cat > /tmp/scrub-stub.py' < "${test_dir}/scrub_stub.py" || return 1
+    printf '%s' "$scrub_key" | docker exec -i "$id" sh -c 'cat > /tmp/scrub-key' || return 1
+    printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"sh /tmp/scrub-probe.sh hook"}]}]}}' | docker exec -i "$id" sh -c 'cat > /tmp/scrub-settings.json' || return 1
+    docker exec -i "$id" sh -c 'cat > /tmp/scrub-probe.sh && : > /tmp/scrub-probe.out' <<'PROBE' || return 1
+s=$(cat /tmp/scrub-key) && [ -n "$s" ] || exit 1
+own=$(env | grep -c -F -e "$s")
+procs=0
+for f in /proc/[0-9]*/environ; do
+  if [ "$f" != "/proc/$$/environ" ] && grep -a -q -F -e "$s" "$f" 2>/dev/null; then procs=$((procs + 1)); fi
+done
+echo "$1 env=$own procs=$procs" >> /tmp/scrub-probe.out
+PROBE
+  }
+  # scrub_claude [docker exec option...]: one claude run against the stub. --max-turns turns a stub that never ends
+  # the turn into a red row instead of a 90 s loop.
+  scrub_claude() {
+    env ANTHROPIC_API_KEY="$scrub_key" docker exec --env ANTHROPIC_API_KEY --env ANTHROPIC_BASE_URL=http://127.0.0.1:18169 \
+      --env CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "$@" "$id" timeout 90 claude -p 'Run the probe.' \
+      --allowedTools Bash --settings /tmp/scrub-settings.json --max-turns 3
+  }
+  expect SCRUB-files 0 eq '' -- write_scrub_files
+  expect SCRUB-stub 0 eq '' -- docker exec -d "$id" python3 -I /tmp/scrub-stub.py
+  expect SCRUB-ready 0 eq '' -- x sh -c 'i=0; until test -e /tmp/scrub-stub.ready; do i=$((i + 1)); test "$i" -le 50 || exit 1; sleep 0.1; done'
+  expect_all SCRUB-off 0 re 'stub done' -- scrub_claude
+  expect SCRUB-off-probes 0 re $'^hook env=1 procs=[1-9][0-9]*\ntool env=1 procs=[1-9][0-9]*$' -- x sh -c 'LC_ALL=C sort /tmp/scrub-probe.out'
+  expect SCRUB-reset 0 eq '' -- x sh -c ': > /tmp/scrub-probe.out'
+  expect_all SCRUB-on nz re 'bubblewrap is required' -- scrub_claude --env CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
+  expect SCRUB-on-probes 0 eq '' -- x awk '!/ env=0 procs=0$/' /tmp/scrub-probe.out
   finish "$expected"
 fi
-
-if ! id=$(docker run -d --pull never --network none --label "$run_label" "${spec_flags[@]}" "$image" sleep infinity); then
-  id=''
-  echo "SMOKE result FAIL (the main container did not start)"
-  exit 1
-fi
-x() {
-  docker exec "$id" "$@"
-}
 
 sleep 3
 expect S1 0 eq true -- docker inspect --format '{{.State.Running}}' "$id"

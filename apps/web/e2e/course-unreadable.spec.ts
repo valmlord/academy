@@ -11,13 +11,9 @@ import {
 } from "../lib/copy";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
-import {
-  baseURL,
-  COURSE_UNREADABLE_PROJECT,
-  DESTRUCTIVE_E2E,
-  isSwitchOn,
-} from "../playwright.config";
+import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoLessons } from "./course";
+import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
@@ -71,7 +67,7 @@ test.beforeEach(async () => {
   containerId = undefined;
   if (!DESTRUCTIVE_E2E.isAllowed) throw new CourseUnreadableRefusedError(DESTRUCTIVE_E2E.reason);
   containerId = await resolveStackWebContainer(
-    { hostPort: new URL(baseURL).port, expectedProject: COURSE_UNREADABLE_PROJECT },
+    { hostPort: new URL(baseURL).port, expectedProject: STACK_COMPOSE_PROJECT },
     docker,
   );
 });
@@ -288,7 +284,7 @@ test("E1 the dashboard while every course.yaml is unreadable shows one static er
   await expect(button).toHaveText([retryLabel]);
   await expect(button).toHaveAccessibleDescription(catalog.id);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
-  await expect(main.locator("[aria-live]")).toHaveCount(0);
+  await expectEmptyDashboardStatus(main);
 });
 
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */

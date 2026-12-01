@@ -6,6 +6,7 @@ import { type ReactElement, useMemo } from "react";
 import {
   openTerminal,
   peekEnvironment,
+  readAgentKeyStatus,
   readEnvironmentIdle,
   recordEnvironmentActivity,
   recordLessonStarted,
@@ -17,7 +18,7 @@ import type { IdleActions } from "@/lib/environment/idle";
 import type { EnvironmentActions } from "@/lib/terminal/machine";
 import { EnvironmentPanel, type TerminalFactory } from "./environment-panel";
 
-// The real wiring of the environment panel: the lesson page's server actions bound to this lesson, and an xterm
+// The real wiring of the environment panel: the lesson page's server actions, and an xterm
 // Terminal. Kept apart from the panel so its tests run in jsdom, which has no canvas for xterm.
 
 export interface EnvironmentRegionProps {
@@ -49,6 +50,7 @@ export function EnvironmentRegion({
       resetEnvironment: () => resetEnvironment(courseId, lessonId),
       readEnvironmentIdle: () => readEnvironmentIdle(courseId, lessonId),
       recordEnvironmentActivity: () => recordEnvironmentActivity(courseId, lessonId),
+      readAgentKeyStatus: () => readAgentKeyStatus(),
     }),
     [courseId, lessonId],
   );

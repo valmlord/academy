@@ -10,7 +10,8 @@ states; "Lesson page by release").
 Sources: `docs/learning-process.md` §1, #30 (theory and task on the left, the environment on the right), #31 (create, start, stop, delete; GC; recovery), #32 (terminal over WebSocket,
 reconnect), #115 (the agent API key; its note is built by #170), #40 (editor), ADR-0002 (files in a named
 volume, Docker Desktop required), ADR-0010, ADR-0011, research §3, §5, §8. #108 settled the states #32 and
-#106 shipped (section "Decisions after #32 and #106 (#108)" at the end). Checks are in `checks.md`, the quiz
+#106 shipped (section "Decisions after #32 and #106 (#108)"); #286 settled how the status notes wrap
+(section "Decisions (#286)"). Checks are in `checks.md`, the quiz
 in `quiz.md`, the mentor in `mentor.md`.
 
 "Окружение" (English: environment) is the running container, "рабочая папка" is its files (decision A1 in
@@ -216,6 +217,12 @@ has little Linux and container experience). "Подробности" holds the w
 named in the bullet, nothing else ([A108-3](#A108-3)); a state whose bullet names no code has no
 "Подробности". Every state in this list except the key note and the slow start is an error: destructive
 status icon, and the one-pane switch suffix "ошибка" (the limits stop: "остановлено").
+An appended note (the slow start note and the key note below, the recreated note of F10, "Рабочая папка
+сброшена" of F11.4) starts on its own line under the status and wraps; none
+is shortened, truncated or given a reserved row. The terminal frame takes the height the status bar leaves.
+When that height changes while the terminal is attached, as when the key note appears or goes (also when the
+read answers after the attach of a reload), the terminal reflows and sends its size again, and a program
+running in the shell gets that resize ([A286-1](#A286-1)).
 - Docker not running: "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"."; code
   `docker-unavailable`.
 - Image missing: "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите
@@ -417,7 +424,8 @@ the stopped state says so.
 
 **Error states:** restart fails: F8 error states. The volume is gone (GC deleted it, or Docker data was
 wiped): "Рабочая папка не найдена, создано новое окружение из исходных файлов урока." appended to
-"Окружение работает" in the status text after F8.2 until the next status change, because silently giving the learner starter files would look like lost work with no explanation.
+"Окружение работает" in the status text after F8.2 until the next status change (it wraps as F8 error
+states (intro) say), because silently giving the learner starter files would look like lost work with no explanation.
 
 **Empty states:** none.
 
@@ -457,7 +465,8 @@ delete, recovery).
    обнулятся.", "Сбросить" (destructive) and "Отмена" (default focus).
 4. F11.4 After "Сбросить", the environment is recreated from `starter/`: the status bar goes through
    "Создаём окружение" (F8.1, a new container and folder), then the status text reads "Окружение работает"
-   with the appended note "Рабочая папка сброшена" (announced once, until the next status change).
+   with the appended note "Рабочая папка сброшена" (announced once, until the next status change; it wraps
+   as F8 error states (intro) say).
 
 **Success:** a running environment with the expected files; attempt counters unchanged.
 
@@ -589,3 +598,24 @@ the app.
 | 14 | accepted: the terminal keeps `12rem` and the pane scrolls; the `1rem` under the terminal at the end of that scroll is not kept, because a tab panel that cannot shrink below its content would let the terminal grow with the window and never shrink back | this row (the lesson acceptance notes, Layout, point here) |
 | 15 | accepted | `ia.md` R2 (citation) and FU11; `quiz.md` |
 | 16 | accepted ([A108-11](#A108-11)); the prototype keeps the tip open on a press (a prototype limitation) | `design/system/README.md` "Tooltip"; lesson acceptance notes, "Handle tooltip (1.4.13)" |
+
+## Decisions (#286)
+
+#286 asked whether the agent API key note may wrap the status bar and take terminal rows. Decided by the
+orchestrator on Stepan's behalf, from the #286 research (`plans/286-research.md`). As in "Decisions after #32
+and #106 (#108)", each decision says where its behaviour is stated; it is stated only there.
+
+- <a id="A286-1"></a>**A286-1. Notes wrap the status text; the terminal takes the height that is left.**
+  Because the key note's facts (a `/login` in every lesson; the key in `.env` and a platform restart) are why
+  it exists (A108-4), and they fit one line at none of the measured viewports: unwrapped the note is 1251 px
+  wide at 14 px (prototype, Chromium; 1250 px in WebKit). It takes 3 lines at 1280x720 and 1280x800 and 5 at
+  1024x720 (two panes, 50 %), and 3 at 768x1024, 5 at 375x667 and 6 at 320x568 (one pane); prototype,
+  Chromium and WebKit on macOS, the same counts in both. The cost at 1280x720 (two panes, 50 %), the CI viewport: the status bar
+  grows from 79 to 127 px, 3 terminal rows (prototype, Chromium; the app on CI, Chromium on Linux, sent 30
+  rows, then 27). At 375x667 and 320x568 (one pane) the terminal frame is already at its `12rem` floor, so its
+  rows stay and the pane scrolls, as the #106 deviations table, row 14, already accepts (at 375x667 82 px of
+  the frame lie below the pane's bottom, at 320x568 the whole frame; prototype, Chromium); taller one-pane
+  viewports lose rows instead (375x812: 21 to 13 rows; prototype, Chromium). Sending the size again to a
+  running program is accepted, because the shell's size then matches the grid the learner types into.
+  The note has no dismiss: A108-4 stands. Stated in: F8 error states (intro); F10 error states and F11.4
+  point there.

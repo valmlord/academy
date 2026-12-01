@@ -233,3 +233,99 @@ contract between them is costly to change once #32 builds its client on it, so i
   invalid YAML or schema, or a duplicate id: the whole course is unreadable, as in the web (ADR-0009 item 7)" reads
   "the course root or the request's course fails to read (ADR-0009 item 7 as amended by #219); the message tells a
   root failure from a course failure". No route, field or error code changes.
+- #125 (Proposed), 2026-12-01. Item 8: at startup the terminal shell sweep (ADR-0011 amendment #125) is one more call
+  on each running workspace's lock: four engine calls and at most 6 s of exec polls; a call on that workspace queues
+  behind it. The rest of item 8 is unchanged.
+- #199 (Proposed), 2026-12-01. Lesson checks (#34): the route and its runner; how a check runs in the container is
+  ADR-0002 item 12 as amended by #199.
+  - Item 3, table, new row: `POST W/checks/:checkId/run` | 200, an NDJSON stream (item 14) | 400
+    `invalid-workspace-key`, 401, 404 `lesson-not-found` / `check-not-found`, 422 `lesson-has-no-workspace`, 500
+    `course-unreadable`.
+  - Item 3 as amended by #240: the sentence "Only `PUT` reads course files: the course root's listing and its own
+    course, never another course, so another course failing does not affect it." reads: "Only `PUT` and
+    `POST W/checks/:checkId/run` read course files: the course root's listing and their own course, never another
+    course, so another course failing does not affect them." The sentence "Its course id is untrusted: after the
+    key rule above, the service's one per-course read function looks it up among the directory names the root lists
+    and builds every path from the listed name, so an id the root does not list opens no file." reads: "Their
+    course id is untrusted: after the key rule above, the service's one per-course read function looks it up among
+    the directory names the root lists and builds every path from the listed name, so an id the root does not list
+    opens no file."
+  - Item 6, new row: 404 `check-not-found`, the lesson has no command check with that id; message
+    `check not found`, never the requested id.
+  - Item 8 gains: a check run takes the workspace lock only for the five Docker calls of its start (container and
+    volume inspect, archive put, exec create, exec start), never while it reads the checks, runs or cleans up; how
+    the slot-trust stop of item 14 shares the lock is #273's to design (item 14,
+    "Obligation for #273: the lock protocol").
+  - Item 9: the sentence "#34 calls `POST W/activity` at the start of a check run, every 30 s while it runs, and at
+    its end." (#101), which replaced "#34 calls it at the start and at the end of a check." (#32), reads: "A check
+    run moves the window itself (item 14); web calls `POST W/activity` for no check."
+  - Item 14 (new), **Check run.** Before the response starts the service reads the lesson and answers these errors,
+    in this order: the key (400), the course and the lesson (404, 500), the lesson's workspace (422), the check (404
+    `check-not-found` when the lesson has no command check of that id). Then it answers 200,
+    `Content-Type: application/x-ndjson`, one JSON object per line:
+    - `{"t":"keepalive"}`, from a run that took a slot (below): as its first line, then every 15 s until the end;
+    - `{"t":"started"}` once, when the check's setup printed its marker (ADR-0002 item 12): the grader has started
+      (ADR-0007 rule 3 as amended by #199);
+    - `{"t":"end","end":<end>, ...}` at most once, and last; then the response ends. `<end>` is `exit` with
+      `exitCode` (integer), `stdout` (the grader's stdout after the marker, at most 64 KiB, decoded as UTF-8 with
+      invalid bytes replaced) and `truncated` (boolean); `timeout-kill` (the service's per-check timer fired
+      `timeoutSec` after `started`); `no-result` (after `started` the service has no exit code to report);
+      `container-ended` (after `started` the service found the container stopped or gone, also when it had read the
+      grader's exit code, and the service had not stopped it); `service-stop` (the service itself stopped or removed
+      the workspace; ADR-0007 R34-19); or `not-started` with `stage`, only before `started`: `checks-missing` (the
+      lesson's `checks/` could not be read or was refused), `container-not-running` (the container is missing or not
+      running, or its current start is untrusted or has no entry, below), `exec-start` (a failure once the exec
+      start was sent, a setup that ended before its marker, or a failure of the service itself before `started`) or
+      `exec-create` (every other failure before `started`).
+
+    Beyond the `stdout` of an `exit` line, no line carries stderr, `checks/` content, the `run` text, Docker's text
+    or a path (item 6).
+
+    The service holds these bounds of a check (ADR-0007 R34-4 as amended by #199): the start, 60 s from the moment
+    the run takes its slot to `started` (on expiry the end is `not-started` with the stage reached, `exec-create`
+    before the exec start was sent and `exec-start` after it); the check, `timeoutSec` from `started` (end
+    `timeout-kill`); the decision, at most 5 s from the end of the grader's output to the end line (end
+    `no-result`). A run takes the lowest free of the workspace's 4 slots (ADR-0002 item 12) and holds it until its
+    cleanup resolved or, for a check with no cleanup, until its read of `checks/` and its start settled; a run that
+    finds no free slot ends `not-started` with stage `exec-create` before any Docker call, and that end line is its
+    whole response. A run that took a slot moves the idle window (item 9; ignored for a workspace the idle tracker
+    does not know) when it takes the slot, at `started`, every 30 s and at the end.
+
+    After every end of a check whose exec start succeeded, the service runs the cleanup of ADR-0002 item 12 once;
+    the end line does not wait for it, and a shutdown does not wait for its end. When web closes the response, the
+    service ends the check the same way and writes nothing more. A failure that escapes the runner is logged at
+    `error`, with `unknown` for a workspace or slot it cannot attribute, and the service destroys the response
+    stream; when no end line was written yet, web sees a stream that ended with no end line (ADR-0007 rule 3).
+
+    Slot trust (ADR-0002 item 12): the service keeps in memory one start record per workspace container Id: the
+    `State.StartedAt` of the start this process made, and a trust mark. A start this process makes replaces the
+    container's entry, and removing the container drops it. When a cleanup resolves anything but `clean`, or a
+    start fails after the exec start was sent, the service marks that start untrusted before it releases the slot,
+    in the same synchronous step that reads the result, so no run request can take the slot between the result and
+    the mark; then it stops the container, with the effects of `POST W/stop`, and a check still running in another
+    slot of it ends `service-stop`. A container that was running when this service process started has no entry. A
+    run request for a container whose current start is untrusted or has no entry stops the container first and
+    ends `not-started` with stage `container-not-running`; later run requests end the same way until the container
+    has started again. A stop that fails keeps the mark, so no check runs there until the container has started
+    again.
+
+    **Obligation for #273: the lock protocol.** This item does not say how its work shares the workspace lock
+    (item 8). #273 designs how run requests and the stop after a cleanup result other than `clean` (or after a
+    start that failed once the exec start was sent) share that lock with every other call that takes it (item 8
+    and its amendments), under two constraints. (i) No task that holds a workspace's lock waits, directly or
+    through a promise, for work that needs the same lock. (ii) Any stop decided before waiting on the lock
+    re-reads the start record after taking it, and stops only if the container's current start (the same `Id`
+    and `State.StartedAt`) is still the one it judged untrusted.
+  - Consequences, the sentence "The service holds no state, so a restart loses only idle windows; reconcile
+    re-adopts running workspaces at startup (ADR-0002 item 8)." reads: "The service holds no durable state, so a
+    restart loses what it holds in memory; reconcile re-adopts running workspaces at startup (ADR-0002 item 8)."
+    Consequences gain a bullet: "A service process that ends without its shutdown sends no end line for a running
+    check and leaves its grader as ADR-0002 item 12 residual 3 states; web records the broken stream by ADR-0007
+    rule 3. A shutdown ends each running check with `service-stop` and runs the cleanup of each whose exec start
+    succeeded, without waiting for its end. Every restart leaves each running workspace with no start record
+    (item 14, Slot trust), so a check request in a container started before the restart stops that container, and
+    that stop ends the terminal session the learner opened after the restart. That request ends
+    `not-started container-not-running`, an uncounted `error` (ADR-0007 rule 3, `pre-start: container-not-running`),
+    and later requests end the same way until the workspace has started again. A cleanup result other than `clean`
+    stops the container and so ends the learner's terminal session."
+  - Item 11 is unchanged: the service records no result; web commits it (ADR-0007 R34-3).

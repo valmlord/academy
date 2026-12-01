@@ -57,6 +57,14 @@ export class TerminalRegistry {
   }
 
   /**
+   * The shell tag of the workspace's live session, `null` when it has none. Read under the workspace's lock by the
+   * startup sweep (#125): sessions are created only inside that lock, so no new tag can appear while it is held.
+   */
+  liveShellTag(id: string): string | null {
+    return this.#sessions.get(id)?.shellTag ?? null;
+  }
+
+  /**
    * Attaches `socket` to the workspace's session, creating it when there is none (rows 1-5). The socket's
    * listeners are attached before the first `await`. Never rejects: a failure after the checks of row 2 closes
    * the socket with 1011 and ends a session this socket created (3.2.2 C4).

@@ -19,6 +19,7 @@ import {
   execCreateBody,
   execStartBody,
   killExecCreateBody,
+  shellSweepExecCreateBody,
 } from "../../../src/docker/spec.js";
 import { DockerApiError } from "../../../src/errors.js";
 import {
@@ -247,6 +248,48 @@ describe("exec bodies (U-exec-body)", () => {
     });
   });
 
+  it("builds the exact sweep exec create body", () => {
+    const otherTag = "fedcba9876543210";
+
+    expect(shellSweepExecCreateBody([TAG, otherTag])).toStrictEqual({
+      AttachStdin: false,
+      AttachStdout: false,
+      AttachStderr: false,
+      Tty: false,
+      Cmd: [
+        "/bin/sh",
+        "-c",
+        [
+          'live=" $* "',
+          "set --",
+          "n=0; sids=; capped=",
+          "for f in /tmp/.terminal-*.pid; do",
+          '  [ -e "$f" ] || continue',
+          "  t=${f#/tmp/.terminal-}; t=${t%.pid}",
+          '  case "$live" in *" $t "*) continue ;; esac',
+          '  [ "$n" -lt 32 ] || { capped=1; break; }',
+          '  n=$((n + 1)); set -- "$@" "$f"',
+          '  [ -f "$f" ] || continue',
+          '  sid=; read -r sid < "$f"',
+          '  [ "$sid" -gt 1 ] 2>/dev/null || continue',
+          '  pkill -HUP -s "$sid"; sids="$sids $sid"',
+          "done",
+          '[ -z "$sids" ] || sleep 2',
+          'for sid in $sids; do pkill -KILL -s "$sid"; done',
+          '[ "$#" -eq 0 ] || rm -f "$@"',
+          '[ -z "$capped" ] || exit 11',
+          '[ "$n" -eq 0 ] || exit 10',
+          "exit 0",
+        ].join("\n"),
+        "terminal-sweep",
+        TAG,
+        otherTag,
+      ],
+      User: "1000:1000",
+      WorkingDir: "/",
+    });
+  });
+
   it("builds the exact exec start body", () => {
     expect(execStartBody()).toStrictEqual({ Detach: false, Tty: true });
   });
@@ -258,6 +301,7 @@ describe("exec bodies (U-exec-body)", () => {
   it.each([
     ["shell", execCreateBody("/bin/bash", TAG, null)],
     ["kill", killExecCreateBody(TAG)],
+    ["sweep", shellSweepExecCreateBody([TAG])],
     ["check", checkExecCreateBody(2000, CHECK_RUN)],
     ["cleanup", checkCleanupExecCreateBody(2000)],
   ])("sends the %s create body as JSON with no other key and no query", async (_name, body) => {
