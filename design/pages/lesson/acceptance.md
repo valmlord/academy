@@ -337,6 +337,9 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
   Accessibility notes "Evidence, #108").
 - **Environment pane shorter than its content:** `lesson-environment.md` "Decisions after #32 and #106
   (#108)", the #106 deviations table, row 14.
+- **Status notes and the terminal frame:** each appended note starts on its own line under the status and
+  wraps, and the terminal frame takes the height the status bar leaves, as `lesson-environment.md` F8 error
+  states (intro) and A286-1 say.
 - **400 % zoom (1280x800 at 400 % = 320x200 CSS px):** below `30rem` of height the page scrolls as one
   document (`proto.css`), so the check bar is a block after the left pane, not pinned (see Accessibility
   notes, 2.4.11).
@@ -2222,7 +2225,9 @@ rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
   answered, or the latest read failed), a read in flight keeping the previous value; read on page load and
   on each attach answered `resumed: false`; with "Рабочая папка сброшена" or the recreated note both show,
   the key note last, and at the next status change the other note goes while the key note stays as long as
-  its condition holds. It has no action and no "Подробности". Prototype: `#state-api-key` draws the note alone (States); on a fresh load (Chromium, 1280x800 and 375x667) the status bar's accessibility tree is the
+  its condition holds; when the height the status bar leaves changes while the terminal is attached, as when
+  the key note appears or goes (also when the read answers after the attach of a reload), the terminal
+  reflows and sends its size again (A286-1). It has no action and no "Подробности". Prototype: `#state-api-key` draws the note alone (States); on a fresh load (Chromium, 1280x800 and 375x667) the status bar's accessibility tree is the
   status "Окружение работает Ключ API для агента не задан: агент в терминале работает после входа командой
   /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.", the
   button "Действия" and the key hint paragraph, and the one-pane switch tab is named "Окружение".
