@@ -139,7 +139,7 @@ export function lateStartLogLine(context: CheckLogContext, error: CheckNotStarte
 
 export function failureLogLine(
   context: CheckLogContext,
-  where: "finish" | "run",
+  where: "finish" | "run" | "cleanup",
   error: unknown,
 ): string {
   return `${prefix(context)} failed=${where} cause=${errorKindAndCode(error)}`;

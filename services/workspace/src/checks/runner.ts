@@ -424,15 +424,22 @@ export class CheckRunner {
     if (run.terminating !== null || run.process === null) return;
     const context = this.#context(run);
     run.terminating = run.process.terminate({ wait: true });
-    void run.terminating.then((result) => {
-      try {
-        const line = cleanupLogLine(context, result);
-        if (result.kind === "clean") run.log.info(line);
-        else run.log.warn(line);
-      } catch (error: unknown) {
-        this.#reportFinishFailure(run, error);
-      }
-    });
+    void run.terminating.then(
+      (result) => {
+        try {
+          const line = cleanupLogLine(context, result);
+          if (result.kind === "clean") run.log.info(line);
+          else run.log.warn(line);
+        } catch (error: unknown) {
+          this.#reportFailure(run, "finish", error);
+        }
+      },
+      (error: unknown) => {
+        // The port never rejects. If it does, nobody knows whether the cleanup ran: the await in `#run`'s `finally`
+        // throws before `#releaseSlot`, so the slot stays busy.
+        this.#reportFailure(run, "cleanup", error);
+      },
+    );
   }
 
   /**
@@ -479,12 +486,12 @@ export class CheckRunner {
     attempt(() => run.log[endLogLevel(fields)](endLogLine(this.#context(run), fields)));
     attempt(() => this.#touch(run));
     attempt(() => this.#terminateOnce(run));
-    if (failures.length > 0) this.#reportFinishFailure(run, failures[0]);
+    if (failures.length > 0) this.#reportFailure(run, "finish", failures[0]);
   }
 
-  #reportFinishFailure(run: CheckRun, error: unknown): void {
+  #reportFailure(run: CheckRun, where: "finish" | "cleanup", error: unknown): void {
     try {
-      run.log.error(failureLogLine(this.#context(run), "finish", error));
+      run.log.error(failureLogLine(this.#context(run), where, error));
     } catch {
       // The log itself threw and nothing is left to report through; a rethrow would end the process.
       return;

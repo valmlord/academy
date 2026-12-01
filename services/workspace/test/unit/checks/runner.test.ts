@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckLine, CheckLogLevel, CheckRunLog } from "../../../src/checks/lines.js";
-import { type CheckLineSink, CheckRunner } from "../../../src/checks/runner.js";
+import {
+  type CheckLineSink,
+  CheckRunFailedError,
+  CheckRunner,
+} from "../../../src/checks/runner.js";
 import type { CommandCheck } from "../../../src/course/lessons.js";
 import { CheckNotStartedError, ChecksRefusedError, DockerApiError } from "../../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
@@ -805,6 +809,26 @@ describe("rule T and the timers", () => {
 
     expect(busy).toEqual([0]);
     expect(h.runner.busySlots(ID)).toEqual([]);
+  });
+
+  it("a terminate that rejects is logged failed=cleanup at error, keeps the slot busy and makes run() reject", async () => {
+    const h = harness();
+    const { process, done } = await deciding(h);
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+
+    const outcome = done.then(
+      () => "resolved",
+      (error: unknown) => error,
+    );
+    process.terminateAnswer.reject(new Error("broken port"));
+    await flush();
+
+    expect(
+      h.logs.filter((entry) => entry.level === "error").map((entry) => entry.message),
+    ).toContain(`check ${ID} slot=0 check=verify: failed=cleanup cause=Error`);
+    expect(await outcome).toBeInstanceOf(CheckRunFailedError);
+    expect(h.runner.busySlots(ID)).toEqual([0]);
   });
 
   it("the workspace lock is free while the setup is pending", async () => {
