@@ -9,7 +9,12 @@ import {
   releaseRetryAnswer,
 } from "@/test/retried-page";
 import { FocusOnMount } from "./focus-on-mount";
-import { RetryButton, takeAnyRetryFocus } from "./retry-button";
+import {
+  type PendingRetry,
+  RetryButton,
+  takeAnyRetryFocus,
+  takePendingRetry,
+} from "./retry-button";
 
 // router.refresh re-renders the page from the server inside the button's transition; the mock does the
 // same with a state update, so the transition ends in the commit that shows the new view.
@@ -198,6 +203,43 @@ describe("the retry flag outside its own page", () => {
     await act(async () => showPhase("target"));
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the pending retry for one taker", () => {
+  it("hands over both targets and the block, and leaves the button's own effect no flag", async () => {
+    render(<StagedPage />);
+    let taken: PendingRetry | null = null;
+    refreshOutcome = () => {
+      taken = takePendingRetry();
+      rerenderPage();
+    };
+
+    await pressRetry();
+
+    const button = screen.getByRole("button", { name: retryLabel });
+    expect(taken).toEqual({
+      successTargetId: "success-target",
+      errorTargetId: "error-target",
+      block: button,
+    });
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("drops a pending retry set on another pathname and hands over nothing", async () => {
+    window.history.replaceState(null, "", "/courses/a");
+    render(<StagedPage />);
+    let taken: PendingRetry | null | undefined;
+    refreshOutcome = () => {
+      window.history.replaceState(null, "", "/courses/b");
+      taken = takePendingRetry();
+      rerenderPage();
+    };
+
+    await pressRetry();
+
+    expect(taken).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: retryLabel }));
   });
 });
 

@@ -24,6 +24,8 @@ import { retryLabel } from "@/lib/copy";
 interface RetryFocusFlag {
   /** The success target the retry named. */
   targetId: string;
+  /** The error target the retry named, for the dashboard's coordinator (components/dashboard/retry-focus.tsx). */
+  errorTargetId: string;
   /** `window.location.pathname` when the retry was pressed. */
   pathname: string;
   /** The retry's block for the guard, found from the button at the press. */
@@ -48,7 +50,7 @@ function isSetOnShownPage(flag: RetryFocusFlag): boolean {
 // Read after the commit that ends the refresh: an element that render removed has left focus on `body`, which
 // allows the move, as RG1 (ia.md) gives it on every page but the dashboard. The press-focused button is inside
 // its own block, so focus still on the button needs no branch of its own.
-function isFocusLeftToRetry(block: Element, active: Element | null): boolean {
+export function isFocusLeftToRetry(block: Element, active: Element | null): boolean {
   if (active === null || active === document.body) return true;
   return block.contains(active) && active.closest(GUARD_OUTSIDE_SELECTOR) === null;
 }
@@ -69,6 +71,23 @@ export function takeRetryFocus(id: string): boolean {
   if (flag.targetId !== id) return false;
   pendingRetryFocus = null;
   return isFocusLeftToRetry(flag.block, document.activeElement);
+}
+
+export interface PendingRetry {
+  successTargetId: string;
+  errorTargetId: string;
+  block: Element;
+}
+
+/**
+ * Takes the flag for the dashboard's coordinator, whatever it named, and hands over both targets and the retry's
+ * block. A flag set on another pathname is dropped and gives null.
+ */
+export function takePendingRetry(): PendingRetry | null {
+  const flag = pendingRetryFocus;
+  pendingRetryFocus = null;
+  if (flag === null || !isSetOnShownPage(flag)) return null;
+  return { successTargetId: flag.targetId, errorTargetId: flag.errorTargetId, block: flag.block };
 }
 
 /** Drops the flag, whatever it named, and reports whether it was set on the pathname window.location holds now. */
@@ -135,7 +154,12 @@ export function RetryButton({
     button.focus();
     // No match falls back to the button itself, which fails closed: only focus on it or on `body` allows a move.
     const block = button.closest(guardBlockSelector ?? ALERT_BLOCK_SELECTOR) ?? button;
-    const flag = { targetId: successTargetId, pathname: window.location.pathname, block };
+    const flag = {
+      targetId: successTargetId,
+      errorTargetId,
+      pathname: window.location.pathname,
+      block,
+    };
     pendingRetryFocus = flag;
     ownFlag.current = flag;
     startTransition(() => {
