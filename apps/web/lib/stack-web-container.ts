@@ -1,5 +1,6 @@
 // Finds the web container that e2e/course-unreadable.spec.ts and e2e/course-states.spec.ts may change with
-// `docker exec -u 0`: chmod, mkdir and file writes, all inside its course directory. It accepts a
+// `docker exec -u 0`: chmod, mkdir, file writes and removal of directories the stage made, all inside its course
+// directory. It accepts a
 // container only when it is the one running container publishing the base URL's port, its compose labels name the
 // web service of the project the stage expects (never the owner's), its 3000/tcp is bound on 127.0.0.1:<port> and
 // nowhere else, and no entry of `docker inspect .Mounts` (binds, volumes, `--mount type=tmpfs`) has a destination

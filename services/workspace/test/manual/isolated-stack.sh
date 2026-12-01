@@ -340,8 +340,9 @@ fixture_spec() {
 }
 
 # run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable and course-states specs, the
-# course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order 10). A failed stage sets status and the run goes on, so fixture-restore and
-# service-back always run before the probes. The seed password lives only in this function's arguments and is never echoed.
+# course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order 10). A
+# failed stage sets status and the run goes on, so fixture-restore and service-back always run before the probes. The
+# seed password lives only in this function's arguments and is never echoed.
 run_e2e_stages() {
   local seed_password ids
   seed_password=$(openssl rand -hex 24)

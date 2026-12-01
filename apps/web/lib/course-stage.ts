@@ -15,9 +15,9 @@ const ABSENT = "no";
 type StageOperation = "chmod" | "mkdir" | "write" | "restore" | "remove";
 
 /*
- * The three errors below are never built with a cause and never quote a caught error, the docker command or its
- * output: execFile's rejection message holds the whole argv, which for a write holds the file's text, and the
- * Playwright report prints a message and its cause.
+ * The three errors below are never built with a cause and never quote a rejected docker call's error, the docker
+ * command or its output, except a mode that passed the octal check: execFile's rejection message holds the whole
+ * argv, which for a write holds the file's text, and the Playwright report prints a message and its cause.
  */
 
 export class CourseStageRefusedError extends Error {

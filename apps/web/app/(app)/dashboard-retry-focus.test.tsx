@@ -22,8 +22,9 @@ import {
 } from "@/test/retried-page";
 import DashboardPage from "./page";
 
-// The dashboard's retries on the real page with the refresh answer held: where focus lands when a block or the
-// root error loads or fails again, where the retry focus guard keeps it, and which course the Card shows after.
+// The dashboard's retries on the real page with the refresh answer held: where focus lands when a block's retry
+// loads or fails again or the root error's retry loads, where the retry focus guard keeps it, and which course the
+// Card shows after.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com" },
