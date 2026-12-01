@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, type ReactNode } from "react";
+import { Component, createRef, type ReactNode } from "react";
 import { isFocusLeftToRetry, takePendingRetry } from "@/components/retry-button";
 import {
   type FocusPlace,
@@ -18,6 +18,8 @@ import {
 // lib/dashboard-retry-focus.ts, which holds the rules (ia.md RG1, RO1-RO5, FB1, FB2, FB5-FB7). It wraps both the
 // root error and the content, so a retry that turns one into the other updates it instead of remounting it: a
 // remount gets no snapshot and moves no focus.
+//
+// ES6's status container is rendered here, before the children (#263 design D8), so it follows the h1 in every state.
 
 export interface DashboardRetryFocusProps {
   layout: RetryFocusLayout;
@@ -53,6 +55,8 @@ function placeOf(element: Element | null, layout: RetryFocusLayout): FocusPlace 
 }
 
 export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
+  private readonly status = createRef<HTMLDivElement>();
+
   getSnapshotBeforeUpdate(prevProps: DashboardRetryFocusProps): FocusSnapshot {
     const focused = document.activeElement;
     const flag = takePendingRetry();
@@ -83,6 +87,18 @@ export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
   }
 
   render(): ReactNode {
-    return this.props.children;
+    return (
+      <>
+        {/* Its text is not React's, so it gets no children. */}
+        <div
+          ref={this.status}
+          id="dashboard-status"
+          role="status"
+          aria-live="polite"
+          className="sr-only"
+        />
+        {this.props.children}
+      </>
+    );
   }
 }

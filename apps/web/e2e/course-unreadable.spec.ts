@@ -18,6 +18,7 @@ import {
   isSwitchOn,
 } from "../playwright.config";
 import { repoCatalog, repoLessons } from "./course";
+import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
@@ -288,7 +289,7 @@ test("E1 the dashboard while every course.yaml is unreadable shows one static er
   await expect(button).toHaveText([retryLabel]);
   await expect(button).toHaveAccessibleDescription(catalog.id);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
-  await expect(main.locator("[aria-live]")).toHaveCount(0);
+  await expectEmptyDashboardStatus(main);
 });
 
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */

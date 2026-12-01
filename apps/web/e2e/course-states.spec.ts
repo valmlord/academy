@@ -20,6 +20,7 @@ import {
   isSwitchOn,
 } from "../playwright.config";
 import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
+import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
@@ -191,6 +192,7 @@ test("E4 a course root that cannot be read shows the root error alone (ES2)", as
   await expect(main.locator('section[aria-labelledby^="course-"]')).toHaveCount(0);
   await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
+  await expectEmptyDashboardStatus(main);
 });
 
 /** The repo course's catalog failing beside the staged course; resolves with the staged course's link. */
