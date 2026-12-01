@@ -1,8 +1,9 @@
 """Check role-contracts (L2, design #43 revision 6, 5.L2): the three contracts (C1) and output schemas (C2).
 
 Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_contracts.py"`. Exit 0 pass, 1 fail. No
-learner code runs: the check reads `pipeline/contracts/<role>.md` and `<role>.schema.json`, each a regular file
-reached through real folders; a link on that path is refused by name (rule L).
+learner code runs: the check reads `pipeline/contracts/<role>.md` and `<role>.schema.json` only as regular files
+reached through real folders, follows no link and names each path it refuses with its reason (rule L, see
+`RefusedPathError`).
 
 - C1: each contract has the sections "Цель", "Формат вывода", "Границы", each non-empty (form only; the
   rubric grades the meaning).

@@ -327,7 +327,7 @@ def _block_scalar(lines: list[str], index: int) -> tuple[str, int]:
 
 
 def parse_agent_file(path: Path, raw: bytes) -> AgentFile:
-    """Apply the load rules (A1) to the bytes of `path`: fences, the subset, `name` and `description`."""
+    """Apply the load rules (A1) to the bytes of `path`."""
     agent = AgentFile(path)
     try:
         text = raw.decode("utf-8")

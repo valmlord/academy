@@ -3,8 +3,8 @@
 Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_placement.py"`. Exit 0 pass, 3 a
 stage-0 failure (not counted against the cap of 3 scored submissions), 1 a counted "не пройдено".
 Stage 0 reads only workspace files and the pristine data and runs no learner code. It reads only
-regular files and real folders: a link on a path it reads is refused by name, and no other link is
-followed (rule L). The key part says
+regular files through real folders, follows no link and names each path it refuses with its reason (rule L,
+see `RefusedPathError`). The key part says
 only "не пройдено": a count would let a learner who is sure of 8 cards search the rest (design #42 L1).
 """
 
@@ -164,10 +164,9 @@ def is_link(name: str, parent_fd: int) -> bool:
 
 
 def other_memory_files() -> tuple[list[str], list[str]]:
-    """Other memory files and the refused folders on their way: an entry with a memory name anywhere but
-    the root `CLAUDE.md`, and every entry below `.claude/rules/`, a link listed by its name and never
-    read. A link at `.claude` or `.claude/rules` is refused; no link is followed. `.git` at the top and a
-    folder os.fwalk cannot open are passed over."""
+    """Other memory files, each listed by its path and never read, and the refused folders on their way.
+    OTHER_MEMORY_NAMES and RULES_PATH decide which entries count, `guarded` which folders are refused. No
+    link is followed."""
     found: set[str] = set()
     refusals: list[str] = []
     # Links are not followed, so a learner venv (`lib64 -> lib`) passes stage 0;

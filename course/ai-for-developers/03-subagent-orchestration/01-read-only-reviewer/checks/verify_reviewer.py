@@ -14,10 +14,9 @@ Claude Code would do.
 Output: one line per unmet requirement, `не выполнено: <id>: <requirement>`. When a course rule decides the
 failure, the line prints that rule instead of the effect, `не выполнено: <id> (правило курса <n>): <rule>`,
 and the effect line of the same requirement is left out. Format problems (rule 6) also name the file and the
-problem, as format errors do in module 02. A path the check refuses to read (rule L: a link or a non-regular
-file) is printed with its reason: `.claude`, `.claude/agents` and an entry under it in the rule 6 line, the project
-settings and the hook scripts in a note after all requirement lines. A refused `.claude/settings.local.json` only
-fails N2 and is not named. No other line names a file, key or value.
+problem, as format errors do in module 02. A path the check refuses to read (rule L) is printed with its reason;
+the rule 6 findings and `add_refused_n2` decide on which line. A refused `.claude/settings.local.json` only fails
+N2 and is not named. No other line names a file, key or value.
 """
 
 from __future__ import annotations
@@ -411,8 +410,8 @@ def load_agent(name: str, directory_fd: int, path: Path) -> defs.AgentFile | Non
 
 
 def load_agents(claude_fd: int | None) -> list[defs.AgentFile]:
-    """Every regular `*.md` under `.claude/agents/`, loaded, skipped or with its format problem, and every link
-    met on the way as a format problem; other entries and a folder os.fwalk cannot open are left out."""
+    """The definition files under `.claude/agents/` as `AgentFile`s; a link under it becomes a format problem and
+    is not followed."""
     agents_relative = Path(CLAUDE_DIR, AGENTS_DIR)
     agents_fd = None if claude_fd is None else open_component(
         AGENTS_DIR, claude_fd, agents_relative.as_posix(), is_directory=True)

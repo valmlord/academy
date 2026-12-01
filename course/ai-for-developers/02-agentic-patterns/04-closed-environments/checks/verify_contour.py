@@ -295,8 +295,7 @@ def check_credentials(contour: Contour, reasons: list[str], leaked_token: bytes)
 
 
 def scan_for_token(leaked_token: bytes, reasons: list[str]) -> None:
-    """Regular files only; links and non-regular entries are skipped, also when an entry becomes one between
-    its lstat and its open. A folder os.fwalk cannot open is passed over without a reason."""
+    """Reads only regular files and follows no link."""
     for directory, _, names, directory_fd in os.fwalk(".", follow_symlinks=False):
         for name in names:
             relative = Path(directory, name)
@@ -489,8 +488,9 @@ def check_hooks(contour: Contour, reasons: list[str], refused: list[str], pristi
 def evaluate() -> Reasons:
     """Every requirement id mapped to the reasons it fails; an empty list means it holds, unless "stopped" is set.
 
-    Two more keys: "refused" lists the refusal lines, "stopped" is set when a required settings file is missing
-    or any settings file is refused or does not parse; then only N4 carries a reason and nothing else was checked.
+    Two more keys: "refused" lists the refusal lines, "stopped" is set when a settings file fails to load
+    (SettingsFileError or RefusedPathError from `load_settings`); then only N4 carries a reason and nothing else
+    was checked.
     """
     spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
     reasons: Reasons = {requirement: [] for requirement in REQUIREMENTS}
