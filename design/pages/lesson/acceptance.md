@@ -142,6 +142,19 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
    `#state-statuses-agent` with its score line, and its budget-spent row with "Разобрать с ментором" and the
    ladder. (e) The prototype never writes the mentor status container (AC85), and draws it only in the 20
    `#state-mentor-*` states.
+9. The split handle drag (`lesson-environment.md` F9 "Split handle", #106 deviation 5): the prototype moves
+   the split to the pointer, so the grab offset is lost (measured in Chromium at 1280x800: grabbed 22 px into
+   the 24 px hit box and moved 100 px, the hit box's left edge ends 6 px right of the pointer, where a move by
+   the pointer's movement leaves it 22 px left). The app moves the split by the pointer's movement (AC10).
+10. The "Действия" menu is not modal (#106 deviation 11): `F6` with the menu open closes it and goes to the
+    next region. In the app the cycle is off while any menu or modal dialog is open (`ia.md` R3; AC3,
+    AC52).
+11. `F6` with the reset dialog or the budget confirmation open is not consumed by the page (`defaultPrevented`
+    false), so the browser gets the key; headless Chromium leaves focus on "Отмена". The app consumes it
+    (#106 deviation 9, `ia.md` R3; AC3).
+12. The split handle's tip stays open after a press on the handle, so a double click at one spot cycles
+    twice (50 to 65 %). In the app a press closes the tip (`lesson-environment.md` A108-11), so the second
+    press lands on the handle where it was and the double click cycles once (50 to 35 %; AC10).
 
 Limit known and limit unknown are both drawn (Stepan's decision B0, `ia.md` R7): the states marked "limit
 known (from #68)" show "из M" and the last-attempt warning; every other state shows the counter without
@@ -213,11 +226,13 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F8.2 | the Терминал tab panel | every running state |
 | F8.3 | the warning icon of the API key note | `#state-api-key` |
 | F8.4 | the status bar ("Действия", the key hint) | every state with "Окружение" |
+| F8 error states, start failed | the status text "Не удалось запустить окружение." and its "Повторить" (an error state has no step id) | `#state-start-failed` |
 | F9.1 | the terminal frame | `#state-terminal-focused` |
 | F9.2 | the terminal output | running states |
 | F9.3 | the split handle | `#state-split-focused`, `#state-split-cycled` |
 | F9.4 | the key hint | running states |
 | F9.5 | the Терминал tab | every state with "Окружение" |
+| F9 error states, taken over | the status text "Терминал открыт в другой вкладке." and its "Открыть здесь" (an error state has no step id) | `#state-taken-over` |
 | F10.1 | the idle Alert inside the `role="status"` container of "Уведомления" | `#state-idle-warning` |
 | F10.2 | "Продолжить работу" | `#state-idle-warning` |
 | F10.3 | the terminal area while stopped (status text in the status bar) | `#state-stopped` |
@@ -274,6 +289,10 @@ The #71 additions (the `#state-mentor-*` states and every row, Copy line and AC 
 bind #37 only; what binds #34, #35 and #36 is unchanged. Open questions 12 and 13 are recorded with the
 answer the prototype draws and do not block dev (each says why).
 
+The #108 changes (`lesson-environment.md` "Decisions after #32 and #106 (#108)") match what #32 and #106
+shipped, so what binds #34-#37 is unchanged; the one new dev work they bind is #170, the agent API key note
+(AC88).
+
 ## Purpose
 
 One route for reading and practising a lesson: theory and task on the left (F7), the environment with its
@@ -301,8 +320,8 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
   the course error, in the catalog's column (`../catalog/prototype.html#state-course-error`; from #220
   `#state-root-error`, [ES9](../../flows/ia.md#ES9)).
 
-- **1280 (from 1024 px): two panes.** Grid columns: left `var(--split-left)` (presets 50 / 35 / 65 %, min
-  25 %, max 75 %, each pane at least `20rem`), handle `0.75rem` with a 24 px hit area, right pane the rest.
+- **1280 (from 1024 px): two panes.** Grid columns: left `var(--split-left)` (presets 50 / 35 / 65 %; its
+  limits are the effective ones of `lesson-environment.md` F9 "Split handle"), handle `0.75rem` with a 24 px hit area, right pane the rest.
   The check bar is the second row under the left pane only. The page is `100vh`; each pane scrolls on its
   own (ScrollArea); the terminal fills the right pane.
 - **768, 375 and 320 (below 1024 px): one pane.** "Урок" and "Окружение" share the area; the switch "Урок /
@@ -313,7 +332,11 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
   scrollbars: the root's `scrollWidth` equals its `clientWidth` in every state. That is the viewport width,
   320 or 375, except in Chromium with classic scrollbars for the 30 states taller than the viewport (the
   Проверки history states, `#state-checks-weak`, `#state-quiz-session-expired`), where the page's vertical
-  scrollbar takes 15 px: 305 / 305 and 360 / 360).
+  scrollbar takes 15 px: 305 / 305 and 360 / 360; the two #108 states, `#state-start-failed` and
+  `#state-taken-over`, measured the same way at 320 and 375 px: 320 / 320 and 375 / 375 in both engines,
+  Accessibility notes "Evidence, #108").
+- **Environment pane shorter than its content:** `lesson-environment.md` "Decisions after #32 and #106
+  (#108)", the #106 deviations table, row 14.
 - **400 % zoom (1280x800 at 400 % = 320x200 CSS px):** below `30rem` of height the page scrolls as one
   document (`proto.css`), so the check bar is a block after the left pane, not pinned (see Accessibility
   notes, 2.4.11).
@@ -332,7 +355,7 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 | shadcn | Usage |
 |--------|-------|
 | Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`) |
-| Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx:57-58` do |
+| Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx` (its `Alert` with `role={undefined}`) do |
 | DropdownMenu | user menu; "Действия" with two items, their `aria-disabled` variants with a reason line, and the checkbox item "Режим для экранного диктора". **"Действия" is built modal**, as the user menu is: from `apps/web/components/ui/dropdown-menu.tsx` without `modal={false}` (Radix `DropdownMenu` defaults to `modal = true`: focus trap and `hideOthers`). The quiz "Away" rule rests on it (`quiz.md` "Away"); a non-modal "Действия" needs that table re-read in a DESIGN task |
 | RadioGroup, Checkbox (from #36) | the quiz groups: `role="radiogroup"` for `single`, `role="group"` of checkboxes for `multiple`, each named by its question `h3` and described by the prompt, the note and the error (`.choice-group`, `label.choice`); boundaries on `--input`, never `--border` (`design/system/README.md`); the locked look while sending |
 | Breadcrumb | from #220: course name / module / lesson (`aria-current="page"`; `ia.md` A218-8, A218-7), a long course name wraps inside the crumb; until #220 (`#state-m0`): "Курс" / module / lesson (replaced by A218-8); not shown when the course cannot be read |
@@ -426,15 +449,17 @@ enabled, status line empty), tab Теория.
 | `#state-m0` | M0 lesson: "Урок" only, full width, Теория and Задание, the M0 line; no check bar, no Проверки, no "Окружение"; a release before #220, so the top bar "Академия", "Главная", "Курс" and the crumb "Курс" (until #220; replaced by `ia.md` A218-3 and A218-8) |
 | `#state-env-creating` / `#state-env-starting` | "Создаём окружение" / "Запускаем окружение", spinner, timer; "Проверить" `aria-disabled` "Окружение запускается, проверка станет доступна после запуска"; "Действия" items `aria-disabled` "Доступно, когда окружение работает" |
 | `#state-env-slow` | starting plus "Запуск идёт дольше обычного" |
-| `#state-api-key` | running plus the API key warning note |
-| `#state-docker-down` / `#state-image-missing` | error text, "Повторить", "Подробности"; "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка" |
-| `#state-limits` | "Окружение остановлено: превышен лимит памяти. Файлы сохранены." with "Запустить снова", "Подробности"; switch marked "остановлено" |
-| `#state-rejected` | "Нет доступа к этому окружению." with "Открыть курс", "Подробности"; switch marked "ошибка" |
+| `#state-api-key` | running plus the agent API key note of `lesson-environment.md` F8 error states, "Agent API key note" (its warning icon is F8.3; string: Copy, "environment notes"), drawn alone: the key note with the reset or the recreated note is not drawn, their order is stated in the flow |
+| `#state-docker-down` / `#state-image-missing` | error text, "Повторить", "Подробности" (the service's code `docker-unavailable` / `image-missing`, nothing else; `lesson-environment.md` A108-3); "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка" |
+| `#state-limits` | "Окружение остановлено: превышен лимит памяти. Файлы сохранены." with "Запустить снова", "Подробности" (`memory-limit`); switch marked "остановлено" |
+| `#state-rejected` | "Нет доступа к этому окружению." with "Открыть курс", "Подробности" (`workspace-identity-mismatch`; the cause is another version of the workspace service, `lesson-environment.md` A108-2); switch marked "ошибка" |
+| `#state-start-failed` | F8 error, start failed (`lesson-environment.md` A108-5): "Не удалось запустить окружение." with "Повторить" and no "Подробности" (no `#env-details`); destructive status icon; "Проверить" `aria-disabled` "Сначала запустите окружение" plus "К окружению"; switch tab "Окружение" marked "ошибка"; "Действия" items `aria-disabled` "Доступно, когда окружение работает"; the terminal area as in the Docker row (no frame, no key hint) |
 | `#state-no-workspace` | lesson without the `workspace` field: no "Окружение", check bar kept |
 | `#state-terminal-focused` | focus in the terminal; hint tied by `aria-describedby` |
 | `#state-reconnecting` | dashed `warning` frame, cursor hidden, "Соединение с терминалом потеряно. Переподключаемся..." |
 | `#state-reconnect-failed` | "Не удалось переподключиться" with "Переподключиться" |
 | `#state-shell-exited` | "Сеанс терминала завершён" with "Открыть новый сеанс" |
+| `#state-taken-over` | F9 error, taken over (`lesson-environment.md` A108-5): "Терминал открыт в другой вкладке." with "Открыть здесь"; muted status icon; no switch suffix and no switch icon; the terminal frame solid, with the old output and the cursor shown (`#terminal-session`); "Проверить" enabled; "Действия" items enabled; the key hint shown |
 | `#state-idle-warning` | F10.1 in "Уведомления" |
 | `#state-stopped` | F10.3 text with "Запустить снова"; check bar as in the Docker row; switch marked "остановлено" |
 | `#state-volume-recreated` | running plus "Рабочая папка не найдена, создано новое окружение из исходных файлов урока." |
@@ -617,17 +642,18 @@ after leaving the page or a session expiry (AC82).
 
   | State | Верхняя панель | Уведомления | Урок | Проверка | Окружение |
   |-------|----------------|-------------|------|----------|-----------|
-  | two panes, running, starting, slow, API key, reconnecting, reset done, after a run | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
+  | two panes, running, starting, slow, API key note, reconnecting, reset done, after a run | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | two panes, every #69 state without a dialog: limit known, last attempt, closed (both), mixed, runs (own, attached, with a closed check, spending tokens), sticky pass, runner error, stream lost, stream failed, tokens before a run and after it, nothing to run; every #72 state (`history-*`, `checks-weak`): the history is inside "Урок" and adds no stop | "Академия" | no stop | course crumb | "Проверить" (enabled, or `aria-disabled` with its reason) | "Действия" |
   | budget confirmation open (either) | the cycle is off: `F6` and Shift+`F6` leave focus where it is in the dialog | | | | |
   | session expired | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" |
   | idle warning | "Академия" | "Продолжить работу" | course crumb | "Проверить" | "Действия" |
   | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | course crumb | "Проверить" | "Действия" |
   | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
-  | Docker not running, image missing | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
+  | Docker not running, image missing, start failed | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
   | stopped, limits, after a run with the environment stopped | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
   | rejected | "Академия" | no stop | course crumb | "Проверить" | "Открыть курс" |
   | reconnect failed / shell exited | "Академия" | no stop | course crumb | "Проверить" | "Переподключиться" / "Открыть новый сеанс" |
+  | taken over | "Академия" | no stop | course crumb | "Проверить" | "Открыть здесь" |
   | M0 lesson | "Академия" | no stop | breadcrumb "Курс" (until #220) | no stop | no stop |
   | no `workspace` | "Академия" | no stop | course crumb | "Проверить" | no stop |
   | no check the platform runs | "Академия" | no stop | course crumb | no stop | "Действия" |
@@ -639,7 +665,8 @@ after leaving the page or a session expiry (AC82).
   the switch tab "Урок" and the course crumb is the next Tab (the same row). Until #220 (`#state-m0`) the
   landing is the breadcrumb "Курс", not the top-bar link. With the course unreadable,
   `main` is the `F6` stop and lands on "Повторить". That row is the catalog's `#state-course-error` cycle,
-  checked there, not in this prototype (kept until #220; from #220 its `#state-root-error`, catalog AC19). The cycle is off while either AlertDialog is open. From the split
+  checked there, not in this prototype (kept until #220; from #220 its `#state-root-error`, catalog AC19). The cycle is off while any menu or modal dialog is open (`ia.md` R3; the prototype's
+  "Действия" menu is not modal: Prototype limitations, item 10). From the split
   handle (no region) `F6` goes to the next region in DOM order ("Окружение").
 - **Tab order (R4):** with the course read: "К содержимому"; top bar; "Уведомления" when non-empty
   ("Войти снова", "Продолжить работу", from #36 "Открыть квиз", in container order); "Урок"
@@ -718,17 +745,20 @@ after leaving the page or a session expiry (AC82).
   a check.
 - **"Открыть результаты":** one-pane: area to "Урок" first; selects Проверки; focus on its h2 "Проверки".
 - **"К окружению":** one-pane: area to "Окружение" first; focus on the status action of the state
-  ("Повторить", "Запустить снова" or "Открыть курс").
-- **Status actions (R2):** "Повторить", "Запустить снова", "Переподключиться", "Открыть новый сеанс" remove
-  themselves; focus moves to "Действия" (R3 for the new state). "Открыть курс" navigates.
+  ("Повторить" of Docker not running, image missing and start failed, "Запустить снова" or "Открыть курс").
+- **Status actions (R2):** "Повторить", "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый
+  сеанс" remove themselves; focus moves to "Действия" (R3 for the new state). "Открыть здесь" takes the
+  terminal session back into this tab with its output (`lesson-environment.md` F9 error states, taken over).
+  "Открыть курс" navigates.
 - **Check row:** a disclosure button; Enter / Space toggles the open panel (notes, message, "Подробности",
   cost, counter, in that order).
 - **"Действия":** Enter opens, arrows, Home, End, Esc closes to the trigger; `aria-disabled` items stay
   focusable and do nothing. "Сбросить рабочую папку" opens the dialog; focus on "Отмена"; Tab stays in the
   dialog; Esc or "Отмена" closes with focus on "Действия"; "Сбросить" closes, recreates, focus on "Действия".
+  `F6` while the menu is open: `ia.md` R3 (Prototype limitations, item 10).
 - **Split handle (F9.3), two panes only:** a press with less than 4 px of movement cycles 50 -> 35 -> 65 ->
-  50 %; a longer press drags; Left / Right 5 %; Home / End 25 % / 75 %; Enter cycles like a click; no
-  double-click reset. **After a free drag** the value matches no preset, so the next click or Enter goes to
+  50 %; a longer press drags; Left / Right 5 %; Home / End and the drag as `lesson-environment.md` F9 "Split
+  handle" says (Prototype limitations, item 9); Enter cycles like a click; no double-click reset. **After a free drag** the value matches no preset, so the next click or Enter goes to
   the first preset, 50 % (verified: drag to 47 %, click gives 50 %; Right to 55 %, Enter gives 50 %).
 - **"Продолжить работу" (every release; `ia.md` R2, "Focus when a focused alert disappears"):** clears the
   warning; focus returns to the element that had it before focus entered "Уведомления". If there was none,
@@ -1135,7 +1165,7 @@ after leaving the page or a session expiry (AC82).
 | notifications heading (hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |
 | session action | Войти снова |
-| idle alert (N from `ENVIRONMENT_IDLE_WARNING_MINUTES`, 5 in the prototype) | Окружение остановится через N мин без активности. Файлы сохранятся. |
+| idle alert (N from the service's `idle`, equal to `ENVIRONMENT_IDLE_WARNING_MINUTES`, `lesson-environment.md` F10.1; 5 in the prototype) | Окружение остановится через N мин без активности. Файлы сохранятся. |
 | idle action | Продолжить работу |
 | region headings (hidden) | Урок / Проверка / Окружение |
 | one-pane switch label | Область |
@@ -1188,10 +1218,10 @@ after leaving the page or a session expiry (AC82).
 | split handle name | Граница панелей |
 | split handle tooltip | Перетащите или щёлкните, чтобы сменить ширину |
 | environment status | Создаём окружение / Запускаем окружение / Окружение работает / Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены. |
-| environment errors | Docker не запущен. Запустите Docker Desktop и нажмите "Повторить". / Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить". / Окружение остановлено: превышен лимит <памяти \| процессов \| CPU>. Файлы сохранены. / Нет доступа к этому окружению. |
-| environment notes | Запуск идёт дольше обычного / Рабочая папка сброшена / Рабочая папка не найдена, создано новое окружение из исходных файлов урока. / Ключ API для агента не задан: агент в терминале не запустится. Добавьте ключ в .env и перезапустите платформу. |
-| terminal connection | Соединение с терминалом потеряно. Переподключаемся... / Не удалось переподключиться / Сеанс терминала завершён |
-| status actions | Повторить / Запустить снова / Открыть курс / Переподключиться / Открыть новый сеанс / Подробности |
+| environment errors | Docker не запущен. Запустите Docker Desktop и нажмите "Повторить". / Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить". / Окружение остановлено: превышен лимит памяти. Файлы сохранены. / Нет доступа к этому окружению. / Не удалось запустить окружение. |
+| environment notes | Запуск идёт дольше обычного / Рабочая папка сброшена / Рабочая папка не найдена, создано новое окружение из исходных файлов урока. / Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу. (the agent API key note, from #170) |
+| terminal connection | Соединение с терминалом потеряно. Переподключаемся... / Не удалось переподключиться / Терминал открыт в другой вкладке. / Сеанс терминала завершён |
+| status actions | Повторить / Запустить снова / Открыть курс / Переподключиться / Открыть здесь / Открыть новый сеанс / Подробности |
 | actions menu | Действия / Перезапустить окружение / Сбросить рабочую папку / Режим для экранного диктора |
 | key hint | F6 или Ctrl+Shift+. (клавиша Ю): следующая область |
 | key hint, macOS | F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область |
@@ -1225,8 +1255,10 @@ after leaving the page or a session expiry (AC82).
 | mentor reasons (from #37) | Ключ API для ментора не задан / Дождитесь ответа ментора (also on "Проверить") / Откроется, когда проверка будет закрыта |
 | mentor status container (from #37; visually hidden, not drawn) | Разбор готов: <check title> / Подсказка готова: <check title> / Ментор не ответил: <check title> / Бюджет на разбор исчерпан: <check title> / Бюджет на подсказку исчерпан: <check title> |
 
-"Подробности" content is the raw error from Docker, the runner or the server, shown as is (English in the
-prototype). Grader messages are shown verbatim ("2 из 6 карточек неверны."). Check titles in the rows and
+"Подробности" in the environment status bar shows the workspace service's error code only
+(`docker-unavailable`, `image-missing`, `memory-limit`, `workspace-identity-mismatch`; `lesson-environment.md`
+A108-3); start failed has none. "Подробности" of a check row and of an attempt panel shows the raw error
+from the runner or the server, shown as is (English in the prototype). Grader messages are shown verbatim ("2 из 6 карточек неверны."). Check titles in the rows and
 in the budget list are `lesson.yaml` data. Amounts: "$" and two decimals with a dot, costs rounded up to the
 cent (`checks.md` "Money"). "Осталась 1 попытка" is a fixed string, never built through plural rules.
 Every string above is in the `ia.md` register (closed sets, page copy "lesson, accessible names (#69)",
@@ -1267,8 +1299,9 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   menu or dialog (Radix `hideOthers`,
   `aria-hidden` 1.2.6) sets `aria-hidden` on the rest of the page and spares only `[aria-live]` nodes and
   their ancestors; without it the quiz notice, the idle warning and the F2.1 alert set while "Действия", the
-  user menu or the reset dialog is open would be announced nowhere (`quiz.md` "Away"; FU11 for the app's
-  `notifications.tsx`). **The container is the only live element:** nothing inside one carries
+  user menu or the reset dialog is open would be announced nowhere (`quiz.md` "Away"; #106 gave the two
+  "Уведомления" containers (`notifications.tsx`) and the environment status text their `aria-live`; FU11
+  is left for the quiz notice container, with #36). **The container is the only live element:** nothing inside one carries
   `role="alert"` or `role="status"` (the F2.1, F10.1 and quiz notice Alerts render with no role; the app
   passes `role={undefined}` to `Alert`), so nothing is announced twice or with another politeness. The Квиз
   panel holds one live container, the quiz load status container (below); every message after a send takes
@@ -1529,10 +1562,41 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   error-summary links measure at least 24 px tall at 1280, 375 and 320 px, and the result block is focused
   and inside the viewport after the send from the bottom of the panel (12 checks). 63 quiz UI strings of
   the prototype match the Copy rows, and every quiz Copy row is in the `ia.md` register.
+- **Evidence, #108 (headless over http; Playwright 1.64.1 with Chromium 156.0.8078.4, `scrollWidth` also in
+  WebKit 27.2; local scripts, not in the repository).** Seven states, each loaded fresh by its hash in a new
+  browser context at 1280x800 and 375x667 (14 loads, focus on `body` after each load): the status text and
+  its container (`.env-status-text`, `role="status"`, `aria-live="polite"` in all 14), the status icon's
+  `data-status`, the status bar's accessibility tree (Playwright `ariaSnapshot`), the one-pane switch tab's
+  accessible name (CDP `Accessibility.getFullAXTree`, 375 px), the status actions shown, focus after each
+  status action (click and Enter, at both widths, a fresh context each: 24 activations), the `F6` landing in
+  "Окружение" (six `F6` from `body` per load: 84 presses), and `F6` with "Действия" open (five presses per
+  load: 70). 411 checks; every value matches its States row (compared by hand).
+
+  | State | Status text | Icon | Switch tab name (375) | Status bar tree at 1280 | Focus after the status action | `F6` to "Окружение" (1280 / 375) | "Подробности" |
+  |-------|-------------|------|-----------------------|-------------------------|-------------------------------|----------------------------------|---------------|
+  | `#state-start-failed` | Не удалось запустить окружение. | destructive | Окружение ошибка | status, button "Повторить", button "Действия" | "Повторить": "Действия", in `#state-env-starting` | "Повторить" / switch tab | none |
+  | `#state-taken-over` | Терминал открыт в другой вкладке. | muted | Окружение | status, button "Открыть здесь", button "Действия", key hint paragraph | "Открыть здесь": "Действия", in `#state-terminal-focused` ("Окружение работает") | "Открыть здесь" / switch tab | none |
+  | `#state-api-key` | Окружение работает, then the key note | success; the note's icon warning | Окружение | status (both texts), button "Действия", key hint paragraph | no status action | "Действия" / switch tab | none |
+  | `#state-rejected` | Нет доступа к этому окружению. | destructive | Окружение ошибка | status, link "Открыть курс", button "Подробности", button "Действия" | "Открыть курс": opens `../catalog/prototype.html` | "Открыть курс" / switch tab | `workspace-identity-mismatch` |
+  | `#state-limits` | Окружение остановлено: превышен лимит памяти. Файлы сохранены. | destructive | Окружение остановлено | status, button "Запустить снова", button "Подробности", button "Действия" | "Запустить снова": "Действия", in `#state-env-starting` | "Запустить снова" / switch tab | `memory-limit` |
+  | `#state-docker-down` | Docker не запущен. ... | destructive | Окружение ошибка | status, button "Повторить", button "Подробности", button "Действия" | "Повторить": "Действия", in `#state-env-starting` | "Повторить" / switch tab | `docker-unavailable` |
+  | `#state-image-missing` | Нет образа окружения academy-workspace. ... | destructive | Окружение ошибка | as Docker | as Docker | as Docker | `image-missing` |
+
+  In `#state-taken-over` the frame is `#terminal-session` with `border-top-style: solid`, the cursor rendered
+  and the old output (8 lines); in `#state-start-failed` no frame, the stopped placeholder, no key hint, and
+  the "Действия" items `aria-disabled` "Доступно, когда окружение работает". "Подробности" (four states)
+  opens `#env-details` holding the code alone. "К окружению" at 375 px focuses the status action in the five
+  states that show it. With "Действия" open, the first `F6` closes the menu and lands on "Академия" in all
+  14 loads (Prototype limitations, item 10). `F6` with the reset dialog or the budget confirmation open:
+  `defaultPrevented` false, focus stays on "Отмена" (3 presses each; item 11). A press on the split handle
+  leaves its tip visible, and a double click at one spot goes 50 to 65 % (item 12). `scrollWidth` equals
+  `clientWidth` (320 or 375) for the seven states at 320x800 and 375x800 in Chromium with classic scrollbars
+  and in WebKit: 28 loads, 0 mismatches.
 - **Handle hit area (2.5.8).** The visible handle is `0.75rem`, its hit box `min-width: var(--hit-min)`
   (24 px; measured 24 px wide at 1280, re-measured on the merge) across the full pane height.
-- **Handle tooltip (1.4.13).** Opens on hover and on focus, stays while the pointer is over it, and Esc hides
-  it without moving focus. The pointer can move from the handle onto the tip across the gap without closing
+- **Handle tooltip (1.4.13).** Opens on hover and on focus, stays while the pointer is over it until a
+  press on the handle, which closes it (a user dismissal, `lesson-environment.md` A108-11; the prototype keeps
+  it open: Prototype limitations, item 12), and Esc hides it without moving focus. The pointer can move from the handle onto the tip across the gap without closing
   it (a transparent bridge in `proto.css`; verified at 1024 px with a real pointer: handle, gap, tip, the tip
   stays). It reopens on the next hover or focus.
 - **Copy button name change.** On denial the button's text, and so its accessible name, becomes "Не
@@ -1564,8 +1628,8 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   accessible name plus an icon; a lost connection is a dashed frame plus text, never opacity.
 - **Terminal:** dark in both themes; focus ring outside the frame (`ring` on `background` and on `terminal`
   measured in `design/system/README.md`); the hint is tied to xterm's helper textarea with
-  `aria-describedby` (the prototype ties it to the frame); "Режим для экранного диктора" toggles xterm
-  `screenReaderMode`.
+  `aria-describedby` (the prototype ties it to the frame); xterm `screenReaderMode` follows the checkbox item
+  "Режим для экранного диктора" as `lesson-environment.md` F9 "Keyboard path" says.
 - **Source links** open in the same tab (no `target`): the copy sets have no "opens in a new tab" text, and
   the browser's own new-tab gesture still works.
 
@@ -1609,8 +1673,10 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   neither listed nor counted; from #36 the quiz check is a row of its own (AC41) and is counted in "Пройдено:
   N из M". No row shows a check kind.
 - AC10: The split handle has a hit box at least 24 px wide; a click cycles 50 / 35 / 65 %; arrows move 5 %;
-  Home / End go to the limits; Enter cycles; a double click does not reset; after a free drag the next click
-  goes to 50 %; its tooltip opens on hover and focus and closes with Esc.
+  Home / End go to the effective limits and a drag moves the split by the pointer's movement, stopping at
+  those limits (`lesson-environment.md` F9 "Split handle"); Enter cycles; a double click does not reset;
+  after a free drag the next click goes to 50 %; its tooltip opens on hover and focus and closes with Esc and
+  on a press on the handle (`lesson-environment.md` A108-11).
 - AC11: "Сбросить рабочую папку" opens the dialog with focus on "Отмена"; Esc returns focus to "Действия";
   "Сбросить" ends with "Окружение работает" plus "Рабочая папка сброшена" and focus on "Действия"; counters
   unchanged.
@@ -2066,7 +2132,9 @@ quiz load status container #36's (`quiz.md` "Requirements for #36", item 9).
   `#state-theory` at 1280, 375 and 320 px, `#state-no-workspace` at 1280 and 375 px, `#state-one-pane-env`
   at 375 and 320 px; the long name in `#state-theory`, `#state-no-workspace` and `#state-one-pane-env`
   (Урок shown) at 320x800 and 640x400 at device scale 2, light and dark: 4 lines at 320 px, 2 at 640 px,
-  `nav.breadcrumb` `scrollWidth` equal to its `clientWidth`.
+  `nav.breadcrumb` `scrollWidth` equal to its `clientWidth`. The two #108 states (`#state-start-failed`,
+  `#state-taken-over`; 2026-12-01, the same engine) the same: the A218-3 bar, `#crumb-course` "ИИ для
+  разработчиков", no `aria-current` in the bar, no duplicate id.
 
 From #37, the mentor review and the hint ladder (#71; `mentor.md` F16, F17; `ia.md` A71-1 to A71-13; each AC
 names its rule). The dev tester of #37 asserts them in the `#state-mentor-*` states and, from #37, in the
@@ -2145,6 +2213,30 @@ rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
   when one pair does not fit) and the page never scrolls sideways. Prototype: at 1280 px the 124 states drawn
   before #71 render the same visible text and focus as before the #71 edit and show no mentor element; the 20 `#state-mentor-*` states have `scrollWidth` equal to the
   viewport at 320, 375 and 1280 px and no duplicate `id` (measured headless in Chromium).
+- AC88, agent API key note (from #170; `lesson-environment.md` F8 error states, "Agent API key note",
+  A108-4): the note is the string of Copy "environment notes" with the warning icon before it, inside the
+  environment status text (the `role="status"` container, so it is announced with that text, R2). When it
+  shows and hides, when `GET /v1/settings` is read, and its order beside the reset note or the recreated
+  note are as that bullet list in the flow says, one test per case: shown with "Окружение работает" and
+  `hasAgentApiKey` false only; hidden in every other status and while the value is unknown (no read has
+  answered, or the latest read failed), a read in flight keeping the previous value; read on page load and
+  on each attach answered `resumed: false`; with "Рабочая папка сброшена" or the recreated note both show,
+  the key note last, and at the next status change the other note goes while the key note stays as long as
+  its condition holds. It has no action and no "Подробности". Prototype: `#state-api-key` draws the note alone (States); on a fresh load (Chromium, 1280x800 and 375x667) the status bar's accessibility tree is the
+  status "Окружение работает Ключ API для агента не задан: агент в терминале работает после входа командой
+  /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.", the
+  button "Действия" and the key hint paragraph, and the one-pane switch tab is named "Окружение".
+- AC89, start failed and taken over (#106 shipped; `lesson-environment.md` F8 and F9 error states, A108-5):
+  start failed shows "Не удалось запустить окружение." with "Повторить" and no "Подробности", the destructive
+  status icon, the one-pane switch tab named "Окружение ошибка", "Проверить" `aria-disabled` "Сначала
+  запустите окружение" followed by "К окружению", and both "Действия" items `aria-disabled` "Доступно, когда
+  окружение работает"; "Повторить" starts the environment again (F8.1) and moves focus to "Действия". Taken
+  over shows "Терминал открыт в другой вкладке." with "Открыть здесь", the muted status icon, the switch tab
+  named "Окружение" (no suffix), a solid terminal frame with the cursor shown and the old output, "Проверить"
+  and the "Действия" items enabled and the key hint; "Открыть здесь" takes the session back with its output,
+  the status becomes "Окружение работает" and focus moves to "Действия". `F6` lands as the landing table
+  says (Interactions, rows "Docker not running, image missing, start failed" and "taken over"). Prototype:
+  `#state-start-failed`, `#state-taken-over`, measured as Accessibility notes "Evidence, #108" says.
 
 ## Open questions
 
@@ -2184,8 +2276,8 @@ rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
 10. **Quiz follow-ups (#70, `ia.md` "Open follow-ups"), none blocking these notes:** FU7 (the lesson status
     when a quiz closes, an ADR decision that blocks #36; the page shows what the server reports, AC39); FU8
     ("Проверить" when every `command` check is closed and the quiz is open: not drawn, the reason is the
-    checks design's); FU11 (explicit `aria-live` and no live role inside a container in the app's
-    `notifications.tsx`, AC51).
+    checks design's); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
+    it, with #36, AC51; `ia.md` FU11 as narrowed by #108).
 11. **Code block follow-ups (#136, `ia.md` "Open follow-ups"), none blocking these notes:** FU17 (the app side
     of "Scrollable code", AC75 and AC45); FU18 (keyboard scrolling of wide prose tables, `.prose .table-wrap`);
     FU19 (the keyboard way to take the text after a copy denial, Open question 2).

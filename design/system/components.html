@@ -410,7 +410,7 @@
     <h3>Composition: environment status bar and terminal frame</h3>
     <div class="stack" data-gap="2" lang="ru">
       <div class="env-statusbar">
-        <div class="env-status"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="env-status-text"><span role="status" aria-live="polite">Окружение работает</span><span class="env-status-note">Рабочая папка сброшена</span></span></div>
+        <div class="env-status"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Окружение работает</span><span class="env-status-note">Рабочая папка сброшена</span></span></div>
         <div class="env-actions"><button class="button" type="button" data-variant="outline" data-size="sm">Действия</button></div>
         <p class="env-hint" id="g-env-hint"><kbd class="kbd">F6</kbd> или Ctrl+Shift+. (клавиша Ю): следующая область</p>
       </div>
@@ -424,10 +424,10 @@
 <span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre>
       </div>
       <div class="env-statusbar">
-        <div class="env-status"><span class="status-icon" data-status="warning" aria-hidden="true"></span><span class="env-status-text"><span role="status" aria-live="polite">Соединение с терминалом потеряно. Переподключаемся...</span></span></div>
+        <div class="env-status"><span class="status-icon" data-status="warning" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Соединение с терминалом потеряно. Переподключаемся...</span></span></div>
       </div>
       <div class="env-statusbar">
-        <div class="env-status"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Окружение работает</span><span class="env-status-note" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Ключ API для агента не задан: агент в терминале не запустится. Добавьте ключ в .env и перезапустите платформу.</span></span></div>
+        <div class="env-status"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Окружение работает</span><span class="env-status-note" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу.</span></span></div>
       </div>
       <div class="terminal-frame" data-connection="lost" aria-label="Терминал"><pre class="terminal-output">learner@academy:~/work$ <span class="terminal-cursor"> </span></pre></div>
       <div class="env-statusbar">
@@ -436,7 +436,7 @@
           <button class="button" type="button" data-size="sm">Повторить</button>
           <button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="true" aria-controls="g-env-details">Подробности</button>
         </div>
-        <pre class="error-details" id="g-env-details">Cannot connect to the Docker daemon. Is the docker daemon running?</pre>
+        <pre class="error-details" id="g-env-details">docker-unavailable</pre>
       </div>
     </div>
   </div>
@@ -1215,7 +1215,7 @@ claude</code></pre>
         </div>
         <section class="pane" data-pane="environment" aria-labelledby="g2-env-h">
           <h2 class="sr-only" id="g2-env-h">Окружение</h2>
-          <div class="env-statusbar"><div class="env-status"><span class="spinner" aria-hidden="true"></span><span role="status" aria-live="polite">Запускаем окружение</span><span class="timer" role="timer">0:07</span></div></div>
+          <div class="env-statusbar"><div class="env-status"><span class="spinner" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Запускаем окружение</span></span><span class="timer" role="timer">0:07</span></div></div>
           <div class="env-tabs"><div class="terminal-placeholder">Запускаем окружение</div></div>
         </section>
       </div>
@@ -1267,7 +1267,7 @@ claude</code></pre>
             <button class="tabs-trigger" type="button" role="tab" data-show-pane="environment">Окружение<span class="status-icon" data-status="destructive" aria-hidden="true"></span><span class="sr-only"> остановлено</span></button>
           </div></div>
           <div class="env-statusbar">
-            <div class="env-status"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span role="status" aria-live="polite">Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены.</span></div>
+            <div class="env-status"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены.</span></span></div>
             <div class="env-actions"><button class="button" type="button" data-size="sm" id="g1-restart">Запустить снова</button></div>
           </div>
           <div class="env-tabs"><div class="terminal-placeholder">Окружение остановлено</div></div>

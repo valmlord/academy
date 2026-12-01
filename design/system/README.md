@@ -765,7 +765,7 @@ All behaviour is delegated on `document`; no per-page script is needed.
   `data-label-expanded` (text goes into `[data-collapsible-label]` or the button).
 - **Tooltip.** Wrap in `.tooltip-anchor`; trigger `data-tooltip="<tip id>" aria-describedby="<tip id>"`;
   `<span class="tooltip" role="tooltip" id>`; the anchor may itself be the trigger. Hover and keyboard
-  focus (`:focus-visible`) open it, it stays while hovered, Esc closes; leaving the anchor with the pointer
+  focus (`:focus-visible`) open it, it stays while hovered, a press on the trigger closes it, Esc closes; leaving the anchor with the pointer
   closes it unless the trigger has keyboard focus (a click's focus does not pin it). A transparent
   `.tooltip::before` bridge covers the `space-2` gap on the tip's side, so the pointer can travel from the
   trigger onto the tip without the tip closing (WCAG 1.4.13; traced on the split handle).
