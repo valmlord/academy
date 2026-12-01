@@ -1,0 +1,950 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CheckLine, CheckLogLevel, CheckRunLog } from "../../../src/checks/lines.js";
+import { type CheckLineSink, CheckRunner } from "../../../src/checks/runner.js";
+import type { CommandCheck } from "../../../src/course/lessons.js";
+import { CheckNotStartedError, ChecksRefusedError, DockerApiError } from "../../../src/errors.js";
+import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
+import { KeyedMutex } from "../../../src/lock.js";
+import type { CleanupResult, ExitStatus, StreamEnd } from "../../../src/runtime.js";
+import {
+  type Deferred,
+  deferred,
+  type FakeCheckProcess,
+  fakeCheckProcess,
+  flush,
+  type PendingStart,
+  type ScriptedStartCheck,
+  scriptedStartCheck,
+} from "../../support/fake-check.js";
+
+// U-runner: the check runner over a scripted startCheck and CheckProcess, a real KeyedMutex and fake timers.
+// `setImmediate` stays real, so `flush()` drains the runner's promise callbacks while the clock stands still.
+
+const INSTANCE = "local";
+const KEY: WorkspaceKey = { userId: "user-1", courseId: "course-a", lessonId: "with-workspace" };
+const ID = workspaceId(INSTANCE, KEY);
+const LOCK_KEY = `lock-${ID}`;
+const CHECK: CommandCheck = { id: "verify", run: "sh verify.sh", timeoutSec: 120 };
+const CHECKS_TAR = Buffer.from("checks tar");
+const CLEAN: CleanupResult = { kind: "clean", exitCode: 0, httpStatus: null };
+const START_BOUND_MS = 60_000;
+const DECIDE_CAP_MS = 5_000;
+
+interface FakeSink extends CheckLineSink {
+  lines: CheckLine[];
+  ends: number;
+  throwOnEnd: boolean;
+  closeByCaller(): void;
+}
+
+function fakeSink(): FakeSink {
+  const listeners: Array<() => void> = [];
+  const sink: FakeSink = {
+    lines: [],
+    ends: 0,
+    throwOnEnd: false,
+    write: (line) => {
+      if (sink.throwOnEnd && line.t === "end") throw new Error("the sink broke");
+      sink.lines.push(line);
+    },
+    end: () => {
+      sink.ends += 1;
+    },
+    onClose: (listener) => listeners.push(listener),
+    closeByCaller: () => {
+      for (const listener of listeners) listener();
+    },
+  };
+  return sink;
+}
+
+interface Handle {
+  done: Promise<void>;
+  sink: FakeSink;
+}
+
+interface Harness {
+  runner: CheckRunner;
+  mutex: KeyedMutex;
+  starts: ScriptedStartCheck;
+  /** `now` answers each read at once, `hold` queues it in `reads`, an Error rejects it. */
+  readAnswer: "now" | "hold" | Error;
+  reads: Deferred<Buffer>[];
+  readTar: Buffer;
+  touches: number;
+  logs: Array<{ level: CheckLogLevel; message: string }>;
+  run(check?: CommandCheck): Handle;
+}
+
+function harness(): Harness {
+  const starts = scriptedStartCheck();
+  const mutex = new KeyedMutex();
+  const logs: Harness["logs"] = [];
+  const log: CheckRunLog = {
+    info: (message) => logs.push({ level: "info", message }),
+    warn: (message) => logs.push({ level: "warn", message }),
+    error: (message) => logs.push({ level: "error", message }),
+  };
+  const h: Harness = {
+    runner: new CheckRunner({
+      startCheck: starts.startCheck,
+      mutex,
+      lockKey: (key) => `lock-${workspaceId(INSTANCE, key)}`,
+      touch: () => {
+        h.touches += 1;
+      },
+      readChecksTar: async () => {
+        if (h.readAnswer instanceof Error) throw h.readAnswer;
+        if (h.readAnswer === "now") return h.readTar;
+        const read = deferred<Buffer>();
+        h.reads.push(read);
+        return read.promise;
+      },
+      instance: INSTANCE,
+    }),
+    mutex,
+    starts,
+    readAnswer: "now",
+    reads: [],
+    readTar: CHECKS_TAR,
+    touches: 0,
+    logs,
+    run: (check = CHECK) => {
+      const sink = fakeSink();
+      return { done: h.runner.run({ key: KEY, lessonDir: "lesson", check }, sink, log), sink };
+    },
+  };
+  return h;
+}
+
+function lastStart(h: Harness): PendingStart {
+  const start = h.starts.calls.at(-1);
+  if (start === undefined) throw new Error("startCheck was not called");
+  return start;
+}
+
+function endLines(sink: FakeSink): CheckLine[] {
+  return sink.lines.filter((line) => line.t === "end");
+}
+
+function endLogs(h: Harness): Harness["logs"] {
+  return h.logs.filter((entry) => entry.message.includes(": end="));
+}
+
+/** Holds the key's lock until the returned function is called. */
+function holdLock(h: Harness): () => void {
+  const gate = deferred();
+  void h.mutex.run(LOCK_KEY, () => gate.promise);
+  return () => gate.resolve();
+}
+
+async function tick(ms: number): Promise<void> {
+  vi.advanceTimersByTime(ms);
+  await flush();
+}
+
+/** A run whose startCheck is in flight. */
+async function begin(h: Harness, check = CHECK): Promise<Handle> {
+  const handle = h.run(check);
+  await flush();
+  return handle;
+}
+
+async function adopt(h: Harness): Promise<FakeCheckProcess> {
+  const process = fakeCheckProcess();
+  lastStart(h).resolve(process);
+  await flush();
+  return process;
+}
+
+async function started(h: Harness, check = CHECK): Promise<Handle & { process: FakeCheckProcess }> {
+  const handle = await begin(h, check);
+  const process = await adopt(h);
+  process.setupAnswer.resolve({ kind: "started" });
+  await flush();
+  return { ...handle, process };
+}
+
+/** A started run whose output ended, now asking for the exit status. */
+async function deciding(h: Harness): Promise<Handle & { process: FakeCheckProcess }> {
+  const run = await started(h);
+  run.process.endedAnswer.resolve("eof");
+  await flush();
+  return run;
+}
+
+async function answerExit(process: FakeCheckProcess, status: ExitStatus): Promise<void> {
+  process.exitStatusCalls.at(-1)?.resolve(status);
+  await flush();
+}
+
+async function answerRunning(process: FakeCheckProcess, isRunning: boolean | Error): Promise<void> {
+  const call = process.runningCalls.at(-1);
+  if (isRunning instanceof Error) call?.reject(isRunning);
+  else call?.resolve(isRunning);
+  await flush();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("slots and the end table", () => {
+  it("ends not-started exec-create with no Docker call when all four slots of the workspace are busy, and frees none", async () => {
+    const h = harness();
+    h.readAnswer = "hold";
+    for (let index = 0; index < 4; index += 1) h.run();
+
+    const fifth = h.run();
+    await fifth.done;
+    const busy = h.runner.busySlots(ID);
+    const sixth = h.run();
+    await flush();
+
+    expect(endLines(fifth.sink)).toEqual([{ t: "end", end: "not-started", stage: "exec-create" }]);
+    expect(h.starts.calls).toHaveLength(0);
+    expect(busy).toEqual([0, 1, 2, 3]);
+    expect(endLines(sixth.sink)).toEqual([{ t: "end", end: "not-started", stage: "exec-create" }]);
+  });
+
+  it("takes the lowest free slot, reusing a released one", async () => {
+    const h = harness();
+    h.readAnswer = "hold";
+    h.run();
+    h.run();
+    await flush();
+    h.reads[0]?.reject(new Error("read failed"));
+    await flush();
+    h.readAnswer = "now";
+
+    h.run();
+    await flush();
+
+    expect(h.starts.calls.map((call) => call.spec.slot)).toEqual([0]);
+    expect(h.runner.busySlots(ID)).toEqual([0, 1]);
+  });
+
+  it("two runs started in the same tick hold distinct slots", async () => {
+    const h = harness();
+
+    h.run();
+    h.run();
+    const right = h.runner.busySlots(ID);
+    await flush();
+    await adopt(h);
+
+    expect(right).toEqual([0, 1]);
+    expect(h.starts.calls.map((call) => call.spec.slot)).toEqual([0, 1]);
+  });
+
+  it.each([
+    {
+      error: new ChecksRefusedError("lesson/checks/x", "symlink"),
+      log: 'reason=checks-refused phase=reading refusal="symlink"',
+    },
+    { error: new Error("disk"), log: "reason=checks-read phase=reading cause=Error" },
+  ])(
+    "ends not-started checks-missing before the lock when the checks read rejects: $log",
+    async ({ error, log }) => {
+      const h = harness();
+      holdLock(h);
+      h.readAnswer = error;
+
+      const { sink } = await begin(h);
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage: "checks-missing" }]);
+      expect(h.logs.at(-1)).toEqual({ level: "warn", message: expect.stringContaining(log) });
+      expect(h.starts.calls).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    {
+      error: new CheckNotStartedError("container-not-running", "container-stopped", null),
+      stage: "container-not-running",
+    },
+    {
+      error: new CheckNotStartedError("exec-create", "inspect", new Error("x")),
+      stage: "exec-create",
+    },
+    {
+      error: new CheckNotStartedError("exec-start", "exec-start", new Error("x")),
+      stage: "exec-start",
+    },
+    { error: new Error("not the port's"), stage: "exec-start" },
+  ])(
+    "ends not-started with the stage startCheck rejected with, and calls no terminate: $stage",
+    async ({ error, stage }) => {
+      const h = harness();
+      const { sink, done } = await begin(h);
+
+      lastStart(h).reject(error);
+      await done;
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage }]);
+      expect(h.runner.busySlots(ID)).toEqual([]);
+    },
+  );
+
+  it("a setup that ends before its marker ends not-started exec-start after one exitStatus call and terminates once", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    const process = await adopt(h);
+
+    process.setupAnswer.resolve({ kind: "not-started", reason: "ended-before-marker" });
+    await flush();
+    await answerExit(process, 7);
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage: "exec-start" }]);
+    expect(process.exitStatusCalls).toHaveLength(1);
+    expect(process.terminateCalls).toEqual([{ wait: true }]);
+    expect(h.logs.at(-1)?.message).toContain("reason=setup-exit phase=setup-exit");
+  });
+
+  it.each([
+    { code: 119, reason: "scratch-not-empty", level: "warn" },
+    { code: 123, reason: "work-dir", level: "info" },
+  ])("a setup exit $code logs reason=$reason at $level", async ({ code, reason, level }) => {
+    const h = harness();
+    await begin(h);
+    const process = await adopt(h);
+
+    process.setupAnswer.resolve({ kind: "not-started", reason: "ended-before-marker" });
+    await flush();
+    await answerExit(process, code);
+
+    expect(endLogs(h)).toEqual([
+      { level, message: expect.stringContaining(`exit=${code} reason=${reason} `) },
+    ]);
+  });
+
+  it("a marker and the end of stream in one chunk give started, then the decided exit", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    const process = await adopt(h);
+
+    process.setupAnswer.resolve({ kind: "started" });
+    process.endedAnswer.resolve("eof");
+    await flush();
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+
+    expect(sink.lines.map((line) => (line.t === "end" ? line.end : line.t))).toEqual([
+      "keepalive",
+      "started",
+      "exit",
+    ]);
+  });
+
+  it("a decided exit carries the exit code, the stdout and truncated", async () => {
+    const h = harness();
+    const { sink, process } = await deciding(h);
+    process.stdoutText = { text: "ok\n", truncated: true };
+
+    await answerExit(process, 3);
+    await answerRunning(process, true);
+
+    expect(endLines(sink)).toEqual([
+      { t: "end", end: "exit", exitCode: 3, stdout: "ok\n", truncated: true },
+    ]);
+  });
+
+  it("asks for the exit status every 250 ms while the exec still runs after its output ended", async () => {
+    const h = harness();
+    const { sink, process } = await deciding(h);
+
+    await answerExit(process, "running");
+    await tick(249);
+    const before = process.exitStatusCalls.length;
+    await tick(1);
+    const at = process.exitStatusCalls.length;
+    await answerExit(process, "running");
+    await tick(250);
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+
+    expect([before, at, process.exitStatusCalls.length]).toEqual([1, 2, 3]);
+    expect(endLines(sink)).toMatchObject([{ end: "exit", exitCode: 0 }]);
+  });
+
+  it("an exit with the container not running ends container-ended", async () => {
+    const h = harness();
+    const { sink, process } = await deciding(h);
+
+    await answerExit(process, 137);
+    await answerRunning(process, false);
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "container-ended" }]);
+    expect(endLogs(h)[0]?.message).toContain("end=container-ended stage=none exit=137 reason=none");
+  });
+
+  it.each([
+    { isRunning: false, end: "container-ended" },
+    { isRunning: true, end: "no-result" },
+  ])(
+    "an exec Docker no longer knows ends container-ended when the container is gone and no-result when it runs: $end",
+    async ({ isRunning, end }) => {
+      const h = harness();
+      const { sink, process } = await deciding(h);
+
+      await answerExit(process, "gone");
+      await answerRunning(process, isRunning);
+
+      expect(endLines(sink)).toEqual([{ t: "end", end }]);
+    },
+  );
+
+  it("an exitStatus rejection while deciding ends no-result", async () => {
+    const h = harness();
+    const { sink, process } = await deciding(h);
+
+    process.exitStatusCalls[0]?.reject(new DockerApiError("inspect exec", 500));
+    await flush();
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+    expect(process.runningCalls).toHaveLength(0);
+  });
+
+  it.each([
+    { status: 0, line: { t: "end", end: "exit", exitCode: 0, stdout: "", truncated: false } },
+    { status: "gone", line: { t: "end", end: "no-result" } },
+  ] as const)(
+    "an inspect rejection while deciding ends exit with the code already read, and no-result after gone: $status",
+    async ({ status, line }) => {
+      const h = harness();
+      const { sink, process } = await deciding(h);
+
+      await answerExit(process, status);
+      await answerRunning(process, new DockerApiError("inspect container", 500));
+
+      expect(endLines(sink)).toEqual([line]);
+    },
+  );
+
+  it.each([
+    { state: "S7", hang: async (_process: FakeCheckProcess) => {} },
+    { state: "S7b", hang: (process: FakeCheckProcess) => answerExit(process, 0) },
+  ])(
+    "the deciding cap ends no-result 5 s after the end of output while Docker hangs, and the late answer writes nothing: $state",
+    async ({ hang }) => {
+      const h = harness();
+      const { sink, process } = await deciding(h);
+      await hang(process);
+
+      await tick(DECIDE_CAP_MS - 1);
+      const before = endLines(sink).length;
+      await tick(1);
+      const at = endLines(sink);
+      process.exitStatusCalls.at(-1)?.resolve(0);
+      process.runningCalls.at(-1)?.resolve(true);
+      await flush();
+
+      expect(before).toBe(0);
+      expect(at).toEqual([{ t: "end", end: "no-result" }]);
+      expect(endLines(sink)).toHaveLength(1);
+    },
+  );
+
+  it.each(["framing", "socket-error"] as const)(
+    "a framing error or a socket error after started ends no-result: %s",
+    async (end: StreamEnd) => {
+      const h = harness();
+      const { sink, process } = await started(h);
+
+      process.endedAnswer.resolve(end);
+      await flush();
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+      expect(h.logs.at(-1)?.message).toContain(`reason=stream-${end} phase=running`);
+    },
+  );
+
+  it("timeoutSec after started ends timeout-kill and terminates once", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    const process = await adopt(h);
+    await tick(10_000);
+    process.setupAnswer.resolve({ kind: "started" });
+    await flush();
+
+    await tick(CHECK.timeoutSec * 1000 - 1);
+    const before = endLines(sink).length;
+    await tick(1);
+
+    expect(before).toBe(0);
+    expect(endLines(sink)).toEqual([{ t: "end", end: "timeout-kill" }]);
+    expect(process.terminateCalls).toEqual([{ wait: true }]);
+  });
+});
+
+describe("the start bound", () => {
+  it("the start bound during the lock wait ends not-started exec-create, and the lock task that runs later makes no startCheck call", async () => {
+    const h = harness();
+    const release = holdLock(h);
+    const { sink } = await begin(h);
+
+    await tick(START_BOUND_MS);
+    const busy = h.runner.busySlots(ID);
+    release();
+    await flush();
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage: "exec-create" }]);
+    expect(busy).toEqual([0]);
+    expect(h.starts.calls).toHaveLength(0);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+  });
+
+  it.each([
+    { isSent: false, stage: "exec-create" },
+    { isSent: true, stage: "exec-start" },
+  ])(
+    "the start bound while startCheck is in flight ends exec-create before the exec start is sent and exec-start after, and terminates once startCheck resolves: $stage",
+    async ({ isSent, stage }) => {
+      const h = harness();
+      const { sink } = await begin(h);
+      if (isSent) lastStart(h).sendExecStart();
+
+      await tick(START_BOUND_MS);
+      const process = await adopt(h);
+      const busy = h.runner.busySlots(ID);
+      process.terminateAnswer.resolve(CLEAN);
+      await flush();
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage }]);
+      expect(process.terminateCalls).toEqual([{ wait: true }]);
+      expect(busy).toEqual([0]);
+      expect(h.runner.busySlots(ID)).toEqual([]);
+    },
+  );
+
+  it("the start bound while the setup awaits its marker ends not-started exec-start, terminates at once, and a late marker writes no started line", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    const process = await adopt(h);
+
+    await tick(START_BOUND_MS);
+    const terminates = process.terminateCalls.length;
+    process.setupAnswer.resolve({ kind: "started" });
+    await flush();
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage: "exec-start" }]);
+    expect(terminates).toBe(1);
+    expect(sink.lines.some((line) => line.t === "started")).toBe(false);
+  });
+
+  it("a startCheck rejection at exec-start after the start bound logs one late-start line at warn and writes no line", async () => {
+    const h = harness();
+    const { sink } = await begin(h);
+    lastStart(h).sendExecStart();
+    await tick(START_BOUND_MS);
+    const lines = sink.lines.length;
+
+    lastStart(h).reject(
+      new CheckNotStartedError("exec-start", "exec-start", new DockerApiError("start exec", 500)),
+    );
+    await flush();
+
+    expect(h.logs.filter((entry) => entry.message.includes("late-start"))).toEqual([
+      {
+        level: "warn",
+        message: `check ${ID} slot=0 check=verify: late-start stage=exec-start reason=exec-start cause=DockerApiError`,
+      },
+    ]);
+    expect(sink.lines).toHaveLength(lines);
+  });
+});
+
+interface Reached {
+  sink: FakeSink;
+  process: FakeCheckProcess | null;
+  release: () => void;
+}
+
+interface AwaitState {
+  state: string;
+  reach: (h: Harness) => Promise<Reached>;
+  /** Lets the awaited call answer; returns the process the run holds by then, if any. */
+  answer: (h: Harness, reached: Reached) => Promise<FakeCheckProcess | null>;
+  startCalls: number;
+  terminates: number;
+}
+
+const NO_RELEASE = (): void => undefined;
+
+async function inFlight(h: Harness): Promise<Reached> {
+  const { sink } = await begin(h);
+  return { sink, process: null, release: NO_RELEASE };
+}
+
+async function holding(
+  h: Harness,
+  reachProcess: Promise<Handle & { process: FakeCheckProcess }>,
+): Promise<Reached> {
+  const { sink, process } = await reachProcess;
+  return { sink, process, release: NO_RELEASE };
+}
+
+const AWAIT_STATES: AwaitState[] = [
+  {
+    state: "S1",
+    reach: async (h) => {
+      h.readAnswer = "hold";
+      return inFlight(h);
+    },
+    answer: async (h) => {
+      h.reads[0]?.resolve(CHECKS_TAR);
+      return null;
+    },
+    startCalls: 0,
+    terminates: 0,
+  },
+  {
+    state: "S2",
+    reach: async (h) => {
+      const release = holdLock(h);
+      return { ...(await inFlight(h)), release };
+    },
+    answer: async (_h, reached) => {
+      reached.release();
+      return null;
+    },
+    startCalls: 0,
+    terminates: 0,
+  },
+  { state: "S3 resolving", reach: inFlight, answer: (h) => adopt(h), startCalls: 1, terminates: 1 },
+  {
+    state: "S3 rejecting",
+    reach: inFlight,
+    answer: async (h) => {
+      lastStart(h).reject(new CheckNotStartedError("exec-create", "exec-create", null));
+      return null;
+    },
+    startCalls: 1,
+    terminates: 0,
+  },
+  {
+    state: "S4",
+    reach: async (h) => {
+      const { sink } = await begin(h);
+      return { sink, process: await adopt(h), release: NO_RELEASE };
+    },
+    answer: async (_h, { process }) => {
+      process?.setupAnswer.resolve({ kind: "started" });
+      return process;
+    },
+    startCalls: 1,
+    terminates: 1,
+  },
+  {
+    state: "S5",
+    reach: async (h) => {
+      const { sink } = await begin(h);
+      const process = await adopt(h);
+      process.setupAnswer.resolve({ kind: "not-started", reason: "marker-mismatch" });
+      await flush();
+      return { sink, process, release: NO_RELEASE };
+    },
+    answer: async (_h, { process }) => {
+      process?.exitStatusCalls[0]?.resolve(1);
+      return process;
+    },
+    startCalls: 1,
+    terminates: 1,
+  },
+  {
+    state: "S6",
+    reach: (h) => holding(h, started(h)),
+    answer: async (_h, { process }) => {
+      process?.endedAnswer.resolve("eof");
+      return process;
+    },
+    startCalls: 1,
+    terminates: 1,
+  },
+  {
+    state: "S7",
+    reach: (h) => holding(h, deciding(h)),
+    answer: async (_h, { process }) => {
+      process?.exitStatusCalls[0]?.resolve(0);
+      return process;
+    },
+    startCalls: 1,
+    terminates: 1,
+  },
+  {
+    state: "S7b",
+    reach: async (h) => {
+      const reached = await holding(h, deciding(h));
+      if (reached.process !== null) await answerExit(reached.process, 0);
+      return reached;
+    },
+    answer: async (_h, { process }) => {
+      process?.runningCalls[0]?.resolve(true);
+      return process;
+    },
+    startCalls: 1,
+    terminates: 1,
+  },
+];
+
+/** Drives a fresh run to one end of the end table. */
+const ENDS: Record<string, (h: Harness) => Promise<void>> = {
+  E2: async (h) => {
+    h.readAnswer = new Error("disk");
+    await begin(h);
+  },
+  E3: async (h) => {
+    await begin(h);
+    lastStart(h).reject(new CheckNotStartedError("exec-create", "inspect", null));
+    await flush();
+  },
+  E5: async (h) => {
+    await begin(h);
+    const process = await adopt(h);
+    process.setupAnswer.resolve({ kind: "not-started", reason: "ended-before-marker" });
+    await flush();
+    await answerExit(process, 7);
+  },
+  E6: async (h) => {
+    const { process } = await started(h);
+    process.endedAnswer.resolve("framing");
+    await flush();
+  },
+  E7: async (h) => {
+    const { process } = await deciding(h);
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+  },
+  E14: async (h) => {
+    await begin(h);
+    await tick(START_BOUND_MS);
+  },
+  E15: async (h) => {
+    await started(h);
+    await tick(CHECK.timeoutSec * 1000);
+  },
+  E16: async (h) => {
+    await deciding(h);
+    await tick(DECIDE_CAP_MS);
+  },
+  E17: async (h) => {
+    const { sink } = await begin(h);
+    sink.closeByCaller();
+    await flush();
+  },
+};
+
+describe("rule T and the timers", () => {
+  it.each(AWAIT_STATES)(
+    "a caller close writes no end line, holds the slot until the awaited call settles and terminates exactly as rule T says, in every await state: $state",
+    async ({ reach, answer, startCalls, terminates }) => {
+      const h = harness();
+      const reached = await reach(h);
+
+      reached.sink.closeByCaller();
+      await flush();
+      const heldAfterClose = h.runner.busySlots(ID);
+      const process = await answer(h, reached);
+      await flush();
+      const terminateCalls = [...(process?.terminateCalls ?? [])];
+      process?.terminateAnswer.resolve(CLEAN);
+      await flush();
+
+      expect(heldAfterClose).toEqual([0]);
+      expect(endLines(reached.sink)).toEqual([]);
+      expect(h.starts.calls).toHaveLength(startCalls);
+      expect(terminateCalls).toEqual(Array.from({ length: terminates }, () => ({ wait: true })));
+      expect(h.runner.busySlots(ID)).toEqual([]);
+    },
+  );
+
+  it("a caller close after the end line writes no line, logs no second end line and calls no second terminate", async () => {
+    const h = harness();
+    const { sink, process } = await deciding(h);
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+    const lines = sink.lines.length;
+
+    sink.closeByCaller();
+    await flush();
+
+    expect(endLogs(h)).toHaveLength(1);
+    expect(sink.lines).toHaveLength(lines);
+    expect(process.terminateCalls).toHaveLength(1);
+  });
+
+  it.each(Object.entries(ENDS))(
+    "after any end no timer or interval of the check is pending: %s",
+    async (_name, reachEnd) => {
+      const h = harness();
+
+      await reachEnd(h);
+
+      expect(h.logs.some((entry) => entry.message.includes(": end="))).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("the slot is released only after terminate resolved", async () => {
+    const h = harness();
+    const { process } = await deciding(h);
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+    await flush();
+    const busy = h.runner.busySlots(ID);
+
+    process.terminateAnswer.resolve(CLEAN);
+    await flush();
+
+    expect(busy).toEqual([0]);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+  });
+
+  it("the workspace lock is free while the setup is pending", async () => {
+    const h = harness();
+    await begin(h);
+    await adopt(h);
+    let hasRun = false;
+
+    // Not awaited: with the lock still held the task never runs, and the assertions below say so.
+    void h.mutex.run(LOCK_KEY, () => {
+      hasRun = true;
+    });
+    await flush();
+
+    expect(hasRun).toBe(true);
+    expect(h.mutex.size).toBe(0);
+  });
+
+  it("a sink that throws on the end line still gets end, the process is terminated once and failed=finish is logged at error", async () => {
+    const h = harness();
+    const { sink, process } = await started(h);
+    sink.throwOnEnd = true;
+
+    process.endedAnswer.resolve("framing");
+    await flush();
+
+    expect(sink.ends).toBe(1);
+    expect(process.terminateCalls).toEqual([{ wait: true }]);
+    expect(h.logs.filter((entry) => entry.level === "error")).toEqual([
+      { level: "error", message: `check ${ID} slot=0 check=verify: failed=finish cause=Error` },
+    ]);
+  });
+});
+
+describe("activity, keepalive and logs", () => {
+  it("touches at the request before started, at started, every 30 s and at the end", async () => {
+    const h = harness();
+    await begin(h);
+    const atRequest = h.touches;
+    const process = await adopt(h);
+    process.setupAnswer.resolve({ kind: "started" });
+    await flush();
+    const atStarted = h.touches;
+    await tick(30_000);
+    const after30 = h.touches;
+
+    process.endedAnswer.resolve("framing");
+    await flush();
+
+    expect([atRequest, atStarted, after30, h.touches]).toEqual([1, 2, 3, 4]);
+  });
+
+  it("writes a keepalive at the response start and every 15 s until the end, and none after it", async () => {
+    const h = harness();
+    const { sink, process } = await started(h);
+    await tick(45_000);
+
+    process.endedAnswer.resolve("framing");
+    await flush();
+    await tick(60_000);
+
+    expect(sink.lines.filter((line) => line.t === "keepalive")).toHaveLength(4);
+    expect(sink.lines.at(-1)).toEqual({ t: "end", end: "no-result" });
+  });
+
+  it("end and cleanup lines carry no stdout, run text, checks content, refused checks path or Docker error text", async () => {
+    const canary = "canary-5e1f0c";
+    const h = harness();
+    h.readAnswer = new ChecksRefusedError(`${canary}/x`, "symlink");
+    await begin(h);
+    h.readAnswer = "now";
+    h.readTar = Buffer.from(`expected answer ${canary}`);
+    const check = { ...CHECK, run: `echo ${canary}` };
+    const exited = await started(h, check);
+    exited.process.stdoutText = { text: canary, truncated: false };
+    exited.process.endedAnswer.resolve("eof");
+    await flush();
+    await answerExit(exited.process, 0);
+    await answerRunning(exited.process, true);
+    exited.process.terminateAnswer.resolve(CLEAN);
+    await flush();
+    const rejected = await started(h, check);
+    rejected.process.endedAnswer.resolve("eof");
+    await flush();
+    rejected.process.exitStatusCalls[0]?.reject(new Error(`docker says ${canary}`));
+    await flush();
+
+    const joined = h.logs.map((entry) => entry.message).join("\n");
+
+    expect(joined).not.toContain(canary);
+    expect(joined).toContain('refusal="symlink"');
+    expect(joined).toContain("cleanup=clean");
+  });
+
+  it.each([
+    { result: CLEAN, level: "info", fields: "cleanup=clean http=none exit=0" },
+    {
+      result: { kind: "docker-error", exitCode: null, httpStatus: 500 },
+      level: "warn",
+      fields: "cleanup=docker-error http=500 exit=none",
+    },
+  ] as const)(
+    "the cleanup line carries cleanup=<kind> http=<status|none> exit=<int|none>, at warn unless clean: $fields",
+    async ({ result, level, fields }) => {
+      const h = harness();
+      const { process } = await started(h);
+      process.endedAnswer.resolve("framing");
+      await flush();
+
+      process.terminateAnswer.resolve(result);
+      await flush();
+
+      expect(h.logs.at(-1)).toEqual({
+        level,
+        message: `check ${ID} slot=0 check=verify: ${fields}`,
+      });
+    },
+  );
+
+  it.each([
+    { row: "E4", error: new Error("defect"), level: "error" },
+    {
+      row: "E3 inspect",
+      error: new CheckNotStartedError("exec-create", "inspect", null),
+      level: "warn",
+    },
+  ])("the runner logs each end at the level of the end table: $row", async ({ error, level }) => {
+    const h = harness();
+    await begin(h);
+
+    lastStart(h).reject(error);
+    await flush();
+
+    expect(endLogs(h).map((entry) => entry.level)).toEqual([level]);
+  });
+
+  it("the runner logs each end at the level of the end table: E7", async () => {
+    const h = harness();
+    const { process } = await deciding(h);
+
+    await answerExit(process, 0);
+    await answerRunning(process, true);
+
+    expect(endLogs(h).map((entry) => entry.level)).toEqual(["info"]);
+  });
+});
