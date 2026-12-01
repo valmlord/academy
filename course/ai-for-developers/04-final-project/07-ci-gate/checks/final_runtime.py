@@ -1,7 +1,8 @@
 """Grader runtime shared by the command checks of module 04 (design #44, sections 0 and 7).
 
 The same file is copied unchanged into every lesson's checks directory, so each lesson's checks stay
-self-contained; a demo asserts the copies are byte-identical. It holds one rule set:
+self-contained; the module's `shared_files.py check`, which `pnpm content:validate` runs, asserts the copies
+are byte-identical. It holds one rule set:
 
 - 7.1 process rules: the image layout and the per-tool self-check, the exact environment of a learner
   child, the workspace snapshot and per-run copies on the workspace volume, child processes in a new
@@ -169,15 +170,16 @@ def make_grader_non_dumpable() -> bool:
     return True
 
 
-def grader_root(workspace: Path) -> Path:
-    """A private dir (0700) on the workspace volume, outside the work tree, never the /tmp tmpfs.
+def grader_root() -> Path:
+    """A private dir (0700) for the snapshot, the run copies and the caches, outside the work tree.
 
-    The runner may name the volume dir in ACADEMY_GRADER_SCRATCH; otherwise the parent of the
-    workspace is used. The check reads the free space first and fails closed when it is short.
+    The runner names the grader's scratch on the workspace volume in ACADEMY_GRADER_SCRATCH; without it,
+    the temp-file default is used, never a directory of the learner (#187, item f). The check reads the free
+    space first and fails closed when it is short, which is what happens where the default is a small tmpfs.
     """
-    base = Path(os.environ.get(GRADER_SCRATCH_ENV) or workspace.parent)
+    scratch = os.environ.get(GRADER_SCRATCH_ENV) or None
     try:
-        root = Path(tempfile.mkdtemp(prefix=".academy-grader-", dir=base)).resolve()
+        root = Path(tempfile.mkdtemp(prefix=".academy-grader-", dir=scratch)).resolve()
     except OSError as error:
         raise GraderError(f"нельзя создать служебный каталог проверки ({error.strerror})") from error
     os.chmod(root, 0o700)
@@ -580,9 +582,11 @@ class RefServerLauncher:
 
     def __init__(self, binary: bytes, work_root: Path) -> None:
         self.binary = binary
-        # AF_UNIX paths are limited to 104-108 bytes, so the socket lives in a short private dir in the
-        # system temp root; a socket takes no space on the tmpfs.
-        self.socket_dir = Path(tempfile.mkdtemp(prefix="ahs-", dir="/tmp" if os.path.isdir("/tmp") else None))
+        # AF_UNIX paths are limited to 108 bytes on Linux and 104 on macOS, NUL included, so the path must
+        # stay short: it is TMPDIR plus 35 bytes, 70 under the check runner. The temp-file default keeps the
+        # dir in the grader's own scratch (#187, item f); on macOS run demos with a TMPDIR of at most 31 bytes,
+        # the budget of design #187, 2.2.
+        self.socket_dir = Path(tempfile.mkdtemp(prefix="ahs-"))
         os.chmod(self.socket_dir, 0o700)
         self.socket_path = self.socket_dir / f"{secrets.token_hex(8)}.sock"
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -664,7 +668,7 @@ def open_workbench(workspace: Path, tools: tuple[str, ...]) -> Workbench:
     """Self-check the tools, then take the one snapshot of the workspace this check grades (7.1)."""
     layout = load_layout()
     self_check_tools(layout, tools)
-    root = grader_root(workspace)
+    root = grader_root()
     snapshot = take_snapshot(workspace, root / "snapshot")
     runs_dir = root / "runs"
     runs_dir.mkdir()
