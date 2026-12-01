@@ -32,6 +32,7 @@ import {
   type ManagedVolume,
   type ShellHandle,
   type ShellSpec,
+  type ShellSweepResult,
   type WorkspaceExit,
   type WorkspaceInfo,
   type WorkspaceRuntime,
@@ -41,6 +42,7 @@ import { openCheckProcess } from "./check-process.js";
 import type { DockerEngine } from "./engine.js";
 import { checkImage, createOrAdoptContainer, ensureVolume, labelsMatchKey } from "./objects.js";
 import { type ContainerInspect, NEVER_STARTED_AT, type VolumeInspect } from "./schemas.js";
+import { runShellSweep } from "./shell-sweep.js";
 import {
   type ContainerSpecInput,
   checkExecCreateBody,
@@ -301,6 +303,16 @@ export class DockerRuntime implements WorkspaceRuntime {
         await engine.startDetachedExec(killId);
       },
     };
+  }
+
+  /**
+   * The label-checked inspect by key, then the sweep exec by the inspected Id, like `openShell`. A missing or stopped
+   * container has no pid file left: `/tmp` is a tmpfs that goes with the container's run.
+   */
+  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
+    const { container } = await this.#checkedObjects(key);
+    if (container === null || !container.State.Running) return { kind: "container-not-running" };
+    return runShellSweep(this.#engine, container.Id, liveTags);
   }
 
   /**

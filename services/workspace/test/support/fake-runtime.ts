@@ -10,6 +10,7 @@ import type {
   ManagedVolume,
   ShellHandle,
   ShellSpec,
+  ShellSweepResult,
   WorkspaceInfo,
   WorkspaceRuntime,
   WorkspaceSpec,
@@ -48,6 +49,17 @@ export interface FakeShell {
   terminations: number;
   /** How `terminate` fails: a rejected promise, a synchronous throw, or not at all (`null`). */
   terminateFailure: { when: "async"; error: unknown } | { when: "sync"; error: Error } | null;
+}
+
+/** One `sweepShells` call: the workspace id and the live tags it was given. */
+export interface FakeSweep {
+  id: string;
+  liveTags: readonly string[];
+}
+
+/** A `sweepShells` call held by `holdSweeps`; `release` settles it with `result`, `nothing-owed` by default. */
+export interface HeldSweep extends FakeSweep {
+  release(result?: ShellSweepResult): void;
 }
 
 /** What a GC primitive answers for one container Id, or what it throws. */
@@ -180,6 +192,9 @@ export class FakeRuntime implements WorkspaceRuntime {
 
   async openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle> {
     this.calls.push(`openShell ${this.#id(key)}`);
+    if (this.holdOpenShells) {
+      await new Promise<void>((resolve) => this.heldOpenShells.push({ release: resolve }));
+    }
     const failure = this.openShellFailures.shift();
     if (failure !== undefined) throw failure;
     const [stream, peer] = duplexPair();
@@ -225,6 +240,35 @@ export class FakeRuntime implements WorkspaceRuntime {
         return Promise.reject(failure.error);
       },
     };
+  }
+
+  /** Every `sweepShells` call, in order. */
+  readonly sweeps: FakeSweep[] = [];
+  /** What `sweepShells` answers per workspace id, or what it rejects with; `nothing-owed` when unset. */
+  readonly sweepBehaviour = new Map<string, ShellSweepResult | Error>();
+  /** `sweepShells` calls stay unsettled until the test releases them through `heldSweeps`, like a running exec. */
+  holdSweeps = false;
+  readonly heldSweeps: HeldSweep[] = [];
+  /** `openShell` calls wait, after their `calls` entry, until the test releases them, like a slow exec create. */
+  holdOpenShells = false;
+  readonly heldOpenShells: { release(): void }[] = [];
+
+  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
+    const id = this.#id(key);
+    this.calls.push(`sweepShells ${id}`);
+    const sweep: FakeSweep = { id, liveTags: [...liveTags] };
+    this.sweeps.push(sweep);
+    if (this.holdSweeps) {
+      return new Promise<ShellSweepResult>((resolve) => {
+        this.heldSweeps.push({
+          ...sweep,
+          release: (result) => resolve(result ?? { kind: "nothing-owed" }),
+        });
+      });
+    }
+    const behaviour = this.sweepBehaviour.get(id);
+    if (behaviour instanceof Error) throw behaviour;
+    return behaviour ?? { kind: "nothing-owed" };
   }
 
   #id(key: WorkspaceKey): string {
