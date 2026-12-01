@@ -223,3 +223,42 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   expect(outline.offset, "outline-offset of main").toBe("-2px");
   expect(outline.style, "outline-style of main").toBe("solid");
 });
+
+// The fallback can be replaced before `goto` returns, so an init script records the Skeletons as they are added,
+// and whether an aria-hidden ancestor covers each one when the observer sees it.
+const SKELETON_RECORD = "__dashboardSkeletons";
+
+test("the first load shows seven aria-hidden Skeletons until the dashboard renders (AC68)", async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    const record = { added: 0, exposed: 0 };
+    Reflect.set(window, key, record);
+    const seen = new Set<Element>();
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const found = [
+            ...(node.matches('[data-slot="skeleton"]') ? [node] : []),
+            ...node.querySelectorAll('[data-slot="skeleton"]'),
+          ];
+          for (const skeleton of found) {
+            if (seen.has(skeleton)) continue;
+            seen.add(skeleton);
+            record.added += 1;
+            if (skeleton.closest('[aria-hidden="true"]') === null) record.exposed += 1;
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  }, SKELETON_RECORD);
+
+  const response = await page.goto("/");
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+  await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
+  expect(record).toEqual({ added: 7, exposed: 0 });
+});
