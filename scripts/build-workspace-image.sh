@@ -6,7 +6,13 @@
 # The build goes to <image>-candidate; images/workspace/test/smoke.sh tests that build, and only then does <image>
 # move to it, by Id. On a failure <image> is unchanged with its previous Id, or already the tested build when the
 # failure comes after the tag moved; the FAIL line says which. Exit codes: 0 delivered; 1 any failure, always with a
-# FAIL line saying where <image> stands; 2 usage, or a name refused inside a Claude Code session.
+# FAIL line saying where <image> stands; 2 usage (the argument or ACADEMY_WORKSPACE_CACHE_IMAGE), or a name refused
+# inside a Claude Code session.
+#
+# ACADEMY_WORKSPACE_CACHE_IMAGE is optional and meant to be set only by CI's e2e job. Unset or empty, the build is
+# exactly the learner's. Set, it must be an academy-workspace:<tag> name, not a -candidate name and not the image
+# being built (academy-workspace:t33* inside a Claude Code session); the build then adds inline cache metadata and,
+# when docker image inspect finds that image, reuses its layers where BuildKit's cache keys match.
 #
 # Written for bash 3.2 (macOS) and 5.2 (CI): no mapfile, no associative arrays; no "a && b" list as a statement,
 # because its status is 1 when "a" is false. docker is called by name only.
@@ -43,6 +49,36 @@ if [ -n "${CLAUDECODE-}" ]; then
       exit 2
       ;;
   esac
+fi
+
+# Checked before any docker call, so a refused value leaves everything untouched, like a refused argument. usage()
+# is not reused: its text would point at the argument.
+refuse_cache_image() {
+  printf '%s\n' "build-workspace-image: $1" >&2
+  reported=yes
+  exit 2
+}
+cache_image=${ACADEMY_WORKSPACE_CACHE_IMAGE-}
+if [ -n "$cache_image" ]; then
+  # A fixed-form local name cannot carry a flag, CSV cache options or a registry.
+  if ! [[ $cache_image =~ $name_re ]]; then
+    refuse_cache_image "ACADEMY_WORKSPACE_CACHE_IMAGE must be a local academy-workspace:<tag> name, got '${cache_image}'"
+  fi
+  # This run moves <image>-candidate itself.
+  case "$cache_image" in
+    *-candidate) refuse_cache_image "ACADEMY_WORKSPACE_CACHE_IMAGE must not be a -candidate name, got '${cache_image}'" ;;
+  esac
+  # Otherwise prev would be the cache image, and the OK line would compare the delivery with its own cache source.
+  if [ "$cache_image" = "$image" ]; then
+    refuse_cache_image "ACADEMY_WORKSPACE_CACHE_IMAGE must differ from the image being built (${image})"
+  fi
+  # Reading an image as a cache source is reading it, so the agent guard above covers it too.
+  if [ -n "${CLAUDECODE-}" ]; then
+    case "$cache_image" in
+      academy-workspace:t33*) ;;
+      *) refuse_cache_image "refusing ACADEMY_WORKSPACE_CACHE_IMAGE=${cache_image} inside a Claude Code session (CLAUDECODE is set); agents use academy-workspace:t33* only" ;;
+    esac
+  fi
 fi
 
 # fail <text>: the one way this script ends with exit 1.
@@ -136,9 +172,32 @@ if [ -n "$porcelain" ]; then
   echo "build-workspace-image: WARNING images/workspace has uncommitted changes; the label says ${tree}" >&2
 fi
 
-# No --pull: the pinned base is used from the daemon when present. No --build-arg: nothing from the caller's
-# environment can enter the build. --provenance/--sbom off: no attestation records build metadata.
-if ! docker build --progress=plain --provenance=false --sbom=false --iidfile "$iidfile" \
+# --cache-to type=inline also when the probe finds nothing: the image CI saves after a cold build must carry the
+# metadata, or loading it later gives no cache. The probe keeps an absent name off Docker Hub, which buildx would
+# otherwise ask for a --cache-from it does not have. A failed probe never ends the run; the build goes on without it.
+if [ -n "$cache_image" ]; then
+  cache_args=(--cache-to type=inline)
+  if cache_id=$(docker image inspect --format '{{.Id}}' "$cache_image" 2>"$errfile"); then
+    echo "build-workspace-image: using ${cache_image} (${cache_id}) as the layer cache" >&2
+    cache_args+=(--cache-from "$cache_image")
+  elif grep -q 'No such image' "$errfile"; then
+    echo "build-workspace-image: ${cache_image} not usable as a layer cache (no such image); building without it" >&2
+  else
+    echo "build-workspace-image: ${cache_image} not usable as a layer cache (docker image inspect failed); building without it" >&2
+  fi
+fi
+
+# No --pull: the pinned base is used from the daemon when present. No --build-arg, so no value from the caller's
+# environment reaches a RUN. ACADEMY_WORKSPACE_CACHE_IMAGE picks a local image whose inline cache metadata BuildKit
+# may use for matching steps; that image is trusted like the build itself. --provenance/--sbom off: no attestation
+# records build metadata. The call without the variable is written out, not built from an array: on bash 3.2 an
+# empty array expands to an unbound-variable error under set -u.
+if [ -z "$cache_image" ]; then
+  if ! docker build --progress=plain --provenance=false --sbom=false --iidfile "$iidfile" \
+    --label "academy.image.context=${tree}" -t "$candidate" "$root/images/workspace"; then
+    fail "docker build failed; ${image} unchanged (${prev})"
+  fi
+elif ! docker build --progress=plain --provenance=false --sbom=false "${cache_args[@]}" --iidfile "$iidfile" \
   --label "academy.image.context=${tree}" -t "$candidate" "$root/images/workspace"; then
   fail "docker build failed; ${image} unchanged (${prev})"
 fi
@@ -182,7 +241,9 @@ if ! docker image rm "$candidate" >/dev/null; then
 fi
 
 reported=yes
-# The rm hint never names the image just delivered: a fully cached rebuild gives the same Id as before.
+# The rm hint never names the image just delivered, because the check compares Ids: a fully cached rebuild from this
+# daemon's own build cache gives the same Id as before, and one from an imported inline cache
+# (ACADEMY_WORKSPACE_CACHE_IMAGE) keeps the same layers under a new Id.
 if [ "$prev" = "$new" ]; then
   echo "build-workspace-image: OK ${image} ${new} (unchanged: the same image as before)"
 elif [[ $prev =~ ^sha256: ]]; then
