@@ -1,9 +1,11 @@
 import { Writable } from "node:stream";
+import { CheckRunner } from "../../src/checks/runner.js";
 import { CourseLessons } from "../../src/course/lessons.js";
 import { type AppDeps, type BuiltApp, buildApp } from "../../src/http/app.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
 import { type ManagerOptions, WorkspaceManager } from "../../src/manager.js";
+import type { CheckProcess, CheckStartSpec } from "../../src/runtime.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { FakeRuntime } from "./fake-runtime.js";
 
@@ -21,7 +23,7 @@ export const TEST_COURSE = new CourseLessons([
     lessonId: "with-workspace",
     lessonDir: "course-a/01-basics/01-with-workspace",
     workspace: { image: LESSON_IMAGE, starter: "starter" },
-    commandChecks: [],
+    commandChecks: [{ id: "verify", run: "sh verify.sh", timeoutSec: 30 }],
   },
   {
     courseId: "course-a",
@@ -36,6 +38,8 @@ export interface TestApp extends BuiltApp {
   runtime: FakeRuntime;
   manager: WorkspaceManager;
   terminals: TerminalRegistry;
+  /** The runner `testApp` built; with the `runner` override the route uses that one instead. */
+  runner: CheckRunner;
   /** Every line the terminal registry and its sessions logged. */
   terminalLogs: string[];
   /** Everything pino wrote so far, as the sink received it. */
@@ -45,6 +49,10 @@ export interface TestApp extends BuiltApp {
 export interface TestAppOverrides extends Partial<Pick<AppDeps, "manager">> {
   /** The default manager's course read; ignored with `manager`. */
   readCourse?: ManagerOptions["readCourse"];
+  /** The runner's startCheck; the in-memory runtime starts no check. */
+  startCheck?: (spec: CheckStartSpec) => Promise<CheckProcess>;
+  readChecksTar?: (lessonDir: string) => Promise<Buffer>;
+  runner?: AppDeps["checks"]["runner"];
 }
 
 export function testApp(overrides: TestAppOverrides = {}): TestApp {
@@ -59,6 +67,7 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     },
   });
   const mutex = new KeyedMutex();
+  const readCourse = overrides.readCourse ?? (async () => TEST_COURSE);
   // The manager and the registry know each other, as in the service; the hooks run only once a stop does.
   const stopHooks = {
     onStopping: (id: string) => terminals.onStopping(id),
@@ -68,7 +77,7 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     overrides.manager ??
     new WorkspaceManager({
       runtime,
-      readCourse: overrides.readCourse ?? (async () => TEST_COURSE),
+      readCourse,
       instance: INSTANCE,
       imageOverride: null,
       tracker: new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now }),
@@ -87,6 +96,14 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     scrollbackLines: 1000,
     log: { info: (line) => terminalLogs.push(line), warn: (line) => terminalLogs.push(line) },
   });
+  const runner = new CheckRunner({
+    startCheck: overrides.startCheck ?? ((spec) => runtime.startCheck(spec)),
+    mutex,
+    lockKey: (key) => manager.lockKey(key),
+    touch: (key) => manager.touchFromCheck(key),
+    readChecksTar: overrides.readChecksTar ?? (async () => Buffer.alloc(0)),
+    instance: INSTANCE,
+  });
   const built = buildApp({
     secret: TEST_SECRET,
     manager,
@@ -98,7 +115,16 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     },
     limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
     terminals,
+    checks: { runner: overrides.runner ?? runner, readCourse },
     logStream,
   });
-  return { ...built, runtime, manager, terminals, terminalLogs, logs: () => chunks.join("") };
+  return {
+    ...built,
+    runtime,
+    manager,
+    terminals,
+    runner,
+    terminalLogs,
+    logs: () => chunks.join(""),
+  };
 }

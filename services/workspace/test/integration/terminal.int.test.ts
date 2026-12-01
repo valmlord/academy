@@ -2,6 +2,7 @@ import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { WebSocket } from "@fastify/websocket";
 import { describe, expect, it } from "vitest";
+import { CheckRunner, checksTarReader } from "../../src/checks/runner.js";
 import { readCourseById } from "../../src/course/lessons.js";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
@@ -89,9 +90,10 @@ async function startService(): Promise<Service> {
     onStopping: (id: string) => terminals.onStopping(id),
     onStopRejected: (id: string) => terminals.onStopRejected(id),
   };
+  const readCourse = (courseId: string) => readCourseById(FIXTURE_COURSE_ROOT, courseId);
   const manager = new WorkspaceManager({
     runtime,
-    readCourse: (courseId) => readCourseById(FIXTURE_COURSE_ROOT, courseId),
+    readCourse,
     instance,
     imageOverride: TEST_IMAGE,
     tracker: new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now: Date.now }),
@@ -120,6 +122,18 @@ async function startService(): Promise<Service> {
     },
     limits: TEST_LIMITS,
     terminals,
+    // No check runs here; the route only has to exist, as in the service.
+    checks: {
+      runner: new CheckRunner({
+        startCheck: (spec) => runtime.startCheck(spec),
+        mutex,
+        lockKey: (key) => manager.lockKey(key),
+        touch: (key) => manager.touchFromCheck(key),
+        readChecksTar: checksTarReader(FIXTURE_COURSE_ROOT),
+        instance,
+      }),
+      readCourse,
+    },
     // The request log is not under test here.
     logStream: new Writable({ write: (_chunk, _encoding, callback) => callback() }),
   });
