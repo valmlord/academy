@@ -59,7 +59,7 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | outcomes | outcomes | "Чему научитесь" | the schema field `outcomes` |
 | prerequisites | prerequisites | "Сначала пройдите" | |
 | terminal | terminal | терминал | |
-| editor | editor | редактор | |
+| editor | editor | редактор | code-server in the environment, shown in the Редактор tab from #40 (`lesson-environment.md` F12); never "IDE" or "VS Code" in UI copy |
 | lost connection | connection | соединение | "Соединение с терминалом потеряно", "Соединение с проверкой потеряно"; never "связь" |
 | page region | region | "Верхняя панель", "Уведомления", "Урок", "Проверка", "Окружение" | the stops of the `F6` cycle, see Navigation model |
 | attempt number (#72) | attempt number | "№ N" | the place of an attempt record among this user's attempts of this lesson, oldest = 1, by `attempts.started_at`, every attempt record numbered (runner errors and, from #36, quiz attempt records included, a running run too, so a number never changes); derived, not stored (`progress.md` F19.1, A72-10). Not "Попытка A" or "Попытка A из M", which number one check's results in the quiz header (`quiz.md`, set "quiz"); the two numbers never stand in one panel (`progress.md` A72-17) |
@@ -94,7 +94,7 @@ one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A7
 | quiz (D2; designed in #70) | "Нужно K из Q", "Попытка A из M", "Попытка A" (limit unknown, R7), "Верно C из Q. Нужно K.", "Верно C из Q.", "Квиз пройден", "Квиз не пройден: попытки исчерпаны", "Ответы не отправлялись" (quiz check row, in place of "Не запускалась"), question verdicts "Верно" / "Неверно" and option marks "Ваш ответ" / "Верный ответ" (quiz review), "Ответьте на все вопросы: осталось U", "Ответы не отправлены. Попробуйте снова.", "Не удалось загрузить квиз" (the load error's title, an h3 under the panel heading, R2 page-level retry table; also the one text of the quiz load status container, R2), refusal result block (a send refused because the quiz changed in another browser tab): title "Ответы не приняты: квиз изменился в другой вкладке." and, while the quiz is open, "Последний результат: Верно C из Q. Нужно K." | Квиз tab (F15); from #35 "Верно C из Q." alone also in an open attempt of the history (F19.2, a quiz result, `progress.md` A72-17); the quiz check row in Проверки, which otherwise uses the check status set ("Пройдено", "Не пройдено", "Закрыта: не пройдено"), the check row meta set ("Осталась 1 попытка", also in the quiz header) and the check row note set ("Неудачных попыток: N", "Неудачных попыток: N из M") | D2, after #36; "из M" and "Осталась 1 попытка" only with a known limit (R7, from #68). Q, K, C, A and M come from the server (`quiz.md`, Stepan's decision P2); the letters: `quiz.md` "Placeholders". "Нужно N%", "Результат: N%. Нужно N%." and "Несколько вариантов" (#50) are replaced (#70) |
 | mentor (D3) | mentor controls ([A71-2](#A71-2)): the button description "до $N"; busy display ([A71-7](#A71-7)): "Ментор читает попытку" (review), "Ментор готовит подсказку" (hint); review block: h4 "Разбор ментора", "Ментор не видел транскрипт работы с агентом", "Стоимость разбора: $N", "Ментор не ответил", "Бюджет на разбор исчерпан"; hint ladder: h4 "Подсказки", the level names (vocabulary, "hint"), "Ментор не ответил", "Бюджет на подсказку исчерпан"; score line "Оценка S%, нужно P%"; mentor status container: "Разбор готов: <check title>", "Подсказка готова: <check title>", "Ментор не ответил: <check title>", "Бюджет на разбор исчерпан: <check title>", "Бюджет на подсказку исчерпан: <check title>" | [A71-2](#A71-2), [A71-4](#A71-4) to [A71-10](#A71-10) (F16, F17) | from #37 ([A71-12](#A71-12)) |
 | budget confirmation (AlertDialog) | title "Потратить до $N с вашего ключа API?"; description "Эта проверка расходует токены:" (one listed check) or "Эти проверки расходуют токены:" (two or more); list item "<check title>: до $N"; buttons "Отмена", "Запустить" | budget confirmation (F13.1) | from #37 / #39; lists only checks the run includes, never a passed one (S11). "Проверка с агентом потратит до $N" (#50) is replaced (#69) |
-| editor (D5) | "Загружаем редактор", "Редактор не отвечает" | Редактор tab (F12) | D5, after #40 |
+| editor (Редактор tab panel; designed in #73) | "Загружаем редактор", "Редактор не отвечает", "Редактор откроется, когда окружение запустится", "Редактор откроется после входа" | Редактор tab panel (F12, "States of the Редактор panel") | from #40 |
 | attempt summary (one attempt record, #72) | summaries, the first that matches: "Идёт проверка" (status `running`; #69's run word, check bar summary 1), "Сбой проверки, попытка не засчитана" (the attempt has no check result, or every result is a runner error, as the check bar's summary 4 in `checks.md`, #69), "Пройдено проверок: N из M" (otherwise; M results in this attempt, N of them with the word "Пройдено"); one note after "Пройдено проверок: N из M" only, joined with ". ": "Проверок с незасчитанной попыткой: N" (N is the count K, at least 1: the results of this attempt whose own word, set "check status", contains "попытка не засчитана": "Время вышло, попытка не засчитана", "Ошибка формата, попытка не засчитана", "Сбой проверки, попытка не засчитана"; no other result, whatever its counting flag, so K always equals the number of such words in the attempt's panel). #69's "Проверок со сбоем: N" is not an attempt-row note (a runner error is one of the K). Each result kind and how it enters: `progress.md` A72-6; icon of each form: A72-8 | "Последние попытки" rows (F18.3), "История попыток" rows and plain items (F19.1) | from #35 (`progress.md`, A72-6). "Идёт проверка" shows only on the dashboard, with the `running` ring held still (the dashboard row is a snapshot): the history lists finished attempts (A72-9) |
 | cost (#72) | attempt: "Потрачено: $N", "Потрачено: не меньше $N", "Потрачено: нет данных"; total: "Потрачено на проверки и разборы: $N", "Потрачено на проверки и разборы: не меньше $N", "Потрачено на проверки и разборы: нет данных" | attempt rows (F18.3, F19.1, only for an attempt that can spend), dashboard total (F18.5) | from #37 (Stepan, #72 architect brief, O3). Which variant: ADR-0007 item 11 ("Known or at least"); money format as `checks.md` "Money" (two decimals, a dot, rounded up) |
 
@@ -112,9 +112,9 @@ text only from this list or from the two tables above and below. Quotes of cours
 | lesson, attempt history (F19; #72) | from #35, below the check list of the Проверки tab: section h3 "История попыток" (also the name of its `ul`); in the error state the h3 reads "История попыток недоступна" with "Повторить", and when the re-read started by the first attempt record (the first run's end, the first answered quiz send, or a visibility re-read that finds a record this page has not shown: sent in another browser tab, or this page's own timed-out send the server recorded) fails the same text is written once into the visually hidden history status container (R2, `progress.md` F19 error states); the empty text "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (in place of the `ul`), and "Попыток пока нет" alone from the moment the first run disables "Проверить" ("Дождитесь окончания проверки", "Результат проверки ещё не получен") until the history re-read after that run returns, and in place of the long text on a lesson whose check bar has no "Проверить" (a quiz-only lesson, from #36, not drawn) (`progress.md` F19 empty states); each attempt row a disclosure button whose name is its fields joined by ". " (`progress.md` A72-19): "№ N" (vocabulary, "attempt number"), date and time (format in the row above), the attempt summary, from #37 the attempt cost, for example "№ 3. 4 ноября, 14:05. Пройдено проверок: 1 из 2. Проверок с незасчитанной попыткой: 1"; an attempt with no check result a plain list item (`li`, `tabindex="-1"`, not a button) whose text holds the same fields, joins and order and the summary "Сбой проверки, попытка не засчитана", for example "№ 2. 4 ноября, 13:50. Сбой проверки, попытка не засчитана"; in an open panel per result: check title (data) or check id (data) with "Этой проверки больше нет в уроке", the result's status word (set "check status", result words only, `progress.md` F19.2), the grader message (data), for a quiz result "Верно C из Q." (set "quiz") in its place, "Подробности" with the raw error (data), from #37 / #39 "Стоимость попытки: $N" (set "check row note", #69), from #37 the review block (set "mentor"). The panel's list has no name of its own; the section has none either (no `region` landmark inside "Урок", `progress.md` F19 keyboard path). The three strings "История попыток", "Попыток пока нет. ..." and "История попыток недоступна" are also in the row "lesson (F6-F13, F19)" below, marked "(from #35, F19)" there |
 | catalog (F5, F6) | "Не удалось загрузить курс" (the course error's title, the page h1, R2 page-level retry table), "Прогресс недоступен", "Уроки модуля готовятся", "Сначала пройдите: <lesson title>"; from #220 (#218) "Другие курсы" and its links (data) |
 | not-found (F5, F7) | "Страница не найдена" (`<title>` and h1), "Возможно, в адресе опечатка или ссылка устарела." (the one sentence under the h1, in every state), and the action "Открыть курс" (only while the course id is known, R6 "Course id unknown"; from #220 [A218-12](#A218-12)). No other text in `main`: no "404", no breadcrumb, no search |
-| lesson tabs | left pane "Теория", "Задание", "Проверки", "Квиз" (D2); environment "Терминал", "Редактор" (D5); one-pane switch "Урок", "Окружение" |
-| lesson (F6-F13, F19) | "Не удалось загрузить курс" (`<title>` and h1 when the course cannot be read, F7 error states), "около N мин", "Чему научитесь", "Содержание", "Источники", "проверено <date>", "Не удалось загрузить текст урока" (the text load error's title, an h2 in the tab panel, R2 page-level retry table), "Не скопировано, выделите текст вручную", "Блок кода" (accessible name of a Теория, Задание or quiz explanation code block that overflows and so takes Tab, #136; `lesson-environment.md` "Code blocks that scroll"), "Окружение и проверки появятся в следующей версии платформы" (M0 lesson only), the key hint "`F6` или Ctrl+Shift+. (клавиша Ю): следующая область" (macOS: "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю): следующая область"), the split handle's accessible name "Граница панелей" and its tooltip "Перетащите или щёлкните, чтобы сменить ширину" (F9.3), the reset dialog "Сбросить рабочую папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.", the tab name "Проверки, идёт проверка" (visually hidden part during a run), "История попыток", "Попыток пока нет. Нажмите "Проверить", когда будете готовы.", "История попыток недоступна" (from #35, F19). The Задание tab renders task.md's own headings ("Что в рабочей папке", "Что сделать", "Что значит "готово"", "Как проверяется", "Попытки и подсказки") as written |
-| lesson, accessible names (#69) | "Навигация" (breadcrumb `nav` label), "Область" (one-pane switch tab list label), "Разделы урока" (left-pane tab list label), "Окружение" (environment tab list label), "Терминал" (terminal frame name), the visually hidden region headings "Урок", "Проверка", "Окружение", "Уведомления" (the page region row of the vocabulary). The user menu is named by its trigger, the email (data, not copy) |
+| lesson tabs | left pane "Теория", "Задание", "Проверки", "Квиз" (D2); environment "Терминал", "Редактор" (from #40, F12); one-pane switch "Урок", "Окружение" |
+| lesson (F6-F13, F19) | "Не удалось загрузить курс" (`<title>` and h1 when the course cannot be read, F7 error states), "около N мин", "Чему научитесь", "Содержание", "Источники", "проверено <date>", "Не удалось загрузить текст урока" (the text load error's title, an h2 in the tab panel, R2 page-level retry table), "Не скопировано, выделите текст вручную", "Блок кода" (accessible name of a Теория, Задание or quiz explanation code block that overflows and so takes Tab, #136; `lesson-environment.md` "Code blocks that scroll"), "Окружение и проверки появятся в следующей версии платформы" (M0 lesson only), the key hint "`F6` или Ctrl+Shift+. (клавиша Ю): следующая область" (macOS: "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю): следующая область"); from #40, only in a browser where the region keys cannot leave the editor, the hint ends with "; из редактора: Ctrl+M, затем Tab" (macOS: "; из редактора: Ctrl+Shift+M, затем Tab"; `lesson-environment.md` F12, keyboard path), the split handle's accessible name "Граница панелей" and its tooltip "Перетащите или щёлкните, чтобы сменить ширину" (F9.3), the reset dialog "Сбросить рабочую папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.", the tab name "Проверки, идёт проверка" (visually hidden part during a run), "История попыток", "Попыток пока нет. Нажмите "Проверить", когда будете готовы.", "История попыток недоступна" (from #35, F19). The Задание tab renders task.md's own headings ("Что в рабочей папке", "Что сделать", "Что значит "готово"", "Как проверяется", "Попытки и подсказки") as written |
+| lesson, accessible names (#69) | "Навигация" (breadcrumb `nav` label), "Область" (one-pane switch tab list label), "Разделы урока" (left-pane tab list label), "Окружение" (environment tab list label), "Терминал" (terminal frame name), "Редактор" (editor frame name, from #40, F12), the visually hidden region headings "Урок", "Проверка", "Окружение", "Уведомления" (the page region row of the vocabulary). The user menu is named by its trigger, the email (data, not copy) |
 | lesson, checks (F13, F14; #69) | the Проверки tab panel heading "Проверки"; the tab's visually hidden running part ", идёт проверка"; every check status, row meta, row note, status line text, disabled reason and the budget confirmation copy are in the closed sets above, and every button in Action labels. Grader messages and raw errors under "Подробности" are data, shown verbatim, not copy |
 | lesson, quiz (F15; #70, from #36) | the tab label "Квиз" with no state suffix (unlike "Проверки, идёт проверка", nothing in the quiz changes while the learner is on another tab); the panel heading is the quiz check `title` (data); the question heading "Вопрос I из Q", which is also the accessible name of its radio group or checkbox group (the prompt is the group's description); "Код к вопросу" (accessible name of a prompt's code block that overflows and so takes Tab); "Засчитывается только точный набор ответов" (note under every `multiple` prompt); per-question errors "Выберите ответ" (`single`) and "Выберите хотя бы один вариант" (`multiple`); error-summary links "Вопрос I из Q: выберите ответ" and "Вопрос I из Q: выберите хотя бы один вариант"; "Отправляем..." (busy label of "Отправить ответы"); result descriptions "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." (limit known), "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." (limit unknown), never after a refused send, and "Ниже верные ответы и пояснения." (pass, close, and a refusal that finds the quiz passed or closed); the explanation heading "Пояснение"; a fenced block in an explanation that overflows is named "Блок кода" (the row "lesson (F6-F13, F19)"; #136), not "Код к вопросу"; the result block's lesson line reuses the check bar's "Урок пройден" (from #69 also "Урок завершён: не пройден. Пройдено: N из M"). Prompts, options and explanations, including "Выберите все верные.", are quiz content (data), not copy |
 
@@ -156,7 +156,7 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | open the quiz outcome from the quiz notice | "Открыть квиз" | F15 | no, D2 (#36) |
 | ask for a review | "Разобрать с ментором" | F13, F14, F15, F16 | no, from #37 ([A71-12](#A71-12)) |
 | ask for a hint | "Попросить подсказку"; next level "Следующая подсказка"; a level by name "Скелет", "Скажи прямо" | F13, F14, F17 | no, from #37 ([A71-12](#A71-12)) |
-| reload the editor | "Перезагрузить редактор" | F12 | no, D5 (#40) |
+| reload the editor | "Перезагрузить редактор" (in the Редактор tab panel, not the status bar) | F12 | no, from #40 |
 
 ## Interaction rules
 
@@ -210,7 +210,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   inserted together with the container, because a live region added with its content is not reliably
   announced; a container that enters the accessibility tree with its tab panel waits a minimum age before
   its first text (the quiz load status container, `QUIZ_LOAD_STATUS_MIN_AGE_MS`, below; the history status
-  container, FU15). It is empty on load, with one exception: the check bar status line in the nothing-to-run
+  container, FU15; from #40 the editor status container, below). It is empty on load, with one exception: the check bar status line in the nothing-to-run
   state (S3, `checks.md` "Run composition") is rendered with its text as part of the page, so that text is
   not announced on load (next bullet); it is still never inserted together with the container. Two
   consecutive texts of the check status line, the empty one of an equal-string re-set included, are at
@@ -261,7 +261,12 @@ A menu item in "Действия" carries its reason as a second line inside the
   (`quiz.md` "Loading"). It never meets the history status container, because each is written only while
   its own left-pane tab panel is shown. Not the quiz notice, for the reason given for the history error
   (a landmark and `F6` stop for a message of one tab panel) and because the notice is P9's channel for a
-  send. From #37 the mentor status container ([A71-9](#A71-9)). Other pages with the top bar, and the lesson
+  send. From #37 the mentor status container ([A71-9](#A71-9)). From #40, on a lesson page with the
+  "Окружение" region, the editor status container (`role="status"`, inside the Редактор tab panel), present
+  and empty from page load, because both environment tab panels stay mounted (`lesson-environment.md`
+  F12.1); its text is the visible "Редактор не отвечает", written in the quiz load status container's order
+  (above) and emptied, silently, on every way out of that state, as F12 error states say.
+  Other pages with the top bar, and the lesson
   page whose course cannot be read (no "Проверка" or "Окружение" region exists then, R3): the
   "Уведомления" containers only; from #220 the dashboard also holds [ES6](#ES6).
   Sign-in has no live container: every error after "Войти" moves focus to its message, and a submit with
@@ -277,7 +282,7 @@ A menu item in "Действия" carries its reason as a second line inside the
 - **Focus after a background change** (the one rule; every flow points here). When a change the learner did not
   make on the focused element (a quiz send's answer, a run's end or a check's result, a re-read when the
   browser tab becomes visible, attaching to a running run, a stream drop or reconnect, the environment
-  stopping or starting, the S3 state found later, an idle stop)
+  stopping or starting, the S3 state found later, an idle stop, from #40 the editor not responding)
   removes the element that holds focus, hides it or makes it unfocusable, focus moves, never to `body`, to the
   first that applies for the place the element was in:
   1. the Квиз panel: the quiz result block, or the send error after a failed send (`quiz.md`); the focus move
@@ -286,7 +291,10 @@ A menu item in "Действия" carries its reason as a second line inside the
      disclosure button, which is never removed (the rows are the lesson's counted checks);
   3. "Проверка" ("К окружению", "Переподключиться", "Открыть результаты"): its R3 landing as it now is,
      "Проверить", which R1 never removes;
-  4. "Окружение": the R3 table row for its new state;
+  4. "Окружение": the R3 table row for its new state; from #40, when the editor frame held focus and the
+     Редактор panel now shows "Перезагрузить редактор" (the environment still runs, `lesson-environment.md`
+     F12 error states), that button, because it is the one action that undoes the state and sits where focus
+     was;
   5. "Уведомления": the idle warning removed by an idle stop with focus in it (F10.3): "Запустить снова" in
      the status bar, or the switch tab "Окружение" in one-pane mode with "Урок" shown (named here so the stop has
      one target, the control that undoes it); the F2.1 alert is never removed by a background change (only
@@ -322,7 +330,9 @@ A menu item in "Действия" carries its reason as a second line inside the
 - Focus when an activated control removes itself (R1 and R2 share this rule; R1 keeps a blocked control in
   place, so this is only about a control the new state replaces): a status-bar action ("Повторить",
   "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый сеанс") moves focus to what the R3 table names for
-  the region's new state (for example "Действия" while starting); the check bar's "Переподключиться" (F13)
+  the region's new state (for example "Действия" while starting); from #40 "Перезагрузить редактор" (F12),
+  which is in the Редактор panel, not the status bar, moves focus to the Редактор tab, which is always
+  rendered; the check bar's "Переподключиться" (F13)
   moves focus to "Проверить", the R3 landing of "Проверка". A page-level "Повторить" moves focus to
   what replaced the block (`tabindex="-1"`, its heading when it has one), or, when the load fails again, to
   the error's own heading, and the `<title>` is the one of the page now shown (from #220 on the dashboard
@@ -396,13 +406,14 @@ Regions on the lesson page whose course was read, each a `region` landmark with 
    and "Открыть результаты", when shown (in that order, R1; `checks.md` F13 keyboard path), the status
    line, the timer. Drawn under the left pane but a sibling of "Урок" in the DOM, not inside it.
 5. **"Окружение"** (the right pane): in one-pane mode the switch "Урок / Окружение"; the status bar
-   (status, status action, "Подробности", "Действия", the key hint), tabs Терминал (Редактор from #40).
+   (status, status action, "Подробности", "Действия", the key hint), tabs Терминал (Редактор from #40) and
+   the selected tab's panel (the terminal, or from #40 the Редактор panel, F12).
 
 After "Окружение" the cycle wraps to "Верхняя панель". A region that does not exist in a state (table
 below) is no stop.
 
 - `F6` moves focus to the next region, Shift+`F6` to the previous one, from anywhere on the page,
-  including from inside the terminal. Fallback chord with the same effect: Ctrl+Shift+. (next) and
+  including from inside the terminal and, from #40, the editor ([A73-1](lesson-environment.md#A73-1)). Fallback chord with the same effect: Ctrl+Shift+. (next) and
   Ctrl+Shift+, (previous), matched by `KeyboardEvent.code` (`Period`, `Comma`), so it works under the
   Russian layout, where these are the physical keys Ю and Б; Ctrl, not Cmd, on macOS too. Why this chord:
   `lesson-environment.md` F9, "Leave key decision".
@@ -437,7 +448,10 @@ below) is no stop.
 | Окружение | the M0 lesson; a lesson without the `workspace` field | no stop: the region does not exist |
 
   In the status bar the order is status action, "Подробности", "Действия", then the tab list Терминал /
-  Редактор, then (one more Tab) the terminal. In one-pane mode the switch comes before all of them.
+  Редактор, then (one more Tab) the selected panel's content: the terminal, or from #40 with Редактор
+  selected the editor frame when it is shown, "Перезагрузить редактор" when the editor does not respond,
+  and nothing in the panel's other states (`lesson-environment.md` F12, keyboard path). In one-pane mode the
+  switch comes before all of them.
 - **One-pane mode** (below 1024 px, down to 320 px, decision A8): "Урок" and "Окружение" share one area
   and the same order holds. The switch "Урок / Окружение" (a tab list of two tabs) is drawn at the top of
   the area and belongs to the shown pane's region as its first focusable element; the hidden pane is out of
@@ -503,7 +517,8 @@ below) is no stop.
 
 A lesson is **started** when the server has an attempt for it (a check run or a sent quiz) or has
 recorded terminal input in its environment (the activity signal of F10, owned by #31, kept as a durable
-per-lesson flag, #50 design notes P2). Opening the page, reading, and the automatic environment start
+per-lesson flag, #50 design notes P2), or from #40 input in the editor (`lesson-environment.md` F12 time
+limits, [A73-5](lesson-environment.md#A73-5)). Opening the page, reading, and the automatic environment start
 (decision A10) do not start a lesson. One rule drives both places that need it:
 - lesson status: "Не начат" = not started; "В процессе" = started and not finished; "Пройден" when every
   counted check (R6) is passed; "Не пройден" when every counted check is passed or closed and at least one
@@ -521,7 +536,8 @@ is "Не начат" and the button is "Начать".
 ### R6: features that have not shipped
 
 A control appears only when the feature behind it works; a control that does nothing is a dead end
-(assumption A15). In v1 these are not shown: the Редактор tab (#40), the Agent tab (D6), the Квиз tab and
+(assumption A15). In v1 these are not shown: the Редактор tab (#40; designed in `lesson-environment.md`
+F12), the Agent tab (D6), the Квиз tab and
 every quiz control (#36), the mentor controls and blocks ([A71-12](#A71-12), #37), the
 budget confirmation, "Стоимость попытки: $N" and "Не пройдено: исчерпан бюджет $N" (#37, #39), recent
 attempts, weak topics and attempt history (#35; every member by release: "Progress by release (#72)" below). A check whose kind has
@@ -1005,7 +1021,7 @@ Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog s
 | F9 | `lesson-environment.md` | Work in the terminal and leave it by keyboard | 5 |
 | F10 | `lesson-environment.md` | Come back to a stopped environment | 4 |
 | F11 | `lesson-environment.md` | Reset the working folder or restart the environment | 4 |
-| F12 | `lesson-environment.md` | Edit files in the editor (M4) | 3 |
+| F12 | `lesson-environment.md` | Edit files in the editor (M4) | 6 |
 | F13 | `checks.md` | Run the checks and read the result | 6 |
 | F14 | `checks.md` | Reach the attempt limit of a check | 4 |
 | F15 | `quiz.md` | Take a quiz | 6 |

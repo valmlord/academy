@@ -723,25 +723,46 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
    running time inside a check row button, no role (a button's children are presentational). One look. */
 .timer, .check-row-time { font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
 
-/* ---------- Composition: terminal frame (static mock of xterm output) ---------- */
-/* Dark in both themes. The focus ring sits outside the frame with an offset, measured on --background
-   and on --terminal (README). Lost connection is shown by the dashed frame, never by opacity, which
-   would lower the ANSI contrast below 4.5:1. */
+/* ---------- Composition: environment frames (terminal frame, editor frame) ---------- */
+/* One surface for both (README "Environment frames"): dark in both themes, ring outside the frame,
+   measured on --background and on --terminal. The terminal frame is a static mock of xterm output; lost
+   connection is shown by its dashed frame, never by opacity, which would lower the ANSI contrast below
+   4.5:1. The editor frame wraps the code-server iframe and adds nothing to the surface. */
 
 /* No min-height: 0 here: the tabs keep the terminal's 12rem minimum, so a short pane scrolls instead of
    squeezing the terminal below it. */
 .env-tabs { flex: 1; display: flex; flex-direction: column; padding: var(--space-2) var(--space-4) var(--space-4); }
 .env-tabs > .tabs-content { flex: 1; display: flex; }
-.terminal-frame {
-  flex: 1; min-height: 12rem; padding: var(--space-3); overflow: auto;
+.terminal-frame, .editor-frame {
+  flex: 1; min-height: 12rem;
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: var(--terminal); color: var(--terminal-foreground);
-  font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line);
-  color-scheme: dark; /* README "Dark-mode rules", "Terminal frame". */
+  color-scheme: dark; /* README "Dark-mode rules", "Frame colour scheme". */
 }
-.terminal-frame:focus-visible, .terminal-frame:focus-within {
+.terminal-frame:focus-visible, .terminal-frame:focus-within, .editor-frame:focus-within, .editor-frame[data-focus-inside] {
   outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset);
 }
+.terminal-frame {
+  padding: var(--space-3); overflow: auto;
+  font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+/* No padding: code-server fills the frame. overflow: hidden clips the iframe's square corners to the
+   frame's radius. The frame's ring needs data-focus-inside, set by proto.js: focus inside an iframe does
+   not match :focus-within on its wrapper. The iframe draws no ring of its own: one indicator, not two. */
+.editor-frame { display: flex; overflow: hidden; }
+.editor-frame > iframe { display: block; flex: 1; width: 100%; min-height: 0; border: 0; }
+.editor-frame > iframe:focus-visible { outline: none; }
+/* Prototype only: the root of an editor frame's srcdoc placeholder (code-server draws its own document in
+   the app). <html class="dark"> gives it color-scheme: dark like the frame, so the browser paints no light
+   backdrop behind it. The root takes the frame's surface too: the base html rule paints --background, which
+   showed as a band below a body shorter than the frame. */
+html:has(> .editor-mock) { background: var(--terminal); }
+.editor-mock {
+  padding: var(--space-3);
+  background: var(--terminal); color: var(--terminal-foreground);
+  font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+.editor-mock > pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .terminal-frame[data-connection="lost"] { border-style: dashed; border-color: var(--warning); }
 .terminal-frame[data-connection="lost"] .terminal-cursor { visibility: hidden; }
 .terminal-output { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
