@@ -235,7 +235,7 @@ expect_unreachable D1 host.docker.internal "$db_port"
 expect_unreachable_address D1 "$hdi_ip" "$db_port"
 for ip in $db_ips; do
   if [ -n "$db_published" ]; then
-    # Same residual as W1 below (ADR-0002 item 6 residual 5, #88): a published db port is reachable by
+    # Same residual as W1 below (ADR-0002 item 6 residual 5, #293): a published db port is reachable by
     # container IP from other bridges on Docker Desktop 29.9.2, so while published D2 records.
     record_residual D2 "$ip" "$DB_CONTAINER_PORT" "$(tcp "$ip" "$DB_CONTAINER_PORT")"
   else
@@ -249,8 +249,8 @@ expect_unreachable S3 host.docker.internal "$SERVICE_PORT"
 expect_unreachable_address S4 "$hdi_ip" "$SERVICE_PORT"
 # W1 records on every platform: Docker Desktop 29.9.2 routes a host-published port to the container IP from
 # any bridge, even for a 127.0.0.1 publish, and web is always published for the browser (ADR-0002 item 6
-# residual 5, until the egress filter of #88, and after it for workspaces created before it unless #88 re-creates
-# existing ones). Linux behaviour is unknown, so there is no platform branch.
+# residual 5, until the egress filter of #293, and after it for a workspace created before it until its next start,
+# ADR-0002 item 5). Linux behaviour is unknown, so there is no platform branch.
 for ip in $web_ips; do record_residual W1 "$ip" "$WEB_CONTAINER_PORT" "$(tcp "$ip" "$WEB_CONTAINER_PORT")"; done
 expect_web_via_host W2a host.docker.internal "$web_port"
 expect_web_via_host W2b "$hdi_ip" "$web_port"

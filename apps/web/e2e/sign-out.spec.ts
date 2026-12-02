@@ -7,13 +7,17 @@ import {
   signInTitle,
   signOutLabel,
 } from "../lib/copy";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  credentials,
+  SESSION_COOKIE,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+} from "./fixtures";
 
 // A fresh, signed-out context, so this test signs in through the UI and its own session is the one
 // it ends; the request fixture then carries no cookie of the project's storage state either.
 test.use({ storageState: { cookies: [], origins: [] } });
-
-const SESSION_COOKIE = "better-auth.session_token";
 
 function pathAndQuery(url: string): string {
   const parsed = new URL(url);

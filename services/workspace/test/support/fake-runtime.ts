@@ -8,6 +8,7 @@ import type {
   GcResult,
   ManagedContainer,
   ManagedVolume,
+  RecreateReason,
   ShellHandle,
   ShellSpec,
   ShellSweepResult,
@@ -78,6 +79,8 @@ export class FakeRuntime implements WorkspaceRuntime {
   readonly shells: FakeShell[] = [];
   /** The next `openShell` calls reject with these, in order (exec create or start failing). */
   readonly openShellFailures: Error[] = [];
+  /** What the next `ensureRunning` reports as `recreated`, once. */
+  recreateNext: RecreateReason | null = null;
 
   constructor(instance: string) {
     this.#instance = instance;
@@ -117,7 +120,9 @@ export class FakeRuntime implements WorkspaceRuntime {
       exit: null,
     };
     this.#workspaces.set(id, workspace);
-    return { outcome, workspace };
+    const recreated = this.recreateNext;
+    this.recreateNext = null;
+    return { outcome, workspace, recreated };
   }
 
   async stop(key: WorkspaceKey): Promise<WorkspaceInfo> {
@@ -185,7 +190,7 @@ export class FakeRuntime implements WorkspaceRuntime {
     return "done";
   }
 
-  // No manager path starts a check yet, so no test scripts one.
+  // The check runner's tests script startCheck through test/support/fake-check.ts; this runtime starts none.
   async startCheck(_spec: CheckStartSpec): Promise<CheckProcess> {
     throw new Error("startCheck is not scripted in FakeRuntime");
   }

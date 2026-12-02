@@ -3,15 +3,18 @@ import {
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
+  SPEC_LABEL,
   WORK_DIR,
   WORKSPACE_MOUNT,
   type WorkspaceKey,
   type WorkspaceNames,
   workspaceLabels,
 } from "../identity.js";
+import { SPEC_REVISION, specDigest } from "./spec-digest.js";
 
 // The create body of a workspace container (design 4.5). Every key is on an exact allowlist that U-spec pins
 // with its value: adding a key, here or in a later change, is a reviewed change of that guard.
+// A change of any value outside `Image` and `Labels` reaches existing workspaces through the spec label at their next start; a new image through its Id (ADR-0002 item 5 as amended by #92).
 
 /** What the builder needs, from the types of config and identity only. */
 export interface ContainerSpecInput {
@@ -71,9 +74,9 @@ export interface ContainerCreateBody {
   };
 }
 
-export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBody {
+/** The create body without `Image` and `Labels`, the part the spec label hashes. */
+function hardenedBody(input: ContainerSpecInput): Omit<ContainerCreateBody, "Image" | "Labels"> {
   return {
-    Image: input.image,
     // Numeric, so no passwd entry in the image is needed or trusted.
     User: `${LEARNER_UID}:${LEARNER_GID}`,
     // Exactly this one constant: no value from the service's config enters this `Env`. Of the bodies sent to Docker,
@@ -81,7 +84,6 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
     Env: [`HOME=${LEARNER_HOME}`],
     WorkingDir: WORK_DIR,
     Cmd: [...KEEPER_COMMAND],
-    Labels: workspaceLabels(input.instance, input.key, "container"),
     StopTimeout: STOP_TIMEOUT_SECONDS,
     HostConfig: {
       NanoCpus: input.limits.nanoCpus,
@@ -109,6 +111,21 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
           VolumeOptions: { NoCopy: true },
         },
       ],
+    },
+  };
+}
+
+export function containerSpecDigest(input: ContainerSpecInput): string {
+  return specDigest(SPEC_REVISION, hardenedBody(input));
+}
+
+export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBody {
+  return {
+    Image: input.image,
+    ...hardenedBody(input),
+    Labels: {
+      ...workspaceLabels(input.instance, input.key, "container"),
+      [SPEC_LABEL]: containerSpecDigest(input),
     },
   };
 }

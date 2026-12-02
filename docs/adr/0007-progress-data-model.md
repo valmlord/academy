@@ -608,3 +608,58 @@ has no status and no percentage."
   already `completed`, so stickiness and the first `completed_at` follow from the statement itself.
 - Pass `isolationLevel: "read committed"` to `db.transaction` explicitly, so a changed
   `default_transaction_isolation` on the server cannot break the finish rule.
+
+### Amended by #199 (Proposed), 2026-12-01
+
+Item 10: changes rule 3, R34-4, R34-13, R34-15, R34-19 and the Words paragraph of the #101 amendment, and records how
+item 5's "No grader secrets" holds at the workspace service. Proposed until Stepan accepts it in the #230 PR; the
+ADR's status stays Accepted. The service's side is ADR-0010 item 14 and ADR-0002 item 12 as amended by #199. Where a
+point replaces a sentence, the original stays above and this text wins once accepted.
+
+- S199-1. The Words paragraph, "The **grader has started** when the workspace service's exec start for that check's
+  command succeeded (rule 3).", and rule 3, second sentence, "The grader has started when the workspace service's
+  exec start for that check's command succeeded.", now both read: "The grader has started when the workspace service
+  sent the check's `started` line (ADR-0010 item 14), which it does once the check's setup printed its marker, right
+  before the setup runs the check's command." A setup that fails before its marker (ADR-0002 item 12) is therefore a
+  failure before the start; the service reports it as the end `not-started` with stage `exec-start`.
+- S199-2. R34-4, second sentence, "The runner's own timer at `timeoutSec` commits the `timeout` result (R34-3) without
+  waiting for the exec stream to end, then kills, so a learner process that keeps the stream open cannot push a
+  started check past the deadline." now reads: "The workspace service holds the per-check timer: `timeoutSec` after
+  the check's `started` line it sends the end `timeout-kill` and kills the check through its cleanup (ADR-0010 item
+  14), so a learner process that keeps the grader's output open cannot push a started check past the deadline. Web
+  commits the `timeout` result (R34-3) when that line arrives and runs no per-check timer of its own."
+- S199-3. Rule 3, second bullet, "(the runner's timer fired before any other end)" now reads "(the workspace
+  service's per-check timer fired before any other end: the end `timeout-kill`, R34-4)".
+- S199-4. Rule 3, fourth bullet, "(the runner's timer at `timeoutSec` already did)" now reads "(the workspace
+  service's timer at `timeoutSec` already did, R34-4)".
+- S199-5. Rule 3, first bullet, gains: "The service reports such a failure as the end `not-started` with its stage
+  (ADR-0010 item 14). A `service-stop` end before `started` is `error` with `raw_error` `platform-stop: service-stop`,
+  never counted, as `web-restart` and `run-deadline` are for a check whose grader never started."
+- S199-6. R34-19, second sentence, "Every other end of the container after a grader started (the learner's
+  `kill -TERM 1`, an OOM kill, a vanished container) is `container-ended`, counted." now reads: "Every other end of
+  the container after a grader started is counted (S199-9)." The last sentence, "#34 adds the stop report to the
+  service's run stream." now reads: "The stop report is the end `service-stop` of ADR-0010 item 14, which also
+  covers the slot-trust stop of a container."
+- S199-7. R34-13, "Activity during a run: `POST W/activity` at the start, every 30 s while it runs, and at the end
+  (ADR-0010 amendment by #101).", now reads: "Activity during a run: the workspace service moves the idle window
+  itself while a check runs (ADR-0010 item 14); web calls `POST W/activity` for no check."
+- S199-8. R34-15, "the ids of the checks whose exec start succeeded (the event that enters them into
+  `LiveAttemptSource`, R34-17)" now reads "the ids of the checks whose `started` line arrived (the event that enters
+  them into `LiveAttemptSource`, R34-17)".
+- S199-9. New, the service's end lines for `classifyResult` (R34-4): before `started`, `not-started <stage>` is
+  `pre-start: <stage>` and `service-stop` is `platform-stop: service-stop`; after it, `exit` goes by its `exitCode`
+  (0 `passed`, 3 a format error, any other code `failed`), `timeout-kill` is `timeout`, `service-stop` is
+  `platform-stop: service-stop`, and `container-ended`, `no-result` and a stream that ends with no end line are
+  counted `failed`. The `message` of an `exit` result is its `stdout`, normalised by R34-5.
+- S199-10. Item 5, "No grader secrets in `check_results.details`", at the workspace service: `checks/` reaches a run
+  only as a copy in the slot's `0700` directory, readable by the check's own uid, not by uid 1000 (I-c2) or another
+  slot's uid (I-c4); the cleanup removes it (I-c7); when the cleanup did not resolve `clean` or did not run, the
+  service stops the container before the slot runs another check, and the slot's next start on the restarted
+  container removes the copy (I-c8, I-c14), or `DELETE W` does (ADR-0002 item 12, Slot trust, residual 4); a process
+  of the slot uid that survives until that stop could already read the copy during its check (residual 1), and a
+  later check's copy is exposed to it only as ADR-0002 item 12 residual 8 states; stderr is never kept; stdout is
+  kept up to 64 KiB and becomes `message` only through R34-5. What a grader prints is the grader's responsibility:
+  it prints no grader material. ADR-0002 item 12's residuals state where this obligation does not hold.
+
+Checked and unchanged: R34-17 ("a check enters it when its grader started", now read with S199-1); rule 3's
+`exec-start` stage note on the pids limit; the Consequences of the #101 amendment.

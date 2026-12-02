@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
 import { CourseBlock } from "@/components/dashboard/course-block";
+import { DashboardFrame } from "@/components/dashboard/frame";
 import { LoadErrorAlert } from "@/components/dashboard/load-error";
 import { NEXT_LESSON_HEADING_ID, NextLessonCard } from "@/components/dashboard/next-lesson-card";
 import { DashboardRetryFocus } from "@/components/dashboard/retry-focus";
@@ -15,7 +16,6 @@ export const metadata: Metadata = {
   title: homeTitle,
 };
 
-const MAIN_ID = "main";
 const ROOT_ERROR_TITLE_ID = "root-error-title";
 
 // design/pages/dashboard: on a root failure of getEveryCourse the root error (ES2) stands alone in the Card's
@@ -25,24 +25,21 @@ export default async function DashboardPage(): Promise<ReactElement> {
   const every = await getEveryCourse();
   const view = every.kind === "root-failure" ? null : toDashboardPage(every.courses);
   return (
-    <main id={MAIN_ID} tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
-      <div className="flex max-w-3xl flex-col gap-8">
-        <h1 className="text-2xl font-semibold">{homeTitle}</h1>
-        {/* One instance across the root error and the content: see DashboardRetryFocus. */}
-        <DashboardRetryFocus layout={retryFocusLayoutOf(view)}>
-          {view === null ? (
-            <LoadErrorAlert
-              titleId={ROOT_ERROR_TITLE_ID}
-              titleLevel={2}
-              title={rootErrorTitle}
-              successTargetId={NEXT_LESSON_HEADING_ID}
-            />
-          ) : (
-            <DashboardContent view={view} />
-          )}
-        </DashboardRetryFocus>
-      </div>
-    </main>
+    <DashboardFrame>
+      {/* One instance across the root error and the content: see DashboardRetryFocus. */}
+      <DashboardRetryFocus layout={retryFocusLayoutOf(view)}>
+        {view === null ? (
+          <LoadErrorAlert
+            titleId={ROOT_ERROR_TITLE_ID}
+            titleLevel={2}
+            title={rootErrorTitle}
+            successTargetId={NEXT_LESSON_HEADING_ID}
+          />
+        ) : (
+          <DashboardContent view={view} />
+        )}
+      </DashboardRetryFocus>
+    </DashboardFrame>
   );
 }
 

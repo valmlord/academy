@@ -407,7 +407,7 @@
   </div>
 
   <div class="gallery-section">
-    <h3>Composition: environment status bar and terminal frame</h3>
+    <h3>Composition: environment status bar and environment frames</h3>
     <div class="stack" data-gap="2" lang="ru">
       <div class="env-statusbar">
         <div class="env-status"><span class="status-icon" data-status="success" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Окружение работает</span><span class="env-status-note">Рабочая папка сброшена</span></span></div>
@@ -423,6 +423,15 @@
 <span class="ansi-bright-red">red</span> <span class="ansi-bright-green">green</span> <span class="ansi-bright-yellow">yellow</span> <span class="ansi-bright-blue">blue</span> <span class="ansi-bright-magenta">magenta</span> <span class="ansi-bright-cyan">cyan</span> <span class="ansi-bright-white">white</span> <span class="terminal-selection">selected</span>
 <span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre>
       </div>
+      <div class="editor-frame"><iframe title="Редактор" aria-describedby="g-env-hint" srcdoc="<!doctype html><html class='dark' lang='en'><head><meta charset='utf-8'><link rel='stylesheet' href='tokens.css'><link rel='stylesheet' href='proto.css'></head><body class='editor-mock'><pre>EXPLORER: WORK
+  src
+  README.md
+  run.sh
+
+run.sh
+#!/bin/sh
+echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
+      <p class="gallery-note">Editor frame (F12, from #40): the terminal frame's surface and focus ring around the code-server iframe. The iframe holds a static placeholder document (body.editor-mock in html.dark); in the app code-server draws it.</p>
       <div class="env-statusbar">
         <div class="env-status"><span class="status-icon" data-status="warning" aria-hidden="true"></span><span class="env-status-text" role="status" aria-live="polite"><span>Соединение с терминалом потеряно. Переподключаемся...</span></span></div>
       </div>

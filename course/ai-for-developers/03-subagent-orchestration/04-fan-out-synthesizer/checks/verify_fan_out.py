@@ -1457,19 +1457,19 @@ def grade(workspace: Path, options: GradeOptions | None = None) -> Outcome:
     role_flags = rt.load_json(DATA / "role_flags.json")
     templates = rt.load_json(DATA / "result_templates.json")
     table = rt.FlagTable(rt.load_json(DATA / "cli_flags.json"), role_flags)
-    loaded = rt.load_role_schemas(workspace / CONTRACTS, ROLES)
-    problems = check_roles(workspace, loaded, random.Random(secrets.randbits(32)))
-    if problems:
-        return Outcome(problems)
     scratch = rt.make_scratch()
     report = Report()
     calls: list[dict[str, object]] = []
     try:
+        layout = options.layout or ("nested", "flat")[draw_index(2)]
+        copy = rt.copy_workspace(workspace, scratch, layout)
+        loaded = rt.load_role_schemas(copy / CONTRACTS, ROLES)
+        problems = check_roles(copy, loaded, random.Random(secrets.randbits(32)))
+        if problems:
+            return Outcome(problems)
         environment = rt.child_environment(scratch)
         rt.assert_no_real_claude(environment, scratch)
         rt.install_fake_claude(scratch, CHECKS_DIR / "fake_claude.py")
-        layout = options.layout or ("nested", "flat")[draw_index(2)]
-        copy = rt.copy_workspace(workspace, scratch, layout)
         if options.after_copy is not None:
             options.after_copy(copy)
         lines = snapshot_lines(copy)

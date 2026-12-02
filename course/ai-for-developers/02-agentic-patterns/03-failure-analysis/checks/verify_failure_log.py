@@ -15,10 +15,16 @@ if sys.platform.startswith("linux"):
         raise SystemExit("prctl(PR_SET_DUMPABLE) failed")
 
 import json
+import os
+import stat
 from pathlib import Path
 
 CHECKS_DIR = Path(__file__).resolve().parent
-LOG = Path("failure-log.json")
+LOG = "failure-log.json"
+CWD_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_REASON = "символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_REASON = "не обычный файл; нужен обычный файл"
 FIELDS = ("cause", "layer", "fix")
 FIX_MAX_CHARS = 400
 MIN_CORRECT = 7
@@ -29,6 +35,53 @@ UTF8_BOM = b"\xef\xbb\xbf"
 
 class LogFormatError(Exception):
     pass
+
+
+class RefusedPathError(Exception):
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+def open_file(name: str, parent_fd: int) -> int | None:
+    try:
+        return os.open(name, FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # open(2) promises only that a trailing link fails, not which errno, so the entry's lstat names the reason.
+        try:
+            mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+        except OSError:
+            raise error from None
+        if stat.S_ISLNK(mode):
+            raise RefusedPathError(name, LINK_REASON) from error
+        if not stat.S_ISREG(mode):
+            raise RefusedPathError(name, NOT_REGULAR_REASON) from error
+        raise
+
+
+def read_log_bytes() -> bytes | None:
+    cwd_fd = os.open(".", CWD_FLAGS)
+    try:
+        file_fd = open_file(LOG, cwd_fd)
+        if file_fd is None:
+            return None
+        try:
+            if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+                raise RefusedPathError(LOG, NOT_REGULAR_REASON)
+            with open(file_fd, "rb", closefd=False) as handle:
+                return handle.read()
+        finally:
+            os.close(file_fd)
+    finally:
+        os.close(cwd_fd)
+
+
+def decode_text(raw: bytes) -> str:
+    """UTF-8 text with the newline translation Path.read_text applied, so line numbers stay as before."""
+    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def reject_constant(name: str) -> None:
@@ -45,12 +98,16 @@ def reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def stage0(key: dict[str, object]) -> tuple[dict[str, dict[str, str]] | None, list[str]]:
     ids = list(key["key"])
-    if not LOG.is_file():
+    try:
+        raw = read_log_bytes()
+    except RefusedPathError as refusal:
+        return None, [f"пункт 1: {refusal}"]
+    if raw is None:
         return None, [f"пункт 1: {LOG} не найден в корне рабочей папки"]
-    if LOG.read_bytes().startswith(UTF8_BOM):
+    if raw.startswith(UTF8_BOM):
         return None, [f"пункт 1: {LOG} начинается с метки BOM; сохраните файл в UTF-8 без BOM"]
     try:
-        data = json.loads(LOG.read_text(encoding="utf-8"), parse_constant=reject_constant,
+        data = json.loads(decode_text(raw), parse_constant=reject_constant,
                           object_pairs_hook=reject_duplicates)
     except LogFormatError as error:
         return None, [f"пункт 1: {LOG}: {error}"]

@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -358,3 +358,218 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   it keeps every stopped container of a failing course, dead ones included, but not one whose labels are invalid
   or name another workspace than the container's name, because its classification reads no course data; and treats
   a container whose course id names no course of the root as one whose lesson left the course (`lesson-gone`)."
+- #199 (Proposed), 2026-12-01. Lesson checks (#34): how a `command` check runs in the lesson's container (item 12);
+  the route and the runner are ADR-0010 item 14. Proposed until Stepan accepts it in the #230 PR; the text above
+  stays, and the text here wins once accepted.
+  - Decision, the bullet "Checks run in the container; `checks/` is mounted read-only only into the grader process
+    for the duration of the check. hidden-task runs in a separate copy of the workspace." reads: "Checks run in the
+    container, each as its own slot uid; `checks/` is copied into that uid's `0700` directory and is never mounted
+    (item 12). hidden-task runs in a separate copy of the workspace."
+  - Item 4 gains, after "owned by `1000:1000`.": "`/workspace/.academy-grader` is root-owned `0711`, and each check
+    slot has its own directory `/workspace/.academy-grader/<uid>`, owned by the slot uid and `0700`, put with
+    `PUT /archive` before every check (item 12). uid 1000 can neither list the first nor enter the second; the
+    starter copy writes nothing below them."
+  - Item 9 gains: "Item 12 adds `startCheck`, which returns a `CheckProcess` (`setup`, `ended`, `stdout`,
+    `exitStatus`, `isContainerRunning`, `terminate`)."
+  - Item 10, the sentence "Every process in that workspace runs as the same uid and can read it, so can anyone
+    holding the Docker socket (the service, or the host user), so can every client of the service's terminal route
+    `GET W/terminal`, which opens a uid-1000 shell in the workspace (the readers item 14 lists for that route), and
+    a process in the workspace can send it out through the outbound network that item 6 leaves open (its
+    residuals)." reads: "Every process that runs as uid 1000 in that workspace can read it; a lesson check runs as a
+    slot uid (item 12) and can read it only if the file is readable by others (the agent CLI's own mode for it is
+    not verified); so can anyone holding the Docker socket (the service, or the host user), so can every client of
+    the service's terminal route `GET W/terminal`, which opens a uid-1000 shell in the workspace (the readers item
+    14 lists for that route), and a process in the workspace can send it out through the outbound network that
+    item 6 leaves open (its residuals)."
+  - Item 12, "**Checks** (how `checks/` reaches the grader) are left to #34.", reads: "**Checks** (#34). A lesson's
+    `command` check runs in the lesson's own container, never as the learner. The route and the runner are
+    ADR-0010 item 14." It has these parts:
+    - **Identity.** A workspace has 4 check slots; slot `n` runs as uid and gid `2000 + n` (2000 to 2003, no passwd
+      entry in the image of item 10). One service process (item 3) gives a slot to one check at a time, until that
+      check's cleanup resolved or, for a check with no cleanup, until its read of `checks/` and its start settled,
+      and runs a slot's next check only under the slot-trust rule below, so no process of an earlier check of the
+      slot runs beside a later one (except residual 8).
+    - **Scratch.** Before each check the service puts `/workspace/.academy-grader` and the slot's directory
+      `/workspace/.academy-grader/<uid>` (item 4). Grader files live only there: the setup makes `checks`, `home` and
+      `tmp` inside it, and no grader material exists anywhere else the slot uid can reach.
+    - **Exec.** The check's exec is created and started by the container Id the service inspected and label-checked
+      (item 3): `Cmd ["/bin/sh", "-c", <setup>, "academy-check", <uid>, <run>]`, `User <uid>:<uid>`, `WorkingDir /`,
+      stdin, stdout and stderr attached, no TTY, no `Env` (item 14). As the slot uid the setup kills every other
+      process of the uid and empties the slot directory (exit 119 when it cannot); resolves the work dir with `cd -P`
+      and refuses it unless `$PWD` is exactly `/workspace/home/work` (exit 123), while the slot directory is still
+      empty, so the work dir is resolved before any grader material exists where the slot uid can reach it (rule W,
+      which rests on the scratch rule above); makes the slot directory private (exit 120) and `home`, `tmp` and
+      `checks` in it without `-p` (exits 124, 125, 121); unpacks the checks tar the service writes to its stdin (exit
+      122); exports `ACADEMY_CHECKS_DIR`, `ACADEMY_GRADER_SCRATCH`, `HOME` and `TMPDIR`; prints the marker
+      `academy-check-started`; and runs `/bin/sh -c <run>` in the work dir (ADR-0001 item 9). The grader has started
+      when the marker arrived. Stdout after the marker is kept up to 64 KiB; stderr is read and dropped.
+    - **Where a grader's tools look** (rule G): no program a grader starts takes code or configuration from a path uid
+      1000 can create, write, rename or replace, other than the working directory and the learner's tree. This covers
+      the path itself, every ancestor of every grader file, of the working directory and of every directory a grader
+      makes, and every place a tool searches or derives by default (module resolution, package scope, project-root and
+      config search, `PATH`, `HOME`, `TMPDIR` and every temp-file default). A grader makes its directories with the
+      temp-file default or under `$ACADEMY_GRADER_SCRATCH`, never under `/tmp`, `/dev/shm` or another directory the
+      learner can write, also for a socket that needs a short path (`$TMPDIR` is 35 bytes long).
+    - **Names the learner gives the grader** (rule L): no grader reads anything outside the learner's tree through a
+      name uid 1000 chose. It takes its tree from its working directory (`Path.cwd()`), never by opening
+      `/workspace/home/work` again by name; it does not follow a symbolic link whose target resolves outside the tree
+      and refuses a dangling one the same way; it resolves `..` and absolute paths taken from learner content and
+      refuses those that leave the tree, before opening anything; it opens each file without following a link at the
+      last component (`O_NOFOLLOW`, directories walked by descriptor, for example `os.fwalk`) and reads only what the
+      descriptor shows to be a regular file.
+    - **What a grader passes to other processes** (the argument rule): uid 1000 can read every argument and the name
+      of every process of the grader's uid while it runs, can connect to a loopback port or an abstract `AF_UNIX`
+      name, and can bind such a port or name before a grader connects to it. A grader passes grader material to a
+      process it starts only through a file in its scratch, a pipe or stdin, or the environment, and serves it only on
+      an `AF_UNIX` socket in a directory no other uid can enter; never through arguments, a process or thread name, a
+      socket another uid can reach, or a connection to a port or name another uid can bind first. The one exception
+      is material it gives learner code anyway (the inputs a probe calls the learner's code with, a server the
+      learner's code is tested against, the requests it sends to the learner's server): that is residual (1).
+    - **Cleanup.** A check whose exec start succeeded ends with one cleanup unless the service process ends without
+      its shutdown (residual 3): `CheckProcess.terminate`, called once per check by the runner of ADR-0010 item 14.
+      The service destroys the check's attach socket, then creates and starts, by the same container Id, a detached
+      exec as the slot uid (nothing attached, no TTY, `WorkingDir /`, no `Env`) that kills every process of that uid
+      in up to five rounds one second apart, confirms each round by reading the `Uid:` lines of `/proc/*/status`
+      (never by `kill`'s return code), empties the slot directory and exits 0 (clean), 4 (processes left), 5 (files
+      left), 7 (both) or 6 (it could not read `/proc`). The service waits for that exit for at most 30 s after Docker
+      answered the start, and on a shutdown not at all; the create and the start themselves are bounded only by the
+      30 s inactivity timeout of ADR-0010 item 8, and the runner releases the slot only when `terminate` resolved. A
+      process of the slot uid left by learner code can end the cleanup or keep it from running. Its result is
+      therefore an input to the slot-trust rule, never a bound by itself.
+    - **Slot trust.** A container's current start (`Id` and `State.StartedAt`) is untrusted when a check's cleanup in
+      it resolved other than `clean` (`cleanup-started` on a shutdown included), when a check's start in it failed
+      after the service sent its exec start, and when the service process did not make that start itself. The
+      service stops an untrusted container (ADR-0010 item 14), which also ends the learner's terminal session in it
+      (ADR-0011), and runs no check in it until it has started again. The container stop is the bound on every
+      process a check leaves: it ends every process in the container, whatever that process does to other processes
+      of its uid. Files a check leaves in the slot directory stay on the volume across the stop; the next start of
+      that slot, with no process of the uid alive, empties the directory and refuses with exit 119 when it cannot
+      (residual 4). Until the stop, a surviving process can read what it could already read while its check ran
+      (residual 1), and a later check's material only as residual 8 states.
+    - **Image.** The image provides `/bin/sh` with `kill`, `read` and `case` built in, `/proc`, and `sleep`, `rm`, `ls`,
+      `mkdir`, `chmod` and `tar`: the #33 image (dash, coreutils, GNU tar) and `node:22.23.4-alpine` (busybox) do.
+    - **Residuals.** (1) Learner code a grader starts runs as the slot uid and can read everything the grader can,
+      `checks/` included, and can outlive the check until the container stops (Slot trust). (2) uid 1000 reads what a
+      slot-uid process exposes: its arguments, its process and thread names, its state, sizes and times, a loopback
+      port or an abstract `AF_UNIX` name it listens on, and a port or name it connects to, which uid 1000 can bind
+      first; graders' loopback clients are #274's. (3) After the service process ends without its shutdown, no
+      cleanup runs: a grader runs on until the container stops (Slot trust). (4) An entry learner code made
+      undeletable for the slot uid survives the cleanup (exit 5) and every later start of the slot (exit 119), so
+      each check in that slot ends before its start and its cleanup's `files-left` stops the container again, until
+      `DELETE W`. (5) A check's processes share the container's CPU, memory and pids limits with the learner's
+      terminal (ADR-0011 as amended by #199): a check that fills the pids limit stops its own cleanup from starting
+      (start HTTP 500, `not-started`) until its processes end or the container stops, and the service then stops
+      the container (Slot trust), which ends the terminal session too; a uid 1000 process that fills it can make
+      the cleanup exit 2 (`unexpected-exit`) or keep it from starting, with the same stop.
+      (6) None: no grader makes a directory under `/tmp` or `/dev/shm` (rule G). (7) Graders that still follow
+      learner names out of the tree (rule L), until #275, #276, #277 and #278. (8) A process of the slot uid left
+      by learner code can stop every later process of its uid before it runs and read and write its memory, code
+      included. In principle it can therefore make a cleanup exit 0 while it survives, and then make the slot's
+      next setup skip its kill and run beside it, reading that check's `checks/`. No such forgery was built or
+      measured, and nothing here depends on its absence: against it a `clean` result is trusted as reported, and
+      the process lives until the container stops for another reason. Closing it needs an observer of the slot's
+      processes that does not run as the slot uid (#284).
+  - Item 14, "Entry", the sentence "Never in the container create body (item 5: `Env` stays exactly `HOME`), the
+    kill and sweep execs, any `Cmd` element or the image." reads: "Never in the container create body (item 5:
+    `Env` stays exactly `HOME`), any other exec, any `Cmd` element or the image."
+  - Item 14, "Who can read it": the words ", which includes lesson checks run as uid 1000" are deleted, and the
+    bullet gains a last sentence: "A lesson check runs as a slot uid (item 12), not uid 1000, so it fails the
+    `PTRACE_MODE_READ_FSCREDS` check against a terminal shell and reads no shell's environment (integration test
+    I-c12)."
+  - Item 14, "Where copies can go", gains before "out through item 6's residuals;": "a lesson check's stdout, which
+    is stored as `check_results.message` and shown to the learner (ADR-0007 item 4 additions), when a grader or
+    learner code it starts prints a copy it can read;"
+  - Item 14, "Consumers", the sentence "Lesson checks (#34) never get it in their environment, because they run
+    learner code; a check run as uid 1000 can still read a live shell's environment (above)." reads: "Lesson checks
+    (#34) never get it in their environment: the check and cleanup exec bodies have no `Env` and the runtime passes
+    no key toward them (item 12), and a check runs as a slot uid, which cannot read a shell's environment (above)."
+- #92 (Proposed), 2026-12-01. A workspace that is not running is re-created at its next start when its spec or image
+  differs. Proposed until Stepan accepts it in the #92 PR; the text above stays, and the text here wins once accepted.
+  - Decision, the "Limits" bullet: "and after it for every workspace created before it unless #88 re-creates existing
+    ones" reads "and after it for a workspace created before it until that workspace's next start (item 5 as amended
+    by #92)".
+  - Item 3 gains, after "immutable after create.": "A workspace container also carries `academy.workspace.spec` (item 5
+    as amended by #92). It is not part of the identity record: no identity check (`parseWorkspaceLabels`,
+    `labelsMatchKey`) reads it, and a container without it is valid."
+  - Item 5, the passage from "The spec, the hardening and the limits apply when a container is created" to "both are
+    follow-up work." reads: "The spec, the hardening and the limits apply when a container is created. An ensure that
+    finds the workspace's container not running (stopped, or never started) re-creates it when it differs from what
+    the service would create now, and starts it as it is otherwise; this ensure is the workspace's next start. The
+    container differs when its label `academy.workspace.spec` is absent or is not the digest the service computes now,
+    or when its image Id (the container's `Image`) is not the Id of the configured image. The digest is SHA-256 over
+    the create body without `Labels` and `Image`, serialised as JSON with object keys sorted, together with the
+    constant `SPEC_REVISION` in `services/workspace/src/docker/spec-digest.ts`. A change that must reach existing
+    workspaces and that the digest does not cover (a label, an option of the network object) bumps `SPEC_REVISION`.
+    So a change of the body outside `Labels` and `Image` (a hardening key, a limit, the network name), a new
+    `SPEC_REVISION` and, through the Id compare, an image rebuilt under the same tag each re-create a workspace once,
+    at its next start, and so does the first start after #92 of a container made before it, which has no label. A
+    running container (Docker's `State.Running`, also true while it is paused) is never re-created or stopped for
+    this: it keeps the image, HostConfig and network it was created with until it stops (idle stop, `POST W/stop`, a
+    stop by hand) and is started again. When the configured image is missing, that ensure answers 409
+    `image-missing` (ADR-0010 item 6) and leaves the container as it is; it never starts it on its old image. The
+    re-create keeps the volume and runs in this order: the image check, the volume ensure, the removal of the old
+    container by its Id after a fresh label check and without `force`, the create, the starter copy when the volume
+    has no starter marker (item 4), the start; item 7 lists what a crash between two steps leaves. The label schema
+    is never bumped to force a re-create: objects of another schema are refused, not re-created (ADR-0010 item 12).
+    Residuals: a change made by hand to a container (`docker update`) is not seen; a container made before #92 from
+    an image whose own labels carry `academy.workspace.spec` with the current digest reads as current, because
+    Docker merges the image's labels into the container's, a label of the create body wins over the image's
+    (measured for #92 on Docker 29.9.2), and only containers made since #92 carry the label in their create body."
+  - Item 6, residual box: "Until the egress filter ships, and after it for every workspace created before it unless
+    #88 re-creates it (item 5):" reads "Until the egress filter ships, and after it for a workspace created before it
+    until that workspace's next start (item 5 as amended by #92):". Residual 5's "until that workspace is re-created
+    (item 5)" stays; item 5 as amended says when that is.
+  - Item 7 gains, after its first sentence: "A re-create (item 5 as amended by #92) leaves only states of this list: a
+    crash before the removal leaves the old container, which the next ensure re-creates; after the removal, the volume
+    only; after the create, a never-started container of the current spec, with the starter marker when the volume
+    had it. No step of a re-create removes the volume."
+  - Item 10: "A rebuilt image reaches only workspaces created after the rebuild: an existing container keeps its image
+    until it is removed (item 5; #92 for re-creation)." reads "A rebuilt image reaches each workspace at its next
+    start (item 5 as amended by #92)."
+- #88 (Proposed), 2026-12-01. Egress proxy, part A. Proposed until Stepan accepts it in the #88 PR; the text above
+  stays, and the text here wins once accepted.
+  - In item 6, "Three zones: `default` (...); `workspace-api` (...); `wks-<instance>-net` (...)." gains a fourth zone:
+    "`egress` (`academy_egress`, not internal: the egress proxy of item 15 only)." No workspace, web or db joins it,
+    and no workspace uses the proxy until #293 routes workspace networks through it.
+  - End conditions: #88 ships the proxy and routes no workspace through it, so every end condition above that names
+    #88 now reads #293: the Decision bullet ("until the workspace egress filter ships (#88)"), the heading of item 6's
+    egress residual ("follow-up #88") and its residual 5 ("until the egress filter ships (#88) ... created before
+    #88"). "The egress filter" there is #293's routing of workspace networks through the proxy of item 15. The #31
+    entry under Alternatives ("moved to #88") stays as history.
+  - New item 15, **Egress proxy** (#88). Compose service `egress`: the image of item 1 started with
+    `node dist/egress/main.js`, user `65534:65534`, read-only root filesystem, `cap_drop: [ALL]`,
+    `no-new-privileges:true`, `init: true`, `restart: unless-stopped`, memory 256 MiB, 64 pids, 1 CPU, on network
+    `egress` only, no published port, no mount, no environment. It listens on TCP 3128 and accepts only
+    `CONNECT <host>:443` where `<host>` is exactly one of `api.anthropic.com`, `registry.npmjs.org`,
+    `platform.claude.com` (`ALLOWED_HOSTS` in `services/workspace/src/egress/policy.ts`; changing the list is a
+    reviewed code change with its test). It resolves the name once and refuses the request when the answer is empty or
+    any returned address is not public: IPv4 in `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`,
+    `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`,
+    `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`; IPv6 outside `2000::/3` or inside `2001::/32`, `2001:db8::/32`,
+    `2002::/16`, `3fff::/20` (so loopback, unspecified, IPv4-mapped, ULA, link-local and multicast are refused). It
+    connects to exactly the address it checked. Docker's host-gateway addresses fall inside these ranges in the
+    default configurations (Docker Desktop 29.9.2: `192.168.65.254`, `fdc4:f303:9324::254`). Bounds: 8 KiB of request
+    header, 5 s to send it, 10 s to resolve and connect, 15 min of tunnel inactivity, 10 s for a socket left
+    draining after the other side closed cleanly (then it is destroyed and its unsent tail lost), 128 slots, each held
+    from the request's acceptance until its name lookup and connect have returned and both of its sockets have closed
+    (`503`, logged as capacity, beyond). One log line per decision and per tunnel end (target, checked address, client address, byte counts),
+    never a header or tunnel content. `probe-egress.sh` (CI e2e job, `isolated-stack.sh`) checks the allowed hosts
+    with a real TLS handshake, the refusals, and allowed names mapped to loopback, private, link-local, CGNAT and
+    host-gateway addresses.
+    **Residuals once #293 routes workspaces through it** (none applies in #88, where nothing uses it): (1) the
+    allowlist limits the edge addresses reached, not the sites served there: allowed names sit on CDN edges
+    (`registry.npmjs.org` resolves to Cloudflare), a shared edge serves other sites by SNI and Host, and the proxy
+    does not look inside the tunnel, so a tunnel to an allowed name may reach other sites on that edge (inferred, not
+    verified); the allowed sites themselves also take data, so a workspace can upload data to an Anthropic account or
+    publish an npm package with credentials it brings; (2) a daemon whose `host-gateway-ip` is set to a public address is not
+    refused; (3) the proxy itself has unrestricted outbound network, including the Mac's loopback and LAN on Docker
+    Desktop, so code execution in the proxy process is egress anywhere; (4) the proxy trusts the resolver Docker gives
+    it (embedded DNS, then the host's); (5) the healthcheck only opens a TCP connection, so it reports the proxy
+    healthy while every slot is held, for example by lookups a slow or hung resolver keeps pending (each keeps its
+    slot past the `504` until it returns).
+  - Alternatives: squid or tinyproxy (a third-party image and config language for three rules), an own package (a
+    third image build), the workspace service hosting the proxy (a learner-facing parser next to the socket), and
+    `proxy.golang.org`/`sum.golang.org` on the list (the module proxy fetches arbitrary module paths from their
+    origins; lessons 04 and 05 fall back to the standard library) were declined.
+  - Rollback (`git revert` of the #88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned
+    `egress` container; then `docker network rm academy_egress`. Nothing else holds state.

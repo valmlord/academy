@@ -44,6 +44,8 @@ export const INSTANCE_LETTERS: Readonly<Record<string, string>> = {
   "terminal.int.test.ts": "m",
   "checks-exec.int.test.ts": "n",
   "shell-sweep.int.test.ts": "o",
+  "recreate.int.test.ts": "p",
+  "checks-route.int.test.ts": "q",
 };
 export const DECOY_LETTER = "z";
 const FILE_LETTER_PATTERN = /^[a-y]$/;

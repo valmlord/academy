@@ -109,7 +109,8 @@ test("Tab order runs through the top bar, the start button, the course heading l
   const dashboard = await repoDashboard();
   const course = await repoCourse();
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
+  // Not the h1: the loading fallback renders the same h1 (#270).
+  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
   const expected = [
     skipLinkLabel,
     brandName,
@@ -133,7 +134,7 @@ test("Tab order runs through the top bar, the start button, the course heading l
 test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
-  await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
+  await waitForHydration(page.getByRole("link", { name: startLessonLabel }), "hydrated before F6");
 
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
@@ -205,6 +206,7 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   page,
 }) => {
   await page.goto("/");
+  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
@@ -222,4 +224,43 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   });
   expect(outline.offset, "outline-offset of main").toBe("-2px");
   expect(outline.style, "outline-style of main").toBe("solid");
+});
+
+// The fallback can be replaced before `goto` returns, so an init script records the Skeletons as they are added,
+// and whether an aria-hidden ancestor covers each one when the observer sees it.
+const SKELETON_RECORD = "__dashboardSkeletons";
+
+test("the first load shows seven aria-hidden Skeletons until the dashboard renders (AC68)", async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    const record = { added: 0, exposed: 0 };
+    Reflect.set(window, key, record);
+    const seen = new Set<Element>();
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const found = [
+            ...(node.matches('[data-slot="skeleton"]') ? [node] : []),
+            ...node.querySelectorAll('[data-slot="skeleton"]'),
+          ];
+          for (const skeleton of found) {
+            if (seen.has(skeleton)) continue;
+            seen.add(skeleton);
+            record.added += 1;
+            if (skeleton.closest('[aria-hidden="true"]') === null) record.exposed += 1;
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  }, SKELETON_RECORD);
+
+  const response = await page.goto("/");
+
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+  await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
+  expect(record).toEqual({ added: 7, exposed: 0 });
 });

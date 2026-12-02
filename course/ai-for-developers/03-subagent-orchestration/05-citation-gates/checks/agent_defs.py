@@ -2,6 +2,7 @@
 
 Shared by L1-L5 and copied byte-identical into each lesson's checks/; the master copy is
 01-read-only-reviewer/checks/agent_defs.py and `shared_files.py` at the module root copies it.
+It opens no file: verify_reviewer reads each definition under rule L and passes the bytes in.
 
 One resolver for one tool behaviour (practice-designer mistakes, #15): whether a file loads, which tools a
 loaded definition ends up with and which model it runs on all go through the functions below.
@@ -325,14 +326,11 @@ def _block_scalar(lines: list[str], index: int) -> tuple[str, int]:
     return "\n".join(body), index
 
 
-def load_agent_file(path: Path) -> AgentFile:
-    """Apply the load rules (A1): fences, the subset, `name` and `description`."""
+def parse_agent_file(path: Path, raw: bytes) -> AgentFile:
+    """Apply the load rules (A1) to the bytes of `path`."""
     agent = AgentFile(path)
-    if path.is_symlink():
-        agent.format_problem = "файл определения это символическая ссылка, а не обычный файл"
-        return agent
     try:
-        text = path.read_bytes().decode("utf-8")
+        text = raw.decode("utf-8")
     except UnicodeDecodeError:
         agent.format_problem = "файл не в UTF-8"
         return agent
@@ -358,32 +356,6 @@ def load_agent_file(path: Path) -> AgentFile:
     elif not isinstance(description, str) or not description.strip():
         agent.format_problem = "`description` из одних пробельных символов: Claude Code такой файл загружает"
     return agent
-
-
-def agent_paths(agents_dir: Path) -> list[Path]:
-    """Every `*.md` under `.claude/agents/`, recursively, plus every symbolic link met on the way.
-
-    A linked directory is listed itself and not entered: whether Claude Code follows it is undocumented.
-    """
-    found: list[Path] = []
-    pending = [agents_dir]
-    while pending:
-        directory = pending.pop()
-        for entry in sorted(directory.iterdir()):
-            if entry.is_symlink():
-                found.append(entry)
-            elif entry.is_dir():
-                pending.append(entry)
-            elif entry.is_file() and entry.suffix == ".md":
-                found.append(entry)
-    return sorted(found)
-
-
-def load_agents(agents_dir: Path) -> list[AgentFile]:
-    """Every definition file under `.claude/agents/`, loaded, skipped or with its format problem."""
-    if agents_dir.is_symlink() or not agents_dir.is_dir():
-        return []
-    return [load_agent_file(path) for path in agent_paths(agents_dir)]
 
 
 def loaded_named(agents: list[AgentFile], name: str) -> list[AgentFile]:

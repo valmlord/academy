@@ -5,7 +5,7 @@ import { CourseLessons } from "../../src/course/lessons.js";
 import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { createHeadlessScreen, type HeadlessScreen } from "../../src/terminal/session.js";
 import { FakeRuntime, type FakeShell } from "./fake-runtime.js";
@@ -166,10 +166,7 @@ export async function terminalSetup(options: TerminalSetupOptions = {}): Promise
   const tracker = new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now });
   const screens: FakeScreen[] = [];
   // The manager and the registry know each other, as in the service; the hooks run only once a stop does.
-  const hooks = {
-    onStopping: (id: string) => registry.onStopping(id),
-    onStopRejected: (id: string) => registry.onStopRejected(id),
-  };
+  const hooks = fanOutStopHooks(() => [registry], log);
   const manager = new WorkspaceManager({
     runtime,
     readCourse: async () => COURSE,
