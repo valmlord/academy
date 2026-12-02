@@ -1,7 +1,8 @@
 # Grader channels (ai-for-developers)
 
 What each command grader passes to the processes it starts, from the #187 audit. Rule G, rule L and
-residuals (1) to (7) are #163's (ADR-0002 item 12). Verdicts:
+residuals (1) to (7) are #163's (ADR-0002 item 12). The Rule L section lists every grader read of a learner path
+in modules 02 and 03. Verdicts:
 
 - "paths only": argv holds only paths, fixed literals, published names and fd numbers;
 - "fixed literals";
@@ -65,3 +66,23 @@ directory is in the module the row number names; a bare file name there is uniqu
 - the module 03 children that import learner code (03-2, 03-5, 03-9, 03-10) and the learner pipelines (03-6 to 03-8);
 - the learner's slot engine (04-15) and servers (04-16 to 04-20), from `learner_executable`;
 - the module 05 children that run learner tests or learner `shipping/` code (05-1 to 05-3), and `agent_gate.py` (05-4).
+
+## Rule L (learner paths a grader reads)
+
+| Row | File :: function | Verdict |
+|---|---|---|
+| L02-1 | `02-agentic-patterns/01-code-over-rules/checks/verify_placement.py :: load_placement, main, other_memory_files` | refuses (exit 3); links not followed |
+| L02-2 | `01-code-over-rules/checks/verify_pokayoke.py :: parse_all` and the static stage | R1, row 02-3; judges the copy the probe runs (#277) |
+| L02-3 | `grader_runtime.py :: copy_workspace` | R1, rows 02-1, 02-4 to 02-6, 02-11, 02-12; dereferences links into the copy |
+| L02-4 | `02-architecture-checks/checks/verify_arch.py :: run_linter`, the `lint-output.txt` read, `normalise_path` | R1, rows 02-8 to 02-10 |
+| L02-5 | `02-architecture-checks/checks/verify_workspace.py :: static_problems`, `normalise_path` | R1, row 02-5; judges the copy (#277) |
+| L02-6 | `03-failure-analysis/checks/verify_failure_log.py :: stage0` | refuses (exit 3) |
+| L02-7 | `03-failure-analysis/checks/verify_deps.py :: gate_problems, workspace_static_problems` | R1, rows 02-10, 02-12; static stage judges the copy (#277) |
+| L02-8 | `04-closed-environments/checks/verify_contour.py :: evaluate` | refuses (exit 1); the token scan skips links |
+| L03-1 | `03-subagent-orchestration/01-read-only-reviewer/checks/verify_reviewer.py :: check_settings, load_agents`; `agent_defs.py :: parse_agent_file` | refuses (exit 1) |
+| L03-2 | `02-role-contracts/checks/verify_contracts.py :: read_contract_files` | refuses (exit 1) |
+| L03-3 | `02-role-contracts/checks/verify_role_call.py :: main` | R1, row 03-5; schemas and contracts from the copy (#277) |
+| L03-4 | `grade` in `verify_pipeline.py`, `verify_fan_out.py`, `verify_gate_wired.py` | R1, rows 03-6 to 03-8; from the copy (#277) |
+| L03-5 | `verify_citation_gate.py :: run_child`, `verify_trace_attribution.py :: main` | R1, rows 03-9, 03-10 |
+| L03-6 | `orchestra_runtime.py :: copy_workspace` | R1, rows 03-5 to 03-10; dereferences links |
+| L03-7 | `orchestra_runtime.py`: material walk, `MaterialWatch`, `call_texts`, snapshots; `gate_oracle.py :: disk_reader` | R1, rows 03-4, 03-6 to 03-8 |
