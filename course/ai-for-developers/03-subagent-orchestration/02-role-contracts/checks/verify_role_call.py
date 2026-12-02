@@ -358,20 +358,20 @@ def main() -> int:
     templates = rt.load_json(DATA / "result_templates.json")
     table = rt.FlagTable(rt.load_json(DATA / "cli_flags.json"), role_flags)
     workspace = Path.cwd()
-    loaded = rt.load_role_schemas(workspace / CONTRACTS, CALLS_PER_ROLE)
-    contracts = load_contracts(workspace / CONTRACTS)
-    problems = schema_problems(loaded)
-    if problems:
-        for problem in problems:
-            print(f"не выполнено: C2: схемы ролей проходят проверку role-contracts, без этого роль вызова не "
-                  f"определить ({problem})")
-        return 1
     scratch = rt.make_scratch()
     try:
+        copy = rt.copy_workspace(workspace, scratch)
+        loaded = rt.load_role_schemas(copy / CONTRACTS, CALLS_PER_ROLE)
+        contracts = load_contracts(copy / CONTRACTS)
+        problems = schema_problems(loaded)
+        if problems:
+            for problem in problems:
+                print(f"не выполнено: C2: схемы ролей проходят проверку role-contracts, без этого роль вызова не "
+                      f"определить ({problem})")
+            return 1
         environment = rt.child_environment(scratch)
         rt.assert_no_real_claude(environment, scratch)
         rt.install_fake_claude(scratch, CHECKS_DIR / "fake_claude.py")
-        copy = rt.copy_workspace(workspace, scratch)
         config = reference_config_snapshot(scratch.root)
         calls = draw_plan([*rt._obj(templates["scenarios"]), NO_RESULT_SCENARIO], scratch.root / "roles")
         plan_path = scratch.root / "plan.json"

@@ -380,12 +380,12 @@ def make_problems(scratch: Path) -> list[str]:
 
 def main() -> int:
     workspace = Path(".").resolve()
-    problems = static_problems(workspace)
     expected = json.loads((DATA / "behaviour.json").read_text(encoding="utf-8"))
     pristine_ids = frozenset(json.loads((DATA / "pristine_tests.json").read_text(encoding="utf-8"))["tests"])
     scratch = make_scratch()
     try:
         copy = copy_workspace(workspace, scratch)
+        problems = static_problems(copy)
         probe = run_child(PROBE, [str(copy / "src"), json.dumps(expected["inputs"])], copy, scratch, PROBE_TIMEOUT_SEC)
         problems += probe_problems(probe.record, probe.timed_out, expected)
         problems += suite_problems(workspace, scratch, pristine_ids, "пункт 7")

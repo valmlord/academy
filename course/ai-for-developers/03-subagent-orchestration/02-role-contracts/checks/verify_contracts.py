@@ -1,7 +1,9 @@
 """Check role-contracts (L2, design #43 revision 6, 5.L2): the three contracts (C1) and output schemas (C2).
 
 Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_contracts.py"`. Exit 0 pass, 1 fail. No
-learner code runs: the check reads `pipeline/contracts/<role>.md` and `<role>.schema.json`.
+learner code runs: the check reads `pipeline/contracts/<role>.md` and `<role>.schema.json` only as regular files
+reached through real folders, follows no link and names each path it refuses with its reason (rule L, see
+`RefusedPathError`).
 
 - C1: each contract has the sections "Цель", "Формат вывода", "Границы", each non-empty (form only; the
   rubric grades the meaning).
@@ -20,11 +22,15 @@ a failing run prints its seed on stderr.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import random
 import re
 import secrets
+import stat
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 CHECKS_DIR = Path(__file__).resolve().parent
@@ -34,7 +40,12 @@ sys.path.insert(0, str(CHECKS_DIR))
 import orchestra_runtime as rt  # noqa: E402
 
 DATA = CHECKS_DIR / "data"
-CONTRACTS = Path("pipeline") / "contracts"
+CONTRACTS = Path("pipeline", "contracts")
+CWD_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_REASON = "символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_REASON = "не обычный файл; нужен обычный файл"
 ROLES = ("coder", "reviewer", "summarizer")
 GENERATED_USABLE = 30
 CONTRACT_BYTES_MAX = 256 << 10
@@ -59,6 +70,109 @@ REJECT_SITUATIONS = {
 }
 
 Shape = dict[str, object]
+
+
+class RefusedPathError(Exception):
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+FileRead = bytes | RefusedPathError | None
+
+
+@dataclass(frozen=True)
+class ContractFiles:
+    contracts: dict[str, FileRead]
+    schemas: list[rt.RoleSchema]
+    folder_refusal: RefusedPathError | None = None
+
+
+def open_component(name: str, parent_fd: int, path: str, is_directory: bool) -> int | None:
+    try:
+        return os.open(name, DIRECTORY_FLAGS if is_directory else FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # open(2) promises only that a trailing link fails, not which errno, so the entry's lstat names the reason.
+        try:
+            mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+        except OSError:
+            raise error from None
+        if stat.S_ISLNK(mode):
+            raise RefusedPathError(path, LINK_REASON) from error
+        if is_directory and not stat.S_ISDIR(mode):
+            return None
+        if not is_directory and not stat.S_ISREG(mode):
+            raise RefusedPathError(path, NOT_REGULAR_REASON) from error
+        raise
+
+
+def read_file(name: str, parent_fd: int | None) -> FileRead:
+    if parent_fd is None:
+        return None
+    path = (CONTRACTS / name).as_posix()
+    try:
+        file_fd = open_component(name, parent_fd, path, is_directory=False)
+    except RefusedPathError as refusal:
+        return refusal
+    if file_fd is None:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            return RefusedPathError(path, NOT_REGULAR_REASON)
+        with open(file_fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(file_fd)
+
+
+def decode_text(raw: bytes) -> str:
+    """UTF-8 text with the newline translation Path.read_text applied, so line numbers stay as before."""
+    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def load_schema(role: str, raw: FileRead) -> rt.RoleSchema:
+    path = CONTRACTS / f"{role}.schema.json"
+    relative = path.as_posix()
+    if isinstance(raw, RefusedPathError):
+        return rt.RoleSchema(role, path, None, str(raw))
+    if raw is None:
+        return rt.RoleSchema(role, path, None, f"{relative}: файла нет")
+    try:
+        text = decode_text(raw)
+    except UnicodeDecodeError:
+        return rt.RoleSchema(role, path, None, f"{relative}: файл не в UTF-8")
+    try:
+        return rt.RoleSchema(role, path, json.loads(text), None)
+    except json.JSONDecodeError as error:
+        return rt.RoleSchema(role, path, None, f"{relative}, строка {error.lineno}: не JSON ({error.msg})")
+
+
+def open_contracts_folder(descriptors: list[int]) -> int | None:
+    """Each folder opened is appended to `descriptors`, which the caller closes."""
+    for index, name in enumerate(CONTRACTS.parts):
+        folder_fd = open_component(name, descriptors[-1], "/".join(CONTRACTS.parts[:index + 1]), is_directory=True)
+        if folder_fd is None:
+            return None
+        descriptors.append(folder_fd)
+    return descriptors[-1]
+
+
+def read_contract_files() -> ContractFiles:
+    descriptors = [os.open(".", CWD_FLAGS)]
+    try:
+        try:
+            contracts_fd = open_contracts_folder(descriptors)
+        except RefusedPathError as refusal:
+            return ContractFiles({}, [], refusal)
+        contracts = {role: read_file(f"{role}.md", contracts_fd) for role in ROLES}
+        schemas = [load_schema(role, read_file(f"{role}.schema.json", contracts_fd)) for role in ROLES]
+        return ContractFiles(contracts, schemas)
+    finally:
+        for descriptor in descriptors:
+            os.close(descriptor)
 
 
 def contract_sections(text: str) -> dict[str, str]:
@@ -88,17 +202,18 @@ def has_text(body: str) -> bool:
     return bool(HTML_COMMENT.sub("", body).strip())
 
 
-def check_contracts(workspace: Path, shapes: Shape) -> list[str]:
+def check_contracts(contracts: dict[str, FileRead], shapes: Shape) -> list[str]:
     failures = []
     names = rt._str_dict(shapes["roleNames"])
     for role in ROLES:
-        path = workspace / CONTRACTS / f"{role}.md"
-        try:
-            raw = path.read_bytes()[:CONTRACT_BYTES_MAX]
-        except OSError:
+        raw = contracts[role]
+        if isinstance(raw, RefusedPathError):
+            failures.append(f"{MESSAGE_C1} ({raw})")
+            continue
+        if raw is None:
             failures.append(f"{MESSAGE_C1} (контракта {names[role]} нет)")
             continue
-        sections = contract_sections(raw.decode("utf-8", "replace"))
+        sections = contract_sections(raw[:CONTRACT_BYTES_MAX].decode("utf-8", "replace"))
         for section in rt._str_list(shapes["sections"]):
             if not has_text(sections.get(section.casefold(), "")):
                 failures.append(f'{MESSAGE_C1} (контракт {names[role]}: раздел "{section}" пуст или его нет)')
@@ -215,10 +330,9 @@ def root_mutations(shapes: Shape) -> list[tuple[str, object]]:
 # ---------------------------------------------------------------------------------------------------------
 
 
-def check_schemas(workspace: Path, shapes: Shape, rng: random.Random) -> list[str]:
+def check_schemas(loaded: list[rt.RoleSchema], shapes: Shape, rng: random.Random) -> list[str]:
     names = rt._str_dict(shapes["roleNames"])
-    loaded = rt.load_role_schemas(workspace / CONTRACTS, ROLES)
-    failures = [f"{MESSAGE_C2_FILE} ({CONTRACTS.as_posix()}/{schema.error})" for schema in loaded if schema.error]
+    failures = [f"{MESSAGE_C2_FILE} ({schema.error})" for schema in loaded if schema.error]
     roles = rt._obj(shapes["roles"])
     samples = rt._obj(shapes["samples"])
     for schema in loaded:
@@ -250,9 +364,13 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=None)
     seed = parser.parse_args().seed
     seed = secrets.randbits(32) if seed is None else seed
-    workspace = Path.cwd()
     shapes = rt.load_json(DATA / "output_shapes.json")
-    failures = check_contracts(workspace, shapes) + check_schemas(workspace, shapes, random.Random(seed))
+    files = read_contract_files()
+    if files.folder_refusal is not None:
+        failures = [f"{MESSAGE_C1} ({files.folder_refusal})", f"{MESSAGE_C2_FILE} ({files.folder_refusal})"]
+    else:
+        failures = (check_contracts(files.contracts, shapes)
+                    + check_schemas(files.schemas, shapes, random.Random(seed)))
     if failures:
         for failure in failures:
             print(f"не выполнено: {failure}")

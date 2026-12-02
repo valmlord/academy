@@ -1,7 +1,8 @@
 # Grader channels (ai-for-developers)
 
 What each command grader passes to the processes it starts, from the #187 audit. Rule G, rule L and
-residuals (1) to (7) are #163's (ADR-0002 item 12). Verdicts:
+residuals (1) to (7) are #163's (ADR-0002 item 12). The Rule L section lists every grader read of a learner path
+in modules 02 and 03. Verdicts:
 
 - "paths only": argv holds only paths, fixed literals, published names and fd numbers;
 - "fixed literals";
@@ -40,15 +41,15 @@ directory is in the module the row number names; a bare file name there is uniqu
 | 04-2 to 04-4 | `final_runtime.py :: run_with_result_pipe`, `compile_contract` (starts `tsp_host.mjs`), `build_refserver` | paths only | |
 | 04-5 | `final_runtime.py :: RefServerLauncher` | argv paths only; handshake over an AF_UNIX socket in a 0700 dir below `$TMPDIR`, after the peer and tracer checks; the dir was fixed by #187 (item f) | the reference engine's answers on its loopback port, which learner code is tested against |
 | 04-6, 04-12 | `final_runtime.py :: build_in_fresh_copy` (`make -s build`); `ci_gate.py :: Gate.make_ci` (`make -s ci`), `Gate.gen` (`make -s gen`), `plant_contract_change` and `compiled_signature` (`compile_contract`) | paths only; the learner Makefile targets are learner code (#100) | |
-| 04-9 | `final_runtime.py :: free_loopback_port`, `http_probe` | #274 | |
+| 04-9 | `final_runtime.py :: free_loopback_port`, `http_probe`, `check_port_owner` | R1: the port is drawn free and another process can still bind it first. On Linux, a connection that `http_probe`, `OpenConnection._connect` or `PipelinedFlood._open` opens to a port registered by `BackgroundChild(listen_port=...)` is checked before its first byte: the accepted row must have the check's own uid; each listener row on a `_COVERING` address must have that uid and an inode held by a process in the server's session. A mismatch raises `PortOwnershipError` and the check exits 1; no listener or no accepted row raises `ProbeTransportError`; neither sends a byte (#274). The reference port is never registered (R1 as 04-5) | probe requests (method, target, body drawn per run; no expected value), sent after that check returns |
 | 04-10 | `04-final-project/{07-ci-gate,08-deploy-and-change}/checks/ci_gate.py :: git` | fixed literals | |
 | 04-11 | `ci_gate.py :: Gate.make_ci`, the reference server start | R1, as 04-5 | as 04-5; the port reaches the learner's `make -s ci` in `CALENDAR_API_URL` |
 | 04-13, 04-14 | `verify_contract.py :: evaluate`; `verify_client_sync.py :: generate`, `evaluate` | paths only | |
 | 04-15 | `03-slot-engine/checks/verify_slots.py :: build_engine`, `evaluate` | paths only; the engine from `learner_executable` is learner code (#100) | |
-| 04-16 to 04-20 | `verify_read_api.py :: evaluate`, `verify_bookings_api.py :: evaluate`, `verify_integrity.py :: evaluate`, `probe_server`, `verify_hidden.py :: limit_problems`, `verify_visible_change.py :: by_id_problems` | build and start paths only; the server from `learner_executable`, started by `BackgroundChild`, is learner code (#100); the loopback client is #274's | |
+| 04-16 to 04-20 | `verify_read_api.py :: evaluate`, `verify_bookings_api.py :: evaluate`, `verify_integrity.py :: evaluate`, `probe_server`, `verify_hidden.py :: limit_problems`, `verify_visible_change.py :: by_id_problems` | build and start paths only; the server from `learner_executable`, started by `BackgroundChild`, is learner code (#100); the loopback client is 04-9's (`listen_port` registered) | |
 | 04-21 | `08-deploy-and-change/checks/verify_visible_gate.py :: run_gate`, `07-ci-gate/checks/verify_ci.py :: evaluate` | as 04-5 and 04-10 to 04-12; the learner Makefile targets are learner code (#100) | as 04-5 |
-| 04-22 | `06-booking-page/checks/verify_page.py :: evaluate` | reference server port R1, as 04-5; `build-web` and `serve-web` paths only (#100); the loopback client is #274's | as 04-5 |
-| 04-23 to 04-25 | `verify_integrity.py :: Runner.contention_round`, `PipelinedFlood._open`; `booking_probes.py :: OpenConnection._connect` | #274 | |
+| 04-22 | `06-booking-page/checks/verify_page.py :: evaluate` | reference server port R1, as 04-5; `build-web` and `serve-web` paths only (#100); the loopback client is 04-9's (`listen_port` registered) | as 04-5 |
+| 04-23 to 04-25 | `verify_integrity.py :: Runner.contention_round`, `PipelinedFlood._open`; `booking_probes.py :: OpenConnection._connect` | R1, as 04-9: each connection is checked before its first byte; a `PortOwnershipError` or `GraderError` in a flood thread is re-raised by `PipelinedFlood.stop` | as 04-9 |
 | 05-1 | `05-legacy-code/02-agent-memory/checks/verify_memory_layout.py :: run_command` | R1; the learner's tests run (#100) | the `BOOTSTRAP` source in argv while learner tests run; the nonce goes on a pipe |
 | 05-2, 05-3 | `05-legacy-code/{03-characterization-tests,04-safe-refactoring}/checks/char_runner.py :: run_one`, `04-safe-refactoring/checks/verify_pricing.py :: run_probe` | paths only; the learner's suite and the learner's `shipping/` run (#100) | |
 | 05-4 | `05-legacy-code/05-gradual-rollout/checks/verify_agent_gate.py :: run_gate` | paths only; `agent_gate.py` is learner code (#100) | the patch text given to the learner's `agent_gate.py`, as a file in the scratch |
@@ -65,3 +66,23 @@ directory is in the module the row number names; a bare file name there is uniqu
 - the module 03 children that import learner code (03-2, 03-5, 03-9, 03-10) and the learner pipelines (03-6 to 03-8);
 - the learner's slot engine (04-15) and servers (04-16 to 04-20), from `learner_executable`;
 - the module 05 children that run learner tests or learner `shipping/` code (05-1 to 05-3), and `agent_gate.py` (05-4).
+
+## Rule L (learner paths a grader reads)
+
+| Row | File :: function | Verdict |
+|---|---|---|
+| L02-1 | `02-agentic-patterns/01-code-over-rules/checks/verify_placement.py :: load_placement, main, other_memory_files` | refuses (exit 3); links not followed |
+| L02-2 | `01-code-over-rules/checks/verify_pokayoke.py :: parse_all` and the static stage | R1, row 02-3; judges the copy the probe runs (#277) |
+| L02-3 | `grader_runtime.py :: copy_workspace` | R1, rows 02-1, 02-4 to 02-6, 02-11, 02-12; dereferences links into the copy |
+| L02-4 | `02-architecture-checks/checks/verify_arch.py :: run_linter`, the `lint-output.txt` read, `normalise_path` | R1, rows 02-8 to 02-10 |
+| L02-5 | `02-architecture-checks/checks/verify_workspace.py :: static_problems`, `normalise_path` | R1, row 02-5; judges the copy (#277) |
+| L02-6 | `03-failure-analysis/checks/verify_failure_log.py :: stage0` | refuses (exit 3) |
+| L02-7 | `03-failure-analysis/checks/verify_deps.py :: gate_problems, workspace_static_problems` | R1, rows 02-10, 02-12; static stage judges the copy (#277) |
+| L02-8 | `04-closed-environments/checks/verify_contour.py :: evaluate` | refuses (exit 1); the token scan skips links |
+| L03-1 | `03-subagent-orchestration/01-read-only-reviewer/checks/verify_reviewer.py :: check_settings, load_agents`; `agent_defs.py :: parse_agent_file` | refuses (exit 1) |
+| L03-2 | `02-role-contracts/checks/verify_contracts.py :: read_contract_files` | refuses (exit 1) |
+| L03-3 | `02-role-contracts/checks/verify_role_call.py :: main` | R1, row 03-5; schemas and contracts from the copy (#277) |
+| L03-4 | `grade` in `verify_pipeline.py`, `verify_fan_out.py`, `verify_gate_wired.py` | R1, rows 03-6 to 03-8; from the copy (#277) |
+| L03-5 | `verify_citation_gate.py :: run_child`, `verify_trace_attribution.py :: main` | R1, rows 03-9, 03-10 |
+| L03-6 | `orchestra_runtime.py :: copy_workspace` | R1, rows 03-5 to 03-10; dereferences links |
+| L03-7 | `orchestra_runtime.py`: material walk, `MaterialWatch`, `call_texts`, snapshots; `gate_oracle.py :: disk_reader` | R1, rows 03-4, 03-6 to 03-8 |
