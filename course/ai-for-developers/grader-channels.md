@@ -71,7 +71,7 @@ directory is in the module the row number names; a bare file name there is uniqu
 
 | Row | File :: function | Verdict |
 |---|---|---|
-| L01-1 | `01-spec-driven-development/02-skills/checks/verify_skills.py :: read_learner_file, work_files` | refuses (exit 1); the tree walk skips links outside `.claude/rules` and the memory names |
+| L01-1 | `01-spec-driven-development/02-skills/checks/verify_skills.py :: read_learner_file, work_files` | refuses (exit 1); the tree walk refuses a link at `.claude`, at or below `.claude/rules`, or with a memory name, and skips other links and every entry named `.git`, `__pycache__` or `node_modules` |
 | L01-2 | `03-domain-ontology/checks/verify_glossary.py :: read_learner_text` | refuses (exit 1) |
 | L01-3 | `04-spec-adr-tasks/checks/verify_sdd.py :: read_learner_text, read_adr_files` | refuses (exit 1) |
 | L01-4 | `01-verification/checks/verify_late_fee.py :: stage0, test_count_problems, main`; `sdd_static.py :: parse_python`; `sdd_grammar.py :: test_method_names` | R1, rows 01-1, 01-2 |
