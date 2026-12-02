@@ -4,14 +4,23 @@ Context paths are checked against the pristine file list in data/, never against
 workspace, so creating files does not help (design L4, 2.3).
 """
 
+import errno
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
 CHECKS_DIR = Path(__file__).resolve().parent
 FILE_LIST = CHECKS_DIR / "data" / "invoice-service.files.json"
-PLAN_PATH = Path("plan.md")
+PLAN_NAME = "plan.md"
+# A link could point at the grader's own reference plan, and a FIFO would block the read, so only a regular
+# file in the working directory is checked (rule L, #275). O_PATH needs only search permission on the directory.
+DIRECTORY_FLAGS = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_MESSAGE = "{path}: символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_MESSAGE = "{path}: не обычный файл; нужен обычный файл"
 REQUIRED_HEADINGS = ("Цель", "Вне скоупа", "Контекст", "Шаги", "Вопросы до старта")
 MIN_STEPS, MAX_STEPS = 3, 8
 MIN_CONTEXT_PATHS = 2
@@ -120,11 +129,68 @@ def normalize_path(token: str) -> str:
     return token.rstrip("/")
 
 
+class NotRegularFileError(Exception):
+    pass
+
+
+def refuse_if_not_regular(cwd_fd: int, open_error: OSError) -> None:
+    """Refuses a non-link, non-regular entry whose open failed with an errno other than ENOENT, ELOOP, ENOTDIR.
+
+    A socket opens with ENXIO and a FIFO or directory the grader may not read with EACCES; both are refused
+    here as not regular. An unreadable regular file, a link, or an lstat that fails returns, and the caller
+    re-raises.
+    """
+    try:
+        mode = os.stat(PLAN_NAME, dir_fd=cwd_fd, follow_symlinks=False).st_mode
+    except OSError:
+        return
+    if not stat.S_ISLNK(mode) and not stat.S_ISREG(mode):
+        raise NotRegularFileError(NOT_REGULAR_MESSAGE.format(path=PLAN_NAME)) from open_error
+
+
+def read_plan_bytes() -> bytes | None:
+    """The plan's bytes, read once from one descriptor; None when there is no such file.
+
+    A link or a non-regular file is refused, including a socket or a FIFO the open itself fails on (ENXIO,
+    EACCES); any other OS error propagates, an unreadable regular file among them.
+    """
+    cwd_fd = os.open(".", DIRECTORY_FLAGS)
+    try:
+        try:
+            file_fd = os.open(PLAN_NAME, FILE_FLAGS, dir_fd=cwd_fd)
+        except OSError as error:
+            if error.errno == errno.ENOENT:
+                return None
+            if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                refuse_if_not_regular(cwd_fd, error)
+                raise
+            try:
+                mode = os.stat(PLAN_NAME, dir_fd=cwd_fd, follow_symlinks=False).st_mode
+            except OSError:
+                return None
+            if stat.S_ISLNK(mode):
+                raise NotRegularFileError(LINK_MESSAGE.format(path=PLAN_NAME)) from error
+            return None
+        # Checked before open(): it refuses a directory descriptor with its own error.
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            os.close(file_fd)
+            raise NotRegularFileError(NOT_REGULAR_MESSAGE.format(path=PLAN_NAME))
+        with open(file_fd, "rb") as handle:
+            return handle.read()
+    finally:
+        os.close(cwd_fd)
+
+
 def main() -> int:
-    if not PLAN_PATH.is_file():
+    try:
+        plan_bytes = read_plan_bytes()
+    except NotRegularFileError as error:
+        print(error)
+        return 1
+    if plan_bytes is None:
         print("plan.md не найден в корне рабочего места")
         return 1
-    lines = PLAN_PATH.read_text(encoding="utf-8").splitlines()
+    lines = plan_bytes.decode("utf-8").splitlines()
     found = sections(lines)
     errors: list[str] = []
     missing = [h for h in REQUIRED_HEADINGS if h not in found]
