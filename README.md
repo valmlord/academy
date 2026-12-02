@@ -64,7 +64,7 @@ while the shell that starts it has exported `COMPOSE_FILE=docker-compose.yml:com
 `127.0.0.1:5432` (`DB_PORT`). While that port is published on Docker Desktop, every running workspace
 container reaches Postgres as the superuser (on Linux, as in CI, neither the host path nor the db container's
 IP was observed reachable), an accepted residual until the workspace egress filter ships
-([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5, #88). So stop workspaces first
+([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5, #293). So stop workspaces first
 (command under "Workspace service") and, when done, unset the variable and recreate db without the port:
 
 ```bash
@@ -164,13 +164,21 @@ against your own stack. `E2E_DISPOSABLE_STACK=1` is set only by CI and `isolated
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`, which makes
 `course.yaml` unreadable inside that stack's web container.
+`E2E_VOLUME_RECREATED=1` is set only by CI and `isolated-stack.sh --e2e`, together with
+`E2E_DISPOSABLE_STACK=1`, `E2E_COMPOSE_PROJECT` and `E2E_WORKSPACE_INSTANCE` naming that stack's compose project and
+workspace instance (never `local`); it runs `volume-recreated.spec.ts`, which removes one lesson's workspace container
+and volume of that instance and writes `lesson/app-recreated-*` screenshots and the destructive button colours under
+`E2E_DESIGN_SHOTS_DIR`, or under its test-results output when that is unset.
 `E2E_FIXTURE_COURSE_ROOT=1` runs `several-courses.spec.ts` and, when `E2E_DESIGN_SHOTS_DIR` is an absolute path,
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
-`E2E_WEBKIT=1` adds the region-key spec in WebKit (once:
-`pnpm --filter @academy/web exec playwright install chromium webkit`); `E2E_FIREFOX=1` adds it in Firefox as the last
-project (`playwright install firefox`), which does not launch on macOS 27 with Playwright's Firefox build 1555. Each switch is `1` or unset
+`E2E_WEBKIT=1` adds the region-key spec in WebKit and `E2E_FIREFOX=1` in Firefox, as the last project (once:
+`pnpm --filter @academy/web exec playwright install chromium webkit firefox`). Playwright's Firefox does not
+launch on macOS 27 by itself ("Could not find profile folder.", measured with Playwright 1.64.1 and 1.65.1), so on
+macOS the config starts it with `CFFIXED_USER_HOME` set to `academy-playwright-firefox-home-<uid>` under the temp
+folder (`/tmp` under `isolated-stack.sh`). That folder is reused by every run; `rm -rf` of it may stop at
+`Library/Application Support` with "Permission denied". Each switch is `1` or unset
 (any other value stops the run); export it in the shell, never in `.env`.
 
 `apps/web/app/globals.css` carries `design/system/tokens.css` verbatim between the `design-tokens`
@@ -211,12 +219,21 @@ publishes db on the host again and running workspaces would reach it. Then `dock
 removes the orphaned `workspace` container. It leaves the network `academy_workspace-api` behind; remove it with
 `docker network rm academy_workspace-api`. The workspaces' volumes stay for a later return.
 
+Compose also starts `egress` (#88, [ADR-0002](docs/adr/0002-workspace-runtime.md) item 15), a CONNECT proxy run
+from the service image. It lets through only `api.anthropic.com`, `registry.npmjs.org` and `platform.claude.com` on
+port 443, refuses a name that resolves to a loopback, private, link-local or other non-public address, and logs one
+JSON line per decision and per tunnel end. It is the only member of the network `academy_egress` and publishes no
+port. `egress` filters no workspace until #293 routes workspace networks through it. Rollback (a `git revert` of the
+#88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
+`docker network rm academy_egress`.
+
 `services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
 over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the
-terminal specs (the region keys in Chromium and WebKit; Firefox is checked by hand), the course-unreadable spec
+terminal specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line
+`volume-recreated`), the course-unreadable spec
 with a check that the web user can read `course.yaml` again, the service-down spec and the fixture-root stage.
 That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
 the seeded user and the stopped workspace service. It runs `several-courses.spec.ts` (line `fixture-root`) and, with
@@ -281,9 +298,9 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    It prints `rebuild` after a pull that changed `images/workspace/`, and also when the image is absent (Docker
    then also prints `No such image`). It sees committed content only: an image built from uncommitted changes
    carries `<tree>-dirty` and always reads `rebuild`; uncommitted edits made after a build are not detected. A
-   rebuild reaches only workspaces created afterwards; existing workspace containers keep the image they were
-   created with until they are removed (step 4e), and the previous image stays on disk untagged until you run the
-   `docker image rm` line the script printed, once no container uses it.
+   rebuild reaches each workspace at its next start: a stopped one is re-created from the new image when you start
+   it, with its files kept, and a running one once it has stopped (ADR-0002 item 5). The previous image stays on
+   disk untagged until you run the `docker image rm` line the script printed, once no container uses it.
 3. The agent CLI in a workspace, with an API key or with `/login`.
 
    **Optional: the agent key.** Copy the key, then run these lines one at a time in the repository root, so the key
@@ -349,7 +366,9 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    The second line prints an empty line: the override is off. If it prints an image name, the service still has
    the override: check 4b and run 4c again.
 
-   4d. List the workspace containers that were created from another image. Only containers that carry the
+   4d. Since #92 4d and 4e are optional: the service re-creates each of these containers from
+   `academy-workspace:dev` at its next start (ADR-0002 item 5); they only free the old image sooner. List the
+   workspace containers that were created from another image. Only containers that carry the
    service's labels for instance `local` and are named `wks-local-...` are listed, so nothing of compose project
    `academy` (`academy-db-1`, `academy-web-1`, the `workspace` service, volume `academy_db-data`, the
    `academy-web:*` and `academy-workspace-service:*` images) can match:
@@ -436,6 +455,15 @@ docker volume ls --filter label=academy.workspace.instance --format '{{.Name}} {
   | grep -E "$pattern" | cut -d' ' -f1 | xargs -r docker volume rm
 docker network ls --filter label=academy.workspace.instance --format '{{.ID}} {{.Label "academy.workspace.instance"}}' \
   | grep -E "$pattern" | cut -d' ' -f1 | xargs -r docker network rm
+```
+
+I-image-rebuilt tags a run-scoped image `wks-rebuilt-image:<run id>`, which the commands above do not reach. List
+them, then remove each by its tag, never by its Id and never with `-f`: a tag left by a run that failed before its
+commit still names the shared `node` image, and only the tag form merely untags it.
+
+```bash
+docker image ls --filter reference=wks-rebuilt-image --format '{{.Repository}}:{{.Tag}}'
+docker image ls --filter reference=wks-rebuilt-image --format '{{.Repository}}:{{.Tag}}' | xargs -r -n1 docker image rm
 ```
 
 ### Build cache

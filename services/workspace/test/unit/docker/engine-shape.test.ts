@@ -63,6 +63,7 @@ describe("engine response shape", () => {
       {
         Id: "c0ffee",
         Name: `/${CONTAINER_REF}`,
+        Image: "sha256:fixture",
         State: {
           Status: "running",
           Running: true,

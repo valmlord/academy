@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CheckNotFoundError,
   ContainerNameUnresolvedError,
   CourseFileError,
   CourseReadError,
@@ -48,6 +49,7 @@ afterEach(async () => {
 describe("error mapping", () => {
   it.each([
     { error: new LessonNotFoundError("course-a", "x"), status: 404, code: "lesson-not-found" },
+    { error: new CheckNotFoundError(), status: 404, code: "check-not-found" },
     { error: new WorkspaceNotFoundError("id"), status: 404, code: "workspace-not-found" },
     { error: new WorkspaceNotRunningError("id"), status: 409, code: "workspace-not-running" },
     { error: new WorkspaceBusyError("id"), status: 409, code: "workspace-busy" },

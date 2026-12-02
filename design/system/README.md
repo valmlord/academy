@@ -27,7 +27,7 @@ without comment; every changed or added value is here, with the reason.
 | `destructive-foreground` | both | absent | light `oklch(0.985 0 0)`, dark `oklch(0.145 0 0)` | see below |
 | `chart-1` .. `chart-5` | both | several outside sRGB | each out-of-gamut value: chroma reduced to 97 % of the sRGB maximum at the same lightness and hue; in-gamut ones kept | the validator rejects out-of-gamut colours; no v1 page draws a chart, the tokens stay for shadcn parity |
 | `success`, `warning`, `info` (+ `-foreground`) | both | absent | see `tokens.css` | check statuses of `checks.md` (#50 design notes §2); light fills are dark with near-white text, dark fills are light with near-black text |
-| `terminal`, `terminal-foreground` | both, same value | absent | `oklch(0.18 0 0)`, `oklch(0.92 0 0)` | the terminal is dark in both themes because xterm's ANSI palette is tuned for a dark background (#50 design notes §2) |
+| `terminal`, `terminal-foreground` | both, same value | absent | `oklch(0.18 0 0)`, `oklch(0.92 0 0)` | the terminal is dark in both themes because xterm's ANSI palette is tuned for a dark background (#50 design notes §2); the surface of both environment frames, the editor frame's too (A73-8) |
 | `terminal-ansi-*` (16), `terminal-cursor`, `terminal-cursor-accent`, `terminal-selection` | both, same value | absent | hex, see `tokens.css` | passed to xterm's `theme` by #32, which takes hex; based on xterm's defaults with red, blue, magenta and bright black lightened to reach 4.5:1 on `terminal`; `bright-blue` lightened to stay brighter than `blue`; selection is opaque because a translucent surface has no defined contrast |
 
 Unchanged defaults the validator also measured (output under "Validator output"): `border` stays
@@ -137,8 +137,8 @@ keeps its open side, so the reduced-motion rule does not select it. Spinners alw
 `:focus-visible` draws a 2px solid `ring` outline with a 2px offset, outside the element. Not shadcn's
 `ring-ring/50` 3px halo: a 50 % ring halves its contrast, and the measured 3:1 holds only for the solid
 colour. Exceptions: elements focused programmatically with `tabindex="-1"` (`main`, headings) draw the
-ring inset; the terminal frame draws it outside the frame on `:focus-within`, so it is measured on
-`background` (validator) and on `terminal` (pair run). Invalid inputs draw the ring in `destructive`.
+ring inset; each environment frame ("Environment frames") draws it outside the frame while focus is
+inside it, so it is measured on `background` (validator) and on `terminal` (pair run). Invalid inputs draw the ring in `destructive`.
 DropdownMenu items keep shadcn's `accent` background on focus but also draw the ring, inset
 (`outline-offset: -2px`) so it stays inside the menu; `aria-disabled` items draw it on `muted`. shadcn's
 `focus:bg-accent outline-hidden` alone measures 1.090:1 (light) and 1.185:1 (dark) on `popover`. The
@@ -168,7 +168,7 @@ a 2px offset, the selected border is 1px and hugs it. Label and status icon are 
   the prototype-only `--scrim` and shadows (a mix with `foreground` in light, with `background` in dark),
   and `color-scheme` ("UA colour scheme" below).
 - Status fills invert: dark fill with near-white text in light, light fill with near-black text in dark.
-- The terminal is dark in both themes; its focus ring is measured on it in both.
+- The environment frames are dark in both themes; their focus ring is measured on `terminal` in both.
 - UA colour scheme: `html { color-scheme: light }` and `.dark { color-scheme: dark }`, the second on any
   element with the class (not `html.dark`). The root is `light`, not `light dark` and not unset, because
   neither of those follows the class.
@@ -176,19 +176,22 @@ a 2px offset, the selected border is 1px and hugs it. Label and status icon are 
   OS.
 - No meta: no `<meta name="color-scheme">` and no framework equivalent (Next `viewport.colorScheme`),
   because a static meta cannot follow the class and a second declaration is a second place to drift.
-- Terminal frame: the terminal frame declares `color-scheme: dark` in both themes.
+- Frame colour scheme: each environment frame declares `color-scheme: dark` in both themes. For the editor
+  frame this also keeps its `iframe` transparent: a browser paints an opaque canvas behind an embedded
+  document whose colour scheme differs from its `iframe`'s, so the document in the frame is dark too
+  (code-server's dark theme, A73-8; in the prototypes `<html class="dark">` with `body.editor-mock`).
 - Scrollbars: no `scrollbar-color`, `scrollbar-width`, `::-webkit-scrollbar` or `accent-color` on any
   element, because a UA-drawn scrollbar falls under WCAG 1.4.11's user-agent exception and a styled one
   would carry a 3:1 obligation.
-- App: the app follows "UA colour scheme", "No meta" and "Terminal frame". The "UA colour scheme"
+- App: the app follows "UA colour scheme", "No meta" and "Frame colour scheme". The "UA colour scheme"
   declarations go into `apps/web/app/globals.css` outside the design-tokens block (in the base layer), not
-  as a `dark:` utility: `@custom-variant dark` matches descendants of `.dark` only. The "Terminal frame" in
-  the app is `[data-terminal-frame]`. xterm draws its own scrollbar from `ITheme.scrollbarSlider*`;
-  `color-scheme` does not reach it, and it is not designed here. The dev tester checks in the light theme,
-  in Chromium with classic scrollbars, that no light native scrollbar shows in or around the terminal; a
-  light first paint on a hard load on a dark OS goes back to design. An e2e asserts the computed
-  `color-scheme` of `<html>` under each emulated scheme and of the terminal frame in both, and is watched
-  fail with the declaration removed.
+  as a `dark:` utility: `@custom-variant dark` matches descendants of `.dark` only. In the app the terminal
+  frame is `[data-terminal-frame]` and the editor frame, from #40, `[data-editor-frame]`. xterm draws its
+  own scrollbar from `ITheme.scrollbarSlider*`; `color-scheme` does not reach it, and it is not designed
+  here. The dev tester checks in the light theme, in Chromium with classic scrollbars, that no light native
+  scrollbar shows in or around the terminal; a light first paint on a hard load on a dark OS goes back to
+  design. An e2e asserts the computed `color-scheme` of `<html>` under each emulated scheme and of each
+  environment frame in both, and is watched fail with the declaration removed.
 - No opacity on text or on any container with text (disabled controls, a lost terminal connection): it
   would lower contrast below what was measured. Disabled uses `muted` / `muted-foreground`; a lost
   connection uses a dashed `warning` frame and hides the cursor.
@@ -276,11 +279,29 @@ the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-b
 `.history-results`, `.history-result-title`; below),
 `.prose` (`.table-wrap`, `.code-block`, `.toc`), `.terminal-frame` (`.terminal-output`, `.ansi-<color>`,
 `.ansi-bright-<color>`, `.terminal-cursor`, `.terminal-selection`, `data-connection="lost"`,
-`.terminal-placeholder`), `.lesson-layout` with `.pane`, `.pane-switch`, `.lesson-header`,
+`.terminal-placeholder`), `.editor-frame` (an `iframe`; `.editor-mock` is the prototype placeholder
+document inside it), `.lesson-layout` with `.pane`, `.pane-switch`, `.lesson-header`,
 `.lesson-meta`, `.toc` (sizes its heading `text-sm` at any level); `.quiz` (`.quiz-intro`, `.quiz-header`,
 `.question`, `.verdict`, `.review-options`, `.review-option`, `.review-option-body`, `.review-marks`,
 `.review-mark`, `.explanation`; "Quiz panel" below); page shell `.app`, `.page`, `.column`, `.skip-link`, `.sr-only`, `.sr-only-inline`; `.outcomes`; prototype chrome `.proto-chrome`
 (state index, theme toggle; not product UI).
+
+Environment frames: the terminal frame (`.terminal-frame`) and the editor frame (`.editor-frame`, F12, from
+#40), the two working surfaces of the "Окружение" region. One surface for both, one rule list in `proto.css`:
+`terminal` background with `terminal-foreground`, 1px `border`, `radius-md`, at least 12rem tall, filling the
+tab panel, the focus ring of "Focus ring" and the dark scheme of "Dark-mode rules". No colour or token of its
+own for the editor frame. What only the terminal frame has: `space-3` padding, the mono `text-sm` type, its
+own scroll and the lost-connection look. The editor frame has no padding and clips its child; its one child
+is `<iframe title="Редактор" aria-describedby="<the key hint id>">` (`ia.md` page copy), which draws no ring
+of its own. When focus is inside: the terminal frame matches `:focus-within`; the editor frame does not,
+because focus inside an iframe matches no `:focus` or `:focus-within` in the page and fires no `focus` or
+`blur` on the `iframe` element (measured 2026-12-02, headless Chromium and WebKit, Playwright 1.64.1, Tab
+into and out of the gallery's frame). So the editor frame draws the ring on `[data-focus-inside]`, which the
+page sets on the parent window's `blur` while `document.activeElement` is the frame's `iframe` and removes on
+the window's `focus` ("Editor frame focus" below). The rule also keeps
+`:focus-within`, for an engine that matches it. In the prototypes the editor frame holds a `srcdoc`
+placeholder: `<html class="dark" lang="en">` linking `tokens.css` and `proto.css` (a `srcdoc` document
+resolves links against the page's URL), `<body class="editor-mock">`, plain text in a `pre`, no script.
 
 `.column` is the one readable column inside `.page` (dashboard, catalog): `<div class="column">`, children
 `space-8` apart, at most `--column-max`. `.outcomes` is the "Чему научитесь" block on catalog and lesson,
@@ -690,7 +711,7 @@ All behaviour is delegated on `document`; no per-page script is needed.
   Below 1024px proto.js adds `.is-one-pane` and hides the inactive pane; `data-environment="none"` gives
   the full-width lesson (M0, no `workspace`): `proto.css` does not draw the environment pane and the
   split handle (`display: none`, so no Tab or `F6` stop), the markup stays; `data-force-layout="one-pane|two-pane"` is for the gallery.
-  The environment pane scrolls as a whole (`overflow-y: auto`) and its tabs keep the terminal's 12rem
+  The environment pane scrolls as a whole (`overflow-y: auto`) and its tabs keep the environment frames' 12rem
   minimum, so in a cell shorter than its content (one-pane mode at 375x667 or 320x500) it scrolls and
   never paints over the check bar row. Verified over http with `elementFromPoint` at the centre of every
   focused, rendered "Проверить" in all 44 lesson states, both panes shown in one-pane mode: 0 covered at
@@ -779,6 +800,10 @@ All behaviour is delegated on `document`; no per-page script is needed.
   `aria-label="<name>"`, otherwise none of them, decided by a `ResizeObserver` (load, state changes, the
   one-pane switch, the window width); a focused one that stops overflowing keeps them until it loses focus.
   Only elements present at start are observed.
+- **Editor frame focus.** `proto.js` sets `data-focus-inside` on an `.editor-frame` on the window's `blur`
+  when `document.activeElement` is its `iframe`, and removes it from every editor frame on the window's
+  `focus` ("Environment frames"). A state that shows focus inside the editor without a real focus carries
+  the attribute in its markup; the next window `focus` removes it.
 - **Copy.** `data-copy="<selector>"` copies that element's text; on denial the label becomes
   `data-copy-denied`.
 - `window.proto` exposes `setState(name)` (a change the learner did not make here: focus repair and the B9

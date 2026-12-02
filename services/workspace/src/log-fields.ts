@@ -3,7 +3,8 @@
 // one of our error classes reaches a log line only through these functions, and none of them throws, because
 // their callers run inside catch blocks that must not. Our own classes' messages and fields are built for
 // logging (design 10) and are printed directly: http/errors.ts, CourseReadError and CourseRootReadError in
-// reconcile.ts and InvalidConfigError in main.ts.
+// reconcile.ts, InvalidConfigError in main.ts, and checks/lines.ts, which prints CheckNotStartedError's stage
+// and reason and ChecksRefusedError's reason, never its path.
 
 // The pattern of web's relay (apps/web/server/relay.ts), restated because the two share no package.
 const ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;

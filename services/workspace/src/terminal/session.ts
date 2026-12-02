@@ -292,6 +292,11 @@ export class Session {
     this.#stream.on("drain", this.#onDrain);
   }
 
+  /** The tag of this session's shell, so the startup sweep (#125) leaves its pid file alone. */
+  get shellTag(): string {
+    return this.#options.shell.tag;
+  }
+
   isCreatedBy(connection: TerminalConnection): boolean {
     return connection === this.#createdBy;
   }

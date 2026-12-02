@@ -146,12 +146,22 @@ WebSocket). Facts, with sources:
   honoured. The e2e job fails when web logs a server error during the suite.
 - The `ws` override in `pnpm-workspace.yaml` was removed with the fastify 5.12.8 bump (#107).
 - Accepted residuals (Stepan, 2026-11-10, #110): processes that left the shell's session (`setsid`, daemons) keep
-  running until the container stops; so do the shells of a service that crashed (SIGKILL, out of memory, a stop
-  slower than Docker's 10 s grace) until a startup sweep exists (#125); a kill that cannot start (Docker unreachable,
-  pids limit reached) is logged and the processes stay; a learner who edits the pid file can make the kill miss or
-  hit another of their own sessions, never PID 1's; a kill that runs after the session's last process is gone can
-  only hit a new session reusing its number, which needs the container's pid counter to wrap within 2 s. An `exit` in
-  the terminal also ends the jobs started in it (`npm run dev &`).
+  running until the container stops; so do the shells of a service that crashed (SIGKILL, out of memory, a stop slower
+  than Docker's 10 s grace) until the next start of the service sweeps them (#125); a sweep that cannot start or end
+  (Docker unreachable, pids limit reached, no exit within 6 s) may leave them until a later start or the container stop,
+  and files beyond 32 wait for the next start; a sweep whose wait ended before its script listed the pid files (the 6 s
+  cap fired, for example with the container stalled at its memory or CPU limit, or Docker rejected the exec's start or
+  an inspect of it while the exec ran) can kill a session created after the service released the lock; a kill that
+  cannot start (Docker unreachable, pids limit reached) is logged and the processes stay; a learner who writes or edits
+  a pid file can make the kill or the sweep miss or hit another of their own uid-1000 sessions, never PID 1's; a kill or
+  sweep that runs after the session's last process is gone can only hit a new session reusing its number: for the kill
+  exec the container's pid counter must wrap within 2 s, for the startup sweep within the time from the earliest event
+  that leaves a file naming a dead session (a session that ended while the service was down, or a kill that never ran
+  while it was up) to the next start, which can span the container's whole run; the sweep skips the live session by its
+  tag, not by its number, so the live shell can be that new session. An `exit` in the terminal also ends the jobs
+  started in it (`npm run dev &`). Two service processes with the same `WORKSPACE_INSTANCE` on one Docker daemon are not
+  supported: each start's sweep would kill the other's live shells (#125), as each process's idle stop already acts on
+  its own activity view.
 
 ## Amendments
 - #115 (Proposed), 2026-11-16. Item 4: the session exec's `Env` is `TERM=xterm-256color, LANG=C.UTF-8` and, when the
@@ -159,3 +169,23 @@ WebSocket). Facts, with sources:
   ends every session and the processes of its shell; files stay." now reads "A graceful stop of the service ends
   every session and the processes of its shell; after the service is killed (SIGKILL, out of memory) no kill exec
   runs, and its shells stay until their container stops (Consequences, the #110 residuals); files stay."
+- #125 (Proposed), 2026-12-01. Item 4, as amended by #115: "after the service is killed (SIGKILL, out of memory) no kill
+  exec runs, and its shells stay until their container stops (Consequences, the #110 residuals); files stay." now reads
+  "after the service is killed (SIGKILL, out of memory) no kill exec runs, and its shells stay until the next start of
+  the service sweeps them (#125) or their container stops (Consequences, the #110 residuals)." At startup, after the
+  reconcile pass, the service sweeps every running container of its instance that reconcile adopts, one at a time,
+  holding the workspace's lock. Per container it starts one detached exec (`/bin/sh -c`, uid 1000, `WorkingDir /`, no
+  TTY) with the tag of the workspace's live session, if any, as its argument. For each other `/tmp/.terminal-*.pid`, at
+  most 32 per start, it sends HUP to the session a regular file names when its content is an integer above 1, waits 2 s
+  once when it sent a HUP, sends KILL to those sessions and removes every file it looked at, valid or not. The service
+  releases the lock when the exec ended, 6 s after its start, or when Docker rejects the exec's start or an inspect of
+  it.
+- #199 (Proposed), 2026-12-01. Consequences gain a bullet after the "Accepted residuals" bullet: "Lesson checks run
+  in the same container as slot uids 2000 to 2003 (ADR-0002 item 12 as amended by #199). The terminal's execs
+  (uid 1000) cannot signal them, and a check's setup and cleanup (`kill -9 -1` as the slot uid) cannot signal the
+  terminal's processes. They share the container's pids limit: a check that fills it makes the terminal's execs
+  fail to start until the check's processes end or the container stops. A check whose cleanup does not resolve
+  `clean` makes the service stop the container, which ends the terminal session too (ADR-0002 item 12,
+  Slot trust). After every restart of the workspace service, a check request in a container started before
+  the restart stops that container as well (ADR-0010 item 14), which ends the terminal session the learner
+  opened after the restart."

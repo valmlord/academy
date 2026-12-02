@@ -319,6 +319,7 @@ export function EnvironmentPanel({
           className="flex min-h-0 flex-1"
           aria-busy={view?.isAwaitingAttach === true ? "true" : undefined}
         >
+          {/* design/system/README.md "Dark-mode rules", "Terminal frame". */}
           {/* Connecting: keys are dropped until `attached` (design 3.6.1 row 32), so the cursor must not invite
               typing; nothing is lost, so the frame keeps its solid border. */}
           <div
@@ -330,7 +331,7 @@ export function EnvironmentPanel({
                   ? "connecting"
                   : undefined
             }
-            className="flex min-h-48 flex-col rounded-md border bg-terminal p-3 font-mono text-sm text-terminal-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring data-[connection=lost]:border-dashed data-[connection=lost]:border-warning [&[data-connection=lost]_.xterm-cursor]:invisible [&[data-connection=connecting]_.xterm-cursor]:invisible"
+            className="flex min-h-48 flex-col rounded-md border bg-terminal p-3 font-mono text-sm text-terminal-foreground scheme-dark focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring data-[connection=lost]:border-dashed data-[connection=lost]:border-warning [&[data-connection=lost]_.xterm-cursor]:invisible [&[data-connection=connecting]_.xterm-cursor]:invisible"
           >
             {/* Clipped: before the first fit xterm is 80 columns wide, which must never scroll the page sideways. */}
             <div ref={frameRef} className="min-h-0 flex-1 overflow-hidden" />

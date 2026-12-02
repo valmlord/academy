@@ -14,8 +14,8 @@ const readSession = createSessionReader({
   getSession: (input) => getAuth().api.getSession(input),
 });
 
-// One database read per render: the (app) layout and its page both read the session. Outside a render
-// (server actions, route handlers) cache() calls straight through.
+// One database read per render. Outside a render (server actions, route handlers) cache() calls straight
+// through.
 const cachedSession = cache(async (): Promise<SessionData | null> => readSession(await headers()));
 
 /** The signed-in user's session, or null; throws SessionReadError when the read fails. */

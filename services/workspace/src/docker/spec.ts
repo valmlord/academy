@@ -3,15 +3,18 @@ import {
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
+  SPEC_LABEL,
   WORK_DIR,
   WORKSPACE_MOUNT,
   type WorkspaceKey,
   type WorkspaceNames,
   workspaceLabels,
 } from "../identity.js";
+import { SPEC_REVISION, specDigest } from "./spec-digest.js";
 
 // The create body of a workspace container (design 4.5). Every key is on an exact allowlist that U-spec pins
 // with its value: adding a key, here or in a later change, is a reviewed change of that guard.
+// A change of any value outside `Image` and `Labels` reaches existing workspaces through the spec label at their next start; a new image through its Id (ADR-0002 item 5 as amended by #92).
 
 /** What the builder needs, from the types of config and identity only. */
 export interface ContainerSpecInput {
@@ -71,9 +74,9 @@ export interface ContainerCreateBody {
   };
 }
 
-export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBody {
+/** The create body without `Image` and `Labels`, the part the spec label hashes. */
+function hardenedBody(input: ContainerSpecInput): Omit<ContainerCreateBody, "Image" | "Labels"> {
   return {
-    Image: input.image,
     // Numeric, so no passwd entry in the image is needed or trusted.
     User: `${LEARNER_UID}:${LEARNER_GID}`,
     // Exactly this one constant: no value from the service's config enters this `Env`. Of the bodies sent to Docker,
@@ -81,7 +84,6 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
     Env: [`HOME=${LEARNER_HOME}`],
     WorkingDir: WORK_DIR,
     Cmd: [...KEEPER_COMMAND],
-    Labels: workspaceLabels(input.instance, input.key, "container"),
     StopTimeout: STOP_TIMEOUT_SECONDS,
     HostConfig: {
       NanoCpus: input.limits.nanoCpus,
@@ -113,9 +115,25 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
   };
 }
 
+export function containerSpecDigest(input: ContainerSpecInput): string {
+  return specDigest(SPEC_REVISION, hardenedBody(input));
+}
+
+export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBody {
+  return {
+    Image: input.image,
+    ...hardenedBody(input),
+    Labels: {
+      ...workspaceLabels(input.instance, input.key, "container"),
+      [SPEC_LABEL]: containerSpecDigest(input),
+    },
+  };
+}
+
 // The exec of a terminal shell (design 3.2, ADR-0002 item 13): exact allowlists like the container create
 // body, pinned by U-exec-body. No `Privileged`, no `DetachKeys`: the shell gets no privilege the container lacks.
-// The kill exec (#110) is a second exact allowlist: no TTY, nothing attached.
+// The kill exec (#110) is a second exact allowlist: no TTY, nothing attached. The sweep exec (#125) is a third, with
+// the kill exec's settings.
 
 /** The size Docker gives the TTY until the browser's first `resize` corrects it (rows, columns). */
 const EXEC_CONSOLE_SIZE: [number, number] = [24, 80];
@@ -162,6 +180,58 @@ sleep ${KILL_GRACE_SECONDS}
 pkill -KILL -s "$sid"
 rm -f "$f"`;
 
+/**
+ * Pid files the startup sweep handles per container start (#125). One container run leaves at most one owed file per
+ * service crash with a session open, plus kills that could not start, because `/tmp` is wiped at stop and idle stop
+ * ends a run after `ENVIRONMENT_IDLE_STOP_MINUTES` (30 by default); 32 is far above that and bounds the script to 64 `pkill` runs and 32 `rm`
+ * arguments. Files past it wait for the next start or the container stop.
+ */
+const SWEEP_MAX_FILES = 32;
+/**
+ * HUP to KILL in the sweep, with the kill exec's value and reason. Its own constant because, unlike the kill exec,
+ * the service waits for the sweep's end, so `KILL_GRACE_SECONDS`'s comment would not hold for it.
+ */
+const SWEEP_GRACE_SECONDS = 2;
+/** The sweep script's `$0`: what `ps` and sh's error messages show for it. */
+const SWEEP_SCRIPT_NAME = "terminal-sweep";
+/**
+ * The sweep's report, its only output channel: a detached exec has no stdout to read. 10 and 11 avoid sh's own 1
+ * and 2, Docker's 126-128 and the signal exits from 129 up; 0 means no file other than the live ones was found.
+ */
+export const SWEEP_EXIT_SWEPT = 10;
+export const SWEEP_EXIT_CAPPED = 11;
+
+/**
+ * Ends the sessions of every pid file no live shell owns ($1..$n are the live tags, which hold no space, so a padded
+ * substring match is a membership test). The positional parameters are then reused as the list of files to remove,
+ * which stays safe for the learner-chosen names under `/tmp` where a space-joined variable would not. An unmatched
+ * glob yields the pattern itself, hence `-e`. Every file looked at goes, valid or not; `-f` keeps `read` off a FIFO,
+ * which would block it, and the content check is the kill script's, refusing session 1. HUP every owed session, wait
+ * once and only when a HUP was sent, so a start with nothing owed holds the workspace lock for one poll, then KILL.
+ * No `set -e`: a `pkill` that matches nothing must not stop the rest. Every name starts with `/tmp/`, so `rm` reads
+ * none as an option.
+ */
+const SWEEP_SCRIPT = `live=" $* "
+set --
+n=0; sids=; capped=
+for f in ${SCRATCH_DIR}/.terminal-*.pid; do
+  [ -e "$f" ] || continue
+  t=\${f#${SCRATCH_DIR}/.terminal-}; t=\${t%.pid}
+  case "$live" in *" $t "*) continue ;; esac
+  [ "$n" -lt ${SWEEP_MAX_FILES} ] || { capped=1; break; }
+  n=$((n + 1)); set -- "$@" "$f"
+  [ -f "$f" ] || continue
+  sid=; read -r sid < "$f"
+  [ "$sid" -gt 1 ] 2>/dev/null || continue
+  pkill -HUP -s "$sid"; sids="$sids $sid"
+done
+[ -z "$sids" ] || sleep ${SWEEP_GRACE_SECONDS}
+for sid in $sids; do pkill -KILL -s "$sid"; done
+[ "$#" -eq 0 ] || rm -f "$@"
+[ -z "$capped" ] || exit ${SWEEP_EXIT_CAPPED}
+[ "$n" -eq 0 ] || exit ${SWEEP_EXIT_SWEPT}
+exit 0`;
+
 export interface ExecCreateBody {
   AttachStdin: true;
   AttachStdout: true;
@@ -191,7 +261,18 @@ export interface KillExecCreateBody {
   WorkingDir: "/";
 }
 
-/** `Tty` must match the kill and cleanup exec create bodies. */
+export interface SweepExecCreateBody {
+  AttachStdin: false;
+  AttachStdout: false;
+  AttachStderr: false;
+  Tty: false;
+  /** The sweep script, then its $0 and the live tags ($1..$n). */
+  Cmd: [typeof EXEC_SHELL, "-c", string, typeof SWEEP_SCRIPT_NAME, ...string[]];
+  User: string;
+  WorkingDir: "/";
+}
+
+/** `Tty` must match the kill, sweep and cleanup exec create bodies. */
 export interface DetachedExecStartBody {
   Detach: true;
   Tty: false;
@@ -244,11 +325,27 @@ export function killExecCreateBody(tag: string): KillExecCreateBody {
   };
 }
 
+/**
+ * The kill exec's settings, for the same reasons. The tags are not checked, as in `killExecCreateBody`: the adapter
+ * is their only producer, and in the script they only ever sit inside a quoted `case` subject.
+ */
+export function shellSweepExecCreateBody(liveTags: readonly string[]): SweepExecCreateBody {
+  return {
+    AttachStdin: false,
+    AttachStdout: false,
+    AttachStderr: false,
+    Tty: false,
+    Cmd: [EXEC_SHELL, "-c", SWEEP_SCRIPT, SWEEP_SCRIPT_NAME, ...liveTags],
+    User: `${LEARNER_UID}:${LEARNER_GID}`,
+    WorkingDir: "/",
+  };
+}
+
 export function detachedExecStartBody(): DetachedExecStartBody {
   return { Detach: true, Tty: false };
 }
 
-// The exec of one command check: a third exact allowlist, pinned by U-exec-check. It runs as the slot uid with
+// The exec of one command check: a fourth exact allowlist, pinned by U-exec-check. It runs as the slot uid with
 // stdin attached for the checks tar and no TTY, so Docker frames stdout and stderr and the marker can be told
 // apart from the learner's output.
 
@@ -317,7 +414,7 @@ export function checkExecStartBody(): CheckExecStartBody {
   return { Detach: false, Tty: false };
 }
 
-// The cleanup exec of a check: a fourth exact allowlist, pinned by U-exec-check. Nothing attached and no TTY; it is
+// The cleanup exec of a check: a fifth exact allowlist, pinned by U-exec-check. Nothing attached and no TTY; it is
 // started detached and its exit code is the whole report.
 
 /** The cleanup script's `$0`: what `ps` and sh's error messages show for it. */

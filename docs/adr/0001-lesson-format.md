@@ -5,8 +5,9 @@
 - Issue: (bootstrap)
 - Amended: 2026-11-04, #68 (Decision 8: per-check attempt limits and mentor threshold; Decision 6:
   unknown check keys); 2026-11-21, #135 (Decision 6: the quiz threshold in task.md); 2026-11-24,
-  #239 (Decision 2: several courses and the course id; Decision 6: id uniqueness per course). Status
-  stays Proposed until Stepan accepts.
+  #239 (Decision 2: several courses and the course id; Decision 6: id uniqueness per course);
+  2026-12-01, #199 (Decision 9: command checks at run time, with a note on Decision 5; no format
+  change). Status stays Proposed until Stepan accepts.
 
 ## Context
 The methodologists produce lessons; the platform displays and checks them. If the format is not
@@ -86,6 +87,19 @@ agreement must be checked by a machine, not by text.
    the schema cannot tell such a check from another, so review checks it.
    The values repeat what the learner reads in task.md (its section on attempts and hints): the two
    agree, and lesson.yaml never states a limit or threshold the task text does not.
+9. Command checks at run time (amended 2026-12-01, #199; a note, no format change and no lesson to
+   migrate). A `command` check's `run` is a shell command line: the workspace service passes it to
+   `/bin/sh -c` in the lesson's container as the uid of a check slot, never the learner's, in the
+   working directory `/workspace/home/work` (the learner's tree), with these variables:
+   `ACADEMY_CHECKS_DIR`, a private copy of the lesson's `checks/` made for this run;
+   `ACADEMY_GRADER_SCRATCH`, the run's private directory that holds it; `HOME` and `TMPDIR`, new
+   empty directories in that one; and no agent key. A `run` names grader files through
+   `"$ACADEMY_CHECKS_DIR"`, never by a path relative to the working directory, and a grader keeps
+   every file it makes under `$ACADEMY_GRADER_SCRATCH` or `$TMPDIR` (ADR-0002 item 12, rule G). Exit
+   codes are ADR-0007 rule 3's; stdout is the learner-facing message; stderr is never shown.
+   Decision 5, note: "never gets into the browser" holds for `checks/` itself, which uid 1000 cannot
+   read during a check, and fails only as ADR-0002 item 12's residuals (1), (2), (7) and (8) state.
+   A check's stdout reaches the browser by design and carries no grader material (ADR-0007 item 5).
 
 ## Alternatives considered
 - MDX with frontmatter in a single file: convenient to write, but checks and hidden files still

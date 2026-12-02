@@ -7,7 +7,8 @@
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I3 of
-# check-image-migrations.sh, with --e2e the seed, the e2e suite, the course-unreadable and course-states specs
+# check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
+# course-unreadable and course-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
@@ -157,9 +158,11 @@ expect(name === project, "name");
 expect(services.db?.image === "postgres:17.6-alpine", "services.db.image");
 expect(services.web?.image === `academy-web:${tag}`, "services.web.image");
 expect(services.workspace?.image === `academy-workspace-service:${tag}`, "services.workspace.image");
+expect(services.egress?.image === `academy-workspace-service:${tag}`, "services.egress.image");
 expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name");
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
+expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
 for (const [kind, map] of [["networks", networks], ["volumes", volumes]]) {
   for (const [key, value] of Object.entries(map)) {
     expect(value.name.startsWith(`${project}_`) && value.external !== true, `${kind}.${key}`);
@@ -242,6 +245,11 @@ teardown() {
   # Before down: a probe workspace still on a stack network (red runs s-row, d-row) would block its removal.
   ids=$(docker ps -aq "${MANAGED[@]}") || tfail "list of $INSTANCE workspace containers"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of $INSTANCE workspace containers"; fi
+  # Before down too: an egress probe container left on ${PROJECT}_egress would block the network's removal and,
+  # running the service image, the image removal below.
+  ids=$(docker ps -aq --filter "name=^egress-rebind-$PROJECT-" --filter "name=^egress-client-$PROJECT-" \
+    --filter label=academy.workspace.test-run) || tfail "list of egress probe containers"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of egress probe containers"; fi
   "${base[@]}" down --remove-orphans || tfail "compose down --remove-orphans"
   ids=$(docker volume ls -q "${MANAGED[@]}") || tfail "list of $INSTANCE workspace volumes"
   if [ -n "$ids" ]; then docker volume rm $ids >/dev/null || tfail "docker volume rm of $INSTANCE workspace volumes"; fi
@@ -348,9 +356,22 @@ run_e2e_stages() {
   seed_password=$(openssl rand -hex 24)
   local e2e_env=("${envv[@]}" ACADEMY_SKIP_ROOT_ENV=1
     "DATABASE_URL=postgres://academy:academy@127.0.0.1:$DB_PORT_T31/academy" SEED_EMAIL=learner@example.com
-    "SEED_PASSWORD=$seed_password" "E2E_BASE_URL=http://127.0.0.1:$WEB_PORT_T31" E2E_TERMINAL=1 E2E_WEBKIT=1 E2E_DISPOSABLE_STACK=1)
+    "SEED_PASSWORD=$seed_password" "E2E_BASE_URL=http://127.0.0.1:$WEB_PORT_T31" E2E_TERMINAL=1 E2E_WEBKIT=1
+    E2E_FIREFOX=1 E2E_DISPOSABLE_STACK=1)
   if "${e2e_env[@]}" pnpm seed; then echo "$PREFIX OK seed"; else echo "$PREFIX FAIL seed"; status=1; fi
   if "${e2e_env[@]}" pnpm test:e2e; then echo "$PREFIX OK e2e"; else echo "$PREFIX FAIL e2e"; status=1; fi
+  # #192: volume-recreated.spec.ts removes one lesson's workspace container and volume of this run's instance and
+  # takes the recreated-note screenshots and the destructive button colours (under --design-shots when given).
+  rm -f apps/web/test-results/volume-recreated.json
+  if "${e2e_env[@]}" E2E_VOLUME_RECREATED=1 "E2E_COMPOSE_PROJECT=$PROJECT" "E2E_WORKSPACE_INSTANCE=$INSTANCE" \
+    ${design_shots:+"E2E_DESIGN_SHOTS_DIR=$design_shots"} PLAYWRIGHT_JSON_OUTPUT_NAME=test-results/volume-recreated.json \
+    pnpm --filter @academy/web exec playwright test e2e/volume-recreated.spec.ts --project=chromium \
+    --output test-results/volume-recreated --reporter=list,json && report_ran_every_test volume-recreated; then
+    echo "$PREFIX OK volume-recreated"
+  else
+    echo "$PREFIX FAIL volume-recreated"
+    status=1
+  fi
   if web_log_clean web-log; then echo "$PREFIX OK web-log"; else status=1; fi
   # #96, #255: course-unreadable.spec.ts and course-states.spec.ts change the course root in this run's web
   # container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts back and
@@ -475,6 +496,8 @@ api reach
 echo "$PREFIX OK workspace service reaches Docker (P7)"
 "${envv[@]}" "COMPOSE_FILE=docker-compose.yml:$OVERRIDE" bash apps/web/scripts/check-image-migrations.sh
 echo "$PREFIX OK check-image-migrations.sh"
+"${envv[@]}" bash services/workspace/test/network/probe-egress.sh "$PROJECT"
+echo "$PREFIX OK probe egress"
 if [ -n "$with_e2e" ]; then run_e2e_stages; fi
 probe "docker-compose.yml:$OVERRIDE" --rows c2
 echo "$PREFIX OK probe c2 (db published: the D-row target is reachable, positive control)"

@@ -14,6 +14,7 @@ import {
   LABEL,
   type Labels,
   listFilter,
+  SPEC_LABEL,
   STARTER_MARKER,
   WORKSPACE_MOUNT,
   type WorkspaceKey,
@@ -30,8 +31,10 @@ import {
   type GcResult,
   type ManagedContainer,
   type ManagedVolume,
+  type RecreateReason,
   type ShellHandle,
   type ShellSpec,
+  type ShellSweepResult,
   type WorkspaceExit,
   type WorkspaceInfo,
   type WorkspaceRuntime,
@@ -41,9 +44,11 @@ import { openCheckProcess } from "./check-process.js";
 import type { DockerEngine } from "./engine.js";
 import { checkImage, createOrAdoptContainer, ensureVolume, labelsMatchKey } from "./objects.js";
 import { type ContainerInspect, NEVER_STARTED_AT, type VolumeInspect } from "./schemas.js";
+import { runShellSweep } from "./shell-sweep.js";
 import {
   type ContainerSpecInput,
   checkExecCreateBody,
+  containerSpecDigest,
   execCreateBody,
   killExecCreateBody,
   STOP_TIMEOUT_SECONDS,
@@ -93,6 +98,17 @@ function exitOf(container: ContainerInspect): WorkspaceExit | null {
   return { code: ExitCode, reason: exitReasonOf(OOMKilled, ExitCode) };
 }
 
+/** Spec first, so a container that differs in both reports `spec`. */
+function recreateReason(
+  container: ContainerInspect,
+  currentDigest: string,
+  configuredImageId: string,
+): RecreateReason | null {
+  if (container.Config.Labels[SPEC_LABEL] !== currentDigest) return "spec";
+  if (container.Image !== configuredImageId) return "image";
+  return null;
+}
+
 /**
  * The GC predicate of design 5.1: managed and of this instance, whether or not the key labels parse, because
  * reconcile must be able to clean up a damaged container of its own, never anyone else's.
@@ -137,6 +153,14 @@ export class DockerRuntime implements WorkspaceRuntime {
     }
     if (existing.State.Running) {
       return this.#result(spec, "running", existing.Id, existing.Config.Image);
+    }
+    // ADR-0002 item 5 as amended by #92: only a container that is not running gets here.
+    const imageId = await checkImage(this.#engine, spec.image);
+    const reason = recreateReason(existing, containerSpecDigest(input), imageId);
+    if (reason !== null) {
+      const created = await this.#replaceContainer(existing.Id, spec.key, input);
+      const result = await this.#startNeverStarted(created, spec.image, spec, input);
+      return { ...result, recreated: reason };
     }
     if (existing.State.StartedAt === NEVER_STARTED_AT) {
       return this.#startNeverStarted(existing.Id, existing.Config.Image, spec, input);
@@ -287,6 +311,7 @@ export class DockerRuntime implements WorkspaceRuntime {
     const stream = await this.#engine.startExec(execId);
     const engine = this.#engine;
     return {
+      tag,
       stream,
       resize: (cols, rows) => engine.resizeExec(execId, cols, rows),
       exitCode: async () => {
@@ -300,6 +325,16 @@ export class DockerRuntime implements WorkspaceRuntime {
         await engine.startDetachedExec(killId);
       },
     };
+  }
+
+  /**
+   * The label-checked inspect by key, then the sweep exec by the inspected Id, like `openShell`. A missing or stopped
+   * container has no pid file left: `/tmp` is a tmpfs that goes with the container's run.
+   */
+  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
+    const { container } = await this.#checkedObjects(key);
+    if (container === null || !container.State.Running) return { kind: "container-not-running" };
+    return runShellSweep(this.#engine, container.Id, liveTags);
   }
 
   /**
@@ -346,6 +381,7 @@ export class DockerRuntime implements WorkspaceRuntime {
       throw new CheckNotStartedError(stageOfExecCreateFailure(error), "exec-create", error);
     }
     let socket: Duplex;
+    spec.beforeExecStart?.();
     try {
       socket = await this.#engine.startAttachedExec(execId);
     } catch (error: unknown) {
@@ -410,8 +446,8 @@ export class DockerRuntime implements WorkspaceRuntime {
 
   /**
    * Starts the container and returns the Id that runs. A start 404 on a container just inspected means its
-   * network is gone (pruned by hand): the container is removed by Id after re-checking its labels and created
-   * again, which ensures the network first. One retry; a second failure reaches the caller.
+   * network is gone (pruned by hand): the container is replaced by `#replaceContainer`, which ensures the volume
+   * and the network. One retry; a second failure reaches the caller.
    */
   async #start(
     containerId: string,
@@ -424,11 +460,21 @@ export class DockerRuntime implements WorkspaceRuntime {
     } catch (error: unknown) {
       if (!(error instanceof DockerApiError && error.statusCode === NOT_FOUND)) throw error;
     }
-    await this.#removeChecked(containerId, spec.key, input.names.container);
-    const recreated = await createOrAdoptContainer(this.#engine, input);
+    const recreated = await this.#replaceContainer(containerId, spec.key, input);
     await this.#copyStarterUnlessMarked(recreated, spec);
     await this.#engine.startContainer(recreated);
     return recreated;
+  }
+
+  /** The volume first: the create mounts it by name, and Docker would make an absent one without our labels (ADR-0010 item 8 as amended by #181). */
+  async #replaceContainer(
+    containerId: string,
+    key: WorkspaceKey,
+    input: ContainerSpecInput,
+  ): Promise<string> {
+    await ensureVolume(this.#engine, this.#instance, key);
+    await this.#removeChecked(containerId, key, input.names.container);
+    return createOrAdoptContainer(this.#engine, input);
   }
 
   async #removeChecked(containerId: string, key: WorkspaceKey, name: string): Promise<void> {
@@ -457,6 +503,7 @@ export class DockerRuntime implements WorkspaceRuntime {
         image,
         exit: null,
       },
+      recreated: null,
     };
   }
 }

@@ -139,6 +139,23 @@ describe("WorkspaceManager.ensure and get", () => {
     expect(courseReads.courseIds).toEqual(["course-a"]);
   });
 
+  it("L1: logs one info line with the workspace id and the reason when the runtime re-created the container", async () => {
+    const { manager, runtime, logged } = setup();
+    runtime.recreateNext = "image";
+
+    await manager.ensure(KEY);
+
+    expect(logged).toEqual([`workspace re-created: ${ID} (image)`]);
+  });
+
+  it("L2: logs nothing for an ensure that did not re-create", async () => {
+    const { manager, logged } = setup();
+
+    await manager.ensure(KEY);
+
+    expect(logged).toEqual([]);
+  });
+
   it("answers lesson-not-found when the root lists no such course, before any runtime call", async () => {
     const { manager, runtime } = setup({ courseUnlisted: true });
 
@@ -214,6 +231,26 @@ describe("WorkspaceManager.stop, remove and activity", () => {
 
     manager.activity(KEY);
 
+    expect((await manager.get(KEY)).idle?.stopAt).toBe(T0 + 40 * MINUTE);
+  });
+
+  it("a check touch moves the window of a tracked workspace and ignores an untracked one", async () => {
+    const { manager, clock } = setup();
+    manager.touchFromCheck(KEY);
+    const untracked = (() => {
+      try {
+        manager.activity(KEY);
+        return null;
+      } catch (error: unknown) {
+        return error;
+      }
+    })();
+    await manager.ensure(KEY);
+    clock.now = T0 + 10 * MINUTE;
+
+    manager.touchFromCheck(KEY);
+
+    expect(untracked).toBeInstanceOf(WorkspaceNotRunningError);
     expect((await manager.get(KEY)).idle?.stopAt).toBe(T0 + 40 * MINUTE);
   });
 

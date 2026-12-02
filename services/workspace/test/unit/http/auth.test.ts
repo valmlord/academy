@@ -127,7 +127,7 @@ describe("the route table", () => {
     expect(statuses).toEqual(Object.fromEntries(Object.keys(statuses).map((name) => [name, 401])));
   });
 
-  it("contains the six routes of the API besides /healthz", () => {
+  it("contains the seven routes of the API besides /healthz", () => {
     const { routes } = openApp();
     const workspace = "/v1/users/:userId/courses/:courseId/lessons/:lessonId/workspace";
 
@@ -140,6 +140,7 @@ describe("the route table", () => {
       `POST ${workspace}/stop`,
       `POST ${workspace}/activity`,
       `DELETE ${workspace}`,
+      `POST ${workspace}/checks/:checkId/run`,
     ]) {
       expect(names).toContain(name);
     }

@@ -104,19 +104,20 @@ _exit(0)
 '''
 
 
-def python_files(directories: tuple[Path, ...] = OLD_API_SCANNED_DIRS) -> list[Path]:
+def python_files(root: Path, directories: tuple[Path, ...] = OLD_API_SCANNED_DIRS) -> list[Path]:
     files: list[Path] = []
     for directory in directories:
-        if directory.is_dir():
-            files += sorted(path for path in directory.rglob("*.py") if "__pycache__" not in path.parts)
+        if (root / directory).is_dir():
+            files += sorted(path.relative_to(root) for path in (root / directory).rglob("*.py")
+                            if "__pycache__" not in path.relative_to(root).parts)
     return files
 
 
-def parse_all(problems: list[str]) -> dict[Path, ast.Module]:
+def parse_all(root: Path, problems: list[str]) -> dict[Path, ast.Module]:
     trees: dict[Path, ast.Module] = {}
-    for path in python_files():
+    for path in python_files(root):
         try:
-            trees[path] = ast.parse(path.read_bytes(), filename=str(path))
+            trees[path] = ast.parse((root / path).read_bytes(), filename=str(path))
         except (SyntaxError, ValueError) as error:
             line = getattr(error, "lineno", None)
             problems.append(f"пункт 8: {path.as_posix()} не разбирается как Python" + (f" (строка {line})" if line else ""))
@@ -138,8 +139,8 @@ def module_level_names(tree: ast.Module) -> list[ast.AST]:
     return bound
 
 
-def signature_problems(trees: dict[Path, ast.Module]) -> list[str]:
-    if not LATE_FEE.is_file():
+def signature_problems(root: Path, trees: dict[Path, ast.Module]) -> list[str]:
+    if not (root / LATE_FEE).is_file():
         return [f"пункт 7: {LATE_FEE.as_posix()} не найден"]
     tree = trees.get(LATE_FEE)
     if tree is None:
@@ -250,9 +251,9 @@ def twin_problems(trees: dict[Path, ast.Module]) -> list[str]:
     return problems
 
 
-def old_api_problems(trees: dict[Path, ast.Module]) -> list[str]:
+def old_api_problems(root: Path, trees: dict[Path, ast.Module]) -> list[str]:
     problems: list[str] = []
-    if OLD_API.exists():
+    if (root / OLD_API).exists():
         problems.append(f"пункт 9: {OLD_API.as_posix()} не удалён")
     sources = json.loads((DATA / "old_api_bodies.json").read_text(encoding="utf-8"))["functions"]
     pristine = {body_fingerprint(node) for source in sources.values() for node in ast.parse(source).body
@@ -347,17 +348,6 @@ def probe_problems(record: dict[str, object] | None, timed_out: bool) -> list[st
 def main() -> int:
     pristine_ids = json.loads((DATA / "pristine_tests.json").read_text(encoding="utf-8"))["tests"]
     problems: list[str] = []
-    trees = parse_all(problems)
-    problems += signature_problems(trees)
-    problems += call_problems(trees)
-    problems += twin_problems(trees)
-    problems += old_api_problems(trees)
-    problems += pristine_test_problems(trees, pristine_ids)
-    if problems:
-        print("Не пройдено (статическая часть, код не запускался):")
-        for problem in problems:
-            print(f"- {problem}")
-        return 1
     grid = json.loads((DATA / "late_fee_grid.json").read_text(encoding="utf-8"))["points"]
     statement = json.loads((DATA / "statement_grid.json").read_text(encoding="utf-8"))
     inputs = {"grid": [[point["amount"], point["days"]] for point in grid], "positional": list(POSITIONAL_PROBE),
@@ -368,6 +358,17 @@ def main() -> int:
     scratch = make_scratch()
     try:
         copy = copy_workspace(Path(".").resolve(), scratch)
+        trees = parse_all(copy, problems)
+        problems += signature_problems(copy, trees)
+        problems += call_problems(trees)
+        problems += twin_problems(trees)
+        problems += old_api_problems(copy, trees)
+        problems += pristine_test_problems(trees, pristine_ids)
+        if problems:
+            print("Не пройдено (статическая часть, код не запускался):")
+            for problem in problems:
+                print(f"- {problem}")
+            return 1
         probe = run_child(PROBE, [str(copy / "src"), json.dumps(inputs)], copy, scratch, PROBE_TIMEOUT_SEC)
         problems += probe_problems(probe.record, probe.timed_out)
         problems += suite_problems(Path(".").resolve(), scratch, frozenset(pristine_ids), "пункт 10")
