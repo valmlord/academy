@@ -7,7 +7,7 @@
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I3 of
-# check-image-migrations.sh, with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
+# check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable and course-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
@@ -158,9 +158,11 @@ expect(name === project, "name");
 expect(services.db?.image === "postgres:17.6-alpine", "services.db.image");
 expect(services.web?.image === `academy-web:${tag}`, "services.web.image");
 expect(services.workspace?.image === `academy-workspace-service:${tag}`, "services.workspace.image");
+expect(services.egress?.image === `academy-workspace-service:${tag}`, "services.egress.image");
 expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name");
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
+expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
 for (const [kind, map] of [["networks", networks], ["volumes", volumes]]) {
   for (const [key, value] of Object.entries(map)) {
     expect(value.name.startsWith(`${project}_`) && value.external !== true, `${kind}.${key}`);
@@ -243,6 +245,11 @@ teardown() {
   # Before down: a probe workspace still on a stack network (red runs s-row, d-row) would block its removal.
   ids=$(docker ps -aq "${MANAGED[@]}") || tfail "list of $INSTANCE workspace containers"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of $INSTANCE workspace containers"; fi
+  # Before down too: an egress probe container left on ${PROJECT}_egress would block the network's removal and,
+  # running the service image, the image removal below.
+  ids=$(docker ps -aq --filter "name=^egress-rebind-$PROJECT-" --filter "name=^egress-client-$PROJECT-" \
+    --filter label=academy.workspace.test-run) || tfail "list of egress probe containers"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of egress probe containers"; fi
   "${base[@]}" down --remove-orphans || tfail "compose down --remove-orphans"
   ids=$(docker volume ls -q "${MANAGED[@]}") || tfail "list of $INSTANCE workspace volumes"
   if [ -n "$ids" ]; then docker volume rm $ids >/dev/null || tfail "docker volume rm of $INSTANCE workspace volumes"; fi
@@ -489,6 +496,8 @@ api reach
 echo "$PREFIX OK workspace service reaches Docker (P7)"
 "${envv[@]}" "COMPOSE_FILE=docker-compose.yml:$OVERRIDE" bash apps/web/scripts/check-image-migrations.sh
 echo "$PREFIX OK check-image-migrations.sh"
+"${envv[@]}" bash services/workspace/test/network/probe-egress.sh "$PROJECT"
+echo "$PREFIX OK probe egress"
 if [ -n "$with_e2e" ]; then run_e2e_stages; fi
 probe "docker-compose.yml:$OVERRIDE" --rows c2
 echo "$PREFIX OK probe c2 (db published: the D-row target is reachable, positive control)"

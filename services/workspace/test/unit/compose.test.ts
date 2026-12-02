@@ -152,6 +152,67 @@ describe("docker-compose.yml, web and the service (#32)", () => {
   });
 });
 
+// #88: the egress proxy sits alone on its own network, which is not internal; nothing routes a workspace through
+// it yet.
+describe("docker-compose.yml, the egress proxy (U-compose)", () => {
+  const rawServices = z
+    .looseObject({ services: z.record(z.string(), z.record(z.string(), z.unknown())) })
+    .parse(readYaml("docker-compose.yml")).services;
+
+  it("runs the egress entry of the workspace service image, hardened, with nothing mounted or passed", () => {
+    expect(rawServices["egress"]).toEqual({
+      image: "academy-workspace-service:${WORKSPACE_SERVICE_IMAGE_TAG:-local}",
+      command: ["node", "dist/egress/main.js"],
+      init: true,
+      restart: "unless-stopped",
+      user: "65534:65534",
+      read_only: true,
+      cap_drop: ["ALL"],
+      security_opt: ["no-new-privileges:true"],
+      mem_limit: "256m",
+      pids_limit: 64,
+      cpus: 1,
+      networks: ["egress"],
+      logging: { driver: "json-file", options: { "max-size": "10m", "max-file": "3" } },
+      healthcheck: {
+        test: [
+          "CMD",
+          "node",
+          "-e",
+          "const s=require('node:net').connect(3128,'127.0.0.1');s.on('connect',()=>{s.destroy();process.exit(0)});s.on('error',()=>process.exit(1))",
+        ],
+        interval: "10s",
+        timeout: "3s",
+        retries: 10,
+        start_period: "5s",
+      },
+    });
+    expect(rawServices["egress"]?.["image"]).toBe(rawServices["workspace"]?.["image"]);
+  });
+
+  it("has no build, ports, volumes, environment, env_file or depends_on", () => {
+    const egress = service("egress");
+
+    expect(rawServices["egress"]).not.toHaveProperty("build");
+    expect(egress.ports).toBeUndefined();
+    expect(egress.volumes).toBeUndefined();
+    expect(egress.environment).toBeUndefined();
+    expect(egress.env_file).toBeUndefined();
+    expect(egress.depends_on).toBeUndefined();
+  });
+
+  it("puts the proxy alone on egress, a network that is not internal", () => {
+    const members = Object.entries(compose.services)
+      .filter(([, other]) => (other.networks ?? []).includes("egress"))
+      .map(([name]) => name);
+
+    expect(compose.networks).toHaveProperty("egress");
+    expect(compose.networks?.["egress"]?.internal).toBeUndefined();
+    expect(members).toEqual(["egress"]);
+    expect(service("egress").networks).toEqual(["egress"]);
+  });
+});
+
 // U-compose-key (#115): stated as the effect, so a renamed key, an env_file or a new service is caught too, not
 // only the variable's own name under web.
 describe("docker-compose.yml, the agent API key (U-compose-key)", () => {
