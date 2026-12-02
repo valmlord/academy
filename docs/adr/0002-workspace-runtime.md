@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -483,3 +483,46 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     learner code; a check run as uid 1000 can still read a live shell's environment (above)." reads: "Lesson checks
     (#34) never get it in their environment: the check and cleanup exec bodies have no `Env` and the runtime passes
     no key toward them (item 12), and a check runs as a slot uid, which cannot read a shell's environment (above)."
+- #92 (Proposed), 2026-12-01. A workspace that is not running is re-created at its next start when its spec or image
+  differs. Proposed until Stepan accepts it in the #92 PR; the text above stays, and the text here wins once accepted.
+  - Decision, the "Limits" bullet: "and after it for every workspace created before it unless #88 re-creates existing
+    ones" reads "and after it for a workspace created before it until that workspace's next start (item 5 as amended
+    by #92)".
+  - Item 3 gains, after "immutable after create.": "A workspace container also carries `academy.workspace.spec` (item 5
+    as amended by #92). It is not part of the identity record: no identity check (`parseWorkspaceLabels`,
+    `labelsMatchKey`) reads it, and a container without it is valid."
+  - Item 5, the passage from "The spec, the hardening and the limits apply when a container is created" to "both are
+    follow-up work." reads: "The spec, the hardening and the limits apply when a container is created. An ensure that
+    finds the workspace's container not running (stopped, or never started) re-creates it when it differs from what
+    the service would create now, and starts it as it is otherwise; this ensure is the workspace's next start. The
+    container differs when its label `academy.workspace.spec` is absent or is not the digest the service computes now,
+    or when its image Id (the container's `Image`) is not the Id of the configured image. The digest is SHA-256 over
+    the create body without `Labels` and `Image`, serialised as JSON with object keys sorted, together with the
+    constant `SPEC_REVISION` in `services/workspace/src/docker/spec-digest.ts`. A change that must reach existing
+    workspaces and that the digest does not cover (a label, an option of the network object) bumps `SPEC_REVISION`.
+    So a change of the body outside `Labels` and `Image` (a hardening key, a limit, the network name), a new
+    `SPEC_REVISION` and, through the Id compare, an image rebuilt under the same tag each re-create a workspace once,
+    at its next start, and so does the first start after #92 of a container made before it, which has no label. A
+    running container (Docker's `State.Running`, also true while it is paused) is never re-created or stopped for
+    this: it keeps the image, HostConfig and network it was created with until it stops (idle stop, `POST W/stop`, a
+    stop by hand) and is started again. When the configured image is missing, that ensure answers 409
+    `image-missing` (ADR-0010 item 6) and leaves the container as it is; it never starts it on its old image. The
+    re-create keeps the volume and runs in this order: the image check, the volume ensure, the removal of the old
+    container by its Id after a fresh label check and without `force`, the create, the starter copy when the volume
+    has no starter marker (item 4), the start; item 7 lists what a crash between two steps leaves. The label schema
+    is never bumped to force a re-create: objects of another schema are refused, not re-created (ADR-0010 item 12).
+    Residuals: a change made by hand to a container (`docker update`) is not seen; a container made before #92 from
+    an image whose own labels carry `academy.workspace.spec` with the current digest reads as current, because
+    Docker merges the image's labels into the container's, a label of the create body wins over the image's
+    (measured for #92 on Docker 29.9.2), and only containers made since #92 carry the label in their create body."
+  - Item 6, residual box: "Until the egress filter ships, and after it for every workspace created before it unless
+    #88 re-creates it (item 5):" reads "Until the egress filter ships, and after it for a workspace created before it
+    until that workspace's next start (item 5 as amended by #92):". Residual 5's "until that workspace is re-created
+    (item 5)" stays; item 5 as amended says when that is.
+  - Item 7 gains, after its first sentence: "A re-create (item 5 as amended by #92) leaves only states of this list: a
+    crash before the removal leaves the old container, which the next ensure re-creates; after the removal, the volume
+    only; after the create, a never-started container of the current spec, with the starter marker when the volume
+    had it. No step of a re-create removes the volume."
+  - Item 10: "A rebuilt image reaches only workspaces created after the rebuild: an existing container keeps its image
+    until it is removed (item 5; #92 for re-creation)." reads "A rebuilt image reaches each workspace at its next
+    start (item 5 as amended by #92)."

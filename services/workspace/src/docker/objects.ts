@@ -100,9 +100,12 @@ export async function ensureVolume(
 /**
  * Checked before a container create, because the create answers 404 for a missing image and a missing
  * network alike, and only the image is the caller's to fix.
+ * Returns the image Id, which a container that is not running is compared with (ADR-0002 item 5 as amended by #92).
  */
-export async function checkImage(engine: DockerEngine, image: string): Promise<void> {
-  if ((await engine.inspectImage(image)) === null) throw new ImageMissingError(image);
+export async function checkImage(engine: DockerEngine, image: string): Promise<string> {
+  const found = await engine.inspectImage(image);
+  if (found === null) throw new ImageMissingError(image);
+  return found.Id;
 }
 
 /**
