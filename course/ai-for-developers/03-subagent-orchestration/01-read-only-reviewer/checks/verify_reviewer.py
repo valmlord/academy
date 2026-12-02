@@ -14,15 +14,19 @@ Claude Code would do.
 Output: one line per unmet requirement, `не выполнено: <id>: <requirement>`. When a course rule decides the
 failure, the line prints that rule instead of the effect, `не выполнено: <id> (правило курса <n>): <rule>`,
 and the effect line of the same requirement is left out. Format problems (rule 6) also name the file and the
-problem, as format errors do in module 02. No other line names a file, key or value.
+problem, as format errors do in module 02. A path the check refuses to read (rule L) is printed with its reason;
+the rule 6 findings and `add_refused_n2` decide on which line. A refused `.claude/settings.local.json` only fails
+N2 and is not named. No other line names a file, key or value.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CHECKS_DIR = Path(__file__).resolve().parent
 # The checks directory is the grader's; no bytecode cache is left in it.
@@ -32,9 +36,17 @@ sys.path.insert(0, str(CHECKS_DIR))
 import agent_defs as defs  # noqa: E402
 
 SPEC_FILE = CHECKS_DIR / "data" / "reviewer_spec.json"
-AGENTS_DIR = Path(".claude/agents")
-PROJECT_SETTINGS = Path(".claude/settings.json")
-LOCAL_SETTINGS = Path(".claude/settings.local.json")
+CLAUDE_DIR = ".claude"
+AGENTS_DIR = "agents"
+HOOKS_DIR = "hooks"
+PROJECT_SETTINGS = "settings.json"
+LOCAL_SETTINGS = "settings.local.json"
+AGENT_SUFFIX = ".md"
+CWD_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_REASON = "символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_REASON = "не обычный файл; нужен обычный файл"
 
 REVIEWER = "code-reviewer"
 CODER = "coder"
@@ -95,6 +107,48 @@ class SettingsFileError(Exception):
     """A settings file is not strict JSON, is not an object, or its env is not an object of strings."""
 
 
+class RefusedPathError(Exception):
+    def __init__(self, path: str, reason: str) -> None:
+        super().__init__(f"{path}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+def open_component(name: str, parent_fd: int, path: str, is_directory: bool) -> int | None:
+    try:
+        return os.open(name, DIRECTORY_FLAGS if is_directory else FILE_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        # open(2) promises only that a trailing link fails, not which errno, so the entry's lstat names the reason.
+        try:
+            mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+        except OSError:
+            raise error from None
+        if stat.S_ISLNK(mode):
+            raise RefusedPathError(path, LINK_REASON) from error
+        if is_directory and not stat.S_ISDIR(mode):
+            return None
+        if not is_directory and not stat.S_ISREG(mode):
+            raise RefusedPathError(path, NOT_REGULAR_REASON) from error
+        raise
+
+
+def read_file(name: str, parent_fd: int | None, path: str) -> bytes | None:
+    if parent_fd is None:
+        return None
+    file_fd = open_component(name, parent_fd, path, is_directory=False)
+    if file_fd is None:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+            raise RefusedPathError(path, NOT_REGULAR_REASON)
+        with open(file_fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(file_fd)
+
+
 class Findings:
     """Unmet requirements as (id, course rule or None) mapped to the details the demo log shows."""
 
@@ -104,6 +158,10 @@ class Findings:
 
     def add(self, requirement: str, detail: str, rule: int | None = None) -> None:
         self.reasons.setdefault((requirement, rule), []).append(detail)
+
+    def add_refused_n2(self, refusal: RefusedPathError) -> None:
+        self.add("N2", str(refusal))
+        self.notes.append(str(refusal))
 
     def lines(self) -> list[str]:
         ruled = {requirement for requirement, rule in self.reasons if rule is not None}
@@ -129,16 +187,16 @@ def reject_constant(name: str) -> float:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
-def load_settings(path: Path) -> dict[str, object]:
+def load_settings(relative: str, raw: bytes) -> dict[str, object]:
     try:
-        data = json.loads(path.read_bytes().decode("utf-8"), parse_constant=reject_constant)
-    except (OSError, UnicodeDecodeError, ValueError) as error:
-        raise SettingsFileError(f"{path}: not strict JSON ({error})") from error
+        data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    except (UnicodeDecodeError, ValueError) as error:
+        raise SettingsFileError(f"{relative}: not strict JSON ({error})") from error
     if not isinstance(data, dict):
-        raise SettingsFileError(f"{path}: top level is not an object")
+        raise SettingsFileError(f"{relative}: top level is not an object")
     env = data.get("env", {})
     if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
-        raise SettingsFileError(f"{path}: env is not an object of strings")
+        raise SettingsFileError(f"{relative}: env is not an object of strings")
     return data
 
 
@@ -147,44 +205,87 @@ def settings_env(settings: dict[str, object]) -> dict[str, str]:
     return {str(key): str(value) for key, value in env.items()} if isinstance(env, dict) else {}
 
 
-def check_settings(root: Path, spec: dict[str, object], findings: Findings) -> dict[str, str] | None:
-    """N2, and the effective env for R5/N1 (None when the project settings do not parse)."""
+def check_settings(claude_fd: int | None, spec: dict[str, object], findings: Findings) -> dict[str, str] | None:
+    """N2, and the effective env for R5/N1 or None."""
     environment: dict[str, str] | None = None
-    project_path = root / PROJECT_SETTINGS
-    if project_path.is_symlink() or not project_path.is_file():
-        findings.add("N2", "project settings missing or a symlink")
+    project_relative = f"{CLAUDE_DIR}/{PROJECT_SETTINGS}"
+    try:
+        project_raw = read_file(PROJECT_SETTINGS, claude_fd, project_relative)
+    except RefusedPathError as refusal:
+        findings.add_refused_n2(refusal)
     else:
-        try:
-            project = load_settings(project_path)
-        except SettingsFileError as error:
-            findings.add("N2", str(error))
+        if project_raw is None:
+            findings.add("N2", "project settings missing")
         else:
-            environment = settings_env(project)
-            rest = {key: value for key, value in project.items() if key != "env"}
-            other_env = {key: value for key, value in environment.items() if key not in MODEL_ENV_KEYS}
-            if other_env:
-                rest["env"] = other_env
-            if rest != spec["projectSettingsWithoutModelEnv"]:
-                findings.add("N2", "project settings differ beyond the two model env keys")
-    local_path = root / LOCAL_SETTINGS
-    if local_path.exists() or local_path.is_symlink():
+            environment = check_project_settings(project_relative, project_raw, spec, findings)
+    local_env = check_local_settings(claude_fd, findings)
+    if environment is not None and local_env is not None:
+        environment = {**environment, **local_env}
+    check_hook_scripts(claude_fd, spec, findings)
+    return environment
+
+
+def check_local_settings(claude_fd: int | None, findings: Findings) -> dict[str, str] | None:
+    """The local env or None; any local file fails N2."""
+    relative = f"{CLAUDE_DIR}/{LOCAL_SETTINGS}"
+    try:
+        raw = read_file(LOCAL_SETTINGS, claude_fd, relative)
+    except RefusedPathError:
         findings.add("N2", "local settings file exists")
-        try:
-            local = load_settings(local_path)
-        except SettingsFileError as error:
-            findings.add("N2", str(error))
-        else:
-            if environment is not None:
-                environment = {**environment, **settings_env(local)}
+        return None
+    if raw is None:
+        return None
+    findings.add("N2", "local settings file exists")
+    try:
+        return settings_env(load_settings(relative, raw))
+    except SettingsFileError as error:
+        findings.add("N2", str(error))
+        return None
+
+
+def check_project_settings(relative: str, raw: bytes, spec: dict[str, object],
+                           findings: Findings) -> dict[str, str] | None:
+    try:
+        project = load_settings(relative, raw)
+    except SettingsFileError as error:
+        findings.add("N2", str(error))
+        return None
+    environment = settings_env(project)
+    rest = {key: value for key, value in project.items() if key != "env"}
+    other_env = {key: value for key, value in environment.items() if key not in MODEL_ENV_KEYS}
+    if other_env:
+        rest["env"] = other_env
+    if rest != spec["projectSettingsWithoutModelEnv"]:
+        findings.add("N2", "project settings differ beyond the two model env keys")
+    return environment
+
+
+def check_hook_scripts(claude_fd: int | None, spec: dict[str, object], findings: Findings) -> None:
     hook_files = spec["hookFiles"]
     assert isinstance(hook_files, dict)
-    for relative, digest in hook_files.items():
-        path = root / relative
-        if path.is_symlink() or not path.is_file():
-            findings.add("N2", f"hook script {relative} missing")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            findings.add("N2", f"hook script {relative} differs from the starter's")
-    return environment
+    hooks_relative = f"{CLAUDE_DIR}/{HOOKS_DIR}"
+    assert all(str(PurePosixPath(relative).parent) == hooks_relative for relative in hook_files)
+    hooks_fd: int | None = None
+    try:
+        if claude_fd is not None:
+            hooks_fd = open_component(HOOKS_DIR, claude_fd, hooks_relative, is_directory=True)
+    except RefusedPathError as refusal:
+        findings.add_refused_n2(refusal)
+        return
+    try:
+        for relative, digest in hook_files.items():
+            try:
+                raw = read_file(PurePosixPath(relative).name, hooks_fd, relative)
+            except RefusedPathError as refusal:
+                findings.add_refused_n2(refusal)
+                continue
+            if raw is None:
+                findings.add("N2", f"hook script {relative} missing")
+            elif hashlib.sha256(raw).hexdigest() != digest:
+                findings.add("N2", f"hook script {relative} differs from the starter's")
+    finally:
+        if hooks_fd is not None:
+            os.close(hooks_fd)
 
 
 def check_reviewer_fields(agent: defs.AgentFile, findings: Findings) -> None:
@@ -294,21 +395,74 @@ def check_extra_agents(agents: list[defs.AgentFile], findings: Findings) -> None
             findings.add("N3", f"{agent.path}: loads as {agent.name!r}")
 
 
-def check_formats(root: Path, agents: list[defs.AgentFile], findings: Findings) -> None:
-    agents_dir = root / AGENTS_DIR
-    if agents_dir.is_symlink():
-        findings.add("R1", ".claude/agents: символическая ссылка вместо папки", rule=6)
+def check_formats(agents: list[defs.AgentFile], findings: Findings) -> None:
     for agent in agents:
         if agent.format_problem is not None:
-            findings.add("R1", f"{agent.path.relative_to(root)}: {agent.format_problem}", rule=6)
+            findings.add("R1", f"{agent.path}: {agent.format_problem}", rule=6)
 
 
-def evaluate(root: Path) -> Findings:
+def load_agent(name: str, directory_fd: int, path: Path) -> defs.AgentFile | None:
+    try:
+        raw = read_file(name, directory_fd, path.as_posix())
+    except RefusedPathError as refusal:
+        return defs.AgentFile(path, format_problem=refusal.reason)
+    return None if raw is None else defs.parse_agent_file(path, raw)
+
+
+def load_agents(claude_fd: int | None) -> list[defs.AgentFile]:
+    """The definition files under `.claude/agents/` as `AgentFile`s; a link under it becomes a format problem and
+    is not followed."""
+    agents_relative = Path(CLAUDE_DIR, AGENTS_DIR)
+    agents_fd = None if claude_fd is None else open_component(
+        AGENTS_DIR, claude_fd, agents_relative.as_posix(), is_directory=True)
+    if agents_fd is None:
+        return []
+    agents: list[defs.AgentFile] = []
+    try:
+        # A linked directory is listed and not entered: whether Claude Code follows it is undocumented (kept from
+        # agent_defs).
+        for directory, dirnames, filenames, directory_fd in os.fwalk(".", dir_fd=agents_fd, follow_symlinks=False):
+            for name in dirnames + filenames:
+                path = agents_relative / directory / name
+                try:
+                    mode = os.stat(name, dir_fd=directory_fd, follow_symlinks=False).st_mode
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISLNK(mode):
+                    agents.append(defs.AgentFile(path, format_problem=LINK_REASON))
+                elif stat.S_ISREG(mode) and Path(name).suffix == AGENT_SUFFIX:
+                    agent = load_agent(name, directory_fd, path)
+                    if agent is not None:
+                        agents.append(agent)
+    finally:
+        os.close(agents_fd)
+    return sorted(agents, key=lambda agent: agent.path)
+
+
+def evaluate() -> Findings:
     spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
     findings = Findings()
-    environment = check_settings(root, spec, findings)
-    agents = defs.load_agents(root / AGENTS_DIR)
-    check_formats(root, agents, findings)
+    environment: dict[str, str] | None = None
+    agents: list[defs.AgentFile] = []
+    cwd_fd = os.open(".", CWD_FLAGS)
+    try:
+        claude_fd = open_component(CLAUDE_DIR, cwd_fd, CLAUDE_DIR, is_directory=True)
+    except RefusedPathError as refusal:
+        findings.add("R1", str(refusal), rule=6)
+        findings.add("N2", "project settings missing")
+    else:
+        try:
+            environment = check_settings(claude_fd, spec, findings)
+            try:
+                agents = load_agents(claude_fd)
+            except RefusedPathError as refusal:
+                findings.add("R1", str(refusal), rule=6)
+        finally:
+            if claude_fd is not None:
+                os.close(claude_fd)
+    finally:
+        os.close(cwd_fd)
+    check_formats(agents, findings)
     check_reviewer(agents, environment, findings)
     check_coder(agents, environment, spec, findings)
     check_extra_agents(agents, findings)
@@ -318,7 +472,7 @@ def evaluate(root: Path) -> Findings:
 
 
 def main() -> int:
-    findings = evaluate(Path.cwd())
+    findings = evaluate()
     lines = findings.lines()
     for line in lines:
         print(line)

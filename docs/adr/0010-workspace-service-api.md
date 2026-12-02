@@ -329,3 +329,32 @@ contract between them is costly to change once #32 builds its client on it, so i
     and later requests end the same way until the workspace has started again. A cleanup result other than `clean`
     stops the container and so ends the learner's terminal session."
   - Item 11 is unchanged: the service records no result; web commits it (ADR-0007 R34-3).
+- #92 (Proposed), 2026-12-01. A workspace that is not running is re-created at its next start when its spec or image
+  differs (ADR-0002 item 5 as amended by #92). No route, field or error code changes.
+  - Item 4, `outcome`: "`created` when this call copied the starter (a new container, or a never-started one whose
+    copy had not finished), `started` when it started an existing container" reads "`created` when this call copied
+    the starter (a new container, a never-started one whose copy had not finished, or a container re-created because
+    its spec or image differed (ADR-0002 item 5 as amended by #92) on a volume without the starter marker), `started`
+    when it started an existing container or re-created one for that reason on a volume with the marker". The
+    start-404 retry of item 8 reports `started` even when it copied (unchanged).
+  - Item 4, `limits`: "a container keeps the limits it was created with until `DELETE` (ADR-0002 item 5)" reads "a
+    running container keeps the limits it was created with until its next start (ADR-0002 item 5 as amended by #92)".
+  - Item 6, row 409 `image-missing`: after "a volume the call created is kept for reuse" add "; a container that is not
+    running is left as it is and not started (ADR-0002 item 5 as amended by #92)".
+  - Item 8 as amended by #181: "One ensure is at most 102 engine calls. The 102 is the counted worst case, with no
+    margin: 52 calls on the first create path, then 50 for the start-404 retry, whose create can meet a "name taken"
+    answer from another process too." reads "One ensure is at most 106 engine calls. The 106 is the counted worst
+    case, with no margin: 54 calls when an ensure re-creates a container that is not running (ADR-0002 item 5 as
+    amended by #92): an inspect of the container and one of the configured image, a volume ensure of up to two
+    calls, an inspect and a remove of the old container, a network ensure of up to three calls, the create and the
+    41 calls of the name-taken phase, then the marker check, the copy and the start; then 52 for the start-404 retry,
+    which ensures the volume before its create, as that re-create (ADR-0002 item 5 as amended by #92) does, and whose
+    create can meet a "name taken" answer from another process too. The first create path stays at 52 calls." The
+    rest of item 8 and its other amendments are unchanged: an ensure still has at most two name-taken phases, so it
+    still waits at most 10 s on a name another process holds.
+  - Item 12 gains: "The container label `academy.workspace.spec` (ADR-0002 item 5 as amended by #92) is not one of the
+    required labels: a container without it parses as before, so adding it changed no `schema`."
+  - Consequences, the bullet added by #181 ("Between a volume ensure and the container create that follows it"): the
+    window also opens before the create of a re-create (ADR-0002 item 5 as amended by #92), where it spans the
+    removal of the old container as well, and before the create of the start-404 retry, which now ensures the volume
+    first.

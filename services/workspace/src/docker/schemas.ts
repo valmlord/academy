@@ -49,6 +49,8 @@ export const NEVER_STARTED_AT = "0001-01-01T00:00:00Z";
 export const containerInspectSchema = z.object({
   Id: z.string().min(1),
   Name: z.string(),
+  /** The image Id the container was created from; `Config.Image` is the name as sent (ADR-0002 item 5 as amended by #92). */
+  Image: z.string().min(1),
   State: z.object({
     Status: z.string(),
     Running: z.boolean(),

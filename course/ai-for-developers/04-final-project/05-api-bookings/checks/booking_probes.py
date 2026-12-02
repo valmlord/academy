@@ -214,7 +214,11 @@ class OpenConnection:
             connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.timeout_sec)
             try:
                 connection.connect()
+                runtime.check_port_owner(connection.sock, self.port)
                 return connection
+            except (runtime.ProbeTransportError, runtime.PortOwnershipError, runtime.GraderError):
+                connection.close()
+                raise
             except OSError as error:
                 connection.close()
                 # macOS answers EINVAL to a connect whose listen queue just dropped it; Linux never resets here.

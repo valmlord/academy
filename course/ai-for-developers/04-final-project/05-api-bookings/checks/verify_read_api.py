@@ -671,7 +671,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
         data_dir.mkdir()
         env.update({"HOST": "127.0.0.1", "PORT": str(port), "CALENDAR_NOW": slot_probes.format_instant(now, 0),
                     "CALENDAR_DATA_DIR": str(data_dir)})
-        server = runtime.BackgroundChild([str(executable)], copy, env)
+        server = runtime.BackgroundChild([str(executable)], copy, env, listen_port=port)
         not_ready = wait_ready(server, port)
         if not_ready:
             return [not_ready], ""
@@ -691,7 +691,7 @@ def main() -> int:
     try:
         runtime.tzdata_self_check(DATA / "tzdata-expected.json")
         problems, passed = evaluate(Path.cwd().resolve())
-    except runtime.GraderError as error:
+    except (runtime.GraderError, runtime.PortOwnershipError) as error:
         print(error)
         return 1
     if problems:

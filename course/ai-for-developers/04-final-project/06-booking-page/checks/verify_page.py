@@ -275,7 +275,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
         if built.exit_code != 0:
             return [f"make -s build-web завершился с кодом {built.exit_code}:\n{built.tail()}"], ""
         port = runtime.free_loopback_port()
-        server = runtime.BackgroundChild([make, "-s", "serve-web"], copy, {**env, "HOST": "127.0.0.1", "PORT": str(port)})
+        server = runtime.BackgroundChild([make, "-s", "serve-web"], copy, {**env, "HOST": "127.0.0.1", "PORT": str(port)}, listen_port=port)
         not_ready = wait_ready(server, port)
         if not_ready:
             return [not_ready], ""
@@ -324,7 +324,7 @@ def main() -> int:
     except runtime.GraderError as error:
         print(error)
         return 1
-    except runtime.InterferenceError as error:
+    except (runtime.InterferenceError, runtime.PortOwnershipError) as error:
         print(error)
         return 1
     if problems:
