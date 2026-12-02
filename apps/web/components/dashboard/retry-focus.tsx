@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, createRef, type ReactNode } from "react";
+import { DashboardStatus } from "@/components/dashboard/frame";
 import { isFocusLeftToRetry, RETRY_START_EVENT, takePendingRetry } from "@/components/retry-button";
 import {
   type FocusPlace,
@@ -20,7 +21,7 @@ import {
 // root error and the content, so a retry that turns one into the other updates it instead of remounting it: a
 // remount gets no snapshot and moves no focus.
 //
-// ES6's status container is rendered here, before the children (#263 design D8), so it follows the h1 in every state.
+// ES6's status container is rendered here, before the children (#263 design D8).
 // AN1 (ia.md) writes it from componentDidUpdate after the move, one task later (D1), only in a commit that took a retry
 // flag (D3); a RetryButton press empties it through RETRY_START_EVENT (D2).
 
@@ -117,14 +118,7 @@ export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
   render(): ReactNode {
     return (
       <>
-        {/* Its text is not React's, so it gets no children. */}
-        <div
-          ref={this.status}
-          id="dashboard-status"
-          role="status"
-          aria-live="polite"
-          className="sr-only"
-        />
+        <DashboardStatus ref={this.status} />
         {this.props.children}
       </>
     );
