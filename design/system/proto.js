@@ -1025,6 +1025,23 @@
     if (el.matches && el.matches(SCROLL_STOP)) syncScrollStop(el);
   });
 
+  /* ---------- Editor frame focus ring: data-focus-inside (README "Environment frames") ---------- */
+
+  // Focus inside an iframe matches no :focus or :focus-within in the parent document and fires no focus or
+  // blur on the iframe element (Chromium and WebKit, measured), so :focus-within alone never draws the editor
+  // frame's ring. The parent window's blur, with the iframe as the active element, is the signal that focus
+  // went into it; the window's focus is the signal that it came back.
+  window.addEventListener("blur", function () {
+    var active = document.activeElement;
+    var frame = active && active.tagName === "IFRAME" ? active.closest(".editor-frame") : null;
+    if (frame) frame.setAttribute("data-focus-inside", "");
+  });
+  window.addEventListener("focus", function () {
+    document.querySelectorAll(".editor-frame[data-focus-inside]").forEach(function (frame) {
+      frame.removeAttribute("data-focus-inside");
+    });
+  });
+
   /* ---------- Start ---------- */
 
   function start() {

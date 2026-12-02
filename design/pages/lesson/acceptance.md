@@ -33,7 +33,7 @@ inventory, not-found Route, ways (3) and (4), in its until-#220 list and from #2
 Dev issues: #30 (M0 lesson), #31 and #32 (environment, terminal), #34 (check bar and Проверки, v1 lesson),
 #35 ("История попыток" and the attempt deep link), #36 (the Квиз tab, F15; blocked by #34, `quiz.md` P4),
 #37 and #39 (its cost elements), #220 (several courses: the top bar of `ia.md` A218-3 and the course crumb of
-A218-8; design #233).
+A218-8; design #233), #40 (the Редактор tab, F12; design #73; it also waits for ADR-0012's acceptance).
 
 ## Prototype
 
@@ -155,6 +155,23 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
 12. The split handle's tip stays open after a press on the handle, so a double click at one spot cycles
     twice (50 to 65 %). In the app a press closes the tip (`lesson-environment.md` A108-11), so the second
     press lands on the handle where it was and the double click cycles once (50 to 35 %; AC10).
+13. The environment tab panel not selected is `hidden` (`display: none`). The app hides it as F12.1 says,
+    still laid out, so the terminal keeps its size (AC98).
+14. The editor status container takes its text when `#state-editor-not-responding` is shown, from a live
+    template, also on a load by URL. The write order and the silent emptying of F12 error states are the
+    app's (AC94).
+15. The placeholder document in the editor frame has no script: the region keys pressed with focus inside
+    the frame do nothing (the way out is #40's, AC99), and no load ends, so `#state-editor-loading`, and
+    `#state-editor-terminal-selected` after selecting Редактор, stay loading. "Перезагрузить редактор" goes
+    to `#state-editor-loading`.
+16. `#state-editor-focused` draws the ring with `data-focus-inside` in its markup and focus on no element,
+    because a page cannot put focus inside a frame on load; the next window `focus` removes it (README
+    "Editor frame focus"). Tab from the Редактор tab into the frame of `#state-editor-ready` sets it for real
+    (AC93).
+17. A control in a `#state-editor-*` state that leads to a state drawn before #40 ("Проверить", "Запустить
+    снова" in `#state-editor-env-stopped`, the "Действия" items) opens it with the one-tab list, so the
+    selected Редактор falls back to Терминал. In the app the tab list keeps Редактор selected and its panel
+    follows the load rule (F12 "States of the Редактор panel").
 
 Limit known and limit unknown are both drawn (Stepan's decision B0, `ia.md` R7): the states marked "limit
 known (from #68)" show "из M" and the last-attempt warning; every other state shows the counter without
@@ -203,6 +220,18 @@ quiz block of `#state-quiz-closed` (`#state-mentor-quiz-closed`, `-quiz-review`)
 `#state-history-cost` with a done review of A's result (`#state-mentor-history`; the review adds $0.04, so
 "Потрачено: $0.12", A71-2; no dashboard state stands next to it).
 
+**From #40, the 8 `#state-editor-*` states (#73; `lesson-environment.md` F12, A73-1 to A73-10; ADR-0012,
+Proposed).** They draw the "Окружение" tab list with Терминал and Редактор (`#tab-editor`, `#panel-editor`);
+every other state draws a release before #40 and keeps the one-tab list (`ia.md` R6). Each is the page of an
+existing state with the Редактор panel its environment state gives (F12 "States of the Редактор panel"):
+`#state-editor-terminal-selected`, `-loading`, `-ready`, `-focused` and `-not-responding` the page of
+`#state-terminal-focused` (environment running, no note, tab Теория), `-env-stopped` of `#state-stopped`,
+`-session-expired` of `#state-session-expired`, `-one-pane` of `#state-one-pane-env`; below 1024 px each shows
+"Окружение". **Sample data:** the editor is a static placeholder document in the frame's `srcdoc`
+(`body.editor-mock`, README "Environment frames"): VS Code's file tree of the starter (`README.md`,
+`cards.json`, `routing.json`, as `ls` lists it in the terminal) and `routing.json` open, with the card
+`offline-audit` edited as the terminal transcript says. In the app code-server draws the workbench.
+
 The course error (the course cannot be read) is not drawn in this prototype: it is the catalog's
 `#state-course-error` inside `main` until #220, and its `#state-root-error` from #220 (States, the row for
 `../catalog/prototype.html#state-course-error`).
@@ -241,6 +270,13 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F11.2 | the item "Перезапустить окружение" | `#state-actions-open` |
 | F11.3 | the AlertDialog "Сбросить рабочую папку?" | `#state-reset-dialog` |
 | F11.4 | "Сбросить" in the dialog | `#state-reset-dialog`; result `#state-reset-done` |
+| F12.1 | the Редактор tab `#tab-editor`, after Терминал (from #40) | `#state-editor-terminal-selected` (not selected); selected in every other `#state-editor-*` state |
+| F12.2 | "Загружаем редактор" with the Spinner in the `aria-busy` Редактор panel (from #40) | `#state-editor-loading`; `#state-editor-terminal-selected` after selecting Редактор |
+| F12.3 | the editor frame `.editor-frame` (from #40) | `#state-editor-ready`, `#state-editor-one-pane` |
+| F12.4 | the frame's `iframe`; its placeholder document stands for code-server (from #40) | `#state-editor-ready`, `#state-editor-one-pane` |
+| F12.5 | the editor frame with focus inside, its ring drawn (from #40) | `#state-editor-focused` |
+| F12.6 | the environment tab list, the way back after the region keys (from #40) | every `#state-editor-*` state |
+| F12 error states, the editor does not respond | "Редактор не отвечает" in the editor status container and "Перезагрузить редактор" (an error state has no step id; from #40) | `#state-editor-not-responding` |
 | F13.1 | "Проверить" (enabled) | `#state-theory`; the budget confirmation it opens in `#state-budget-dialog` and `#state-budget-dialog-one` (from #37 / #39); nothing to run in `#state-passed-paid-only` (and `#state-closed`, F14.4) |
 | F13.2 | the check bar timer | `#state-check-running` (also `#state-budget-running`, `#state-limit-known-running`, `#state-limit-warning-running`) |
 | F13.3 | the check list while running | `#state-check-running` (Проверки tab); also `#state-limit-known-running`, `#state-limit-warning-running`, `#state-mixed-running`, `#state-budget-running`, `#state-budget-running-one` |
@@ -289,6 +325,12 @@ The #71 additions (the `#state-mentor-*` states and every row, Copy line and AC 
 bind #37 only; what binds #34, #35 and #36 is unchanged. Open questions 12 and 13 are recorded with the
 answer the prototype draws and do not block dev (each says why).
 
+The #73 additions (the `#state-editor-*` states and every row, Copy line and AC tagged "from #40") bind #40
+only, and #40 also waits for Stepan to accept ADR-0012 (`docs/adr/0012-editor-in-the-workspace.md`,
+Proposed), with the choices its items 3 and 5 leave to the security review; what binds #34-#37 is unchanged.
+An AC that depends on code-server names the ADR-0012 check it relies on; where that check fails, its
+fallback in ADR-0012 applies.
+
 The #108 changes (`lesson-environment.md` "Decisions after #32 and #106 (#108)") match what #32 and #106
 shipped, so what binds #34-#37 is unchanged; the one new dev work they bind is #170, the agent API key note
 (AC88).
@@ -308,7 +350,8 @@ and the `#state-quiz-*` states draw #36 without #35 (no history section); `#stat
 `#state-history-quiz-open` draw #36 with #35, where every answered quiz send is a quiz attempt record in the
 history (`progress.md` A72-17, `quiz.md` "Requirements for #36" item 11). From #37 the open panel of a check
 row also holds the mentor review and the hint ladder, and the closed quiz block the mentor review (F16, F17,
-`mentor.md`; `ia.md` A71-1 to A71-13).
+`mentor.md`; `ia.md` A71-1 to A71-13). From #40 the "Окружение" tab list adds the Редактор tab, the editor
+next to the terminal (F12, `lesson-environment.md`; ADR-0012).
 
 ## Layout and breakpoints
 
@@ -340,6 +383,15 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 - **Status notes and the terminal frame:** each appended note starts on its own line under the status and
   wraps, and the terminal frame takes the height the status bar leaves, as `lesson-environment.md` F8 error
   states (intro) and A286-1 say.
+- **Редактор panel (from #40):** the editor frame takes the height the status bar leaves, as the terminal
+  frame, with the same `12rem` floor (README "Environment frames"); the other contents of the panel (the
+  loading line, the muted lines, the editor status container, "Перезагрузить редактор") stack at its top.
+  Measured 2026-12-02 headless over http, Playwright 1.64.1, Chromium (headless shell, classic scrollbars) and
+  WebKit (overlay scrollbars), light and dark, the 8 `#state-editor-*` states: the root's `scrollWidth` equals
+  its `clientWidth` and the viewport width at 1280x800, 375x667, 375x800, 320x800 and 320x568; the frame is
+  584x520 px at 1280x800, 343x327 at 375x800, 288x327 at 320x800, and at its floor, 343x194 and 288x192, at
+  375x667 and 320x568, the same in both engines. The workbench inside the frame at these sizes is ADR-0012
+  check 11.
 - **400 % zoom (1280x800 at 400 % = 320x200 CSS px):** below `30rem` of height the page scrolls as one
   document (`proto.css`), so the check bar is a block after the left pane, not pinned (see Accessibility
   notes, 2.4.11).
@@ -357,26 +409,33 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 
 | shadcn | Usage |
 |--------|-------|
-| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`) |
+| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`). From #40: "Перезагрузить редактор" (default sm, in the Редактор panel, not the status bar) |
 | Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx` (its `Alert` with `role={undefined}`) do |
 | DropdownMenu | user menu; "Действия" with two items, their `aria-disabled` variants with a reason line, and the checkbox item "Режим для экранного диктора". **"Действия" is built modal**, as the user menu is: from `apps/web/components/ui/dropdown-menu.tsx` without `modal={false}` (Radix `DropdownMenu` defaults to `modal = true`: focus trap and `hideOthers`). The quiz "Away" rule rests on it (`quiz.md` "Away"); a non-modal "Действия" needs that table re-read in a DESIGN task |
 | RadioGroup, Checkbox (from #36) | the quiz groups: `role="radiogroup"` for `single`, `role="group"` of checkboxes for `multiple`, each named by its question `h3` and described by the prompt, the note and the error (`.choice-group`, `label.choice`); boundaries on `--input`, never `--border` (`design/system/README.md`); the locked look while sending |
 | Breadcrumb | from #220: course name / module / lesson (`aria-current="page"`; `ia.md` A218-8, A218-7), a long course name wraps inside the crumb; until #220 (`#state-m0`): "Курс" / module / lesson (replaced by A218-8); not shown when the course cannot be read |
-| Tabs | left pane (Теория, Задание, Проверки; Квиз from #36), environment (Терминал), one-pane switch (`.pane-switch`) |
+| Tabs | left pane (Теория, Задание, Проверки; Квиз from #36), environment (Терминал; Редактор from #40), one-pane switch (`.pane-switch`) |
 | Badge | lesson type "артефакт" (outline) |
 | Collapsible | outcomes, check rows, "Подробности" (status bar F8, runner-error check row F13 and runner-error result in an attempt panel F19.2: the same ghost sm trigger controlling one `pre.error-details`, collapsed by default), attempt rows of "История попыток" (F19.1, from #35) |
 | Item | the content of an attempt row (F19.1, from #35): `.item-content` with `.item-title` "№ N", `.item-description` the date and time, `.item-description` the summary (and from #37 the cost), the same content as a dashboard "Последние попытки" row with "№ N" in place of the lesson title |
 | Resizable | the split handle |
 | ScrollArea | each pane |
 | AlertDialog | "Сбросить рабочую папку?" (destructive action "Сбросить"); the budget confirmation "Потратить до $N с вашего ключа API?" (from #37 / #39; default action "Запустить", the checks in `.alert-dialog-list` after the description, both named by `aria-describedby`) |
-| Spinner | creating / starting, running check; the busy "Отправляем..." (from #36) |
+| Spinner | creating / starting, running check; the busy "Отправляем..." (from #36); "Загружаем редактор" (from #40) |
 | Skeleton | the quiz loading state (from #36): the blocks after the panel heading and the quiz load status container, `aria-hidden="true"` (`quiz.md:257-260`, items 3-8) |
 | Kbd | the key hint |
 | Tooltip | the split handle |
 | Separator | menu separators |
 
 Compositions: top bar, "Уведомления", environment status bar, check bar, check row, prose (`.prose`,
-`.table-wrap`, `.code-block`, `.toc`), terminal frame. Status icons (`.status-icon`) carry shape plus word;
+`.table-wrap`, `.code-block`, `.toc`), terminal frame, and from #40 the editor frame (README "Environment
+frames"). The Редактор panel (`#panel-editor`, from #40) holds, in this order: the loading line
+`p.editor-panel-line.text-sm.muted` (`span.spinner` with `aria-hidden`, then the words); `div.editor-frame`,
+whose only child is `<iframe title="Редактор" aria-describedby="env-hint">` (the key hint); the muted lines
+`p.text-sm.muted`; the editor status container `div.text-sm[role="status"][aria-live="polite"]#editor-status`,
+visible text, not `sr-only`; then `div.editor-panel-actions` with "Перезагрузить редактор". The panel has no
+`tabindex` (F12 keyboard path). Only `.editor-panel`, `.editor-panel-line` and `.editor-panel-actions` are page
+layout; no page rule reaches `.editor-frame`. Status icons (`.status-icon`) carry shape plus word;
 a closed check is `data-status="closed"` (the lock, drawn by CSS on the empty `aria-hidden` span; the app
 uses lucide `Lock`). Check row (`design/system/README.md`, "Check row"): the meta holds the in-row running
 time `span.check-row-time` (no role), "лимит M:SS" and the last-attempt warning `[data-tone="warning"]`;
@@ -637,6 +696,28 @@ as `#state-mentor-review-pending`, "Проверить" unchanged, AC80, AC82); 
 the mentor status container's texts (AC83, AC85); a refused press (AC84); a call found pending on return
 after leaving the page or a session expiry (AC82).
 
+**From #40: the editor states (#73; `lesson-environment.md` F12).** Unless stated: the environment tab list
+holds Терминал and Редактор with Редактор selected, the Терминал panel hidden and still mounted, the key hint
+shown, the editor status container present and empty, tab Теория, focus not moved; below 1024 px the area
+shows "Окружение". Every row is tagged "(from #40)".
+
+| Anchor | What it shows |
+|--------|---------------|
+| `#state-editor-terminal-selected` (from #40) | F12.1, the page as it opens from #40 ([A73-6](../../flows/lesson-environment.md#A73-6)): Терминал selected, the terminal as in `#state-terminal-focused` without focus, the Редактор panel hidden; selecting Редактор shows "Загружаем редактор" and makes the panel `aria-busy` (the load rule) |
+| `#state-editor-loading` (from #40) | F12.2: status bar "Окружение работает" with no note; the panel `aria-busy="true"` with the Spinner and "Загружаем редактор"; no frame shown |
+| `#state-editor-ready` (from #40) | F12.3, F12.4: the editor frame, its `iframe` named "Редактор" and described by the key hint; the placeholder document (Prototype), dark in both page themes |
+| `#state-editor-focused` (from #40) | F12.5: as `#state-editor-ready`, with the frame's focus ring (Prototype limitation 16) |
+| `#state-editor-not-responding` (from #40) | F12 error states: no frame; "Редактор не отвечает" in the editor status container, then "Перезагрузить редактор" (-> `#state-editor-loading`, focus on the Редактор tab); the status bar unchanged, "Окружение работает"; the one-pane switch tab named "Окружение", no suffix |
+| `#state-editor-env-stopped` (from #40) | the status bar of `#state-stopped` ("Запустить снова"; the switch marked "остановлено"); in the panel only the muted line "Редактор откроется, когда окружение запустится"; no frame |
+| `#state-editor-session-expired` (from #40) | "Уведомления" and the status bar of `#state-session-expired`; in the panel only the muted line "Редактор откроется после входа"; no frame |
+| `#state-editor-one-pane` (from #40) | F12.1 at 375 px: the composition of `#state-one-pane-env` (area switched to "Окружение", a fresh terminal session in the hidden Терминал panel) with the Редактор panel of `#state-editor-ready` |
+
+Not drawn, each specified by its AC: every change between these states (a load ending, the editor no
+longer responding while its panel is shown or hidden, a restart or a reset reloading the frame, the
+environment stopping under the frame, AC91-AC96); the other rows of F12 "States of the Редактор panel" (the
+creating, starting and error rows show the line of `#state-editor-env-stopped`; the terminal's connection
+states leave the panel unchanged, AC95).
+
 ## Interactions and keyboard
 
 - **`F6` cycle (R3).** `F6` / Shift+`F6` and Ctrl+Shift+. / Ctrl+Shift+, (by `KeyboardEvent.code`
@@ -648,12 +729,13 @@ after leaving the page or a session expiry (AC82).
   | two panes, running, starting, slow, API key note, reconnecting, reset done, after a run | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | two panes, every #69 state without a dialog: limit known, last attempt, closed (both), mixed, runs (own, attached, with a closed check, spending tokens), sticky pass, runner error, stream lost, stream failed, tokens before a run and after it, nothing to run; every #72 state (`history-*`, `checks-weak`): the history is inside "Урок" and adds no stop | "Академия" | no stop | course crumb | "Проверить" (enabled, or `aria-disabled` with its reason) | "Действия" |
   | budget confirmation open (either) | the cycle is off: `F6` and Shift+`F6` leave focus where it is in the dialog | | | | |
-  | session expired | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" |
+  | session expired (from #40 also `#state-editor-session-expired`) | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" |
+  | from #40: `#state-editor-terminal-selected`, `-loading`, `-ready`, `-focused`, `-not-responding`, `-one-pane` (two panes) | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | idle warning | "Академия" | "Продолжить работу" | course crumb | "Проверить" | "Действия" |
   | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | course crumb | "Проверить" | "Действия" |
   | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
   | Docker not running, image missing, start failed | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
-  | stopped, limits, after a run with the environment stopped | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
+  | stopped, limits, after a run with the environment stopped (from #40 also `#state-editor-env-stopped`) | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
   | rejected | "Академия" | no stop | course crumb | "Проверить" | "Открыть курс" |
   | reconnect failed / shell exited | "Академия" | no stop | course crumb | "Проверить" | "Переподключиться" / "Открыть новый сеанс" |
   | taken over | "Академия" | no stop | course crumb | "Проверить" | "Открыть здесь" |
@@ -681,7 +763,9 @@ after leaving the page or a session expiry (AC82).
   attempt's button; a plain item is skipped; in Квиз the order of "Квиз (from #36)" below);
   "Проверка" ("Проверить", then "К окружению" or "Переподключиться", then "Открыть результаты"; the two in
   the middle never show together, `checks.md` F13 keyboard path); the split handle (two panes); "Окружение"
-  ([switch] status action, "Подробности", "Действия", tab "Терминал", terminal). Course cannot be read:
+  ([switch] status action, "Подробности", "Действия", the tab list (one stop: "Терминал", from #40 "Терминал"
+  and "Редактор"), then the selected panel's content: the terminal, or from #40 what `ia.md` R3 lists for the
+  Редактор panel). Course cannot be read:
   "К содержимому"; top bar; "Уведомления" when non-empty; "Повторить".
 - **Course error "Повторить":** reloads the page (`ia.md` R2, page-level retry table): focus on the lesson
   h1 with `<title>` the lesson title on success; the error h1 with `<title>` "Не удалось загрузить курс" on
@@ -749,6 +833,11 @@ after leaving the page or a session expiry (AC82).
 - **"Открыть результаты":** one-pane: area to "Урок" first; selects Проверки; focus on its h2 "Проверки".
 - **"К окружению":** one-pane: area to "Окружение" first; focus on the status action of the state
   ("Повторить" of Docker not running, image missing and start failed, "Запустить снова" or "Открыть курс").
+- **Редактор (from #40; `lesson-environment.md` F12).** Selecting Терминал or Редактор: F12.1, the tab list
+  as every tab list on the page (Tabs above). In, inside and out of the editor: F12 "Keyboard path"; the
+  Редактор panel has no Tab stop of its own. "Перезагрузить редактор": F12 error states; focus moves to the
+  Редактор tab (`ia.md` R2, "Focus when an activated control removes itself"). A change that removes the
+  frame or "Перезагрузить редактор" while it holds focus: `ia.md` R2 "Focus after a background change", item 4.
 - **Status actions (R2):** "Повторить", "Запустить снова", "Переподключиться", "Открыть здесь", "Открыть новый
   сеанс" remove themselves; focus moves to "Действия" (R3 for the new state). "Открыть здесь" takes the
   terminal session back into this tab with its output (`lesson-environment.md` F9 error states, taken over).
@@ -930,7 +1019,7 @@ after leaving the page or a session expiry (AC82).
     | "Проверка" ("Проверить", "К окружению", "Открыть результаты", "Переподключиться") | not away | away |
     | the budget confirmation (from #37 / #39) | away (modal dialog) | away |
     | the split handle | away | away |
-    | "Окружение", two panes: status action, "Подробности", "Действия", the Терминал / Редактор tab list, terminal, editor | away | away |
+    | "Окружение", two panes: status action, "Подробности", "Действия", the Терминал / Редактор tab list, terminal, the Редактор tab panel (from #40: the editor frame, focus inside it included, and "Перезагрузить редактор", `lesson-environment.md` F12) | away | away |
     | the "Действия" menu and its items, the reset dialog "Сбросить рабочую папку?" | away | away |
     | "Окружение" shown in one-pane mode | cannot occur | away |
     | `body` (a Safari mouse learner, a click on page background) | not away | away |
@@ -1228,9 +1317,14 @@ after leaving the page or a session expiry (AC82).
 | actions menu | Действия / Перезапустить окружение / Сбросить рабочую папку / Режим для экранного диктора |
 | key hint | F6 или Ctrl+Shift+. (клавиша Ю): следующая область |
 | key hint, macOS | F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область |
+| key hint, editor fallback (from #40, only in a browser where ADR-0012 check 1 fails) | F6 или Ctrl+Shift+. (клавиша Ю): следующая область; из редактора: Ctrl+M, затем Tab |
+| key hint, editor fallback, macOS (from #40, as above) | F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область; из редактора: Ctrl+Shift+M, затем Tab |
 | environment tab list label | Окружение |
-| environment tab | Терминал |
+| environment tab | Терминал / Редактор (from #40) |
 | terminal name | Терминал |
+| editor frame name (from #40) | Редактор |
+| editor panel (from #40) | Загружаем редактор / Редактор не отвечает / Редактор откроется, когда окружение запустится / Редактор откроется после входа |
+| reload the editor (from #40) | Перезагрузить редактор |
 | reset dialog | Сбросить рабочую папку? / Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся. / Отмена / Сбросить |
 | quiz panel heading (from #36) | <quiz check title> (data, `lesson.yaml`; begins with "Квиз:") |
 | quiz header (from #36) | Нужно K из Q / Попытка A из M (limit known) / Попытка A (limit unknown) / Осталась 1 попытка (limit known, exactly one attempt left) |
@@ -1298,7 +1392,8 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   status change, notes appended inside it); the check bar status line (`role="status"`). **Every live
   container carries an explicit `aria-live` matching its role** (`aria-live="assertive"` with
   `role="alert"`, `aria-live="polite"` with `role="status"`; the prototype: `page-alert`, `page-status`,
-  `quiz-notice`, `check-status`, `env-status`, and from #36 the id `quiz-load-status`), because an open modal
+  `quiz-notice`, `check-status`, `env-status`, from #36 the id `quiz-load-status`, from #40 the id
+  `editor-status`), because an open modal
   menu or dialog (Radix `hideOthers`,
   `aria-hidden` 1.2.6) sets `aria-hidden` on the rest of the page and spares only `[aria-live]` nodes and
   their ancestors; without it the quiz notice, the idle warning and the F2.1 alert set while "Действия", the
@@ -1366,6 +1461,12 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   at the write: the panel shown and focus not on `#quiz-load-error-title`); every other state change empties
   it, and an arrival by URL at any state leaves it empty (page content). No check bar text changes in that
   pair, so the prototype does not draw the gap.
+- **R2, the editor status container (from #40; `ia.md` R2, `lesson-environment.md` F12 error states).**
+  `div#editor-status` with `role="status"` and an explicit `aria-live="polite"`, inside the Редактор tab
+  panel, present and empty from page load on a lesson page with the "Окружение" region (both environment
+  panels stay mounted), never inserted with its text, no live role inside it. Its one text, the visible
+  "Редактор не отвечает", and when it is written and emptied: F12 error states. It is a container of the
+  page, not of "Уведомления", so it adds no landmark and no `F6` stop.
 - **F19 structure (from #35).** The history `section` has no accessible name (no `region` inside "Урок",
   R3); heading navigation reaches its h3. The attempt list is a `ul` labelled by the h3; an empty history
   renders its text in place of the `ul` (no empty named list). An attempt panel's list has no name; it
@@ -1419,8 +1520,9 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   `history-*` and `checks-weak` states; no #69 or #70 state draws it, and `attempt` is ignored before #35);
   a quiz attempt record in it only from #36 with #35. Before #37: no mentor or hint control, review block,
   score line or mentor reason, and no "Разобрать с ментором" in the closed quiz block; from #37 all of them,
-  drawn only in the `#state-mentor-*` states (A71-12, one boundary). In every release designed so far: no
-  Редактор control. No budget control in any v1 state: the
+  drawn only in the `#state-mentor-*` states (A71-12, one boundary). Before #40 no Редактор tab, Редактор
+  panel or editor status container; from #40 all of them, on a lesson with the "Окружение" region, drawn only
+  in the `#state-editor-*` states (`ia.md` R6, `lesson-environment.md` "Lesson page by release"). No budget control in any v1 state: the
   budget confirmation and the token-spending checks appear only in the states marked "from #37 / #39". No
   cost element before #37: "Потрачено: ..." appears only in the `history-cost*` states, "Стоимость попытки:
   $N" only in states marked "from #37 / #39" or "from #37", and "Не пройдено: исчерпан бюджет $N" in a
@@ -1633,6 +1735,11 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   measured in `design/system/README.md`); the hint is tied to xterm's helper textarea with
   `aria-describedby` (the prototype ties it to the frame); xterm `screenReaderMode` follows the checkbox item
   "Режим для экранного диктора" as `lesson-environment.md` F9 "Keyboard path" says.
+- **Editor frame (from #40):** dark in both page themes ([A73-8](../../flows/lesson-environment.md#A73-8)); the
+  `iframe` is named "Редактор" by its `title` and described by the key hint (`aria-describedby`); the ring is
+  on the frame wrapper while focus is inside the editor, by README "Editor frame focus" (ADR-0012 check 6),
+  the terminal frame's ring, so the same measured contrast; the `iframe` draws no ring of its own. Inside the
+  frame VS Code's own screen reader support applies (F12 keyboard path; ADR-0012 check 5).
 - **Source links** open in the same tab (no `target`): the copy sets have no "opens in a new tab" text, and
   the browser's own new-tab gesture still works.
 
@@ -2242,6 +2349,70 @@ rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
   the status becomes "Окружение работает" and focus moves to "Действия". `F6` lands as the landing table
   says (Interactions, rows "Docker not running, image missing, start failed" and "taken over"). Prototype:
   `#state-start-failed`, `#state-taken-over`, measured as Accessibility notes "Evidence, #108" says.
+- AC90, Редактор tab by release (from #40; `ia.md` R6, `lesson-environment.md` "Lesson page by release",
+  [A73-6](../../flows/lesson-environment.md#A73-6)): before #40 the environment tab list holds Терминал alone and
+  no state has a Редактор tab, Редактор panel or editor status container; from #40, on a lesson with the
+  "Окружение" region, the list is Терминал, Редактор, and every page load opens with Терминал selected and
+  nothing loaded in the Редактор panel (`#state-editor-terminal-selected`). Prototype: at 1280x800 and 375x800
+  the 146 states drawn before #73 render the same visible text and focus as before the #73 edit and show no
+  Редактор tab (Chromium, headless, 2026-12-02).
+- AC91, loading (from #40; F12.2, the load rule of F12 "States of the Редактор panel"): a load starts exactly
+  when the load rule says, and only then; while it runs the panel is `aria-busy="true"` and shows the Spinner
+  and "Загружаем редактор", the frame is in the DOM but not shown and not focusable; `aria-busy` goes when the
+  load ends in any of the three ways F12.2 names. A load needs the ready signal (ADR-0012 item 2, check 8).
+  Prototype: `#state-editor-loading`; in `#state-editor-terminal-selected` selecting Редактор makes the panel
+  busy and selecting Терминал again removes it.
+- AC92, ready (from #40; F12.3, F12.4, [A73-8](../../flows/lesson-environment.md#A73-8)): the frame shows the
+  working folder, its `iframe` has the accessible name "Редактор" and the key hint as its description, its
+  surface is dark in both page themes, and Tab from the tab list with Редактор selected enters it (ADR-0012
+  checks 4, 5, 7). Prototype: `#state-editor-ready`; on a fresh load at 1280x800 (Chromium, headless,
+  2026-12-02, no element focused) the accessibility tree has the tab "Редактор" selected, the tabpanel
+  "Редактор" and in it the Iframe "Редактор" described by the key hint.
+- AC93, focus ring (from #40; F12.5): the ring of README "Environment frames" shows on the frame wrapper while
+  focus is inside the editor and goes when it leaves, set as README "Editor frame focus" says (ADR-0012 check
+  6). Prototype: `#state-editor-focused` draws it from markup; Tab from the Редактор tab into the frame of
+  `#state-editor-ready` sets `data-focus-inside` and Shift+Tab back removes it (Chromium and WebKit, headless,
+  1280 and 375 px, 2026-12-02).
+- AC94, the editor does not respond (from #40; F12 error states, `ia.md` R2): no ready signal within
+  `EDITOR_READY_TIMEOUT_SECONDS` of any load (ADR-0012 check 8) removes the frame and shows "Редактор не
+  отвечает" and "Перезагрузить редактор"; the status bar text and the one-pane switch name do not change; no
+  load starts by itself until a way out of F12 error states; the editor status container is
+  written and emptied as F12 error states say, one test per case there (shown, hidden, every way out); focus
+  in the frame moves to "Перезагрузить редактор"; a press on it starts a load (AC91) and moves focus to the
+  Редактор tab. Prototype: `#state-editor-not-responding` (Prototype limitation 14).
+- AC95, environment not running (from #40; F12 "States of the Редактор panel", rows one, six and seven;
+  error states): in every status of the table's first row the panel holds only "Редактор откроется, когда окружение
+  запустится" and no frame; in the terminal's connection states the panel is unchanged; a restart or a reset
+  removes the frame and the next load follows the load rule, after a reset with the new starter files; focus
+  in the removed frame moves as `ia.md` R2 item 4 says. Prototype: `#state-editor-env-stopped`.
+- AC96, session expired (from #40; F12 "States of the Редактор panel", last row, [A73-7](../../flows/lesson-environment.md#A73-7)):
+  the frame is removed and the panel holds only "Редактор откроется после входа"; focus in the frame moves as
+  `ia.md` R2 item 4 says. Prototype: `#state-editor-session-expired`.
+- AC97, one pane (from #40; F12.1, layout A8): below 1024 px, with "Окружение" shown, the Редактор panel takes
+  the area width and the frame the height the status bar leaves, at least `12rem`; the page never scrolls
+  sideways (Layout and breakpoints, "Редактор panel"); the workbench itself is ADR-0012 check 11. Prototype:
+  `#state-editor-one-pane`.
+- AC98, the tab switch keeps the terminal (from #40; F12.1): switching between Терминал and Редактор in either
+  direction keeps the terminal's session, scrollback and size: no resize is sent, to 0 x 0 or any other size,
+  and the shell keeps its rows (ADR-0012 check 12). The hidden panel is out of sight and out of the
+  accessibility tree, and unreachable by pointer and keyboard (F12.1). Prototype: not shown (Prototype
+  limitation 13).
+- AC99, the region keys leave the editor (from #40; F12.5, F12 keyboard path,
+  [A73-1](../../flows/lesson-environment.md#A73-1)): from focus anywhere inside the editor, its own menus and
+  widgets included, `F6`, Shift+`F6`, Ctrl+Shift+. and Ctrl+Shift+, move focus to the next or previous region
+  as from the terminal, and the editor keeps its open files and cursor; code-server gets none of the four
+  keys (ADR-0012 checks 1, 2). In a browser where check 1 fails, the key hint is the editor fallback of Copy
+  there and only there, and VS Code's own way out leaves the frame (check 3). Prototype: not shown (Prototype
+  limitation 15).
+- AC100, editor input and the idle stop (from #40; F12 time limits, `ia.md` R5,
+  [A73-5](../../flows/lesson-environment.md#A73-5)): a key, a paste or a pointer press inside the frame moves the
+  idle window, reported at the cadence F12 time limits names; an open editor nobody touches does not, and the
+  environment stops on time; the first such input on a page starts the lesson (ADR-0012 check 9). Prototype:
+  not shown.
+- AC101, a check sees a saved file (from #40; F12.4, [A73-4](../../flows/lesson-environment.md#A73-4)): a check
+  started more than the save delay after the last key grades the file as it is on screen, and so do the
+  terminal and a reload; a check started within the save delay may grade the version before it, as F12.4
+  says (ADR-0012 item 3). Prototype: not shown.
 
 ## Open questions
 
