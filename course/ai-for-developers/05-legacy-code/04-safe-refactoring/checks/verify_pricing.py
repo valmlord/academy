@@ -224,7 +224,11 @@ def signature_problem(tree: ast.Module) -> str:
     return ""
 
 
-def shipping_problems(workspace: Path) -> list[str]:
+def shipping_problems(workspace: Path) -> tuple[list[str], dict[str, bytes]]:
+    """Stage 0 problems of the learner's shipping/, and the variant judged, which every later stage reuses.
+
+    Reading shipping/ once means the probes and P4 run exactly the files stage 0 accepted (#275).
+    """
     learner = char_runner.read_variant(workspace / "shipping")
     pristine = char_runner.read_variant(LEGACY / "shipping")
     problems: list[str] = []
@@ -251,7 +255,7 @@ def shipping_problems(workspace: Path) -> list[str]:
         problem = signature_problem(trees["shipping/pricing.py"])
         if problem:
             problems.append(problem)
-    return problems
+    return problems, learner
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -650,7 +654,7 @@ def main() -> int:
     started = time.monotonic()
     legacy_static.make_undumpable()
     workspace = Path.cwd()
-    problems = shipping_problems(workspace)
+    problems, learner_variant = shipping_problems(workspace)
     stage0 = legacy_static.check_tests(workspace, LEGACY / "shipping")
     net_problems = net_integrity.given_net_problems(stage0.accepted, GIVEN_NET)
     if problems or net_problems or stage0.problems:
@@ -660,10 +664,10 @@ def main() -> int:
     try:
         pristine_files = {**regular_files(LEGACY / "shipping", "shipping"), **regular_files(LEGACY / "config", "config"),
                           **regular_files(LEGACY / "data", "data")}
-        learner_files = {**regular_files(workspace / "shipping", "shipping"),
-                         **regular_files(workspace / "config", "config"), **regular_files(workspace / "data", "data")}
+        learner_files = {**learner_variant, **regular_files(workspace / "config", "config"),
+                         **regular_files(workspace / "data", "data")}
         counted = probe_problems(inputs, pristine_files, learner_files, scratch)
-        specs = char_runner.green_specs(char_runner.read_variant(workspace / "shipping"), char_runner.LEARNER)
+        specs = char_runner.green_specs(learner_variant, char_runner.LEARNER)
         results = char_runner.run_suites(specs, p4_suites(stage0.accepted), LEGACY, tz_clock=NET_CLOCK,
                                          budget_sec=CHECK_BUDGET_SEC - (time.monotonic() - started))
         counted += [f"P4: {problem}" for problem in char_runner.verdict(results, {})]
