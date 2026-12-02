@@ -173,7 +173,7 @@ def by_id_problems(workspace: Path, document: dict[str, object], rng: random.Ran
         data_dir.mkdir()
         env.update({"HOST": "127.0.0.1", "PORT": str(port), "CALENDAR_NOW": slot_probes.format_instant(now, 0),
                     "CALENDAR_DATA_DIR": str(data_dir), "CALENDAR_BOOKING_DELAY_MS": "0"})
-        server = runtime.BackgroundChild([str(executable)], copy, env)
+        server = runtime.BackgroundChild([str(executable)], copy, env, listen_port=port)
         not_ready = read_api.wait_ready(server, port)
         if not_ready:
             return [not_ready], 0
@@ -208,7 +208,7 @@ def main() -> int:
     try:
         runtime.tzdata_self_check(DATA / "tzdata-expected.json")
         problems, passed = evaluate(Path.cwd().resolve())
-    except runtime.GraderError as error:
+    except (runtime.GraderError, runtime.PortOwnershipError) as error:
         print(error)
         return 1
     if problems:

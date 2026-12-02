@@ -617,6 +617,7 @@ class PipelinedFlood:
         self.lock = threading.Lock()
         self.answered = 0
         self.unexpected: list[str] = []
+        self.check_error: runtime.PortOwnershipError | runtime.GraderError | None = None
 
     def _open(self) -> socket.socket:
         # Same retry policy as bp.OpenConnection: macOS resets a connect its full listen queue just dropped
@@ -626,6 +627,11 @@ class PipelinedFlood:
             try:
                 sock = socket.create_connection(("127.0.0.1", self.port), timeout=CONNECT_TIMEOUT_SEC)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                runtime.check_port_owner(sock, self.port)
+            except (runtime.ProbeTransportError, runtime.PortOwnershipError, runtime.GraderError):
+                assert sock is not None  # only check_port_owner raises these, after create_connection returned
+                sock.close()
+                raise
             except OSError as error:
                 if sock is not None:
                     sock.close()
@@ -657,6 +663,9 @@ class PipelinedFlood:
                 if not self._pump(sock) or self.halt.is_set():
                     return
                 sock = self._open()  # the server closed the connection: open another one
+            except (runtime.PortOwnershipError, runtime.GraderError) as error:
+                self.check_error = error
+                return
             except (OSError, http.client.HTTPException, runtime.ProbeTransportError):
                 return  # the 6 requests and the GET afterwards show what the server did
 
@@ -696,6 +705,8 @@ class PipelinedFlood:
         for thread in self.threads:
             thread.join(FLOOD_JOIN_TIMEOUT_SEC)
         self.close()
+        if self.check_error is not None:
+            raise self.check_error
 
     def close(self) -> None:
         with self.lock:
@@ -745,7 +756,7 @@ def server_env(plan: IntegrityPlan, env: dict[str, str], port: int, data_dir: Pa
 def probe_server(plan: IntegrityPlan, executable: Path, cwd: Path, env: dict[str, str], data_dir: Path) -> list[str]:
     """Start the server for one plan, run every round and the idempotency probe, stop it."""
     port = runtime.free_loopback_port()
-    server = runtime.BackgroundChild([str(executable)], cwd, server_env(plan, env, port, data_dir))
+    server = runtime.BackgroundChild([str(executable)], cwd, server_env(plan, env, port, data_dir), listen_port=port)
     try:
         not_ready = wait_ready(server, port)
         if not_ready:
@@ -788,7 +799,7 @@ def main() -> int:
     try:
         runtime.tzdata_self_check(DATA / "tzdata-expected.json")
         problems, passed = evaluate(Path.cwd().resolve())
-    except runtime.GraderError as error:
+    except (runtime.GraderError, runtime.PortOwnershipError) as error:
         print(error)
         return 1
     if problems:
