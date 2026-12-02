@@ -10,7 +10,7 @@ import type { CheckStage, CleanupResult, ExitStatus } from "../runtime.js";
 
 export type CheckEndLine =
   | { t: "end"; end: "exit"; exitCode: number; stdout: string; truncated: boolean }
-  | { t: "end"; end: "timeout-kill" | "no-result" | "container-ended" }
+  | { t: "end"; end: "timeout-kill" | "no-result" | "container-ended" | "service-stop" }
   | { t: "end"; end: "not-started"; stage: CheckStage };
 export type CheckLine = { t: "keepalive" } | { t: "started" } | CheckEndLine;
 
@@ -90,11 +90,13 @@ const INFO_REASONS: ReadonlySet<string> = new Set([
   "work-dir",
   "home-dir",
   "tmp-dir",
+  "workspace-stop",
+  "shutdown",
 ]);
 
 /**
  * `error` for a runner defect; `warn` when Docker, the course or one of the runner's own bounds caused the end;
- * `info` for the learner's own outcome or the workspace's state. An unknown reason is `warn`.
+ * `info` for the learner's own outcome, the workspace's state or a service shutdown. An unknown reason is `warn`.
  */
 export function endLogLevel(fields: EndLogFields): CheckLogLevel {
   const { reason } = fields;
@@ -139,7 +141,7 @@ export function lateStartLogLine(context: CheckLogContext, error: CheckNotStarte
 
 export function failureLogLine(
   context: CheckLogContext,
-  where: "finish" | "run",
+  where: "finish" | "run" | "cleanup",
   error: unknown,
 ): string {
   return `${prefix(context)} failed=${where} cause=${errorKindAndCode(error)}`;

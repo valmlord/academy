@@ -10,7 +10,7 @@ import { buildApp } from "../../src/http/app.js";
 import type { WorkspaceKey } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { processArgs, TEST_IMAGE } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT, TEST_LIMITS } from "./fixtures.js";
@@ -86,10 +86,7 @@ async function startService(): Promise<Service> {
   });
   const mutex = new KeyedMutex();
   const log: ServiceLog = { info: () => {}, warn: () => {} };
-  const stopHooks = {
-    onStopping: (id: string) => terminals.onStopping(id),
-    onStopRejected: (id: string) => terminals.onStopRejected(id),
-  };
+  const stopHooks = fanOutStopHooks(() => [terminals, runner], log);
   const readCourse = (courseId: string) => readCourseById(FIXTURE_COURSE_ROOT, courseId);
   const manager = new WorkspaceManager({
     runtime,
@@ -111,6 +108,15 @@ async function startService(): Promise<Service> {
     scrollbackLines: 1000,
     log,
   });
+  // No check runs here; the route only has to exist, as in the service.
+  const runner = new CheckRunner({
+    startCheck: (spec) => runtime.startCheck(spec),
+    mutex,
+    lockKey: (key) => manager.lockKey(key),
+    touch: (key) => manager.touchFromCheck(key),
+    readChecksTar: checksTarReader(FIXTURE_COURSE_ROOT),
+    instance,
+  });
   const { app } = buildApp({
     secret: SECRET,
     manager,
@@ -122,18 +128,7 @@ async function startService(): Promise<Service> {
     },
     limits: TEST_LIMITS,
     terminals,
-    // No check runs here; the route only has to exist, as in the service.
-    checks: {
-      runner: new CheckRunner({
-        startCheck: (spec) => runtime.startCheck(spec),
-        mutex,
-        lockKey: (key) => manager.lockKey(key),
-        touch: (key) => manager.touchFromCheck(key),
-        readChecksTar: checksTarReader(FIXTURE_COURSE_ROOT),
-        instance,
-      }),
-      readCourse,
-    },
+    checks: { runner, readCourse },
     // The request log is not under test here.
     logStream: new Writable({ write: (_chunk, _encoding, callback) => callback() }),
   });
