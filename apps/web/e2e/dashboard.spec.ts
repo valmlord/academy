@@ -109,7 +109,8 @@ test("Tab order runs through the top bar, the start button, the course heading l
   const dashboard = await repoDashboard();
   const course = await repoCourse();
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
+  // Not the h1: the loading fallback renders the same h1 (#270).
+  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
   const expected = [
     skipLinkLabel,
     brandName,
@@ -133,7 +134,7 @@ test("Tab order runs through the top bar, the start button, the course heading l
 test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
-  await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
+  await waitForHydration(page.getByRole("link", { name: startLessonLabel }), "hydrated before F6");
 
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
@@ -205,6 +206,7 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   page,
 }) => {
   await page.goto("/");
+  await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
