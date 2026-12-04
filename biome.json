@@ -55,6 +55,62 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "apps/web/lib/check-run/**",
+        "apps/web/lib/db-error.ts",
+        "apps/web/lib/progress/lesson-started.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          },
+          "style": {
+            "useNodejsImportProtocol": "error",
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "console": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "process": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "globalThis": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "global": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "window": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "self": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "require": "Use CheckRunLog; only process-registry.ts may touch this.",
+                  "module": "Use CheckRunLog; only process-registry.ts may touch this."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "!node:crypto"],
+                    "message": "Only node:crypto is allowed; output goes through CheckRunLog."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/lib/check-run/process-registry.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          },
+          "style": {
+            "noRestrictedGlobals": "off"
+          }
+        }
+      }
     }
   ]
 }

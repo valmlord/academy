@@ -1,0 +1,211 @@
+import { attempts, type Database } from "@academy/db";
+import type { Lesson } from "@academy/lesson-schema/schema";
+import { and, eq } from "drizzle-orm";
+import { type DbTransaction, type LessonKey, loadLessonFacts } from "../progress/facts";
+import { insertLessonStarted } from "../progress/lesson-started";
+import type { OutcomeTarget } from "../progress/outcome-writer";
+import {
+  composeRun,
+  evaluateLesson,
+  type IncludedCheck,
+  type LessonEvaluation,
+} from "../progress/rules";
+import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
+import { lockCheckRunLesson } from "./lock";
+import { type CheckRunLog, classifyFailure } from "./log";
+import type { CheckRunRegistry } from "./registry";
+
+/** The handle later calls of one run take; `lesson` is the one parsed at the start. */
+export interface CheckRun {
+  attemptId: string;
+  userId: string;
+  courseId: string;
+  lesson: Lesson;
+  includedChecks: readonly IncludedCheck[];
+  startedAt: Date;
+}
+
+export type StartOutcome =
+  | { kind: "started"; run: CheckRun }
+  | { kind: "check-running"; runningAttemptId: string }
+  | { kind: "refused"; reason: "no-check-in-next-run" }
+  | { kind: "start-failed" };
+
+export type AttemptPlan =
+  | { kind: "insert"; includedCheckIds: string[]; includedCheckKinds: CheckKind[] }
+  | { kind: "refused"; reason: "no-check-in-next-run" };
+
+export interface StartDeps {
+  registry: CheckRunRegistry;
+  log: CheckRunLog;
+  shippedKinds?: ReadonlySet<CheckKind>;
+}
+
+/** The lesson schema refuses duplicate check ids at parse; the writer refuses them again. */
+export class DuplicateIncludedCheckError extends Error {
+  constructor(readonly checkId: string) {
+    super(`check ${checkId} is included in the run more than once`);
+    this.name = "DuplicateIncludedCheckError";
+  }
+}
+
+/** An INSERT ... RETURNING of one row that returned none: the driver and the database disagree. */
+class AttemptNotReturnedError extends Error {
+  constructor(
+    readonly courseId: string,
+    readonly lessonId: string,
+  ) {
+    super(`the attempt insert for ${courseId}/${lessonId} returned no row`);
+    this.name = "AttemptNotReturnedError";
+  }
+}
+
+/** The included set of the next run in composeRun's order, or its refusal. */
+export function planAttempt(evaluation: LessonEvaluation): AttemptPlan {
+  const plan = composeRun(evaluation);
+  if (plan.kind === "refused") return plan;
+  const seen = new Set<string>();
+  for (const { checkId } of plan.includedChecks) {
+    if (seen.has(checkId)) throw new DuplicateIncludedCheckError(checkId);
+    seen.add(checkId);
+  }
+  return {
+    kind: "insert",
+    includedCheckIds: plan.includedChecks.map((check) => check.checkId),
+    includedCheckKinds: plan.includedChecks.map((check) => check.checkKind),
+  };
+}
+
+type StartDecision =
+  | { kind: "inserted"; run: CheckRun }
+  | { kind: "check-running"; runningAttemptId: string }
+  | { kind: "refused"; reason: "no-check-in-next-run" }
+  | { kind: "running-attempt-gone" };
+
+function lessonKey(target: OutcomeTarget): LessonKey {
+  return { userId: target.userId, courseId: target.courseId, lessonId: target.lesson.id };
+}
+
+async function decideInTransaction(
+  tx: DbTransaction,
+  target: OutcomeTarget,
+  shippedKinds: ReadonlySet<CheckKind>,
+): Promise<StartDecision> {
+  const key = lessonKey(target);
+  await lockCheckRunLesson(tx, key);
+  const facts = await loadLessonFacts(tx, key);
+  // hasProgressRow only feeds derivedOutcome, which the start does not read.
+  const evaluation = evaluateLesson({
+    checks: target.lesson.checks,
+    shippedKinds,
+    hasProgressRow: true,
+    ...facts,
+  });
+  // A running attempt answers before the plan: its committed results can close every included check
+  // (a limit reached by a counted failure), and the plan would then refuse a run still in progress.
+  if (evaluation.runningAttemptId !== null) {
+    return { kind: "check-running", runningAttemptId: evaluation.runningAttemptId };
+  }
+  const plan = planAttempt(evaluation);
+  if (plan.kind === "refused") return plan;
+  // The lock's lock_timeout is still in force, so it bounds these two inserts too.
+  await insertLessonStarted(tx, key);
+  const [row] = await tx
+    .insert(attempts)
+    .values({
+      ...key,
+      includedCheckIds: plan.includedCheckIds,
+      includedCheckKinds: plan.includedCheckKinds,
+    })
+    .returning({ id: attempts.id, startedAt: attempts.startedAt });
+  if (row === undefined) throw new AttemptNotReturnedError(key.courseId, key.lessonId);
+  // planAttempt builds both arrays from one list, so they are equally long; flatMap only narrows the
+  // index access.
+  const includedChecks = plan.includedCheckIds.flatMap((checkId, position) => {
+    const checkKind = plan.includedCheckKinds[position];
+    return checkKind === undefined ? [] : [{ checkId, checkKind }];
+  });
+  return {
+    kind: "inserted",
+    run: {
+      attemptId: row.id,
+      userId: key.userId,
+      courseId: key.courseId,
+      lesson: target.lesson,
+      includedChecks,
+      startedAt: row.startedAt,
+    },
+  };
+}
+
+async function readRunningAttemptId(db: Database, key: LessonKey): Promise<string | null> {
+  const [row] = await db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.userId, key.userId),
+        eq(attempts.courseId, key.courseId),
+        eq(attempts.lessonId, key.lessonId),
+        eq(attempts.status, "running"),
+      ),
+    )
+    .limit(1);
+  return row?.id ?? null;
+}
+
+async function decideStart(
+  db: Database,
+  target: OutcomeTarget,
+  shippedKinds: ReadonlySet<CheckKind>,
+): Promise<StartDecision> {
+  try {
+    return await db.transaction((tx) => decideInTransaction(tx, target, shippedKinds), {
+      isolationLevel: "read committed",
+    });
+  } catch (error: unknown) {
+    const { failure, constraint } = classifyFailure(error);
+    if (failure !== "unique-violation" || constraint !== "attempts_one_running_idx") throw error;
+  }
+  // Practically unreachable: only a writer that inserts a running attempt without the lesson lock
+  // reaches this unique violation. The read stays out of the catch above and is awaited, so its own
+  // rejection reaches startCheckRun's catch like any other failure and no raw error escapes the start.
+  const runningAttemptId = await readRunningAttemptId(db, lessonKey(target));
+  return runningAttemptId === null
+    ? { kind: "running-attempt-gone" }
+    : { kind: "check-running", runningAttemptId };
+}
+
+/**
+ * Starts a run in one READ COMMITTED transaction under the lesson lock. Every failure ends in one
+ * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress row.
+ */
+export async function startCheckRun(
+  db: Database,
+  target: OutcomeTarget,
+  deps: StartDeps,
+): Promise<StartOutcome> {
+  let decision: StartDecision;
+  try {
+    decision = await decideStart(db, target, deps.shippedKinds ?? SHIPPED_CHECK_KINDS);
+  } catch (error: unknown) {
+    deps.log({
+      event: "start-failed",
+      courseId: target.courseId,
+      lessonId: target.lesson.id,
+      ...classifyFailure(error),
+    });
+    return { kind: "start-failed" };
+  }
+  switch (decision.kind) {
+    case "inserted":
+      // After the commit and outside the catch above.
+      deps.registry.openAttempt(decision.run.attemptId);
+      return { kind: "started", run: decision.run };
+    case "running-attempt-gone":
+      // The conflicting attempt left running before the read: nothing failed, so no record.
+      return { kind: "start-failed" };
+    default:
+      return decision;
+  }
+}
