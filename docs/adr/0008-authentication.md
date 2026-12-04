@@ -179,3 +179,7 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
   before that through `openTerminal`. Item 5 (sign-out revokes on the server) and item 10 (a re-key deletes every
   session) therefore reach an open terminal within that bound, not at once. The guard test of item 8 does not see the
   custom server; its own unit tests are the guard.
+- Amended by #332 (Proposed), 2026-12-04: on the VPS of ADR-0014, loopback is shared by every user and process of the
+  host and by its host-networked containers. Context, the rotation alternative and the residuals above hold there only
+  as ADR-0014 residual 14 restates them: in particular any such caller can forge `X-Forwarded-For` and is not bounded
+  by the limiter. A host user or container that is not the operator's reopens this ADR.
