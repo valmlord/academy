@@ -13,6 +13,8 @@ const PUBLIC = "160.79.104.10";
 const CONNECT_ALLOWED =
   "CONNECT api.anthropic.com:443 HTTP/1.1\r\nHost: api.anthropic.com:443\r\n\r\n";
 const PIECE_BYTES = 16_384;
+// Any byte that reaches a closed fd draws the reset, and at this size what a client sends in the cases below fits in the loopback buffers, so a proxy that stops reading shows as a missing close, not a stalled client.
+const CLIENT_PIECE_BYTES = 1_024;
 
 const cleanups: Array<() => Promise<void>> = [];
 let logLines: string[] = [];
@@ -565,4 +567,112 @@ describe("I-egress", () => {
     expect(linesOf("egress-closed")).toHaveLength(1);
     expect(nextStatus).toBe(200);
   }, 10_000);
+
+  it("case 17: delivers a 512 KiB tail to a client that keeps sending after the upstream's clean end", async () => {
+    const tail = Buffer.alloc(512 * 1024, 0x61);
+    const upstream = await startUpstream(true);
+    const seam = seams(answering([PUBLIC]), upstream.port);
+    const proxy = await startProxy({
+      ...seam.options,
+      idleTimeoutMs: 10_000,
+      drainDeadlineMs: 5_000,
+    });
+    const client = await openClient(proxy.port, CONNECT_ALLOWED);
+    const status = await statusOf(client);
+    await waitFor(() => upstream.accepted.length === 1, 2_000, "no upstream connection");
+    const server = upstream.accepted[0];
+    const proxyUpstream = seam.upstreamSockets[0];
+    if (server === undefined || proxyUpstream === undefined)
+      throw new Error("tunnel sockets missing");
+    const upstreamClosed = closeOf(proxyUpstream);
+    const headLength = client.text().length;
+    client.socket.pause();
+    const sender = setInterval(() => {
+      if (client.socket.writable) client.socket.write(Buffer.alloc(CLIENT_PIECE_BYTES));
+    }, 5);
+    cleanups.push(async () => clearInterval(sender));
+
+    server.end(tail);
+    const isUpstreamClosedInTime = await Promise.race([
+      upstreamClosed.then(() => true),
+      delay(2_000).then(() => false),
+    ]);
+    if (!isUpstreamClosedInTime) {
+      throw new Error(
+        "the proxy's upstream did not close within 2000 ms: the tail did not fit in the socket buffers",
+      );
+    }
+    await delay(300);
+    client.socket.resume();
+    await waitFor(() => client.isClosed(), 5_000, "client not closed");
+    clearInterval(sender);
+    await waitFor(
+      () => linesOf("egress-closed").length === 1,
+      1_000,
+      "no egress-closed line after the client closed",
+    );
+
+    expect(status).toBe(200);
+    expect(client.text().length - headLength).toBe(tail.length);
+    expect(client.errors).toEqual([]);
+    expect(linesOf("egress-closed")).toEqual([
+      expect.objectContaining({ end: "upstream", bytesDown: tail.length }),
+    ]);
+    const durations = linesOf("egress-closed").map((line): unknown =>
+      typeof line === "object" && line !== null && "durationMs" in line ? line.durationMs : null,
+    );
+    expect(durations[0]).toBeGreaterThanOrEqual(300);
+  }, 15_000);
+
+  it("case 18: delivers the 403 to a client that keeps sending and reads late", async () => {
+    const upstream = await startUpstream();
+    const seam = seams(answering([PUBLIC]), upstream.port);
+    const proxy = await startProxy({ ...seam.options, drainDeadlineMs: 5_000 });
+    const client = await openClient(proxy.port, "CONNECT example.com:443 HTTP/1.1\r\n\r\n");
+    client.socket.pause();
+    const sender = setInterval(() => {
+      if (client.socket.writable) client.socket.write(Buffer.alloc(CLIENT_PIECE_BYTES));
+    }, 5);
+    cleanups.push(async () => clearInterval(sender));
+
+    await waitFor(
+      () => proxy.connectSockets[0]?.writableFinished === true,
+      2_000,
+      "the proxy did not finish writing the 403",
+    );
+    await delay(300);
+    client.socket.resume();
+    await waitFor(() => client.isClosed(), 5_000, "client not closed");
+    clearInterval(sender);
+    await waitFor(
+      () => proxy.connectSockets[0]?.destroyed === true,
+      1_000,
+      "the proxy's socket did not close after the client's FIN",
+    );
+
+    expect(client.text()).toMatch(/^HTTP\/1\.1 403 /);
+    expect(client.errors).toEqual([]);
+  }, 10_000);
+
+  it("case 19: logs one decision for a lookup refusal whose client stays open past the setup deadline", async () => {
+    const upstream = await startUpstream();
+    const seam = seams(
+      () => Promise.reject(Object.assign(new Error("not found"), { code: "ENOTFOUND" })),
+      upstream.port,
+    );
+    const proxy = await startProxy({
+      ...seam.options,
+      setupDeadlineMs: 300,
+      drainDeadlineMs: 3_000,
+    });
+    const client = await openClient(proxy.port, CONNECT_ALLOWED);
+    client.socket.pause();
+
+    await waitFor(() => linesOf("egress").length === 1, 2_000, "no lookup decision");
+    await delay(800);
+
+    expect(linesOf("egress")).toEqual([
+      expect.objectContaining({ decision: "deny", reason: "lookup" }),
+    ]);
+  }, 5_000);
 });
