@@ -4,8 +4,8 @@
 #   probe-isolation.sh <project> <instance> --rows all|c2
 # Never runs compose up or down. Uses only `docker compose -p <project> exec`, `docker inspect` and
 # `docker network inspect` with an explicit format, `docker info`, `docker exec` into its own probe workspace, and
-# `docker run`/`rm` of its own helpers. Row C3's helper listens on 0.0.0.0:39128 of the Docker host from row C3
-# until row G2 is done.
+# `docker run`/`rm` of its own helpers. Row C3's helper listens on port 39128 of the egress gateway address (and of
+# any G1 target the host holds) from row C3 until row G2 is done; never on 0.0.0.0.
 # Project academy (the owner's stack) is refused unless CI=true: a guardrail against a typo, not a control.
 # Host ports come from DB_PORT and WEB_PORT (defaults 5432 and 3080, the owner's values).
 # Output: one `NP <row> OK|FAIL|SKIP ...` line per target; exit 1 on any FAIL, 2 on a usage error.
@@ -105,6 +105,20 @@ resolver.setServers(["127.0.0.11"]);
     catch (error) { console.log(`${name} ${error.code ?? error.name}`); }
   }
 })();'
+# Row C3's host listener: argv is the port, the egress gateway, then the other G1 targets. The gateway must bind;
+# a target the host does not hold answers EADDRNOTAVAIL and is skipped. Prints `BIND <address> OK|<code>` per
+# address and exits 1 on any other error, so a lost port shows as a listener that is not running.
+readonly HOST_LISTENER_JS='const [port, gateway, ...targets] = process.argv.slice(1);
+function serve(address, isRequired) {
+  const server = require("node:net").createServer((socket) => { socket.on("error", () => {}); socket.end(); });
+  server.on("error", (error) => {
+    console.log(`BIND ${address} ${error.code ?? error.name}`);
+    if (isRequired || error.code !== "EADDRNOTAVAIL") process.exit(1);
+  });
+  server.listen(Number(port), address, () => console.log(`BIND ${address} OK`));
+}
+serve(gateway, true);
+for (const target of targets) serve(target, false);'
 readonly HEALTH_JS='fetch("http://workspace:4100/healthz", { signal: AbortSignal.timeout(5000) })
   .then((response) => console.log(response.status))
   .catch((error) => console.log(error.cause?.code ?? error.name));'
@@ -276,11 +290,37 @@ else
   fail N4 "/proc/net/if_inet6 empty or unreadable"
 fi
 
-# C3: a host listener reachable through the egress bridge's gateway, or G1 and G2 below would prove nothing.
+# G1 targets: the first host address of every workspace subnet and any gateway Docker reports, whatever the IPAM
+# metadata says: were either a host address, C3's listener would bind and answer on it. Read before C3, so the
+# listener can bind them. One IPAM entry per line, its subnet and gateway paired, so a dual-stack network does not
+# run its two subnets together. The script reads IPv4 subnets only: an IPv6 subnet fails the row like any other
+# unreadable one, and N4 is the row that measures IPv6. One `<network> <address> <gateway or none>` line per target.
+g1_targets=""
+for net in $workspace_networks; do
+  ipam=$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{println}}{{end}}' "$net") ||
+    ipam=""
+  [ -n "$ipam" ] || { fail G1 "$net unexpected subnet none"; continue; }
+  # fd 3, so nothing the loop body runs can read the remaining entries from stdin.
+  while read -r subnet gateway <&3; do
+    if [[ ! $subnet =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.0/([0-9]+)$ ]] || [ "${BASH_REMATCH[4]}" -gt 24 ]; then
+      fail G1 "$net unexpected subnet ${subnet:-none}"
+      continue
+    fi
+    first_host="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.1"
+    [ "$gateway" = "invalid IP" ] && gateway=""
+    g1_targets+="$net $first_host ${gateway:-none}"$'\n'
+    [ -n "$gateway" ] && [ "$gateway" != "$first_host" ] && g1_targets+="$net $gateway $gateway"$'\n'
+  done 3<<<"$ipam"
+done
+
+# C3: a host listener reachable through the egress bridge's gateway, or G1 and G2 below would prove nothing. It
+# binds the gateway and the G1 targets only, never 0.0.0.0, so it is not open on the host's other addresses.
 egress_gateway=$(ipam_gateway "$egress_network") || egress_gateway=""
 [ -n "$egress_gateway" ] || { echo "NP setup FAIL no IPAM gateway on $egress_network"; exit 1; }
+listener_targets=$(awk '{ print $2 }' <<<"$g1_targets" | grep -v '^$' | sort -u | grep -vxF "$egress_gateway")
+# shellcheck disable=SC2086 # one word per address: each is dotted digits, checked by the subnet pattern above
 host_listener_id=$(docker run -d --pull never --name "$host_listener_name" --network host --label "$run_label" \
-  "$PROBE_IMAGE" node -e "require('node:net').createServer((s) => { s.on('error', () => {}); s.end(); }).listen($HOST_LISTENER_PORT, '0.0.0.0')") ||
+  "$PROBE_IMAGE" node -e "$HOST_LISTENER_JS" "$HOST_LISTENER_PORT" "$egress_gateway" $listener_targets) ||
   { host_listener_id=""; echo "NP C3 FAIL host listener not started (the probe is broken)"; exit 1; }
 c3=""
 for _ in 1 2 3 4 5; do
@@ -294,33 +334,33 @@ if [ "$c3" != REACHABLE ]; then
 fi
 ok C3 "egress -> $egress_gateway:$HOST_LISTENER_PORT REACHABLE"
 
-# G1: sockets to the first host address of every workspace subnet and to any gateway Docker reports, whatever the
-# IPAM metadata says: were either a host address, C3's listener would answer on it. One IPAM entry per line, its
-# subnet and gateway paired, so a dual-stack network does not run its two subnets together. The script reads IPv4
-# subnets only: an IPv6 subnet fails the row like any other unreadable one, and N4 is the row that measures IPv6.
-for net in $workspace_networks; do
-  ipam=$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{println}}{{end}}' "$net") ||
-    ipam=""
-  [ -n "$ipam" ] || { fail G1 "$net unexpected subnet none"; continue; }
-  # fd 3, so nothing the loop body runs can read the remaining entries from stdin.
-  while read -r subnet gateway <&3; do
-    if [[ ! $subnet =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.0/([0-9]+)$ ]] || [ "${BASH_REMATCH[4]}" -gt 24 ]; then
-      fail G1 "$net unexpected subnet ${subnet:-none}"
-      continue
-    fi
-    first_host="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.1"
-    [ "$gateway" = "invalid IP" ] && gateway=""
-    targets=$first_host
-    [ -n "$gateway" ] && [ "$gateway" != "$first_host" ] && targets="$targets $gateway"
-    for address in $targets; do
-      for port in "$HOST_LISTENER_PORT" "$db_port" "$SERVICE_PORT" "$web_port"; do
-        expect_unreachable G1 "$address" "$port" "$net gateway=${gateway:-none}"
-      done
-    done
-  done 3<<<"$ipam"
-done
+# G1: sockets from the workspace to every target read above.
+while read -r net address gateway <&3; do
+  for port in "$HOST_LISTENER_PORT" "$db_port" "$SERVICE_PORT" "$web_port"; do
+    expect_unreachable G1 "$address" "$port" "$net gateway=$gateway"
+  done
+done 3< <(grep -v '^$' <<<"$g1_targets")
 # G2: the C3 target itself, a host address, from the workspace.
 expect_unreachable G2 "$egress_gateway" "$HOST_LISTENER_PORT"
+# The listener must have lived through G1 and G2: one that lost the port to another run's listener exits at once,
+# C3 is then answered by the other one, and G1/G2 pass against nothing once that one is gone.
+host_listener_running=$(docker inspect --format '{{.State.Running}}' "$host_listener_id" 2>/dev/null) ||
+  host_listener_running=unknown
+if [ "$host_listener_running" != true ]; then
+  echo "NP C3 FAIL $host_listener_name running=$host_listener_running after G2 (the probe is broken)"
+  exit 1
+fi
+# G1 again, from the host side: a target the listener could bind is an address the host itself holds, whatever the
+# sockets above saw. Every target must have a bind result, or this check read nothing.
+binds=$(docker logs "$host_listener_id" 2>&1) || binds=""
+for address in $listener_targets; do
+  net=$(awk -v address="$address" '$2 == address { print $1; exit }' <<<"$g1_targets")
+  if grep -Fx "BIND $address OK" <<<"$binds" >/dev/null; then
+    fail G1 "$net $address is a host address (the host listener bound it)"
+  elif ! grep -E "^BIND ${address//./\\.} [A-Z]+$" <<<"$binds" >/dev/null; then
+    fail G1 "$net $address no bind result from the host listener (the probe is broken)"
+  fi
+done
 docker rm -f "$host_listener_id" >/dev/null || fail teardown "remove of helper $host_listener_name"
 host_listener_id=""
 

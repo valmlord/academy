@@ -14,8 +14,9 @@
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
 # (the probe workspace joins the service's or db's network), direct-egress and direct-dns (it joins the proxy's
-# network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated), ipv6-on
-# (it joins an isolated network with IPv6) and no-socket (the service without the Docker socket). Teardown and a
+# network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated),
+# listener-taken (another run's listener holds the C3 port), ipv6-on (it joins an isolated network with IPv6) and
+# no-socket (the service without the Docker socket). Teardown and a
 # final check always run once the preflight passed.
 # Exit 0 only when every check passed, every red run failed as expected and the teardown left nothing behind.
 set -euo pipefail
@@ -73,6 +74,8 @@ readonly PROBE=services/workspace/test/network/probe-isolation.sh
 readonly PROBE_USER=probeuser
 readonly HELPER=probe-helper-$PROJECT-$INSTANCE
 readonly HOST_LISTENER=probe-hostl-$PROJECT-$INSTANCE
+# The red run listener-taken starts it on the C3 port before the probe, with GW_LABEL, and removes it after.
+readonly FOREIGN_LISTENER=probe-foreign-$PROJECT
 # The red runs gateway-path and ipv6-on make these networks, with this label, and remove them after their probe.
 readonly GW_NETWORK=probe-gw-$PROJECT
 readonly V6_NETWORK=probe-v6-$PROJECT
@@ -104,7 +107,8 @@ done
 probe_leftovers() {
   docker network ls -q --filter "name=^$GW_NETWORK\$" --filter label=academy.workspace.test-run &&
     docker network ls -q --filter "name=^$V6_NETWORK\$" --filter label=academy.workspace.test-run &&
-    docker ps -aq --filter "name=^$HOST_LISTENER\$" --filter label=academy.workspace.test-run
+    docker ps -aq --filter "name=^$HOST_LISTENER\$" --filter label=academy.workspace.test-run &&
+    docker ps -aq --filter "name=^$FOREIGN_LISTENER\$" --filter label=academy.workspace.test-run
 }
 if ! out=$(probe_leftovers); then echo "$PREFIX STOP preflight listing failed"; exit 1; fi
 if [ -n "$out" ]; then echo "$PREFIX STOP leftovers of $PROJECT exist"; exit 1; fi
@@ -301,6 +305,9 @@ teardown() {
   ids=$(docker ps -aq --filter "name=^$HOST_LISTENER\$" --filter label=academy.workspace.test-run) ||
     tfail "list of the probe host listener"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f $HOST_LISTENER"; fi
+  ids=$(docker ps -aq --filter "name=^$FOREIGN_LISTENER\$" --filter label=academy.workspace.test-run) ||
+    tfail "list of the red run's foreign listener"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f $FOREIGN_LISTENER"; fi
   rm -rf "$tmp" || tfail "rm -rf of the temp directory"
 
   for kind in ps volume network; do
@@ -565,6 +572,17 @@ red_run direct-egress '^NP E3 FAIL 1\.1\.1\.1:443 REACHABLE$' join_and_probe "${
 red_run direct-dns '^NP DNS FAIL api\.anthropic\.com RESOLVED ' join_and_probe "${PROJECT}_egress"
 # An internal network without gateway mode isolated keeps a host address on its bridge.
 red_run gateway-path '^NP G1 FAIL .*:39128 REACHABLE$' join_new_network_and_probe "$GW_NETWORK" --internal
+# Another run's host listener holds the C3 port: the probe's own exits at once and C3 is answered by the other.
+foreign_listener_and_probe() {
+  local id rc=0
+  id=$(docker run -d --pull never --name "$FOREIGN_LISTENER" --network host --label "$GW_LABEL" "$NODE_IMAGE" \
+    node -e "require('node:net').createServer((s) => { s.on('error', () => {}); s.end(); }).listen(39128, '0.0.0.0')") ||
+    return 0
+  probe docker-compose.yml --rows all || rc=$?
+  docker rm -f "$id" >/dev/null || echo "$PREFIX FAIL remove of $FOREIGN_LISTENER (the teardown retries)"
+  return "$rc"
+}
+red_run listener-taken '^NP C3 FAIL probe-hostl-.* running=false after G2 ' foreign_listener_and_probe
 # IPv6 on a workspace interface.
 red_run ipv6-on '^NP N4 FAIL eth1 ' join_new_network_and_probe "$V6_NETWORK" --internal --ipv6 \
   -o com.docker.network.bridge.gateway_mode_ipv4=isolated
