@@ -10,7 +10,7 @@ import {
 import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { type ServiceLog, type StopHooks, WorkspaceManager } from "../../src/manager.js";
 import type { WorkspaceInfo } from "../../src/runtime.js";
 import { FakeRuntime } from "../support/fake-runtime.js";
 
@@ -57,6 +57,7 @@ function setup(
     courseGate?: Promise<void>;
     /** The root lists no course of the key. */
     courseUnlisted?: boolean;
+    stopHooks?: StopHooks;
   } = {},
 ): Setup {
   const clock = { now: T0 };
@@ -84,6 +85,7 @@ function setup(
     mutex,
     log,
     now,
+    stopHooks: options.stopHooks,
   });
   return { manager, runtime, clock, courseReads, mutex, logged };
 }
@@ -330,6 +332,42 @@ describe("WorkspaceManager start records", () => {
     await manager.remove(KEY);
 
     expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("unrecorded");
+  });
+});
+
+/** One real macrotask: every await of the manager over the in-memory runtime is an in-process promise. */
+async function flush(): Promise<void> {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** Records each hook call as `<hook> <id>`. */
+function recordingHooks(calls: string[]): StopHooks {
+  return {
+    onStopping: (id) => calls.push(`onStopping ${id}`),
+    onStopRejected: (id) => calls.push(`onStopRejected ${id}`),
+  };
+}
+
+describe("WorkspaceManager slot-trust stops", () => {
+  it("U-mgr-inhold: stopUntrustedInHold settles inside a task that holds the key lock, with the hooks, the runtime stop and forget, and a stopped line", async () => {
+    const hooks: string[] = [];
+    const { manager, runtime, mutex, logged } = setup({ stopHooks: recordingHooks(hooks) });
+    await manager.ensure(KEY);
+    const callsBefore = runtime.calls.length;
+    let isSettled = false;
+
+    const held = mutex.run(manager.lockKey(KEY), async () => {
+      await manager.stopUntrustedInHold(KEY, "start-unrecorded");
+      isSettled = true;
+    });
+    for (let round = 0; round < 10 && !isSettled; round += 1) await flush();
+
+    expect(isSettled, "settled inside the hold").toBe(true);
+    expect(hooks).toEqual([`onStopping ${ID}`]);
+    expect(runtime.calls.slice(callsBefore)).toEqual([`stop ${ID}`]);
+    expect(() => manager.activity(KEY)).toThrow(WorkspaceNotRunningError);
+    expect(logged).toEqual([`slot-trust stop: ${ID} (start-unrecorded): stopped`]);
+    await held;
   });
 });
 

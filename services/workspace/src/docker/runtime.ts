@@ -374,6 +374,9 @@ export class DockerRuntime implements WorkspaceRuntime {
     if (!container.State.Running) {
       throw new CheckNotStartedError("container-not-running", "container-stopped", null);
     }
+    if (!spec.admit({ containerId: container.Id, startedAt: container.State.StartedAt })) {
+      throw new CheckNotStartedError("container-not-running", "start-refused", null);
+    }
     try {
       await this.#engine.putArchive(
         container.Id,

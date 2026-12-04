@@ -1,8 +1,12 @@
+import { CheckNotStartedError } from "../../src/errors.js";
+import type { WorkspaceKey } from "../../src/identity.js";
 import type {
   CheckProcess,
   CheckStartSpec,
   CleanupResult,
+  ContainerStart,
   ExitStatus,
+  InspectedStart,
   SetupOutcome,
   StreamEnd,
   TerminateOptions,
@@ -77,32 +81,67 @@ export function fakeCheckProcess(): FakeCheckProcess {
   return fake;
 }
 
+/** The start every scripted call inspects unless `startOf` says otherwise. */
+export const SCRIPTED_START: ContainerStart = {
+  containerId: "scripted-container",
+  startedAt: "scripted-start",
+};
+
 export interface PendingStart {
   spec: CheckStartSpec;
   resolve: (process: CheckProcess) => void;
   reject: (error: unknown) => void;
   /** Calls the spec's `beforeExecStart`, as the runtime does right before the attached start. */
   sendExecStart: () => void;
+  /** With `admitWhen: "test"`, asks the spec's `admit` now; a refusal rejects the call `start-refused`. */
+  admit: () => void;
 }
 
 export interface ScriptedStartCheck {
   startCheck: (spec: CheckStartSpec) => Promise<CheckProcess>;
-  /** Every call, in order, each still pending until the test settles it. */
+  /** Every call, in order; an admitted one stays pending until the test settles it. */
   calls: PendingStart[];
 }
 
-export function scriptedStartCheck(): ScriptedStartCheck {
+export interface ScriptedStartOptions {
+  /** What the call's container inspect finds, `null` for no container; SCRIPTED_START running by default. */
+  startOf?: (key: WorkspaceKey) => InspectedStart | null;
+  /** When the spec's `admit` runs: inside the call, as the runtime does, or once the test asks. */
+  admitWhen?: "call" | "test";
+}
+
+/**
+ * Mimics startCheck up to the admit: a missing container rejects `container-missing`, a stopped one
+ * `container-stopped`, and a running one is admitted or refused.
+ */
+export function scriptedStartCheck(options: ScriptedStartOptions = {}): ScriptedStartCheck {
+  const startOf =
+    options.startOf ?? ((): InspectedStart => ({ start: SCRIPTED_START, isRunning: true }));
+  const admitWhen = options.admitWhen ?? "call";
   const calls: PendingStart[] = [];
   return {
     calls,
     startCheck: (spec) => {
       const answer = deferred<CheckProcess>();
+      const inspected = startOf(spec.key);
+      const admit = (): void => {
+        if (inspected === null || spec.admit(inspected.start)) return;
+        answer.reject(new CheckNotStartedError("container-not-running", "start-refused", null));
+      };
       calls.push({
         spec,
         resolve: answer.resolve,
         reject: answer.reject,
         sendExecStart: () => spec.beforeExecStart?.(),
+        admit,
       });
+      if (inspected === null) {
+        answer.reject(new CheckNotStartedError("container-not-running", "container-missing", null));
+      } else if (!inspected.isRunning) {
+        answer.reject(new CheckNotStartedError("container-not-running", "container-stopped", null));
+      } else if (admitWhen === "call") {
+        admit();
+      }
       return answer.promise;
     },
   };

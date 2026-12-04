@@ -112,7 +112,14 @@ async function startCheck(
   run: string,
   slot: CheckSlot = 0,
 ): Promise<CheckProcess> {
-  return started.runtime.startCheck({ key, checksTar: started.checksTar, run, slot });
+  // These tests check the exec, not slot trust, so every start is admitted.
+  return started.runtime.startCheck({
+    key,
+    checksTar: started.checksTar,
+    run,
+    slot,
+    admit: () => true,
+  });
 }
 
 /** Polls until `condition` holds or the rounds run out; the assertion after it reports which. */
