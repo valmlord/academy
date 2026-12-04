@@ -2,7 +2,7 @@
 
 What each command grader passes to the processes it starts, from the #187 audit. Rule G, rule L and
 residuals (1) to (7) are #163's (ADR-0002 item 12). The Rule L section lists every grader read of a learner path
-in modules 00 to 03 and 05. Verdicts:
+in modules 00 to 05. Verdicts:
 
 - "paths only": argv holds only paths, fixed literals, published names and fd numbers;
 - "fixed literals";
@@ -101,6 +101,16 @@ directory is in the module the row number names; a bare file name there is uniqu
 | L03-5 | `verify_citation_gate.py :: run_child`, `verify_trace_attribution.py :: main` | R1, rows 03-9, 03-10 |
 | L03-6 | `orchestra_runtime.py :: copy_workspace` | R1, rows 03-5 to 03-10; dereferences links |
 | L03-7 | `orchestra_runtime.py`: material walk, `MaterialWatch`, `call_texts`, snapshots; `gate_oracle.py :: disk_reader` | R1, rows 03-4, 03-6 to 03-8 |
+| L04-1 | `04-final-project/01-brief-to-slices/checks/verify_spec_form.py :: read_learner_text, read_single_adr` | refuses (exit 1) a link at `docs`, `docs/adr`, `docs/spec.md`, `docs/tasks.md` or the single ADR name, and a non-regular file at those file names; two or more ADR names of any type fail the count; links not followed |
+| L04-2 | `01-brief-to-slices/checks/verify_examples.py :: read_learner_text, markdown_files` | refuses (exit 1) a link at `docs` or `docs/spec.md` and a non-regular `docs/spec.md`, before the block count; the `docs/` scan skips links and non-regular files; links not followed |
+| L04-3 | `final_runtime.py :: copy_contract`, from `02-contract-typespec/checks/verify_contract.py :: evaluate` and `06-booking-page/checks/verify_client_sync.py :: evaluate` | refuses (exit 1); links not followed |
+| L04-4 | `03-slot-engine/checks/verify_cases.py :: evaluate, case_names, read_cases, spec_requirement_ids` | refuses (exit 1) a link at `testdata`, `testdata/slots`, `docs`, `docs/spec.md` and a non-regular `docs/spec.md`, before the file count; a linked `*.json` is a problem line; links not followed |
+| L04-5 | `06-booking-page/checks/verify_client_sync.py :: regular_file` | refuses (exit 1); links not followed |
+| L04-6 | `08-deploy-and-change/checks/verify_docker.py :: read_regular, build_path_link, other_compose_inputs` | refuses (exit 1) a link at `compose.yaml`, a Dockerfile or any build-path directory (build paths are walked once compose.yaml parses with both services); links not followed; a link with a compose input name counts as that input |
+| L04-7 | `final_runtime.py :: take_snapshot`, from `open_workbench` | R1, rows 04-6, 04-12, 04-15 to 04-22; links that stay inside are kept as links, others dropped; an entry swapped for a link during the copy is followed |
+| L04-8 | `final_runtime.py :: learner_executable` | R1, rows 04-15 to 04-20; resolves the program the learner's `make -s build` wrote in the run copy |
+| L04-9 | `07-ci-gate/checks/ci_gate.py :: read_client, namespace_candidates, plant_contract_change, compiled_signature, contract_fields, plant_contract_type_change, fresh_repository` | R1, rows 04-6, 04-12, 04-21; reads the run copy after `make -s build`; its `compile_contract` calls refuse links through L04-3 |
+| L04-10 | `08-deploy-and-change/checks/verify_visible_change.py :: contract_problems`; `verify_hidden.py :: spec_problems, evaluate` | R1, rows 04-16 to 04-20; the contract and client reads refuse links through L04-3 and L04-5 |
 | L05-1 | `05-legacy-code/02-agent-memory/checks/memory_resolver.py` and `verify_memory_layout.py :: copy_for_command` | R1, row 05-1. Links already refused by `lstat`; the read after it is by name. |
 | L05-2 | `legacy_static.py :: collect_tests` (L3 and L4) | R1: learner tests can load `ctypes` without an `import` statement (`mock.patch("ctypes.CDLL").getter()`), and the `char_bootstrap` audit hook does not cover `ctypes`, so they can read `checks/` through libc. R1 while the `char_bootstrap` ctypes route is open (follow-up listed in the #275 PR body); closing it reopens this row (#275 design D2b). |
 | L05-3 | `char_runner.py :: read_variant` on the workspace `shipping/` (L4) | R1, rows 05-2 and 05-3. R1 while the `char_bootstrap` ctypes route is open (follow-up listed in the #275 PR body); closing it reopens this row (#275 design D2b). |
