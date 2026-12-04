@@ -349,3 +349,23 @@ export class CheckNotStartedError extends Error {
     this.reason = reason;
   }
 }
+
+/** The store operation a `TranscriptStoreError` names. */
+export type TranscriptStoreOperation = "delete";
+
+/**
+ * The transcript store root is missing or not a directory, or a store file system call failed (HTTP 500
+ * `transcript-store-failed`). `reason` is `root not-a-directory`, `root <errno code>` or an errno code, so the
+ * message never holds a path.
+ */
+export class TranscriptStoreError extends Error {
+  readonly operation: TranscriptStoreOperation;
+  readonly reason: string;
+
+  constructor(operation: TranscriptStoreOperation, reason: string) {
+    super(`transcript store failed: ${operation} (${reason})`);
+    this.name = "TranscriptStoreError";
+    this.operation = operation;
+    this.reason = reason;
+  }
+}

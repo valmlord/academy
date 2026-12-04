@@ -68,6 +68,8 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, "manager">> {
   runner?: AppDeps["checks"]["runner"];
   /** The clock of the default manager and its idle tracker. */
   now?: () => number;
+  /** Registers the transcript routes over this store; without it they answer 404. */
+  transcripts?: AppDeps["transcripts"];
 }
 
 export function testApp(overrides: TestAppOverrides = {}): TestApp {
@@ -140,6 +142,7 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
     terminals,
     checks: { runner: overrides.runner ?? runner, readCourse },
+    transcripts: overrides.transcripts,
     logStream,
   });
   return {

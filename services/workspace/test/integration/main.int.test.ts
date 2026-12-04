@@ -1,7 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -243,6 +246,38 @@ describe("main", () => {
     expect(settingsText).not.toContain(AGENT_KEY);
     expect(started.stdout()).not.toContain(AGENT_KEY);
     expect(started.stderr()).not.toContain(AGENT_KEY);
+  });
+
+  it("I-main-transcripts: deletes a user's transcripts through the built entry point", async () => {
+    const root = await mkdtemp(join(tmpdir(), "i-main-transcripts-"));
+    onCleanup(() => rm(root, { recursive: true, force: true }));
+    const attempt = join(root, "user-main-user", `attempt-${randomUUID()}`);
+    await mkdir(attempt, { recursive: true });
+    await writeFile(
+      join(attempt, `${randomUUID()}.jsonl`),
+      '{"type":"user","text":"synthetic line 1"}\n',
+    );
+    const port = await freePort();
+    const base = `http://127.0.0.1:${String(port)}`;
+    const started = startMain({ ...serviceEnv(port), TRANSCRIPT_STORE_ROOT: root });
+    const url = `${base}/v1/users/main-user/transcripts`;
+
+    await healthzOnceUp(base);
+    const first = await fetch(url, { method: "DELETE", headers: AUTHORIZED });
+    const userDirectoryLeft = await lstat(join(root, "user-main-user")).then(
+      () => true,
+      () => false,
+    );
+    const rootLeft = (await lstat(root)).isDirectory();
+    const second = await fetch(url, { method: "DELETE", headers: AUTHORIZED });
+    started.child.kill("SIGTERM");
+    const code = await Promise.race([started.exit, sleep(SHUTDOWN_TIMEOUT_MS, "timeout")]);
+
+    expect(first.status).toBe(204);
+    expect(userDirectoryLeft).toBe(false);
+    expect(rootLeft).toBe(true);
+    expect(second.status).toBe(204);
+    expect(code).toBe(0);
   });
 
   it("I-main: exits 1 without the secret, naming the variable", async () => {

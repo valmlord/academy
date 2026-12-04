@@ -27,12 +27,18 @@ const ID_HEX_LENGTH = 20;
 /** Keeps every service-made name disjoint from compose's `academy-*` and `academy_*` names. */
 const NAME_PREFIX = "wks";
 
-/** The key from untrusted route parameters; the first field that breaks its rule throws. */
-export function parseWorkspaceKey(params: Readonly<Record<string, unknown>>): WorkspaceKey {
+/** The user id of a route path; a broken one throws `InvalidWorkspaceKeyError("userId")` (ADR-0010 item 6). */
+export function parseUserId(params: Readonly<Record<string, unknown>>): string {
   const userId = params.userId;
   if (typeof userId !== "string" || !USER_ID_PATTERN.test(userId)) {
     throw new InvalidWorkspaceKeyError("userId");
   }
+  return userId;
+}
+
+/** The key from untrusted route parameters; the first field that breaks its rule throws. */
+export function parseWorkspaceKey(params: Readonly<Record<string, unknown>>): WorkspaceKey {
+  const userId = parseUserId(params);
   const courseId = slug.safeParse(params.courseId);
   if (!courseId.success) throw new InvalidWorkspaceKeyError("courseId");
   const lessonId = slug.safeParse(params.lessonId);

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { WorkspaceLimits } from "../config.js";
-import { parseWorkspaceKey, type WorkspaceKey } from "../identity.js";
+import { parseUserId, parseWorkspaceKey, type WorkspaceKey } from "../identity.js";
 import type { WorkspaceManager, WorkspaceView } from "../manager.js";
 import type { EnsureOutcome, WorkspaceExit } from "../runtime.js";
 import type { ServiceSettings } from "./app.js";
@@ -37,6 +37,11 @@ const pathParams = z.record(z.string(), z.string()).catch({});
 /** The checked key of a lesson route; the first broken part throws `InvalidWorkspaceKeyError` (400). */
 export function keyOf(params: unknown): WorkspaceKey {
   return parseWorkspaceKey(pathParams.parse(params));
+}
+
+/** The checked user id of a user route; a broken one throws `InvalidWorkspaceKeyError` (400). */
+export function userIdOf(params: unknown): string {
+  return parseUserId(pathParams.parse(params));
 }
 
 function workspaceBody(
