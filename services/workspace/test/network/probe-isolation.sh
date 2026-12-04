@@ -295,22 +295,29 @@ fi
 ok C3 "egress -> $egress_gateway:$HOST_LISTENER_PORT REACHABLE"
 
 # G1: sockets to the first host address of every workspace subnet and to any gateway Docker reports, whatever the
-# IPAM metadata says: were either a host address, C3's listener would answer on it.
+# IPAM metadata says: were either a host address, C3's listener would answer on it. One IPAM entry per line, its
+# subnet and gateway paired, so a dual-stack network does not run its two subnets together. The script reads IPv4
+# subnets only: an IPv6 subnet fails the row like any other unreadable one, and N4 is the row that measures IPv6.
 for net in $workspace_networks; do
-  subnet=$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$net")
-  if [[ ! $subnet =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.0/([0-9]+)$ ]] || [ "${BASH_REMATCH[4]}" -gt 24 ]; then
-    fail G1 "$net unexpected subnet ${subnet:-none}"
-    continue
-  fi
-  first_host="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.1"
-  gateway=$(ipam_gateway "$net") || gateway=""
-  targets=$first_host
-  [ -n "$gateway" ] && [ "$gateway" != "$first_host" ] && targets="$targets $gateway"
-  for address in $targets; do
-    for port in "$HOST_LISTENER_PORT" "$db_port" "$SERVICE_PORT" "$web_port"; do
-      expect_unreachable G1 "$address" "$port" "$net gateway=${gateway:-none}"
+  ipam=$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{println}}{{end}}' "$net") ||
+    ipam=""
+  [ -n "$ipam" ] || { fail G1 "$net unexpected subnet none"; continue; }
+  # fd 3, so nothing the loop body runs can read the remaining entries from stdin.
+  while read -r subnet gateway <&3; do
+    if [[ ! $subnet =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.0/([0-9]+)$ ]] || [ "${BASH_REMATCH[4]}" -gt 24 ]; then
+      fail G1 "$net unexpected subnet ${subnet:-none}"
+      continue
+    fi
+    first_host="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.1"
+    [ "$gateway" = "invalid IP" ] && gateway=""
+    targets=$first_host
+    [ -n "$gateway" ] && [ "$gateway" != "$first_host" ] && targets="$targets $gateway"
+    for address in $targets; do
+      for port in "$HOST_LISTENER_PORT" "$db_port" "$SERVICE_PORT" "$web_port"; do
+        expect_unreachable G1 "$address" "$port" "$net gateway=${gateway:-none}"
+      done
     done
-  done
+  done 3<<<"$ipam"
 done
 # G2: the C3 target itself, a host address, from the workspace.
 expect_unreachable G2 "$egress_gateway" "$HOST_LISTENER_PORT"
