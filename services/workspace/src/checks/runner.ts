@@ -5,7 +5,14 @@ import { CheckNotStartedError, ChecksRefusedError } from "../errors.js";
 import { type CheckSlot, type WorkspaceKey, workspaceId } from "../identity.js";
 import type { KeyedMutex } from "../lock.js";
 import { errorKindAndCode } from "../log-fields.js";
-import type { CheckProcess, CheckStage, CheckStartSpec, CleanupResult } from "../runtime.js";
+import type {
+  CheckProcess,
+  CheckStage,
+  CheckStartSpec,
+  CleanupResult,
+  ContainerStart,
+} from "../runtime.js";
+import type { StartTrust } from "../start-records.js";
 import {
   type CheckEndLine,
   type CheckLine,
@@ -38,6 +45,15 @@ export const CHECK_ACTIVITY_MS = 30_000;
 const SLOTS: readonly CheckSlot[] = [0, 1, 2, 3];
 const MS_PER_SECOND = 1000;
 
+export type TrustStopReason = "start-unrecorded" | "start-untrusted" | "cleanup" | "exec-start";
+
+export interface SlotTrust {
+  judgeStart(key: WorkspaceKey, start: ContainerStart): StartTrust;
+  markUntrusted(key: WorkspaceKey, start: ContainerStart): void;
+  stopUntrustedInHold(key: WorkspaceKey, reason: TrustStopReason): Promise<void>;
+  stopIfStill(key: WorkspaceKey, start: ContainerStart, reason: TrustStopReason): Promise<void>;
+}
+
 export interface CheckRunnerOptions {
   startCheck: (spec: CheckStartSpec) => Promise<CheckProcess>;
   mutex: KeyedMutex;
@@ -45,6 +61,7 @@ export interface CheckRunnerOptions {
   touch: (key: WorkspaceKey) => void;
   readChecksTar: (lessonDir: string) => Promise<Buffer>;
   instance: string;
+  trust: SlotTrust;
 }
 
 export interface CheckRunTarget {
@@ -82,6 +99,7 @@ interface CheckRun {
   slot: CheckSlot | null;
   phase: CheckPhase;
   isExecStartSent: boolean;
+  start: ContainerStart | null;
   process: CheckProcess | null;
   end: EndLogFields | null;
   /** Every timer the run armed and not yet cleared, with the clear call its kind needs. */
@@ -178,9 +196,9 @@ export class CheckRunner {
   }
 
   /**
-   * Resolves once the check's slot is released (at once when no slot was free or the runner is closed). Built never
-   * to reject; a defect that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it
-   * held, if any.
+   * Resolves once the check's slot is released and the stop that release owes, if any, has settled (at once when no
+   * slot was free or the runner is closed). Built never to reject; a defect that escapes anyway rejects with
+   * `CheckRunFailedError`, which names the run and the slot it held, if any.
    */
   async run(target: CheckRunTarget, sink: CheckLineSink, log: CheckRunLog): Promise<void> {
     const run = this.#open(target, sink, log);
@@ -204,16 +222,36 @@ export class CheckRunner {
       this.#finish(run, { end: "not-started", stage: "exec-create", reason: "no-free-slot" });
       return;
     }
+    let isUntrusted = false;
     try {
       await this.#steps(run, run.slot);
     } catch (error: unknown) {
       this.#failed(run, error);
     } finally {
-      // The one release point: after the one terminate resolved, or with no process once the awaited read,
-      // lock task or startCheck settled, so the next check of this slot never runs beside this one's grader.
-      if (run.terminating !== null) await run.terminating;
-      this.#releaseSlot(run);
+      // The one release point: after the one terminate resolved, or with no process once the awaited read, lock task
+      // or startCheck settled, so the next check of this slot never runs beside this one's grader. The mark is set in
+      // the same synchronous step, before the release, so no run can take this slot while a start this run found
+      // untrusted still reads as trusted.
+      const cleanup = run.terminating === null ? null : await settle(run.terminating);
+      isUntrusted = this.#markAndRelease(run, cleanup);
     }
+    if (!isUntrusted || this.#closed || run.start === null) return;
+    // Decided before waiting on the lock, so `stopIfStill` re-reads after taking it. Not asked for once `stopAll` ran:
+    // a shutdown waits for no stop, and the next service process has no record of this start.
+    const reason = run.process === null ? "exec-start" : "cleanup";
+    await this.#options.trust.stopIfStill(run.target.key, run.start, reason);
+  }
+
+  /** Rethrows a rejected terminate after the mark and keeps the slot busy then, as nobody knows what it left. */
+  #markAndRelease(run: CheckRun, cleanup: Settled<CleanupResult> | null): boolean {
+    const isClean = cleanup !== null && cleanup.ok && cleanup.value.kind === "clean";
+    const isUntrusted = run.isExecStartSent && !isClean;
+    if (isUntrusted && run.start !== null) {
+      this.#options.trust.markUntrusted(run.target.key, run.start);
+    }
+    if (cleanup !== null && !cleanup.ok) throw cleanup.error;
+    this.#releaseSlot(run);
+    return isUntrusted;
   }
 
   /** `StopHooks`; synchronous, because it runs inside the stop's lock hold, where nothing may wait for the runner. */
@@ -258,6 +296,7 @@ export class CheckRunner {
       slot: null,
       phase: "slot",
       isExecStartSent: false,
+      start: null,
       process: null,
       end: null,
       timers: new Map(),
@@ -290,7 +329,7 @@ export class CheckRunner {
   }
 
   async #steps(run: CheckRun, slot: CheckSlot): Promise<void> {
-    const { startCheck, mutex, lockKey, readChecksTar } = this.#options;
+    const { startCheck, mutex, lockKey, readChecksTar, trust } = this.#options;
     const { key, lessonDir, check } = run.target;
     // All arms come before the first await, so no end can precede them and `#finish` clears each one.
     this.#touch(run);
@@ -315,24 +354,41 @@ export class CheckRunner {
     }
     if (run.end !== null) return;
 
-    // Not raced either: the run must see the process or the rejection before `finally` may release the slot.
-    // The lock task awaits nothing but startCheck, which makes only engine calls: no task holding a workspace's
-    // lock may wait for work that needs the same lock, and setup, terminate and every manager call come after
-    // the task returned.
+    // Not raced either: the run must see the process or the rejection before `finally` may release the slot. The
+    // lock task waits only for startCheck and, after a refused start, for a stop that calls Docker directly; setup,
+    // terminate and the stop after the release come after the task returned, because no task holding a workspace's
+    // lock may wait for work that needs the same lock.
     run.phase = "lock-wait";
+    let refusal: TrustStopReason | null = null;
     const started = await settle(
-      mutex.run(lockKey(key), () => {
+      mutex.run(lockKey(key), async () => {
         if (run.end !== null) return null;
         run.phase = "starting";
-        return startCheck({
-          key,
-          checksTar: checksTar.value,
-          run: check.run,
-          slot,
-          beforeExecStart: () => {
-            run.isExecStartSent = true;
-          },
-        });
+        const starting = await settle(
+          startCheck({
+            key,
+            checksTar: checksTar.value,
+            run: check.run,
+            slot,
+            admit: (start) => {
+              run.start = start;
+              refusal = refusalOf(trust.judgeStart(key, start));
+              return refusal === null;
+            },
+            beforeExecStart: () => {
+              run.isExecStartSent = true;
+            },
+          }),
+        );
+        if (refusal === null) {
+          if (starting.ok) return starting.value;
+          throw starting.error;
+        }
+        // The end comes before the stop: the stop's hooks end every run of the workspace that has not ended with
+        // `service-stop`.
+        this.#finish(run, { end: "not-started", stage: "container-not-running", reason: refusal });
+        if (!this.#closed) await trust.stopUntrustedInHold(key, refusal);
+        return null;
       }),
     );
     if (!started.ok) {
@@ -472,8 +528,8 @@ export class CheckRunner {
         }
       },
       (error: unknown) => {
-        // The port never rejects. If it does, nobody knows whether the cleanup ran: the await in `#run`'s `finally`
-        // throws before `#releaseSlot`, so the slot stays busy.
+        // The port never rejects. If it does, nobody knows whether the cleanup ran: `#markAndRelease` rethrows it
+        // before `#releaseSlot`, so the slot stays busy.
         this.#reportFailure(run, "cleanup", error);
       },
     );
@@ -586,6 +642,11 @@ export class CheckRunner {
     clearTimeout(handle);
     run.timers.delete(handle);
   }
+}
+
+function refusalOf(trust: StartTrust): TrustStopReason | null {
+  if (trust === "trusted") return null;
+  return trust === "untrusted" ? "start-untrusted" : "start-unrecorded";
 }
 
 function checksMissing(error: unknown): EndOutcome {

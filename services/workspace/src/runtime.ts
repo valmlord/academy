@@ -49,11 +49,23 @@ export interface WorkspaceInfo {
 
 export type RecreateReason = "spec" | "image";
 
+export interface ContainerStart {
+  readonly containerId: string;
+  readonly startedAt: string;
+}
+
+export interface InspectedStart {
+  readonly start: ContainerStart;
+  readonly isRunning: boolean;
+}
+
 export interface EnsureResult {
   outcome: EnsureOutcome;
   workspace: WorkspaceInfo;
   /** Why this call replaced a container that was not running, `null` when it did not; the manager logs it, the HTTP body does not carry it. */
   recreated: RecreateReason | null;
+  /** The start this call made, `null` when it made none or the inspect after it found the container gone. */
+  start: ContainerStart | null;
 }
 
 /** A managed container of this instance as a list shows it; its labels may not parse (reconcile decides). */
@@ -110,6 +122,13 @@ export interface CheckStartSpec {
   /** The check's `run` text, handed to `/bin/sh -c` after the setup. */
   run: string;
   slot: CheckSlot;
+  /**
+   * Called once, synchronously, after the inspect found the container running and before the archive put, with that
+   * inspect's Id and StartedAt; `false` rejects stage `container-not-running`, reason `start-refused`, before any
+   * other call. The caller holds the key lock, so no call of this service process changes the start between the
+   * judgement and the exec; another actor's start can (ADR-0010 item 14, Lock protocol (e)).
+   */
+  admit: (start: ContainerStart) => boolean;
   /**
    * Called once, synchronously, right before the attached exec start is sent; from that call on Docker may have
    * started the exec. It only notifies and cannot stop the start. It must not throw: `startCheck` would then
@@ -209,6 +228,8 @@ export interface WorkspaceRuntime {
   remove(key: WorkspaceKey): Promise<void>;
   /** `null` when neither container nor volume exists. */
   inspect(key: WorkspaceKey): Promise<WorkspaceInfo | null>;
+  /** One inspect of the container by name, with the label check; `null` for a missing container. */
+  inspectStart(key: WorkspaceKey): Promise<InspectedStart | null>;
   listManaged(): Promise<ManagedContainer[]>;
   listManagedVolumes(): Promise<ManagedVolume[]>;
   /** GC primitives, by Id, under the GC predicate of design 5.1 (not the key predicate). */

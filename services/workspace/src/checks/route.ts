@@ -7,9 +7,7 @@ import { keyOf, WORKSPACE_ROUTE } from "../http/routes.js";
 import { type CheckLogContext, failureLogLine } from "./lines.js";
 import { type CheckLineSink, CheckRunFailedError, type CheckRunner } from "./runner.js";
 
-// `POST W/checks/:checkId/run` (ADR-0010 item 14). This route must get no caller before slot trust (#273) lands:
-// until then a slot is reused after a cleanup that left something behind, and a leftover grader may run beside
-// the next check of its slot and forge its result.
+// `POST W/checks/:checkId/run` (ADR-0010 item 14).
 //
 // Every HTTP error is answered before the response starts, in this order: the key (400), the course and its
 // lesson (404, 500), the lesson's workspace (422), the check (404). The course lookup is the route's rather than

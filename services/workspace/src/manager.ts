@@ -1,3 +1,4 @@
+import type { SlotTrust, TrustStopReason } from "./checks/runner.js";
 import type { CourseLessons } from "./course/lessons.js";
 import {
   DockerUnavailableError,
@@ -10,10 +11,18 @@ import { type WorkspaceKey, workspaceId, workspaceNames } from "./identity.js";
 import type { IdleTracker, IdleWindow } from "./idle.js";
 import type { KeyedMutex } from "./lock.js";
 import { errorKind } from "./log-fields.js";
-import type { EnsureOutcome, WorkspaceInfo, WorkspaceRuntime } from "./runtime.js";
+import type {
+  ContainerStart,
+  EnsureOutcome,
+  InspectedStart,
+  WorkspaceInfo,
+  WorkspaceRuntime,
+} from "./runtime.js";
+import { isSameStart, StartRecords, type StartTrust } from "./start-records.js";
 
-// The lifecycle rules above the runtime (design 4.8, 6.3, 6.4): one lock per workspace, the lesson lookup
-// that only an ensure needs, and the idle timers. Docker stays behind `WorkspaceRuntime`.
+// The lifecycle rules above the runtime (design 4.8, 6.3, 6.4): one lock per workspace, the lesson lookup that only
+// an ensure needs, the idle timers, and the start records of check slot trust (ADR-0010 item 14). Docker stays behind
+// `WorkspaceRuntime`.
 
 /** A workspace as the API shows it: the runtime's view plus the idle window of a running one. */
 export interface WorkspaceView extends WorkspaceInfo {
@@ -88,8 +97,9 @@ export interface ManagerOptions {
   stopHooks?: StopHooks;
 }
 
-export class WorkspaceManager {
+export class WorkspaceManager implements SlotTrust {
   readonly #options: ManagerOptions;
+  readonly #records = new StartRecords();
 
   constructor(options: ManagerOptions) {
     this.#options = options;
@@ -123,6 +133,7 @@ export class WorkspaceManager {
       if (result.recreated !== null) {
         log.info(`workspace re-created: ${result.workspace.id} (${result.recreated})`);
       }
+      if (result.start !== null) this.#records.record(result.workspace.id, result.start);
       tracker.touch(result.workspace.id, key);
       return { outcome: result.outcome, workspace: this.#view(result.workspace) };
     });
@@ -148,8 +159,69 @@ export class WorkspaceManager {
     const { runtime, tracker, mutex, instance } = this.#options;
     await mutex.run(this.lockKey(key), async () => {
       const id = workspaceId(instance, key);
+      // Dropped before the call, so a failed remove drops it too: a missing record only makes the next check refuse
+      // and stop once, and a kept one would outlive its workspace in memory.
+      this.#records.drop(id);
       await this.#stopping(id, () => runtime.remove(key));
       tracker.forget(id);
+    });
+  }
+
+  judgeStart(key: WorkspaceKey, start: ContainerStart): StartTrust {
+    return this.#records.judge(workspaceId(this.#options.instance, key), start);
+  }
+
+  /**
+   * For a task that already holds the key's lock: `KeyedMutex` is not reentrant, so taking it here would wait for the
+   * caller forever.
+   */
+  async stopUntrustedInHold(key: WorkspaceKey, reason: TrustStopReason): Promise<void> {
+    await this.#trustStop(key, reason);
+  }
+
+  markUntrusted(key: WorkspaceKey, start: ContainerStart): void {
+    this.#records.markUntrusted(workspaceId(this.#options.instance, key), start);
+  }
+
+  /**
+   * The record is compared before any engine call, because a restart by this process is the common reason to skip
+   * and costs no engine call to see; the inspect then catches a start by anyone else and a container that has
+   * stopped or is gone.
+   */
+  async stopIfStill(
+    key: WorkspaceKey,
+    start: ContainerStart,
+    reason: TrustStopReason,
+  ): Promise<void> {
+    const { runtime, mutex, log, instance } = this.#options;
+    const id = workspaceId(instance, key);
+    const line = `slot-trust stop: ${id} (${reason}):`;
+    await mutex.run(this.lockKey(key), async () => {
+      const recorded = this.#records.startOf(id);
+      if (recorded === null || !isSameStart(recorded, start)) {
+        log.info(`${line} skipped: start-changed`);
+        return;
+      }
+      let current: InspectedStart | null;
+      try {
+        current = await runtime.inspectStart(key);
+      } catch (error: unknown) {
+        log.warn(`${line} failed: ${errorKind(error)}`);
+        return;
+      }
+      if (current === null) {
+        log.info(`${line} skipped: not-running`);
+        return;
+      }
+      if (!isSameStart(current.start, start)) {
+        log.info(`${line} skipped: start-changed`);
+        return;
+      }
+      if (!current.isRunning) {
+        log.info(`${line} skipped: not-running`);
+        return;
+      }
+      await this.#trustStop(key, reason);
     });
   }
 
@@ -213,6 +285,18 @@ export class WorkspaceManager {
       if (error instanceof DockerUnavailableError) return;
     }
     tracker.forget(id);
+  }
+
+  async #trustStop(key: WorkspaceKey, reason: TrustStopReason): Promise<void> {
+    const { runtime, tracker, log, instance } = this.#options;
+    const id = workspaceId(instance, key);
+    try {
+      await this.#stopping(id, () => runtime.stop(key));
+      tracker.forget(id);
+      log.info(`slot-trust stop: ${id} (${reason}): stopped`);
+    } catch (error: unknown) {
+      log.warn(`slot-trust stop: ${id} (${reason}): failed: ${errorKind(error)}`);
+    }
   }
 
   /** A runtime call that stops the workspace's container. */

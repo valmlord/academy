@@ -62,6 +62,7 @@ const ABORT_TEST_TIMEOUT_MS = 140_000;
 const ABORT_READ_TEST_TIMEOUT_MS = 105_000;
 const STOP_TEST_TIMEOUT_MS = 150_000;
 const STOP_ALL_TEST_TIMEOUT_MS = 160_000;
+const TRUST_RESTART_TEST_TIMEOUT_MS = 140_000;
 
 const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
 
@@ -101,6 +102,8 @@ interface Stack {
   gate: ReadGate;
   startCalls: () => number;
   checkLogs: () => LogEntry[];
+  /** Every line the manager, the registry and the stop hooks logged. */
+  managerLogs: () => string[];
   socketsClosed: Promise<void>[];
   controllers: AbortController[];
 }
@@ -127,7 +130,11 @@ async function buildStack(): Promise<Stack> {
     agentApiKey: null,
   });
   const mutex = new KeyedMutex();
-  const log: ServiceLog = { info: () => {}, warn: () => {} };
+  const managerLines: string[] = [];
+  const log: ServiceLog = {
+    info: (line) => managerLines.push(line),
+    warn: (line) => managerLines.push(line),
+  };
   const readCourse = (courseId: string) => readCourseById(root, courseId);
   const manager = new WorkspaceManager({
     runtime,
@@ -160,6 +167,7 @@ async function buildStack(): Promise<Stack> {
     touch: (key) => manager.touchFromCheck(key),
     readChecksTar: checksTarReader(root),
     instance,
+    trust: manager,
   });
   const gate = readGate();
   const chunks: string[] = [];
@@ -219,6 +227,7 @@ async function buildStack(): Promise<Stack> {
         .flatMap((line) =>
           line.msg?.startsWith("check ") === true ? [{ level: line.level, msg: line.msg }] : [],
         ),
+    managerLogs: () => [...managerLines],
     socketsClosed,
     controllers,
   };
@@ -304,6 +313,19 @@ function freeSlots(stack: Stack, key: WorkspaceKey): Promise<number[]> {
     (slots) => slots.length === 0,
     LOG_POLL_MS,
     SLOT_FREE_CAP_MS,
+  );
+}
+
+function trustStopLines(stack: Stack): string[] {
+  return stack.managerLogs().filter((line) => line.startsWith("slot-trust stop: "));
+}
+
+function stoppedLines(stack: Stack): Promise<string[]> {
+  return pollUntil(
+    () => trustStopLines(stack).filter((line) => line.endsWith(": stopped")),
+    (lines) => lines.length > 0,
+    LOG_POLL_MS,
+    PUT_CAP_MS,
   );
 }
 
@@ -582,5 +604,47 @@ describe("the check route on the real daemon", () => {
       expect(stack.startCalls()).toBe(1);
     },
     ABORT_READ_TEST_TIMEOUT_MS,
+  );
+});
+
+const CONTAINER_NOT_RUNNING: StreamLine = {
+  t: "end",
+  end: "not-started",
+  stage: "container-not-running",
+};
+
+describe("slot trust on the real daemon", () => {
+  it(
+    "I-trust-restart: two concurrent runs after a service restart stop the container once and end without starting",
+    async () => {
+      const first = await buildStack();
+      const key = keyFor("trust-restart");
+      const containerId = await put(first, key);
+      const restarted = await buildStack();
+
+      const runs = await Promise.all([
+        openRun(restarted, key, "pass"),
+        openRun(restarted, key, "pass"),
+      ]);
+      const ended = await Promise.all(runs.map(({ stream }) => stream.until(isEnd, END_CAP_MS)));
+      expect(ended, "both end lines").toEqual([true, true]);
+      const ends = runs.map(({ stream }) => stream.lines().filter(isEnd));
+      expect(ends).toContainEqual([CONTAINER_NOT_RUNNING]);
+      for (const lines of ends) {
+        expect([[CONTAINER_NOT_RUNNING], [{ t: "end", end: "service-stop" }]]).toContainEqual(
+          lines,
+        );
+      }
+      expect(await stoppedLines(restarted), "a stopped line").not.toEqual([]);
+      expect(trustStopLines(restarted)).toEqual([
+        `slot-trust stop: ${idOf(key)} (start-unrecorded): stopped`,
+      ]);
+      expect((await inspectObject("container", containerId))?.state).toBe("exited");
+      const third = await openRun(restarted, key, "pass");
+      expect(await third.stream.until(isEnd, END_CAP_MS), "the third run's end line").toBe(true);
+      expect(third.stream.lines().filter(isEnd)).toEqual([CONTAINER_NOT_RUNNING]);
+      expect(trustStopLines(restarted)).toHaveLength(1);
+    },
+    TRUST_RESTART_TEST_TIMEOUT_MS,
   );
 });

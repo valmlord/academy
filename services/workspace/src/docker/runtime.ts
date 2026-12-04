@@ -25,10 +25,12 @@ import {
 import {
   type CheckProcess,
   type CheckStartSpec,
+  type ContainerStart,
   type EnsureOutcome,
   type EnsureResult,
   exitReasonOf,
   type GcResult,
+  type InspectedStart,
   type ManagedContainer,
   type ManagedVolume,
   type RecreateReason,
@@ -152,7 +154,9 @@ export class DockerRuntime implements WorkspaceRuntime {
       throw new WorkspaceIdentityMismatchError(input.names.container);
     }
     if (existing.State.Running) {
-      return this.#result(spec, "running", existing.Id, existing.Config.Image);
+      // No start was made, so none is reported: a container adopted at boot or started by someone else must stay
+      // unrecorded.
+      return this.#result(spec, "running", existing.Id, existing.Config.Image, null);
     }
     // ADR-0002 item 5 as amended by #92: only a container that is not running gets here.
     const imageId = await checkImage(this.#engine, spec.image);
@@ -166,9 +170,9 @@ export class DockerRuntime implements WorkspaceRuntime {
       return this.#startNeverStarted(existing.Id, existing.Config.Image, spec, input);
     }
     // A container that has started before is never copied into again: the learner's files are in it.
-    const running = await this.#start(existing.Id, spec, input);
+    const { running, start } = await this.#start(existing.Id, spec, input);
     const image = running === existing.Id ? existing.Config.Image : spec.image;
-    return this.#result(spec, "started", running, image);
+    return this.#result(spec, "started", running, image, start);
   }
 
   /**
@@ -179,6 +183,19 @@ export class DockerRuntime implements WorkspaceRuntime {
     const { container, volume } = await this.#checkedObjects(key);
     if (container === null) return volume === null ? null : this.#view(key, null);
     return this.#view(key, container);
+  }
+
+  async inspectStart(key: WorkspaceKey): Promise<InspectedStart | null> {
+    const name = workspaceNames(this.#instance, workspaceId(this.#instance, key)).container;
+    const container = await this.#engine.inspectContainer(name);
+    if (container === null) return null;
+    if (!labelsMatchKey(container.Config.Labels, this.#instance, key, "container")) {
+      throw new WorkspaceIdentityMismatchError(name);
+    }
+    return {
+      start: { containerId: container.Id, startedAt: container.State.StartedAt },
+      isRunning: container.State.Running,
+    };
   }
 
   /**
@@ -357,6 +374,9 @@ export class DockerRuntime implements WorkspaceRuntime {
     if (!container.State.Running) {
       throw new CheckNotStartedError("container-not-running", "container-stopped", null);
     }
+    if (!spec.admit({ containerId: container.Id, startedAt: container.State.StartedAt })) {
+      throw new CheckNotStartedError("container-not-running", "start-refused", null);
+    }
     try {
       await this.#engine.putArchive(
         container.Id,
@@ -429,9 +449,9 @@ export class DockerRuntime implements WorkspaceRuntime {
     input: ContainerSpecInput,
   ): Promise<EnsureResult> {
     const copied = await this.#copyStarterUnlessMarked(containerId, spec);
-    const running = await this.#start(containerId, spec, input);
+    const { running, start } = await this.#start(containerId, spec, input);
     const runningImage = running === containerId ? image : spec.image;
-    return this.#result(spec, copied ? "created" : "started", running, runningImage);
+    return this.#result(spec, copied ? "created" : "started", running, runningImage, start);
   }
 
   /** Copies the starter (overwriting a partial copy) when the marker is absent; returns whether it copied. */
@@ -445,7 +465,7 @@ export class DockerRuntime implements WorkspaceRuntime {
   }
 
   /**
-   * Starts the container and returns the Id that runs. A start 404 on a container just inspected means its
+   * Starts the container and returns the Id that runs and the start it made. A start 404 on a container just inspected means its
    * network is gone (pruned by hand): the container is replaced by `#replaceContainer`, which ensures the volume
    * and the network. One retry; a second failure reaches the caller.
    */
@@ -453,17 +473,26 @@ export class DockerRuntime implements WorkspaceRuntime {
     containerId: string,
     spec: WorkspaceSpec,
     input: ContainerSpecInput,
-  ): Promise<string> {
+  ): Promise<{ running: string; start: ContainerStart | null }> {
+    let isStarted = false;
     try {
       await this.#engine.startContainer(containerId);
-      return containerId;
+      isStarted = true;
     } catch (error: unknown) {
       if (!(error instanceof DockerApiError && error.statusCode === NOT_FOUND)) throw error;
     }
+    if (isStarted) return { running: containerId, start: await this.#startMade(containerId) };
     const recreated = await this.#replaceContainer(containerId, spec.key, input);
     await this.#copyStarterUnlessMarked(recreated, spec);
     await this.#engine.startContainer(recreated);
-    return recreated;
+    return { running: recreated, start: await this.#startMade(recreated) };
+  }
+
+  async #startMade(containerId: string): Promise<ContainerStart | null> {
+    // The record needs this start's StartedAt; the inspect before the start shows the previous one.
+    const started = await this.#engine.inspectContainer(containerId);
+    if (started === null) return null;
+    return { containerId: started.Id, startedAt: started.State.StartedAt };
   }
 
   /** The volume first: the create mounts it by name, and Docker would make an absent one without our labels (ADR-0010 item 8 as amended by #181). */
@@ -492,6 +521,7 @@ export class DockerRuntime implements WorkspaceRuntime {
     outcome: EnsureOutcome,
     containerId: string,
     image: string,
+    start: ContainerStart | null,
   ): EnsureResult {
     return {
       outcome,
@@ -504,6 +534,7 @@ export class DockerRuntime implements WorkspaceRuntime {
         exit: null,
       },
       recreated: null,
+      start,
     };
   }
 }

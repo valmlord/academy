@@ -272,9 +272,11 @@ describe("DockerRuntime.ensureRunning on a container that is not running", () =>
       `createContainer ${NAMES.container}`,
       "pathExists new-1",
       "startContainer new-1",
+      "inspectContainer new-1",
     ]);
     expect(result).toMatchObject({ outcome: "started", recreated: "spec" });
     expect(result.workspace.containerId).toBe("new-1");
+    expect(result.start).toEqual({ containerId: "new-1", startedAt: FIXTURE_TIME });
   });
 
   it("R2: re-creates a stopped container whose image Id is not the configured image's, reason image", async () => {
@@ -297,9 +299,11 @@ describe("DockerRuntime.ensureRunning on a container that is not running", () =>
       `inspectContainer ${NAMES.container}`,
       `inspectImage ${IMAGE_TAG}`,
       `startContainer ${OLD_ID}`,
+      `inspectContainer ${OLD_ID}`,
     ]);
     expect(result).toMatchObject({ outcome: "started", recreated: null });
     expect(result.workspace.containerId).toBe(OLD_ID);
+    expect(result.start).toEqual({ containerId: OLD_ID, startedAt: FIXTURE_TIME });
   });
 
   it("R4: leaves a running container with a stale label alone, after a single inspect", async () => {
@@ -308,7 +312,7 @@ describe("DockerRuntime.ensureRunning on a container that is not running", () =>
     const result = await runtimeOn(daemon).ensureRunning(SPEC);
 
     expect(daemon.calls).toEqual([`inspectContainer ${NAMES.container}`]);
-    expect(result).toMatchObject({ outcome: "running", recreated: null });
+    expect(result).toMatchObject({ outcome: "running", recreated: null, start: null });
     expect(result.workspace.containerId).toBe(OLD_ID);
   });
 
@@ -394,5 +398,38 @@ describe("DockerRuntime.ensureRunning on a container that is not running", () =>
       (line) => line.startsWith("removeContainer") || line.startsWith("createContainer"),
     );
     expect(removesAndCreates).toEqual([]);
+  });
+});
+
+describe("DockerRuntime.inspectStart", () => {
+  it("U-is1: inspectStart answers the Id, StartedAt and running state of the labelled container after one inspect", async () => {
+    const daemon = new RecreateDaemon(oldContainer({ running: true }));
+
+    const answer = await runtimeOn(daemon).inspectStart(KEY);
+
+    expect(daemon.calls).toEqual([`inspectContainer ${NAMES.container}`]);
+    expect(answer).toEqual({
+      start: { containerId: OLD_ID, startedAt: FIXTURE_TIME },
+      isRunning: true,
+    });
+  });
+
+  it("U-is2: inspectStart answers null for a missing container after one inspect", async () => {
+    const daemon = new RecreateDaemon(null);
+
+    const answer = await runtimeOn(daemon).inspectStart(KEY);
+
+    expect(daemon.calls).toEqual([`inspectContainer ${NAMES.container}`]);
+    expect(answer).toBeNull();
+  });
+
+  it("U-is3: inspectStart rejects WorkspaceIdentityMismatchError after one inspect when the container carries the labels of another key", async () => {
+    const foreignLabels = workspaceLabels(INSTANCE, OTHER_KEY, "container");
+    const daemon = new RecreateDaemon(oldContainer({ labels: foreignLabels, running: true }));
+
+    const failure = await rejectionOf(runtimeOn(daemon).inspectStart(KEY));
+
+    expect(failure).toBeInstanceOf(WorkspaceIdentityMismatchError);
+    expect(daemon.calls).toEqual([`inspectContainer ${NAMES.container}`]);
   });
 });

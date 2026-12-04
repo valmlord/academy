@@ -9,12 +9,15 @@ import {
   type CheckLineSink,
   CheckRunFailedError,
   CheckRunner,
+  type SlotTrust,
+  type TrustStopReason,
 } from "../../../src/checks/runner.js";
 import type { CommandCheck } from "../../../src/course/lessons.js";
 import { CheckNotStartedError, ChecksRefusedError, DockerApiError } from "../../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
 import { KeyedMutex } from "../../../src/lock.js";
-import type { CleanupResult, ExitStatus, StreamEnd } from "../../../src/runtime.js";
+import type { CleanupResult, ContainerStart, ExitStatus, StreamEnd } from "../../../src/runtime.js";
+import type { StartTrust } from "../../../src/start-records.js";
 import {
   type Deferred,
   deferred,
@@ -22,7 +25,9 @@ import {
   fakeCheckProcess,
   flush,
   type PendingStart,
+  SCRIPTED_START,
   type ScriptedStartCheck,
+  type ScriptedStartOptions,
   scriptedStartCheck,
 } from "../../support/fake-check.js";
 
@@ -76,10 +81,34 @@ interface Handle {
   sink: FakeSink;
 }
 
+/** What the runner's state was when it asked the trust port for something. */
+interface TrustCall {
+  reason: TrustStopReason | null;
+  start: ContainerStart | null;
+  busy: number[];
+  lockSize: number;
+  endLogs: number;
+}
+
+interface FakeTrust extends SlotTrust {
+  /** `<workspace id> <container Id> <StartedAt>` of the starts judged trusted and untrusted; any other is unrecorded. */
+  trusted: Set<string>;
+  untrusted: Set<string>;
+  marks: TrustCall[];
+  inHoldStops: TrustCall[];
+  /** The stops asked for after a release. */
+  stops: TrustCall[];
+}
+
+function startEntry(id: string, start: ContainerStart): string {
+  return `${id} ${start.containerId} ${start.startedAt}`;
+}
+
 interface Harness {
   runner: CheckRunner;
   mutex: KeyedMutex;
   starts: ScriptedStartCheck;
+  trust: FakeTrust;
   /** `now` answers each read at once, `hold` queues it in `reads`, an Error rejects it. */
   readAnswer: "now" | "hold" | Error;
   reads: Deferred<Buffer>[];
@@ -89,9 +118,40 @@ interface Harness {
   run(check?: CommandCheck, key?: WorkspaceKey): Handle;
 }
 
-function harness(): Harness {
-  const starts = scriptedStartCheck();
+function harness(startOptions: ScriptedStartOptions = {}): Harness {
+  const starts = scriptedStartCheck(startOptions);
   const mutex = new KeyedMutex();
+  const callState = (reason: TrustStopReason | null, start: ContainerStart | null): TrustCall => ({
+    reason,
+    start,
+    busy: h.runner.busySlots(ID),
+    lockSize: mutex.size,
+    endLogs: endLogs(h).length,
+  });
+  const trust: FakeTrust = {
+    trusted: new Set([
+      startEntry(ID, SCRIPTED_START),
+      startEntry(workspaceId(INSTANCE, KEY2), SCRIPTED_START),
+    ]),
+    untrusted: new Set(),
+    marks: [],
+    inHoldStops: [],
+    stops: [],
+    judgeStart: (key, start): StartTrust => {
+      const entry = startEntry(workspaceId(INSTANCE, key), start);
+      if (trust.untrusted.has(entry)) return "untrusted";
+      return trust.trusted.has(entry) ? "trusted" : "unrecorded";
+    },
+    markUntrusted: (_key, start) => {
+      trust.marks.push(callState(null, start));
+    },
+    stopUntrustedInHold: async (_key, reason) => {
+      trust.inHoldStops.push(callState(reason, null));
+    },
+    stopIfStill: async (_key, start, reason) => {
+      trust.stops.push(callState(reason, start));
+    },
+  };
   const logs: Harness["logs"] = [];
   const log: CheckRunLog = {
     info: (message) => logs.push({ level: "info", message }),
@@ -114,9 +174,11 @@ function harness(): Harness {
         return read.promise;
       },
       instance: INSTANCE,
+      trust,
     }),
     mutex,
     starts,
+    trust,
     readAnswer: "now",
     reads: [],
     readTar: CHECKS_TAR,
@@ -1161,5 +1223,243 @@ describe("activity, keepalive and logs", () => {
     await answerRunning(process, true);
 
     expect(endLogs(h).map((entry) => entry.level)).toEqual(["info"]);
+  });
+});
+
+const NON_CLEAN_KINDS = [
+  "processes-left",
+  "files-left",
+  "processes-and-files-left",
+  "no-proc",
+  "not-started",
+  "killed",
+  "unexpected-exit",
+  "container-stopped",
+  "timed-out",
+  "docker-error",
+] as const;
+
+const EXEC_START_FAILED = new CheckNotStartedError(
+  "exec-start",
+  "exec-start",
+  new DockerApiError("start exec", 500),
+);
+
+/** A started run whose exec start was sent, as every start the runtime resolves has sent it. */
+async function sentAndStarted(h: Harness): Promise<Handle & { process: FakeCheckProcess }> {
+  const handle = await begin(h);
+  lastStart(h).sendExecStart();
+  const process = await adopt(h);
+  process.setupAnswer.resolve({ kind: "started" });
+  await flush();
+  return { ...handle, process };
+}
+
+/** Whether the promise settled within that many flushes; a hang reads `false` instead of timing the test out. */
+async function settlesWithin(promise: Promise<unknown>, flushes: number): Promise<boolean> {
+  let isSettled = false;
+  const settled = (): void => {
+    isSettled = true;
+  };
+  void promise.then(settled, settled);
+  for (let round = 0; round < flushes && !isSettled; round += 1) await flush();
+  return isSettled;
+}
+
+describe("slot trust", () => {
+  it.each([
+    { judged: "unrecorded", reason: "start-unrecorded" },
+    { judged: "untrusted", reason: "start-untrusted" },
+  ] as const)(
+    "U-rt6: a refused start ends container-not-running, then stops in the same hold, $judged",
+    async ({ judged, reason }) => {
+      const h = harness();
+      const entry = startEntry(ID, SCRIPTED_START);
+      h.trust.trusted.delete(entry);
+      if (judged === "untrusted") h.trust.untrusted.add(entry);
+
+      const { sink, done } = h.run();
+      await settlesWithin(done, 10);
+
+      expect(sink.lines).toEqual([
+        { t: "keepalive" },
+        { t: "end", end: "not-started", stage: "container-not-running" },
+      ]);
+      expect(endLogs(h)).toEqual([
+        { level: "info", message: expect.stringContaining(` reason=${reason} phase=starting`) },
+      ]);
+      expect(h.trust.inHoldStops).toMatchObject([{ reason, lockSize: 1, endLogs: 1 }]);
+    },
+  );
+
+  it("U-rt7: a refusal after stopAll requests no stop", async () => {
+    const h = harness({ admitWhen: "test" });
+    h.trust.trusted.clear();
+    const { done } = await begin(h);
+
+    h.runner.stopAll();
+    lastStart(h).admit();
+
+    expect(await settlesWithin(done, 10), "the run settled").toBe(true);
+    expect(h.trust.inHoldStops).toEqual([]);
+    expect(h.trust.stops).toEqual([]);
+  });
+
+  it("U-rt9: a run whose caller closed while its start was inspected is still refused and stops in the same hold, with no end line", async () => {
+    const h = harness({ admitWhen: "test" });
+    h.trust.trusted.clear();
+    const { sink, done } = await begin(h);
+
+    sink.closeByCaller();
+    await flush();
+    lastStart(h).admit();
+    await settlesWithin(done, 10);
+
+    expect(sink.lines).toEqual([{ t: "keepalive" }]);
+    expect(endLogs(h)).toEqual([
+      { level: "info", message: expect.stringContaining(": end=aborted ") },
+    ]);
+    expect(h.trust.inHoldStops).toMatchObject([
+      { reason: "start-unrecorded", lockSize: 1, endLogs: 1 },
+    ]);
+  });
+
+  it("U-rt1: a clean cleanup after the exec start marks nothing and requests no stop", async () => {
+    const h = harness();
+    const { process, done } = await sentAndStarted(h);
+
+    process.endedAnswer.resolve("framing");
+    await flush();
+    process.terminateAnswer.resolve(CLEAN);
+    await settlesWithin(done, 10);
+
+    expect(h.trust.marks).toEqual([]);
+    expect(h.trust.stops).toEqual([]);
+  });
+
+  it.each(NON_CLEAN_KINDS)(
+    "U-rt2: a %s cleanup marks the start while the slot is still held, then requests the stop after the release",
+    async (kind) => {
+      const h = harness();
+      const { process, done } = await sentAndStarted(h);
+
+      process.endedAnswer.resolve("framing");
+      await flush();
+      process.terminateAnswer.resolve({ kind, exitCode: null, httpStatus: null });
+      const isSettled = await settlesWithin(done, 10);
+
+      expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);
+      expect(h.trust.stops).toMatchObject([{ reason: "cleanup", start: SCRIPTED_START, busy: [] }]);
+      expect(isSettled, "the run settled").toBe(true);
+    },
+  );
+
+  it("U-rt3: after stopAll a cleanup-started marks the start while the slot is held and requests no stop", async () => {
+    const h = harness();
+    const { process, done } = await sentAndStarted(h);
+
+    h.runner.stopAll();
+    await flush();
+    process.terminateAnswer.resolve({ kind: "cleanup-started", exitCode: null, httpStatus: null });
+    await settlesWithin(done, 10);
+
+    expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);
+    expect(h.trust.stops).toEqual([]);
+  });
+
+  it.each([
+    {
+      row: "container-not-running",
+      startOf: () => ({ start: SCRIPTED_START, isRunning: false }),
+      error: null,
+    },
+    {
+      row: "archive",
+      startOf: undefined,
+      error: new CheckNotStartedError("container-not-running", "archive", null),
+    },
+    {
+      row: "exec-create",
+      startOf: undefined,
+      error: new CheckNotStartedError("exec-create", "exec-create", null),
+    },
+  ])(
+    "U-rt4: a start that fails before the exec start marks nothing, $row",
+    async ({ startOf, error }) => {
+      const h = harness({ startOf });
+      const { done } = await begin(h);
+
+      if (error !== null) lastStart(h).reject(error);
+      await settlesWithin(done, 10);
+
+      expect(h.trust.marks).toEqual([]);
+      expect(h.trust.stops).toEqual([]);
+    },
+  );
+
+  it.each([
+    {
+      row: "a exec-start rejection",
+      reach: async (h: Harness): Promise<FakeCheckProcess | null> => {
+        lastStart(h).sendExecStart();
+        lastStart(h).reject(EXEC_START_FAILED);
+        return null;
+      },
+      isMarked: true,
+    },
+    {
+      row: "b start bound then late exec-start rejection",
+      reach: async (h: Harness): Promise<FakeCheckProcess | null> => {
+        lastStart(h).sendExecStart();
+        await tick(START_BOUND_MS);
+        lastStart(h).reject(EXEC_START_FAILED);
+        return null;
+      },
+      isMarked: true,
+    },
+    {
+      row: "c start bound after the exec start, late process, clean cleanup",
+      reach: async (h: Harness): Promise<FakeCheckProcess | null> => {
+        lastStart(h).sendExecStart();
+        await tick(START_BOUND_MS);
+        const process = await adopt(h);
+        process.terminateAnswer.resolve(CLEAN);
+        return process;
+      },
+      isMarked: false,
+    },
+  ])(
+    "U-rt5: a start that ends after the exec start was sent, $row",
+    async ({ reach, isMarked }) => {
+      const h = harness();
+      const { done } = await begin(h);
+
+      await reach(h);
+      await settlesWithin(done, 10);
+
+      expect(h.trust.marks).toMatchObject(isMarked ? [{ start: SCRIPTED_START, busy: [0] }] : []);
+      expect(h.trust.stops).toMatchObject(
+        isMarked ? [{ reason: "exec-start", start: SCRIPTED_START, busy: [] }] : [],
+      );
+    },
+  );
+
+  it("U-rt8: a rejected terminate marks the start, keeps the slot busy and requests no stop", async () => {
+    const h = harness();
+    const { process, done } = await sentAndStarted(h);
+    const outcome = done.then(
+      () => "resolved",
+      (error: unknown) => error,
+    );
+
+    process.endedAnswer.resolve("framing");
+    await flush();
+    process.terminateAnswer.reject(new Error("broken port"));
+    await flush();
+
+    expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);
+    expect(h.runner.busySlots(ID)).toEqual([0]);
+    expect(h.trust.stops).toEqual([]);
+    expect(await outcome).toBeInstanceOf(CheckRunFailedError);
   });
 });

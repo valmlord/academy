@@ -6,6 +6,7 @@ import type {
   CheckStartSpec,
   EnsureResult,
   GcResult,
+  InspectedStart,
   ManagedContainer,
   ManagedVolume,
   RecreateReason,
@@ -81,14 +82,49 @@ export class FakeRuntime implements WorkspaceRuntime {
   readonly openShellFailures: Error[] = [];
   /** What the next `ensureRunning` reports as `recreated`, once. */
   recreateNext: RecreateReason | null = null;
+  /** The next `stop` calls reject with these, in order, after their `calls` entry and with no state change. */
+  readonly stopFailures: Error[] = [];
+  /** The next `inspectStart` calls reject with these, in order, after their `calls` entry. */
+  readonly inspectStartFailures: Error[] = [];
+  /** Per workspace id, the StartedAt of its container's current start; a stop keeps it, as Docker does. */
+  readonly #startedAt = new Map<string, string>();
+  #starts = 0;
 
   constructor(instance: string) {
     this.#instance = instance;
   }
 
-  /** Puts a workspace in a state directly, as if an earlier process had left it there. */
+  /** Puts a workspace in a state directly, as if an earlier process had left it there, started at `fake-start-seeded`. */
   seed(info: WorkspaceInfo): void {
     this.#workspaces.set(info.id, info);
+    this.#startedAt.set(info.id, "fake-start-seeded");
+  }
+
+  /** What `inspectStart` would answer, with no `calls` entry. */
+  currentStart(key: WorkspaceKey): InspectedStart | null {
+    const id = this.#id(key);
+    const workspace = this.#workspaces.get(id);
+    const startedAt = this.#startedAt.get(id);
+    const containerId = workspace?.containerId ?? null;
+    if (containerId === null || startedAt === undefined) return null;
+    return {
+      start: { containerId, startedAt },
+      isRunning: workspace?.state === "running",
+    };
+  }
+
+  /** A start this runtime did not report, as by `docker restart` on the host; no `calls` entry. */
+  restartOutside(key: WorkspaceKey): void {
+    const id = this.#id(key);
+    const existing = this.#workspaces.get(id);
+    if (existing === undefined) throw new WorkspaceNotFoundError(id);
+    this.#workspaces.set(id, { ...existing, state: "running", exit: null });
+    this.#startedAt.set(id, this.#nextStartedAt());
+  }
+
+  #nextStartedAt(): string {
+    this.#starts += 1;
+    return `fake-start-${this.#starts}`;
   }
 
   setManaged(containers: readonly ManagedContainer[]): void {
@@ -122,12 +158,18 @@ export class FakeRuntime implements WorkspaceRuntime {
     this.#workspaces.set(id, workspace);
     const recreated = this.recreateNext;
     this.recreateNext = null;
-    return { outcome, workspace, recreated };
+    if (outcome === "running") return { outcome, workspace, recreated, start: null };
+    const startedAt = this.#nextStartedAt();
+    this.#startedAt.set(id, startedAt);
+    const containerId = workspace.containerId ?? id;
+    return { outcome, workspace, recreated, start: { containerId, startedAt } };
   }
 
   async stop(key: WorkspaceKey): Promise<WorkspaceInfo> {
     const id = this.#id(key);
     this.calls.push(`stop ${id}`);
+    const failure = this.stopFailures.shift();
+    if (failure !== undefined) throw failure;
     const existing = this.#workspaces.get(id);
     if (existing === undefined) throw new WorkspaceNotFoundError(id);
     if (existing.state === "stopped") return existing;
@@ -144,6 +186,14 @@ export class FakeRuntime implements WorkspaceRuntime {
     const id = this.#id(key);
     this.calls.push(`remove ${id}`);
     this.#workspaces.delete(id);
+    this.#startedAt.delete(id);
+  }
+
+  async inspectStart(key: WorkspaceKey): Promise<InspectedStart | null> {
+    this.calls.push(`inspectStart ${this.#id(key)}`);
+    const failure = this.inspectStartFailures.shift();
+    if (failure !== undefined) throw failure;
+    return this.currentStart(key);
   }
 
   async inspect(key: WorkspaceKey): Promise<WorkspaceInfo | null> {
