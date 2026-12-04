@@ -32,8 +32,8 @@ export interface ServiceLog {
 }
 
 /**
- * The terminal registry's view of a stop (design 3.2.1 rows 22 and 23): told before the runtime call, so the
- * exec end that follows reads as the environment stopping, and told again if that call throws.
+ * What a stop tells its listeners (design 3.2.1 rows 22 and 23): told before the runtime call, so the terminal
+ * registry reads the exec end that follows as the environment stopping, and told again if that call throws.
  */
 export interface StopHooks {
   onStopping(id: string): void;
@@ -41,6 +41,33 @@ export interface StopHooks {
 }
 
 const NO_STOP_HOOKS: StopHooks = { onStopping: () => undefined, onStopRejected: () => undefined };
+
+/**
+ * A throw from the getter or from a hook does not leave the fan-out, so it cannot reject the stop. A getter,
+ * because in the service the hooks are built after the manager.
+ */
+export function fanOutStopHooks(hooks: () => readonly StopHooks[], log: ServiceLog): StopHooks {
+  const tell = (method: keyof StopHooks, id: string): void => {
+    let listeners: readonly StopHooks[];
+    try {
+      listeners = hooks();
+    } catch (error: unknown) {
+      log.warn(`stop hook failed: ${method}: ${id}: hooks: ${errorKind(error)}`);
+      return;
+    }
+    for (const [index, hook] of listeners.entries()) {
+      try {
+        hook[method](id);
+      } catch (error: unknown) {
+        log.warn(`stop hook failed: ${method}: ${id}: hook ${index}: ${errorKind(error)}`);
+      }
+    }
+  };
+  return {
+    onStopping: (id) => tell("onStopping", id),
+    onStopRejected: (id) => tell("onStopRejected", id),
+  };
+}
 
 export interface ManagerOptions {
   runtime: WorkspaceRuntime;
@@ -57,7 +84,7 @@ export interface ManagerOptions {
   log: ServiceLog;
   /** The clock of the idle sweep; the same one the tracker uses. */
   now: () => number;
-  /** The terminal registry (#32); none when no terminal runs, as in the manager's own tests. */
+  /** In the service, `fanOutStopHooks` over the terminal registry (#32) and the check runner (#272). */
   stopHooks?: StopHooks;
 }
 
@@ -79,7 +106,7 @@ export class WorkspaceManager {
    * for this ensure instead of overtaking it during the read (ADR-0010 item 8).
    */
   async ensure(key: WorkspaceKey): Promise<EnsureView> {
-    const { runtime, readCourse, imageOverride, tracker, mutex } = this.#options;
+    const { runtime, readCourse, imageOverride, tracker, mutex, log } = this.#options;
     return mutex.run(this.lockKey(key), async () => {
       const course = await readCourse(key.courseId);
       if (course === null) throw new LessonNotFoundError(key.courseId, key.lessonId);
@@ -93,6 +120,9 @@ export class WorkspaceManager {
         image: imageOverride ?? image,
         starter: { lessonDir: lesson.lessonDir, relPath: starter },
       });
+      if (result.recreated !== null) {
+        log.info(`workspace re-created: ${result.workspace.id} (${result.recreated})`);
+      }
       tracker.touch(result.workspace.id, key);
       return { outcome: result.outcome, workspace: this.#view(result.workspace) };
     });
@@ -185,7 +215,7 @@ export class WorkspaceManager {
     tracker.forget(id);
   }
 
-  /** A runtime call that stops the workspace's container, with the terminal told before and on failure. */
+  /** A runtime call that stops the workspace's container. */
   async #stopping<T>(id: string, stopCall: () => Promise<T>): Promise<T> {
     const hooks = this.#options.stopHooks ?? NO_STOP_HOOKS;
     hooks.onStopping(id);

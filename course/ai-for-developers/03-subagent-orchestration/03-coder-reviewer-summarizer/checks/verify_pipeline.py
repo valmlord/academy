@@ -819,23 +819,23 @@ def grade(workspace: Path, options: GradeOptions | None = None) -> Outcome:
     role_flags = rt.load_json(DATA / "role_flags.json")
     templates = rt.load_json(DATA / "result_templates.json")
     table = rt.FlagTable(rt.load_json(DATA / "cli_flags.json"), role_flags)
-    loaded = rt.load_role_schemas(workspace / CONTRACTS, ROLES)
-    problems = [schema.error for schema in loaded if schema.error]
-    problems += [f"схема роли {s.role} не в подмножестве курса" for s in loaded
-                 if s.schema is not None and rt.schema_subset_problems(s.schema)]
-    problems += rt.schema_preflight(loaded)
-    if problems:
-        return Outcome([f"не выполнено: C2: схемы ролей проходят проверку role-contracts урока 2, без этого роль "
-                        f"вызова не определить ({problem})" for problem in problems])
     scratch = rt.make_scratch()
     report = Report()
     calls: list[dict[str, object]] = []
     try:
+        layout = options.layout or ("nested", "flat")[draw_index(2)]
+        copy = rt.copy_workspace(workspace, scratch, layout)
+        loaded = rt.load_role_schemas(copy / CONTRACTS, ROLES)
+        problems = [schema.error for schema in loaded if schema.error]
+        problems += [f"схема роли {s.role} не в подмножестве курса" for s in loaded
+                     if s.schema is not None and rt.schema_subset_problems(s.schema)]
+        problems += rt.schema_preflight(loaded)
+        if problems:
+            return Outcome([f"не выполнено: C2: схемы ролей проходят проверку role-contracts урока 2, без этого роль "
+                            f"вызова не определить ({problem})" for problem in problems])
         environment = rt.child_environment(scratch)
         rt.assert_no_real_claude(environment, scratch)
         rt.install_fake_claude(scratch, CHECKS_DIR / "fake_claude.py")
-        layout = options.layout or ("nested", "flat")[draw_index(2)]
-        copy = rt.copy_workspace(workspace, scratch, layout)
         if options.after_copy is not None:
             options.after_copy(copy)
         lines = snapshot_lines(copy)

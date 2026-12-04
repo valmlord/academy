@@ -76,8 +76,8 @@ export interface WorkspaceClient {
   settings(): Promise<SettingsAnswer>;
 }
 
-// GET W is a few Docker reads. PUT is at most 102 engine calls and up to 10 s of waiting on a name another process
-// holds, each call bounded only by the service's 30 s inactivity timeout (ADR-0010 item 8 as amended by #181):
+// GET W is a few Docker reads. PUT is at most 106 engine calls and up to 10 s of waiting on a name another process
+// holds, each call bounded only by the service's 30 s inactivity timeout (ADR-0010 item 8 as amended by #181 and #92):
 // 120 s covers a slow create without leaving the learner waiting forever.
 export const GET_TIMEOUT_MS = 10_000;
 export const ENSURE_TIMEOUT_MS = 120_000;

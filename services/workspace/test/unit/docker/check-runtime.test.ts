@@ -189,6 +189,7 @@ function answerRequest(daemon: CheckDaemon, route: Route, response: ServerRespon
     json(response, 200, {
       Id: CONTAINER_ID,
       Name: `/${NAMES.container}`,
+      Image: "sha256:fixture",
       State: {
         Status: daemon.containerRunning ? "running" : "exited",
         Running: daemon.containerRunning,

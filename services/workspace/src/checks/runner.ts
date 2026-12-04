@@ -71,7 +71,7 @@ type EndOutcome = EndDetail &
   (
     | { end: "exit"; exit: number; process: CheckProcess }
     | { end: "not-started"; stage: CheckStage }
-    | { end: "timeout-kill" | "no-result" | "container-ended" | "aborted" }
+    | { end: "timeout-kill" | "no-result" | "container-ended" | "aborted" | "service-stop" }
   );
 
 interface CheckRun {
@@ -167,14 +167,20 @@ export class CheckRunner {
   readonly #options: CheckRunnerOptions;
   /** Per workspace id, the run holding each slot; an entry exists only while one of its slots is held. */
   readonly #slots = new Map<string, (CheckRun | null)[]>();
+  /**
+   * Set by `stopAll`, never cleared. Every later run ends `service-stop`, which is what makes a shutdown's
+   * `wait: false` cleanups safe: no run can take a slot whose cleanup was not awaited.
+   */
+  #closed = false;
 
   constructor(options: CheckRunnerOptions) {
     this.#options = options;
   }
 
   /**
-   * Resolves once the check's slot is released (at once when no slot was free). Built never to reject; a defect
-   * that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it held, if any.
+   * Resolves once the check's slot is released (at once when no slot was free or the runner is closed). Built never
+   * to reject; a defect that escapes anyway rejects with `CheckRunFailedError`, which names the run and the slot it
+   * held, if any.
    */
   async run(target: CheckRunTarget, sink: CheckLineSink, log: CheckRunLog): Promise<void> {
     const run = this.#open(target, sink, log);
@@ -186,6 +192,10 @@ export class CheckRunner {
   }
 
   async #run(run: CheckRun): Promise<void> {
+    if (this.#closed) {
+      this.#finish(run, { end: "service-stop", reason: "shutdown" });
+      return;
+    }
     // Choosing the lowest free slot and recording the run in it is one synchronous step: with an await between
     // them, two runs of one tick would read the same free slot and run under one uid. A refused run returns here,
     // before the `try`, so it never reaches `#releaseSlot` and cannot free a slot another run holds.
@@ -203,6 +213,29 @@ export class CheckRunner {
       // lock task or startCheck settled, so the next check of this slot never runs beside this one's grader.
       if (run.terminating !== null) await run.terminating;
       this.#releaseSlot(run);
+    }
+  }
+
+  /** `StopHooks`; synchronous, because it runs inside the stop's lock hold, where nothing may wait for the runner. */
+  onStopping(id: string): void {
+    for (const run of this.#slots.get(id) ?? []) {
+      if (run !== null) this.#finish(run, { end: "service-stop", reason: "workspace-stop" });
+    }
+  }
+
+  /** `StopHooks`: a `service-stop` line already sent cannot be withdrawn. */
+  onStopRejected(_id: string): void {}
+
+  /**
+   * Service shutdown, before `closeAll` and `app.close()`. Never throws, as `#finish`, its only call, never does, so a
+   * throw cannot skip `closeAll` and `app.close()`.
+   */
+  stopAll(): void {
+    this.#closed = true;
+    for (const table of this.#slots.values()) {
+      for (const run of table) {
+        if (run !== null) this.#finish(run, { end: "service-stop", reason: "shutdown" });
+      }
     }
   }
 
@@ -420,19 +453,30 @@ export class CheckRunner {
     if (run.end !== null) this.#terminateOnce(run);
   }
 
+  /**
+   * The wait mode is read here, at the call, because `#adoptProcess` calls this for a run that ended while its start
+   * was in flight, possibly after `stopAll` returned, and a shutdown waits for no cleanup.
+   */
   #terminateOnce(run: CheckRun): void {
     if (run.terminating !== null || run.process === null) return;
     const context = this.#context(run);
-    run.terminating = run.process.terminate({ wait: true });
-    void run.terminating.then((result) => {
-      try {
-        const line = cleanupLogLine(context, result);
-        if (result.kind === "clean") run.log.info(line);
-        else run.log.warn(line);
-      } catch (error: unknown) {
-        this.#reportFinishFailure(run, error);
-      }
-    });
+    run.terminating = run.process.terminate({ wait: !this.#closed });
+    void run.terminating.then(
+      (result) => {
+        try {
+          const line = cleanupLogLine(context, result);
+          if (result.kind === "clean") run.log.info(line);
+          else run.log.warn(line);
+        } catch (error: unknown) {
+          this.#reportFailure(run, "finish", error);
+        }
+      },
+      (error: unknown) => {
+        // The port never rejects. If it does, nobody knows whether the cleanup ran: the await in `#run`'s `finally`
+        // throws before `#releaseSlot`, so the slot stays busy.
+        this.#reportFailure(run, "cleanup", error);
+      },
+    );
   }
 
   /**
@@ -479,12 +523,12 @@ export class CheckRunner {
     attempt(() => run.log[endLogLevel(fields)](endLogLine(this.#context(run), fields)));
     attempt(() => this.#touch(run));
     attempt(() => this.#terminateOnce(run));
-    if (failures.length > 0) this.#reportFinishFailure(run, failures[0]);
+    if (failures.length > 0) this.#reportFailure(run, "finish", failures[0]);
   }
 
-  #reportFinishFailure(run: CheckRun, error: unknown): void {
+  #reportFailure(run: CheckRun, where: "finish" | "cleanup", error: unknown): void {
     try {
-      run.log.error(failureLogLine(this.#context(run), "finish", error));
+      run.log.error(failureLogLine(this.#context(run), where, error));
     } catch {
       // The log itself threw and nothing is left to report through; a rethrow would end the process.
       return;

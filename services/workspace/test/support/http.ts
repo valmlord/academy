@@ -4,7 +4,12 @@ import { CourseLessons } from "../../src/course/lessons.js";
 import { type AppDeps, type BuiltApp, buildApp } from "../../src/http/app.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ManagerOptions, WorkspaceManager } from "../../src/manager.js";
+import {
+  fanOutStopHooks,
+  type ManagerOptions,
+  type ServiceLog,
+  WorkspaceManager,
+} from "../../src/manager.js";
 import type { CheckProcess, CheckStartSpec } from "../../src/runtime.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { FakeRuntime } from "./fake-runtime.js";
@@ -68,11 +73,10 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
   });
   const mutex = new KeyedMutex();
   const readCourse = overrides.readCourse ?? (async () => TEST_COURSE);
-  // The manager and the registry know each other, as in the service; the hooks run only once a stop does.
-  const stopHooks = {
-    onStopping: (id: string) => terminals.onStopping(id),
-    onStopRejected: (id: string) => terminals.onStopRejected(id),
-  };
+  const managerLog: ServiceLog = { info: () => {}, warn: () => {} };
+  // The manager, the registry and the runner know each other, as in the service; the hooks run only once a stop
+  // does.
+  const stopHooks = fanOutStopHooks(() => [terminals, runner], managerLog);
   const manager =
     overrides.manager ??
     new WorkspaceManager({
@@ -82,7 +86,7 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
       imageOverride: null,
       tracker: new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now }),
       mutex,
-      log: { info: () => {}, warn: () => {} },
+      log: managerLog,
       now,
       stopHooks,
     });

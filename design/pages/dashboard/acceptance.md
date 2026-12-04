@@ -346,10 +346,10 @@ separate target.
   h2 "Не удалось загрузить курс" (`#course-error-title`, `tabindex="-1"`, the Alert title in the Card's
   place), on every later failure too, and the `<title>` stays "Главная" (`ia.md` R2, page-level retry
   table). A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry
-  ends, so a failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing
+  ends, so a failure always moves focus from "Повторить" to the error heading (`ia.md` R2, "Focus when an activated control removes itself"). The closing
   focus move happens only while focus is still on "Повторить", on `body` or inside the Alert, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard). A
+  unchanged on screen and a load that succeeds is page content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2). A
   Shift+Tab to the top bar before the retry ends keeps focus there,
   in both outcomes. Prototype limit: proto.js draws neither the press focus nor the guard;
   `#state-course-error-fails-again` draws the second failure.
@@ -359,10 +359,10 @@ separate target.
   same one read loads F18.3 and F18.4 too (from #37 F18.5), rendered together with F18.1-F18.2; nothing
   else moves focus. Fails again: focus to "Прогресс недоступен" (R2 row "dashboard progress section").
   A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a
-  failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing focus move
+  failure always moves focus from "Повторить" to the error heading (`ia.md` R2, "Focus when an activated control removes itself"). The closing focus move
   happens only while focus is still on "Повторить", on `body` or inside the progress section, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
+  unchanged on screen and a load that succeeds is page content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2).
 - From #220, a block's "Повторить" ([F21](../../flows/courses.md#f21-retry-a-course-that-cannot-be-read); the block in the error form, [ES1](../../flows/ia.md#ES1)): re-reads the dashboard
   ([RR1](../../flows/ia.md#RR1)); its focus move is [RO1](../../flows/ia.md#RO1) or [RO2](../../flows/ia.md#RO2), made or kept by the R2 retry focus guard as [RG1](../../flows/ia.md#RG1) and
   [RG2](../../flows/ia.md#RG2) judge it, and placed by [FB1](../../flows/ia.md#FB1)-[FB7](../../flows/ia.md#FB7) when they apply; the status container text is [AN1](../../flows/ia.md#AN1)'s;
@@ -576,20 +576,20 @@ named in each. AC3 is scoped by release in its text.
   reloads and focuses the Card heading; if the course fails again, focus moves to the h2 "Не удалось
   загрузить курс" (`tabindex="-1"`), and again on every later failure; `<title>` "Главная". A pointer press on
   "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a failure always moves
-  focus from "Повторить" to the error heading (`ia.md:330-387`).
+  focus from "Повторить" to the error heading (`ia.md` R2, "Focus when an activated control removes itself").
   The closing focus move happens only while focus is still on "Повторить", on `body` or inside the Alert, and
   its target is shown; otherwise focus stays where the learner put it and nothing is announced, because the
-  error is unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
+  error is unchanged on screen and a load that succeeds is page content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2).
   Test: a Shift+Tab to the top bar before the retry ends keeps focus there, in both
   outcomes.
 - AC9: (until #220; from #220: AC76, AC89, AC90) a progress read failure shows the first lesson with "Начать" and "Прогресс недоступен, показан
   первый урок", and the progress section "Прогресс недоступен" with "Повторить"; "Повторить" reloads the
   section and the Card and focuses the section heading. A pointer press on "Повторить" that did not focus it
   (Safari) puts focus on it before the retry ends, so a failure always moves focus from "Повторить" to the
-  error heading (`ia.md:330-387`). The closing focus move happens only while focus is still on "Повторить", on
+  error heading (`ia.md` R2, "Focus when an activated control removes itself"). The closing focus move happens only while focus is still on "Повторить", on
   `body` or inside the progress section, and its target is shown; otherwise focus stays where the learner put
   it and nothing is announced, because the error is unchanged on screen and a load that succeeds is page
-  content (`ia.md:369-387`, retry focus guard).
+  content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2).
 - AC10: a rejected request mid-session puts "Сессия закончилась. Файлы в рабочей папке сохранены." with
   "Войти снова" into the existing `role="alert"` container without moving focus; the wrapper becomes the
   "Уведомления" region; "Войти снова" goes to `/sign-in?next=/`.
@@ -649,10 +649,10 @@ named in each. AC3 is scoped by release in its text.
   text, no second "Повторить" (A72-4); the one "Повторить" that loads renders F18.1-F18.4 (from #37 F18.5)
   together and focuses the course line; one that fails focuses "Прогресс недоступен" (`progress-unavailable`).
   A pointer press on "Повторить" that did not focus it (Safari) puts focus on it before the retry ends, so a
-  failure always moves focus from "Повторить" to the error heading (`ia.md:330-387`). The closing focus move
+  failure always moves focus from "Повторить" to the error heading (`ia.md` R2, "Focus when an activated control removes itself"). The closing focus move
   happens only while focus is still on "Повторить", on `body` or inside the progress section, and its target
   is shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
-  unchanged on screen and a load that succeeds is page content (`ia.md:369-387`, retry focus guard).
+  unchanged on screen and a load that succeeds is page content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2).
 - AC32: (#35) a progress section that renders also renders both "Последние попытки" and "Где трудно" (each
   with its rows or its empty text); no state shows one without the other.
 - AC33: (#35) `attempts` row 1 (and `attempts-weak-none` row 1) "5 ноября, 15:20. Идёт проверка" opens

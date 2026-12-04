@@ -1,6 +1,8 @@
+import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { destructiveE2eDecision, requireDestructiveE2eInCi } from "./lib/disposable-stack.ts";
+import { ensureFirefoxHome, FirefoxUidUnavailableError } from "./lib/firefox-home.ts";
 import { loadRootEnv, readRootEnvKeys } from "./lib/root-env.ts";
 import { expectedProjectFromShell } from "./lib/stack-web-container.ts";
 import { expectedInstanceFromShell } from "./lib/stack-workspace-objects.ts";
@@ -94,6 +96,11 @@ const TERMINAL_SPECS = [
 ];
 const REGION_KEYS_SPEC = /region-keys\.spec\.ts/;
 
+function firefoxHome(): string {
+  if (process.getuid === undefined) throw new FirefoxUidUnavailableError(process.platform);
+  return ensureFirefoxHome(os.tmpdir(), process.getuid());
+}
+
 // No webServer: the tests run against the compose stack (or a server the caller started).
 export default defineConfig({
   testDir: "./e2e",
@@ -120,9 +127,8 @@ export default defineConfig({
       dependencies: ["chromium"],
     },
     // The region keys in the other engines (D10). One engine at a time is on the region-keys lesson, so the chain
-    // is linear: terminal -> terminal-webkit -> terminal-firefox. WebKit runs with E2E_WEBKIT=1
-    // (isolated-stack.sh --e2e). Firefox is opt-in with E2E_FIREFOX=1 and runs last, because Playwright Firefox
-    // does not launch on macOS 27 (D17, follow-up 7.7). CI installs Chromium only.
+    // is linear: terminal -> terminal-webkit -> terminal-firefox. WebKit runs with E2E_WEBKIT=1 and Firefox with
+    // E2E_FIREFOX=1; isolated-stack.sh --e2e sets both. CI installs Chromium only.
     ...(isWebkit
       ? [
           {
@@ -137,7 +143,18 @@ export default defineConfig({
       ? [
           {
             name: "terminal-firefox",
-            use: { ...devices["Desktop Firefox"], storageState: STORAGE_STATE },
+            use: {
+              ...devices["Desktop Firefox"],
+              storageState: STORAGE_STATE,
+              // On macOS 27 Playwright's Firefox exits with "Could not find profile folder."
+              // (microsoft/playwright#42768): Gecko looks up its app-data folder through Cocoa, not $HOME, and -profile
+              // does not stop that lookup. CFFIXED_USER_HOME moves it into a folder of our own. Measured on macOS
+              // 27.2.1 with Playwright 1.64.1 and 1.65.1 (#111). The folder is reused because one that Firefox has used
+              // could not be removed afterwards.
+              ...(process.platform === "darwin"
+                ? { launchOptions: { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome() } } }
+                : {}),
+            },
             testMatch: REGION_KEYS_SPEC,
             dependencies: [isWebkit ? "terminal-webkit" : "terminal"],
           },

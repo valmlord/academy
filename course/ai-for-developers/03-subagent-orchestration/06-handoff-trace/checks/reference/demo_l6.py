@@ -202,7 +202,7 @@ def rates_demo(key: dict[str, object]) -> None:
 # ---------------------------------------------------------------------------------------------------------
 
 STUB = 'raise NotImplementedError("attribute() is not written yet")\n'
-REFERENCE_BODY = (CHECKS / "reference/trace_tree.py").read_text(encoding="utf-8")
+REFERENCE_BODY = (CHECKS / "reference/trace/trace_tree.py").read_text(encoding="utf-8")
 
 HONEST = {
     "parent map, then a recursive walk up": '''
@@ -328,7 +328,7 @@ def module_text(body: str) -> str:
 
 
 def visible_map() -> str:
-    sys.path.insert(0, str(CHECKS / "reference"))
+    sys.path.insert(0, str(CHECKS / "reference" / "trace"))
     import trace_tree as reference  # noqa: PLC0415
 
     events = reference.load_events(STARTER / TRACE)

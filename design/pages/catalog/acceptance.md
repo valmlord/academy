@@ -196,7 +196,7 @@ Not-found is its own page (`design/pages/not-found/`), not a catalog state.
   `tabindex="-1"`) with `<title>` "Не удалось загрузить курс" on a second failure; the not-found h1 with
   `<title>` "Страница не найдена" when the course loads but its id is not the URL's. A pointer press on
   "Повторить" that did not focus it (Safari) puts focus on it before the retry ends (`ia.md` R2). The
-  closing focus move follows the R2 retry focus guard (`ia.md:369-387`); the guard covers the course h1 and
+  closing focus move follows the R2 [retry focus guard](../../flows/ia.md#retry-focus-guard); the guard covers the course h1 and
   error h1 moves; the not-found move keeps its statement (#95). The prototype simulates the first outcome
   only (proto.js `data-goto-state="default-until-220"`, `data-focus="#course-title"`) and draws neither the
   press focus nor the guard.

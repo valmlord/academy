@@ -11,7 +11,8 @@ Sources: `docs/learning-process.md` §1, #30 (theory and task on the left, the e
 reconnect), #115 (the agent API key; its note is built by #170), #40 (editor), ADR-0002 (files in a named
 volume, Docker Desktop required), ADR-0010, ADR-0011, research §3, §5, §8. #108 settled the states #32 and
 #106 shipped (section "Decisions after #32 and #106 (#108)"); #286 settled how the status notes wrap
-(section "Decisions (#286)"). Checks are in `checks.md`, the quiz
+(section "Decisions (#286)"); #73 designed the editor tab, F12 (section "Decisions (#73)", ADR-0012). Checks
+are in `checks.md`, the quiz
 in `quiz.md`, the mentor in `mentor.md`.
 
 "Окружение" (English: environment) is the running container, "рабочая папка" is its files (decision A1 in
@@ -60,6 +61,8 @@ set of tabs and controls (rule R6 in `ia.md`).
 - **v1 lesson** (#34 shipped): the page as designed in this PR. Tabs Теория, Задание, Проверки; the check
   bar; "Окружение" for a lesson with the `workspace` field. Only `command` checks are listed and run; no
   quiz, mentor or hint control (R6). The lesson prototype of #50 draws this state and the M0 lesson.
+- **From #40**: the v1 lesson plus the Редактор tab after Терминал in the "Окружение" tab list, with F12.
+  Before #40 the tab list holds Терминал alone (R6).
 
 ## Live regions on this page
 
@@ -68,6 +71,7 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
 - The environment status text changes when the status changes (creating, starting, running, stopped,
   an error, terminal connection lost, taken over by another tab or restored, an appended note shown).
 - The terminal itself is not a live region; xterm.js `screenReaderMode` handles terminal output (F9).
+- From #40, the editor status container in the Редактор panel: when it is written, F12 error states.
 
 ## F7: Read the theory and the task
 
@@ -285,7 +289,8 @@ session); research §8 (keys the agent needs); G2, G6.
 
 1. F9.1 Learner moves focus into the terminal: a click, or `F6` to "Окружение" (focus lands as in R3:
    "Действия" while running, or the switch tab "Окружение" in one-pane mode), then Tab to the tab list and
-   Tab again to the terminal (one more Tab first in one-pane mode).
+   Tab again to the terminal (one more Tab first in one-pane mode). From #40, with Редактор selected, an
+   arrow key in the tab list selects Терминал first (F12).
 2. F9.2 Learner types commands and runs the agent; every key goes to the terminal, including Tab, Esc,
    Esc Esc, Shift+Tab, Ctrl+B, Ctrl+C, Ctrl+D, Ctrl+R, Ctrl+X chords (Claude Code keys, research §8), except
    the four region keys below.
@@ -441,7 +446,8 @@ ADR-0010 item 5). The warning appears `ENVIRONMENT_IDLE_WARNING_MINUTES` before 
 reports no idle limit for the workspace (`idle` is `null`), no alert is shown and F10 starts at F10.3.
 Activity is what the service counts (ADR-0010 item 9 as amended by #32, #101 and #106; ADR-0011 item 8):
 terminal input, a terminal resize and terminal output while a browser is attached to the session, a check
-run (from its start to its end), and "Продолжить работу". Output while no browser is attached does not
+run (from its start to its end), "Продолжить работу", and from #40 input in the editor (F12 time limits,
+ADR-0012 item 7). Output while no browser is attached does not
 count, so an agent left working with every tab of the lesson closed can be stopped mid-run
 ([A108-8](#A108-8)). A countdown of the session lifetime is not shown (F2).
 
@@ -496,32 +502,152 @@ cancels. While the menu or the dialog is open `F6` does nothing, as while any me
 
 ## F12: Edit files in the editor (M4)
 
-**Goal:** edit the working folder in a full editor next to the terminal. Source: learning-process §1
-("Editor: code-server (arrives in M4)"); #40.
+**Goal:** edit the working folder's files in a full editor next to the terminal, and get back to the lesson
+with the keyboard. Source: learning-process §1 ("Editor: code-server (arrives in M4)"); #40; #73 ("Edit
+lesson files in the browser and get back to the lesson with the keyboard"); tasks that ask the learner to edit
+a file by hand (`course/ai-for-developers/01-spec-driven-development/04-spec-adr-tasks/task.md`, "отредактируйте
+его сами"), while the learner has little Linux experience and works in a GUI editor every day
+(`.claude/learner/profile.md`). No task requires the editor, so every lesson stays doable in the terminal alone.
 
-**Entry:** the Редактор tab in the "Окружение" region. The tab exists only once #40 ships; before that
-only Терминал is shown, because a tab that does nothing is a dead end.
+The editor is code-server (VS Code in the browser) in the lesson's environment, shown in a frame in the
+Редактор tab panel. What the page needs from the workspace contract to build it: ADR-0012. Decisions and their
+reasons: section "Decisions (#73)" ([A73-1](#A73-1) to [A73-10](#A73-10)).
 
-**Steps (3):**
+**Entry:** the Редактор tab in the "Окружение" region, from #40 ("Lesson page by release"). The page opens
+with Терминал selected, on every visit, because the terminal is where practice starts and the editor costs
+memory only once it is opened ([A73-6](#A73-6)).
 
-1. F12.1 Learner switches to the Редактор tab; "Загружаем редактор" while code-server loads.
-2. F12.2 Learner edits files of the working folder; the terminal session keeps running in its tab.
-3. F12.3 Learner leaves the editor back to the page regions.
+**Steps (6):**
 
-**Success:** changes are in the working folder and visible in the terminal.
+1. F12.1 Learner selects the Редактор tab: a click, or in the tab list the arrow keys (automatic activation,
+   as every tab list on the page). The Терминал panel stays mounted and keeps its session, its size and its
+   scrollback; the hidden panel is hidden the way R3's one-pane bullet hides the hidden pane (out of sight,
+   unreachable by pointer, keyboard and the accessibility tree, still laid out), so the terminal keeps its
+   fitted size and sends no resize. The same holds for the Редактор panel while Терминал is selected.
+2. F12.2 While a load runs (the load rule, "States of the Редактор panel"), the panel shows "Загружаем
+   редактор" with a spinner and is `aria-busy` until the load ends: the editor reports itself ready (the
+   ready signal, ADR-0012), the load fails (error states), or the frame is removed (the table). The editor starts on the first showing of the panel, never with the page ([A73-6](#A73-6)).
+   The frame is in the DOM while it loads but not shown and not focusable.
+3. F12.3 The editor shows the working folder, `/workspace/home/work`, so its file tree lists what `ls` lists
+   in the terminal. The frame's accessible name is "Редактор". Learner moves focus into the editor: a click,
+   or Tab from the tab list (keyboard path below).
+4. F12.4 Learner edits files. Every change is saved by itself after the save delay, about a second after
+   the last key (its value: ADR-0012 item 3; [A73-4](#A73-4)), so the terminal, the checks and a reload see
+   the file as it is on screen; a check started within the save delay of the last key grades the version
+   before it. The terminal
+   session keeps running in its tab; files changed from the terminal or by the agent show up in the editor.
+5. F12.5 Learner presses `F6` or Ctrl+Shift+. (previous: Shift+`F6` or Ctrl+Shift+,) inside the editor: focus
+   moves to the next (previous) region of the `F6` cycle, exactly as from the terminal (F9.4,
+   [A73-1](#A73-1)). The editor keeps its open files and cursor.
+6. F12.6 Learner comes back with the same keys, then Tab from the tab list (keyboard path), or a click; the
+   editor shows the same files.
 
-**Error states:** code-server does not respond: "Редактор не отвечает" with "Перезагрузить редактор";
-the environment is stopped: F10.
+**Success:** the changes are saved in the working folder, the terminal sees them, and the learner moves
+between the lesson and the editor by keyboard.
 
-**Empty states:** none.
+**States of the Редактор panel.** The status bar owns every environment state (F8-F11) and its action; the
+panel shows only what the editor area holds. One rule, the load rule, decides when the editor loads:
+whenever the Редактор panel is shown, the environment status is "Окружение работает" (the key note included) or a terminal state
+that leaves the environment running (reconnecting, reconnect failed, taken over, shell exited), the panel
+holds no frame (loading or ready), and no load has failed since the last start, a load starts (F12.2). A
+failed load is held as "does not respond" (error states): no load starts by itself until "Перезагрузить
+редактор" or the next start, that is, the next time the status passes through "Создаём окружение" or
+"Запускаем окружение" (F8.1; a restart, a reset, and every start after a stop or an error do); a new page
+has no failed load. In every other status the frame is removed and the panel shows the line of the row below.
 
-**Exit:** F12.3.
+| Environment | Редактор panel |
+|-------------|----------------|
+| creating, starting, slow start (F8.1); stopped (F10.3); limits hit; Docker not running, image missing, start failed, environment rejected (F8 error states) | no frame; the muted line "Редактор откроется, когда окружение запустится", because the status bar above already names the state and holds its action |
+| running, Терминал selected and the editor not opened on this page | nothing loaded; the editor loads at the panel's first showing (the load rule) |
+| running, loading | "Загружаем редактор" with a spinner, panel `aria-busy` (F12.2) |
+| running, ready | the frame, named "Редактор" |
+| running, the editor does not respond | "Редактор не отвечает" with "Перезагрузить редактор" (error states); no load starts by itself (the load rule) |
+| reconnecting, reconnect failed, taken over, shell exited (F9 error states) | unchanged: these are states of the terminal's connection or shell, and the editor has its own |
+| restart (F11.2), reset (F11.4) | the frame is removed while the status passes through "Запускаем окружение" or "Создаём окружение", which is a start, and loads again by the load rule, so after a reset the editor opens the new starter files |
+| session expired (F2.1) | no frame; the muted line "Редактор откроется после входа" ([A73-7](#A73-7)) |
 
-**Keyboard path:** not settled: code-server in an iframe keeps its own key handling (research §8, not
-verified), so neither `F6` nor the fallback chord may reach the page from inside it. The follow-up DESIGN
-issue for the editor tab resolves the leave key before #40 starts (#50 design notes, deferred D5).
+The one-pane switch suffix ("ошибка", "остановлено") stays an environment matter: an editor that does not
+respond while the environment runs adds no suffix and no status bar text, because the status bar is about
+the environment, which still runs. The frame's surface is dark in both page themes ([A73-8](#A73-8)), like
+the terminal surface (F9).
 
-**Time limits:** the environment idle stop (F10) applies; editor activity should count as activity (#40).
+**Error states:**
+- The editor does not respond: no ready signal within `EDITOR_READY_TIMEOUT_SECONDS` (a parameter #40 sets
+  from the measured start of code-server) after a load starts. A load is every load the page starts and
+  every load of the frame itself (a reload VS Code starts from its own dialog included), so a reload that
+  fails also ends here. The frame is removed and the panel's `aria-busy`, when set, with it; the panel shows
+  "Редактор не отвечает" with "Перезагрузить редактор", and the load rule holds the state. The text is the
+  editor status container's text (`ia.md` R2). When the state begins while the Редактор panel is shown, the
+  text is set in the order of the quiz load status container (`quiz.md` "The quiz load status container"):
+  one rendered frame after `aria-busy` is removed, the text gap (`CHECK_STATUS_TEXT_GAP_MS`) after the check
+  bar status line's last text when that text is younger than the gap, and the minimum age
+  (`QUIZ_LOAD_STATUS_MIN_AGE_MS`) after the container entered the accessibility tree, which it leaves and re-enters at every
+  Терминал / Редактор switch (F12.1); so it is announced. When the state begins while the panel is hidden,
+  the text is set at once and is not announced; the learner sees it at the next showing, as page content.
+  If focus was in the frame, it moves to "Перезагрузить редактор" (R2, "Focus after a background change",
+  item 4).
+- "Перезагрузить редактор" starts the editor again when its process is not running and loads the frame
+  again: the panel shows "Загружаем редактор" (F12.2). Focus moves to the Редактор tab (R2, "Focus when an
+  activated control removes itself"); it does not move into the editor when it is ready, because the learner
+  may have moved on meanwhile; Tab enters it.
+- Every way out of "does not respond": "Перезагрузить редактор", the environment stopping or failing, a
+  start (restart, reset), the session expiring, leaving or reloading the page. Each empties the editor status
+  container, silently (an emptied live region announces nothing), and drops a write still waiting, so the
+  next failure sets its text into an empty container and is announced again; a new page has it empty from
+  load (R2). When a way other than its own press removes "Перезагрузить редактор" while it holds focus,
+  focus moves as R2 item 4 says: the R3 row of the new state.
+- The connection inside the editor drops while the environment runs (the editor's own connection to
+  code-server, not the terminal's): code-server's own reconnect message inside the frame; the page adds
+  nothing ([A73-7](#A73-7)).
+- The environment stops or fails underneath (idle stop, memory limit, a Docker restart, F10; F8 errors): the
+  frame is removed by the table above, so the editor never shows its own error for a cause the status bar
+  already names. Focus in the frame moves as R2 item 4 says: the R3 row of the new state; the same holds
+  when a restart, a reset or the session expiring removes the frame. Saved files stay; an edit made within the save delay before the stop can be lost ([A73-4](#A73-4)).
+- Reset while the editor is open (F11.3-F11.4): the confirmation's "ваши изменения пропадут" covers the
+  editor too; the frame reloads by the table above and opens the new starter files.
+- Two browser tabs on the same lesson: the editor is not taken over like the terminal (F9); both tabs may
+  hold an editor on the same files (ADR-0012, check 15, with its fallback).
+
+**Empty states:** a lesson without the `workspace` field has no "Окружение" region and so no Редактор tab
+(F8 empty states). An empty working folder shows an empty file tree; that is the starter's content, not a
+state of the page.
+
+**Not in this flow:** uploading or downloading files through the editor, installing extensions, a second
+terminal inside the editor (code-server's own terminal is hidden, [A73-3](#A73-3)), the port preview of
+servers the learner runs, a Russian editor interface, choosing the editor's theme ([A73-8](#A73-8),
+[A73-9](#A73-9)).
+
+**Exit:** F12.5 to another region; the Терминал tab (F9); leaving the page (the frame goes with the page;
+code-server keeps running in the environment until the environment stops, ADR-0012; the files stay).
+
+**Keyboard path:**
+- In: `F6` to "Окружение" lands as R3 says ("Действия" while running, the switch tab "Окружение" in one-pane
+  mode), then Tab to the tab list, Right arrow (or Left) to Редактор, then Tab into the editor (one more Tab
+  first in one-pane mode, as F9.1). The Редактор panel has no Tab stop of its own, like the Терминал panel:
+  Tab from the tab list reaches the frame when it is shown, "Перезагрузить редактор" when the editor does not
+  respond, and otherwise leaves "Окружение". Where focus lands inside the editor on that Tab, and that it
+  returns to the place it had when the learner left, is VS Code's (ADR-0012, check 4).
+- Inside: every key goes to the editor, Tab included (VS Code keeps Tab in a file it edits and moves focus
+  between its own controls elsewhere), except the four
+  region keys `F6`, Shift+`F6`, Ctrl+Shift+., Ctrl+Shift+,. VS Code's own `F6` (move between its parts) and,
+  on Windows and Linux, its Ctrl+Shift+. and Ctrl+Shift+, are therefore not available inside the editor;
+  VS Code's parts stay reachable by its own commands (Ctrl+Shift+E the file tree, Ctrl+1 the editor, `F1`
+  the command palette with "View: Focus Next Part") ([A73-1](#A73-1)).
+- Out: `F6` / Shift+`F6` or the chord, from anywhere in the editor, VS Code's own menus and widgets inside the
+  frame included, because they are not page menus or dialogs (R3's "cycle is off" bullet is about the page's
+  own). The key hint in the status bar is unchanged and stays visible; it is tied to the frame with
+  `aria-describedby` as to the terminal's input (F9, "Leave key decision"). Where a browser does not let
+  the keys leave the editor (ADR-0012, check 1), the hint in that browser, and only there, ends with "; из
+  редактора: Ctrl+M, затем Tab" (macOS: "; из редактора: Ctrl+Shift+M, затем Tab"; VS Code's own way out:
+  that key makes Tab move focus, then Tab leaves the frame) ([A73-1](#A73-1)).
+- Screen readers: the frame is named "Редактор"; inside it VS Code's own screen reader support applies
+  (Alt+`F1` opens its accessibility help).
+
+**Time limits:** the environment idle stop applies (F10). Input in the editor counts as activity: a key, a
+paste or a pointer press inside the frame moves the idle window, reported at most once per 30 s per page,
+the terminal's cadence; an open editor that nobody touches does not count, so a forgotten tab still lets the
+environment stop ([A73-5](#A73-5)). The first such input on a page also starts the lesson (`ia.md` R5). The
+editor itself has no timeout besides `EDITOR_READY_TIMEOUT_SECONDS` for a load.
 
 ## Decisions after #32 and #106 (#108)
 
@@ -619,3 +745,68 @@ and #106 (#108)", each decision says where its behaviour is stated; it is stated
   running program is accepted, because the shell's size then matches the grid the learner types into.
   The note has no dismiss: A108-4 stands. Stated in: F8 error states (intro); F10 error states and F11.4
   point there.
+
+## Decisions (#73)
+
+#73 designed the editor tab (D5 of the #50 design notes) from the #73 research (`plans/73-research.md`,
+section 8, P1-P10). Decided by the orchestrator on Stepan's behalf; the two that are security choices
+([A73-2](#A73-2), [A73-10](#A73-10)) are recommendations that #40's security review and Stepan's acceptance
+of ADR-0012 settle. Each record holds the decision's reason only. Its behaviour is stated in F12 (and
+`ia.md` where named), its contract in ADR-0012, which points to F12 for behaviour and does not restate it;
+"Stated in" lists every place that states either, and nothing else states them.
+
+- <a id="A73-1"></a>**A73-1. The editor is left with the terminal's keys (research P1, option L1).** Because
+  the page teaches one region rule ("from anywhere on the page", `ia.md` R3) with one hint, and the learner
+  reaches VS Code's parts by mouse or by its own commands, so losing VS Code's `F6` inside the editor costs
+  little. Keys typed in a frame are dispatched in the frame's document, not to the page's listener (DOM
+  event dispatch; ADR-0012 check 1 proves it for code-server), so the page must receive them from inside
+  the frame. VS Code's own way out is the fallback only for a browser where that fails, because a hint with
+  two ways out everywhere would teach a key the learner does not need. Stated in: F12.5, F12 keyboard path;
+  `ia.md` R3 (the `F6` cycle) and the page copy row of the hint; ADR-0012 item 2 (a), its Alternatives (L2,
+  L3) and checks 1-3.
+- <a id="A73-2"></a>**A73-2. Origin: a separate loopback origin, recommended (research P2).** Because
+  code-server, the previews it renders and files the agent wrote would otherwise run with the learner's
+  session on the platform's own origin. The page's needs are the same under either option (ADR-0012 item
+  2). Left to #40's security review and Stepan. Stated in: ADR-0012 item 5 and its Alternatives (same
+  origin).
+- <a id="A73-3"></a>**A73-3. code-server's own terminal is hidden (research P3).** Because its shells would
+  differ from the Терминал tab's (no agent API key, no takeover, no reconnect state, not ended by the
+  service), and two terminals with different rules confuse a beginner; the Терминал tab is the one terminal.
+  Stated in: F12 "Not in this flow"; ADR-0012 item 3 and check 13.
+- <a id="A73-4"></a>**A73-4. Every change is saved by itself (research P4).** Because checks grade the files
+  on disk (`checks.md` F13), so what the learner sees must be what is checked; saving open files when
+  "Проверить" is pressed would need the page to talk to the editor at that moment and fails when it does
+  not answer; its cost, a check within the save delay, is accepted for that. Stated in: F12.4, F12 error
+  states (an edit lost to a stop); ADR-0012 item 3 (the delay) and its Alternatives.
+- <a id="A73-5"></a>**A73-5. Editor input counts as activity and starts the lesson (research P5).** Because
+  without it a learner who only edits is stopped after `ENVIRONMENT_IDLE_STOP_MINUTES`, and an edit is the
+  same kind of work as a command in the terminal. Input, not an open connection: code-server's connection
+  heartbeat would keep every open lesson page's environment alive and remove the idle stop. Stated in: F12
+  time limits (the behaviour and the cadence); F10 time limits; `ia.md` R5; ADR-0012 items 2 (b) and 7, its
+  amendments to ADR-0010 item 9, ADR-0011 item 9 and ADR-0007 item 5, its Alternatives (the heartbeat) and
+  check 9.
+- <a id="A73-6"></a>**A73-6. The editor loads at the first showing of its tab and stays while the page lives
+  (research P6).** Because it shares the environment's 2 GB with the agent and a learner who never opens it
+  should not pay for it, and reloading it at every tab switch would lose its open files. Stated in: F12
+  entry, F12.1, F12.2, "States of the Редактор panel"; ADR-0012 item 3 (started on the first editor request)
+  and its Alternatives.
+- <a id="A73-7"></a>**A73-7. One message per cause (research P7).** A dropped connection inside a running
+  environment is code-server's to show and recover, because the page cannot see that connection and the
+  status bar is unchanged; a stopped environment, an environment error or an expired session removes the
+  frame, because the status bar or "Уведомления" already names the cause and its action, and an editor left
+  in place would add its own reconnect message for the same cause. Stated in: F12 "States of the Редактор
+  panel", error states.
+- <a id="A73-8"></a>**A73-8. A dark editor in both page themes, its interface in English (research P8).**
+  Dark, because the "Окружение" region's working surface is already dark in both themes (F9, "Terminal
+  surface") and following the page theme would need the page to talk to the editor; English, because a
+  Russian interface needs a language pack from outside the image and the learner works in English editors
+  daily. The page's own text around the frame is Russian. Stated in: F12 "States of the Редактор panel",
+  "Not in this flow"; ADR-0012 item 3.
+- <a id="A73-9"></a>**A73-9. No file upload or download, no port preview, no extension installs in v1
+  (research P9).** Because the working folder is reached through the terminal and the editor already,
+  the port preview would expose servers the learner runs through the platform's origin, and an extension
+  runs code the platform does not pin. Stated in: F12 "Not in this flow"; ADR-0012 item 3 and check 14.
+- <a id="A73-10"></a>**A73-10. Workspace trust: keep VS Code's restricted mode, recommended (research P10).**
+  Because with trust turned off, task and debug settings in files the agent wrote run without a prompt; with
+  A73-9 no extension is lost to restricted mode. Left to #40's security review and Stepan. Stated in:
+  ADR-0012 item 3.

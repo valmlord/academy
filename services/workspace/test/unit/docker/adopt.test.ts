@@ -59,6 +59,7 @@ function containerOf(id: string, labels: Labels): ContainerInspect {
   return {
     Id: id,
     Name: `/${INPUT.names.container}`,
+    Image: "sha256:fixture",
     State: {
       Status: "created",
       Running: false,

@@ -17,6 +17,8 @@ const INPUT: ContainerSpecInput = {
   names: NAMES,
   limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
 };
+// Changes with any change of the create body outside Image and Labels, and such a change re-creates every workspace at its next start (ADR-0002 item 5 as amended by #92).
+const SPEC_DIGEST_PIN = "7ccd68cf68cb1e5eb9b787943e3aebf63b50967748fc0fbbb36e24c2345e5c7b";
 
 describe("buildContainerSpec", () => {
   it("has exactly the allowlisted top-level keys", () => {
@@ -67,6 +69,7 @@ describe("buildContainerSpec", () => {
         "academy.workspace.user": "user-1",
         "academy.workspace.course": "sample-course",
         "academy.workspace.lesson": "with-workspace",
+        "academy.workspace.spec": SPEC_DIGEST_PIN,
       },
       StopTimeout: 10,
       HostConfig: {

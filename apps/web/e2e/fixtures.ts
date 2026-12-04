@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+export const SESSION_COOKIE = "better-auth.session_token";
+
 export class MissingSeedCredentialsError extends Error {
   constructor(variable: string) {
     super(`${variable} is not set: export it or put it in the root .env (the seeded user, README)`);

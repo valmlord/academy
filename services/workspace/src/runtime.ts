@@ -47,9 +47,13 @@ export interface WorkspaceInfo {
   exit: WorkspaceExit | null;
 }
 
+export type RecreateReason = "spec" | "image";
+
 export interface EnsureResult {
   outcome: EnsureOutcome;
   workspace: WorkspaceInfo;
+  /** Why this call replaced a container that was not running, `null` when it did not; the manager logs it, the HTTP body does not carry it. */
+  recreated: RecreateReason | null;
 }
 
 /** A managed container of this instance as a list shows it; its labels may not parse (reconcile decides). */
