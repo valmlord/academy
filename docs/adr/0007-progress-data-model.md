@@ -211,7 +211,12 @@ Each item can be accepted or overturned on its own.
   but is no longer sufficient: the build fails before any caller option is read. The stale-attempt sweep
   ships with #34, the first issue that creates attempts.
 - drizzle-kit 0.31 pulls `esbuild@0.18.20` (moderate GHSA-67mh-4wv8-2f99, exploitable only while
-  `esbuild serve` runs, which nothing here does). Accepted until the 1.0 upgrade.
+  `esbuild serve` runs, which nothing here does). Accepted until the 1.0 upgrade. Amended by #322
+  (Proposed): pnpm-workspace.yaml removes `@esbuild-kit/esm-loader` from drizzle-kit 0.31
+  (`"drizzle-kit@0.31>@esbuild-kit/esm-loader": "-"`). No file of drizzle-kit 0.31.11 but its package.json
+  names `@esbuild-kit`; it loads schema files with its own esbuild 0.25.12 and tsx. esbuild 0.18.20 is no
+  longer installed, and the drift check shows generate and check unchanged. The selector stops matching at
+  the 1.0 upgrade, which drops the dependency.
 - Transcripts survive the database cascade; the account-deletion flow (#78) deletes them.
 - Proposed by #72: item 11 (cost sums), a reader rule with no schema change; Stepan accepts or overturns
   it in the #72 PR. Items 1-10 are unchanged by it.
