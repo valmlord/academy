@@ -1,0 +1,163 @@
+import { dbErrorConstraint } from "../db-error";
+
+// What the check run writer may print, closed by construction. A failing statement's error carries
+// its params in the message (Drizzle's "Failed query: ... params: ...") and the row in the pg cause's
+// detail, which can hold the grader's stdout, the attempt id, the user id or the lock hash. So no
+// record field holds text taken from an error: every field is a closed string union, an id or a
+// count, and an error reaches a record only as the class and constraint classifyFailure picks.
+
+const LOG_FAILURE_CLASSES = [
+  "unique-violation",
+  "foreign-key-violation",
+  "check-violation",
+  "serialization-failure",
+  "lock-timeout",
+  "raised-by-trigger",
+  "connection-failure",
+  "other",
+] as const;
+export type LogFailureClass = (typeof LOG_FAILURE_CLASSES)[number];
+
+// The constraints the writer decides on (start.ts, result.ts); "none" when the error names none.
+const LOG_CONSTRAINTS = [
+  "attempts_one_running_idx",
+  "check_results_pkey",
+  "other",
+  "none",
+] as const;
+export type LogConstraint = (typeof LOG_CONSTRAINTS)[number];
+
+export interface ClassifiedFailure {
+  readonly failure: LogFailureClass;
+  readonly constraint: LogConstraint;
+}
+
+interface LessonIds {
+  readonly courseId: string;
+  readonly lessonId: string;
+}
+
+interface CheckIds extends LessonIds {
+  readonly checkId: string;
+}
+
+// One member per event: Extract over a member whose event is a union of two gives never, and
+// ExactLogRecord would then refuse nothing for that event.
+export type CheckRunLogRecord =
+  | ({ readonly event: "start-failed" } & LessonIds & ClassifiedFailure)
+  | ({ readonly event: "result-discarded" } & CheckIds)
+  | ({ readonly event: "result-retry" } & CheckIds & ClassifiedFailure)
+  | ({ readonly event: "result-lost" } & CheckIds & ClassifiedFailure)
+  | ({ readonly event: "finish-rows-missing"; readonly missingCount: number } & LessonIds)
+  | ({ readonly event: "finish-failed" } & LessonIds & ClassifiedFailure)
+  | ({ readonly event: "listener-failed" } & ClassifiedFailure);
+
+export type CheckRunLogEvent = CheckRunLogRecord["event"];
+
+type RecordOf<E extends CheckRunLogEvent> = Extract<CheckRunLogRecord, { readonly event: E }>;
+
+// A record object built before the call gets no excess property check, so every key its event's
+// member does not declare is typed `never` here, when the record's type is inferred from its
+// literal. A record typed as the whole CheckRunLogRecord union passes; only the formatter bounds it.
+type ExactLogRecord<R extends CheckRunLogRecord> = R & {
+  readonly [K in Exclude<keyof R, keyof RecordOf<R["event"]>>]: never;
+};
+
+export type CheckRunLog = <R extends CheckRunLogRecord>(record: ExactLogRecord<R>) => void;
+
+const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
+  ["23505", "unique-violation"],
+  ["23503", "foreign-key-violation"],
+  ["23514", "check-violation"],
+  ["40001", "serialization-failure"],
+  ["55P03", "lock-timeout"],
+  ["P0001", "raised-by-trigger"],
+  ["ECONNREFUSED", "connection-failure"],
+  ["ECONNRESET", "connection-failure"],
+  ["ETIMEDOUT", "connection-failure"],
+]);
+
+// SQLSTATE class 08: connection exceptions.
+const CONNECTION_SQLSTATE = /^08[0-9A-Z]{3}$/;
+
+function failureClassOf(code: string): LogFailureClass {
+  if (CONNECTION_SQLSTATE.test(code)) return "connection-failure";
+  return FAILURE_BY_CODE.get(code) ?? "other";
+}
+
+function constraintOf(constraint: string | undefined): LogConstraint {
+  if (constraint === undefined) return "none";
+  if (constraint === "attempts_one_running_idx" || constraint === "check_results_pkey") {
+    return constraint;
+  }
+  return "other";
+}
+
+/** Reads only the code and constraint of the cause chain; the output is one of the closed values. */
+export function classifyFailure(error: unknown): ClassifiedFailure {
+  const coded = dbErrorConstraint(error);
+  if (coded === undefined) return { failure: "other", constraint: "none" };
+  return { failure: failureClassOf(coded.code), constraint: constraintOf(coded.constraint) };
+}
+
+const WARN_EVENTS: ReadonlySet<CheckRunLogEvent> = new Set<CheckRunLogEvent>([
+  "result-discarded",
+  "result-retry",
+  "finish-rows-missing",
+]);
+
+export function checkRunLogLevel(event: CheckRunLogEvent): "warn" | "error" {
+  return WARN_EVENTS.has(event) ? "warn" : "error";
+}
+
+// A Record over the union, so a new event fails to compile here until the formatter knows it.
+const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
+  "start-failed": true,
+  "result-discarded": true,
+  "result-retry": true,
+  "result-lost": true,
+  "finish-rows-missing": true,
+  "finish-failed": true,
+  "listener-failed": true,
+};
+const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);
+const CONSTRAINT_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_CONSTRAINTS);
+// The lesson-schema slug, which course, lesson and check ids satisfy. Error text holds a space, a
+// colon or an upper-case letter, so it fails the pattern even when it sits in an id field.
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PLACEHOLDER = "?";
+
+const isEvent = (value: unknown): boolean =>
+  typeof value === "string" && Object.hasOwn(KNOWN_EVENTS, value);
+const isSlug = (value: unknown): boolean => typeof value === "string" && SLUG.test(value);
+const isCount = (value: unknown): boolean =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isFailureClass = (value: unknown): boolean => FAILURE_CLASS_SET.has(value);
+const isConstraint = (value: unknown): boolean => CONSTRAINT_SET.has(value);
+
+const FIELDS = [
+  ["courseId", "course", isSlug],
+  ["lessonId", "lesson", isSlug],
+  ["checkId", "check", isSlug],
+  ["missingCount", "missing", isCount],
+  ["failure", "failure", isFailureClass],
+  ["constraint", "constraint", isConstraint],
+] as const;
+
+/**
+ * Trusts no type, because a record typed `any` passes the compiler: it reads only the listed own data
+ * properties, each once into a local (a getter is never called), and prints a value only when it is
+ * in its closed set or shape, "?" otherwise.
+ */
+export function formatCheckRunLogLine(record: CheckRunLogRecord): string {
+  const event: unknown = Object.getOwnPropertyDescriptor(record, "event")?.value;
+  let line = `web: check run ${isEvent(event) ? String(event) : PLACEHOLDER}`;
+  for (const [field, label, isShown] of FIELDS) {
+    const descriptor = Object.getOwnPropertyDescriptor(record, field);
+    if (descriptor === undefined) continue;
+    const value: unknown = descriptor.value;
+    if (field === "constraint" && value === "none") continue;
+    line += ` ${label}=${isShown(value) ? String(value) : PLACEHOLDER}`;
+  }
+  return line;
+}

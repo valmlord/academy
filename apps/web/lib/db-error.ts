@@ -32,6 +32,13 @@ export function dbErrorCode(error: unknown): string | undefined {
   return firstCode(error)?.code;
 }
 
+/** The first code in the cause chain with its constraint, for a caller that decides on both. */
+export function dbErrorConstraint(
+  error: unknown,
+): { code: string; constraint: string | undefined } | undefined {
+  return firstCode(error);
+}
+
 function firstCode(error: unknown): CodedError | undefined {
   let current: unknown = error;
   for (let depth = 0; depth <= MAX_CAUSE_DEPTH; depth += 1) {
