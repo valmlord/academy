@@ -782,8 +782,57 @@ named in each. AC3 is scoped by release in its text.
   10". With one block (`attempts-running-first`, `attempts-mixed`, `attempts`, `attempts-weak-none`, `cost`,
   `cost-at-least`, `cost-no-data`) no row holds a course name. The course-2 rows open
   the L2 targets (States, prototype limits).
-- AC68: (#220) while the dashboard loads, Skeletons stand for the Card and one block ("Rules (#218)" row
-  "loading"), `aria-hidden`, from #35 also for F18.3-F18.5 (`loading`, `attempts-loading`).
+- AC68: (#220, #302) while the dashboard loads, Skeletons stand for the Card and one block ("Rules (#218)" row
+  "loading"), `aria-hidden`, from #35 also for F18.3-F18.5 (`loading`, `attempts-loading`): on the document load
+  of `/`, and in every handover of [Loading on arrival (#302)](../../flows/ia.md#loading-302) with
+  [LD1](../../flows/ia.md#LD1)-[LD5](../../flows/ia.md#LD5), which bind handovers only. Document load: the
+  first-load e2e of #270 stays: seven Skeletons (#270 E1, until #35; from #35 also for F18.3-F18.5, `loading` and
+  `attempts-loading`), each under `aria-hidden`, until the content; its h1, status container and landings stay
+  AC73 and AC66, and LD1-LD5 are not checked there ([Loading on arrival (#302)](../../flows/ia.md#loading-302)
+  gives the reason per rule). Handovers: measured in the app (production build, e2e) in Chromium, the `chromium`
+  Playwright project the dashboard e2e runs in (the WebKit and Firefox projects run the terminal specs only, and
+  CI installs Chromium only; LD5 is stated so that it also holds where a mouse click does not focus a link). The
+  dashboard read is held 3 s after the request reaches it, the session stays valid and the read succeeds, so the
+  only end its handover may reach is the content, and every `main` that is not the previous page's element is the
+  dashboard's. 10 repetitions per case, each one activation and no other press; the cases: "Главная" and
+  "Академия", each by click and by Enter, from the catalog, a lesson page and the not-found page, once with the
+  prefetch of `/` ended before the activation and once with it held past the activation (the #270 spike method), and
+  each once with the previous page reached by a document load and once by a client navigation from `/` where a link
+  on `/` leads to it (at least the Card to a lesson page, and a block's heading link to the catalog). The press
+  comes after the top bar link has hydrated (a press before it is a document load of `/`, not an activation). On
+  arrival at the previous page, before the activation, the test records the announcer's text and `document.title`.
+  An init script adds a capture-phase `click` listener on `document`; it ignores a `click` that is a press left to
+  the browser by the conditions of Next's `isModifiedEvent` (`metaKey`, `ctrlKey`, `shiftKey` or `altKey` set,
+  `button` other than 0, or a link `target` other than `_self`) and on the activation's `click` records the event
+  time, `document.activeElement` and the previous page's `main` element, then starts a sampler that records, in
+  every animation frame until 5 s after the activation (the 3 s held read plus 2 s) or, once the content has shown,
+  until the later of the frame after the content frame and 1 s plus one frame after the activation: the time; the
+  number of `main` elements and whether `main` is the previous page's element; the `[data-slot="skeleton"]` elements
+  in `main` (the element references, their number, their boxes, and whether an `aria-hidden="true"` ancestor covers
+  each); the h1 text in `main`; `#dashboard-status` and its text; the number of elements in `main` reachable by Tab;
+  whether `main` holds the region named by the Card heading (the content); `document.title`;
+  `document.activeElement` and whether the element recorded at the activation is still in the document; the text of
+  `#__next-route-announcer__` in the shadow root of `next-route-announcer`. Every repetition passes, each check over
+  the frames of its handover (the activation's frame to the content frame), except the announcer check, which is
+  over every sampled frame:
+  - LD1: the content shows within the 5 s, and with the read held at least one frame shows the loading state;
+  - LD2: no frame has more than one `main`; frames with no `main` total at most 100 ms;
+  - LD3: the first frame whose `main` is the dashboard's and shows the loading state (Skeletons present) or the
+    content comes at most 1 s after the activation, and no later frame has the previous page's `main`;
+  - LD4: every frame with the dashboard's `main` shows the loading state (Skeletons present) or the content, and
+    no loading frame comes after a content frame; in every loading frame the h1 is "Главная",
+    `#dashboard-status` is present and empty, every Skeleton is under `aria-hidden`, nothing in `main` is
+    reachable by Tab, `document.title` is "Главная", and the Skeletons are the same element references as in
+    the first loading frame, in the same number and boxes;
+  - LD5: in a repetition, which makes no focus move of its own, in every frame of the handover
+    `document.activeElement` is the element recorded at the activation, or `body` once that element has left the
+    document (LD5's clause on a learner's move stays checked by main's e2e "main keeps focus when the dashboard
+    replaces the loading fallback of a held navigation to / (#309)"); `#dashboard-status` stays empty; over every
+    sampled frame the announcer's text changes exactly once, to "Главная", no later than the frame after the first
+    frame of the LD3 check and at most 1 s plus one frame after the activation.
+
+  The test waits for the content by role, never for zero Skeletons (a page with no `main` has none) and never
+  only for hydration of the top bar (#314).
 - AC69: (#220) each control opens its course by "Rules (#218)" row "course of each control": block heading
   `/courses/[courseId]`, next-lesson link `/courses/[courseId]/lessons/[lessonId]` (`?tab=task` when started),
   module row `/courses/[courseId]#[moduleId]`, Card and end Card buttons the Card course's, F18.3 and F18.4 rows
