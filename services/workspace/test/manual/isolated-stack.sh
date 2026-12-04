@@ -179,7 +179,7 @@ expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name"
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
 expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
-// The workspace network carries the service's name for the run's instance, not the project prefix (#293).
+// The workspace network carries the name the service gives this run instance, not the project prefix (#293).
 expect(networks.workspaces?.name === `wks-${instance}-internal` && networks.workspaces?.external !== true,
   "networks.workspaces.name");
 for (const [kind, map] of [["networks", networks], ["volumes", volumes]]) {
