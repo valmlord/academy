@@ -3,10 +3,11 @@ import { and, eq } from "drizzle-orm";
 import type { DbTransaction } from "./facts";
 
 // The durable "lesson started" flag (#32 design 3.4, ADR-0007 item 5 as amended): the lesson_progress row
-// itself. recordLessonStarted creates it, with its enrollment, on the learner's first terminal input (or a
-// later one after a failed write, STARTED_RETRY_MS in machine.ts); both inserts do nothing on conflict, so a
-// completed lesson stays completed. readLessonStarted is what the lesson environment reads as "started before"
-// (ADR-0007 item 5 as amended by #150).
+// itself. insertLessonStarted creates it, with its enrollment, for two callers: recordLessonStarted on the
+// learner's first terminal input (or a later one after a failed write, STARTED_RETRY_MS in machine.ts), and
+// the check run start (lib/check-run/start.ts) inside its own transaction, before the attempt. Both inserts
+// do nothing on conflict, so a completed lesson stays completed. readLessonStarted is what the lesson
+// environment reads as "started before" (ADR-0007 item 5 as amended by #150).
 
 export interface StartedLesson {
   userId: string;
