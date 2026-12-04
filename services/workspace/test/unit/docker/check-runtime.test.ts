@@ -67,7 +67,13 @@ const STDOUT = 1;
 const TYPE_THREE = 3;
 
 const CHECKS_TAR = Buffer.alloc(10_240, 7);
-const SPEC: CheckStartSpec = { key: KEY, checksTar: CHECKS_TAR, run: "true", slot: 0 };
+const SPEC: CheckStartSpec = {
+  key: KEY,
+  checksTar: CHECKS_TAR,
+  run: "true",
+  slot: 0,
+  admit: () => true,
+};
 
 type Route =
   | "container-inspect"
@@ -503,6 +509,81 @@ describe("startCheck stages and the exec it sends (U-runtime-check)", () => {
     });
 
     expect(seen).toEqual([{ creates: 1, starts: 0 }]);
+  });
+});
+
+describe("startCheck asks admit about the inspected start", () => {
+  it("U-admit1: admit runs once with the inspected Id and StartedAt, after the container and volume inspect and before the archive put", async () => {
+    const daemon = await startDaemon();
+    const runtime = runtimeOn(new DockerEngine({ socketPath: daemon.socketPath }));
+    const seen: unknown[] = [];
+
+    await runtime.startCheck({
+      ...SPEC,
+      admit: (start) => {
+        seen.push({
+          start,
+          inspects: daemon.count("container-inspect"),
+          volumes: daemon.count("volume-inspect"),
+          puts: daemon.count("archive-put"),
+        });
+        return true;
+      },
+    });
+
+    expect(seen).toEqual([
+      {
+        start: { containerId: CONTAINER_ID, startedAt: FIXTURE_TIME },
+        inspects: 1,
+        volumes: 1,
+        puts: 0,
+      },
+    ]);
+  });
+
+  it("U-admit2: admit false rejects container-not-running start-refused with no archive put, exec create or exec start", async () => {
+    const daemon = await startDaemon();
+    const runtime = runtimeOn(new DockerEngine({ socketPath: daemon.socketPath }));
+
+    const rejection = await runtime.startCheck({ ...SPEC, admit: () => false }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await sleep(IO_BARRIER_MS);
+
+    expect(rejection).toMatchObject({ stage: "container-not-running", reason: "start-refused" });
+    expect(rejection).toBeInstanceOf(CheckNotStartedError);
+    expect([
+      daemon.count("archive-put"),
+      daemon.count("exec-create"),
+      daemon.count("exec-start"),
+    ]).toEqual([0, 0, 0]);
+  });
+
+  it("U-admit3: a stopped container rejects container-stopped and admit is never called", async () => {
+    const daemon = await startDaemon();
+    daemon.containerRunning = false;
+    const runtime = runtimeOn(new DockerEngine({ socketPath: daemon.socketPath }));
+    const admitCalls: unknown[] = [];
+
+    const rejection = await runtime
+      .startCheck({
+        ...SPEC,
+        admit: (start) => {
+          admitCalls.push(start);
+          return true;
+        },
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(rejection).toMatchObject({
+      stage: "container-not-running",
+      reason: "container-stopped",
+    });
+    expect(admitCalls).toEqual([]);
   });
 });
 

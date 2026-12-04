@@ -326,12 +326,13 @@ export type CheckNotStartedReason =
   | "container-stopped"
   | "archive"
   | "exec-create"
-  | "exec-start";
+  | "exec-start"
+  | "start-refused";
 
 /**
  * A check could not be started; `stage` is the contract's. `cause` is the error that decided it, `null` for a
- * missing or stopped container, so a caller can log its status; the message carries neither Docker's text nor the
- * check's `run`.
+ * missing or stopped container and for a refused start, so a caller can log its status; the message carries neither
+ * Docker's text nor the check's `run`.
  */
 export class CheckNotStartedError extends Error {
   readonly stage: "container-not-running" | "exec-create" | "exec-start";

@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #293 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -573,6 +573,12 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     origins; lessons 04 and 05 fall back to the standard library) were declined.
   - Rollback (`git revert` of the #88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned
     `egress` container; then `docker network rm academy_egress`. Nothing else holds state.
+- #273 (Proposed), 2026-12-04. Item 12, Slot trust, as ADR-0010 item 14 as amended by #273 builds it: "when a
+  check's start in it failed after the service sent its exec start" reads "when a check's start in it failed after
+  the service sent its exec start and no cleanup of that check resolved `clean`", and "The service stops an
+  untrusted container (ADR-0010 item 14)" reads "The service stops an untrusted container (ADR-0010 item 14; once a
+  shutdown has begun it asks for no stop, as its Lock protocol (d) says, and the next service process stops the
+  container at its first check request there, because it has no record of that start)".
 - #293 (Proposed), 2026-12-04. Workspace networks route through the egress proxy of item 15 (part B of #88).
   Proposed until Stepan accepts it in the #293 PR; the text above stays, and the text here wins once accepted.
   - Decision, the "Limits" bullet reads: "Limits: CPU, memory, pids; non-root; no `--privileged`; no docker socket

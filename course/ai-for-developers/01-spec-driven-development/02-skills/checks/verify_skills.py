@@ -22,9 +22,14 @@ the mentor rubric (rubric-skills.md) grades those.
 
 from __future__ import annotations
 
+import errno
+import functools
+import os
 import re
+import stat
 import sys
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -121,24 +126,217 @@ IMPORT_TOKEN = re.compile(r"(?<![A-Za-z0-9])@(?=((?:[^\s\\]|\\ )+))")
 # prefix that stops before one of these is also tried as a file.
 IMPORT_TOKEN_DELIMITERS = frozenset("*_~`<>[]()!\\.,;:")
 
+# --- learner files -----------------------------------------------------------------------------------
+# Rule L, grader-channels.md (#276).
+LINK_REFUSAL = (
+    "{path}: символическая ссылка; проверка читает только обычные файлы и каталоги, а не ссылки: замените её "
+    "обычным файлом или каталогом или удалите, если она не нужна (правило курса)"
+)
+NOT_REGULAR_REFUSAL = (
+    "{path}: не обычный файл; здесь проверка читает только обычный файл: замените его обычным файлом или "
+    "удалите, если он не нужен (правило курса)"
+)
+WORKSPACE_PREFIX = f"{WORKSPACE}{os.sep}"
+READ_CHUNK_BYTES = 1 << 16
+READ_CACHE: dict[str, bytes] = {}
+
+
+class LearnerPathRefused(Exception):
+    pass
+
+
+def work_relative(path: Path) -> str | None:
+    full = os.path.normpath(path if path.is_absolute() else WORKSPACE / path)
+    if full == str(WORKSPACE):
+        return "."
+    if not full.startswith(WORKSPACE_PREFIX):
+        return None
+    return full[len(WORKSPACE_PREFIX) :]
+
+
+def path_parts(relative: str) -> tuple[str, ...]:
+    return () if relative == "." else tuple(relative.split("/"))
+
+
+def open_component(parent: int, parts: tuple[str, ...]) -> tuple[int, int] | None:
+    try:
+        descriptor = os.open(parts[-1], os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        mode = os.fstat(descriptor).st_mode
+    except OSError:
+        os.close(descriptor)
+        raise
+    if stat.S_ISLNK(mode):
+        os.close(descriptor)
+        raise LearnerPathRefused(LINK_REFUSAL.format(path="/".join(parts)))
+    return descriptor, mode
+
+
+def open_directory(parts: tuple[str, ...]) -> int | None:
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    for depth in range(1, len(parts) + 1):
+        try:
+            opened = open_component(directory, parts[:depth])
+        finally:
+            os.close(directory)
+        if opened is None:
+            return None
+        directory, mode = opened
+        if not stat.S_ISDIR(mode):
+            os.close(directory)
+            return None
+    return directory
+
+
+def is_present(path: Path, mode_test: Callable[[int], bool] | None = None) -> bool:
+    relative = work_relative(path)
+    if relative is None:
+        return False
+    parts = path_parts(relative)
+    if not parts:
+        return mode_test is None or mode_test(stat.S_IFDIR)
+    parent = open_directory(parts[:-1])
+    if parent is None:
+        return False
+    try:
+        opened = open_component(parent, parts)
+    finally:
+        os.close(parent)
+    if opened is None:
+        return False
+    descriptor, mode = opened
+    os.close(descriptor)
+    return mode_test is None or mode_test(mode)
+
+
+def refuse_not_regular(parts: tuple[str, ...], is_fixed_name: bool) -> None:
+    if is_fixed_name:
+        raise LearnerPathRefused(NOT_REGULAR_REFUSAL.format(path="/".join(parts)))
+
+
+def read_to_end(descriptor: int, cap: int | None) -> bytes:
+    limit = None if cap is None else cap + 1
+    chunks: list[bytes] = []
+    total = 0
+    while limit is None or total < limit:
+        size = READ_CHUNK_BYTES if limit is None else min(READ_CHUNK_BYTES, limit - total)
+        chunk = os.read(descriptor, size)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
+
+
+def read_regular(parent: int, parts: tuple[str, ...], is_fixed_name: bool, cap: int | None) -> bytes | None:
+    try:
+        descriptor = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise LearnerPathRefused(LINK_REFUSAL.format(path="/".join(parts))) from None
+        if error.errno != errno.ENXIO:
+            raise
+        refuse_not_regular(parts, is_fixed_name)
+        return None
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            refuse_not_regular(parts, is_fixed_name)
+            return None
+        if cap is not None and info.st_size > cap:
+            return None
+        return read_to_end(descriptor, cap)
+    finally:
+        os.close(descriptor)
+
+
+def read_learner_file(path: Path, *, is_fixed_name: bool = False, cap: int | None = None) -> bytes | None:
+    relative = work_relative(path)
+    if relative is None or relative == ".":
+        return None
+    if relative in READ_CACHE:
+        cached = READ_CACHE[relative]
+        return None if cap is not None and len(cached) > cap else cached
+    parts = path_parts(relative)
+    parent = open_directory(parts[:-1])
+    if parent is None:
+        return None
+    try:
+        data = read_regular(parent, parts, is_fixed_name, cap)
+    finally:
+        os.close(parent)
+    if data is None or (cap is not None and len(data) > cap):
+        return None
+    READ_CACHE[relative] = data
+    return data
+
+
+def decode(data: bytes, errors: str) -> str:
+    # `Path.read_text` translated newlines, and rule L2 (#276) keeps that.
+    return data.decode("utf-8", errors).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_learner_text(path: Path, errors: str) -> str | None:
+    data = read_learner_file(path)
+    return None if data is None else decode(data, errors)
+
+
+def walk_refuses_link(relative: str) -> bool:
+    rules = RULES_DIR.as_posix()
+    name = relative.rsplit("/", 1)[-1]
+    return relative in (".claude", rules) or relative.startswith(f"{rules}/") or name in MEMORY_NAMES
+
+
+def scan_directory(parts: tuple[str, ...], sizes: dict[Path, int]) -> list[tuple[str, ...]]:
+    try:
+        directory = open_directory(parts)
+        if directory is None:
+            return []
+        try:
+            listing = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=directory)
+        finally:
+            os.close(directory)
+    except PermissionError:
+        # `rglob` skipped an unlistable directory the same way (rule L4, #276).
+        return []
+    subdirectories: list[tuple[str, ...]] = []
+    try:
+        with os.scandir(listing) as entries:
+            for entry in entries:
+                if entry.name in IGNORED_PARTS:
+                    continue
+                child = (*parts, entry.name)
+                relative = "/".join(child)
+                if entry.is_symlink():
+                    if walk_refuses_link(relative):
+                        raise LearnerPathRefused(LINK_REFUSAL.format(path=relative))
+                elif entry.is_dir(follow_symlinks=False):
+                    subdirectories.append(child)
+                elif entry.is_file(follow_symlinks=False):
+                    sizes[Path(relative)] = entry.stat(follow_symlinks=False).st_size
+    finally:
+        os.close(listing)
+    return subdirectories
+
+
+@functools.lru_cache(maxsize=None)
+def work_files() -> dict[Path, int]:
+    sizes: dict[Path, int] = {}
+    pending: list[tuple[str, ...]] = [()]
+    while pending:
+        pending.extend(scan_directory(pending.pop(), sizes))
+    return {path: sizes[path] for path in sorted(sizes)}
+
 
 @dataclass(frozen=True)
 class MemorySet:
     files: list[Path]
     # `@` imports as written whose target is outside the workspace (home or absolute path).
     outside_imports: list[tuple[Path, str]]
-
-
-def relative(path: Path) -> Path:
-    return path.resolve().relative_to(WORKSPACE)
-
-
-def inside_workspace(path: Path) -> bool:
-    try:
-        path.resolve().relative_to(WORKSPACE)
-    except ValueError:
-        return False
-    return True
 
 
 def import_candidates(token: str) -> list[str]:
@@ -153,8 +351,8 @@ def leaves_workspace(importer: Path, candidate: str) -> bool:
     if candidate.startswith("~/"):
         return True
     if candidate.startswith("/"):
-        return candidate != "/" and not inside_workspace(Path(candidate))
-    return not inside_workspace(importer.parent / candidate)
+        return candidate != "/" and work_relative(Path(candidate)) is None
+    return work_relative(importer.parent / candidate) is None
 
 
 def imports_of(path: Path) -> tuple[list[Path], list[str]]:
@@ -163,7 +361,7 @@ def imports_of(path: Path) -> tuple[list[Path], list[str]]:
     Returns the existing workspace files and, separately, the tokens as written that point outside the
     workspace: `@~/...` (the home directory), absolute paths elsewhere and `../` paths that climb out.
     """
-    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    text = read_learner_text(path, "replace") or ""
     found: list[Path] = []
     outside: list[str] = []
     for token in IMPORT_TOKEN.findall(text):
@@ -172,8 +370,11 @@ def imports_of(path: Path) -> tuple[list[Path], list[str]]:
             outside.append(token)
             continue
         for candidate in candidates:
-            target = Path(candidate) if candidate.startswith("/") else path.parent / candidate
-            if inside_workspace(target) and target.is_file() and target not in found:
+            relative = work_relative(Path(candidate) if candidate.startswith("/") else path.parent / candidate)
+            if relative is None:
+                continue
+            target = Path(relative)
+            if is_present(target, stat.S_ISREG) and target not in found:
                 found.append(target)
     return found, outside
 
@@ -181,9 +382,7 @@ def imports_of(path: Path) -> tuple[list[Path], list[str]]:
 def discovered_files() -> list[Path]:
     """Every instruction file in the workspace that Claude Code may load, before following imports."""
     files = []
-    for path in sorted(Path(".").rglob("*")):
-        if not path.is_file() or IGNORED_PARTS & set(path.parts):
-            continue
+    for path in work_files():
         in_rules = path.suffix == ".md" and path.parts[: len(RULES_DIR.parts)] == RULES_DIR.parts
         if path.name in MEMORY_NAMES or in_rules or path.as_posix() == ".claude/AGENTS.md":
             files.append(path)
@@ -195,16 +394,15 @@ def memory_set() -> MemorySet:
     outside: list[tuple[Path, str]] = []
     frontier = discovered_files()
     for path in frontier:
-        seen[relative(path)] = None
+        seen[path] = None
     for _ in range(MAX_IMPORT_HOPS):
         nxt = []
         for path in frontier:
             targets, leaving = imports_of(path)
-            outside.extend((relative(path), token) for token in leaving)
+            outside.extend((path, token) for token in leaving)
             for target in targets:
-                key = relative(target)
-                if key not in seen:
-                    seen[key] = None
+                if target not in seen:
+                    seen[target] = None
                     nxt.append(target)
         frontier = nxt
     return MemorySet(list(seen), outside)
@@ -229,7 +427,7 @@ def references_in(text: str, file_dir: Path, skill_dir: Path) -> list[tuple[str,
         if not target or URL_SCHEME.match(target) or target.startswith("${CLAUDE_SKILL_DIR}"):
             continue
         near = file_dir / target
-        found.append((raw, near if near.exists() else skill_dir / target))
+        found.append((raw, near if is_present(near) else skill_dir / target))
     for raw in BARE_REF.findall(text):
         path = raw.rstrip(TRAILING_PATH_PUNCTUATION)
         found.append((path, skill_dir / path))
@@ -237,18 +435,18 @@ def references_in(text: str, file_dir: Path, skill_dir: Path) -> list[tuple[str,
 
 
 def inside(path: Path, directory: Path) -> bool:
-    try:
-        path.resolve().relative_to(directory.resolve())
-    except ValueError:
+    relative = work_relative(path)
+    base = work_relative(directory)
+    if relative is None or base is None:
         return False
-    return True
+    return base == "." or relative == base or relative.startswith(f"{base}/")
 
 
 def locate(name: str, errors: list[str]) -> Path | None:
     skill_file = SKILLS_DIR / name / "SKILL.md"
-    if skill_file.is_file():
+    if read_learner_file(skill_file, is_fixed_name=True) is not None:
         return skill_file
-    if (PORTABLE_SKILLS_DIR / name / "SKILL.md").is_file():
+    if is_present(PORTABLE_SKILLS_DIR / name / "SKILL.md", stat.S_ISREG):
         errors.append(
             f"{skill_file}: не найден; скилл лежит только в {PORTABLE_SKILLS_DIR / name}/, а страница скиллов "
             "Claude Code 2.1.312 этот каталог не называет: Claude Code ищет скиллы проекта в .claude/skills/"
@@ -289,26 +487,30 @@ def check_references(skill_file: Path, body: str, errors: list[str]) -> None:
     skill_dir = skill_file.parent
     direct: set[Path] = set()
     for written, path in references_in(body, skill_dir, skill_dir):
-        if not (inside(path, skill_dir) and path.exists()):
+        relative = work_relative(path)
+        if relative is None or not (inside(path, skill_dir) and is_present(path)):
             errors.append(f"{skill_file}: путь `{written}` из тела не существует внутри каталога скилла")
             continue
-        direct.add(path.resolve())
-    skill_md = skill_file.resolve()
+        direct.add(Path(relative))
     for read_file in sorted(direct):
-        if read_file.suffix not in READ_SUFFIXES or read_file == skill_md or not read_file.is_file():
+        if read_file.suffix not in READ_SUFFIXES or read_file == skill_file:
             continue
-        text = read_file.read_text(encoding="utf-8", errors="replace")
+        text = read_learner_text(read_file, "replace")
+        if text is None:
+            continue
         for written, path in references_in(text, read_file.parent, skill_dir):
-            target = path.resolve()
+            relative = work_relative(path)
+            if relative is None or not inside(path, skill_dir):
+                continue
+            target = Path(relative)
             if (
                 target.suffix in READ_SUFFIXES
-                and target.is_file()
-                and inside(target, skill_dir)
-                and target not in (skill_md, read_file)
+                and target not in (skill_file, read_file)
                 and target not in direct
+                and is_present(target, stat.S_ISREG)
             ):
                 errors.append(
-                    f"{read_file.relative_to(WORKSPACE)}: ссылается на `{written}`, а SKILL.md на этот файл не "
+                    f"{read_file}: ссылается на `{written}`, а SKILL.md на этот файл не "
                     "ссылается; правило упражнения (так оно читает \"one level deep\" из спецификации Agent Skills "
                     "и платформенных best practices): справочный файл .md/.txt не ведёт к другому справочному "
                     "файлу, который SKILL.md не называет сам; ссылки на скрипты можно"
@@ -332,9 +534,9 @@ def check_verify(skill_file: Path, front: grammar.Frontmatter, errors: list[str]
         errors.append(f"{skill_file}: в теле нет команды тестов `{TEST_COMMAND}` в обратных кавычках")
 
 
-def raw_keys(skill_file: Path) -> list[str]:
+def raw_keys(text: str) -> list[str]:
     """Top-level keys between the frontmatter fences, read line by line without parsing values."""
-    lines = grammar.normalize_newlines(skill_file.read_text(encoding="utf-8")).split("\n")
+    lines = grammar.normalize_newlines(text).split("\n")
     keys: list[str] = []
     for line in lines[1:]:
         if line == "---":
@@ -376,17 +578,17 @@ def check_release(skill_file: Path, front: grammar.Frontmatter, errors: list[str
         elif value is None:
             errors.append(f"{skill_file}: `user-invocable: {invocable.text}` - не документированное написание булева")
     skill_dir = skill_file.parent
-    if not (skill_dir / SKILL_RELEASE_SCRIPT).is_file():
+    if not is_present(skill_dir / SKILL_RELEASE_SCRIPT, stat.S_ISREG):
         errors.append(f"{skill_dir / SKILL_RELEASE_SCRIPT}: скрипт релиза должен лежать внутри скилла")
     else:
         body = without_comments("\n".join(front.body_lines))
-        script = (skill_dir / SKILL_RELEASE_SCRIPT).resolve()
-        if not any(path.resolve() == script for _, path in references_in(body, skill_dir, skill_dir)):
+        script = work_relative(skill_dir / SKILL_RELEASE_SCRIPT)
+        if not any(work_relative(path) == script for _, path in references_in(body, skill_dir, skill_dir)):
             errors.append(
                 f"{skill_file}: тело не ссылается на `{SKILL_RELEASE_SCRIPT}` скилла (ссылка внутри HTML-комментария "
                 "`<!-- -->` не считается)"
             )
-    if ROOT_RELEASE_SCRIPT.exists():
+    if is_present(ROOT_RELEASE_SCRIPT):
         errors.append(f"{ROOT_RELEASE_SCRIPT}: старый скрипт в корне репозитория должен быть перенесён в скилл")
     check_script_copies(skill_dir, errors)
 
@@ -399,12 +601,13 @@ def significant_lines(text: str) -> set[str]:
 def check_script_copies(skill_dir: Path, errors: list[str]) -> None:
     """A copy of the old script anywhere outside the release skill, under any name, is not a move."""
     original = significant_lines(ORIGINAL_RELEASE_SCRIPT.read_text(encoding="utf-8"))
-    for path in sorted(Path(".").rglob("*")):
-        if not path.is_file() or IGNORED_PARTS & set(path.parts) or path == ROOT_RELEASE_SCRIPT:
+    for path, size in work_files().items():
+        if path == ROOT_RELEASE_SCRIPT or inside(path, skill_dir) or size > MAX_SCANNED_BYTES:
             continue
-        if inside(path, skill_dir) or path.stat().st_size > MAX_SCANNED_BYTES:
+        data = read_learner_file(path, cap=MAX_SCANNED_BYTES)
+        if data is None:
             continue
-        shared = original & significant_lines(path.read_text(encoding="utf-8", errors="replace"))
+        shared = original & significant_lines(decode(data, "replace"))
         if len(shared) >= COPY_SHARE * len(original):
             errors.append(
                 f"{path}: копия старого `scripts/release.py` вне скилла ({len(shared)} из {len(original)} его "
@@ -422,13 +625,19 @@ def skill_text(skill_file: Path, front: grammar.Frontmatter) -> str:
     skill_dir = skill_file.parent
     body = without_comments("\n".join(front.body_lines))
     parts = [body]
-    seen: set[Path] = {skill_file.resolve()}
+    seen: set[Path] = {skill_file}
     for _, path in references_in(body, skill_dir, skill_dir):
-        target = path.resolve()
-        if target in seen or target.suffix not in READ_SUFFIXES or not target.is_file() or not inside(target, skill_dir):
+        relative = work_relative(path)
+        if relative is None or not inside(path, skill_dir):
+            continue
+        target = Path(relative)
+        if target in seen or target.suffix not in READ_SUFFIXES:
+            continue
+        text = read_learner_text(target, "replace")
+        if text is None:
             continue
         seen.add(target)
-        parts.append(without_comments(target.read_text(encoding="utf-8", errors="replace")))
+        parts.append(without_comments(text))
     return "\n".join(parts)
 
 
@@ -447,13 +656,14 @@ def check_skill(name: str, errors: list[str]) -> None:
     skill_file = locate(name, errors)
     if skill_file is None:
         return
+    text = read_learner_text(skill_file, "strict") or ""
     try:
-        front = grammar.parse_frontmatter(skill_file.read_text(encoding="utf-8"), boolean_fields=BOOLEAN_FIELDS)
+        front = grammar.parse_frontmatter(text, boolean_fields=BOOLEAN_FIELDS)
     except grammar.FrontmatterError as error:
         if name == "release":
             # A typo key such as `disable-model-invokation: true` also trips the typed-value rule; name the
             # unknown key first, because that is the mistake that matters.
-            report_unknown_keys(skill_file, raw_keys(skill_file), errors)
+            report_unknown_keys(skill_file, raw_keys(text), errors)
         errors.append(f"{skill_file}: frontmatter, {error}")
         return
     check_common(skill_file, front, errors)
@@ -531,10 +741,11 @@ def check_memory(errors: list[str]) -> None:
             f"{importer}: импорт `@{token}` ведёт за пределы репозитория; такой файл грузится в каждую сессию, а "
             "проверка его не видит, поэтому в этом упражнении импорт вне репозитория не допускается"
         )
-    readable = [path for path in memory.files if path.is_file()]
-    texts = [path.read_text(encoding="utf-8", errors="replace") for path in readable]
-    for path, text in zip(readable, texts):
-        errors.extend(invisible_characters(path, text))
+    readable = [(path, read_learner_text(path, "replace")) for path in memory.files]
+    texts = [text for _, text in readable if text is not None]
+    for path, text in readable:
+        if text is not None:
+            errors.extend(invisible_characters(path, text))
     lines = [line for text in texts for line in text.splitlines()]
     non_empty = [line for line in lines if line.strip()]
     if len(non_empty) > MAX_MEMORY_LINES:
@@ -561,16 +772,20 @@ def check_memory(errors: list[str]) -> None:
 def check_commands(errors: list[str]) -> None:
     for name in ("verify", "release"):
         path = COMMANDS_DIR / f"{name}.md"
-        if path.exists():
+        if is_present(path):
             errors.append(f"{path}: команда с тем же именем, что у скилла: скилл побеждает, но два источника расходятся")
 
 
 def main() -> int:
     errors: list[str] = []
-    check_skill("verify", errors)
-    check_skill("release", errors)
-    check_memory(errors)
-    check_commands(errors)
+    try:
+        check_skill("verify", errors)
+        check_skill("release", errors)
+        check_memory(errors)
+        check_commands(errors)
+    except LearnerPathRefused as refusal:
+        print(refusal)
+        return 1
     if errors:
         print("\n".join(errors))
         return 1

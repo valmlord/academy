@@ -51,10 +51,27 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 
 **Steps (5):**
 
-1. F18.1 Learner sees the course line: "Пройдено уроков: 2 из 6", a progress bar, counting `ready` lessons
-   only (assumption A9: by lessons, not by check `weight`).
-2. F18.2 Learner sees one row per module in course order: title, "2 из 6 уроков", a bar; a module with
-   status "Готовится" (`ia.md` set) shows the status and no bar.
+1. F18.1 Learner sees the course line: "Пройдено уроков: 2 из 6", a progress bar, over the counted
+   lessons only (ADR-0007 "Amended by #101", rule 8; #101 D6): M is the visible lessons with at least one
+   counted check (`dashboard.md`, "Rule for "next lesson""), N those the server stores as "Пройден"; a "Не
+   пройден" lesson is in M and never in N, so the bar stays below full while one exists (state 5 of #147); a
+   lesson with no counted check is in neither, because while it has none it cannot become finished and would
+   hold the bar below full for ever (one stored "Пройден" before a deploy removed its counted checks stays
+   "Пройден" and is in neither too, `ia.md` R5). By lessons, not by check `weight` (assumption A9). With today's course M is 34 of the 37
+   visible lessons in v1 (only `command` shipped), 35 once #36 ships `quiz`.
+2. F18.2 Learner sees one row per module in course order, by the first form that matches: a module with
+   one or more counted lessons shows title, "2 из 6 уроков" over its counted lessons (N stored "Пройден", M
+   all counted lessons) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (#101 D6,
+   accepted: the row counts what can be finished); a module with visible lessons and no counted lesson
+   (state 2 of #147, not reachable with today's course) shows its title and the status "Доступен" (`ia.md`
+   module status set) with no count and no bar; a module with no visible lesson shows "Готовится" and no
+   bar. Because: ADR-0007 gives a module with 0 counted lessons no status and no percentage, so "0 из 0
+   уроков" or a bar is ruled out, while "Доступен" / "Готовится" are the content status the catalog shows for
+   the same module (`catalog.md` F5.1), and one module must not read "Доступен" on one page and "Готовится" on
+   the other. A module holding a "Не пройден" lesson never reads "M из M уроков" (state 5): the dashboard has
+   no word for a module's progress status, so "in progress" is the count and the bar below full. Data: today
+   `DashboardModuleView.isAvailable` counts counted lessons, so the app shows "Готовится" for state 2; the
+   row needs availability over visible lessons, as the catalog's (`ia.md` FU27).
 3. F18.3 From #35, learner sees section "Последние попытки": the `RECENT_ATTEMPTS_SHOWN` (5, A72-1) newest
    attempts (runs and, from #36, quiz attempt records, A72-17) over every `ready` lesson of the course, newest first by `attempts.started_at`
    (`schema.ts:193`). Each row is one link, its accessible name its visible text in DOM order with the
@@ -63,11 +80,19 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    set "attempt summary", A72-6), and from #37 the attempt's cost "Потрачено: $N" (or its variants, A72-12)
    when the attempt holds anything that spends (ADR-0007 item 11). The link opens the lesson's Проверки tab with that attempt open (F19 entry,
    `ia.md` "Attempt deep link"). An attempt of a lesson that is not `ready` in the current tree is not
-   listed (A72-3, ADR-0007 item 5 "Dashboard").
+   listed (A72-3, ADR-0007 item 5 "Dashboard"). The set is the visible lessons, counted or not (#147): a
+   lesson that lost its counted check in a deploy (a check removed) keeps its attempts, and they stay listed,
+   because the runs happened and F18.5 sums them; the row then opens the lesson on Теория or Задание (`ia.md`
+   "Attempt deep link" row 7, no Проверки tab). Unlike F18.1, F18.2 and F18.4, this step is not over counted
+   lessons.
 4. F18.4 From #35, learner sees section "Где трудно" (Stepan, #72 architect brief, O1: derived from
    checks, no word "темы"): up to `WEAK_CHECKS_SHOWN` (5) checks of `ready` lessons that the platform
    runs (R6), not passed, and either closed or with at least `WEAK_CHECK_MIN_FAILED_COUNT` (2) counted
-   failed results (A72-2). Order: by the latest counted failure, newest first (for a closed check, the failure
+   failed results (A72-2). The lesson's status is no criterion: a check added to a lesson after it was
+   passed, or one whose kind shipped later, that closes or fails twice is listed although the lesson stays
+   "Пройден" (#101 D5, ADR-0007 rule 4; state 4 of #147), because the row is about the check, and the learner did
+   stumble there. A check of a lesson with no counted check is never listed: it is not counted, so it has no
+   counted results (ADR-0007 rule 1). Order: by the latest counted failure, newest first (for a closed check, the failure
    that closed it), then by counted failed results, most first; closed checks get no precedence, so a check
    where the learner stumbles now pushes an older one out (A72-2). Each row is one link to the lesson's
    Проверки tab (`?tab=checks`), for a quiz check (from #36) to its Квиз tab (`?tab=quiz`, A72-2), its accessible name its visible text with the fields joined by ". "
@@ -94,7 +119,8 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 - Session expired during the read: F2 (the page-level alert), not this error state.
 
 **Empty states:**
-- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N". Before #35 the
+- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted lessons; a
+  module with no counted lesson "Доступен" or "Готовится", F18.2). Before #35 the
   F18.3-F18.5 sections are not rendered at all (R6): no heading, no placeholder, no "$0". From #35:
   section "Последние попытки" with the text "Попыток пока нет", section "Где трудно" with "Пока нет
   проверок, которые не удаются". From #37 also the total "Потрачено на проверки и разборы: $0.00" and its
@@ -103,9 +129,12 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
   `ready`): "Последние попытки" shows "Попыток пока нет"; the total (#37) still counts their cost (A72-3).
 - No check qualifies for "Где трудно" (nothing failed twice, nothing closed, or every such check passed
   later): "Пока нет проверок, которые не удаются".
-- No `ready` lesson, course error, before #30: no progress section at all (`dashboard.md`); until #220
-  (from #220: `ia.md` "Rules (#218)" rows "course block", "dashboard order", "root error";
-  [ES1](ia.md#ES1)).
+- No counted lesson (no visible lesson, or visible lessons and no counted lesson), course error, before
+  #30: no progress section at all (`dashboard.md`); until #220 (from #220 the course's block has no course
+  line and no module rows: `ia.md` "Rules (#218)" rows "course block", "dashboard order", "root error";
+  [ES1](ia.md#ES1)), because a course line over 0 counted lessons would be "0 из 0" (ADR-0007 rule 8).
+- Every counted lesson finished (from #35): the course line is unchanged ("Пройдено уроков: N из M",
+  below full while a lesson is "Не пройден"); only the Card changes, to the end Card (`ia.md` A218-2).
 
 **Loading** (until #220; from #220 `ia.md` "Rules (#218)" row "loading"): the Skeleton of the progress
 section (`dashboard/acceptance.md`, `#state-loading`) covers F18.3-F18.5 too (`aria-hidden`), because they come from the same read (A72-4).

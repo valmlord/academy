@@ -8,8 +8,11 @@ sdd_grammar.py.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -21,10 +24,84 @@ import sdd_grammar as grammar  # noqa: E402
 
 KEY_PATH = CHECKS_DIR / "data" / "glossary_key.json"
 MARKERS_PATH = CHECKS_DIR / "data" / "impl_markers.json"
-WORKSPACE = Path.cwd().resolve()
 SENTENCE_END = (".", "!", "?", "…")
 MIN_DEFINITION_WORDS = 3
 WORD = re.compile(r"\w+")
+# Rule L, grader-channels.md (#276).
+LINK_REFUSAL = (
+    "{path}: символическая ссылка; проверка читает только обычные файлы и каталоги, а не ссылки: замените её "
+    "обычным файлом или каталогом или удалите, если она не нужна (правило курса)"
+)
+NOT_REGULAR_REFUSAL = (
+    "{path}: не обычный файл; здесь проверка читает только обычный файл: замените его обычным файлом или "
+    "удалите, если он не нужен (правило курса)"
+)
+READ_CHUNK_BYTES = 1 << 16
+
+
+class LearnerPathRefused(Exception):
+    pass
+
+
+def open_directory(parts: list[str]) -> int | None:
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    for depth in range(1, len(parts) + 1):
+        try:
+            child = os.open(parts[depth - 1], os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+        except FileNotFoundError:
+            return None
+        finally:
+            os.close(directory)
+        try:
+            mode = os.fstat(child).st_mode
+        except OSError:
+            os.close(child)
+            raise
+        if stat.S_ISLNK(mode):
+            os.close(child)
+            raise LearnerPathRefused(LINK_REFUSAL.format(path="/".join(parts[:depth])))
+        if not stat.S_ISDIR(mode):
+            os.close(child)
+            return None
+        directory = child
+    return directory
+
+
+def read_regular(parent: int, relative: str, name: str) -> bytes | None:
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise LearnerPathRefused(LINK_REFUSAL.format(path=relative)) from None
+        if error.errno == errno.ENXIO:
+            raise LearnerPathRefused(NOT_REGULAR_REFUSAL.format(path=relative)) from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise LearnerPathRefused(NOT_REGULAR_REFUSAL.format(path=relative))
+        chunks: list[bytes] = []
+        while chunk := os.read(descriptor, READ_CHUNK_BYTES):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def read_learner_text(relative: str) -> str | None:
+    *directories, name = relative.split("/")
+    parent = open_directory(directories)
+    if parent is None:
+        return None
+    try:
+        data = read_regular(parent, relative, name)
+    finally:
+        os.close(parent)
+    if data is None:
+        return None
+    # `Path.read_text` translated newlines, and rule L2 (#276) keeps that.
+    return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def reject_constant(value: str) -> None:
@@ -150,25 +227,33 @@ def check_polyseme(contexts: dict[str, grammar.ContextGlossary], key: dict, erro
 
 
 def main() -> int:
+    try:
+        return grade()
+    except LearnerPathRefused as refusal:
+        print(refusal)
+        return 1
+
+
+def grade() -> int:
     key = load_json(KEY_PATH)
     markers = load_json(MARKERS_PATH)
     if not isinstance(key, dict) or not isinstance(markers, list):
         print("ошибка данных проверки: ключ повреждён", file=sys.stderr)
         return 2
     errors: list[str] = []
-    map_path = WORKSPACE / grammar.GLOSSARY_MAP
-    if not map_path.is_file():
+    map_text = read_learner_text(grammar.GLOSSARY_MAP)
+    if map_text is None:
         print(f"{grammar.GLOSSARY_MAP} не найден в корне рабочей папки")
         return 1
-    glossary_map = grammar.parse_glossary_map(map_path.read_text(encoding="utf-8"))
+    glossary_map = grammar.parse_glossary_map(map_text)
     contexts: dict[str, grammar.ContextGlossary] = {}
     for path in key["contextFiles"]:
-        file = WORKSPACE / path
-        if not file.is_file():
+        text = read_learner_text(path)
+        if text is None:
             errors.append(f"{path}: файл контекста не найден")
             continue
         try:
-            contexts[path] = grammar.parse_context_glossary(path, file.read_text(encoding="utf-8"))
+            contexts[path] = grammar.parse_context_glossary(path, text)
         except grammar.GlossaryFormatError as error:
             errors.append(f"{error} (формат: `# <Контекст>`, `## Language`, `**Термин**: определение`, `_Avoid_: слово, слово`)")
     check_map(glossary_map, key, {path: context.name for path, context in contexts.items()}, errors)

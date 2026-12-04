@@ -10,7 +10,9 @@ import {
 import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
-import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import { type ServiceLog, type StopHooks, WorkspaceManager } from "../../src/manager.js";
+import type { ContainerStart, WorkspaceInfo } from "../../src/runtime.js";
+import type { StartTrust } from "../../src/start-records.js";
 import { FakeRuntime } from "../support/fake-runtime.js";
 
 // U-manager (design 12.1): the manager's rules against the in-memory runtime (T3).
@@ -56,6 +58,7 @@ function setup(
     courseGate?: Promise<void>;
     /** The root lists no course of the key. */
     courseUnlisted?: boolean;
+    stopHooks?: StopHooks;
   } = {},
 ): Setup {
   const clock = { now: T0 };
@@ -83,6 +86,7 @@ function setup(
     mutex,
     log,
     now,
+    stopHooks: options.stopHooks,
   });
   return { manager, runtime, clock, courseReads, mutex, logged };
 }
@@ -286,6 +290,194 @@ describe("WorkspaceManager.stop, remove and activity", () => {
 
     expect(courseReads.count).toBe(0);
   });
+});
+
+function seeded(state: WorkspaceInfo["state"]): WorkspaceInfo {
+  return { id: ID, key: KEY, state, containerId: "c1", image: LESSON_IMAGE, exit: null };
+}
+
+describe("WorkspaceManager start records", () => {
+  it.each([
+    { outcome: "created", seed: null },
+    { outcome: "started", seed: "stopped" },
+  ] as const)(
+    "U-mgr1: an ensure that started the container records its start as trusted, $outcome",
+    async ({ outcome, seed }) => {
+      const { manager, runtime } = setup();
+      if (seed !== null) runtime.seed(seeded(seed));
+
+      const result = await manager.ensure(KEY);
+      const start = runtime.currentStart(KEY)?.start ?? null;
+
+      expect(result.outcome).toBe(outcome);
+      expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("trusted");
+    },
+  );
+
+  it("U-mgr2: an ensure that found it running leaves the record as it was", async () => {
+    const { manager, runtime } = setup();
+    runtime.seed(seeded("running"));
+
+    const result = await manager.ensure(KEY);
+    const start = runtime.currentStart(KEY)?.start ?? null;
+
+    expect(result.outcome).toBe("running");
+    expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("unrecorded");
+  });
+
+  it("U-mgr3: DELETE W drops the record", async () => {
+    const { manager, runtime } = setup();
+    await manager.ensure(KEY);
+    const start = runtime.currentStart(KEY)?.start ?? null;
+
+    await manager.remove(KEY);
+
+    expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("unrecorded");
+  });
+});
+
+/** One real macrotask: every await of the manager over the in-memory runtime is an in-process promise. */
+async function flush(): Promise<void> {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+/** Records each hook call as `<hook> <id>`. */
+function recordingHooks(calls: string[]): StopHooks {
+  return {
+    onStopping: (id) => calls.push(`onStopping ${id}`),
+    onStopRejected: (id) => calls.push(`onStopRejected ${id}`),
+  };
+}
+
+describe("WorkspaceManager slot-trust stops", () => {
+  it("U-mgr-inhold: stopUntrustedInHold settles inside a task that holds the key lock, with the hooks, the runtime stop and forget, and a stopped line", async () => {
+    const hooks: string[] = [];
+    const { manager, runtime, mutex, logged } = setup({ stopHooks: recordingHooks(hooks) });
+    await manager.ensure(KEY);
+    const callsBefore = runtime.calls.length;
+    let isSettled = false;
+
+    const held = mutex.run(manager.lockKey(KEY), async () => {
+      await manager.stopUntrustedInHold(KEY, "start-unrecorded");
+      isSettled = true;
+    });
+    for (let round = 0; round < 10 && !isSettled; round += 1) await flush();
+
+    expect(isSettled, "settled inside the hold").toBe(true);
+    expect(hooks).toEqual([`onStopping ${ID}`]);
+    expect(runtime.calls.slice(callsBefore)).toEqual([`stop ${ID}`]);
+    expect(() => manager.activity(KEY)).toThrow(WorkspaceNotRunningError);
+    expect(logged).toEqual([`slot-trust stop: ${ID} (start-unrecorded): stopped`]);
+    await held;
+  });
+});
+
+interface StillRow {
+  row: string;
+  arrange: (built: Setup, judged: ContainerStart) => Promise<void>;
+  calls: string[];
+  judged: StartTrust | null;
+  hooks: string[] | null;
+  log: string;
+}
+
+const UNAVAILABLE = new DockerUnavailableError("inspect container", "ECONNREFUSED");
+
+const STILL_ROWS: StillRow[] = [
+  {
+    row: "1 the record was replaced by a later ensure",
+    arrange: async ({ manager }) => {
+      await manager.stop(KEY);
+      await manager.ensure(KEY);
+    },
+    calls: [],
+    judged: null,
+    hooks: null,
+    log: "skipped: start-changed",
+  },
+  {
+    row: "2 the container is stopped",
+    arrange: async ({ runtime }) => {
+      await runtime.stop(KEY);
+    },
+    calls: [`inspectStart ${ID}`],
+    judged: null,
+    hooks: null,
+    log: "skipped: not-running",
+  },
+  {
+    row: "3 restarted outside",
+    arrange: async ({ runtime }) => {
+      runtime.restartOutside(KEY);
+    },
+    calls: [`inspectStart ${ID}`],
+    judged: null,
+    hooks: null,
+    log: "skipped: start-changed",
+  },
+  {
+    row: "4 marked, then inspectStart rejects",
+    arrange: async ({ manager, runtime }, judged) => {
+      manager.markUntrusted(KEY, judged);
+      runtime.inspectStartFailures.push(UNAVAILABLE);
+    },
+    calls: [`inspectStart ${ID}`],
+    judged: "untrusted",
+    hooks: null,
+    log: "failed: DockerUnavailableError",
+  },
+  {
+    row: "5 marked, then the stop rejects",
+    arrange: async ({ manager, runtime }, judged) => {
+      manager.markUntrusted(KEY, judged);
+      runtime.stopFailures.push(UNAVAILABLE);
+    },
+    calls: [`inspectStart ${ID}`, `stop ${ID}`],
+    judged: "untrusted",
+    hooks: null,
+    log: "failed: DockerUnavailableError",
+  },
+  {
+    row: "6 still the judged start and running",
+    arrange: async () => {},
+    calls: [`inspectStart ${ID}`, `stop ${ID}`],
+    judged: null,
+    hooks: [`onStopping ${ID}`],
+    log: "stopped",
+  },
+  {
+    row: "7 the container is gone",
+    arrange: async ({ runtime }) => {
+      await runtime.remove(KEY);
+    },
+    calls: [`inspectStart ${ID}`],
+    judged: null,
+    hooks: null,
+    log: "skipped: not-running",
+  },
+];
+
+describe("WorkspaceManager.stopIfStill", () => {
+  it.each(STILL_ROWS)(
+    "U-mgr-still: stopIfStill stops only the judged start of a running container, row $row",
+    async ({ arrange, calls, judged, hooks, log }) => {
+      const hookCalls: string[] = [];
+      const built = setup({ stopHooks: recordingHooks(hookCalls) });
+      await built.manager.ensure(KEY);
+      const start = built.runtime.currentStart(KEY)?.start ?? null;
+      if (start === null) throw new Error("the ensure made no start");
+      await arrange(built, start);
+      const callsBefore = built.runtime.calls.length;
+      hookCalls.length = 0;
+
+      await built.manager.stopIfStill(KEY, start, "cleanup");
+
+      expect(built.runtime.calls.slice(callsBefore)).toEqual(calls);
+      if (judged !== null) expect(built.manager.judgeStart(KEY, start)).toBe(judged);
+      if (hooks !== null) expect(hookCalls).toEqual(hooks);
+      expect(built.logged.at(-1)).toBe(`slot-trust stop: ${ID} (cleanup): ${log}`);
+    },
+  );
 });
 
 describe("WorkspaceManager.sweepIdle", () => {

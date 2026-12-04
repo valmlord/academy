@@ -341,7 +341,7 @@ def diagnostics_problems(record: dict[str, object]) -> list[str]:
     return lines
 
 
-def evaluate(workspace: Path) -> tuple[list[str], str]:
+def evaluate() -> tuple[list[str], str]:
     """(problems, pass line). Raises GraderError when the grader itself cannot run."""
     layout = runtime.load_layout()
     runtime.self_check_tools(layout, ("node",))
@@ -349,7 +349,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
     root = runtime.grader_root()
     try:
         try:
-            outcome = runtime.compile_contract(workspace / "contract", root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)
+            outcome = runtime.compile_contract(Path("contract"), root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)
         except runtime.ContractCopyError as error:
             return [str(error)], ""
         record = outcome.record
@@ -388,7 +388,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
 def main() -> int:
     runtime.make_grader_non_dumpable()
     try:
-        problems, passed = evaluate(Path.cwd().resolve())
+        problems, passed = evaluate()
     except runtime.GraderError as error:
         print(error)
         return 1

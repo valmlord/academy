@@ -116,6 +116,7 @@ async function startService(): Promise<Service> {
     touch: (key) => manager.touchFromCheck(key),
     readChecksTar: checksTarReader(FIXTURE_COURSE_ROOT),
     instance,
+    trust: manager,
   });
   const { app } = buildApp({
     secret: SECRET,

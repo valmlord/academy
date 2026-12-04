@@ -25,12 +25,19 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
 
 1. F5.1 Learner sees the course title and description, and the module list in course order; each module
    shows its number and title, and a module status (`ia.md` set): "Доступен" (has `ready` lessons) or
-   "Готовится" (`planned`, or no `ready` lesson yet).
+   "Готовится" (`planned`, or no `ready` lesson yet). The status is about content only, counted or not: a
+   module whose lessons the platform does not check yet is "Доступен" here and on the dashboard
+   (`progress.md` F18.2, #147), because one module has one status on every page.
 2. F5.2 Learner opens a module section (a link in the module list, or scrolling): summary, "Чему
    научитесь" (the module outcomes), and the lessons.
 3. F5.3 Learner scans the lessons: number, title, type, estimated time, lesson status (`ia.md` set: "Не
    начат", "В процессе", "Пройден", "Не пройден"; all four by rule R5, "Не пройден" only once checks can
-   close, D1), and a prerequisites note when one is not passed (F6).
+   close, D1; a lesson with no counted check "Не начат" or "В процессе", or "Пройден" when it was passed
+   before a deploy left it with no counted check, because "Пройден" is sticky, ADR-0007 rules 4 and 8, `ia.md`
+   R5), and a prerequisites note when one is not passed (F6). Every visible lesson is listed, counted or not
+   (#101 D6: the dashboard skips the lessons with no counted check, the catalog does not), with no mark of its own
+   for a lesson with no counted check, because the row's fields are a fixed set and the lesson page says it
+   (`checks.md`, "A lesson with no counted check").
 4. F5.4 Learner opens a lesson and lands on the lesson page, tab Теория (Задание when the lesson has no
    theory).
 
