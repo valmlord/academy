@@ -8,3 +8,9 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   ssh2: false
+
+# drizzle-kit 0.31 declares @esbuild-kit/esm-loader, but none of its code loads it (#322). The deprecated loader
+# pulled esbuild 0.18.20 (GHSA-67mh-4wv8-2f99). The selector stops matching at drizzle-kit 1.0, which drops the
+# dependency: remove this entry with that upgrade.
+overrides:
+  "drizzle-kit@0.31>@esbuild-kit/esm-loader": "-"
