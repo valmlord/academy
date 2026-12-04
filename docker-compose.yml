@@ -125,7 +125,8 @@ services:
     mem_limit: 256m
     pids_limit: 64
     cpus: 1
-    # egress: its way out. workspaces: the only member that workspaces can reach (ADR-0002 item 15 as amended by #293).
+    # egress: its way out. workspaces: the only service on that network, so a workspace's only way out
+    # (ADR-0002 item 15 as amended by #293). Workspaces of one instance also reach each other there.
     networks: [egress, workspaces]
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     healthcheck:

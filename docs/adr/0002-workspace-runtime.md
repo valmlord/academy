@@ -616,7 +616,8 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     Mac from `isolated-stack.sh t31` (project `academy-t31`, `--rows all`, default stack), CI from the e2e step
     "workspace network isolation" of the #293 PR's run on the commit that changed the network (`47312084844`), each with
     its platform line. Rows D3, S2 and W2c are gone: row G1 opens sockets on the same ports at the first host address
-    of every workspace subnet and at any gateway Docker reports. The text "including the observed W1, W2a/W2b and D2
+    of every IPv4 subnet of the workspace network and at the gateway Docker reports for it, if any (an IPv6 subnet
+    fails the row; row N4 measures IPv6). The text "including the observed W1, W2a/W2b and D2
     (published) values" reads "every row strict on every platform".
 
     Mac:
@@ -729,8 +730,23 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     `host.docker.internal`. CI (Docker 28.0.4) proves the first by creating the network through the service
     (integration test I-objects-network) and through compose (probe row N1); rows G1 and G2 open sockets to the
     bridge addresses while row C3 shows a host listener reachable through the egress bridge, N4 reads the workspace's
-    IPv6 interfaces and DNS asks the resolver for an outside name. The probes run unchanged on any host with the stack
-    up and are the acceptance test of a deploy."
+    IPv6 interfaces and DNS asks the resolver for an outside name. The two probes (`probe-isolation.sh <project>
+    <instance> --rows all`, `probe-egress.sh <project> <instance>`) are the acceptance test of a deploy, under these
+    preconditions: (a) both refuse project `academy`, the name `docker-compose.yml` sets by default, unless `CI=true`
+    is set, so a deploy either runs its stack under another project name or sets `CI=true` for the probe on purpose;
+    (b) row C3 starts a `--network host` helper that listens on port 39128 of the egress network's gateway address (a
+    private address of a bridge on the Docker host), and on any G1 target the host itself holds (normally none), from
+    row C3 until row G2 is done, never on the host's other addresses; a client outside the host reaches it only if a
+    router delivers that private address to the host, which an internet route does not. On an internet-facing host a
+    firewall that drops inbound traffic to the port is still advised, as defence in depth, not as the control. The
+    gateway binding was measured on Docker Desktop only: on a Linux engine row C3 through it is inferred until the
+    first CI run of the probe with it prints its `NP C3 OK` line, and that the host's other addresses do not answer
+    stays inferred there; (c) the helpers run with `--pull never`, so image `node:22.23.4-alpine` must be on the host
+    first (`docker pull node:22.23.4-alpine`); (d) `probe-isolation.sh` ensures and then deletes the workspace of
+    user id `probeuser` through the service API, so a real user with that id must not exist; (e) CI proves the
+    routing on Linux only in the green direction: no Linux run shows that an internal bridge without gateway mode
+    `isolated` reaches a host listener. The red run `gateway-path` of the Mac recipe shows it on Docker Desktop and
+    Docker's documentation states it for Linux; #313 accepts that or runs the red run on its host."
   - Alternatives: "Attaching the proxy to the workspace network at runtime from the service (a runtime attachment is
     lost whenever compose re-creates the proxy, which every `up --build` with changed service code does, and it is a
     new write on a compose object); replacing `wks-<instance>-net` in place (Docker cannot change `Internal`, removal
