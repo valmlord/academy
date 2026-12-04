@@ -50,8 +50,10 @@
   - Workspace service: `@fastify/websocket@11.3.4` (11.3.6, which answers `HEAD` on WebSocket routes with 404, was
     too new; the terminal route sets `exposeHeadRoute: false`, declares its own HTTP `handler` next to `wsHandler`,
     and is declared in a child plugin so `buildApp` stays synchronous), `ws@8.22.0` (not a direct dependency), pinned
-    through `overrides` in `pnpm-workspace.yaml` from #32 until #107 removed the override; since then only the
-    committed lockfile holds 8.22.0, which satisfies `@fastify/websocket@11.3.4`'s `ws ^8.16.0`, `@types/ws@8.18.2`
+    through `overrides` in `pnpm-workspace.yaml` from #32 until #107 removed the override; from #107 the committed
+    lockfile alone held 8.22.0, and since #322 it holds 8.23.0 (GHSA-37g9-w4hg-h9qr is fixed in 8.23.0; not 8.23.1,
+    which refuses the numeric `Sec-WebSocket-Version` that `@fastify/websocket@11.3.4`'s `injectWS` sends, so 8.23.1
+    waits for `@fastify/websocket@11.3.8`), both inside `@fastify/websocket@11.3.4`'s `ws ^8.16.0`, `@types/ws@8.18.2`
     (dev), `@xterm/headless@6.0.0` (CommonJS: default import, then destructure; `allowProposedApi` for serialize) and
     `@xterm/addon-serialize@0.14.0` for the server-held screen.
   - Web: `@xterm/xterm@6.0.0`, `@xterm/addon-fit@0.11.0`, `zod@4.6.7` (the service's version, for the service
