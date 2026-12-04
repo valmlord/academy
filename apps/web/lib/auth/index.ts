@@ -1,6 +1,7 @@
 import "server-only";
 import { createDb, type Database } from "@academy/db";
 import { type Auth, betterAuth } from "better-auth";
+import { readPublicOrigin } from "../../server/public-origin.ts";
 import { describeDbError } from "../db-error";
 import { readAuthSecret } from "./env";
 import { createAuthLog } from "./logger";
@@ -28,7 +29,10 @@ export function getDb(): Database {
   return slots[DB_SLOT];
 }
 
-/** The app's one Better Auth instance; throws `InvalidAuthSecretError` for a refused secret. */
+/**
+ * The app's one Better Auth instance; throws `InvalidAuthSecretError` for a refused secret and
+ * `InvalidPublicOriginError` for a refused ACADEMY_PUBLIC_ORIGIN.
+ */
 export function getAuth(): Auth {
   if (slots[AUTH_SLOT] === undefined) {
     const secret = readAuthSecret({
@@ -36,7 +40,10 @@ export function getAuth(): Auth {
       BETTER_AUTH_SECRETS: process.env.BETTER_AUTH_SECRETS,
     });
     const log = createAuthLog((line) => console.error(line));
-    slots[AUTH_SLOT] = betterAuth(createAuthOptions({ db: getDb(), secret, log }));
+    const publicOrigin = readPublicOrigin({
+      ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN,
+    });
+    slots[AUTH_SLOT] = betterAuth(createAuthOptions({ db: getDb(), secret, log, publicOrigin }));
   }
   return slots[AUTH_SLOT];
 }
