@@ -10,10 +10,12 @@ import { type WorkspaceKey, workspaceId, workspaceNames } from "./identity.js";
 import type { IdleTracker, IdleWindow } from "./idle.js";
 import type { KeyedMutex } from "./lock.js";
 import { errorKind } from "./log-fields.js";
-import type { EnsureOutcome, WorkspaceInfo, WorkspaceRuntime } from "./runtime.js";
+import type { ContainerStart, EnsureOutcome, WorkspaceInfo, WorkspaceRuntime } from "./runtime.js";
+import { StartRecords, type StartTrust } from "./start-records.js";
 
-// The lifecycle rules above the runtime (design 4.8, 6.3, 6.4): one lock per workspace, the lesson lookup
-// that only an ensure needs, and the idle timers. Docker stays behind `WorkspaceRuntime`.
+// The lifecycle rules above the runtime (design 4.8, 6.3, 6.4): one lock per workspace, the lesson lookup that only
+// an ensure needs, the idle timers, and the start records of check slot trust (ADR-0010 item 14). Docker stays behind
+// `WorkspaceRuntime`.
 
 /** A workspace as the API shows it: the runtime's view plus the idle window of a running one. */
 export interface WorkspaceView extends WorkspaceInfo {
@@ -90,6 +92,7 @@ export interface ManagerOptions {
 
 export class WorkspaceManager {
   readonly #options: ManagerOptions;
+  readonly #records = new StartRecords();
 
   constructor(options: ManagerOptions) {
     this.#options = options;
@@ -123,6 +126,7 @@ export class WorkspaceManager {
       if (result.recreated !== null) {
         log.info(`workspace re-created: ${result.workspace.id} (${result.recreated})`);
       }
+      if (result.start !== null) this.#records.record(result.workspace.id, result.start);
       tracker.touch(result.workspace.id, key);
       return { outcome: result.outcome, workspace: this.#view(result.workspace) };
     });
@@ -148,9 +152,16 @@ export class WorkspaceManager {
     const { runtime, tracker, mutex, instance } = this.#options;
     await mutex.run(this.lockKey(key), async () => {
       const id = workspaceId(instance, key);
+      // Dropped before the call, so a failed remove drops it too: a missing record only makes the next check refuse
+      // and stop once, and a kept one would outlive its workspace in memory.
+      this.#records.drop(id);
       await this.#stopping(id, () => runtime.remove(key));
       tracker.forget(id);
     });
+  }
+
+  judgeStart(key: WorkspaceKey, start: ContainerStart): StartTrust {
+    return this.#records.judge(workspaceId(this.#options.instance, key), start);
   }
 
   /**

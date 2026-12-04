@@ -11,6 +11,7 @@ import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
 import { type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import type { WorkspaceInfo } from "../../src/runtime.js";
 import { FakeRuntime } from "../support/fake-runtime.js";
 
 // U-manager (design 12.1): the manager's rules against the in-memory runtime (T3).
@@ -285,6 +286,50 @@ describe("WorkspaceManager.stop, remove and activity", () => {
     await manager.remove(KEY);
 
     expect(courseReads.count).toBe(0);
+  });
+});
+
+function seeded(state: WorkspaceInfo["state"]): WorkspaceInfo {
+  return { id: ID, key: KEY, state, containerId: "c1", image: LESSON_IMAGE, exit: null };
+}
+
+describe("WorkspaceManager start records", () => {
+  it.each([
+    { outcome: "created", seed: null },
+    { outcome: "started", seed: "stopped" },
+  ] as const)(
+    "U-mgr1: an ensure that started the container records its start as trusted, $outcome",
+    async ({ outcome, seed }) => {
+      const { manager, runtime } = setup();
+      if (seed !== null) runtime.seed(seeded(seed));
+
+      const result = await manager.ensure(KEY);
+      const start = runtime.currentStart(KEY)?.start ?? null;
+
+      expect(result.outcome).toBe(outcome);
+      expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("trusted");
+    },
+  );
+
+  it("U-mgr2: an ensure that found it running leaves the record as it was", async () => {
+    const { manager, runtime } = setup();
+    runtime.seed(seeded("running"));
+
+    const result = await manager.ensure(KEY);
+    const start = runtime.currentStart(KEY)?.start ?? null;
+
+    expect(result.outcome).toBe("running");
+    expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("unrecorded");
+  });
+
+  it("U-mgr3: DELETE W drops the record", async () => {
+    const { manager, runtime } = setup();
+    await manager.ensure(KEY);
+    const start = runtime.currentStart(KEY)?.start ?? null;
+
+    await manager.remove(KEY);
+
+    expect(start === null ? null : manager.judgeStart(KEY, start)).toBe("unrecorded");
   });
 });
 
