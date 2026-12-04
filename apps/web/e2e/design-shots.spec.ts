@@ -1,11 +1,16 @@
 import path from "node:path";
-import { expect, type Request, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { brandName, homeTitle } from "../lib/copy";
 import { toCatalogView } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  boundaryPrefetchOfRootEnded,
+  type HeldNavigation,
+  holdClientNavigationToRoot,
+} from "./held-navigation";
 
 // Screenshots of the dashboard, catalog, lesson and not-found pages for the design conformance check
 // (ADR-0006 item 5), against a stack whose web serves an export of tests/fixtures/course-root. A file of its
@@ -77,23 +82,7 @@ for (const { slug, url } of PAGES) {
   }
 }
 
-// The loading state from a held client navigation to / (a first load cannot be held). Only the RSC request of the
-// click (header `rsc: 1`, no `next-router-prefetch`) is held, after the prefetch of / that carries the loading
-// boundary has ended. In a spike (Next 16.4.3, #270 S1 race) the fallback was drawn in every run where that
-// prefetch ended before the click's request started, and the banner over an empty page in every run where it ended
-// after. The wait is registered before goto, because that prefetch ended before the hydration wait returned, and
-// takes requestfailed as an end, because the fetch most often ended as net::ERR_ABORTED, fallback runs included.
-function isBoundaryPrefetchOfRoot(request: Request): boolean {
-  const headers = request.headers();
-  // Not the segment prefetch (next-router-segment-prefetch: /_tree): with only it ended, no fallback (#270 S1 race).
-  return (
-    new URL(request.url()).pathname === "/" &&
-    headers.rsc === "1" &&
-    headers["next-router-prefetch"] === "1" &&
-    headers["next-router-segment-prefetch"] === undefined
-  );
-}
-
+// The loading state from a held client navigation to / (a first load cannot be held).
 for (const width of WIDTHS) {
   for (const theme of THEMES) {
     test(`writes dashboard/app-loading-${width}-${theme}.png from a held navigation to /`, async ({
@@ -105,33 +94,19 @@ for (const width of WIDTHS) {
         viewport: { width, height: SHOT_HEIGHT },
         storageState: STORAGE_STATE,
       });
-      let release = (): void => {};
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      let navigation: HeldNavigation | undefined;
       try {
         const page = await context.newPage();
         await useOwnBucket(page);
         trackLoadFailures(page);
-        const boundaryPrefetchEnded = Promise.race([
-          page.waitForEvent("requestfinished", isBoundaryPrefetchOfRoot),
-          page.waitForEvent("requestfailed", isBoundaryPrefetchOfRoot),
-        ]);
+        const prefetchEnded = boundaryPrefetchOfRootEnded(page);
         await page.goto(catalogPath(stub.id));
         await waitForHydration(
           page.getByRole("link", { name: brandName }),
           "hydrated before the navigation",
         );
-        await boundaryPrefetchEnded;
-        await page.route(
-          (url) => url.pathname === "/",
-          async (route) => {
-            const headers = route.request().headers();
-            if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined)
-              await released;
-            await route.continue();
-          },
-        );
+        await prefetchEnded;
+        navigation = await holdClientNavigationToRoot(page);
         await page.getByRole("banner").getByRole("link", { name: homeTitle }).click();
         await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
 
@@ -142,7 +117,7 @@ for (const width of WIDTHS) {
           fullPage: true,
         });
       } finally {
-        release();
+        navigation?.release();
         await context.close();
       }
     });

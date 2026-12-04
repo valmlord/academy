@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import { courseErrorTitle, nextLessonHeading, retryLabel, rootErrorTitle } from "@/lib/copy";
 import type { SessionData } from "@/lib/session-reader";
@@ -70,7 +71,11 @@ function breakFile(rel: string): () => void {
 }
 
 async function renderDashboard(): Promise<void> {
-  render(<RetriedPage initial={await DashboardPage()} />);
+  render(
+    <DashboardMain>
+      <RetriedPage initial={await DashboardPage()} />
+    </DashboardMain>,
+  );
 }
 
 /** The dashboard after a link that stands in for the top bar, outside `main`. */
@@ -78,7 +83,9 @@ async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
   render(
     <>
       <a href="/">Главная</a>
-      <RetriedPage initial={await DashboardPage()} />
+      <DashboardMain>
+        <RetriedPage initial={await DashboardPage()} />
+      </DashboardMain>
     </>,
   );
   return screen.getByRole("link", { name: "Главная" });
@@ -593,12 +600,12 @@ describe("the dashboard status container after a retry (AN1)", () => {
   it("announces nothing on an update without a retry (AN1, D3)", async () => {
     makeBrokenCourseReadable(fixture);
     useCourseRoot(fixture.root);
-    const { rerender } = render(await DashboardPage());
+    const { rerender } = render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
     breakFile(BROKEN_MODULE);
     const page = await DashboardPage();
 
     act(() => {
-      rerender(page);
+      rerender(<DashboardMain>{page}</DashboardMain>);
     });
     expect(byId(`course-${BROKEN_COURSE_ID}-error-title`)).toBeInTheDocument();
     runPendingTimers();

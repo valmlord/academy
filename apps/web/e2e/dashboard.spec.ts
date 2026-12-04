@@ -21,6 +21,8 @@ import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { repoCourse, repoDashboard } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { boundaryPrefetchOfRootEnded, holdClientNavigationToRoot } from "./held-navigation";
+import { expectFocusKept, STAY_WINDOW_MS } from "./held-refresh";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -224,6 +226,37 @@ test("skip link is the first stop and moves focus to main, which draws the inset
   });
   expect(outline.offset, "outline-offset of main").toBe("-2px");
   expect(outline.style, "outline-style of main").toBe("solid");
+});
+
+test("main keeps focus when the dashboard replaces the loading fallback of a held navigation to / (#309)", async ({
+  page,
+}) => {
+  const course = await repoCourse();
+  const prefetchEnded = boundaryPrefetchOfRootEnded(page);
+  await page.goto(catalogPath(course.id));
+  await waitForHydration(
+    page.getByRole("link", { name: brandName }),
+    "hydrated before the navigation",
+  );
+  await prefetchEnded;
+
+  const navigation = await holdClientNavigationToRoot(page);
+  try {
+    const homeLink = page.getByRole("banner").getByRole("link", { name: homeTitle });
+    await homeLink.click();
+    await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
+    await homeLink.focus();
+    await page.keyboard.press("F6");
+    const main = page.locator("main#main");
+    await expect(main).toBeFocused();
+
+    navigation.release();
+    await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+
+    await expectFocusKept(main, STAY_WINDOW_MS);
+  } finally {
+    navigation.release();
+  }
 });
 
 // The fallback can be replaced before `goto` returns, so an init script records the Skeletons as they are added,

@@ -1,7 +1,9 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ReactElement, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   courseErrorTitle,
@@ -25,6 +27,8 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import DashboardLayout from "./layout";
+import DashboardLoading from "./loading";
 import DashboardPage from "./page";
 
 // The dashboard page over fixture roots, through the real every-course read: the Card of the first course with
@@ -74,7 +78,7 @@ function useThreeCourses(): void {
 }
 
 async function renderDashboard(): Promise<HTMLElement> {
-  render(await DashboardPage());
+  render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
   return screen.getByRole("main");
 }
 
@@ -513,4 +517,40 @@ describe("the dashboard page", () => {
       ).toEqual(["dashboard-status"]);
     },
   );
+});
+
+describe("the dashboard layout around the loading fallback and the page", () => {
+  function Revealed({ view }: { view: Promise<ReactElement> }): ReactElement {
+    return use(view);
+  }
+
+  it("keeps focus on main when the page replaces the loading fallback (#309)", async () => {
+    useThreeCourses();
+    let reveal = (_page: ReactElement): void => {};
+    const view = new Promise<ReactElement>((resolve) => {
+      reveal = resolve;
+    });
+    const tree = await DashboardLayout({
+      children: (
+        <Suspense fallback={<DashboardLoading />}>
+          <Revealed view={view} />
+        </Suspense>
+      ),
+      params: Promise.resolve({}),
+    });
+    await act(async () => {
+      render(tree);
+    });
+    const main = screen.getByRole("main");
+    expect(main.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    act(() => main.focus());
+    expect(document.activeElement).toBe(main);
+
+    const page = await DashboardPage();
+    await act(async () => reveal(page));
+
+    await screen.findByRole("link", { name: startLessonLabel });
+    expect(screen.getByRole("main")).toBe(main);
+    expect(document.activeElement).toBe(main);
+  });
 });
