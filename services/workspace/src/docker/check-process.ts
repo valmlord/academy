@@ -2,24 +2,31 @@ import type { Duplex } from "node:stream";
 import { DockerApiError, DockerResponseShapeError } from "../errors.js";
 import type {
   CheckProcess,
-  CleanupKind,
   CleanupResult,
+  CleanupStepKind,
+  CleanupStepResult,
   ExitStatus,
+  ObserveStepKind,
+  ObserveStepResult,
   SetupOutcome,
   StreamEnd,
   TerminateOptions,
 } from "../runtime.js";
 import { CheckStreamDemuxer, type DemuxSetup } from "./demux.js";
 import type { DockerEngine } from "./engine.js";
-import { checkCleanupExecCreateBody } from "./spec.js";
+import { checkCleanupExecCreateBody, slotObserveExecCreateBody } from "./spec.js";
 
 // A started check exec as the runtime port sees it: the setup outcome and the end come from the attach stream,
-// the exit status from Docker's exec record. `terminate` ends it and cleans up its slot with the cleanup exec.
+// the exit status from Docker's exec record. `terminate` ends it, cleans up its slot with the cleanup exec and,
+// after a cleanup exit 0, counts the slot's processes with the observer exec.
 
 const NOT_FOUND = 404;
 const CONFLICT = 409;
 
-/** Period of the cleanup's exec inspect; the next one is scheduled only after the previous one answered. */
+/**
+ * Period of the exec inspect of the cleanup and of the observer; the next one is scheduled only after the previous
+ * one answered.
+ */
 export const CLEANUP_POLL_MS = 250;
 /**
  * How long a waiting `terminate` polls after the cleanup's start answered. The script ends within about 4 s
@@ -27,35 +34,62 @@ export const CLEANUP_POLL_MS = 250;
  * are bounded by the engine's inactivity timeout.
  */
 export const CHECK_CLEANUP_TIMEOUT_MS = 30_000;
+/**
+ * How long a waiting `terminate` polls after the observer's start answered. The script takes four one-second pauses
+ * and up to 100 windows; the rest is margin for a slow daemon and for windows a busy CPU slows. When they use it up
+ * the result is `timed-out`, not `unsettled`.
+ */
+export const SLOT_OBSERVE_TIMEOUT_MS = 30_000;
 
-/** The exit codes the cleanup script itself names, and 137 for a SIGKILLed script. */
-export const CLEANUP_EXIT_KINDS: ReadonlyMap<number, CleanupKind> = new Map<number, CleanupKind>([
-  [0, "clean"],
+/**
+ * The non-zero exit codes the cleanup script names, and 137 for a SIGKILLed script. Its exit 0 is no result: it
+ * starts the observer.
+ */
+export const CLEANUP_EXIT_KINDS: ReadonlyMap<number, CleanupStepKind> = new Map<
+  number,
+  CleanupStepKind
+>([
   [4, "processes-left"],
   [5, "files-left"],
   [6, "no-proc"],
   [7, "processes-and-files-left"],
   [137, "killed"],
 ]);
+/** The exit codes the observer script names, and 137 for a SIGKILLed script. Exit 0 is the only `clean`. */
+export const OBSERVE_EXIT_KINDS: ReadonlyMap<number, ObserveStepKind> = new Map<
+  number,
+  ObserveStepKind
+>([
+  [0, "clean"],
+  [4, "processes-left"],
+  [6, "no-proc"],
+  [8, "unsettled"],
+  [137, "killed"],
+]);
 /** Docker's codes for an exec it could not start (128 at a full pids limit) or could not invoke or find. */
 export const CLEANUP_NOT_STARTED_EXITS: ReadonlySet<number> = new Set([126, 127, 128]);
 
-const CLEANUP_STARTED: CleanupResult = {
+const CLEANUP_STARTED: CleanupStepResult = {
+  step: "cleanup",
   kind: "cleanup-started",
   exitCode: null,
   httpStatus: null,
 };
-const TIMED_OUT: CleanupResult = { kind: "timed-out", exitCode: null, httpStatus: null };
-const DOCKER_ERROR: CleanupResult = { kind: "docker-error", exitCode: null, httpStatus: null };
 
-type CleanupCall = "create" | "start" | "inspect";
+type ExecCall = "create" | "start" | "inspect";
+
+/** Docker's refusal of an exec call, the same for the cleanup and the observer. */
+interface DockerFailure {
+  readonly kind: "container-stopped" | "not-started" | "docker-error";
+  readonly httpStatus: number | null;
+}
 
 /**
  * Per call, the statuses that mean the container is stopped or gone, and the kind of every other status. A stopped
  * container keeps its exec records, so only a removed one makes the inspect 404.
  */
-const CLEANUP_CALL_STATUSES: Readonly<
-  Record<CleanupCall, { stopped: ReadonlySet<number>; otherKind: CleanupKind }>
+const EXEC_CALL_STATUSES: Readonly<
+  Record<ExecCall, { stopped: ReadonlySet<number>; otherKind: DockerFailure["kind"] }>
 > = {
   create: { stopped: new Set([NOT_FOUND, CONFLICT]), otherKind: "docker-error" },
   start: { stopped: new Set([NOT_FOUND, CONFLICT]), otherKind: "not-started" },
@@ -67,43 +101,70 @@ function hasStatus(error: unknown): error is DockerApiError {
   return error instanceof DockerApiError && error.statusCode > 0;
 }
 
-function cleanupFailure(call: CleanupCall, error: unknown): CleanupResult {
-  if (!hasStatus(error)) return DOCKER_ERROR;
-  const { stopped, otherKind } = CLEANUP_CALL_STATUSES[call];
+function dockerFailure(call: ExecCall, error: unknown): DockerFailure {
+  if (!hasStatus(error)) return { kind: "docker-error", httpStatus: null };
+  const { stopped, otherKind } = EXEC_CALL_STATUSES[call];
   const kind = stopped.has(error.statusCode) ? "container-stopped" : otherKind;
-  return { kind, exitCode: null, httpStatus: error.statusCode };
+  return { kind, httpStatus: error.statusCode };
+}
+
+/** How a polled exec ended. */
+type ExecEnd =
+  | { readonly kind: "exited"; readonly exitCode: number | null }
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "inspect-failed"; readonly failure: DockerFailure };
+
+function unnamedExitKind(exitCode: number): "not-started" | "unexpected-exit" {
+  return CLEANUP_NOT_STARTED_EXITS.has(exitCode) ? "not-started" : "unexpected-exit";
 }
 
 /** An ended exec with no code is Docker's error, as `exitStatus` treats it. */
-function resultOfExit(exitCode: number | null): CleanupResult {
-  if (exitCode === null) return DOCKER_ERROR;
-  const unnamedExitKind = CLEANUP_NOT_STARTED_EXITS.has(exitCode)
-    ? "not-started"
-    : "unexpected-exit";
-  return { kind: CLEANUP_EXIT_KINDS.get(exitCode) ?? unnamedExitKind, exitCode, httpStatus: null };
+function cleanupResultOf(end: ExecEnd): CleanupStepResult {
+  if (end.kind === "timed-out") {
+    return { step: "cleanup", kind: "timed-out", exitCode: null, httpStatus: null };
+  }
+  if (end.kind === "inspect-failed") return { step: "cleanup", exitCode: null, ...end.failure };
+  if (end.exitCode === null) {
+    return { step: "cleanup", kind: "docker-error", exitCode: null, httpStatus: null };
+  }
+  const kind = CLEANUP_EXIT_KINDS.get(end.exitCode) ?? unnamedExitKind(end.exitCode);
+  return { step: "cleanup", kind, exitCode: end.exitCode, httpStatus: null };
+}
+
+/** As `cleanupResultOf`, with the observer's exit codes. */
+function observeResultOf(end: ExecEnd): ObserveStepResult {
+  if (end.kind === "timed-out") {
+    return { step: "observe", kind: "timed-out", exitCode: null, httpStatus: null };
+  }
+  if (end.kind === "inspect-failed") return { step: "observe", exitCode: null, ...end.failure };
+  if (end.exitCode === null) {
+    return { step: "observe", kind: "docker-error", exitCode: null, httpStatus: null };
+  }
+  const kind = OBSERVE_EXIT_KINDS.get(end.exitCode) ?? unnamedExitKind(end.exitCode);
+  return { step: "observe", kind, exitCode: end.exitCode, httpStatus: null };
 }
 
 /**
- * Polls the cleanup exec until it ended or the cap fired; never rejects. Both timers are unref'd, so a pending wait
+ * Polls a detached exec until it ended or the cap fired; never rejects. Both timers are unref'd, so a pending wait
  * never keeps the service process alive; an inspect already in flight still does until Docker answers, and its
  * answer is ignored once the cap resolved.
  */
-function waitForCleanupExit(engine: DockerEngine, execId: string): Promise<CleanupResult> {
-  return new Promise<CleanupResult>((resolve) => {
+function waitForExecExit(engine: DockerEngine, execId: string, capMs: number): Promise<ExecEnd> {
+  return new Promise<ExecEnd>((resolve) => {
     let isFinished = false;
     let pollTimer: NodeJS.Timeout | undefined;
-    const capTimer = setTimeout(onCap, CHECK_CLEANUP_TIMEOUT_MS).unref();
+    const capTimer = setTimeout(onCap, capMs).unref();
     schedulePoll();
 
-    function finish(result: CleanupResult): void {
+    function finish(end: ExecEnd): void {
       if (isFinished) return;
       isFinished = true;
       clearTimeout(capTimer);
       clearTimeout(pollTimer);
-      resolve(result);
+      resolve(end);
     }
     function onCap(): void {
-      finish(TIMED_OUT);
+      finish({ kind: "timed-out" });
     }
     function schedulePoll(): void {
       pollTimer = setTimeout(pollOnce, CLEANUP_POLL_MS).unref();
@@ -114,7 +175,7 @@ function waitForCleanupExit(engine: DockerEngine, execId: string): Promise<Clean
       try {
         exec = await engine.inspectExec(execId);
       } catch (error: unknown) {
-        finish(cleanupFailure("inspect", error));
+        finish({ kind: "inspect-failed", failure: dockerFailure("inspect", error) });
         return;
       }
       if (isFinished) return;
@@ -122,7 +183,7 @@ function waitForCleanupExit(engine: DockerEngine, execId: string): Promise<Clean
         schedulePoll();
         return;
       }
-      finish(resultOfExit(exec.ExitCode));
+      finish({ kind: "exited", exitCode: exec.ExitCode });
     }
   });
 }
@@ -135,7 +196,7 @@ export interface CheckProcessOptions {
   checksTar: Buffer;
   /** The Id `startCheck` inspected and label-checked; a name could point at a re-created container. */
   containerId: string;
-  /** The slot uid, the cleanup's `$1`. */
+  /** The slot uid, the `$1` of the cleanup and of the observer. */
   uid: number;
 }
 
@@ -196,22 +257,38 @@ export function openCheckProcess(options: CheckProcessOptions): CheckProcess {
   socket.on("close", onBrokenStream);
   socket.end(checksTar);
 
-  // Every await is inside a try, so it never rejects; it resolves only after its own create and start answered.
+  // Never rejects: each Docker call awaited here is inside a try whose catch returns a result, and the two waits
+  // await `waitForExecExit`, which only resolves. Only the observer's exit 0 is `clean`: a process of the slot uid
+  // can, in principle, alter the cleanup (ADR-0002 item 12, residual 8).
   const runTerminate = async (options: TerminateOptions): Promise<CleanupResult> => {
     socket.destroy();
     let cleanupExecId: string;
     try {
       cleanupExecId = await engine.createExec(containerId, checkCleanupExecCreateBody(uid));
     } catch (error: unknown) {
-      return cleanupFailure("create", error);
+      return { step: "cleanup", exitCode: null, ...dockerFailure("create", error) };
     }
     try {
       await engine.startDetachedExec(cleanupExecId);
     } catch (error: unknown) {
-      return cleanupFailure("start", error);
+      return { step: "cleanup", exitCode: null, ...dockerFailure("start", error) };
     }
     if (!options.wait) return CLEANUP_STARTED;
-    return waitForCleanupExit(engine, cleanupExecId);
+    const cleanupEnd = await waitForExecExit(engine, cleanupExecId, CHECK_CLEANUP_TIMEOUT_MS);
+    if (cleanupEnd.kind !== "exited" || cleanupEnd.exitCode !== 0)
+      return cleanupResultOf(cleanupEnd);
+    let observeExecId: string;
+    try {
+      observeExecId = await engine.createExec(containerId, slotObserveExecCreateBody(uid));
+    } catch (error: unknown) {
+      return { step: "observe", exitCode: null, ...dockerFailure("create", error) };
+    }
+    try {
+      await engine.startDetachedExec(observeExecId);
+    } catch (error: unknown) {
+      return { step: "observe", exitCode: null, ...dockerFailure("start", error) };
+    }
+    return observeResultOf(await waitForExecExit(engine, observeExecId, SLOT_OBSERVE_TIMEOUT_MS));
   };
   let terminating: Promise<CleanupResult> | undefined;
 

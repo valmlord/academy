@@ -37,8 +37,13 @@ const opened: TestApp[] = [];
 /** Real time for the backstop to destroy the stream; it does so within a few microtasks of the rejection. */
 const STREAM_CLOSE_WAIT_MS = 1000;
 const MAX_FLUSHES = 10;
-const CLEAN: CleanupResult = { kind: "clean", exitCode: 0, httpStatus: null };
-const FILES_LEFT: CleanupResult = { kind: "files-left", exitCode: 1, httpStatus: null };
+const CLEAN: CleanupResult = { step: "observe", kind: "clean", exitCode: 0, httpStatus: null };
+const FILES_LEFT: CleanupResult = {
+  step: "cleanup",
+  kind: "files-left",
+  exitCode: 1,
+  httpStatus: null,
+};
 
 function openApp(overrides: TestAppOverrides = {}): TestApp {
   const built = testApp(overrides);
@@ -55,7 +60,12 @@ function passingProcess(): CheckProcess {
   const process = fakeCheckProcess();
   process.setupAnswer.resolve({ kind: "started" });
   process.endedAnswer.resolve("eof");
-  process.terminateAnswer.resolve({ kind: "clean", exitCode: 0, httpStatus: null });
+  process.terminateAnswer.resolve({
+    step: "observe",
+    kind: "clean",
+    exitCode: 0,
+    httpStatus: null,
+  });
   process.stdoutText = { text: "ok", truncated: false };
   return { ...process, exitStatus: async () => 0, isContainerRunning: async () => true };
 }
@@ -459,7 +469,12 @@ describe("slot trust on the check route", () => {
       isSwept = true;
     });
     expect(await flushUntil(() => isSwept), "the sweep settled").toBe(true);
-    process.terminateAnswer.resolve({ kind: "container-stopped", exitCode: null, httpStatus: 404 });
+    process.terminateAnswer.resolve({
+      step: "cleanup",
+      kind: "container-stopped",
+      exitCode: null,
+      httpStatus: 404,
+    });
     expect(
       await flushUntil(() => built.runner.busySlots(ID).length === 0 && built.mutex.size === 0),
       "A released its slot",

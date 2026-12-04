@@ -32,6 +32,7 @@ import type {
   ExecCreateBody,
   ExecStartBody,
   KillExecCreateBody,
+  SlotObserveExecCreateBody,
   SweepExecCreateBody,
 } from "./spec.js";
 import { checkExecStartBody, detachedExecStartBody, execStartBody } from "./spec.js";
@@ -280,7 +281,8 @@ export class DockerEngine {
       | KillExecCreateBody
       | SweepExecCreateBody
       | CheckExecCreateBody
-      | CheckCleanupExecCreateBody,
+      | CheckCleanupExecCreateBody
+      | SlotObserveExecCreateBody,
   ): Promise<string> {
     const handle = await call("create exec", () =>
       this.#docker.getContainer(containerId).exec({ _query: {}, _body: body }),

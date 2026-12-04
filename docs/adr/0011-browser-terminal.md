@@ -189,3 +189,9 @@ WebSocket). Facts, with sources:
   Slot trust). After every restart of the workspace service, a check request in a container started before
   the restart stops that container as well (ADR-0010 item 14), which ends the terminal session the learner
   opened after the restart."
+- #284 (Proposed), 2026-12-04. The #199 Consequences bullet gains after "(ADR-0002 item 12, Slot trust).": "The
+  observer that confirms each cleanup runs as uid 1999, which neither the terminal nor a check can signal (ADR-0002
+  item 5); work in the terminal that keeps starting processes through all of its windows makes the result
+  `unsettled`, or `timed-out` when the service's 30 s wait for the observer ends first, which stops the container
+  the same way (ADR-0002 item 12, residual 8 as amended by #284)." Proposed until Stepan accepts it in
+  the #284 PR.
