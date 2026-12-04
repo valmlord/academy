@@ -447,3 +447,11 @@ contract between them is costly to change once #32 builds its client on it, so i
   service's labels or that is not a bridge, internal, IPv6-less and in gateway mode `isolated` (ADR-0002 item 6 as amended by
   #293)". The service logs the second case as `WorkspaceNetworkNotIsolatedError`; the answer's code is the same, so
   clients need no change. Proposed until Stepan accepts it in the #293 PR.
+- #284 (Proposed), 2026-12-04. The cleanup of ADR-0002 item 12 gains its observer (ADR-0002 amendment #284).
+  Proposed until Stepan accepts it in the #284 PR; no route, field, error code or call count changes: the observer
+  runs inside the cleanup, which takes no lock (item 8 as amended by #199).
+  - Consequences, the bullet added by #199 gains at its end: "A cleanup result is `unsettled`, or `timed-out` when
+    the service's 30 s wait for the observer ends first, when processes keep starting in the container, the
+    terminal's included, through every window of the observer of ADR-0002 item 12 Cleanup, or the container's CPU is
+    so busy that none of its windows ends within 0.2 s; either stops the container like any other result other than
+    `clean`."
