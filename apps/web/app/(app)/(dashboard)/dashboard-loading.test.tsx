@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { DashboardMain } from "@/components/dashboard/frame";
 import { homeTitle } from "@/lib/copy";
 import DashboardLoading from "./loading";
 
@@ -8,17 +9,18 @@ import DashboardLoading from "./loading";
 const SKELETON = '[data-slot="skeleton"]';
 
 function renderLoading(): HTMLElement {
-  render(<DashboardLoading />);
+  render(
+    <DashboardMain>
+      <DashboardLoading />
+    </DashboardMain>,
+  );
   return screen.getByRole("main");
 }
 
 describe("dashboard loading state", () => {
-  it("renders main and the h1 with the empty status container right after it (AC66, AC73, ES6)", () => {
+  it("renders the h1 with the empty status container right after it (AC73, ES6)", () => {
     const main = renderLoading();
 
-    expect(main.id).toBe("main");
-    expect(main).toHaveAttribute("tabindex", "-1");
-    expect(main).toHaveAttribute("data-region");
     const h1 = main.querySelector("h1");
     expect(h1?.textContent).toBe(homeTitle);
     const status = h1?.nextElementSibling;
