@@ -10,14 +10,19 @@ model.parse_request. Then, in this process:
 The message shows, for the first disagreeing example, its id, the model's list and the learner's list,
 and names each surviving mutant by its decision class. Lines starting with "к сведению" never fail the
 check: they say which examples L7 cannot replay over HTTP (design 4.L1 replay recommendation).
+Links and non-regular files under docs/ are skipped, never followed; a link at docs or docs/spec.md and a
+non-regular docs/spec.md are refused (rule L, grader-channels.md).
 """
 
 from __future__ import annotations
 
+import errno
+import os
 import re
+import stat
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 CHECKS_DIR = Path(__file__).resolve().parent
 # `python3 -I` leaves the script directory off sys.path; the shared modules live next to this script.
@@ -28,7 +33,6 @@ import final_runtime as runtime  # noqa: E402
 import model  # noqa: E402
 import sdd_grammar as grammar  # noqa: E402
 
-WORKSPACE = Path.cwd().resolve()
 DOCS = "docs"
 INFO_STRING = "slots-example"
 EXAMPLE_KEYS = frozenset({"id", "req", "request", "expected"})
@@ -38,6 +42,106 @@ MAX_EXAMPLES = 60
 MAX_BLOCK_BYTES = 64 * 1024
 MAX_SLOTS_SHOWN = 12
 FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})(.*)$")
+# Rule L, grader-channels.md (#278).
+FILE_LINK = "{path}: символическая ссылка не допускается, нужен обычный файл"
+DIR_LINK = "{path}: символическая ссылка не допускается, нужен обычный каталог"
+NOT_REGULAR = "{path}: не обычный файл, нужен обычный файл"
+READ_CHUNK_BYTES = 1 << 16
+
+
+class LearnerPathRefused(Exception):
+    pass
+
+
+def open_entry(parent: int, name: str) -> tuple[int, int] | None:
+    """An O_PATH descriptor of the entry itself, links included, and its mode; None when the name is absent."""
+    try:
+        descriptor = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        return descriptor, os.fstat(descriptor).st_mode
+    except OSError:
+        os.close(descriptor)
+        raise
+
+
+def open_subdirectory(parent: int, parts: list[str]) -> int | None:
+    """O_PATH descriptor of the directory `parts[-1]` under `parent`; None when it is absent or not a directory.
+    A link there raises LearnerPathRefused."""
+    opened = open_entry(parent, parts[-1])
+    if opened is None:
+        return None
+    descriptor, mode = opened
+    if stat.S_ISDIR(mode):
+        return descriptor
+    os.close(descriptor)
+    if stat.S_ISLNK(mode):
+        raise LearnerPathRefused(DIR_LINK.format(path="/".join(parts)))
+    return None
+
+
+def open_directory(parts: list[str]) -> int | None:
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    for depth in range(1, len(parts) + 1):
+        try:
+            child = open_subdirectory(directory, parts[:depth])
+        finally:
+            os.close(directory)
+        if child is None:
+            return None
+        directory = child
+    return directory
+
+
+def read_regular(parent: int, relative: str, name: str) -> bytes | None:
+    opened = open_entry(parent, name)
+    if opened is None:
+        return None
+    os.close(opened[0])
+    if stat.S_ISLNK(opened[1]):
+        raise LearnerPathRefused(FILE_LINK.format(path=relative))
+    if not stat.S_ISREG(opened[1]):
+        raise LearnerPathRefused(NOT_REGULAR.format(path=relative))
+    return read_opened(parent, relative, name)
+
+
+def read_opened(parent: int, relative: str, name: str) -> bytes | None:
+    """Bytes of an entry classified as a regular file, or None when it is gone; a link or non-regular file
+    found at this open raises LearnerPathRefused and is never read."""
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise LearnerPathRefused(FILE_LINK.format(path=relative)) from None
+        if error.errno == errno.ENXIO:
+            raise LearnerPathRefused(NOT_REGULAR.format(path=relative)) from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise LearnerPathRefused(NOT_REGULAR.format(path=relative))
+        chunks: list[bytes] = []
+        while chunk := os.read(descriptor, READ_CHUNK_BYTES):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def read_learner_text(relative: str) -> str | None:
+    *directories, name = relative.split("/")
+    parent = open_directory(directories)
+    if parent is None:
+        return None
+    try:
+        data = read_regular(parent, relative, name)
+    finally:
+        os.close(parent)
+    if data is None:
+        return None
+    return grammar.normalize_newlines(data.decode("utf-8"))
 
 
 @dataclass(frozen=True)
@@ -82,18 +186,52 @@ def fenced_blocks(relative: str, text: str) -> list[Block]:
     return blocks
 
 
-def markdown_files() -> list[Path]:
-    root = WORKSPACE / DOCS
-    if not root.is_dir() or root.is_symlink():
-        return []
-    return sorted(path for path in root.rglob("*.md") if path.is_file() and not path.is_symlink())
+def scan_markdown(parent: int, name: str, relative: str, found: list[tuple[str, str]]) -> None:
+    try:
+        opened = open_entry(parent, name)
+    except PermissionError:
+        return  # the parent can be listed but not searched: skipped, as an unlistable directory is
+    if opened is None:
+        return
+    os.close(opened[0])
+    mode = opened[1]
+    if stat.S_ISREG(mode) and name.endswith(".md"):
+        try:
+            data = read_opened(parent, relative, name)
+        except LearnerPathRefused:
+            return  # changed into a link or a non-regular file since its fstat: skipped like one
+        if data is not None:
+            found.append((relative, grammar.normalize_newlines(data.decode("utf-8"))))
+        return
+    if not stat.S_ISDIR(mode):
+        return
+    try:
+        listing = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except (PermissionError, FileNotFoundError, NotADirectoryError):
+        return  # rglob skipped a directory it could not list; a name changed since its fstat is not followed
+    try:
+        for entry in os.listdir(listing):
+            scan_markdown(listing, entry, f"{relative}/{entry}", found)
+    finally:
+        os.close(listing)
+
+
+def markdown_files() -> list[tuple[str, str]]:
+    """(work-tree-relative path, text) of each regular `*.md` file under docs/, in path order."""
+    found: list[tuple[str, str]] = []
+    root = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    try:
+        scan_markdown(root, DOCS, DOCS, found)
+    finally:
+        os.close(root)
+    return sorted(found, key=lambda pair: PurePosixPath(pair[0]))
 
 
 def spec_requirement_ids() -> set[str]:
-    path = WORKSPACE / grammar.SPEC
-    if not path.is_file():
+    text = read_learner_text(grammar.SPEC)
+    if text is None:
         return set()
-    return {requirement.id for requirement in grammar.parse_spec(path.read_text(encoding="utf-8")).requirements}
+    return {requirement.id for requirement in grammar.parse_spec(text).requirements}
 
 
 def parse_block(block: Block, known_requirements: set[str], seen_ids: dict[str, str]) -> Example:
@@ -158,13 +296,12 @@ def replay_notes(example: Example) -> list[str]:
 def evaluate() -> tuple[list[str], list[str], int]:
     """(problems, notes, number of agreeing examples)."""
     problems: list[str] = []
-    blocks = [block for path in markdown_files()
-              for block in fenced_blocks(path.relative_to(WORKSPACE).as_posix(), path.read_text(encoding="utf-8"))]
+    known = spec_requirement_ids()
+    blocks = [block for relative, text in markdown_files() for block in fenced_blocks(relative, text)]
     if not blocks:
         problems.append(f"в {DOCS}/ нет ни одного блока ```{INFO_STRING}")
     if len(blocks) > MAX_EXAMPLES:
         return [f"блоков ```{INFO_STRING} {len(blocks)}, допускается не больше {MAX_EXAMPLES}"], [], 0
-    known = spec_requirement_ids()
     seen: dict[str, str] = {}
     examples: list[Example] = []
     for block in blocks:
@@ -201,7 +338,11 @@ def main() -> int:
     except runtime.GraderError as error:
         print(error)
         return 1
-    problems, notes, agreeing = evaluate()
+    try:
+        problems, notes, agreeing = evaluate()
+    except LearnerPathRefused as refusal:
+        print(refusal)
+        return 1
     print("\n".join(problems + notes) if problems or notes else "", end="\n" if problems or notes else "")
     if problems:
         return 1
