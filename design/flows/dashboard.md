@@ -23,12 +23,26 @@ Progress sections of the dashboard are F18 in `progress.md`. From #220: `courses
 3. F4.3 Learner lands on the lesson page: "Начать" opens tab Теория (Задание when the lesson has no
    theory), "Продолжить" opens tab Задание.
 
-**Rule for "next lesson":** the first `ready` lesson in catalog order that is not finished; from #220 a block's
-by `ia.md` A218-4, the Card's by A218-2. A lesson is passed when every one of its
-checks is passed, and finished when every check is passed or closed (F14);
-a closed lesson does not block the queue (assumption A9 in the #50 design notes). Prerequisites do not
-change the order, because the catalog order already respects them in module 00
-(`course/ai-for-developers/00-introduction/*/lesson.yaml`).
+**Rule for "next lesson"** (ADR-0007 "Amended by #101", rule 8; #101 D6; #147): the first **counted
+lesson** of the course in catalog order that is not finished; from #220 a block's by `ia.md` A218-4, the
+Card's by A218-2. A counted lesson is a visible lesson (it and its module `ready`) with at least one
+counted check, a check whose kind the platform runs (`SHIPPED_CHECK_KINDS`, ADR-0007 rule 1; in v1
+`command` only). Finished means the lesson status the server stores is "Пройден" or "Не пройден" (`ia.md`
+R5); the page never derives it from the checks, because the dashboard, the catalog and the check bar must
+show one status. A lesson with no counted check is skipped, whatever its status, because while it has none
+it cannot become finished and would hold the Card for ever (#101 D6); the catalog still lists it, and its
+lesson page says why it does not count (`checks.md`, "A lesson with no counted check"). A "Не пройден"
+lesson does not block the queue (assumption A9 in the #50 design notes). Before #35 no page reads
+progress, so nothing is finished and the Card shows the first counted lesson (`apps/web/lib/course/view.ts`,
+`toDashboardView`). Prerequisites do not change the order, because the catalog order already respects
+them in module 00 (`course/ai-for-developers/00-introduction/*/lesson.yaml`).
+
+Counted lessons of `ai-for-developers`: 34 of the 37 visible lessons count in v1, while only `command` is
+shipped; the three that do not are 01/06 `sdd-pipeline-bug-hunt` and 02/05 `patterns-anti-patterns`
+(`bug-hunt` only, lessons with no counted check until the bug-hunt runner ships) and 05/01 `legacy-analysis` (`bug-hunt` and
+`quiz`, counted once #36 ships `quiz`, then 35 of 37). Per module in v1: 00 6 of 6, 01 6 of 7, 02 4 of 5,
+03 6 of 6, 04 8 of 8, 05 4 of 5 (`plans/147-uncounted-lessons-research.md` §6). The set changes only with a
+new web process (ADR-0007 rule 7), so no state below changes while a page is open.
 
 Why Задание for "Продолжить" (assumption A18 in the #50 design notes): the button reads "Продолжить" only for
 a started lesson (R5: an attempt or terminal input), so the learner has practised, not only opened the
@@ -48,21 +62,33 @@ or #34 ships no lesson can be started, so the card always reads "Начать" (
   "Повторить", on `body` or in the alert; a learner who moved on (Shift+Tab to the top bar) keeps focus there
   and is told nothing, because the alert stays unchanged while the retry runs and a loaded Card is page
   content (R2, retry focus guard).
-- Until #220, progress cannot be read (database down) but the course can: the card shows the first lesson with
-  "Начать" and a muted line "Прогресс недоступен, показан первый урок", because the learner can still
-  study.
+- Until #220, progress cannot be read (database down) but the course can: the card shows the first counted
+  lesson with "Начать" and a muted line "Прогресс недоступен, показан первый урок", because the learner can
+  still study, and without progress nothing is known to be finished.
 - From #220: `ia.md` "Rules (#218)" row "root error" and [Error and focus states (#222)](ia.md#errors-222);
   `courses.md` F21.
 
 **Empty states:**
-- First run (no progress, #29 "empty for now"): the card shows the first lesson of the first module with
-  "Начать"; the progress section shows "Пока нет пройденных уроков" (F18). From #220: the Card by `ia.md`
-  A218-2, the blocks by `courses.md` F20 Empty states.
+- First run (no progress, #29 "empty for now"): the card shows the first counted lesson in catalog order
+  (00/01 of `ai-for-developers`) with "Начать"; the progress section shows "Пока нет пройденных уроков"
+  (F18). From #220: the Card by `ia.md` A218-2, the blocks by `courses.md` F20 Empty states.
 - Until #220, every `ready` lesson passed: the card reads "Все доступные уроки пройдены" and "Новые модули
-  появятся в каталоге" with a link "Открыть курс"; from #220 the end Card: `ia.md` A218-2. Five of the six
-  modules of `ai-for-developers` are `planned` today (research §3), so this state is reachable early.
+  появятся в каталоге" with a link "Открыть курс"; from #220 the end Card: `ia.md` A218-2, whose titles
+  are over counted lessons (#147): "Все уроки, которые проверяет платформа, пройдены" when every counted
+  lesson of the Card course is "Пройден", "Все уроки, которые проверяет платформа, завершены" when one is
+  "Не пройден" (state 5 of #147). Because "доступные" would claim the visible lessons with no counted check,
+  which cannot be passed while their kinds are unshipped (three in `ai-for-developers` in v1). The end Card
+  offers no lesson link: a not-passed lesson cannot be reopened from the page (a closed check is final, S2),
+  and the catalog shows each one's "Не пройден".
 - No `ready` lesson at all: until #220 "В курсе пока нет готовых уроков" with no button; from #220 the Card
   by `ia.md` A218-2, the blocks by "Rules (#218)" row "course block".
+- Visible lessons and no counted lesson (state 1 of #147; no course reaches it today, only a content change or a
+  fixture): from #220 the course's block in the empty form, with "Платформа пока не проверяет ни один урок
+  курса" in place of "В курсе пока нет готовых уроков" ("Rules (#218)" row "course block"). Because "В курсе
+  пока нет готовых уроков" would be false (the lessons are `ready` and listed in the catalog), and ADR-0007
+  rule 8 forbids a course line or a module count over 0 counted lessons; the block's heading link opens the
+  catalog that lists them. Data: today the app shows "В курсе пока нет готовых уроков" in both cases; the
+  block needs to tell them apart (`ia.md` FU27), accepted until then because no course reaches the state.
 
 **Exit:** F4.3; or the catalog via the top bar (F5, from #30).
 
