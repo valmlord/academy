@@ -126,6 +126,14 @@ export async function uidProcesses(containerId: string, uid: number): Promise<Ui
   return parseJsonLines(output, uidProcessSchema);
 }
 
+const lastPidSchema = z.string().regex(/^\d+$/).transform(Number);
+
+/** The fifth field of the container's `/proc/loadavg`: the last pid its pid namespace allocated. */
+export async function lastPid(containerId: string): Promise<number> {
+  const loadavg = await docker(["exec", "-u", "1000:1000", containerId, "cat", "/proc/loadavg"]);
+  return lastPidSchema.parse(loadavg.trim().split(/\s+/)[4]);
+}
+
 /** Stops a container by Id only after its instance label shows the calling test made it. */
 export async function stopOwnContainer(containerId: string, instance: string): Promise<void> {
   const inspected = await inspectObject("container", containerId);

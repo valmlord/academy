@@ -439,8 +439,9 @@ const CHECK_CLEANUP_SCRIPT_NAME = "academy-cleanup";
 /**
  * The cleanup of a check's slot, run as the slot uid with `$1` the uid. `kill -9 -1` as that uid in up to five rounds,
  * each followed by a scan of `/proc` made of builtins only, so the scan forks nothing and skips the script itself;
- * zombies are not counted. Then it empties the slot dir and reports by exit code: 0 clean, 4 processes left, 5 files
- * left, 7 both, 6 when it cannot read its own `/proc` entry, so a count of 0 would mean nothing.
+ * zombies are not counted. Then it empties the slot dir and reports by exit code: 0 none left (not `clean` by itself:
+ * the observer then runs, check-process.ts), 4 processes left, 5 files left, 7 both, 6 when it cannot read its own
+ * `/proc` entry, so a count of 0 would mean nothing.
  */
 export const CHECK_CLEANUP_SCRIPT = `u="$1"
 s="/workspace/.academy-grader/$u"
@@ -496,18 +497,18 @@ export function checkCleanupExecCreateBody(uid: number): CheckCleanupExecCreateB
 const SLOT_OBSERVE_SCRIPT_NAME = "academy-observe";
 
 /**
- * Counts the processes of the slot uid `$1` from outside that uid. It first exits 6 unless `kernel.pid_max` is at
- * least 4194304 (read with `/bin/cat`: the shell's `read` takes one byte per call, and a sysctl file answers only the
- * first), it can read pid 1's status (no `hidepid`) and the last allocated pid moves across its own subshell (a live
- * counter). A window counts only when the last allocated pid is the same before and after it and `/proc/uptime` moved
- * by at most 20 hundredths: at that `pid_max`, and while the conditions of ADR-0002 item 12 "Image" hold, the counter
- * cannot come round to the same value within the container's CPU limit in that time (#284 design, F4). It scans
- * twice when the first scan counts none: a pid is allocated before its process is listed, so one scan can miss a
- * child whose parent ended before it was read, and the second scan lists that child. Between the two pid reads only
- * builtins run; `1$b - 100` keeps a hundredths value like 08 from being read as octal. A zombie counts only with more
- * than one thread, because its other threads still run. Exit 0 at the first such window that counts none; otherwise
- * up to five rounds of up to 20 windows, one second apart, then 4 when a settled window counted a process and 8 when
- * none settled; 6 when `/proc` cannot be read.
+ * Counts the processes of the slot uid `$1` from outside that uid. It first exits 6 unless `kernel.pid_max` is at least
+ * 4194304 (read with `/bin/cat`: the shell's `read` takes one byte per call, and a sysctl file answers only the first),
+ * it can read pid 1's status (no `hidepid`) and the last allocated pid moves across its own subshell (a live counter).
+ * A window counts only when the last allocated pid is the same before and after it and `/proc/uptime` moved by at most
+ * 20 hundredths: at that `pid_max`, and while the conditions of ADR-0002 item 12 "Image" hold, the counter cannot come
+ * round to the same value within the container's CPU limit in that time (ADR-0002 item 12 "Image", conditions (v) to
+ * (vii), as amended by #284). It scans twice when the first scan counts none: a pid is allocated before its process is
+ * listed, so one scan can miss a child whose parent ended before it was read, and the second scan lists that child.
+ * Between the two pid reads only builtins run; `1$b - 100` keeps a hundredths value like 08 from being read as octal. A
+ * zombie counts only with more than one thread, because its other threads still run. Exit 0 at the first such window
+ * that counts none; otherwise up to five rounds of up to 20 windows, one second apart, then 4 when a settled window
+ * counted a process and 8 when none settled; 6 when `/proc` cannot be read.
  */
 export const SLOT_OBSERVE_SCRIPT = `u="$1"
 g=$(/bin/cat /proc/sys/kernel/pid_max) || exit 6

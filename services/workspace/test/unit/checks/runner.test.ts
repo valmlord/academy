@@ -41,7 +41,7 @@ const KEY2: WorkspaceKey = { ...KEY, userId: "user-2" };
 const LOCK_KEY = `lock-${ID}`;
 const CHECK: CommandCheck = { id: "verify", run: "sh verify.sh", timeoutSec: 120 };
 const CHECKS_TAR = Buffer.from("checks tar");
-const CLEAN: CleanupResult = { kind: "clean", exitCode: 0, httpStatus: null };
+const CLEAN: CleanupResult = { step: "observe", kind: "clean", exitCode: 0, httpStatus: null };
 const START_BOUND_MS = 60_000;
 const DECIDE_CAP_MS = 5_000;
 
@@ -1174,14 +1174,19 @@ describe("activity, keepalive and logs", () => {
   });
 
   it.each([
-    { result: CLEAN, level: "info", fields: "cleanup=clean http=none exit=0" },
+    { result: CLEAN, level: "info", fields: "cleanup=clean step=observe http=none exit=0" },
     {
-      result: { kind: "docker-error", exitCode: null, httpStatus: 500 },
+      result: { step: "cleanup", kind: "docker-error", exitCode: null, httpStatus: 500 },
       level: "warn",
-      fields: "cleanup=docker-error http=500 exit=none",
+      fields: "cleanup=docker-error step=cleanup http=500 exit=none",
+    },
+    {
+      result: { step: "observe", kind: "unsettled", exitCode: 8, httpStatus: null },
+      level: "warn",
+      fields: "cleanup=unsettled step=observe http=none exit=8",
     },
   ] as const)(
-    "the cleanup line carries cleanup=<kind> http=<status|none> exit=<int|none>, at warn unless clean: $fields",
+    "the cleanup line carries cleanup=<kind> step=<step> http=<status|none> exit=<int|none>, at warn unless clean: $fields",
     async ({ result, level, fields }) => {
       const h = harness();
       const { process } = await started(h);
@@ -1226,18 +1231,19 @@ describe("activity, keepalive and logs", () => {
   });
 });
 
-const NON_CLEAN_KINDS = [
-  "processes-left",
-  "files-left",
-  "processes-and-files-left",
-  "no-proc",
-  "not-started",
-  "killed",
-  "unexpected-exit",
-  "container-stopped",
-  "timed-out",
-  "docker-error",
-] as const;
+const NON_CLEAN_RESULTS: readonly CleanupResult[] = [
+  { step: "observe", kind: "processes-left", exitCode: null, httpStatus: null },
+  { step: "cleanup", kind: "files-left", exitCode: null, httpStatus: null },
+  { step: "cleanup", kind: "processes-and-files-left", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "no-proc", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "not-started", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "killed", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "unexpected-exit", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "container-stopped", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "timed-out", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "docker-error", exitCode: null, httpStatus: null },
+  { step: "observe", kind: "unsettled", exitCode: null, httpStatus: null },
+];
 
 const EXEC_START_FAILED = new CheckNotStartedError(
   "exec-start",
@@ -1337,15 +1343,15 @@ describe("slot trust", () => {
     expect(h.trust.stops).toEqual([]);
   });
 
-  it.each(NON_CLEAN_KINDS)(
-    "U-rt2: a %s cleanup marks the start while the slot is still held, then requests the stop after the release",
-    async (kind) => {
+  it.each(NON_CLEAN_RESULTS)(
+    "U-rt2: a $kind cleanup from the $step step marks the start while the slot is still held, then requests the stop after the release",
+    async (result) => {
       const h = harness();
       const { process, done } = await sentAndStarted(h);
 
       process.endedAnswer.resolve("framing");
       await flush();
-      process.terminateAnswer.resolve({ kind, exitCode: null, httpStatus: null });
+      process.terminateAnswer.resolve(result);
       const isSettled = await settlesWithin(done, 10);
 
       expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);
@@ -1360,7 +1366,12 @@ describe("slot trust", () => {
 
     h.runner.stopAll();
     await flush();
-    process.terminateAnswer.resolve({ kind: "cleanup-started", exitCode: null, httpStatus: null });
+    process.terminateAnswer.resolve({
+      step: "cleanup",
+      kind: "cleanup-started",
+      exitCode: null,
+      httpStatus: null,
+    });
     await settlesWithin(done, 10);
 
     expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);

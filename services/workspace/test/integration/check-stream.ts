@@ -33,8 +33,12 @@ export const GRADER_SEEN_CAP_MS = 5_000;
  */
 export const END_CAP_MS = 10_000;
 /**
- * The cleanup log line: the cleanup's own cap (`CHECK_CLEANUP_TIMEOUT_MS`) plus 5 s for its exec create and
- * start.
+ * The cleanup log line, which comes after the cleanup and, after its exit 0, the observer. 35 s: the cleanup's own cap
+ * plus 5 s for its exec create and start covers a cleanup that runs into its cap (no observer runs then) and every path
+ * on which the cleanup and the observer together end within 30 s, the quiet path (about 0.6 s: per exec a create, a
+ * start and its first inspect `CLEANUP_POLL_MS` after the start) and a surviving process (about 4 s) included. A path
+ * on which the two together take more than about 30 s misses it: a slow daemon, or an observer whose windows a busy CPU
+ * slows until its own 30 s wait ends; the test then fails with no cleanup line instead of a late one.
  */
 export const CLEANUP_LINE_CAP_MS = CHECK_CLEANUP_TIMEOUT_MS + 5_000;
 /**

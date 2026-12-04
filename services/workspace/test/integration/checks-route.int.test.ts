@@ -14,7 +14,7 @@ import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
 import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
-import type { CheckProcess, CleanupKind, CleanupResult } from "../../src/runtime.js";
+import type { CheckProcess, CleanupResult, CleanupStepKind } from "../../src/runtime.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { deferred } from "../support/fake-check.js";
 import { TEST_LABEL } from "../support/sweep-predicate.js";
@@ -126,10 +126,11 @@ function idOf(key: WorkspaceKey): string {
 
 /**
  * Each member is delegated by name, not spread: the CheckProcess contract does not promise its methods are own
- * properties, and a spread copies only own ones. Only the cleanup's kind is replaced, because no measured way makes a
- * real cleanup non-clean deterministically; the kinds themselves are #199's and tested there.
+ * properties, and a spread copies only own ones. Only the result is replaced, by a cleanup-step result of that kind
+ * with the real exit code and status, because no measured way makes a real cleanup non-clean deterministically; the
+ * kinds themselves are #199's and tested there.
  */
-function withCleanupKind(checkProcess: CheckProcess, kind: CleanupKind): CheckProcess {
+function withCleanupKind(checkProcess: CheckProcess, kind: CleanupStepKind): CheckProcess {
   let relabelled: Promise<CleanupResult> | undefined;
   return {
     setup: checkProcess.setup,
@@ -138,11 +139,18 @@ function withCleanupKind(checkProcess: CheckProcess, kind: CleanupKind): CheckPr
     exitStatus: () => checkProcess.exitStatus(),
     isContainerRunning: () => checkProcess.isContainerRunning(),
     terminate: (options) =>
-      (relabelled ??= checkProcess.terminate(options).then((result) => ({ ...result, kind }))),
+      (relabelled ??= checkProcess.terminate(options).then(
+        (result): CleanupResult => ({
+          step: "cleanup",
+          kind,
+          exitCode: result.exitCode,
+          httpStatus: result.httpStatus,
+        }),
+      )),
   };
 }
 
-async function buildStack(options: { cleanupKind?: CleanupKind } = {}): Promise<Stack> {
+async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Promise<Stack> {
   const root = await checksCourseRoot();
   const runtime = new DockerRuntime({
     engine: new DockerEngine(),

@@ -8,11 +8,12 @@ import { loadChecks } from "../../src/course/checks.js";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
 import { buildChecksTar } from "../../src/docker/tar.js";
-import type { CheckSlot, WorkspaceKey } from "../../src/identity.js";
+import { type CheckSlot, checkUid, type WorkspaceKey } from "../../src/identity.js";
 import type { CheckProcess, CleanupKind, CleanupResult, ExitStatus } from "../../src/runtime.js";
 import {
   docker,
   dockerResult,
+  lastPid,
   processArgs,
   restartContainer,
   slotFileExists,
@@ -25,7 +26,9 @@ import { onCleanup, useTestInstance } from "./harness.js";
 // Check execs on the real daemon: a deleted work dir stops the setup with exit 123 before the marker, the slot's next
 // start removes what an unterminated run left in its scratch, the grader's HOME and TMPDIR are new dirs in the slot's
 // scratch, not the learner's, and `terminate` ends a check with its cleanup exec. "No process left" is always counted
-// from outside, by `uidProcesses` or the process list, never by the return code of `kill -1`.
+// from outside, by `uidProcesses` or the process list, never by the return code of `kill -1`. `CLEAN` also means the
+// observer, as uid 1999, found no process of the slot uid; `PlantingEngine` puts one there between the cleanup and
+// the observer.
 
 const { instance } = useTestInstance("checks-exec.int.test.ts");
 
@@ -34,7 +37,28 @@ const key: WorkspaceKey = {
   courseId: "sample-course",
   lessonId: "with-workspace",
 };
+/**
+ * A workspace start and the test's checks, each followed by its cleanup and, after a cleanup exit 0, the observer:
+ * about 0.6 s per check on the quiet path (two execs, each a create, a start and its first inspect `CLEANUP_POLL_MS`
+ * after the start). A cleanup or an observer that runs into its 30 s cap does not fit, and the test fails.
+ */
 const TEST_TIMEOUT_MS = 40_000;
+/**
+ * Per observer test: workspace start 25 s, check end 5 s, plant 5 s (an exec and a polled oracle), cleanup cap 30 s,
+ * observer cap 30 s, restart 10 s and the oracle after it 5 s, 110 s, plus 10 s.
+ */
+const OBSERVER_TEST_TIMEOUT_MS = 120_000;
+/** The plant's oracle polls every 100 ms for at most 5 s. */
+const PLANT_POLL_MS = 100;
+const PLANT_POLL_ROUNDS = 50;
+/** How long I-o2 counts the pids the container allocates. */
+const PID_RATE_WINDOW_MS = 1_000;
+/**
+ * The one synthetic load of #284, run as `sh -c "$HOPPER" "$HOPPER" 0`: each hop starts the next and exits, so the
+ * slot uid keeps creating processes. At most 400,000 hops; the container's pids limit and CPU bound it, and the
+ * test's restart ends it.
+ */
+const HOPPER = '[ "$1" -lt 400000 ] || exit 0; sh -c "$0" "$0" $(($1 + 1)) &';
 /** I-c8 and I-c14 fill the pids limit or run a killer, then restart the container. */
 const PIDS_TEST_TIMEOUT_MS = 90_000;
 /** The attach stream's end and Docker's record of the exit code are two events; this bounds the gap at 2 s. */
@@ -49,7 +73,7 @@ const WORK_DIR_EXIT = 123;
 const SPAWN_FAILED_EXIT = 128;
 const PIDS_FULL_POLL_MS = 200;
 const PIDS_FULL_ROUNDS = 25;
-const CLEAN: CleanupResult = { kind: "clean", exitCode: 0, httpStatus: null };
+const CLEAN: CleanupResult = { step: "observe", kind: "clean", exitCode: 0, httpStatus: null };
 /** Every kind of the port's `CleanupKind`. */
 const CLEANUP_KINDS: readonly CleanupKind[] = [
   "clean",
@@ -64,12 +88,14 @@ const CLEANUP_KINDS: readonly CleanupKind[] = [
   "timed-out",
   "docker-error",
   "cleanup-started",
+  "unsettled",
 ];
 
 interface StartWorkspaceOptions {
   /** Extra files written into the course copy's `checks/` before the tar is built. */
   checksFiles?: Readonly<Record<string, string>>;
   agentApiKey?: string | null;
+  engine?: DockerEngine;
 }
 
 interface Started {
@@ -96,7 +122,7 @@ async function startWorkspace(options: StartWorkspaceOptions = {}): Promise<Star
   }
   const checksTar = await buildChecksTar(await loadChecks(root, FIXTURE_LESSON_DIR), new Date());
   const runtime = new DockerRuntime({
-    engine: new DockerEngine(),
+    engine: options.engine ?? new DockerEngine(),
     instance,
     courseRoot: root,
     limits: TEST_LIMITS,
@@ -120,6 +146,26 @@ async function startCheck(
     slot,
     admit: () => true,
   });
+}
+
+/**
+ * Runs `plant` once, right before the observer's create: after the real cleanup exited 0 and before the observer
+ * starts, which is where a forged `clean` would leave a survivor, built here without a forgery.
+ */
+class PlantingEngine extends DockerEngine {
+  plant: (() => Promise<void>) | null = null;
+
+  override async createExec(
+    containerId: string,
+    body: Parameters<DockerEngine["createExec"]>[1],
+  ): Promise<string> {
+    const plant = this.plant;
+    if (plant !== null && body.Cmd[3] === "academy-observe") {
+      this.plant = null;
+      await plant();
+    }
+    return super.createExec(containerId, body);
+  }
 }
 
 /** Polls until `condition` holds or the rounds run out; the assertion after it reports which. */
@@ -380,7 +426,12 @@ describe("check execs ended by terminate on the real daemon", () => {
       expect(
         await check.terminate({ wait: true }),
         "I-c6 terminate on a stopped container",
-      ).toStrictEqual({ kind: "container-stopped", exitCode: null, httpStatus: 409 });
+      ).toStrictEqual({
+        step: "cleanup",
+        kind: "container-stopped",
+        exitCode: null,
+        httpStatus: 409,
+      });
     },
     TEST_TIMEOUT_MS,
   );
@@ -441,7 +492,7 @@ describe("check execs ended by terminate on the real daemon", () => {
       expect(
         await check.terminate({ wait: true }),
         "a cleanup that cannot start resolves not-started with httpStatus 500",
-      ).toStrictEqual({ kind: "not-started", exitCode: null, httpStatus: 500 });
+      ).toStrictEqual({ step: "cleanup", kind: "not-started", exitCode: null, httpStatus: 500 });
       await restartContainer(id, instance);
       expect(
         await uidProcesses(id, 2000),
@@ -621,5 +672,136 @@ describe("check execs ended by terminate on the real daemon", () => {
       expect(await next.terminate({ wait: true }), "I-c14 B clean").toStrictEqual(CLEAN);
     },
     PIDS_TEST_TIMEOUT_MS,
+  );
+});
+
+async function runsSleeper(containerId: string, uid: number): Promise<boolean> {
+  return (await uidProcesses(containerId, uid)).some((entry) => entry.args.includes("sleep 300"));
+}
+
+describe("the slot observer on the real daemon (#284)", () => {
+  it.each<CheckSlot>([0, 1])(
+    "I-o1: a slot-uid process alive after a clean cleanup makes terminate processes-left from the observe step (slot %i)",
+    async (slot) => {
+      const engine = new PlantingEngine();
+      const started = await startWorkspace({ engine });
+      const id = started.containerId;
+      const uid = checkUid(slot);
+      try {
+        let seen = false;
+        engine.plant = async () => {
+          await docker(["exec", "-d", "-u", `${uid}:${uid}`, id, "sleep", "300"]);
+          await pollUntil(
+            async () => {
+              seen = await runsSleeper(id, uid);
+              return seen;
+            },
+            PLANT_POLL_MS,
+            PLANT_POLL_ROUNDS,
+          );
+        };
+        const check = await startCheck(started, "true", slot);
+        await check.ended;
+
+        const result = await check.terminate({ wait: true });
+
+        expect(seen, "the sleeper ran when the observer started").toBe(true);
+        expect(result, "I-o1 result").toStrictEqual({
+          step: "observe",
+          kind: "processes-left",
+          exitCode: 4,
+          httpStatus: null,
+        });
+        expect(await runsSleeper(id, uid), "the survivor lives until the stop").toBe(true);
+      } finally {
+        await restartContainer(id, instance);
+      }
+      expect(
+        await uidProcesses(id, uid),
+        "I-o1 no slot-uid process after the restart",
+      ).toStrictEqual([]);
+    },
+    OBSERVER_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-o2: a slot-uid fork hopper never yields clean",
+    async () => {
+      const engine = new PlantingEngine();
+      const started = await startWorkspace({ engine });
+      const id = started.containerId;
+      try {
+        let hopperPids = 0;
+        engine.plant = async () => {
+          await docker(["exec", "-d", "-u", "2000:2000", id, "sh", "-c", HOPPER, HOPPER, "0"]);
+          const before = await lastPid(id);
+          await sleep(PID_RATE_WINDOW_MS);
+          hopperPids = (await lastPid(id)) - before;
+        };
+        const check = await startCheck(started, "true");
+        await check.ended;
+
+        const result = await check.terminate({ wait: true });
+
+        expect(hopperPids, "the hopper allocates pids when the observer starts").toBeGreaterThan(
+          100,
+        );
+        expect(
+          { step: result.step, isNotClean: ["unsettled", "processes-left"].includes(result.kind) },
+          "I-o2 result is not clean",
+        ).toStrictEqual({ step: "observe", isNotClean: true });
+      } finally {
+        await restartContainer(id, instance);
+      }
+      const before = await lastPid(id);
+      await sleep(PID_RATE_WINDOW_MS);
+      expect((await lastPid(id)) - before, "the hopper is gone after the restart").toBeLessThan(20);
+    },
+    OBSERVER_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-o3: processes of uid 1000 and of another slot do not count",
+    async () => {
+      const engine = new PlantingEngine();
+      const started = await startWorkspace({ engine });
+      const id = started.containerId;
+      const otherSlotUid = checkUid(1);
+      try {
+        let seen = { learner: false, otherSlot: false };
+        engine.plant = async () => {
+          await docker(["exec", "-d", "-u", LEARNER_USER, id, "sleep", "300"]);
+          await docker(["exec", "-d", "-u", `${otherSlotUid}:${otherSlotUid}`, id, "sleep", "300"]);
+          await pollUntil(
+            async () => {
+              seen = {
+                learner: await runsSleeper(id, 1000),
+                otherSlot: await runsSleeper(id, otherSlotUid),
+              };
+              return seen.learner && seen.otherSlot;
+            },
+            PLANT_POLL_MS,
+            PLANT_POLL_ROUNDS,
+          );
+        };
+        const check = await startCheck(started, "true");
+        await check.ended;
+
+        const result = await check.terminate({ wait: true });
+
+        expect(seen, "both sleepers ran when the observer started").toStrictEqual({
+          learner: true,
+          otherSlot: true,
+        });
+        expect(result, "I-o3 result").toStrictEqual(CLEAN);
+        expect(
+          { learner: await runsSleeper(id, 1000), otherSlot: await runsSleeper(id, otherSlotUid) },
+          "both sleepers still run after terminate",
+        ).toStrictEqual({ learner: true, otherSlot: true });
+      } finally {
+        await restartContainer(id, instance);
+      }
+    },
+    OBSERVER_TEST_TIMEOUT_MS,
   );
 });
