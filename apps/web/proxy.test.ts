@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PATHNAME_HEADER } from "./lib/next-path";
 import { proxy } from "./proxy";
 
@@ -73,5 +73,38 @@ describe("proxy", () => {
     );
 
     expect(forwardedPathname(response)).toBe("/no/such/path");
+  });
+});
+
+describe("proxy with ACADEMY_PUBLIC_ORIGIN (U-proxy-public)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["academy.example", "ACADEMY.example"])(
+    "redirects Host %s to sign-in on the public origin",
+    (host) => {
+      vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", "https://academy.example");
+
+      const response = proxy(request("/", undefined, host));
+
+      expect(response.headers.get("location")).toBe("https://academy.example/sign-in?next=%2F");
+    },
+  );
+
+  it("keeps a loopback Host's own http redirect when the variable is set", () => {
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", "https://academy.example");
+
+    const response = proxy(request("/", undefined, "127.0.0.1:3180"));
+
+    expect(response.headers.get("location")).toBe("http://127.0.0.1:3180/sign-in?next=%2F");
+  });
+
+  it("keeps the request's own Host and http when the variable is unset", () => {
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", undefined);
+
+    const response = proxy(request("/", undefined, "academy.example:3080"));
+
+    expect(response.headers.get("location")).toBe("http://academy.example:3080/sign-in?next=%2F");
   });
 });
