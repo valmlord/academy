@@ -14,6 +14,7 @@ import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../
 import { IdleTracker } from "../../src/idle.js";
 import { KeyedMutex } from "../../src/lock.js";
 import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "../../src/manager.js";
+import type { CheckProcess, CleanupKind, CleanupResult } from "../../src/runtime.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
 import { deferred } from "../support/fake-check.js";
 import { TEST_LABEL } from "../support/sweep-predicate.js";
@@ -63,6 +64,9 @@ const ABORT_READ_TEST_TIMEOUT_MS = 105_000;
 const STOP_TEST_TIMEOUT_MS = 150_000;
 const STOP_ALL_TEST_TIMEOUT_MS = 160_000;
 const TRUST_RESTART_TEST_TIMEOUT_MS = 140_000;
+// Sum of the caps the test waits on, plus 15 s: MARGIN 10 + PUT 30 + RESPONSE 5 + STARTED 20 + END 10
+// + CLEANUP_LINE 35 + stop poll (PUT) 30 + RESPONSE 5 + END 10 = 155 s.
+const TRUST_CLEANUP_TEST_TIMEOUT_MS = 170_000;
 
 const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
 
@@ -120,7 +124,25 @@ function idOf(key: WorkspaceKey): string {
   return workspaceId(instance, key);
 }
 
-async function buildStack(): Promise<Stack> {
+/**
+ * Each member is delegated by name, not spread: the CheckProcess contract does not promise its methods are own
+ * properties, and a spread copies only own ones. Only the cleanup's kind is replaced, because no measured way makes a
+ * real cleanup non-clean deterministically; the kinds themselves are #199's and tested there.
+ */
+function withCleanupKind(checkProcess: CheckProcess, kind: CleanupKind): CheckProcess {
+  let relabelled: Promise<CleanupResult> | undefined;
+  return {
+    setup: checkProcess.setup,
+    ended: checkProcess.ended,
+    stdout: () => checkProcess.stdout(),
+    exitStatus: () => checkProcess.exitStatus(),
+    isContainerRunning: () => checkProcess.isContainerRunning(),
+    terminate: (options) =>
+      (relabelled ??= checkProcess.terminate(options).then((result) => ({ ...result, kind }))),
+  };
+}
+
+async function buildStack(options: { cleanupKind?: CleanupKind } = {}): Promise<Stack> {
   const root = await checksCourseRoot();
   const runtime = new DockerRuntime({
     engine: new DockerEngine(),
@@ -158,9 +180,11 @@ async function buildStack(): Promise<Stack> {
   });
   let startCalls = 0;
   const runner = new CheckRunner({
-    startCheck: (spec) => {
+    startCheck: async (spec) => {
       startCalls += 1;
-      return runtime.startCheck(spec);
+      const checkProcess = await runtime.startCheck(spec);
+      const { cleanupKind } = options;
+      return cleanupKind === undefined ? checkProcess : withCleanupKind(checkProcess, cleanupKind);
     },
     mutex,
     lockKey: (key) => manager.lockKey(key),
@@ -646,5 +670,31 @@ describe("slot trust on the real daemon", () => {
       expect(trustStopLines(restarted)).toHaveLength(1);
     },
     TRUST_RESTART_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-trust-cleanup: a cleanup result other than clean stops the container, and the next run ends container-not-running",
+    async () => {
+      const stack = await buildStack({ cleanupKind: "files-left" });
+      const key = keyFor("trust-cleanup");
+      const containerId = await put(stack, key);
+
+      const { stream } = await startedRun(stack, key, "pass");
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+      expect(stream.lines().filter(isEnd)).toMatchObject([{ end: "exit", exitCode: 0 }]);
+      const logs = await logsWithCleanups(stack, 1);
+
+      expect(cleanupLogs(logs)).toEqual([
+        { level: PINO_WARN, msg: expect.stringContaining(": cleanup=files-left ") },
+      ]);
+      expect(await stoppedLines(stack), "a stopped line").toEqual([
+        `slot-trust stop: ${idOf(key)} (cleanup): stopped`,
+      ]);
+      expect((await inspectObject("container", containerId))?.state).toBe("exited");
+      const second = await openRun(stack, key, "pass");
+      expect(await second.stream.until(isEnd, END_CAP_MS), "the second run's end line").toBe(true);
+      expect(second.stream.lines().filter(isEnd)).toEqual([CONTAINER_NOT_RUNNING]);
+    },
+    TRUST_CLEANUP_TEST_TIMEOUT_MS,
   );
 });
