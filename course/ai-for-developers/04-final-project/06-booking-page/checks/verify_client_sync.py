@@ -12,7 +12,10 @@ nothing from frontend/node_modules is used.
 
 from __future__ import annotations
 
+import errno
+import os
 import shutil
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -32,19 +35,81 @@ PINS = {
 }
 COMPILE_TIMEOUT_SEC = 90
 GENERATE_TIMEOUT_SEC = 60
+# Rule L, grader-channels.md (#278).
+FILE_LINK = "{path}: символическая ссылка не допускается, нужен обычный файл"
+DIR_LINK = "{path}: символическая ссылка не допускается, нужен обычный каталог"
+NOT_REGULAR = "{path}: не обычный файл, нужен обычный файл"
+READ_CHUNK_BYTES = 1 << 16
 
 
-def regular_file(workspace: Path, relative: str) -> tuple[bytes | None, str | None]:
-    path = workspace / relative
-    if path.is_symlink():
-        return None, f"{relative}: символическая ссылка не допускается, нужен обычный файл"
-    if not path.is_file():
+def entry_mode(parent: int, name: str) -> int | None:
+    """`st_mode` of the entry itself, links included, or None when it is gone; needs no permission on it."""
+    try:
+        descriptor = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        return os.fstat(descriptor).st_mode
+    finally:
+        os.close(descriptor)
+
+
+def read_opened(parent: int, name: str, relative: str) -> tuple[bytes | None, str | None]:
+    """As regular_file, for an entry already classified as a regular file: a link or non-regular file found at
+    this open is refused and never read."""
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
         return None, None
-    return path.read_bytes(), None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            return None, FILE_LINK.format(path=relative)
+        if error.errno == errno.ENXIO:
+            return None, NOT_REGULAR.format(path=relative)
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None, NOT_REGULAR.format(path=relative)
+        chunks: list[bytes] = []
+        while chunk := os.read(descriptor, READ_CHUNK_BYTES):
+            chunks.append(chunk)
+        return b"".join(chunks), None
+    finally:
+        os.close(descriptor)
 
 
-def lock_problems(workspace: Path) -> list[str]:
-    data, refused = regular_file(workspace, LOCK)
+def regular_file(relative: str) -> tuple[bytes | None, str | None]:
+    """(bytes, None) for a regular file; (None, refusal line) for a link on the path or a non-regular file;
+    (None, None) when the file is missing or a component on its path is not a directory."""
+    *directories, name = relative.split("/")
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    try:
+        for depth in range(1, len(directories) + 1):
+            try:
+                child = os.open(directories[depth - 1], os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+            except FileNotFoundError:
+                return None, None
+            os.close(directory)
+            directory = child
+            mode = os.fstat(directory).st_mode
+            if stat.S_ISLNK(mode):
+                return None, DIR_LINK.format(path="/".join(directories[:depth]))
+            if not stat.S_ISDIR(mode):
+                return None, None
+        mode = entry_mode(directory, name)
+        if mode is None:
+            return None, None
+        if stat.S_ISLNK(mode):
+            return None, FILE_LINK.format(path=relative)
+        if not stat.S_ISREG(mode):
+            return None, NOT_REGULAR.format(path=relative)
+        return read_opened(directory, name, relative)
+    finally:
+        os.close(directory)
+
+
+def lock_problems() -> list[str]:
+    data, refused = regular_file(LOCK)
     if refused:
         return [refused]
     if data is None:
@@ -88,19 +153,20 @@ def generate(layout: runtime.Layout, root: Path, document: str) -> bytes:
     return target.read_bytes()
 
 
-def evaluate(workspace: Path) -> tuple[list[str], str]:
+def evaluate() -> tuple[list[str], str]:
     layout = runtime.load_layout()
     runtime.self_check_tools(layout, ("node", "openapi-typescript"))
-    problems = lock_problems(workspace)
-    committed, refused = regular_file(workspace, SCHEMA)
+    problems = lock_problems()
+    committed, refused = regular_file(SCHEMA)
     if refused:
-        problems.append(refused)
+        if refused not in problems:  # a linked frontend gives the lock and the schema the same line
+            problems.append(refused)
     elif committed is None:
         problems.append(f"нет файла {SCHEMA}: его создаёт make gen из contract/, и он хранится в репозитории")
     root = runtime.grader_root()
     try:
         try:
-            outcome = runtime.compile_contract(workspace / "contract", root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)
+            outcome = runtime.compile_contract(Path("contract"), root, layout, ALLOWLIST, COMPILE_TIMEOUT_SEC)
         except runtime.ContractCopyError as error:
             return problems + [str(error)], ""
         record = outcome.record
@@ -127,7 +193,7 @@ def evaluate(workspace: Path) -> tuple[list[str], str]:
 def main() -> int:
     runtime.make_grader_non_dumpable()
     try:
-        problems, passed = evaluate(Path.cwd().resolve())
+        problems, passed = evaluate()
     except runtime.GraderError as error:
         print(error)
         return 1

@@ -26,6 +26,7 @@ never sets it.
 from __future__ import annotations
 
 import ctypes
+import errno
 import http.client
 import json
 import math
@@ -452,32 +453,96 @@ class ContractCopyError(Exception):
     """A contract/ entry the copy step refuses; Russian message with the path."""
 
 
-def copy_contract(contract_dir: Path, destination: Path) -> list[str]:
-    """Copy regular `*.tsp` files under contract/ (relative paths kept); refuse symlinks, other file types
-    and any path with a `node_modules` segment. Returns the copied relative paths."""
-    if contract_dir.is_symlink() or not contract_dir.is_dir():
-        raise ContractCopyError("каталог contract/ не найден (или это символическая ссылка)")
-    copied: list[str] = []
-    destination.mkdir(parents=True)
-    for current, directories, files in os.walk(contract_dir, followlinks=False):
-        here = Path(current)
-        for name in sorted(directories + files):
-            entry = here / name
-            relative = entry.relative_to(contract_dir).as_posix()
-            if "node_modules" in Path(relative).parts:
+# Rule L, grader-channels.md (#278).
+CONTRACT_READ_CHUNK_BYTES = 1 << 16
+
+
+def contract_entry_mode(parent: int, name: str) -> int | None:
+    """`st_mode` of the entry itself, links included, or None when it is gone; needs no permission on it."""
+    try:
+        descriptor = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        return os.fstat(descriptor).st_mode
+    finally:
+        os.close(descriptor)
+
+
+def read_contract_file(parent: int, name: str, relative: str) -> bytes | None:
+    """Bytes of an entry classified as a regular file, or None when it is gone; a link or non-regular file
+    found at this open raises ContractCopyError and is never read."""
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ContractCopyError(f"contract/{relative}: символические ссылки в contract/ не допускаются") from None
+        if error.errno == errno.ENXIO:
+            raise ContractCopyError(f"contract/{relative}: допускаются только обычные файлы") from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ContractCopyError(f"contract/{relative}: допускаются только обычные файлы")
+        chunks: list[bytes] = []
+        while chunk := os.read(descriptor, CONTRACT_READ_CHUNK_BYTES):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def copy_contract_level(parent: int, name: str, prefix: str, destination: Path, copied: list[str]) -> None:
+    try:
+        # By name from the parent: listing "." under an O_PATH descriptor would also need search permission
+        # on the directory, which os.walk's listing did not.
+        directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except (PermissionError, FileNotFoundError, NotADirectoryError):
+        return  # os.walk skipped a level it could not list; a name changed since its fstat is not followed
+    try:
+        for entry in sorted(os.listdir(directory)):
+            relative = prefix + entry
+            if entry == "node_modules":
                 raise ContractCopyError(f"contract/{relative}: каталог node_modules внутри contract/ не допускается")
-            mode = entry.lstat().st_mode
+            mode = contract_entry_mode(directory, entry)
+            if mode is None:
+                continue
             if stat.S_ISLNK(mode):
                 raise ContractCopyError(f"contract/{relative}: символические ссылки в contract/ не допускаются")
             if stat.S_ISDIR(mode):
+                copy_contract_level(directory, entry, relative + "/", destination, copied)
                 continue
             if not stat.S_ISREG(mode):
                 raise ContractCopyError(f"contract/{relative}: допускаются только обычные файлы")
-            if name.endswith(".tsp"):
-                target = destination / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(entry, target)
-                copied.append(relative)
+            if not entry.endswith(".tsp"):
+                continue
+            data = read_contract_file(directory, entry, relative)
+            if data is None:
+                continue
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            copied.append(relative)
+    finally:
+        os.close(directory)
+
+
+def copy_contract(contract_dir: Path, destination: Path) -> list[str]:
+    """Copy regular `*.tsp` files under contract/ (relative paths kept); refuse symlinks, other file types
+    and any path with a `node_modules` segment. `contract_dir` is opened from its parent's descriptor and
+    nothing below it is followed (rule L, grader-channels.md); callers judging the work tree pass the
+    relative `Path("contract")`. Returns the copied relative paths."""
+    parent = os.open(contract_dir.parent, os.O_PATH | os.O_DIRECTORY)
+    try:
+        mode = contract_entry_mode(parent, contract_dir.name)
+        if mode is None or not stat.S_ISDIR(mode):
+            raise ContractCopyError("каталог contract/ не найден (или это символическая ссылка)")
+        copied: list[str] = []
+        destination.mkdir(parents=True)
+        copy_contract_level(parent, contract_dir.name, "", destination, copied)
+    finally:
+        os.close(parent)
     return sorted(copied)
 
 

@@ -46,9 +46,9 @@ def capped(prefix: str, problems: list[str]) -> list[str]:
     return shown
 
 
-def contract_problems(workspace: Path, expected: Path) -> list[str]:
+def contract_problems(expected: Path) -> list[str]:
     contract_check.EXPECTED = expected
-    problems, _ = contract_check.evaluate(workspace)
+    problems, _ = contract_check.evaluate()
     return problems
 
 
@@ -191,7 +191,7 @@ def by_id_problems(workspace: Path, document: dict[str, object], rng: random.Ran
 def evaluate(workspace: Path) -> tuple[list[str], str]:
     rng = random.Random(random.SystemRandom().getrandbits(64))
     expected = DATA / "openapi.expected.v2.json"
-    problems = capped("контракт (contract-matches с GET /bookings/{bookingId})", contract_problems(workspace, expected))
+    problems = capped("контракт (contract-matches с GET /bookings/{bookingId})", contract_problems(expected))
     conformance, _ = bookings_api.evaluate(workspace)
     problems += capped("пробы api-bookings-conformance", conformance)
     concurrency, _ = integrity.evaluate(workspace)
