@@ -29,6 +29,7 @@ const REQUIRED_ENV = {
   WORKSPACE_SERVICE_SECRET: "s".repeat(32),
   WORKSPACE_INSTANCE: INSTANCE,
   COURSE_ROOT: "/course",
+  TRANSCRIPT_STORE_ROOT: "/transcripts",
 };
 
 class SmokeFlagsMarkerError extends Error {

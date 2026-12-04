@@ -9,6 +9,7 @@ const REQUIRED = {
   WORKSPACE_SERVICE_SECRET: SECRET,
   WORKSPACE_INSTANCE: "local",
   COURSE_ROOT: "/course",
+  TRANSCRIPT_STORE_ROOT: "/transcripts",
 };
 
 function configError(env: Record<string, string>): InvalidConfigError {
@@ -31,6 +32,7 @@ describe("loadConfig", () => {
       host: "127.0.0.1",
       port: 4100,
       courseRoot: "/course",
+      transcriptStoreRoot: "/transcripts",
       imageOverride: null,
       limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
       idleStopMinutes: 30,
@@ -86,6 +88,13 @@ describe("loadConfig", () => {
 
   it("refuses a relative COURSE_ROOT", () => {
     expect(configError({ ...REQUIRED, COURSE_ROOT: "course" }).variable).toBe("COURSE_ROOT");
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ["missing", (({ TRANSCRIPT_STORE_ROOT: _omitted, ...env }) => env)(REQUIRED)],
+    ["relative", { ...REQUIRED, TRANSCRIPT_STORE_ROOT: "transcripts" }],
+  ])("refuses a missing or relative TRANSCRIPT_STORE_ROOT (%s)", (_row, env) => {
+    expect(configError(env).variable).toBe("TRANSCRIPT_STORE_ROOT");
   });
 
   it("refuses a memory limit with an unknown unit", () => {

@@ -42,6 +42,8 @@ const POLL_MS = 100;
 /** A fake value with no real key's prefix. */
 const AGENT_KEY = "t115-fake-agent-key-not-real";
 const AUTHORIZED = { authorization: `Bearer ${SECRET}` };
+/** No test but I-main-transcripts calls a transcript route, and no startup check reads the root. */
+const UNUSED_TRANSCRIPT_STORE_ROOT = "/transcript-store-unused";
 const CHECK_KEY: WorkspaceKey = {
   userId: "main-check-user",
   courseId: "sample-course",
@@ -125,6 +127,7 @@ function serviceEnv(port: number): Record<string, string> {
     WORKSPACE_HOST: "127.0.0.1",
     WORKSPACE_PORT: String(port),
     COURSE_ROOT: FIXTURE_COURSE_ROOT,
+    TRANSCRIPT_STORE_ROOT: UNUSED_TRANSCRIPT_STORE_ROOT,
   };
 }
 

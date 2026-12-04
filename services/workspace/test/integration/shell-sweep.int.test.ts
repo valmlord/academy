@@ -185,6 +185,7 @@ function startMain(port: number): Started {
     WORKSPACE_HOST: "127.0.0.1",
     WORKSPACE_PORT: String(port),
     COURSE_ROOT: FIXTURE_COURSE_ROOT,
+    TRANSCRIPT_STORE_ROOT: "/transcript-store-unused",
     ...(dockerHost === undefined ? {} : { DOCKER_HOST: dockerHost }),
   };
   const child = spawn(process.execPath, [MAIN], { env, stdio: ["ignore", "pipe", "pipe"] });

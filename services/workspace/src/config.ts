@@ -13,6 +13,7 @@ export const CONFIG_VARIABLES = [
   "WORKSPACE_HOST",
   "WORKSPACE_PORT",
   "COURSE_ROOT",
+  "TRANSCRIPT_STORE_ROOT",
   "WORKSPACE_IMAGE",
   "WORKSPACE_CPU_LIMIT",
   "WORKSPACE_MEMORY_LIMIT",
@@ -29,8 +30,8 @@ export type ConfigVariable = (typeof CONFIG_VARIABLES)[number];
 
 /**
  * Defaults as the environment would spell them, so compose's `${VAR:-default}` can be compared with them.
- * The secret, the instance and `COURSE_ROOT` are required and have none. An empty `WORKSPACE_IMAGE` means
- * "no override" (design 8.1), an empty `WORKSPACE_AGENT_API_KEY` "no key".
+ * The secret, the instance, `COURSE_ROOT` and `TRANSCRIPT_STORE_ROOT` are required and have none. An empty
+ * `WORKSPACE_IMAGE` means "no override" (design 8.1), an empty `WORKSPACE_AGENT_API_KEY` "no key".
  */
 export const CONFIG_DEFAULTS: Readonly<Partial<Record<ConfigVariable, string>>> = {
   WORKSPACE_HOST: "127.0.0.1",
@@ -60,6 +61,7 @@ export interface Config {
   host: string;
   port: number;
   courseRoot: string;
+  transcriptStoreRoot: string;
   /** Replaces every lesson's image when set; `null` when the variable is unset or empty. */
   imageOverride: string | null;
   limits: WorkspaceLimits;
@@ -159,6 +161,12 @@ export function loadConfig(env: Env): Config {
     z.string().refine((path) => isAbsolute(path)),
     "required, an absolute path",
   );
+  const transcriptStoreRoot = read(
+    env,
+    "TRANSCRIPT_STORE_ROOT",
+    z.string().refine((path) => isAbsolute(path)),
+    "required, an absolute path",
+  );
   const image = rawValue(env, "WORKSPACE_IMAGE");
   const cpus = read(
     env,
@@ -226,6 +234,7 @@ export function loadConfig(env: Env): Config {
     host,
     port,
     courseRoot,
+    transcriptStoreRoot,
     imageOverride: image === undefined || image === "" ? null : image,
     limits: { nanoCpus: Math.round(cpus * NANOS_PER_CPU), memoryBytes: memory, pidsLimit },
     idleStopMinutes,

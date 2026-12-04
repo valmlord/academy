@@ -72,13 +72,15 @@ services:
     init: true
     restart: unless-stopped
     # Root without capabilities: enough to open the root-owned socket, which is itself root on the Docker
-    # VM (ADR-0002 item 1). The socket is the whole grant; nothing else is mounted writable.
+    # VM (ADR-0002 item 1). The socket is the whole grant over workspaces; the one other writable mount is the
+    # transcript store (ADR-0013).
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./course:/course:ro
+      - transcripts:/transcripts
     # Only the internal network: no host port, and no path to db (ADR-0002 item 6).
     networks: [workspace-api]
     # Explicit, never env_file: the root .env holds secrets the service must not see.
@@ -88,6 +90,7 @@ services:
       WORKSPACE_HOST: 0.0.0.0
       WORKSPACE_PORT: "4100"
       COURSE_ROOT: /course
+      TRANSCRIPT_STORE_ROOT: /transcripts
       WORKSPACE_IMAGE: ${WORKSPACE_IMAGE:-}
       WORKSPACE_CPU_LIMIT: ${WORKSPACE_CPU_LIMIT:-2}
       WORKSPACE_MEMORY_LIMIT: ${WORKSPACE_MEMORY_LIMIT:-2g}
@@ -166,3 +169,4 @@ networks:
 
 volumes:
   db-data:
+  transcripts:
