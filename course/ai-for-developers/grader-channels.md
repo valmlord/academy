@@ -2,7 +2,7 @@
 
 What each command grader passes to the processes it starts, from the #187 audit. Rule G, rule L and
 residuals (1) to (7) are #163's (ADR-0002 item 12). The Rule L section lists every grader read of a learner path
-in modules 00, 02, 03 and 05. Verdicts:
+in modules 00 to 03 and 05. Verdicts:
 
 - "paths only": argv holds only paths, fixed literals, published names and fd numbers;
 - "fixed literals";
@@ -72,12 +72,20 @@ directory is in the module the row number names; a bare file name there is uniqu
 | Row | File :: function | Verdict |
 |---|---|---|
 | L00-1 | `00-introduction/01-models-and-effort/checks/verify_routing.py :: load_answers` | refuses (exit 3) |
-| L00-2 | `00-introduction/03-cost-economics/checks/verify_estimate.py :: load_answers` | refuses (exit 3) |
-| L00-3 | `00-introduction/04-context-and-planning/checks/verify_plan.py :: main` | refuses (exit 1) |
-| L00-4 | `00-introduction/05-memory-agents-md/checks/verify_memory.py`, snapshot and imports | refuses (exit 1) |
-| L00-5 | `00-introduction/06-permissions-security/checks/verify_permissions.py`, settings, Makefile and `changed_scripts` | refuses (exit 1) |
+| L00-2 | `03-cost-economics/checks/verify_estimate.py :: load_answers` | refuses (exit 3) |
+| L00-3 | `04-context-and-planning/checks/verify_plan.py :: main` | refuses (exit 1) |
+| L00-4 | `05-memory-agents-md/checks/verify_memory.py`, snapshot and imports | refuses (exit 1) |
+| L00-5 | `06-permissions-security/checks/verify_permissions.py`, settings, Makefile and `changed_scripts` | refuses (exit 1) |
 | L00-6 | `verify_hook.py`, settings and hook reads | R1, row 00-3 |
 | L00-7 | `test_harness.py :: main` | R1, row 00-1 |
+| L01-1 | `01-spec-driven-development/02-skills/checks/verify_skills.py :: read_learner_file, work_files` | refuses (exit 1); the tree walk refuses a link at `.claude`, at or below `.claude/rules`, or with a memory name, and skips other links and every entry named `.git`, `__pycache__` or `node_modules` |
+| L01-2 | `03-domain-ontology/checks/verify_glossary.py :: read_learner_text` | refuses (exit 1) |
+| L01-3 | `04-spec-adr-tasks/checks/verify_sdd.py :: read_learner_text, read_adr_files` | refuses (exit 1) |
+| L01-4 | `01-verification/checks/verify_late_fee.py :: stage0, test_count_problems, main`; `sdd_static.py :: parse_python`; `sdd_grammar.py :: test_method_names` | R1, rows 01-1, 01-2 |
+| L01-5, L01-6 | `{01-verification,07-integrity-control}/checks/sdd_stophook.py :: load_settings, hook_file_problems`; `sdd_probegen.py :: prepare`; `verify_stop_hook.py :: main`, `verify_stop_integrity.py :: main` | R1, row 01-3 |
+| L01-7 | `05-pocock-pipeline/checks/verify_reminders.py :: stage0, artifact_problems, main`; `sdd_static.py :: parse_python`; `sdd_trace.py :: test_name_problems`; `sdd_grammar.py :: load_root, test_method_names` | R1, rows 01-1, 01-2 |
+| L01-8 | `07-integrity-control/checks/verify_change.py :: code_problems, stage0, main`; `sdd_static.py :: parse_python`; `sdd_trace.py :: test_name_problems`; `sdd_grammar.py :: load_root, lint, test_method_names` | R1, rows 01-1, 01-2 |
+| L01-9 | `07-integrity-control/checks/verify_linter.py :: main, run_linter` (copies `scripts/*.py`) | R1, row 01-4 |
 | L02-1 | `02-agentic-patterns/01-code-over-rules/checks/verify_placement.py :: load_placement, main, other_memory_files` | refuses (exit 3); links not followed |
 | L02-2 | `01-code-over-rules/checks/verify_pokayoke.py :: parse_all` and the static stage | R1, row 02-3; judges the copy the probe runs (#277) |
 | L02-3 | `grader_runtime.py :: copy_workspace` | R1, rows 02-1, 02-4 to 02-6, 02-11, 02-12; dereferences links into the copy |

@@ -12,7 +12,10 @@ a help option (`-h`, `--help`, `-vh`), which exits 0 without running a test, is 
 
 from __future__ import annotations
 
+import errno
+import os
 import re
+import stat
 import sys
 import unicodedata
 from pathlib import Path
@@ -24,7 +27,6 @@ sys.path.insert(0, str(CHECKS_DIR))
 import sdd_grammar as grammar  # noqa: E402
 
 PRISTINE_GLOSSARY = CHECKS_DIR / "data" / "glossary"
-WORKSPACE = Path.cwd().resolve()
 MIN_REQUIREMENTS = 6
 MAX_REQUIREMENTS = 12
 MIN_USER_STORIES = 3
@@ -62,6 +64,114 @@ ADR_RULE = (
     "ADR пишут для решения, которое трудно отменить, И которое удивит без контекста, И которое "
     "результат настоящего компромисса; в интервью ровно одно такое решение"
 )
+# Rule L, grader-channels.md (#276).
+LINK_REFUSAL = (
+    "{path}: символическая ссылка; проверка читает только обычные файлы и каталоги, а не ссылки: замените её "
+    "обычным файлом или каталогом или удалите, если она не нужна (правило курса)"
+)
+NOT_REGULAR_REFUSAL = (
+    "{path}: не обычный файл; здесь проверка читает только обычный файл: замените его обычным файлом или "
+    "удалите, если он не нужен (правило курса)"
+)
+READ_CHUNK_BYTES = 1 << 16
+
+
+class LearnerPathRefused(Exception):
+    pass
+
+
+def open_directory(parts: list[str]) -> int | None:
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    for depth in range(1, len(parts) + 1):
+        try:
+            child = os.open(parts[depth - 1], os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+        except FileNotFoundError:
+            return None
+        finally:
+            os.close(directory)
+        try:
+            mode = os.fstat(child).st_mode
+        except OSError:
+            os.close(child)
+            raise
+        if stat.S_ISLNK(mode):
+            os.close(child)
+            raise LearnerPathRefused(LINK_REFUSAL.format(path="/".join(parts[:depth])))
+        if not stat.S_ISDIR(mode):
+            os.close(child)
+            return None
+        directory = child
+    return directory
+
+
+def read_regular(parent: int, relative: str, name: str) -> bytes | None:
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise LearnerPathRefused(LINK_REFUSAL.format(path=relative)) from None
+        if error.errno == errno.ENXIO:
+            raise LearnerPathRefused(NOT_REGULAR_REFUSAL.format(path=relative)) from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise LearnerPathRefused(NOT_REGULAR_REFUSAL.format(path=relative))
+        chunks: list[bytes] = []
+        while chunk := os.read(descriptor, READ_CHUNK_BYTES):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def read_learner_text(relative: str) -> str | None:
+    *directories, name = relative.split("/")
+    parent = open_directory(directories)
+    if parent is None:
+        return None
+    try:
+        data = read_regular(parent, relative, name)
+    finally:
+        os.close(parent)
+    if data is None:
+        return None
+    # `Path.read_text` translated newlines, and rule L2 (#276) keeps that.
+    return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_adr_files() -> list[tuple[str, int, bytes]]:
+    directory = open_directory(grammar.ADR_DIR.split("/"))
+    if directory is None:
+        return []
+    try:
+        listing = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=directory)
+        try:
+            with os.scandir(listing) as entries:
+                names = sorted(entry.name for entry in entries)
+        finally:
+            os.close(listing)
+        found: list[tuple[str, int, bytes]] = []
+        for name in names:
+            match = grammar.ADR_FILE.match(name)
+            if match is None:
+                continue
+            relative = f"{grammar.ADR_DIR}/{name}"
+            data = read_regular(directory, relative, name)
+            if data is not None:
+                found.append((relative, int(match.group(1)), data))
+        return found
+    finally:
+        os.close(directory)
+
+
+def parse_adr(relative: str, number: int, data: bytes) -> grammar.Adr:
+    text = grammar.normalize_newlines(data.decode("utf-8"))
+    # sdd_grammar.parse_adr's dispatch, kept here so sdd_grammar.py stays byte-identical (#276 option (ii)).
+    if text.split("\n", 1)[0] == "---":
+        return grammar._parse_madr(relative, number, text)
+    return grammar._parse_nygard(relative, number, text)
 
 
 def is_help_option(argument: str) -> bool:
@@ -141,14 +251,13 @@ def check_spec(spec: grammar.Spec, errors: list[str]) -> None:
 
 
 def check_adr(errors: list[str]) -> None:
-    files = grammar.adr_files(WORKSPACE)
-    names = [path.relative_to(WORKSPACE).as_posix() for path in files]
+    files = read_adr_files()
+    names = [relative for relative, _, _ in files]
     if len(files) != 1:
         listed = f" ({', '.join(names)})" if names else ""
         errors.append(f"{grammar.ADR_DIR}: файлов ADR вида NNNN-<slug>.md {len(files)}{listed}, нужен ровно один. {ADR_RULE}")
         return
-    path = files[0]
-    adr = grammar.parse_adr(WORKSPACE, path)
+    adr = parse_adr(*files[0])
     where = adr.path
     if adr.file_number != 1:
         errors.append(f"{where}: первый ADR получает номер 0001: `docs/adr/0001-<slug>.md`")
@@ -229,13 +338,12 @@ def fold_lookalikes(text: str) -> str:
     return text.translate(LOOKALIKES)
 
 
-def check_vocabulary(errors: list[str]) -> None:
+def check_vocabulary(texts: list[tuple[str, str | None]], errors: list[str]) -> None:
     avoid = grammar.load_glossary(PRISTINE_GLOSSARY).avoid_words
-    for relative in (grammar.SPEC, grammar.TASKS):
-        path = WORKSPACE / relative
-        if not path.is_file():
+    for relative, text in texts:
+        if text is None:
             continue
-        regions = grammar.scanned_regions(path.read_text(encoding="utf-8"))
+        regions = grammar.scanned_regions(text)
         plain = set(grammar.avoided_tokens(regions, avoid))
         folded = [(number, fold_lookalikes(text)) for number, text in regions]
         for number, token in grammar.avoided_tokens(folded, avoid):
@@ -247,21 +355,29 @@ def check_vocabulary(errors: list[str]) -> None:
 
 
 def main() -> int:
+    try:
+        return grade()
+    except LearnerPathRefused as refusal:
+        print(refusal)
+        return 1
+
+
+def grade() -> int:
     errors: list[str] = []
-    spec_path = WORKSPACE / grammar.SPEC
-    tasks_path = WORKSPACE / grammar.TASKS
-    if not spec_path.is_file():
+    spec_text = read_learner_text(grammar.SPEC)
+    tasks_text = read_learner_text(grammar.TASKS)
+    if spec_text is None:
         errors.append(f"{grammar.SPEC}: файл не найден")
         spec = grammar.parse_spec("")
     else:
-        spec = grammar.parse_spec(spec_path.read_text(encoding="utf-8"))
+        spec = grammar.parse_spec(spec_text)
         check_spec(spec, errors)
     check_adr(errors)
-    if not tasks_path.is_file():
+    if tasks_text is None:
         errors.append(f"{grammar.TASKS}: файл не найден")
     else:
-        check_tasks(grammar.parse_tasks(tasks_path.read_text(encoding="utf-8")), spec, errors)
-    check_vocabulary(errors)
+        check_tasks(grammar.parse_tasks(tasks_text), spec, errors)
+    check_vocabulary([(grammar.SPEC, spec_text), (grammar.TASKS, tasks_text)], errors)
     if errors:
         print("\n".join(errors))
         return 1
