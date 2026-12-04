@@ -130,8 +130,9 @@ jobs:
     name: compose stack and Playwright e2e
     runs-on: ubuntu-24.04
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
-    # also builds the workspace image the lessons name (#33).
-    timeout-minutes: 60
+    # also builds the workspace image the lessons name (#33). 75, not 60: on a workspace image cache miss the
+    # job's worst path came to 59.75 min (#316), so one slow mirror would have timed it out.
+    timeout-minutes: 75
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
@@ -244,7 +245,7 @@ jobs:
           du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
           df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 60 covers the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
+      # (#258). The job's 75 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
       # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
       # 2 for the network isolation step, 7 for the volume-recreated step and 8 for the egress proxy step, 59.75 in all.
       # So this step times out before the job.
