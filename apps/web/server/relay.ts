@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { Socket } from "node:net";
 import type { Duplex } from "node:stream";
+import { readPublicOrigin } from "./public-origin.ts";
 import {
   containedLine,
   cutAtDeadlineLine,
@@ -29,6 +30,7 @@ export interface RelayEnv {
   WORKSPACE_SERVICE_SECRET?: string | undefined;
   BETTER_AUTH_SECRET?: string | undefined;
   TERMINAL_RELAY_MAX_SECONDS?: string | undefined;
+  ACADEMY_PUBLIC_ORIGIN?: string | undefined;
 }
 
 export type SetTimer = (callback: () => void, ms: number) => unknown;
@@ -59,7 +61,8 @@ const LOG_WINDOW_MS = 10_000;
 
 const WEBSOCKET_KEY = /^[A-Za-z0-9+/]{22}==$/;
 const WEBSOCKET_ACCEPT = /^[A-Za-z0-9+/]{27}=$/;
-// Loopback only (ADR-0008 item 6's host rule): a page on another host cannot be the terminal's origin.
+// A loopback Host pairs with its own http origin (ADR-0011 item 3); the one other Host the relay may accept,
+// and the origin it pairs with, is decided in expectedOrigin.
 const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/;
 const ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const SYSTEM_CODE = /^[A-Z][A-Z0-9_]{0,31}$/;
@@ -251,6 +254,7 @@ export function createRelay(options: RelayOptions): Relay {
   const env = options.env;
   const connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
   const capSeconds = options.capSeconds ?? capSecondsOf(env);
+  const publicOrigin = readPublicOrigin(env);
   const now = options.now ?? (() => Date.now());
   const log = options.log ?? ((line: string) => console.error(line));
   const setTimer: SetTimer =
@@ -286,6 +290,13 @@ export function createRelay(options: RelayOptions): Relay {
     state.pair?.destroy();
   }
 
+  function expectedOrigin(host: string): string | undefined {
+    if (LOOPBACK_HOST.test(host)) return `http://${host}`;
+    if (publicOrigin !== null && host.toLowerCase() === publicOrigin.host)
+      return publicOrigin.origin;
+    return undefined;
+  }
+
   // The checks before any upstream contact, in the order of design 3.3 item 3; the ticket's payload on success.
   function check(
     request: IncomingMessage,
@@ -304,11 +315,12 @@ export function createRelay(options: RelayOptions): Relay {
       return undefined;
     }
     const host = headerOf(request, "host");
-    if (host === undefined || !LOOPBACK_HOST.test(host)) {
+    const expected = host === undefined ? undefined : expectedOrigin(host);
+    if (expected === undefined) {
       refuse(socket, state, 403, "forbidden-host");
       return undefined;
     }
-    if (headerOf(request, "origin") !== `http://${host}`) {
+    if (headerOf(request, "origin") !== expected) {
       refuse(socket, state, 403, "forbidden-origin");
       return undefined;
     }
