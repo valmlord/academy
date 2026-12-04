@@ -67,10 +67,11 @@ describe("ensureNetwork (I-objects-network)", () => {
     expect(inspected?.labels).toEqual(networkLabels(instance));
     // On CI's engine this is the proof that the API create of an isolated internal network works (#293).
     expect({
+      driver: inspected?.network?.driver,
       internal: inspected?.network?.internal,
       enableIPv6: inspected?.network?.enableIPv6,
       gatewayMode: inspected?.network?.options[GATEWAY_MODE_IPV4_OPTION],
-    }).toEqual({ internal: true, enableIPv6: false, gatewayMode: "isolated" });
+    }).toEqual({ driver: "bridge", internal: true, enableIPv6: false, gatewayMode: "isolated" });
     expect(inspected?.network?.ipamGateways).toEqual([]);
   });
 

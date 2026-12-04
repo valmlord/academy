@@ -104,7 +104,7 @@ describe("ensureNetwork, the workspace network (U-net)", () => {
   });
 
   it.each(NOT_ISOLATED)(
-    "refuses a network of our name that is not internal, and creates nothing (%s)",
+    "refuses a network of our name that is not internal, IPv6-less and isolated, and creates nothing (%s)",
     async (_case, overrides) => {
       const engine = new NetworkDaemon([[isolatedNetwork(overrides)]], createdId);
 

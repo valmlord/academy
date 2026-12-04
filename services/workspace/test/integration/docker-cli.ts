@@ -6,9 +6,9 @@ import { TEST_LABEL } from "../support/sweep-predicate.js";
 // The harness talks to Docker through the CLI, never through the engine under test, so a bug in the product
 // cannot widen what the harness lists or removes. Every call that prints object data uses one of the explicit
 // templates below. Their fields come only from the read allowlist of design 16.5 H2 (Id, Name, State.Status,
-// Created, Labels; for networks also Internal, EnableIPv6, Options and IPAM.Config, #293): never a bare inspect,
-// never `{{json .}}` or `.Config`, because the harness addresses objects this run did not create, and a full
-// inspect prints the environment of the owner's containers.
+// Created, Labels; for networks also Driver, Internal, EnableIPv6, Options and IPAM.Config, #293): never a bare
+// inspect, never `{{json .}}` or `.Config`, because the harness addresses objects this run did not create, and a
+// full inspect prints the environment of the owner's containers.
 
 const run = promisify(execFile);
 
@@ -172,7 +172,7 @@ const INSPECT_TEMPLATE: Readonly<Record<ObjectKind, string>> = {
   volume:
     '{"id":{{json .Name}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .CreatedAt}}}',
   network:
-    '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .Created}},"internal":{{json .Internal}},"enableIPv6":{{json .EnableIPv6}},"options":{{json .Options}},"ipam":{{json .IPAM.Config}}}',
+    '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .Created}},"driver":{{json .Driver}},"internal":{{json .Internal}},"enableIPv6":{{json .EnableIPv6}},"options":{{json .Options}},"ipam":{{json .IPAM.Config}}}',
 };
 
 const inspectedSchema = z.object({
@@ -181,14 +181,21 @@ const inspectedSchema = z.object({
   labels: z.record(z.string(), z.string()).nullable(),
   created: z.string(),
   state: z.string().optional(),
-  internal: z.boolean().optional(),
-  enableIPv6: z.boolean().optional(),
   options: z.record(z.string(), z.string()).nullish(),
   ipam: z.array(z.looseObject({ Gateway: z.string().optional() })).nullish(),
 });
 
+// The isolation fields are required: a default for a missing one reads as "not internal" or "IPv6 off", and "IPv6
+// off" is the answer the isolation check wants, so an inspect that lost the field would pass that check.
+const inspectedNetworkSchema = inspectedSchema.extend({
+  driver: z.string().min(1),
+  internal: z.boolean(),
+  enableIPv6: z.boolean(),
+});
+
 /** What a network inspect says about isolation (#293); the gateways are the IPAM config's non-empty ones. */
 export interface InspectedNetworkSettings {
+  driver: string;
   internal: boolean;
   enableIPv6: boolean;
   options: Readonly<Record<string, string>>;
@@ -226,8 +233,31 @@ export async function inspectObject(
     if (error instanceof DockerCliError && NOT_FOUND.test(error.stderr)) return null;
     throw error;
   }
+  if (kind === "network") {
+    const [parsed] = parseJsonLines(output, inspectedNetworkSchema);
+    if (parsed === undefined) throw new DockerCliError(args, "inspect printed nothing", null);
+    return {
+      ...inspectedCommon(kind, parsed),
+      network: {
+        driver: parsed.driver,
+        internal: parsed.internal,
+        enableIPv6: parsed.enableIPv6,
+        options: parsed.options ?? {},
+        ipamGateways: (parsed.ipam ?? []).flatMap((config) =>
+          config.Gateway === undefined || config.Gateway === "" ? [] : [config.Gateway],
+        ),
+      },
+    };
+  }
   const [parsed] = parseJsonLines(output, inspectedSchema);
   if (parsed === undefined) throw new DockerCliError(args, "inspect printed nothing", null);
+  return { ...inspectedCommon(kind, parsed), network: null };
+}
+
+function inspectedCommon(
+  kind: ObjectKind,
+  parsed: z.infer<typeof inspectedSchema>,
+): Omit<InspectedObject, "network"> {
   return {
     kind,
     id: parsed.id,
@@ -235,17 +265,6 @@ export async function inspectObject(
     labels: parsed.labels ?? {},
     createdAtMs: Date.parse(parsed.created),
     state: parsed.state ?? null,
-    network:
-      kind === "network"
-        ? {
-            internal: parsed.internal ?? false,
-            enableIPv6: parsed.enableIPv6 ?? false,
-            options: parsed.options ?? {},
-            ipamGateways: (parsed.ipam ?? []).flatMap((config) =>
-              config.Gateway === undefined || config.Gateway === "" ? [] : [config.Gateway],
-            ),
-          }
-        : null,
   };
 }
 
