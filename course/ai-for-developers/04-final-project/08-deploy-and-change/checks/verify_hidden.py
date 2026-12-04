@@ -354,13 +354,13 @@ def evaluate(workspace: Path, seed: int) -> list[str]:
     rng = random.Random(seed)
     document = json.loads(EXPECTED.read_text(encoding="utf-8"))
     problems = visible.capped("контракт v3 (contract-matches с maxBookingsPerDay и daily_limit_reached)",
-                              visible.contract_problems(workspace, EXPECTED))
+                              visible.contract_problems(EXPECTED))
     problems += visible.capped("пробы api-bookings-conformance", bookings_api.evaluate(workspace)[0])
     problems += visible.capped("пробы booking-integrity", integrity.evaluate(workspace)[0])
     problems += visible.capped("GET /bookings/{bookingId}", visible.by_id_problems(workspace, document, rng)[0])
     problems += visible.capped("maxBookingsPerDay", limit_problems(workspace, document, rng))
     problems += spec_problems(workspace)
-    problems += visible.capped("client-in-sync", client_sync.evaluate(workspace)[0])
+    problems += visible.capped("client-in-sync", client_sync.evaluate()[0])
     if problems:
         return problems
     gate, _, _ = visible_gate.run_gate(workspace, "v3", REDS, random.Random(rng.getrandbits(64)))

@@ -14,6 +14,8 @@ check: they say which cases L7 cannot replay over HTTP (design 4.L1/4.L3 replay 
 
 from __future__ import annotations
 
+import errno
+import os
 import re
 import stat
 import sys
@@ -44,6 +46,135 @@ STARTER_REQUIREMENT = {
     "weekday-utc": "REQ-01", "day-step-24h": "REQ-01", "last-slot-dropped": "REQ-05",
     "cancelled-blocks": "REQ-10", "increment-from-hour": "REQ-05",
 }
+# Rule L, grader-channels.md (#278).
+FILE_LINK = "{path}: символическая ссылка не допускается, нужен обычный файл"
+DIR_LINK = "{path}: символическая ссылка не допускается, нужен обычный каталог"
+NOT_REGULAR = "{path}: не обычный файл, нужен обычный файл"
+READ_CHUNK_BYTES = 1 << 16
+
+
+class LearnerPathRefused(Exception):
+    pass
+
+
+class NotRegularFile(LearnerPathRefused):
+    pass
+
+
+def open_entry(parent: int, name: str) -> tuple[int, int] | None:
+    """An O_PATH descriptor of the entry itself, links included, and its mode; None when the name is absent."""
+    try:
+        descriptor = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        return descriptor, os.fstat(descriptor).st_mode
+    except OSError:
+        os.close(descriptor)
+        raise
+
+
+def open_subdirectory(parent: int, parts: list[str]) -> int | None:
+    """O_PATH descriptor of the directory `parts[-1]` under `parent`; None when it is absent or not a directory.
+    A link there raises LearnerPathRefused."""
+    opened = open_entry(parent, parts[-1])
+    if opened is None:
+        return None
+    descriptor, mode = opened
+    if stat.S_ISDIR(mode):
+        return descriptor
+    os.close(descriptor)
+    if stat.S_ISLNK(mode):
+        raise LearnerPathRefused(DIR_LINK.format(path="/".join(parts)))
+    return None
+
+
+def open_directory(parts: list[str]) -> int | None:
+    directory = os.open(".", os.O_PATH | os.O_DIRECTORY)
+    for depth in range(1, len(parts) + 1):
+        try:
+            child = open_subdirectory(directory, parts[:depth])
+        finally:
+            os.close(directory)
+        if child is None:
+            return None
+        directory = child
+    return directory
+
+
+def open_listing(parts: list[str]) -> int | None:
+    parent = open_directory(parts[:-1])
+    if parent is None:
+        return None
+    try:
+        classified = open_subdirectory(parent, parts)
+        if classified is None:
+            return None
+        os.close(classified)
+        try:
+            # By name from the parent: listing "." under the O_PATH descriptor would also need search
+            # permission on the directory, which iterdir did not.
+            return os.open(parts[-1], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        except (FileNotFoundError, NotADirectoryError):
+            return None  # the name changed since its fstat; nothing is followed
+    finally:
+        os.close(parent)
+
+
+def read_regular(parent: int, relative: str, name: str) -> bytes | None:
+    opened = open_entry(parent, name)
+    if opened is None:
+        return None
+    os.close(opened[0])
+    if stat.S_ISLNK(opened[1]):
+        raise LearnerPathRefused(FILE_LINK.format(path=relative))
+    if not stat.S_ISREG(opened[1]):
+        raise NotRegularFile(NOT_REGULAR.format(path=relative))
+    return read_opened(parent, relative, name)
+
+
+def read_opened(parent: int, relative: str, name: str, limit: int | None = None) -> bytes | None:
+    """At most `limit` bytes of an entry classified as a regular file, or None when it is gone; a link
+    (LearnerPathRefused) or a non-regular file (NotRegularFile) found at this open is never read."""
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise LearnerPathRefused(FILE_LINK.format(path=relative)) from None
+        if error.errno == errno.ENXIO:
+            raise NotRegularFile(NOT_REGULAR.format(path=relative)) from None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise NotRegularFile(NOT_REGULAR.format(path=relative))
+        chunks: list[bytes] = []
+        remaining = limit
+        while remaining is None or remaining > 0:
+            chunk = os.read(descriptor, READ_CHUNK_BYTES if remaining is None else min(READ_CHUNK_BYTES, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if remaining is not None:
+                remaining -= len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def read_learner_text(relative: str) -> str | None:
+    *directories, name = relative.split("/")
+    parent = open_directory(directories)
+    if parent is None:
+        return None
+    try:
+        data = read_regular(parent, relative, name)
+    finally:
+        os.close(parent)
+    if data is None:
+        return None
+    return grammar.normalize_newlines(data.decode("utf-8"))
 
 
 class CaseError(Exception):
@@ -58,34 +189,54 @@ class Case:
     expected: list[model.Slot]
 
 
-def case_files(workspace: Path) -> tuple[list[Path], list[str]]:
-    """(regular *.json files of testdata/slots in name order, problems for entries the check refuses)."""
-    root = workspace / CASES_DIR
-    if root.is_symlink() or not root.is_dir():
-        return [], []
-    files: list[Path] = []
+def case_names(slots: int) -> tuple[list[str], list[str]]:
+    """(names of the regular `*.json` files of testdata/slots in name order, problem lines for linked
+    `*.json` entries); nothing is read."""
+    names: list[str] = []
     problems: list[str] = []
-    for entry in sorted(root.iterdir()):
-        if not entry.name.endswith(".json"):
+    for name in sorted(os.listdir(slots)):
+        if not name.endswith(".json"):
             continue
-        mode = entry.lstat().st_mode
-        if stat.S_ISLNK(mode):
-            problems.append(f"{CASES_DIR}/{entry.name}: символическая ссылка не допускается, нужен обычный файл")
-        elif stat.S_ISREG(mode):
-            files.append(entry)
-    return files, problems
+        opened = open_entry(slots, name)
+        if opened is None:
+            continue
+        os.close(opened[0])
+        if stat.S_ISLNK(opened[1]):
+            problems.append(FILE_LINK.format(path=f"{CASES_DIR}/{name}"))
+        elif stat.S_ISREG(opened[1]):
+            names.append(name)
+    return names, problems
 
 
-def spec_requirement_ids(workspace: Path) -> set[str]:
-    path = workspace / grammar.SPEC
-    if not path.is_file():
+def spec_requirement_ids() -> set[str]:
+    text = read_learner_text(grammar.SPEC)
+    if text is None:
         return set()
-    return {requirement.id for requirement in grammar.parse_spec(path.read_text(encoding="utf-8")).requirements}
+    return {requirement.id for requirement in grammar.parse_spec(text).requirements}
 
 
-def parse_case(path: Path, known: set[str], seen: dict[str, str]) -> Case:
-    where = f"{CASES_DIR}/{path.name}"
-    raw = path.read_bytes()
+def read_cases(slots: int, names: list[str], known: set[str], problems: list[str]) -> list[Case]:
+    seen: dict[str, str] = {}
+    cases: list[Case] = []
+    for name in names:
+        where = f"{CASES_DIR}/{name}"
+        try:
+            raw = read_opened(slots, where, name, MAX_FILE_BYTES + 1)
+        except NotRegularFile:
+            continue  # skipped like the non-regular entries case_names leaves out
+        except LearnerPathRefused as refusal:
+            problems.append(str(refusal))
+            continue
+        if raw is None:
+            continue
+        try:
+            cases.append(parse_case(where, raw, known, seen))
+        except CaseError as error:
+            problems.append(str(error))
+    return cases
+
+
+def parse_case(where: str, raw: bytes, known: set[str], seen: dict[str, str]) -> Case:
     if len(raw) > MAX_FILE_BYTES:
         raise CaseError(f"{where}: файл больше {MAX_FILE_BYTES // 1024} КБ")
     try:
@@ -140,21 +291,25 @@ def replay_notes(case: Case) -> list[str]:
             for index in range(len(case.request.bookings)) if not model.is_replayable_booking(case.request, index)]
 
 
-def evaluate(workspace: Path) -> tuple[list[str], list[str], int, int]:
+def evaluate() -> tuple[list[str], list[str], int, int]:
     """(problems, notes, number of cases, number of killed mutants)."""
-    files, problems = case_files(workspace)
-    if not files and not problems:
-        problems.append(f"в {CASES_DIR}/ нет ни одного файла случая *.json")
-    if len(files) > MAX_CASES:
-        return [f"в {CASES_DIR}/ {len(files)} файлов *.json, допускается не больше {MAX_CASES}"], [], 0, 0
-    known = spec_requirement_ids(workspace)
-    seen: dict[str, str] = {}
+    slots = open_listing(CASES_DIR.split("/"))
+    names: list[str] = []
+    problems: list[str] = []
     cases: list[Case] = []
-    for path in files:
-        try:
-            cases.append(parse_case(path, known, seen))
-        except CaseError as error:
-            problems.append(str(error))
+    try:
+        if slots is not None:
+            names, problems = case_names(slots)
+        known = spec_requirement_ids()
+        if not names and not problems:
+            problems.append(f"в {CASES_DIR}/ нет ни одного файла случая *.json")
+        if len(names) > MAX_CASES:
+            return [f"в {CASES_DIR}/ {len(names)} файлов *.json, допускается не больше {MAX_CASES}"], [], 0, 0
+        if slots is not None:
+            cases = read_cases(slots, names, known, problems)
+    finally:
+        if slots is not None:
+            os.close(slots)
     agreeing: list[Case] = []
     shown_first = False
     for case in cases:
@@ -187,7 +342,11 @@ def main() -> int:
     except runtime.GraderError as error:
         print(error)
         return 1
-    problems, notes, count, killed = evaluate(Path.cwd().resolve())
+    try:
+        problems, notes, count, killed = evaluate()
+    except LearnerPathRefused as refusal:
+        print(refusal)
+        return 1
     if problems:
         print("\n".join(problems + notes))
         print(f"различено решений: {killed} из {len(MUTANTS)}")
