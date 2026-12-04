@@ -573,3 +573,9 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     origins; lessons 04 and 05 fall back to the standard library) were declined.
   - Rollback (`git revert` of the #88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned
     `egress` container; then `docker network rm academy_egress`. Nothing else holds state.
+- #273 (Proposed), 2026-12-04. Item 12, Slot trust, as ADR-0010 item 14 as amended by #273 builds it: "when a
+  check's start in it failed after the service sent its exec start" reads "when a check's start in it failed after
+  the service sent its exec start and no cleanup of that check resolved `clean`", and "The service stops an
+  untrusted container (ADR-0010 item 14)" reads "The service stops an untrusted container (ADR-0010 item 14; once a
+  shutdown has begun it asks for no stop, as its Lock protocol (d) says, and the next service process stops the
+  container at its first check request there, because it has no record of that start)".

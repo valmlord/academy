@@ -358,3 +358,87 @@ contract between them is costly to change once #32 builds its client on it, so i
     window also opens before the create of a re-create (ADR-0002 item 5 as amended by #92), where it spans the
     removal of the old container as well, and before the create of the start-404 retry, which now ensures the volume
     first.
+- #273 (Proposed), 2026-12-04. Slot trust of item 14: the start record and the lock protocol. Proposed until Stepan
+  accepts it in the #273 PR; the text above stays, and the text here wins once accepted. No route, field or error
+  code changes.
+  - Item 8 as amended by #92: "One ensure is at most 106 engine calls. The 106 is the counted worst case, with no
+    margin: 54 calls" reads "One ensure is at most 107 engine calls. The 107 is the counted worst case, with no
+    margin: 54 calls", and in the same passage "then 52 for the start-404 retry, which ensures the volume before its
+    create, as that re-create (ADR-0002 item 5 as amended by #92) does, and whose create can meet a "name taken"
+    answer from another process too. The first create path stays at 52 calls." reads "then 53 for the start-404
+    retry, which ensures the volume before its create, as that re-create (ADR-0002 item 5 as amended by #92) does,
+    whose create can meet a "name taken" answer from another process too, and which ends with an inspect of the
+    container it started (item 14 as amended by #273). Every start that succeeds is followed by that inspect, so the
+    first create path is at most 53 calls."
+  - Item 8 as amended by #199: "a check run takes the workspace lock only for the five Docker calls of its start
+    (container and volume inspect, archive put, exec create, exec start), never while it reads the checks, runs or
+    cleans up; how the slot-trust stop of item 14 shares the lock is #273's to design (item 14, "Obligation for
+    #273: the lock protocol")." reads "a check run takes the workspace lock only for its start, never while it reads
+    the checks, runs or cleans up: the five Docker calls of a start item 14 trusts (container and volume inspect,
+    archive put, exec create, exec start), or the two inspects of a start it refuses followed by the four calls of
+    its stop (container and volume inspect, stop, inspect, as `POST W/stop`). The stop after a check whose start
+    item 14 marks untrusted is one more call on the lock: one container inspect, and the same four calls when it
+    stops (item 14, Lock protocol)."
+  - Item 14, Slot trust: "the service keeps in memory one start record per workspace container Id: the
+    `State.StartedAt` of the start this process made, and a trust mark. A start this process makes replaces the
+    container's entry, and removing the container drops it." reads "the service keeps in memory one start record per
+    workspace: the container `Id` and the `State.StartedAt` of the last start this process made, read by an inspect
+    of that `Id` right after the start, and a trust mark. An ensure that started the container (`outcome` `created`
+    or `started`, item 4) replaces the record, unless that inspect fails or finds the container gone, which leaves
+    the record as it is; an ensure that found it running leaves it as it is; `DELETE W` drops it. Every rule below
+    compares a container's current start with the record as a whole, and a start that matches no record counts as no
+    entry: a start by anyone but this process, or a container re-created under the workspace's name, matches none,
+    except in the residuals of Lock protocol (e)."
+  - Same paragraph: "When a cleanup resolves anything but `clean`, or a start fails after the exec start was sent,
+    the service marks that start untrusted before it releases the slot, in the same synchronous step that reads the
+    result, so no run request can take the slot between the result and the mark; then it stops the container, with
+    the effects of `POST W/stop`, and a check still running in another slot of it ends `service-stop`." reads "When
+    a check's exec start was sent and no cleanup of it resolved `clean` (its cleanup resolved anything else, or its
+    start failed and left no process to clean up), the service marks that start untrusted in the same synchronous
+    step that releases the check's slot, before the release, so no run request can take the slot while that start
+    still reads as trusted; then it stops the container, with the effects of `POST W/stop`, as Lock protocol (b)
+    says. Every check of that workspace that holds a slot and has not ended when the stop begins ends
+    `service-stop`, whether it runs or still waits for its start. Once a shutdown has begun, the service marks and
+    asks for no stop (Lock protocol (d)): the next service process has no record of that start, so its first check
+    request there stops the container."
+  - Same paragraph: "A run request for a container whose current start is untrusted or has no entry stops the
+    container first and ends `not-started` with stage `container-not-running`; later run requests end the same way
+    until the container has started again." reads "A run request for a container whose current start is untrusted
+    or has no entry ends `not-started` with stage `container-not-running`, unless it has already ended, and then, in
+    the same hold of the workspace lock, stops the container (Lock protocol (a)); later run requests end the same
+    way until `PUT W` has started it again."
+  - The paragraph "**Obligation for #273: the lock protocol.** ..." up to "is still the one it judged untrusted." is
+    replaced: "**Lock protocol.** Item 8's workspace lock orders the reads of the start record and every stop of
+    this item; a mark takes no lock. (a) A run request reads the record only inside its start's hold of the lock,
+    after it took its slot and after the container inspect of that start, before the archive put, and judges the
+    start that inspect saw. When it refuses the start it writes its end line, unless the request has already ended
+    while the start was inspected (its caller closed, a shutdown began, its start bound passed or a failure of the
+    run ended it; that end stands, with the end line it wrote, if any), then stops the container in the same hold by
+    calling Docker directly, never through a call that takes the lock again, except as (d) says. (b) After a mark,
+    the run releases its slot and, holding no lock, asks for the stop, except as (d) says. That stop waits for the
+    lock like any other call; after taking it, it stops only if the record still names the start the run judged, a
+    fresh inspect shows the container with that same `Id` and `State.StartedAt`, and the container runs. Otherwise it
+    stops nothing; an inspect or a stop that fails stops nothing more and keeps the mark, so the next run request
+    refuses that start by (a). (c) No task that holds a workspace's lock waits, directly or through a promise, for
+    work that needs the same lock: the lock is FIFO and not reentrant, so such a wait would never settle, and that
+    workspace and the idle sweep of every workspace would hang until the service restarts. Each holder waits only
+    for its own Docker calls and the timed waits between them, local file reads and tar builds that take no lock
+    (the course read and starter copy of `PUT W`, the scratch tar of a check start), and the stop hooks, which end
+    checks synchronously without waiting for their cleanups; no holder waits for a check run. (d) Once a shutdown
+    has begun, the service asks for neither stop; a stop asked for before it began may still run while the process
+    exits. (e) The lock orders only this service process's calls. A start by another actor (the host user's
+    `docker start` or `docker restart`, another service process on the same instance) between the inspect a decision
+    read and the call that follows it in the same hold is not seen, so a check can run in, or a stop can stop, a start
+    nobody judged; and an ensure whose start Docker answers 304, because another actor started the container after the
+    ensure's inspect, records that start as its own. A container re-created under the workspace's name matches the
+    record only if Docker gave it the recorded `Id` and it started at the recorded `State.StartedAt` to the nanosecond:
+    Ids are 256 random bits that Docker never checks against past ones, so this is improbable, not excluded."
+  - Consequences, the bullet added by #199: "and later requests end the same way until the workspace has started
+    again." reads "and later requests end the same way until the workspace has started again. Of the requests that
+    hold a slot when that stop begins, one stops the container, once: it ends `not-started container-not-running`
+    unless it had already ended, and every other one that has not ended ends `service-stop`." and "A cleanup result
+    other than `clean` stops the container and so ends the learner's terminal session." reads "A cleanup result
+    other than `clean` stops the container and so ends the learner's terminal session, unless the container has
+    started again or stopped meanwhile or a shutdown began before the stop was asked for (item 14, Lock protocol
+    (d)); when that stop or the inspect before it fails, the next check request that reaches the container stops it
+    (Lock protocol (a), (b))."
