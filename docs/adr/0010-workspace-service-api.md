@@ -442,3 +442,8 @@ contract between them is costly to change once #32 builds its client on it, so i
     started again or stopped meanwhile or a shutdown began before the stop was asked for (item 14, Lock protocol
     (d)); when that stop or the inspect before it fails, the next check request that reaches the container stops it
     (Lock protocol (a), (b))."
+- #293 (Proposed), 2026-12-04. Item 6, the `workspace-identity-mismatch` row, "or a network named
+  `wks-<instance>-net` without the service's labels" reads "or a network named `wks-<instance>-internal` without the
+  service's labels or that is not a bridge, internal, IPv6-less and in gateway mode `isolated` (ADR-0002 item 6 as amended by
+  #293)". The service logs the second case as `WorkspaceNetworkNotIsolatedError`; the answer's code is the same, so
+  clients need no change. Proposed until Stepan accepts it in the #293 PR.

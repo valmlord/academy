@@ -29,7 +29,7 @@ const BASE_INPUT: ContainerSpecInput = {
   limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
 };
 /** The leaves of U-spec's create body outside `Image` and `Labels`, counted by hand from its exact-value test. */
-const BODY_LEAF_COUNT = 22;
+const BODY_LEAF_COUNT = 25;
 
 const limitsArbitrary = fc.record({
   nanoCpus: fc.integer({ min: 1, max: 64_000_000_000 }),

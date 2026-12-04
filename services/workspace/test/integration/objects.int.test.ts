@@ -5,9 +5,14 @@ import {
   createOrAdoptContainer,
   ensureNetwork,
   ensureVolume,
+  GATEWAY_MODE_IPV4_OPTION,
 } from "../../src/docker/objects.js";
 import type { ContainerSpecInput } from "../../src/docker/spec.js";
-import { ImageMissingError, WorkspaceIdentityMismatchError } from "../../src/errors.js";
+import {
+  ImageMissingError,
+  WorkspaceIdentityMismatchError,
+  WorkspaceNetworkNotIsolatedError,
+} from "../../src/errors.js";
 import {
   instanceNetworkName,
   networkLabels,
@@ -56,17 +61,27 @@ describe("ensureNetwork (I-objects-network)", () => {
     const names = [await ensureNetwork(engine, instance), await ensureNetwork(engine, instance)];
     const ids = await networksNamed(networkName);
 
+    const inspected = await inspectObject("network", ids[0] ?? "");
     expect(names).toEqual([networkName, networkName]);
     expect(ids).toHaveLength(1);
-    expect((await inspectObject("network", ids[0] ?? ""))?.labels).toEqual(networkLabels(instance));
+    expect(inspected?.labels).toEqual(networkLabels(instance));
+    // On CI's engine this is the proof that the API create of an isolated internal network works (#293).
+    expect({
+      driver: inspected?.network?.driver,
+      internal: inspected?.network?.internal,
+      enableIPv6: inspected?.network?.enableIPv6,
+      gatewayMode: inspected?.network?.options[GATEWAY_MODE_IPV4_OPTION],
+    }).toEqual({ driver: "bridge", internal: true, enableIPv6: false, gatewayMode: "isolated" });
+    expect(inspected?.network?.ipamGateways).toEqual([]);
   });
 
   it("2: returns a network of ours that already exists, without creating another", async () => {
     const engine = new DockerEngine();
-    const existingId = await createNetwork(networkName, {
-      ...networkLabels(instance),
-      ...runLabels(runId),
-    });
+    const existingId = await createNetwork(
+      networkName,
+      { ...networkLabels(instance), ...runLabels(runId) },
+      { isolated: true },
+    );
 
     const name = await ensureNetwork(engine, instance);
 
@@ -83,6 +98,20 @@ describe("ensureNetwork (I-objects-network)", () => {
     expect(failure).toBeInstanceOf(WorkspaceIdentityMismatchError);
     expect(await networksNamed(networkName)).toEqual([foreignId]);
     expect((await inspectObject("network", foreignId))?.labels).toEqual(runLabels(runId));
+  });
+
+  it("I-network-refused: refuses a network of our name and labels that is not internal, and changes nothing", async () => {
+    const engine = new DockerEngine();
+    const plainId = await createNetwork(networkName, {
+      ...networkLabels(instance),
+      ...runLabels(runId),
+    });
+
+    const failure = await ensureNetwork(engine, instance).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkspaceNetworkNotIsolatedError);
+    expect(await networksNamed(networkName)).toEqual([plainId]);
+    expect((await inspectObject("network", plainId))?.network?.internal).toBe(false);
   });
 });
 

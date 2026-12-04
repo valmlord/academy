@@ -9,9 +9,12 @@ import {
 } from "../../src/docker/spec.js";
 import { ImageMissingError, WorkspaceIdentityMismatchError } from "../../src/errors.js";
 import {
+  instanceNetworkName,
   LABEL,
   LEARNER_GID,
+  LEARNER_HOME,
   LEARNER_UID,
+  networkLabels,
   SPEC_LABEL,
   WORK_DIR,
   type WorkspaceKey,
@@ -22,9 +25,11 @@ import {
 import type { WorkspaceSpec } from "../../src/runtime.js";
 import {
   createIdleContainer,
+  createNetwork,
   docker,
   inspectObject,
   listObjects,
+  networkExists,
   TEST_IMAGE,
 } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT, fixtureSpec, STOP_SECONDS, TEST_LIMITS } from "./fixtures.js";
@@ -113,6 +118,23 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   );
 }
 
+/** The names of the networks a container is attached to, sorted. */
+async function networksOf(containerId: string): Promise<string[]> {
+  const template = "{{range $name, $settings := .NetworkSettings.Networks}}{{$name}} {{end}}";
+  const output = await docker([
+    "inspect",
+    "--type",
+    "container",
+    "--format",
+    template,
+    containerId,
+  ]);
+  return output
+    .split(" ")
+    .filter((name) => name.trim() !== "")
+    .sort();
+}
+
 /** The image Ids of the CLI's `image ls -q`, empty when the reference names no image. */
 async function imageIdsOf(reference: string): Promise<string> {
   return (await docker(["image", "ls", "-q", reference])).trim();
@@ -171,6 +193,50 @@ describe("DockerRuntime.ensureRunning re-creates a workspace that is not running
     expect(await readWorkFile(id)).toBe(CHANGED_CONTENT);
     expect(await volumeCreatedAtMs()).toBe(volumeBefore);
     expect(await containerCount()).toBe(1);
+  });
+
+  it("I-migrate: re-creates a stopped pre-#293 workspace on the internal network, keeping its files and the old network", async () => {
+    const engine = new DockerEngine();
+    const runtime = newRuntime(engine);
+    const first = await runtime.ensureRunning(spec);
+    await changeWorkFile(idOf(first));
+    await engine.stopContainer(idOf(first), STOP_SECONDS);
+    await removeTestObject("container", idOf(first));
+    // The network and the create body every workspace had before #293: not internal, and `Env` only HOME.
+    const oldNetwork = `wks-${instance}-net`;
+    await createNetwork(oldNetwork, { ...networkLabels(instance), ...runLabels(runId) });
+    const current = buildContainerSpec(specInput);
+    const labels = Object.fromEntries(
+      Object.entries(current.Labels).filter(([labelKey]) => labelKey !== SPEC_LABEL),
+    );
+    const oldId = await engine.createContainer(names.container, {
+      ...current,
+      Env: [`HOME=${LEARNER_HOME}`],
+      Labels: labels,
+      HostConfig: { ...current.HostConfig, NetworkMode: oldNetwork },
+    });
+    await engine.startContainer(oldId);
+    await engine.stopContainer(oldId, STOP_SECONDS);
+
+    const result = await runtime.ensureRunning(spec);
+    const id = idOf(result);
+    const initEnvironment = await docker([
+      "exec",
+      id,
+      "sh",
+      "-c",
+      "tr '\\0' '\\n' < /proc/1/environ",
+    ]);
+
+    expect(id).not.toBe(oldId);
+    expect({ outcome: result.outcome, recreated: result.recreated }).toEqual({
+      outcome: "started",
+      recreated: "spec",
+    });
+    expect(await networksOf(id)).toEqual([instanceNetworkName(instance)]);
+    expect(initEnvironment.split("\n")).toContain("HTTPS_PROXY=http://egress:3128");
+    expect(await readWorkFile(id)).toBe(CHANGED_CONTENT);
+    expect(await networkExists(oldNetwork)).toBe(true);
   });
 
   it("I-reuse: starts an unchanged stopped workspace without re-creating it", async () => {

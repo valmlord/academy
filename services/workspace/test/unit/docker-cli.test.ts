@@ -2,7 +2,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DockerCliError, docker } from "../integration/docker-cli.js";
+import { DockerCliError, docker, inspectObject } from "../integration/docker-cli.js";
 
 // PATH is the temp dir alone, never prepended: a missing or mistyped fake then cannot fall through to the
 // real docker CLI and reach the owner's daemon, and an empty dir is how the "cannot be started" case is made.
@@ -86,5 +86,66 @@ describe("docker", () => {
     const failure = await dockerFailure(args);
 
     expect(failure.message).toBe("docker version failed: ");
+  });
+});
+
+const FULL_NETWORK_INSPECT = {
+  id: "n1",
+  name: "wks-x-internal",
+  labels: {},
+  created: "2026-12-04T00:00:00Z",
+  driver: "bridge",
+  internal: true,
+  enableIPv6: false,
+  options: {},
+  ipam: [],
+};
+
+async function writeFakeInspect(printed: Readonly<Record<string, unknown>>): Promise<void> {
+  await writeFakeDocker(`printf '%s\\n' '${JSON.stringify(printed)}'`);
+}
+
+describe("inspectObject, network (A-2)", () => {
+  it.each(["driver", "internal", "enableIPv6"])(
+    "rejects a network inspect without %s instead of defaulting it",
+    async (key) => {
+      const printed: Record<string, unknown> = { ...FULL_NETWORK_INSPECT };
+      delete printed[key];
+      await writeFakeInspect(printed);
+
+      const failure = await inspectObject("network", "n1").catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure instanceof Error ? failure.message : "").toContain(key);
+    },
+  );
+
+  it("reads driver, internal, IPv6 and gateways from a full network inspect", async () => {
+    await writeFakeInspect({ ...FULL_NETWORK_INSPECT, ipam: [{ Subnet: "172.24.0.0/16" }] });
+
+    const inspected = await inspectObject("network", "n1");
+
+    expect(inspected?.network).toEqual({
+      driver: "bridge",
+      internal: true,
+      enableIPv6: false,
+      options: {},
+      ipamGateways: [],
+    });
+  });
+
+  it("reads a container inspect, which has no network fields", async () => {
+    await writeFakeInspect({
+      id: "c1",
+      name: "/wks-x",
+      labels: null,
+      created: "2026-12-04T00:00:00Z",
+      state: "running",
+    });
+
+    const inspected = await inspectObject("container", "c1");
+
+    expect(inspected?.network).toBeNull();
+    expect(inspected?.name).toBe("wks-x");
   });
 });

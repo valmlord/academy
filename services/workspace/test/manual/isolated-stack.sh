@@ -12,8 +12,12 @@
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
-# (NP), and the red runs of design 12.5 marked "Mac recipe", each between `<PREFIX> RED <name> BEGIN` and
-# `<PREFIX> RED <name> END`. Teardown and a final check always run once the preflight passed.
+# (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
+# (the probe workspace joins the service's or db's network), direct-egress and direct-dns (it joins the proxy's
+# network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated),
+# listener-taken (another run's listener holds the C3 port), ipv6-on (it joins an isolated network with IPv6) and
+# no-socket (the service without the Docker socket). Teardown and a
+# final check always run once the preflight passed.
 # Exit 0 only when every check passed, every red run failed as expected and the teardown left nothing behind.
 set -euo pipefail
 
@@ -69,6 +73,13 @@ readonly API=services/workspace/test/network/api.mjs
 readonly PROBE=services/workspace/test/network/probe-isolation.sh
 readonly PROBE_USER=probeuser
 readonly HELPER=probe-helper-$PROJECT-$INSTANCE
+readonly HOST_LISTENER=probe-hostl-$PROJECT-$INSTANCE
+# The red run listener-taken starts it on the C3 port before the probe, with GW_LABEL, and removes it after.
+readonly FOREIGN_LISTENER=probe-foreign-$PROJECT
+# The red runs gateway-path and ipv6-on make these networks, with this label, and remove them after their probe.
+readonly GW_NETWORK=probe-gw-$PROJECT
+readonly V6_NETWORK=probe-v6-$PROJECT
+readonly GW_LABEL=academy.workspace.test-run=gw-$PROJECT
 readonly OWNER_VOLUME=academy_db-data
 readonly OWNER_IMAGE=academy-web:local
 readonly T31_VOLUME=${PROJECT}_db-data
@@ -92,6 +103,15 @@ for image in "${T31_IMAGES[@]}"; do
   if ! out=$(docker image ls -q "$image"); then echo "$PREFIX STOP preflight listing failed"; exit 1; fi
   if [ -n "$out" ]; then echo "$PREFIX STOP leftovers of $PROJECT exist"; exit 1; fi
 done
+# The red runs' networks and the probe's host listener carry no project or instance label.
+probe_leftovers() {
+  docker network ls -q --filter "name=^$GW_NETWORK\$" --filter label=academy.workspace.test-run &&
+    docker network ls -q --filter "name=^$V6_NETWORK\$" --filter label=academy.workspace.test-run &&
+    docker ps -aq --filter "name=^$HOST_LISTENER\$" --filter label=academy.workspace.test-run &&
+    docker ps -aq --filter "name=^$FOREIGN_LISTENER\$" --filter label=academy.workspace.test-run
+}
+if ! out=$(probe_leftovers); then echo "$PREFIX STOP preflight listing failed"; exit 1; fi
+if [ -n "$out" ]; then echo "$PREFIX STOP leftovers of $PROJECT exist"; exit 1; fi
 
 tmp=$(mktemp -d)
 stack_started=""
@@ -129,7 +149,7 @@ YAML
 # the interpolated secrets.
 readonly GUARD_JS='
 import { z } from "zod";
-const [label, root, project, tag, fixtureExport] = process.argv.slice(1);
+const [label, root, project, tag, fixtureExport, instance] = process.argv.slice(1);
 let text = "";
 for await (const chunk of process.stdin) text += chunk;
 const named = z.looseObject({ name: z.string(), external: z.boolean().optional() });
@@ -163,9 +183,13 @@ expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name"
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
 expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
+// The workspace network carries the name the service gives this run instance, not the project prefix (#293).
+expect(networks.workspaces?.name === `wks-${instance}-internal` && networks.workspaces?.external !== true,
+  "networks.workspaces.name");
 for (const [kind, map] of [["networks", networks], ["volumes", volumes]]) {
   for (const [key, value] of Object.entries(map)) {
-    expect(value.name.startsWith(`${project}_`) && value.external !== true, `${kind}.${key}`);
+    const isWorkspaceNetwork = kind === "networks" && key === "workspaces";
+    expect((isWorkspaceNetwork || value.name.startsWith(`${project}_`)) && value.external !== true, `${kind}.${key}`);
   }
 }
 for (const [key, service] of Object.entries(services)) {
@@ -195,7 +219,7 @@ guard() {
   local label=$1 config
   shift
   config=$("$@" config --format json 2>/dev/null) || { echo "$PREFIX FAIL guard $label: compose config failed"; exit 1; }
-  if ! printf '%s' "$config" | (cd services/workspace && node --input-type=module -e "$GUARD_JS" "$label" "$root" "$PROJECT" "$TAG" "$FIXTURE_EXPORT"); then
+  if ! printf '%s' "$config" | (cd services/workspace && node --input-type=module -e "$GUARD_JS" "$label" "$root" "$PROJECT" "$TAG" "$FIXTURE_EXPORT" "$INSTANCE"); then
     unset config
     echo "$PREFIX FAIL guard $label"
     exit 1
@@ -245,6 +269,13 @@ teardown() {
   # Before down: a probe workspace still on a stack network (red runs s-row, d-row) would block its removal.
   ids=$(docker ps -aq "${MANAGED[@]}") || tfail "list of $INSTANCE workspace containers"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f of $INSTANCE workspace containers"; fi
+  # The red runs remove their own networks; this catches a run that stopped before that. No member is left: the
+  # workspace containers went just above.
+  for network in "$GW_NETWORK" "$V6_NETWORK"; do
+    ids=$(docker network ls -q --filter "name=^$network\$" --filter label=academy.workspace.test-run) ||
+      tfail "list of network $network"
+    if [ -n "$ids" ]; then docker network rm $ids >/dev/null || tfail "docker network rm $network"; fi
+  done
   # Before down too: an egress probe container left on ${PROJECT}_egress would block the network's removal and,
   # running the service image, the image removal below.
   ids=$(docker ps -aq --filter "name=^egress-rebind-$PROJECT-" --filter "name=^egress-client-$PROJECT-" \
@@ -271,6 +302,12 @@ teardown() {
   # The probe removes its helper by Id; this only catches a probe killed before its own teardown.
   ids=$(docker ps -aq --filter "name=^$HELPER\$" --filter label=academy.workspace.test-run) || tfail "list of the probe helper"
   if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f $HELPER"; fi
+  ids=$(docker ps -aq --filter "name=^$HOST_LISTENER\$" --filter label=academy.workspace.test-run) ||
+    tfail "list of the probe host listener"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f $HOST_LISTENER"; fi
+  ids=$(docker ps -aq --filter "name=^$FOREIGN_LISTENER\$" --filter label=academy.workspace.test-run) ||
+    tfail "list of the red run's foreign listener"
+  if [ -n "$ids" ]; then docker rm -f $ids >/dev/null || tfail "docker rm -f $FOREIGN_LISTENER"; fi
   rm -rf "$tmp" || tfail "rm -rf of the temp directory"
 
   for kind in ps volume network; do
@@ -496,7 +533,7 @@ api reach
 echo "$PREFIX OK workspace service reaches Docker (P7)"
 "${envv[@]}" "COMPOSE_FILE=docker-compose.yml:$OVERRIDE" bash apps/web/scripts/check-image-migrations.sh
 echo "$PREFIX OK check-image-migrations.sh"
-"${envv[@]}" bash services/workspace/test/network/probe-egress.sh "$PROJECT"
+"${envv[@]}" bash services/workspace/test/network/probe-egress.sh "$PROJECT" "$INSTANCE"
 echo "$PREFIX OK probe egress"
 if [ -n "$with_e2e" ]; then run_e2e_stages; fi
 probe "docker-compose.yml:$OVERRIDE" --rows c2
@@ -507,19 +544,48 @@ echo "$PREFIX OK probe c2 (db published: the D-row target is reachable, positive
 probe docker-compose.yml --rows all
 echo "$PREFIX OK probe all"
 
-# Red runs of 12.5 marked "Mac recipe". join_and_probe <network>: the probe workspace joins one of the stack's
-# networks before the probe; a failed ensure or connect returns 0, which red_run counts as a failed red run.
+# The red runs. join_and_probe <network>: the probe workspace joins a network before the probe; a failed ensure or
+# connect returns 0, which red_run counts as a failed red run.
 join_and_probe() {
   local workspace
   workspace=$(api ensure "$PROBE_USER") || return 0
   docker network connect "$1" "$workspace" || return 0
   probe docker-compose.yml --rows all
 }
+# join_new_network_and_probe <network> <docker network create options...>: join_and_probe on a network made for
+# the red run, removed after the probe, whose own teardown deleted the workspace, so the network has no member.
+join_new_network_and_probe() {
+  local network=$1 rc=0
+  shift
+  docker network create "$@" --label "$GW_LABEL" "$network" >/dev/null || return 0
+  join_and_probe "$network" || rc=$?
+  docker network rm "$network" >/dev/null || echo "$PREFIX FAIL remove of network $network (the teardown retries)"
+  return "$rc"
+}
 # The S row: the probe workspace joins the service's network.
 red_run s-row '^NP S1 FAIL .* REACHABLE$' join_and_probe "${PROJECT}_workspace-api"
-red_run assume-linux '^NP W2a FAIL .* REACHABLE$' probe docker-compose.yml --rows all --assume-platform linux
 # The D2 row: the probe workspace joins db's network while db publishes nothing, so D2 must stay strict.
 red_run d-row '^NP D2 FAIL .* REACHABLE$' join_and_probe "${PROJECT}_default"
+# A workspace with direct egress: the proxy's network is not internal and has a gateway. red_run checks one line,
+# so the same join runs twice, once for the direct connection and once for a resolver that forwards.
+red_run direct-egress '^NP E3 FAIL 1\.1\.1\.1:443 REACHABLE$' join_and_probe "${PROJECT}_egress"
+red_run direct-dns '^NP DNS FAIL api\.anthropic\.com RESOLVED ' join_and_probe "${PROJECT}_egress"
+# An internal network without gateway mode isolated keeps a host address on its bridge.
+red_run gateway-path '^NP G1 FAIL .*:39128 REACHABLE$' join_new_network_and_probe "$GW_NETWORK" --internal
+# Another run's host listener holds the C3 port: the probe's own exits at once and C3 is answered by the other.
+foreign_listener_and_probe() {
+  local id rc=0
+  id=$(docker run -d --pull never --name "$FOREIGN_LISTENER" --network host --label "$GW_LABEL" "$NODE_IMAGE" \
+    node -e "require('node:net').createServer((s) => { s.on('error', () => {}); s.end(); }).listen(39128, '0.0.0.0')") ||
+    return 0
+  probe docker-compose.yml --rows all || rc=$?
+  docker rm -f "$id" >/dev/null || echo "$PREFIX FAIL remove of $FOREIGN_LISTENER (the teardown retries)"
+  return "$rc"
+}
+red_run listener-taken '^NP C3 FAIL probe-hostl-.* running=false after G2 ' foreign_listener_and_probe
+# IPv6 on a workspace interface.
+red_run ipv6-on '^NP N4 FAIL eth1 ' join_new_network_and_probe "$V6_NETWORK" --internal --ipv6 \
+  -o com.docker.network.bridge.gateway_mode_ipv4=isolated
 
 # P7's red run last, then the service gets its socket back so the teardown can delete through the API.
 "${no_socket[@]}" up -d --wait workspace

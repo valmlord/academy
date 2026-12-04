@@ -166,6 +166,9 @@ spec_flags=(
 # spec-flags begin
   --user 1000:1000
   --env HOME=/workspace/home
+  --env HTTPS_PROXY=http://egress:3128
+  --env NO_PROXY=localhost,127.0.0.1,::1
+  --env CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   --workdir /workspace/home/work
   --cpus 2
   --memory 2147483648
@@ -184,7 +187,7 @@ spec_flags=(
 )
 
 # The variable names a container holds; Docker adds HOSTNAME. Any other name is a finding, never added silently.
-env_names_want=$'DISABLE_AUTOUPDATER\nHOME\nHOSTNAME\nLANG\nPATH'
+env_names_want=$'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC\nDISABLE_AUTOUPDATER\nHOME\nHOSTNAME\nHTTPS_PROXY\nLANG\nNO_PROXY\nPATH'
 env_names() {
   docker exec "$1" env | cut -d= -f1 | LC_ALL=C sort
 }
@@ -207,12 +210,15 @@ if [ "$key_test" = yes ]; then
   fi
   expect K-env 0 eq "$env_names_want" -- env_names "$kid"
   k1_pattern='invalid api key|invalid x-api-key|authentication_error|401'
+  # The workspace's HTTPS_PROXY names the egress proxy on the workspace network, which this bridge container is not
+  # on: through it claude waits out the timeout and prints nothing (#293). K0 and K1 drop it for claude only, so
+  # they still prove that claude reads the key; the route through the proxy is probe-isolation.sh's.
   shopt -s nocasematch
-  expect_all K0 nz nre "$k1_pattern" -- docker exec "$kid" timeout 90 claude -p "Reply with OK"
+  expect_all K0 nz nre "$k1_pattern" -- docker exec "$kid" env -u HTTPS_PROXY timeout 90 claude -p "Reply with OK"
   k0=$last_out
   # The fake value is assigned for the docker client only and passed by name, so it is on no command line and in
   # no container config. It has no real key prefix, so no secret scanner flags it.
-  expect_all K1 nz re "$k1_pattern" -- env ANTHROPIC_API_KEY=academy-smoke-not-a-real-key docker exec --env ANTHROPIC_API_KEY "$kid" timeout 90 claude -p "Reply with OK"
+  expect_all K1 nz re "$k1_pattern" -- env ANTHROPIC_API_KEY=academy-smoke-not-a-real-key docker exec --env ANTHROPIC_API_KEY "$kid" env -u HTTPS_PROXY timeout 90 claude -p "Reply with OK"
   k1=$last_out
   shopt -u nocasematch
   expect K1-diff 0 eq '' -- test "$k1" != "$k0"

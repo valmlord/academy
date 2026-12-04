@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { WorkspaceLimits } from "../../src/config.js";
 import type { DockerEngine } from "../../src/docker/engine.js";
+import { WORKSPACE_NETWORK_SETTINGS } from "../../src/docker/objects.js";
 import { buildContainerSpec, type ContainerCreateBody } from "../../src/docker/spec.js";
 import { DockerApiError } from "../../src/errors.js";
 import {
@@ -43,7 +44,7 @@ export async function createWorkspaceObjects(
 ): Promise<WorkspaceNames> {
   const names = workspaceNames(instance, workspaceId(instance, key));
   await engine.createVolume(names.volume, workspaceLabels(instance, key, "volume"));
-  await engine.createNetwork(names.network, networkLabels(instance));
+  await engine.createNetwork(names.network, networkLabels(instance), WORKSPACE_NETWORK_SETTINGS);
   return names;
 }
 

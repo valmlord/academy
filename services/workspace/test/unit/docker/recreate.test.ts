@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { WorkspaceLimits } from "../../../src/config.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
+import { GATEWAY_MODE_IPV4_OPTION } from "../../../src/docker/objects.js";
 import { DockerRuntime } from "../../../src/docker/runtime.js";
 import {
   type ContainerInspect,
@@ -166,7 +167,17 @@ class RecreateDaemon extends DockerEngine {
 
   override async listNetworks(): Promise<NetworkSummary[]> {
     this.calls.push("listNetworks");
-    return [{ Id: "net-id", Name: instanceNetworkName(INSTANCE), Labels: networkLabels(INSTANCE) }];
+    return [
+      {
+        Id: "net-id",
+        Name: instanceNetworkName(INSTANCE),
+        Labels: networkLabels(INSTANCE),
+        Driver: "bridge",
+        Internal: true,
+        EnableIPv6: false,
+        Options: { [GATEWAY_MODE_IPV4_OPTION]: "isolated" },
+      },
+    ];
   }
 
   override async createNetwork(name: string, _labels: Labels): Promise<string> {

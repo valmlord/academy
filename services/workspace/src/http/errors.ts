@@ -16,6 +16,7 @@ import {
   StarterTooLargeError,
   WorkspaceBusyError,
   WorkspaceIdentityMismatchError,
+  WorkspaceNetworkNotIsolatedError,
   WorkspaceNotFoundError,
   WorkspaceNotRunningError,
 } from "../errors.js";
@@ -54,6 +55,7 @@ const CLASS_MAP: ReadonlyArray<readonly [ErrorClass, number, string]> = [
   // A file-layer error that escaped its catch on the PUT path still answers as an unreadable course.
   [CourseFileError, 500, "course-unreadable"],
   [WorkspaceIdentityMismatchError, 500, "workspace-identity-mismatch"],
+  [WorkspaceNetworkNotIsolatedError, 500, "workspace-identity-mismatch"],
   [DockerApiError, 502, "docker-error"],
   // Docker answered, but contradicted itself (name taken, no container); a retry of the ensure converges.
   [ContainerNameUnresolvedError, 502, "docker-error"],

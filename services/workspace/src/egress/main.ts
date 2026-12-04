@@ -1,7 +1,6 @@
 import { errorKindAndCode } from "../log-fields.js";
+import { EGRESS_PORT } from "./policy.js";
 import { createEgressServer, logLine } from "./server.js";
-
-const EGRESS_PORT = 3128;
 
 const server = createEgressServer();
 // A failed listen (EADDRINUSE) ends the process; `restart: unless-stopped` starts it again.

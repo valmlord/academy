@@ -162,3 +162,12 @@ the final choice and Stepan accepts it with this ADR.
       state like the terminal's (F9).
   16. A first workbench load through the bridge completes within `EDITOR_READY_TIMEOUT_SECONDS`. Fallback: #40
       returns to this ADR with the measurement before choosing another transport.
+
+## Amendments
+- #293 (Proposed), 2026-12-04. Context: since #293 a workspace's `Env` holds the constants of ADR-0002 item 5 as
+  amended by #293 (`HOME` and the egress proxy variables), and workspaces sit on `wks-<instance>-internal`, whose
+  only other member is the egress proxy (ADR-0002 item 6 as amended by #293). Neither web nor the service is on it,
+  so the decision stands. Of the probe rows S1-S4 it cites, S1, S3 and S4 still hold; S2 (the gateway on the
+  service port) is gone, replaced by row G1, which opens sockets on the same ports at the first host address
+  of the workspace network's IPv4 subnet and at its reported gateway, if any (ADR-0002 item 6 as amended by #293). code-server reaches no host outside ADR-0002 item 15's
+  allowlist.

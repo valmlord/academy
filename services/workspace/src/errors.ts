@@ -238,6 +238,22 @@ export class WorkspaceIdentityMismatchError extends Error {
   }
 }
 
+/**
+ * The instance network carries our labels but is not a bridge, internal, IPv6-less and in gateway mode `isolated`
+ * (HTTP 500 `workspace-identity-mismatch`, ADR-0010 as amended by #293). Nothing was changed.
+ */
+export class WorkspaceNetworkNotIsolatedError extends Error {
+  readonly networkName: string;
+
+  constructor(networkName: string) {
+    super(
+      `workspace network ${networkName} is not an internal bridge with gateway mode isolated and IPv6 off; nothing was changed`,
+    );
+    this.name = "WorkspaceNetworkNotIsolatedError";
+    this.networkName = networkName;
+  }
+}
+
 /** The lesson exists but declares no `workspace` (HTTP 422 `lesson-has-no-workspace`). */
 export class LessonHasNoWorkspaceError extends Error {
   readonly courseId: string;

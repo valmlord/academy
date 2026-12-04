@@ -41,6 +41,12 @@ declare module "dockerode" {
     Labels: Record<string, string>;
   }
 
+  interface NetworkCreateBody extends ObjectCreateBody {
+    Internal: boolean;
+    EnableIPv6: boolean;
+    Options: Record<string, string>;
+  }
+
   interface ContainerHandle extends Inspectable {
     start(): Promise<unknown>;
     /** `t`: seconds between SIGTERM and SIGKILL. */
@@ -95,7 +101,9 @@ declare module "dockerode" {
     /** Resolves with a handle whose `name` is the volume's name. */
     createVolume(options: SplitRequest<Record<string, never>, ObjectCreateBody>): Promise<unknown>;
     /** Resolves with a handle whose `id` is the network's Id. */
-    createNetwork(options: SplitRequest<Record<string, never>, ObjectCreateBody>): Promise<unknown>;
+    createNetwork(
+      options: SplitRequest<Record<string, never>, NetworkCreateBody>,
+    ): Promise<unknown>;
     /** The name goes in the query, the create body (the engine's own type) as JSON; resolves with a handle on the Id. */
     createContainer(options: SplitRequest<{ name: string }, object>): Promise<unknown>;
   }

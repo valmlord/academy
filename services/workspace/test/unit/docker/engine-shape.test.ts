@@ -97,8 +97,24 @@ describe("engine response shape", () => {
 
   it("a bad label inside a network list rejects with the item index and <key>", async () => {
     const socketPath = await daemonAnswering(`/${ENGINE_API_VERSION}/networks`, [
-      { Id: "n1", Name: "wks-net-ok", Labels: { managed: "true" } },
-      { Id: "n2", Name: "wks-net-bad", Labels: { "evil\nkey": 5 } },
+      {
+        Id: "n1",
+        Name: "wks-net-ok",
+        Labels: { managed: "true" },
+        Driver: "bridge",
+        Internal: true,
+        EnableIPv6: false,
+        Options: {},
+      },
+      {
+        Id: "n2",
+        Name: "wks-net-bad",
+        Labels: { "evil\nkey": 5 },
+        Driver: "bridge",
+        Internal: true,
+        EnableIPv6: false,
+        Options: {},
+      },
     ]);
     const engine = new DockerEngine({ socketPath });
 
@@ -106,5 +122,24 @@ describe("engine response shape", () => {
 
     expect(failure).toBeInstanceOf(DockerResponseShapeError);
     expect(failure).toMatchObject({ operation: "list networks", issuePath: "1.Labels.<key>" });
+  });
+
+  it("a network list item without Driver rejects with the item index and Driver", async () => {
+    const socketPath = await daemonAnswering(`/${ENGINE_API_VERSION}/networks`, [
+      {
+        Id: "n1",
+        Name: "wks-net-ok",
+        Labels: { managed: "true" },
+        Internal: true,
+        EnableIPv6: false,
+        Options: {},
+      },
+    ]);
+    const engine = new DockerEngine({ socketPath });
+
+    const failure = await rejectionOf(engine.listNetworks({ label: ["managed=true"] }));
+
+    expect(failure).toBeInstanceOf(DockerResponseShapeError);
+    expect(failure).toMatchObject({ operation: "list networks", issuePath: "0.Driver" });
   });
 });
