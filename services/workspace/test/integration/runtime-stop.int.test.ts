@@ -444,7 +444,7 @@ describe("network", () => {
     const interfaces = (await learnerExec(id, ["ip", "-o", "-4", "addr", "show"])).stdout;
     await waitForReply(learner, sameHelper);
     // The other helper serves its own network right before the negative probe, and the peer probes it again
-    // right after, so a timeout from the learner means isolation, not a dead helper.
+    // right after, so an ENETUNREACH from the learner means isolation, not a dead helper.
     await waitForReply(peer, otherHelper);
     const isolation = await probe(learner, otherHelper.address);
     const after = await probe(peer, otherHelper.address);
@@ -456,11 +456,22 @@ describe("network", () => {
       .split("\n")
       .map((line) => line.split(/\s+/)[1]);
     const afterMessage = `peer probe after the isolation probe: ${formatOutcome(after)}; ${otherStatus.diagnosis}`;
-    const isolationMessage = `expected TIMEOUT connect from the learner, got ${formatOutcome(isolation)}`;
+    const isolationMessage = `expected ERROR ENETUNREACH from the learner, got ${formatOutcome(isolation)}`;
     expect(interfaceNames.sort(), interfaces).toEqual(["eth0", "lo"]);
     expect(after, afterMessage).toEqual({ kind: "reply", text: "ok" });
     expect(sameStatus.state, sameStatus.diagnosis).toBe("running");
     expect(otherStatus.state, otherStatus.diagnosis).toBe("running");
-    expect(isolation, isolationMessage).toEqual({ kind: "timeout", phase: "connect" });
+    expect(isolation, isolationMessage).toEqual({ kind: "error", code: "ENETUNREACH" });
+  });
+
+  it("I-network-route: a running workspace has no default route, only its own subnet", async () => {
+    const id = await runningWorkspace(newRuntime(new DockerEngine()));
+
+    const routes = await learnerExec(id, ["ip", "-o", "-4", "route"]);
+
+    const lines = routes.stdout.split("\n").filter((line) => line.trim() !== "");
+    expect(routes.exitCode, routes.stderr).toBe(0);
+    expect(lines, routes.stdout).toHaveLength(1);
+    expect(lines[0], routes.stdout).toMatch(/^\d+\.\d+\.\d+\.\d+\/\d+ dev eth0 /);
   });
 });

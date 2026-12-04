@@ -6,8 +6,9 @@ import { TEST_LABEL } from "../support/sweep-predicate.js";
 // The harness talks to Docker through the CLI, never through the engine under test, so a bug in the product
 // cannot widen what the harness lists or removes. Every call that prints object data uses one of the explicit
 // templates below. Their fields come only from the read allowlist of design 16.5 H2 (Id, Name, State.Status,
-// Created, Labels): never a bare inspect, never `{{json .}}` or `.Config`, because the harness addresses objects
-// this run did not create, and a full inspect prints the environment of the owner's containers.
+// Created, Labels; for networks also Internal, EnableIPv6, Options and IPAM.Config, #293): never a bare inspect,
+// never `{{json .}}` or `.Config`, because the harness addresses objects this run did not create, and a full
+// inspect prints the environment of the owner's containers.
 
 const run = promisify(execFile);
 
@@ -171,7 +172,7 @@ const INSPECT_TEMPLATE: Readonly<Record<ObjectKind, string>> = {
   volume:
     '{"id":{{json .Name}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .CreatedAt}}}',
   network:
-    '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .Created}}}',
+    '{"id":{{json .Id}},"name":{{json .Name}},"labels":{{json .Labels}},"created":{{json .Created}},"internal":{{json .Internal}},"enableIPv6":{{json .EnableIPv6}},"options":{{json .Options}},"ipam":{{json .IPAM.Config}}}',
 };
 
 const inspectedSchema = z.object({
@@ -180,7 +181,19 @@ const inspectedSchema = z.object({
   labels: z.record(z.string(), z.string()).nullable(),
   created: z.string(),
   state: z.string().optional(),
+  internal: z.boolean().optional(),
+  enableIPv6: z.boolean().optional(),
+  options: z.record(z.string(), z.string()).nullish(),
+  ipam: z.array(z.looseObject({ Gateway: z.string().optional() })).nullish(),
 });
+
+/** What a network inspect says about isolation (#293); the gateways are the IPAM config's non-empty ones. */
+export interface InspectedNetworkSettings {
+  internal: boolean;
+  enableIPv6: boolean;
+  options: Readonly<Record<string, string>>;
+  ipamGateways: readonly string[];
+}
 
 /** One object as the harness sees it. `id` is the Id for containers and networks and the name for volumes. */
 export interface InspectedObject {
@@ -190,6 +203,8 @@ export interface InspectedObject {
   labels: Readonly<Record<string, string>>;
   createdAtMs: number;
   state: string | null;
+  /** Set for networks only. */
+  network: InspectedNetworkSettings | null;
 }
 
 // The CLI words a missing object differently per kind ("No such volume", "network <id> not found").
@@ -220,6 +235,17 @@ export async function inspectObject(
     labels: parsed.labels ?? {},
     createdAtMs: Date.parse(parsed.created),
     state: parsed.state ?? null,
+    network:
+      kind === "network"
+        ? {
+            internal: parsed.internal ?? false,
+            enableIPv6: parsed.enableIPv6 ?? false,
+            options: parsed.options ?? {},
+            ipamGateways: (parsed.ipam ?? []).flatMap((config) =>
+              config.Gateway === undefined || config.Gateway === "" ? [] : [config.Gateway],
+            ),
+          }
+        : null,
   };
 }
 
@@ -257,13 +283,26 @@ export async function createVolume(
 
 const POOL_EXHAUSTED = "could not find an available, non-overlapping IPv4 address pool";
 
-/** Returns the network Id. An exhausted address pool usually means leftovers of interrupted runs. */
+/** The CLI form of the service's `WORKSPACE_NETWORK_SETTINGS` (#293). */
+const ISOLATED_NETWORK_ARGS = [
+  "--internal",
+  "--ipv6=false",
+  "-o",
+  "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+];
+
+/**
+ * Returns the network Id. A plain network unless `isolated`, which makes it the way the service makes the
+ * instance network. An exhausted address pool usually means leftovers of interrupted runs.
+ */
 export async function createNetwork(
   name: string,
   labels: Readonly<Record<string, string>>,
+  { isolated }: { isolated: boolean } = { isolated: false },
 ): Promise<string> {
+  const settingArgs = isolated ? ISOLATED_NETWORK_ARGS : [];
   try {
-    return (await docker(["network", "create", ...labelArgs(labels), name])).trim();
+    return (await docker(["network", "create", ...settingArgs, ...labelArgs(labels), name])).trim();
   } catch (error: unknown) {
     if (error instanceof DockerCliError && error.stderr.includes(POOL_EXHAUSTED)) {
       console.error(

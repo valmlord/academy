@@ -97,8 +97,22 @@ describe("engine response shape", () => {
 
   it("a bad label inside a network list rejects with the item index and <key>", async () => {
     const socketPath = await daemonAnswering(`/${ENGINE_API_VERSION}/networks`, [
-      { Id: "n1", Name: "wks-net-ok", Labels: { managed: "true" } },
-      { Id: "n2", Name: "wks-net-bad", Labels: { "evil\nkey": 5 } },
+      {
+        Id: "n1",
+        Name: "wks-net-ok",
+        Labels: { managed: "true" },
+        Internal: true,
+        EnableIPv6: false,
+        Options: {},
+      },
+      {
+        Id: "n2",
+        Name: "wks-net-bad",
+        Labels: { "evil\nkey": 5 },
+        Internal: true,
+        EnableIPv6: false,
+        Options: {},
+      },
     ]);
     const engine = new DockerEngine({ socketPath });
 

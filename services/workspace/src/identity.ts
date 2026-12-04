@@ -49,9 +49,12 @@ export function workspaceId(instance: string, key: WorkspaceKey): string {
   return createHash("sha256").update(input).digest("hex").slice(0, ID_HEX_LENGTH);
 }
 
-/** One network per instance, shared by its workspaces and by no compose service (design 4.7.1). */
+/**
+ * One network per instance, shared by its workspaces and the egress proxy; declared by docker-compose.yml (network
+ * `workspaces`) and created by the service the same way when missing (ADR-0002 item 6 as amended by #293).
+ */
 export function instanceNetworkName(instance: string): string {
-  return `${NAME_PREFIX}-${instance}-net`;
+  return `${NAME_PREFIX}-${instance}-internal`;
 }
 
 export function workspaceNames(instance: string, id: string): WorkspaceNames {

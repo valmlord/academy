@@ -60,7 +60,7 @@ describe("workspace id and names", () => {
     expect(workspaceNames("local", "0123456789abcdef0123")).toEqual({
       container: "wks-local-0123456789abcdef0123",
       volume: "wks-local-0123456789abcdef0123-files",
-      network: "wks-local-net",
+      network: "wks-local-internal",
     });
   });
 });

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DockerEngine } from "../../../src/docker/engine.js";
-import { createOrAdoptContainer, ensureVolume } from "../../../src/docker/objects.js";
+import {
+  createOrAdoptContainer,
+  ensureVolume,
+  GATEWAY_MODE_IPV4_OPTION,
+} from "../../../src/docker/objects.js";
 import {
   type ContainerInspect,
   NEVER_STARTED_AT,
@@ -73,7 +77,16 @@ function containerOf(id: string, labels: Labels): ContainerInspect {
 }
 
 function instanceNetwork(): NetworkSummary[] {
-  return [{ Id: "net-id", Name: instanceNetworkName(INSTANCE), Labels: networkLabels(INSTANCE) }];
+  return [
+    {
+      Id: "net-id",
+      Name: instanceNetworkName(INSTANCE),
+      Labels: networkLabels(INSTANCE),
+      Internal: true,
+      EnableIPv6: false,
+      Options: { [GATEWAY_MODE_IPV4_OPTION]: "isolated" },
+    },
+  ];
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { WorkspaceLimits } from "../config.js";
+import { EGRESS_PORT } from "../egress/policy.js";
 import {
   LEARNER_GID,
   LEARNER_HOME,
@@ -42,6 +43,20 @@ const SCRATCH_DIR = "/tmp";
 export const STOP_TIMEOUT_SECONDS = 10;
 /** Keeps the container alive; every process comes from exec (#32). */
 const KEEPER_COMMAND = ["sleep", "infinity"];
+/** The compose service name of the egress proxy, which compose makes a DNS alias on the workspace network. */
+const EGRESS_PROXY_URL = `http://egress:${EGRESS_PORT}`;
+/**
+ * Constants only, so no secret enters the digest label. A convenience, not the control: the network has no other
+ * way out (ADR-0002 items 5 and 6 as amended by #293). No HTTP_PROXY: the proxy refuses plain HTTP, and loopback
+ * dev servers under any name stay off the proxy path.
+ */
+const WORKSPACE_ENV: readonly string[] = [
+  `HOME=${LEARNER_HOME}`,
+  `HTTPS_PROXY=${EGRESS_PROXY_URL}`,
+  "NO_PROXY=localhost,127.0.0.1,::1",
+  // Every host it turns off is outside the egress allowlist, so that traffic could only be denied.
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+];
 
 export interface ContainerCreateBody {
   Image: string;
@@ -79,9 +94,9 @@ function hardenedBody(input: ContainerSpecInput): Omit<ContainerCreateBody, "Ima
   return {
     // Numeric, so no passwd entry in the image is needed or trusted.
     User: `${LEARNER_UID}:${LEARNER_GID}`,
-    // Exactly this one constant: no value from the service's config enters this `Env`. Of the bodies sent to Docker,
-    // only a terminal shell's exec `Env` carries the agent key (ADR-0002 item 14).
-    Env: [`HOME=${LEARNER_HOME}`],
+    // Constants only: no value from the service's config enters this `Env`; of the bodies sent to Docker, only a
+    // terminal shell's exec `Env` carries the agent key (ADR-0002 item 14).
+    Env: [...WORKSPACE_ENV],
     WorkingDir: WORK_DIR,
     Cmd: [...KEEPER_COMMAND],
     StopTimeout: STOP_TIMEOUT_SECONDS,

@@ -125,7 +125,8 @@ services:
     mem_limit: 256m
     pids_limit: 64
     cpus: 1
-    networks: [egress]
+    # egress: its way out. workspaces: the only member that workspaces can reach (ADR-0002 item 15 as amended by #293).
+    networks: [egress, workspaces]
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     healthcheck:
       test:
@@ -145,6 +146,21 @@ networks:
   workspace-api:
     internal: true
   egress: {}   # not internal: the proxy's only way out; the proxy is its only member
+  # The workspace network (ADR-0002 item 6 as amended by #293): no route out, no IPv4 host address on the bridge, so
+  # the proxy is a workspace's only way out. Its name and labels are the workspace service's (identity.ts); the
+  # service refuses it unless it is internal, isolated and IPv6-less. Stop workspaces before changing this block:
+  # compose re-creates a changed network, which fails while a workspace is on it and leaves egress stopped.
+  workspaces:
+    name: wks-${WORKSPACE_INSTANCE:-local}-internal
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    labels:
+      academy.workspace.managed: "true"
+      academy.workspace.schema: "1"
+      academy.workspace.instance: ${WORKSPACE_INSTANCE:-local}
+      academy.workspace.role: network
 
 volumes:
   db-data:

@@ -18,7 +18,7 @@ const INPUT: ContainerSpecInput = {
   limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
 };
 // Changes with any change of the create body outside Image and Labels, and such a change re-creates every workspace at its next start (ADR-0002 item 5 as amended by #92).
-const SPEC_DIGEST_PIN = "7ccd68cf68cb1e5eb9b787943e3aebf63b50967748fc0fbbb36e24c2345e5c7b";
+const SPEC_DIGEST_PIN = "2a4256fbfdffc432b1c54c68bbdac0200b84b9bb0b7d0ead7eba2eac2dfefa71";
 
 describe("buildContainerSpec", () => {
   it("has exactly the allowlisted top-level keys", () => {
@@ -57,7 +57,12 @@ describe("buildContainerSpec", () => {
     expect(spec).toStrictEqual({
       Image: "academy-workspace:dev",
       User: "1000:1000",
-      Env: ["HOME=/workspace/home"],
+      Env: [
+        "HOME=/workspace/home",
+        "HTTPS_PROXY=http://egress:3128",
+        "NO_PROXY=localhost,127.0.0.1,::1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+      ],
       WorkingDir: "/workspace/home/work",
       Cmd: ["sleep", "infinity"],
       Labels: {
@@ -84,7 +89,7 @@ describe("buildContainerSpec", () => {
         ReadonlyRootfs: true,
         Init: true,
         RestartPolicy: { Name: "no" },
-        NetworkMode: "wks-local-net",
+        NetworkMode: "wks-local-internal",
         Mounts: [
           {
             Type: "volume",

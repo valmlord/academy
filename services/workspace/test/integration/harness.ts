@@ -1,6 +1,7 @@
 import { hostname } from "node:os";
 import { afterEach, beforeEach, inject } from "vitest";
 import { z } from "zod";
+import { instanceNetworkName } from "../../src/identity.js";
 import { isSweepable, type SweepContext, TEST_LABEL } from "../support/sweep-predicate.js";
 import {
   createVolume,
@@ -179,7 +180,7 @@ async function assertCleanStart(runId: string, instance: string): Promise<void> 
         leftovers.push(`${kind} ${ref} of this run`);
     }
   }
-  const network = `wks-${instance}-net`;
+  const network = instanceNetworkName(instance);
   if (await networkExists(network)) leftovers.push(`network ${network}`);
   if (leftovers.length > 0) {
     throw new TestHarnessError(

@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
 import { CONFIG_DEFAULTS, CONFIG_VARIABLES, type ConfigVariable } from "../../src/config.js";
+import { WORKSPACE_NETWORK_SETTINGS } from "../../src/docker/objects.js";
+import { instanceNetworkName, networkLabels } from "../../src/identity.js";
 
 // U-compose (design 12.1): the compose files are the deployment's security boundary (no host port for the
 // service, an internal network, db unpublished by default), so their shape is asserted, not trusted.
@@ -25,7 +27,18 @@ const serviceSchema = z.looseObject({
 
 const composeSchema = z.looseObject({
   services: z.record(z.string(), serviceSchema),
-  networks: z.record(z.string(), z.looseObject({ internal: z.boolean().optional() })).optional(),
+  networks: z
+    .record(
+      z.string(),
+      z.looseObject({
+        name: z.string().optional(),
+        internal: z.boolean().optional(),
+        enable_ipv6: z.boolean().optional(),
+        driver_opts: z.record(z.string(), z.string()).optional(),
+        labels: z.record(z.string(), z.string()).optional(),
+      }),
+    )
+    .optional(),
 });
 
 function readYaml(file: string): unknown {
@@ -152,8 +165,8 @@ describe("docker-compose.yml, web and the service (#32)", () => {
   });
 });
 
-// #88: the egress proxy sits alone on its own network, which is not internal; nothing routes a workspace through
-// it yet.
+// #88: the egress proxy sits alone on its own network, which is not internal; #293 also puts it on the workspace
+// network, the workspaces' only way out.
 describe("docker-compose.yml, the egress proxy (U-compose)", () => {
   const rawServices = z
     .looseObject({ services: z.record(z.string(), z.record(z.string(), z.unknown())) })
@@ -172,7 +185,7 @@ describe("docker-compose.yml, the egress proxy (U-compose)", () => {
       mem_limit: "256m",
       pids_limit: 64,
       cpus: 1,
-      networks: ["egress"],
+      networks: ["egress", "workspaces"],
       logging: { driver: "json-file", options: { "max-size": "10m", "max-file": "3" } },
       healthcheck: {
         test: [
@@ -209,7 +222,36 @@ describe("docker-compose.yml, the egress proxy (U-compose)", () => {
     expect(compose.networks).toHaveProperty("egress");
     expect(compose.networks?.["egress"]?.internal).toBeUndefined();
     expect(members).toEqual(["egress"]);
-    expect(service("egress").networks).toEqual(["egress"]);
+    expect(service("egress").networks).toEqual(["egress", "workspaces"]);
+  });
+});
+
+describe("docker-compose.yml, the workspace network (U-compose-net)", () => {
+  // The workspace service gets this same text as WORKSPACE_INSTANCE, so compose substitutes one value into both.
+  const COMPOSE_INSTANCE = "${WORKSPACE_INSTANCE:-local}";
+  const workspaces = compose.networks?.["workspaces"];
+
+  it("declares network workspaces with the service's name for the default instance", () => {
+    expect(workspaces?.name).toBe(instanceNetworkName(COMPOSE_INSTANCE));
+  });
+
+  it("makes it internal, IPv6-less and isolated with exactly the service's options", () => {
+    expect(workspaces?.internal).toBe(true);
+    expect(workspaces?.enable_ipv6).toBe(false);
+    expect(workspaces?.driver_opts).toEqual(WORKSPACE_NETWORK_SETTINGS.Options);
+  });
+
+  it("labels it with the service's network labels", () => {
+    expect(workspaces?.labels).toEqual(networkLabels(COMPOSE_INSTANCE));
+  });
+
+  it("puts only egress on it, and egress on exactly egress and workspaces", () => {
+    const members = Object.entries(compose.services)
+      .filter(([, other]) => (other.networks ?? []).includes("workspaces"))
+      .map(([name]) => name);
+
+    expect(members).toEqual(["egress"]);
+    expect(service("egress").networks).toEqual(["egress", "workspaces"]);
   });
 });
 

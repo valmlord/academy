@@ -93,7 +93,17 @@ export const volumeListSchema = z.object({
 });
 
 export const networkListSchema = z.array(
-  z.object({ Id: z.string().min(1), Name: z.string().min(1), Labels: labelsSchema }),
+  z.object({
+    Id: z.string().min(1),
+    Name: z.string().min(1),
+    Labels: labelsSchema,
+    Internal: z.boolean(),
+    EnableIPv6: z.boolean(),
+    Options: z
+      .record(z.string(), z.string())
+      .nullish()
+      .transform((options) => options ?? {}),
+  }),
 );
 export type NetworkSummary = z.infer<typeof networkListSchema>[number];
 

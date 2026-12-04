@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Egress proxy probe (ADR-0002 item 15): what the stack's egress proxy lets through, from client containers on its
 # network, and what a proxy whose allowed name resolves to a non-public address refuses.
-#   probe-egress.sh <project>
+#   probe-egress.sh <project> <instance>
 # Never runs compose up or down. Uses only `docker inspect` and `docker logs` of the stack's proxy, and
 # `docker run`/`ps`/`rm` of its own containers: clients and "rebind" proxies, which run the stack proxy's image with
 # `--add-host api.anthropic.com:<address>` so that name resolves to a loopback, private, link-local, CGNAT or
@@ -11,13 +11,15 @@
 set -uo pipefail
 
 usage() {
-  echo "usage: probe-egress.sh <project>" >&2
+  echo "usage: probe-egress.sh <project> <instance>" >&2
   exit 2
 }
 
-[ $# -eq 1 ] || usage
+[ $# -eq 2 ] || usage
 project=$1
+instance=$2
 [[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || usage
+[[ $instance =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || usage
 if [ "$project" = academy ] && [ "${CI:-}" != true ]; then
   echo "EG refused: project academy is probed only in CI (CI=true)" >&2
   exit 2
@@ -26,6 +28,8 @@ fi
 readonly CLIENT_IMAGE=node:22.23.4-alpine
 readonly PROXY_CONTAINER=$project-egress-1
 readonly NETWORK=${project}_egress
+# The workspace network the proxy also serves (ADR-0002 item 15 as amended by #293).
+readonly WORKSPACE_NETWORK=wks-$instance-internal
 readonly RUN_LABEL="academy.workspace.test-run=egress-$(date +%s)"
 readonly HARDENING="65534:65534 true [ALL] [no-new-privileges:true]"
 readonly AUTH_CANARY=ZWdyZXNzLXByb2Jl
@@ -150,17 +154,21 @@ rebind_row() {
   docker rm -f "$name" >/dev/null || fail teardown "remove of $name"
 }
 
-# H1: the hardening compose asks for, and no network but egress.
+# sorted_words <words>: the words sorted and joined by single spaces, so two network lists compare as sets.
+sorted_words() { tr ' ' '\n' <<<"$1" | grep -v '^$' | sort | paste -sd' ' -; }
+
+# H1: the hardening compose asks for, and exactly the networks egress and the workspace network.
 hardening=$(docker inspect --format \
   '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' \
   "$PROXY_CONTAINER") || hardening=""
 networks=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' \
   "$PROXY_CONTAINER") || networks=""
-networks=${networks% }
-if [ "$hardening" = "$HARDENING" ] && [ "$networks" = "$NETWORK" ]; then
+networks=$(sorted_words "$networks")
+networks_want=$(sorted_words "$NETWORK $WORKSPACE_NETWORK")
+if [ "$hardening" = "$HARDENING" ] && [ "$networks" = "$networks_want" ]; then
   ok H1 "$PROXY_CONTAINER $hardening networks=$networks"
 else
-  fail H1 "$PROXY_CONTAINER ${hardening:-no inspect} networks=${networks:-none}"
+  fail H1 "$PROXY_CONTAINER ${hardening:-no inspect} networks=${networks:-none} (expected $networks_want)"
 fi
 
 tls_row X1 api.anthropic.com

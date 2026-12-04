@@ -15,6 +15,7 @@ import {
   StarterTooLargeError,
   WorkspaceBusyError,
   WorkspaceIdentityMismatchError,
+  WorkspaceNetworkNotIsolatedError,
   WorkspaceNotFoundError,
   WorkspaceNotRunningError,
 } from "../../../src/errors.js";
@@ -77,6 +78,11 @@ describe("error mapping", () => {
     },
     {
       error: new WorkspaceIdentityMismatchError("wks-local-x"),
+      status: 500,
+      code: "workspace-identity-mismatch",
+    },
+    {
+      error: new WorkspaceNetworkNotIsolatedError("wks-local-internal"),
       status: 500,
       code: "workspace-identity-mismatch",
     },

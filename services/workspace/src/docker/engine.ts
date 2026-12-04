@@ -39,6 +39,13 @@ import { checkExecStartBody, detachedExecStartBody, execStartBody } from "./spec
 // The only module that talks to dockerode (U-boundary). The Engine API is HTTP over the daemon's unix socket;
 // every response is validated before use.
 
+/** The network create fields the caller decides; the engine sends them as given. */
+export interface WorkspaceNetworkSettings {
+  Internal: boolean;
+  EnableIPv6: boolean;
+  Options: Readonly<Record<string, string>>;
+}
+
 /** Every path is prefixed with it, so a daemon upgrade cannot change the shape of a response (ADR-0002). */
 export const ENGINE_API_VERSION = "v1.44";
 /**
@@ -188,9 +195,17 @@ export class DockerEngine {
    * Returns the new network's Id. An existing name is answered with 409 (`DockerApiError`), which the caller
    * reads as "someone else holds this name" and resolves by listing (design 6.1 `ensureNetwork`).
    */
-  async createNetwork(name: string, labels: Labels): Promise<string> {
+  async createNetwork(
+    name: string,
+    labels: Labels,
+    settings: WorkspaceNetworkSettings,
+  ): Promise<string> {
+    const { Internal, EnableIPv6, Options } = settings;
     const handle = await call("create network", () =>
-      this.#docker.createNetwork({ _query: {}, _body: { Name: name, Labels: { ...labels } } }),
+      this.#docker.createNetwork({
+        _query: {},
+        _body: { Name: name, Labels: { ...labels }, Internal, EnableIPv6, Options: { ...Options } },
+      }),
     );
     return parseResponse("create network", idHandleSchema, handle).id;
   }

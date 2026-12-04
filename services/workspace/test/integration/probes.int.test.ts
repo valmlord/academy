@@ -6,9 +6,11 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { StarterItem } from "../../src/course/starter.js";
 import { DockerEngine } from "../../src/docker/engine.js";
+import { WORKSPACE_NETWORK_SETTINGS } from "../../src/docker/objects.js";
 import { NEVER_STARTED_AT } from "../../src/docker/schemas.js";
 import { buildStarterTar } from "../../src/docker/tar.js";
 import {
+  instanceNetworkName,
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
@@ -37,10 +39,16 @@ const { runId, instance } = useTestInstance("probes.int.test.ts");
 describe("P4: network name conflicts", () => {
   it("answers 409 to a second network create with the same name, and keeps the first network", async () => {
     const engine = new DockerEngine();
-    const name = `wks-${instance}-net`;
-    const firstId = await engine.createNetwork(name, networkLabels(instance));
+    const name = instanceNetworkName(instance);
+    const firstId = await engine.createNetwork(
+      name,
+      networkLabels(instance),
+      WORKSPACE_NETWORK_SETTINGS,
+    );
 
-    const status = await statusOf(engine.createNetwork(name, networkLabels(instance)));
+    const status = await statusOf(
+      engine.createNetwork(name, networkLabels(instance), WORKSPACE_NETWORK_SETTINGS),
+    );
     console.log(`P4 network create on an existing name status=${String(status)}`);
 
     expect(status).toBe(409);
