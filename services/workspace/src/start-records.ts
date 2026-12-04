@@ -34,6 +34,10 @@ export class StartRecords {
     return record.isTrusted ? "trusted" : "untrusted";
   }
 
+  startOf(workspaceId: string): ContainerStart | null {
+    return this.#records.get(workspaceId)?.start ?? null;
+  }
+
   drop(workspaceId: string): void {
     this.#records.delete(workspaceId);
   }

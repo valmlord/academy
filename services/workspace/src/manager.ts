@@ -11,8 +11,14 @@ import { type WorkspaceKey, workspaceId, workspaceNames } from "./identity.js";
 import type { IdleTracker, IdleWindow } from "./idle.js";
 import type { KeyedMutex } from "./lock.js";
 import { errorKind } from "./log-fields.js";
-import type { ContainerStart, EnsureOutcome, WorkspaceInfo, WorkspaceRuntime } from "./runtime.js";
-import { StartRecords, type StartTrust } from "./start-records.js";
+import type {
+  ContainerStart,
+  EnsureOutcome,
+  InspectedStart,
+  WorkspaceInfo,
+  WorkspaceRuntime,
+} from "./runtime.js";
+import { isSameStart, StartRecords, type StartTrust } from "./start-records.js";
 
 // The lifecycle rules above the runtime (design 4.8, 6.3, 6.4): one lock per workspace, the lesson lookup that only
 // an ensure needs, the idle timers, and the start records of check slot trust (ADR-0010 item 14). Docker stays behind
@@ -171,6 +177,52 @@ export class WorkspaceManager implements SlotTrust {
    */
   async stopUntrustedInHold(key: WorkspaceKey, reason: TrustStopReason): Promise<void> {
     await this.#trustStop(key, reason);
+  }
+
+  markUntrusted(key: WorkspaceKey, start: ContainerStart): void {
+    this.#records.markUntrusted(workspaceId(this.#options.instance, key), start);
+  }
+
+  /**
+   * The record is compared before any engine call, because a restart by this process is the common reason to skip
+   * and costs no engine call to see; the inspect then catches a start by anyone else and a container that has
+   * stopped or is gone.
+   */
+  async stopIfStill(
+    key: WorkspaceKey,
+    start: ContainerStart,
+    reason: TrustStopReason,
+  ): Promise<void> {
+    const { runtime, mutex, log, instance } = this.#options;
+    const id = workspaceId(instance, key);
+    const line = `slot-trust stop: ${id} (${reason}):`;
+    await mutex.run(this.lockKey(key), async () => {
+      const recorded = this.#records.startOf(id);
+      if (recorded === null || !isSameStart(recorded, start)) {
+        log.info(`${line} skipped: start-changed`);
+        return;
+      }
+      let current: InspectedStart | null;
+      try {
+        current = await runtime.inspectStart(key);
+      } catch (error: unknown) {
+        log.warn(`${line} failed: ${errorKind(error)}`);
+        return;
+      }
+      if (current === null) {
+        log.info(`${line} skipped: not-running`);
+        return;
+      }
+      if (!isSameStart(current.start, start)) {
+        log.info(`${line} skipped: start-changed`);
+        return;
+      }
+      if (!current.isRunning) {
+        log.info(`${line} skipped: not-running`);
+        return;
+      }
+      await this.#trustStop(key, reason);
+    });
   }
 
   /**
