@@ -82,6 +82,7 @@ function instanceNetwork(): NetworkSummary[] {
       Id: "net-id",
       Name: instanceNetworkName(INSTANCE),
       Labels: networkLabels(INSTANCE),
+      Driver: "bridge",
       Internal: true,
       EnableIPv6: false,
       Options: { [GATEWAY_MODE_IPV4_OPTION]: "isolated" },

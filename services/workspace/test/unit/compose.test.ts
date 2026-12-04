@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
 import { CONFIG_DEFAULTS, CONFIG_VARIABLES, type ConfigVariable } from "../../src/config.js";
-import { WORKSPACE_NETWORK_SETTINGS } from "../../src/docker/objects.js";
+import { WORKSPACE_NETWORK_DRIVER, WORKSPACE_NETWORK_SETTINGS } from "../../src/docker/objects.js";
 import { instanceNetworkName, networkLabels } from "../../src/identity.js";
 
 // U-compose (design 12.1): the compose files are the deployment's security boundary (no host port for the
@@ -32,6 +32,7 @@ const composeSchema = z.looseObject({
       z.string(),
       z.looseObject({
         name: z.string().optional(),
+        driver: z.string().optional(),
         internal: z.boolean().optional(),
         enable_ipv6: z.boolean().optional(),
         driver_opts: z.record(z.string(), z.string()).optional(),
@@ -235,7 +236,8 @@ describe("docker-compose.yml, the workspace network (U-compose-net)", () => {
     expect(workspaces?.name).toBe(instanceNetworkName(COMPOSE_INSTANCE));
   });
 
-  it("makes it internal, IPv6-less and isolated with exactly the service's options", () => {
+  it("makes it an internal, IPv6-less, isolated bridge with exactly the service's options", () => {
+    expect(workspaces?.driver).toBe(WORKSPACE_NETWORK_DRIVER);
     expect(workspaces?.internal).toBe(true);
     expect(workspaces?.enable_ipv6).toBe(false);
     expect(workspaces?.driver_opts).toEqual(WORKSPACE_NETWORK_SETTINGS.Options);

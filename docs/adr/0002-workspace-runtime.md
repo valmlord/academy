@@ -595,7 +595,7 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     denied."
   - Item 6, the zone "`wks-<instance>-net` (created by the service, not internal: workspace containers only)" reads
     "`wks-<instance>-internal` (network `workspaces` of `docker-compose.yml`, created by compose; the service creates it
-    the same way when it is missing and refuses to use one that is not internal, IPv6-less and in gateway mode
+    the same way when it is missing and refuses to use one that is not a bridge, internal, IPv6-less and in gateway mode
     `isolated` (500 `workspace-identity-mismatch`, ADR-0010 item 6 as amended by #293): workspace containers and the
     egress proxy)". After "Docker isolates different user-defined bridges from each other, and workspaces are on no
     compose network." the words "and workspaces are on no compose network" read "and the workspace network's only
@@ -610,7 +610,7 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     Docker turns IPv6 off on a container's interface of a network without IPv6 (row N4: the workspace's interface
     table holds no IPv6 address but loopback's). `enable_ipv6: false`, so the network gets no IPv6 subnet under a
     daemon default that enables IPv6. The proxy at `egress:3128` is a workspace's only way out. Workspaces of one instance still reach each other on it; this
-    is not a requirement either way. The service checks the three properties whenever it adopts the network, because
+    is not a requirement either way. The service checks the driver (`bridge`, the driver the gateway mode belongs to) and the three properties whenever it adopts the network, because
     compose adopts any network of that name without comparing its options."
   - Item 6, the two probe output blocks (Mac and CI) are replaced by the output of the rewritten probe, as printed:
     Mac from `isolated-stack.sh t31` (project `academy-t31`, `--rows all`, default stack), CI from the e2e step

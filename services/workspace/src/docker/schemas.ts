@@ -97,6 +97,7 @@ export const networkListSchema = z.array(
     Id: z.string().min(1),
     Name: z.string().min(1),
     Labels: labelsSchema,
+    Driver: z.string().min(1),
     Internal: z.boolean(),
     EnableIPv6: z.boolean(),
     Options: z

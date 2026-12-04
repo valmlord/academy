@@ -9,8 +9,8 @@ import {
 } from "../../../src/errors.js";
 import { instanceNetworkName, type Labels, networkLabels } from "../../../src/identity.js";
 
-// U-net (#293): the service is the only place that can refuse a workspace network that is not internal, IPv6-less
-// and isolated, because compose adopts any network of the name without comparing options. The engine is the
+// U-net (#293): the service is the only place that can refuse a workspace network that is not an internal,
+// IPv6-less, isolated bridge, because compose adopts any network of the name without comparing options. The engine is the
 // dependency here, faked; `ensureNetwork` is the unit under test.
 
 const INSTANCE = "local";
@@ -29,6 +29,7 @@ function isolatedNetwork(overrides: Partial<NetworkSummary> = {}): NetworkSummar
     Id: "net-id",
     Name: NAME,
     Labels: networkLabels(INSTANCE),
+    Driver: "bridge",
     Internal: true,
     EnableIPv6: false,
     Options: { [GATEWAY_MODE_IPV4_OPTION]: "isolated" },
@@ -72,6 +73,7 @@ const NOT_ISOLATED: ReadonlyArray<readonly [string, Partial<NetworkSummary>]> = 
   ["EnableIPv6 true", { EnableIPv6: true }],
   ["the gateway mode option missing", { Options: {} }],
   ["gateway mode nat", { Options: { [GATEWAY_MODE_IPV4_OPTION]: "nat" } }],
+  ["driver macvlan", { Driver: "macvlan" }],
 ];
 
 describe("ensureNetwork, the workspace network (U-net)", () => {
@@ -104,7 +106,7 @@ describe("ensureNetwork, the workspace network (U-net)", () => {
   });
 
   it.each(NOT_ISOLATED)(
-    "refuses a network of our name that is not internal, IPv6-less and isolated, and creates nothing (%s)",
+    "refuses a network of our name that is not an internal, IPv6-less, isolated bridge, and creates nothing (%s)",
     async (_case, overrides) => {
       const engine = new NetworkDaemon([[isolatedNetwork(overrides)]], createdId);
 

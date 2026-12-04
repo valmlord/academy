@@ -30,6 +30,11 @@ const CONFLICT = 409;
 
 /** Docker's bridge option; `isolated` leaves the bridge without an IPv4 host address (ADR-0002 item 6 as amended by #293). */
 export const GATEWAY_MODE_IPV4_OPTION = "com.docker.network.bridge.gateway_mode_ipv4";
+/**
+ * The driver the gateway mode option belongs to; under another driver the option says nothing about a host
+ * address.
+ */
+export const WORKSPACE_NETWORK_DRIVER = "bridge";
 export const WORKSPACE_NETWORK_SETTINGS: WorkspaceNetworkSettings = {
   Internal: true,
   // Explicit: a daemon's default-network-opts may turn IPv6 on, and the gateway mode above covers IPv4 only.
@@ -40,6 +45,7 @@ export const WORKSPACE_NETWORK_SETTINGS: WorkspaceNetworkSettings = {
 /** Checked on adoption because compose adopts any network of the name without comparing options. */
 export function isIsolatedNetwork(network: NetworkSummary): boolean {
   return (
+    network.Driver === WORKSPACE_NETWORK_DRIVER &&
     network.Internal &&
     !network.EnableIPv6 &&
     network.Options[GATEWAY_MODE_IPV4_OPTION] === "isolated"
@@ -80,10 +86,11 @@ function checkedNetworkName(network: NetworkSummary, instance: string, name: str
 }
 
 /**
- * The instance network, created internal, IPv6-less and isolated when absent. A 409 whose re-list still finds no
- * network of ours means a network of that name exists without our labels: attaching a workspace to it would put the
- * workspace on a foreign network, so that is a mismatch and nothing is changed. A network of ours that is not
- * internal, IPv6-less and isolated is refused (`WorkspaceNetworkNotIsolatedError`), and nothing is changed either.
+ * The instance network, created as an internal, IPv6-less, isolated bridge when absent. A 409 whose re-list still
+ * finds no network of ours means a network of that name exists without our labels: attaching a workspace to it would
+ * put the workspace on a foreign network, so that is a mismatch and nothing is changed. A network of ours that is not
+ * an internal, IPv6-less, isolated bridge is refused (`WorkspaceNetworkNotIsolatedError`), and nothing is changed
+ * either.
  */
 export async function ensureNetwork(engine: DockerEngine, instance: string): Promise<string> {
   const name = instanceNetworkName(instance);
