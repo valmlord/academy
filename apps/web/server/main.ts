@@ -1,11 +1,12 @@
 import { start } from "./app.ts";
 import { StandaloneConfigError } from "./config-file.ts";
 import { NextServerShapeError } from "./next-shape.ts";
+import { InvalidPublicOriginError } from "./public-origin.ts";
 import { startupFailedLine } from "./strings.ts";
 
 // The image's entry point (`node apps/web/server/main.js`, #32 design 3.1 step 1). A failed start prints F1 and
-// exits 1. Only the two classes whose messages are fixed strings (F2, F3) have their message printed: any other
-// error's message may carry a path or a URL.
+// exits 1. Only the classes whose messages are fixed strings (F2, F3 and InvalidPublicOriginError, which names a
+// rule word, never the value) have their message printed: any other error's message may carry a path or a URL.
 
 const ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
@@ -20,7 +21,9 @@ export function startupFailure(error: unknown): string {
   if (!(error instanceof Error)) return startupFailedLine("NonError", "unexpected");
   const name = ERROR_NAME.test(error.name) ? error.name : "Error";
   const isFixedMessage =
-    error instanceof StandaloneConfigError || error instanceof NextServerShapeError;
+    error instanceof StandaloneConfigError ||
+    error instanceof NextServerShapeError ||
+    error instanceof InvalidPublicOriginError;
   return startupFailedLine(name, isFixedMessage ? error.message : "unexpected");
 }
 

@@ -166,6 +166,25 @@ describe("docker-compose.yml, web and the service (#32)", () => {
   });
 });
 
+describe("docker-compose.yml, the public origin (#331)", () => {
+  it("passes web ACADEMY_PUBLIC_ORIGIN, empty unless set", () => {
+    const environment = service("web").environment ?? {};
+
+    expect(environment.ACADEMY_PUBLIC_ORIGIN).toBe("${ACADEMY_PUBLIC_ORIGIN:-}");
+  });
+
+  it("passes ACADEMY_PUBLIC_ORIGIN to no other service", () => {
+    const others = Object.entries(compose.services).filter(([name]) => name !== "web");
+
+    const holders = others
+      .filter(([, definition]) => definition.environment?.ACADEMY_PUBLIC_ORIGIN !== undefined)
+      .map(([name]) => name);
+
+    expect(others.length).toBeGreaterThan(0);
+    expect(holders).toEqual([]);
+  });
+});
+
 // #88: the egress proxy sits alone on its own network, which is not internal; #293 also puts it on the workspace
 // network, the workspaces' only way out.
 describe("docker-compose.yml, the egress proxy (U-compose)", () => {

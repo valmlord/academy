@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 import { forwardedRequestHeaders, isPublicPath, signInPath } from "./lib/next-path";
+import { readPublicOrigin } from "./server/public-origin.ts";
 
 // Default deny, optimistic only (ADR-0008 item 8): a request without a session cookie goes to sign-in
 // with its path and query as `next`. A forged cookie passes here; the data access layer in every page,
@@ -23,7 +24,16 @@ export function proxy(request: NextRequest): NextResponse {
 // rewrites 127.0.0.1 to localhost in `nextUrl`; the cookie the browser holds belongs to the host it
 // actually used, so the target keeps the request's own Host. That Host came from this same client,
 // so honouring it redirects nobody else. A Host that is not a plain host[:port] keeps nextUrl's.
+// A Host equal, ignoring case, to the public origin's host (ACADEMY_PUBLIC_ORIGIN) gets that origin instead
+// of the scheme the request arrived with: the origin is the https name a TLS proxy serves, and web itself is
+// reached over plain http.
 function signInUrl(request: NextRequest, path: string): URL {
+  const publicOrigin = readPublicOrigin({
+    ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN,
+  });
+  if (publicOrigin !== null && request.headers.get("host")?.toLowerCase() === publicOrigin.host) {
+    return new URL(path, publicOrigin.origin);
+  }
   const target = new URL(path, request.nextUrl.origin);
   const host = request.headers.get("host");
   if (host === null) return target;

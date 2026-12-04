@@ -179,6 +179,30 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
   before that through `openTerminal`. Item 5 (sign-out revokes on the server) and item 10 (a re-key deletes every
   session) therefore reach an open terminal within that bound, not at once. The guard test of item 8 does not see the
   custom server; its own unit tests are the guard.
+- Amended by #331 (Proposed), 2026-12-04: one public origin behind a TLS proxy. Proposed until Stepan accepts it in the
+  #331 PR; the text above stays, and the text here wins once accepted.
+  - Item 6 gains: "`ACADEMY_PUBLIC_ORIGIN`, when set and not empty, names one more origin: `https:`, a host name of at
+    least two non-empty DNS labels (no IP literal, no `localhost` or `.localhost` name, no `*`), an optional port, no
+    user, path, query or fragment, written exactly as its own origin (lower case, no default port, no trailing slash).
+    The accepted and refused forms are the cases in `apps/web/server/public-origin.cases.json`. Web refuses any other
+    value at startup (`InvalidPublicOriginError`, naming the rule, exit 1). When it is set, `allowedHosts` is the three
+    loopback patterns plus that origin's host, `protocol` is `https`, and `useSecureCookies` is true (cookies
+    `__Secure-better-auth.*`, `Secure`, still `HttpOnly`, `SameSite=Lax`). Trusted origins are then `https://<host>` for
+    the public host and, for the loopback patterns, `http://` and `https://` (Better Auth trusts `http://` for loopback
+    hosts whatever the protocol). Better Auth resolves the host from `Host` only (no `trustedProxyHeaders`), so the
+    proxy must pass `Host` unchanged. Unset or empty, everything above holds unchanged."
+  - Item 8: the sign-in redirect of the request proxy uses the public origin when the request's `Host`, ignoring case,
+    is its host; otherwise it is unchanged (the request's own `Host`, `http`).
+  - Two readers of forwarded headers exist and are not changed: Next's server-action check compares `Origin` with
+    `X-Forwarded-Host` (then `Host`), and the limiter of item 7 keys on `X-Forwarded-For` when it holds exactly one
+    address. A proxy in front of a deploy must set `X-Forwarded-Host` to the `Host` it passes and `X-Forwarded-For`
+    to one address; what that means for the limiter on a deploy is stated by the deployment's own ADR (#332).
+  - Consequences, "Enabling TLS later flips `useSecureCookies` and the base URL protocol; that is an update of this ADR."
+    reads: "TLS is terminated by a proxy in front of a deploy; `ACADEMY_PUBLIC_ORIGIN` switches the base URL protocol
+    and the cookies for that deploy only."
+  - The "Amended by #32" bullet, "The relay requires a loopback `Host` and `Origin` equal to `http://<Host>`", gains:
+    "or, with `ACADEMY_PUBLIC_ORIGIN` set, the public host and exactly the public origin (ADR-0011 item 3 as amended by
+    #331)."
 - Amended by #332 (Proposed), 2026-12-04: on the VPS of ADR-0014, loopback is shared by every user and process of the
   host and by its host-networked containers. Context, the rotation alternative and the residuals above hold there only
   as ADR-0014 residual 14 restates them: in particular any such caller can forge `X-Forwarded-For` and is not bounded

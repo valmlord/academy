@@ -210,6 +210,7 @@ export async function start(): Promise<void> {
       WORKSPACE_SERVICE_SECRET: process.env.WORKSPACE_SERVICE_SECRET,
       BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
       TERMINAL_RELAY_MAX_SECONDS: process.env.TERMINAL_RELAY_MAX_SECONDS,
+      ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN,
     },
   });
   publicServer.on("upgrade", createUpgradeDispatch({ relay }));

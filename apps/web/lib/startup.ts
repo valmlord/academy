@@ -4,6 +4,11 @@ import {
   InvalidMigrationsFolderError,
   MigrationError,
 } from "@academy/db";
+import {
+  InvalidPublicOriginError,
+  type PublicOriginEnv,
+  readPublicOrigin,
+} from "../server/public-origin.ts";
 import { type AuthSecretEnv, InvalidAuthSecretError, readAuthSecret } from "./auth/env";
 import {
   checkWorkspaceServiceEnv,
@@ -15,6 +20,7 @@ export interface StartupDeps {
   databaseUrl: string | undefined;
   authEnv: AuthSecretEnv;
   workspaceEnv: WorkspaceServiceEnv;
+  publicOriginEnv: PublicOriginEnv;
   migrate: (url: string) => Promise<void>;
   exit: (code: number) => never;
   logError: (line: string) => void;
@@ -38,8 +44,9 @@ const IDENTIFIER = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
  * and exits the process on any failure: a server without its schema would answer 500 forever
  * (ADR-0007 item 8), and one without a valid secret would sign sessions with a guessable key
  * (ADR-0008 item 9). The workspace service settings are checked as values only, never by contacting the
- * service, so web starts while the service is down (ADR-0010 item 10 amended). No log line ever carries the
- * connection string or a secret.
+ * service, so web starts while the service is down (ADR-0010 item 10 amended). ACADEMY_PUBLIC_ORIGIN is
+ * checked here too, so a refused value stops web once at start rather than failing its requests. No log line
+ * ever carries the connection string, a secret or the public origin's value.
  */
 export async function migrateOnStartup(deps: StartupDeps): Promise<void> {
   if (deps.databaseUrl === undefined || deps.databaseUrl === "") {
@@ -59,6 +66,13 @@ export async function migrateOnStartup(deps: StartupDeps): Promise<void> {
     checkWorkspaceServiceEnv(deps.workspaceEnv);
   } catch (error: unknown) {
     if (!(error instanceof InvalidWorkspaceServiceConfigError)) throw error;
+    deps.logError(`web: ${error.name}: ${error.message}`);
+    deps.exit(1);
+  }
+  try {
+    readPublicOrigin(deps.publicOriginEnv);
+  } catch (error: unknown) {
+    if (!(error instanceof InvalidPublicOriginError)) throw error;
     deps.logError(`web: ${error.name}: ${error.message}`);
     deps.exit(1);
   }
