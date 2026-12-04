@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -771,3 +771,28 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     (observed for #293: `up` exit 0); a later roll forward re-attaches `egress` to it (observed). A workspace still
     running on `wks-<instance>-internal` after the revert has no way out at all until it stops: its network has no
     route and no proxy any more. Then, once no workspace runs on it, `docker network rm wks-local-internal`.
+- #320 (Proposed), 2026-12-04. The egress proxy half-closes toward the client and reads until the client's FIN, so a
+  client that keeps sending after the server's clean close or after a refusal no longer gets a reset before the drain
+  deadline. Proposed until Stepan accepts it in the #320 PR; the text above stays, and the text here wins once
+  accepted.
+  - Item 15, in the bounds, "10 s for a socket left draining after the other side closed cleanly (then it is destroyed
+    and its unsent tail lost)" reads "10 s for a socket left draining after the other side closed cleanly; toward the
+    client, after the server's clean close and after a `403`, `502`, `503` or `504`, the proxy writes what is queued,
+    sends its FIN, reads and drops whatever the client still sends, and closes at the client's FIN (then it is
+    destroyed at the 10 s mark; a client still sending then gets a reset and loses what it had not read, as does
+    whatever the proxy had not yet written)". This bound is the only one after the server's close: the inactivity
+    bound restarts on every byte the client sends.
+  - Item 15, after "never a header or tunnel content.": "After the server's clean close the tunnel's end line is written
+    when the client side closes, so its duration includes the wait for the client's FIN. Its `end` stays `upstream`
+    also when the drain deadline or a client reset cuts the client side, so the line does not show whether the client
+    read the tail. `bytesDown` counts what the proxy read from the server and `bytesUp` what it wrote to the server, so
+    the bytes the proxy dropped are in neither, and a full `bytesDown` does not mean the client received it."
+  - Residual (6) of the #293 entry is closed: a client that keeps sending after the server's clean close now receives
+    the whole tail (the 512 KiB case of #293 is case 17 of `services/workspace/test/unit/egress/server.test.ts`, red on
+    the code before #320). Its text in the #293 entry stays as history, and residual (7) keeps its number.
+  - Item 15 gains residual "(8) A request the proxy answers `400`, `405`, `408` or `431` is closed as soon as the status
+    is written, so a client that keeps sending and reads late may lose the status to the reset (the mechanism of the
+    closed residual (6); inferred, not run; follow-up #330)."
+  - Rollback (`git revert` of the #320 squash commit, then `docker compose up -d --build`): the proxy again closes the
+    client socket as soon as the server's tail or the refusal status is written, so a client that keeps sending gets a
+    reset again and may lose what it had not read; no state is involved.
