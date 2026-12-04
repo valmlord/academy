@@ -1,0 +1,33 @@
+[
+  { "input": "https://academy.example.com", "accepted": true, "host": "academy.example.com" },
+  {
+    "input": "https://academy.example.com:8443",
+    "accepted": true,
+    "host": "academy.example.com:8443"
+  },
+  { "input": "not a url", "accepted": false, "rule": "parse" },
+  { "input": "https://academy.example.com:99999", "accepted": false, "rule": "parse" },
+  { "input": "https://a.0x1", "accepted": false, "rule": "parse" },
+  { "input": "https://academy.example.123", "accepted": false, "rule": "parse" },
+  { "input": "http://academy.example.com", "accepted": false, "rule": "scheme" },
+  { "input": "HTTPS://academy.example.com", "accepted": false, "rule": "canonical" },
+  { "input": "https://Academy.example.com", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com:443", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com:0443", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com:", "accepted": false, "rule": "canonical" },
+  { "input": "https://u@academy.example.com", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com/", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com/x", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com?q", "accepted": false, "rule": "canonical" },
+  { "input": "https://academy.example.com#f", "accepted": false, "rule": "canonical" },
+  { "input": "https://ä.example.com", "accepted": false, "rule": "canonical" },
+  { "input": "https://127.1", "accepted": false, "rule": "canonical" },
+  { "input": "https://127.0.0.1", "accepted": false, "rule": "ip-literal" },
+  { "input": "https://[::1]", "accepted": false, "rule": "ip-literal" },
+  { "input": "https://localhost", "accepted": false, "rule": "loopback-name" },
+  { "input": "https://a.localhost", "accepted": false, "rule": "loopback-name" },
+  { "input": "https://*.example.com", "accepted": false, "rule": "wildcard" },
+  { "input": "https://academy", "accepted": false, "rule": "labels" },
+  { "input": "https://academy.example.com.", "accepted": false, "rule": "labels" },
+  { "input": "https://academy-.example.com", "accepted": false, "rule": "labels" }
+]

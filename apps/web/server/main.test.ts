@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { StandaloneConfigError } from "./config-file.ts";
 import { NextServerShapeError } from "./next-shape.ts";
+import { readPublicOrigin } from "./public-origin.ts";
 import { CONFIG_MISSING, NEXT_NOT_FUNCTION } from "./strings.ts";
 
 // main.ts starts the server when it is loaded; here the start it calls on load does nothing, and each test
@@ -48,6 +49,18 @@ describe("main (U-main)", () => {
 
     expect(lines).toEqual(["web: startup failed: RangeError: unexpected"]);
     expect(exit.mock.calls).toEqual([[1]]);
+  });
+
+  it("prints the rule of an InvalidPublicOriginError and never the value", async () => {
+    const { lines, exit } = await run(async () => {
+      readPublicOrigin({ ACADEMY_PUBLIC_ORIGIN: "http://academy.example" });
+    });
+
+    expect(lines).toEqual([
+      "web: startup failed: InvalidPublicOriginError: ACADEMY_PUBLIC_ORIGIN is invalid: scheme",
+    ]);
+    expect(exit.mock.calls).toEqual([[1]]);
+    expect(lines.filter((line) => line.includes("academy.example"))).toEqual([]);
   });
 
   it("names a rejection that is not an Error NonError, never stringifying it", async () => {

@@ -16,6 +16,8 @@ import {
   type Web,
   within,
 } from "@/test/relay-harness";
+import { InvalidPublicOriginError } from "./public-origin.ts";
+import { createRelay } from "./relay.ts";
 import { refusedLine, suppressedLine, upstreamFailedLine } from "./strings.ts";
 
 // U-relay and U-relay-forged (#32 design 3.3 item 3, 10.3), over real sockets on 127.0.0.1.
@@ -363,6 +365,104 @@ describe("relay log limiter (U-relay)", () => {
       "terminal relay -: error contained (TypeError)",
       "terminal relay -: error contained (RangeError)",
     ]);
+  });
+});
+
+describe("relay with ACADEMY_PUBLIC_ORIGIN (U-relay-public)", () => {
+  const PUB = "https://academy.example";
+
+  async function setupPublic() {
+    const upstream = await startUpstream();
+    const web = await startWeb({
+      env: {
+        WORKSPACE_SERVICE_URL: upstream.url,
+        WORKSPACE_SERVICE_SECRET: SERVICE_SECRET,
+        BETTER_AUTH_SECRET: AUTH_SECRET,
+        ACADEMY_PUBLIC_ORIGIN: PUB,
+      },
+    });
+    opened.push(web, upstream);
+    return { upstream, web };
+  }
+
+  async function expectRelayed(
+    upstream: Upstream,
+    client: ReturnType<typeof upgrade>,
+  ): Promise<void> {
+    await within(client.until(/\r\n\r\n/), "status line");
+    expect(statusOf(client.text())).toBe("HTTP/1.1 101 Switching Protocols");
+    expect(upstream.records).toHaveLength(1);
+    client.socket.destroy();
+  }
+
+  it("relays an upgrade from the public host with exactly the public origin", async () => {
+    const { upstream, web } = await setupPublic();
+
+    const client = upgrade(web, ticketFor(Date.now()), { Host: "academy.example", Origin: PUB });
+
+    await expectRelayed(upstream, client);
+  });
+
+  it("matches the public host ignoring case", async () => {
+    const { upstream, web } = await setupPublic();
+
+    const client = upgrade(web, ticketFor(Date.now()), { Host: "ACADEMY.example", Origin: PUB });
+
+    await expectRelayed(upstream, client);
+  });
+
+  it.each([
+    ["academy.example", "http://academy.example"],
+    ["127.0.0.1:3080", PUB],
+    ["127.0.0.1:3080", "https://127.0.0.1:3080"],
+  ])("refuses Host %s with Origin %s with 403 forbidden-origin", async (host, origin) => {
+    const { upstream, web } = await setupPublic();
+
+    const client = upgrade(web, ticketFor(Date.now()), { Host: host, Origin: origin });
+
+    expect(await refusal(web, client)).toBe("HTTP/1.1 403 Forbidden");
+    expect(web.lines).toEqual([refusedLine(connOf(web.lines), "forbidden-origin")]);
+    expect(upstream.records).toEqual([]);
+  });
+
+  it("refuses another host with its own https origin with 403 forbidden-host", async () => {
+    const { upstream, web } = await setupPublic();
+
+    const client = upgrade(web, ticketFor(Date.now()), {
+      Host: "other.example",
+      Origin: "https://other.example",
+    });
+
+    expect(await refusal(web, client)).toBe("HTTP/1.1 403 Forbidden");
+    expect(web.lines).toEqual([refusedLine(connOf(web.lines), "forbidden-host")]);
+    expect(upstream.records).toEqual([]);
+  });
+
+  it("still relays a loopback Host with its http origin when the variable is set", async () => {
+    const { upstream, web } = await setupPublic();
+
+    const client = upgrade(web, ticketFor(Date.now()), {
+      Host: web.host,
+      Origin: `http://${web.host}`,
+    });
+
+    await expectRelayed(upstream, client);
+  });
+
+  it("refuses the public pair with 403 forbidden-host when the variable is unset", async () => {
+    const { upstream, web } = await setup();
+
+    const client = upgrade(web, ticketFor(Date.now()), { Host: "academy.example", Origin: PUB });
+
+    expect(await refusal(web, client)).toBe("HTTP/1.1 403 Forbidden");
+    expect(web.lines).toEqual([refusedLine(connOf(web.lines), "forbidden-host")]);
+    expect(upstream.records).toEqual([]);
+  });
+
+  it("refuses to create a relay for an invalid ACADEMY_PUBLIC_ORIGIN", () => {
+    const create = () => createRelay({ env: { ACADEMY_PUBLIC_ORIGIN: "http://academy.example" } });
+
+    expect(create).toThrow(InvalidPublicOriginError);
   });
 });
 

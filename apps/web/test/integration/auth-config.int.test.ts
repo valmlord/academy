@@ -1,4 +1,6 @@
+import type { Auth } from "better-auth";
 import { afterEach, describe, expect, it } from "vitest";
+import { readPublicOrigin } from "@/server/public-origin";
 import {
   authRequest,
   createCredentialUser,
@@ -152,5 +154,86 @@ describe("I-host: a Host outside the loopback patterns is refused before any cre
 
     await expect(call).rejects.toThrow(/is not in the allowed hosts list/);
     expect((await database.rows(`SELECT count(*)::int AS n FROM sessions`))[0]?.n).toBe(0);
+  });
+});
+
+describe("I-auth-public: one https origin behind a TLS proxy", () => {
+  const PUBLIC_ORIGIN = "https://academy.example";
+  const PUBLIC_HOST = "academy.example";
+
+  async function sessionCount(db: TestDatabase): Promise<unknown> {
+    return (await db.rows(`SELECT count(*)::int AS n FROM sessions`))[0]?.n;
+  }
+
+  async function publicAuth(): Promise<{ auth: Auth; database: TestDatabase }> {
+    const created = await testDatabase();
+    database = created;
+    const { auth } = testAuth(created, readPublicOrigin({ ACADEMY_PUBLIC_ORIGIN: PUBLIC_ORIGIN }));
+    await createCredentialUser(auth, EMAIL, PASSWORD);
+    return { auth, database: created };
+  }
+
+  it("signs in from the public host and sets a __Secure- session cookie with Secure, HttpOnly and SameSite=Lax", async () => {
+    const { auth } = await publicAuth();
+
+    const response = await signIn(auth, EMAIL, PASSWORD, {
+      host: PUBLIC_HOST,
+      origin: PUBLIC_ORIGIN,
+    });
+
+    expect(response.status).toBe(200);
+    const cookie = response.headers.getSetCookie().find((line) => line.includes(SESSION_COOKIE));
+    expect(cookie).toMatch(new RegExp(`^__Secure-${SESSION_COOKIE}=`));
+    expect(cookie).toMatch(/;\s*Secure/i);
+    expect(cookie).toMatch(/;\s*HttpOnly/i);
+    expect(cookie).toMatch(/;\s*SameSite=Lax/i);
+  });
+
+  it("refuses the public host's http origin with 403 and creates no session", async () => {
+    const { auth, database: db } = await publicAuth();
+
+    const response = await signIn(auth, EMAIL, PASSWORD, {
+      host: PUBLIC_HOST,
+      origin: `http://${PUBLIC_HOST}`,
+    });
+
+    expect(response.status).toBe(403);
+    expect(await sessionCount(db)).toBe(0);
+  });
+
+  it("refuses a foreign https origin with 403 and creates no session", async () => {
+    const { auth, database: db } = await publicAuth();
+
+    const response = await signIn(auth, EMAIL, PASSWORD, {
+      host: PUBLIC_HOST,
+      origin: "https://evil.example",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await sessionCount(db)).toBe(0);
+  });
+
+  it("rejects a Host that is neither loopback nor the public host", async () => {
+    const { auth, database: db } = await publicAuth();
+
+    const call = signIn(auth, EMAIL, PASSWORD, {
+      host: "other.example",
+      origin: "https://other.example",
+    });
+
+    await expect(call).rejects.toThrow(/is not in the allowed hosts list/);
+    expect(await sessionCount(db)).toBe(0);
+  });
+
+  it("still signs in from a loopback Host with its http origin", async () => {
+    const { auth, database: db } = await publicAuth();
+
+    const response = await signIn(auth, EMAIL, PASSWORD, {
+      host: "127.0.0.1:3080",
+      origin: "http://127.0.0.1:3080",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await sessionCount(db)).toBe(1);
   });
 });

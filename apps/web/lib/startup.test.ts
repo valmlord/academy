@@ -30,11 +30,13 @@ function fakeDeps(
   migrate: StartupDeps["migrate"],
   authEnv: StartupDeps["authEnv"] = VALID_AUTH_ENV,
   workspaceEnv: StartupDeps["workspaceEnv"] = UNSET_WORKSPACE_ENV,
+  publicOriginEnv: StartupDeps["publicOriginEnv"] = { ACADEMY_PUBLIC_ORIGIN: undefined },
 ) {
   const deps = {
     databaseUrl,
     authEnv,
     workspaceEnv,
+    publicOriginEnv,
     migrate: vi.fn(migrate),
     exit: vi.fn((code: number): never => {
       throw new ExitCalled(code);
@@ -287,4 +289,37 @@ describe("migrateOnStartup with the workspace service settings", () => {
 
     expect(deps.exit).not.toHaveBeenCalled();
   });
+});
+
+describe("migrateOnStartup with ACADEMY_PUBLIC_ORIGIN (U-startup-origin)", () => {
+  const URL_U = "postgres://academy:secret@db:5432/academy";
+
+  it("exits with 1 before migrating for an invalid public origin, naming the rule and not the value", async () => {
+    const deps = fakeDeps(URL_U, async () => {}, VALID_AUTH_ENV, UNSET_WORKSPACE_ENV, {
+      ACADEMY_PUBLIC_ORIGIN: "http://academy.example",
+    });
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidPublicOriginError: ACADEMY_PUBLIC_ORIGIN is invalid: scheme",
+    );
+    expect(printed(deps)).not.toContain("academy.example");
+  });
+
+  it.each(["https://academy.example", undefined, ""])(
+    "migrates with ACADEMY_PUBLIC_ORIGIN=%s",
+    async (value) => {
+      const deps = fakeDeps(URL_U, async () => {}, VALID_AUTH_ENV, UNSET_WORKSPACE_ENV, {
+        ACADEMY_PUBLIC_ORIGIN: value,
+      });
+
+      await run(deps);
+
+      expect(deps.migrate).toHaveBeenCalledOnce();
+      expect(deps.exit).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -195,3 +195,10 @@ WebSocket). Facts, with sources:
   `unsettled`, or `timed-out` when the service's 30 s wait for the observer ends first, which stops the container
   the same way (ADR-0002 item 12, residual 8 as amended by #284)." Proposed until Stepan accepts it in
   the #284 PR.
+- #331 (Proposed), 2026-12-04. Item 1: on a page served over https the browser opens `wss://<host>/...` (the client
+  picks the scheme from the page). Item 3: the relay accepts a ticket with a loopback `Host` and an `Origin` of
+  exactly `http://<Host>`, as before, or, when `ACADEMY_PUBLIC_ORIGIN` is set (ADR-0008 item 6 as amended by #331),
+  with a `Host` equal, ignoring case, to that origin's host and an `Origin` equal to that origin exactly. The `Host`
+  is checked first: any other `Host` is refused `forbidden-host`; with an accepted `Host`, any other `Origin`
+  (including `https://` for a loopback `Host`) is refused `forbidden-origin`. The value is read once when the relay is
+  created; an invalid one stops web at startup (ADR-0008 item 6 as amended by #331).

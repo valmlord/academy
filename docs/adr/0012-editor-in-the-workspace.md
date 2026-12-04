@@ -171,3 +171,8 @@ the final choice and Stepan accepts it with this ADR.
   service port) is gone, replaced by row G1, which opens sockets on the same ports at the first host address
   of the workspace network's IPv4 subnet and at its reported gateway, if any (ADR-0002 item 6 as amended by #293). code-server reaches no host outside ADR-0002 item 15's
   allowlist.
+- #331 (Proposed), 2026-12-04. Item 5 is unchanged for a stack without `ACADEMY_PUBLIC_ORIGIN`. On a stack with it
+  (ADR-0008 item 6 as amended by #331), the editor's second origin cannot be a loopback port behind the TLS proxy:
+  #40 gives it its own public origin (a second name under the same wildcard certificate and a second proxy site
+  block) with the exact `Host`/`Origin` rule of ADR-0011 item 3 as amended by #331. Until #40 does, the editor is not
+  offered on such a stack.
