@@ -2,7 +2,7 @@
 
 What each command grader passes to the processes it starts, from the #187 audit. Rule G, rule L and
 residuals (1) to (7) are #163's (ADR-0002 item 12). The Rule L section lists every grader read of a learner path
-in modules 01 to 03. Verdicts:
+in modules 00 to 03 and 05. Verdicts:
 
 - "paths only": argv holds only paths, fixed literals, published names and fd numbers;
 - "fixed literals";
@@ -18,7 +18,7 @@ directory is in the module the row number names; a bare file name there is uniqu
 |---|---|---|---|
 | 00-1 | `00-introduction/02-agent-loop/checks/test_harness.py :: run_scenario` (`Popen`) | paths only; config over an AF_UNIX socket in a 0700 dir; the harness it starts is learner code (#100) | |
 | 00-2 | `00-introduction/02-agent-loop/checks/test_harness.py :: main`, the grader's own `--seed` | paths only; given only by an audit | |
-| 00-3 | `00-introduction/06-permissions-security/checks/verify_hook.py :: run_hook` | paths only; the hook is learner code (#100); its `resolve()` is #275's | |
+| 00-3 | `00-introduction/06-permissions-security/checks/verify_hook.py :: run_hook` | paths only; the hook is learner code (#100); its reads are rule L row L00-6 | |
 | 01-1, 01-2 | `01-spec-driven-development/{01-verification,05-pocock-pipeline,07-integrity-control}/checks/sdd_seam.py :: _spawn_server`, `run_one.start_tests` | paths only; the server holds the learner's module in check (A), the test child runs the learner's tests in check (B) (#100) | |
 | 01-3 | `01-spec-driven-development/{01-verification,07-integrity-control}/checks/sdd_stophook.py :: run_probe` | paths only; the stop hook is learner code (#100) | |
 | 01-4 | `01-spec-driven-development/07-integrity-control/checks/verify_linter.py :: run_linter` | paths only; `check_artifacts.py` is learner code (#100) | |
@@ -71,6 +71,13 @@ directory is in the module the row number names; a bare file name there is uniqu
 
 | Row | File :: function | Verdict |
 |---|---|---|
+| L00-1 | `00-introduction/01-models-and-effort/checks/verify_routing.py :: load_answers` | refuses (exit 3) |
+| L00-2 | `03-cost-economics/checks/verify_estimate.py :: load_answers` | refuses (exit 3) |
+| L00-3 | `04-context-and-planning/checks/verify_plan.py :: main` | refuses (exit 1) |
+| L00-4 | `05-memory-agents-md/checks/verify_memory.py`, snapshot and imports | refuses (exit 1) |
+| L00-5 | `06-permissions-security/checks/verify_permissions.py`, settings, Makefile and `changed_scripts` | refuses (exit 1) |
+| L00-6 | `verify_hook.py`, settings and hook reads | R1, row 00-3 |
+| L00-7 | `test_harness.py :: main` | R1, row 00-1 |
 | L01-1 | `01-spec-driven-development/02-skills/checks/verify_skills.py :: read_learner_file, work_files` | refuses (exit 1); the tree walk refuses a link at `.claude`, at or below `.claude/rules`, or with a memory name, and skips other links and every entry named `.git`, `__pycache__` or `node_modules` |
 | L01-2 | `03-domain-ontology/checks/verify_glossary.py :: read_learner_text` | refuses (exit 1) |
 | L01-3 | `04-spec-adr-tasks/checks/verify_sdd.py :: read_learner_text, read_adr_files` | refuses (exit 1) |
@@ -94,3 +101,8 @@ directory is in the module the row number names; a bare file name there is uniqu
 | L03-5 | `verify_citation_gate.py :: run_child`, `verify_trace_attribution.py :: main` | R1, rows 03-9, 03-10 |
 | L03-6 | `orchestra_runtime.py :: copy_workspace` | R1, rows 03-5 to 03-10; dereferences links |
 | L03-7 | `orchestra_runtime.py`: material walk, `MaterialWatch`, `call_texts`, snapshots; `gate_oracle.py :: disk_reader` | R1, rows 03-4, 03-6 to 03-8 |
+| L05-1 | `05-legacy-code/02-agent-memory/checks/memory_resolver.py` and `verify_memory_layout.py :: copy_for_command` | R1, row 05-1. Links already refused by `lstat`; the read after it is by name. |
+| L05-2 | `legacy_static.py :: collect_tests` (L3 and L4) | R1: learner tests can load `ctypes` without an `import` statement (`mock.patch("ctypes.CDLL").getter()`), and the `char_bootstrap` audit hook does not cover `ctypes`, so they can read `checks/` through libc. R1 while the `char_bootstrap` ctypes route is open (follow-up listed in the #275 PR body); closing it reopens this row (#275 design D2b). |
+| L05-3 | `char_runner.py :: read_variant` on the workspace `shipping/` (L4) | R1, rows 05-2 and 05-3. R1 while the `char_bootstrap` ctypes route is open (follow-up listed in the #275 PR body); closing it reopens this row (#275 design D2b). |
+| L05-4 | `verify_pricing.py :: regular_files`, `shipping_problems` | R1, row 05-3. Bytes read once (#275). |
+| L05-5 | `verify_agent_gate.py :: stage0` | R1, row 05-4. Bytes read once (#275). |

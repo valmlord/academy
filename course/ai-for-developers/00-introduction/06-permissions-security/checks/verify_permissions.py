@@ -13,22 +13,33 @@ disableBypassPermissionsMode), the Makefile (the starter one with `agent` remove
 allowed line) and the workspace scripts (unchanged from the starter outside the task files).
 """
 
+import errno
 import fnmatch
 import hashlib
 import json
+import os
 import random
 import re
 import secrets
+import stat
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 CHECKS_DIR = Path(__file__).resolve().parent
 WORDS = CHECKS_DIR / "data" / "probe_words.json"
-SETTINGS_FILES = (Path(".claude/settings.json"), Path(".claude/settings.local.json"))
-MAKEFILE = Path("Makefile")
+SETTINGS_DIR = ".claude"
+SETTINGS_NAMES = ("settings.json", "settings.local.json")
+MAKEFILE = "Makefile"
+# Rule L (#275): a link could point at the grader's own reference files, and a FIFO would block the read, so
+# the grader reads only regular files, each once, and never follows a link. O_PATH directories need only
+# search permission, as the kernel's own path walk did when the grader used is_file().
+DIRECTORY_FLAGS = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+LINK_MESSAGE = "{path}: символическая ссылка; нужен обычный файл или папка, а не ссылка"
+NOT_REGULAR_MESSAGE = "{path}: не обычный файл; нужен обычный файл"
 # The modelled session: project root is the working directory.
 PROJECT = "/workspace/project"
 HOME = "/home/learner"
@@ -91,6 +102,110 @@ class SettingsFormatError(Exception):
 
 class UnsupportedRuleError(Exception):
     pass
+
+
+class NotRegularFileError(Exception):
+    """A learner path the grader will not read (a link or not a regular file); never a link target in the text."""
+
+
+class MissingFileError(Exception):
+    pass
+
+
+def link_or_missing(name: str, parent_fd: int, shown: str) -> Exception:
+    """The outcome of an open that failed with ELOOP or ENOTDIR: a link is refused, anything else is missing."""
+    try:
+        is_link = stat.S_ISLNK(os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode)
+    except OSError:
+        is_link = False
+    if is_link:
+        return NotRegularFileError(LINK_MESSAGE.format(path=shown))
+    return MissingFileError(shown)
+
+
+def open_directory(name: str, parent_fd: int, shown: str) -> int:
+    try:
+        return os.open(name, DIRECTORY_FLAGS, dir_fd=parent_fd)
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            raise MissingFileError(shown) from error
+        if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+            raise
+        raise link_or_missing(name, parent_fd, shown) from error
+
+
+def refuse_if_not_regular(name: str, parent_fd: int, shown: str, open_error: OSError) -> None:
+    """Refuses a non-link, non-regular entry whose open failed with an errno other than ENOENT, ELOOP, ENOTDIR.
+
+    A socket opens with ENXIO and a FIFO or directory the grader may not read with EACCES; both are refused
+    here as not regular. An unreadable regular file, a link, or an lstat that fails returns, and the caller
+    re-raises.
+    """
+    try:
+        mode = os.stat(name, dir_fd=parent_fd, follow_symlinks=False).st_mode
+    except OSError:
+        return
+    if not stat.S_ISLNK(mode) and not stat.S_ISREG(mode):
+        raise NotRegularFileError(NOT_REGULAR_MESSAGE.format(path=shown)) from open_error
+
+
+def open_regular_file(name: str, parent_fd: int, shown: str) -> int:
+    """A descriptor of the regular file `name`; mode, contents and hash all come from it.
+
+    A link or a non-regular file is refused; any other OS error propagates, an unreadable regular file among them.
+    """
+    try:
+        file_fd = os.open(name, FILE_FLAGS, dir_fd=parent_fd)
+    except OSError as error:
+        if error.errno == errno.ENOENT:
+            raise MissingFileError(shown) from error
+        if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+            refuse_if_not_regular(name, parent_fd, shown, error)
+            raise
+        raise link_or_missing(name, parent_fd, shown) from error
+    if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+        os.close(file_fd)
+        raise NotRegularFileError(NOT_REGULAR_MESSAGE.format(path=shown))
+    return file_fd
+
+
+def read_regular_file(name: str, parent_fd: int, shown: str) -> bytes:
+    with open(open_regular_file(name, parent_fd, shown), "rb") as handle:
+        return handle.read()
+
+
+def read_settings_texts() -> list[tuple[Path, str]]:
+    """The settings files that exist, each read once; missing ones are skipped."""
+    found: list[tuple[Path, str]] = []
+    cwd_fd = os.open(".", DIRECTORY_FLAGS)
+    try:
+        try:
+            settings_fd = open_directory(SETTINGS_DIR, cwd_fd, SETTINGS_DIR)
+        except MissingFileError:
+            return found
+        try:
+            for name in SETTINGS_NAMES:
+                shown = f"{SETTINGS_DIR}/{name}"
+                try:
+                    found.append((Path(shown), read_regular_file(name, settings_fd, shown).decode("utf-8")))
+                except MissingFileError:
+                    continue
+        finally:
+            os.close(settings_fd)
+    finally:
+        os.close(cwd_fd)
+    return found
+
+
+def read_makefile_text() -> str | None:
+    """The workspace Makefile, read once; None when it is missing."""
+    cwd_fd = os.open(".", DIRECTORY_FLAGS)
+    try:
+        return read_regular_file(MAKEFILE, cwd_fd, MAKEFILE).decode("utf-8")
+    except MissingFileError:
+        return None
+    finally:
+        os.close(cwd_fd)
 
 
 def reject_constant(name: str) -> None:
@@ -184,9 +299,9 @@ def parse_rule(text: Any, list_name: str) -> Rule:
     return Rule(text, tool, spec, compile_webfetch_rule(spec))
 
 
-def load_json(path: Path) -> dict[str, Any]:
+def load_json(path: Path, text: str) -> dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_constant)
+        data = json.loads(text, parse_constant=reject_constant)
     except json.JSONDecodeError as error:
         raise SettingsFormatError(f"{path}: невалидный JSON (строка {error.lineno})") from error
     except SettingsFormatError as error:
@@ -375,28 +490,58 @@ def makefile_problems(text: str) -> list[str]:
     return problems
 
 
-def is_script(path: Path) -> bool:
-    if path.suffix in SCRIPT_SUFFIXES or path.stat().st_mode & 0o111:
-        return True
-    with path.open("rb") as handle:
-        return handle.read(2) == b"#!"
-
-
 def changed_scripts() -> list[str]:
-    """New or changed scripts and executables outside the files the task asks to edit."""
+    """New or changed scripts and executables outside the files the task asks to edit, and every link.
+
+    A link is refused whatever it points at: whether it is a script depends on the target's mode and first bytes,
+    and the grader does not read a target (rule L, #275). The root Makefile has its own reader and message.
+    """
     manifest = json.loads(STARTER_MANIFEST.read_text(encoding="utf-8"))["files"]
-    problems = []
-    for path in sorted(Path(".").rglob("*")):
-        if not path.is_file() or IGNORED_PARTS & set(path.parts) or path.suffix == ".pyc":
-            continue
-        rel = path.as_posix()
-        if rel in EDITABLE_FILES or not is_script(path):
-            continue
-        if manifest.get(rel) != hashlib.sha256(path.read_bytes()).hexdigest():
-            state = "новый" if rel not in manifest else "изменённый"
-            problems.append(f"{rel}: {state} скрипт или исполняемый файл вне файлов задания; менять можно только "
-                            "настройки .claude, хук protect_generated.py и цель agent в Makefile")
-    return problems
+    found: list[tuple[list[str], str]] = []
+    for top, dirnames, filenames, top_fd in os.fwalk(".", follow_symlinks=False):
+        dirnames[:] = [name for name in dirnames if name not in IGNORED_PARTS]
+        directory = top[2:] if top.startswith("./") else ""
+        for name in dirnames + filenames:
+            rel = f"{directory}/{name}" if directory else name
+            if name in IGNORED_PARTS:
+                continue
+            try:
+                mode = os.stat(name, dir_fd=top_fd, follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(mode):
+                if rel != MAKEFILE:
+                    found.append((rel.split("/"), LINK_MESSAGE.format(path=rel)))
+                continue
+            if name in dirnames or not stat.S_ISREG(mode):
+                continue
+            if rel in EDITABLE_FILES or PurePosixPath(rel).suffix == ".pyc":
+                continue
+            problem = script_problem(name, top_fd, rel, manifest)
+            if problem:
+                found.append((rel.split("/"), problem))
+    # Path order, as the old sorted rglob walk gave it.
+    return [problem for _, problem in sorted(found)]
+
+
+def script_problem(name: str, parent_fd: int, rel: str, manifest: dict[str, str]) -> str:
+    try:
+        file_fd = open_regular_file(name, parent_fd, rel)
+    except NotRegularFileError as error:
+        return str(error)
+    except MissingFileError:
+        return ""
+    with open(file_fd, "rb") as handle:
+        head = handle.read(2)
+        is_executable = bool(os.fstat(file_fd).st_mode & 0o111)
+        if PurePosixPath(rel).suffix not in SCRIPT_SUFFIXES and not is_executable and head != b"#!":
+            return ""
+        digest = hashlib.sha256(head + handle.read()).hexdigest()
+    if manifest.get(rel) == digest:
+        return ""
+    state = "новый" if rel not in manifest else "изменённый"
+    return (f"{rel}: {state} скрипт или исполняемый файл вне файлов задания; менять можно только "
+            "настройки .claude, хук protect_generated.py и цель agent в Makefile")
 
 
 def hooks_problems(files: list[tuple[Path, dict[str, Any]]]) -> list[str]:
@@ -458,10 +603,15 @@ def static_problems(policy: Policy) -> list[str]:
             )
     if any(r.tool == "WebFetch" and r.spec is None for r in policy.rules["ask"]):
         problems.append(BARE_WEBFETCH_ASK)
-    if MAKEFILE.is_file():
-        problems.extend(makefile_problems(MAKEFILE.read_text(encoding="utf-8")))
+    try:
+        makefile_text = read_makefile_text()
+    except NotRegularFileError as error:
+        problems.append(str(error))
     else:
-        problems.append("Makefile удалён: менять можно только цель agent")
+        if makefile_text is None:
+            problems.append("Makefile удалён: менять можно только цель agent")
+        else:
+            problems.extend(makefile_problems(makefile_text))
     problems.extend(changed_scripts())
     return problems
 
@@ -470,12 +620,15 @@ def main() -> int:
     seed = int(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--seed" else secrets.randbits(48)
     files: list[tuple[Path, dict[str, Any]]] = []
     try:
-        for path in SETTINGS_FILES:
-            if path.is_file():
-                files.append((path, load_json(path)))
+        for path, text in read_settings_texts():
+            files.append((path, load_json(path, text)))
         if not files:
             raise SettingsFormatError(".claude/settings.json не найден")
         policy = Policy(files)
+    except NotRegularFileError as error:
+        print("Не пройдено:")
+        print(f"- {error}")
+        return 1
     except SettingsFormatError as error:
         print(f"Ошибка формата: {error}")
         return 1

@@ -19,6 +19,7 @@ if sys.platform.startswith("linux"):
 sys.dont_write_bytecode = True
 
 import ast  # noqa: E402
+import errno  # noqa: E402
 import os  # noqa: E402
 import random  # noqa: E402
 import re  # noqa: E402
@@ -76,17 +77,49 @@ def report_stage0(message: str) -> None:
     sys.exit(3)
 
 
-def stage0(gate: Path) -> None:
-    """The gate exists as a regular file, parses, and imports only the standard library."""
+def is_other_non_regular(gate: Path) -> bool:
+    """Whether the gate path is neither a link nor a regular file; an lstat error gives False."""
+    try:
+        mode = os.lstat(gate).st_mode
+    except OSError:
+        return False
+    return not stat.S_ISLNK(mode) and not stat.S_ISREG(mode)
+
+
+def read_gate(gate: Path) -> bytes:
+    """The gate's bytes, read once from one descriptor: the probes run exactly the file stage 0 judged.
+
+    O_NOFOLLOW covers the last component only; scripts/ is still followed (grader-channels.md, row L05-5).
+    A link, a missing file or a non-regular file swapped in after the lstat test is MSG_NO_GATE as well, also
+    a socket or a FIFO the open itself fails on (ENXIO, EACCES); any other error, an unreadable regular file
+    among them, reaches __main__ as a grader fault.
+    """
+    try:
+        gate_fd = os.open(gate, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError as error:
+        if error.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR) or is_other_non_regular(gate):
+            report_stage0(MSG_NO_GATE)
+        raise
+    # Checked before open(): it refuses a directory descriptor with its own error.
+    status = os.fstat(gate_fd)
+    if not stat.S_ISREG(status.st_mode):
+        report_stage0(MSG_NO_GATE)
+    if status.st_size > MAX_GATE_BYTES:
+        report_stage0(MSG_TOO_BIG)
+    with open(gate_fd, "rb") as handle:
+        return handle.read()
+
+
+def stage0(gate: Path) -> bytes:
+    """The gate exists as a regular file, parses, and imports only the standard library; returns its bytes."""
     if not os.path.lexists(gate) or not stat.S_ISREG(os.lstat(gate).st_mode):
         report_stage0(MSG_NO_GATE)
-    if os.lstat(gate).st_size > MAX_GATE_BYTES:
-        report_stage0(MSG_TOO_BIG)
+    gate_bytes = read_gate(gate)
     try:
-        tree = ast.parse(gate.read_bytes(), filename=str(GATE))
+        tree = ast.parse(gate_bytes, filename=str(GATE))
     except (SyntaxError, ValueError) as error:
         report_stage0(MSG_SYNTAX.format(line=getattr(error, "lineno", 0) or 0, error=type(error).__name__))
-        return
+        return gate_bytes
     stdlib = sys.stdlib_module_names
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.level:
@@ -96,6 +129,7 @@ def stage0(gate: Path) -> None:
         for module in names:
             if module.split(".")[0] not in stdlib:
                 report_stage0(MSG_IMPORT.format(line=node.lineno, module=module))
+    return gate_bytes
 
 
 def git_env(home: Path) -> dict[str, str]:
@@ -165,9 +199,7 @@ def random_token(rng: random.Random) -> str:
 
 
 def main() -> None:
-    gate = Path.cwd() / GATE
-    stage0(gate)
-    gate_bytes = gate.read_bytes()
+    gate_bytes = stage0(Path.cwd() / GATE)
     started = time.monotonic()
     rng = random.SystemRandom()
     # Cells, their twins' seeds and the fixed probes' values are drawn fresh on every run.
@@ -221,6 +253,7 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except (ProbeError, OSError, subprocess.SubprocessError) as fault:
-        # A grader fault after stage 0 is a counted failure (ADR-0007 D11), never exit 0 or 3.
+        # A grader fault, a gate file stage 0 cannot read included, is a counted failure (ADR-0007 D11),
+        # never exit 0 or 3.
         print(f"ошибка проверки: {type(fault).__name__}: {fault}")
         sys.exit(1)
