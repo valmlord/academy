@@ -31,6 +31,7 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | Card heading (#222) | Card heading | "Следующий урок"; "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены" (end Card, #147) | the h2 of the Card or of the end Card, `tabindex="-1"`; a focus target of R2, [RO3](#RO3), [RO6](#RO6) and [FB5](#FB5) |
 | progress error (#222) | progress error | "Прогресс недоступен" | from #220: [ES3](#ES3) |
 | dashboard status container (#222) | dashboard status container | no label of its own (visually hidden) | from #220: [ES6](#ES6), [AN1](#AN1) |
+| handover (#302) | handover: from an activation to its end; activation, end, press left to the browser, previous page, the dashboard's `main`, content and loading state are all defined in [Loading on arrival (#302)](#loading-302); the e2e of AC68 repeats a handover, and each repeat is a "repetition" | no word of its own | never "run" (row "run"). Other senses of "activation" in `design/` are not this concept: "automatic activation" of a tab list, "an activated control" (R2), the Квиз panel's activation in `quiz.md`, and the counts of control activations in test reports. The section's "content" is not content readiness (row "visible lesson") |
 | end Card | end Card | until #220 "Все доступные уроки пройдены"; from #220 "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены" (#147) | [A218-2](#A218-2) |
 | next-lesson link (#218) | next-lesson link | "Следующий урок: <lesson title>" | [A218-4](#A218-4) |
 | root error (#218) | root error | "Не удалось загрузить курсы" | "Rules (#218)" |
@@ -479,7 +480,9 @@ below) is no stop.
 
 ### R4: landmarks, skip link and Tab order
 
-- Every page has one `main`; "Верхняя панель" and "Уведомления" are outside it. On the lesson page `main`
+- Every page has one `main` (in a handover of [Loading on arrival (#302)](#loading-302), [LD2](#LD2) bounds the
+  frames with none; on a document load and after every other navigation this bullet holds as written, and FU31
+  measures what other client navigations show); "Верхняя панель" and "Уведомления" are outside it. On the lesson page `main`
   holds the regions "Урок", "Проверка" and "Окружение" (regions inside `main`), except when the course
   cannot be read: then `main` holds only the course error (F7 error states) and none of the three regions
   exists (R3).
@@ -855,12 +858,87 @@ ones.
 | dashboard order | h1 "Главная"; the Card ([A218-2](#A218-2)); the course blocks in list order (`courses.md` Q5); after the last block F18.3, F18.4 (#35) and F18.5 (#37), rendered exactly when a Card is, except in the progress error ([ES3](#ES3)); where the progress error and the dashboard status container sit: [ES3](#ES3), [ES6](#ES6) |
 | course block | a `section` labelled by its h2. Readable form (a course with a counted lesson, #147): the heading (the course name as a link to its catalog), the next-lesson link ([A218-4](#A218-4), [A218-5](#A218-5)), the course line (a `p` that labels the Progress, F18.1) with the Progress, the module rows (F18.2). Empty form (no counted lesson): the heading (the same link) and "В курсе пока нет готовых уроков" when the course has no visible lesson (`courses.md` Q6), "Платформа пока не проверяет ни один урок курса" when it has visible lessons and no counted lesson (#147, `dashboard.md` Empty states). Error form: [ES1](#ES1); forms in the progress error: [ES3](#ES3) |
 | root error | a root that cannot be read or holds no course (`courses.md` Q3): the Alert "Не удалось загрузить курсы" in the Card's place, no blocks, no F18.3-F18.5; its title: [ES2](#ES2); its retry: [RO3](#RO3), [RO4](#RO4), [RO5](#RO5) |
-| loading | Skeletons for the Card and one block (`aria-hidden`; from #35 also F18.3-F18.5), because the number of courses is known only after the read |
+| loading | Skeletons for the Card and one block (`aria-hidden`; from #35 also F18.3-F18.5), because the number of courses is known only after the read. When it shows and what the page does during a handover: [LD1](#LD1)-[LD5](#LD5) |
 | Tab order in `main`, `F6` | the Card's button ("Начать" / "Продолжить", or "Открыть курс" in the end Card); per block in list order (readable and empty forms) its heading link, next-lesson link, module rows; from #35 the "Последние попытки" rows, then the "Где трудно" rows; error states: [ES12](#ES12). `F6` to `main` lands on the first of these; a block is no `F6` stop |
 | course of each control | dashboard: the Card's controls the Card course, a block's controls its course, an F18.3 or F18.4 row its lesson's course; catalog, lesson and not-found (the environment-rejected "Открыть курс" included): the URL's course, except the "Другие курсы" links |
 | course crumb landing | the R3 table's "the breadcrumb "Курс"" is the course crumb ([A218-8](#A218-8)): `F6` to "Урок" lands on it in two panes or full width; in one-pane mode `F6` lands on the switch tab "Урок" and the course crumb is the next Tab |
 | ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
 | URLs | routes unchanged (`/courses/[courseId]`, `/courses/[courseId]/lessons/[lessonId]`); the course id is the directory name (`courses.md` Q1); no `/courses` route (not-found way (1), `courses.md` Q8); the not-found ways: page inventory |
+
+### Loading on arrival (#302)
+
+<a id="loading-302"></a>From #220. Each rule is stated only here; `dashboard.md` F4, R4, "Rules (#218)" row
+"loading" and the dashboard acceptance (AC68) name it by id. Terms used by the rules (Vocabulary row
+"handover (#302)"):
+
+- The **activation** is a click on, or Enter from, "Академия" or "Главная" in the top bar of a page other than `/` (the
+  catalog, a lesson page, the not-found page) whose navigation of this tab to `/` the router performs on the client:
+  Next's `Link` handles the `click` and starts a client navigation. Both dispatch the link's `click` event, whose time
+  is the activation's time. A press of these links that makes this tab load `/` as a new document (one before the link
+  has hydrated, so `Link`'s `onClick` is not attached yet, or any other way) is no activation: it is a document load
+  of `/` (below).
+- A press **left to the browser** is a press on a link whose URL the browser opens in another tab or window, or
+  downloads, while this tab keeps its page. For Next's `Link` it is a `click` for which Next 16.4.3
+  `client/app-dir/link.js` `linkClicked` returns early: `isModifiedEvent` holds (Meta, Ctrl, Shift or Alt held, as in
+  Cmd/Ctrl+click, Shift+click, Shift+Enter and Ctrl+Enter; the middle button; a `target` other than `_self`) or the
+  link has `download`; on a plain anchor the browser decides by the same keys, button, `target` and `download`. Such a
+  press is neither an activation nor an end: a handover under way goes on.
+- The **previous page** is the page shown at the activation, known by its `main` element. The **dashboard's
+  `main`** is the `main` the dashboard renders (in `(dashboard)/layout.tsx` since #309), whatever it holds.
+- The **content** is what the dashboard read renders in the dashboard's `main`: a from-#220 state with a Card or
+  course blocks, or an error state of [Error and focus states (#222)](#errors-222).
+- The **loading state** is "Rules (#218)" row "loading", in the dashboard's `main`.
+- A **handover** lasts from the activation to its **end**. Every frame that shows the previous page's `main`, and
+  every frame with no `main`, belongs to the handover and never ends it: [LD2](#LD2) and [LD3](#LD3) bound how
+  long they may last. The end is the first of:
+  - the first frame in which the dashboard's `main` shows the content;
+  - the first frame whose `main` is neither the previous page's nor the dashboard's (a session that ended
+    redirects to the sign-in page, `requireSession`);
+  - the first frame of Next's own error page (an unexpected throw reaches it because no `error.tsx` exists under
+    `(dashboard)`; not designed here). Next 16.4.3's default, `client/components/builtin/global-error.js`, renders
+    `html#__next_error__` with no `main`; which of Next's pages a throw in a handover reaches is not measured, so
+    the page is known by its own element, and a frame with no `main` never ends the handover by itself;
+  - a press, before any of the above, that starts a navigation of this tab to another URL, not to a fragment of the
+    current page (the skip link `#main`, the catalog's module links, the lesson's table of contents), or Back or
+    Forward, or a press of "Академия" or "Главная" not left to the browser while the tab's URL is `/` (the FU31 case), at that press's time (a second activation starts a new handover). A press left to the browser, a fragment
+    link and a learner's focus move (Tab, `F6`) navigate this tab to no other URL, so they never end it.
+
+[LD1](#LD1)-[LD5](#LD5) bind handovers only. Outside them, each with its reason:
+
+- A document load of `/` (after sign-in, a reload, an address typed or opened, or a press of "Академия" or "Главная"
+  that makes this tab load `/` as a new document, such as one before the link has hydrated) has no client navigation:
+  the browser replaces the whole document, so it is no handover. Its loading state stays bound, as before #302, by
+  [ES6](#ES6) and AC73 (the h1
+  "Главная" with the dashboard status container right after it in `main`, empty on a fresh load), AC66 (`F6` to
+  `main` and the first Tab after the skip link land on `main` itself in `loading` and `attempts-loading`; R3:
+  nothing focusable) and the document-load check of AC68: seven Skeletons (#270 E1, until #35; from #35 also for
+  F18.3-F18.5, `loading` and `attempts-loading`), each under `aria-hidden`, until the content.
+  `dashboard-loading.test.tsx` already checks the h1, the empty container, no Tab stop and the seven hidden
+  Skeletons of `loading.tsx`. LD1-LD5 are not required there, each for its reason. LD1 asks for the loading state
+  per activation, and the document load already streams it (#270 E1). LD2, LD3 and LD5 bound what a client
+  navigation does between two pages, so they have nothing to bound here. LD4's h1, status container, `aria-hidden`
+  and nothing focusable are the rules just named, in force already; its `<title>` clause serves the route announcer,
+  which speaks only at a router tree change and so never on a document load (the browser takes the new document's
+  own title). Only the clause of LD4 that would be new there, one set of Skeletons that stays the same elements
+  until the content with no other state between, is measured by nobody yet; it is FU31's question, together with
+  focus and announcement after a document load.
+- Back or Forward to `/`: FU31, because the press is in the browser's own controls, so no page handler marks the
+  activation's time and AC68 could not time a handover, and Next may answer it from its router cache (#302
+  research, spike S9, unmeasured).
+- "Академия" or "Главная" pressed while on `/`: FU31, because what Next does for a same-URL press is unmeasured
+  (#302 research, spike S8), and whether that press should re-read the dashboard (a fresher status) or keep it (no
+  Skeletons over the learner's own dashboard) is a choice that needs the measurement. "Повторить" is a refresh,
+  not an activation.
+
+FU30 builds what the app does not meet yet.
+
+| Id | Rule | Why |
+|----|------|-----|
+| <a id="LD1"></a>LD1 | The loading state shows in every handover until its end, unless the content renders first, whether or not the link's prefetch of `/` has ended before the activation. "Shows" means [LD2](#LD2)-[LD5](#LD5) hold for the handover. A change that only makes one kind of handover rarer (an earlier, longer or renewed prefetch) does not meet the rule, because the rule holds per activation | AC68's "while the dashboard loads" names no trigger, so it already covered every activation; #270 met it after the prefetch and showed a page with no `main` when the click comes before the prefetch ended. That handover may be the usual keyboard path: per the Next 16.4.3 source a prefetch entry expires after 5 min and only hover or touch renews it, not focus, and every "Повторить" (a router refresh) drops it (#302 research, section 1; unmeasured, FU30 measures it). Scoped to "after the prefetch ended", the rule would leave that path with no loading state and no test |
+| <a id="LD2"></a>LD2 | At most one `main` (R4) in every frame of a handover: the previous page's, or the dashboard's in the loading state or with the content. Frames with the top bar and no `main` total at most 100 ms per handover | without `main` the skip link has no target (R4), `F6` finds only "Верхняя панель" (R3), the dashboard status container is absent ([ES6](#ES6)), and the page is a frame-only skeleton, which NN/g advises against (#302 research, section 5). 100 ms is Nielsen's limit for a response felt as instantaneous (research, section 5): a shorter gap reads as the swap itself, too short to read or to act on by choice. A bound of zero would forbid even one frame of the router's swap, which nobody can see, and would make the rule untestable at a 16.7 ms frame |
+| <a id="LD3"></a>LD3 | The first frame of the loading state or the content comes at most 1 s after the activation; until then the previous page's `main` may stay, and no later frame of the handover shows it | Nielsen's 1 s limit keeps the flow of thought, and under 1 s no loading indicator is needed (NN/g, research, section 5); past it, a page that does not change gives no sign that the press worked, because the top bar links give no pending feedback (not designed here, FU31). Once the dashboard has shown, the previous page coming back would read as the press undone |
+| <a id="LD4"></a>LD4 | In a handover, the loading state's `main` holds the h1 "Главная", the dashboard status container ([ES6](#ES6)), empty, and the Skeletons (`aria-hidden`), nothing focusable, so the skip link and `F6` to `main` land on `main` itself (R3, AC66). The page `<title>` is "Главная" in every frame of a handover's loading state. Every frame of the handover with the dashboard's `main` shows the loading state or the content, and from the first frame of the loading state until the content the Skeletons are the same elements, in the same number and boxes: no Skeleton replaced, no other state between | [ES6](#ES6) puts the container in every state, so [AN1](#AN1) never writes into a container inserted with its text (R2); a swap from one set of Skeletons to another shows nothing new, restarts the pulse and reads as a flash. The title names the page shown (WCAG 2.4.2): the previous page's title would name a page that is gone, and the router announces the title only when it has changed at a router tree change ([LD5](#LD5)), so a title that changes only with the content may never be announced |
+| <a id="LD5"></a>LD5 | Nothing on the page moves focus during a handover. Until the learner moves focus, `document.activeElement` stays the element the activation left it on, and becomes `body` only when that element leaves the document with the previous page's `main`. After Enter or a click in Chromium that element is the activated link; a mouse click in Safari or Firefox does not focus a link, so there it is whatever had focus before (R2's retry text, MDN "Clicking and focus"). After a learner's move (Tab, `F6`, the skip link) focus stays where the learner put it, or `body` once that element has left the document with the previous page's `main`, including on `main` across the swap from the loading state to the content (#309). The page adds no announcement: the Skeletons are hidden and the status container stays empty ([AN1](#AN1) writes it only after a re-read). In a handover that shows the loading state or the content, the router's route announcer says "Главная" once, no later than the frame after [LD3](#LD3)'s first frame of the loading state or the content, so at most 1 s plus one frame after the activation, and nothing else from the activation until the later of the handover's end and 1 s plus one frame after the activation, also when that announcement comes after the handover's end | the top bar is shared by every page, so the link stays mounted, and the app moves focus on no client navigation (#302 research, section 2); a focus move on the dashboard alone would make it unlike every other page, and focus after a navigation on every page is FU31's question. A learner's own move is not the page's: the skip link and `F6` land on `main` itself in the loading state ([LD4](#LD4), AC66), and main's e2e "main keeps focus when the dashboard replaces the loading fallback of a held navigation to / (#309)" checks that `main` keeps that focus when the content replaces the loading state. With focus kept and nothing added, the announcer is the only sign without sight that the press worked (WCAG 4.1.3). Per Next 16.4.3 `client/components/app-router-announcer.js` it reads `document.title` in an effect on each router tree change and, when that title differs from the one it read at the last tree change, sets it as its text; setting the text it already holds changes nothing, so nothing is spoken. [LD4](#LD4)'s title therefore gives exactly one announcement when, at the activation, neither the title the announcer last read nor the text it holds is "Главная". This design cannot guarantee that. It holds when the previous page's title reached the announcer at a tree change, but Next 16.4.3 streams metadata on client navigations too (`server/base-server.js`, `shouldServeStreamingMetadata`, true for every user agent that is not an HTML-limited bot), and the catalog and lesson titles come from async `generateMetadata`, so after a client navigation from `/` (the dashboard, the Card, a lesson) that title may land after the tree change and the announcer may still hold "Главная". The requirement stays: AC68 reaches the previous page by a document load and by a client navigation from `/`, FU30 stops if no mechanism meets it there (stop item 2), and the cause, outside the dashboard, is FU33. The announcement is bounded from [LD3](#LD3)'s first frame and by time, not by the handover's frames: the announcer reads the title in an effect after the tree change and renders its text on the next commit, which the rule allows one frame for, so a loading frame at LD3's 1 s limit allows the announcement at 1 s plus one frame; when the read is fast enough that the content comes with no loading frame, it lands after the content frame that ends the handover |
 
 ## Error and focus states (#222)
 
@@ -1244,6 +1322,64 @@ filed and linked here, or when it is done.
   and the startup recompute of rule 7 runs on `completed` rows), so a lesson passed before a deploy removed
   its counted checks shows "Пройден". The design follows rule 4 and the code (R5); rule 8's parenthesis
   would need "or completed, if it was before" to agree.
+- **FU30. fix(web): dashboard loading state on a top bar navigation to /** (dev, from #302). Meets
+  [LD1](#LD1)-[LD5](#LD5) and dashboard AC68 on Next 16.4.3, starting with a spike on the production build.
+  Candidates as #302 judged them: an in-page Suspense boundary in the dashboard page with the same Skeletons,
+  `loading.tsx` kept, is tried first; `prefetch={true}` on the top bar links is rejected (a full dashboard render
+  on every page view and after every refresh, and a client copy up to 5 min old, so the Card can name a lesson the
+  learner has just passed, against `dashboard.md` "Rule for next lesson"); `prefetch={false}` is rejected (no
+  client loading state at all, the old page for the whole read, against [LD1](#LD1) and [LD3](#LD3)); a boundary
+  in `app/(app)/` is rejected (the not-found 404s become 200 and the unsigned 307 becomes 200 plus a client
+  redirect, measured by #259 and #270). Back to design, not a silent trade, when:
+  1. no mechanism keeps [LD2](#LD2)'s 100 ms or [LD3](#LD3)'s 1 s in a handover whose activation comes before the
+     link's prefetch of `/` has ended, on Next 16.4.3;
+  2. no mechanism gives the loading state the `<title>` "Главная" of [LD4](#LD4) and the one announcement "Главная" of
+     [LD5](#LD5), in every case of AC68, the previous page reached by a client navigation from `/` included (if only
+     that case fails, because the announcer already holds "Главная" from the arrival at the previous page, report it
+     with FU33);
+  3. the mechanism that meets [LD1](#LD1)-[LD5](#LD5) breaks [ES6](#ES6) / AC73, AC66, the retry focus rules
+     ([RG1](#RG1), [RO1](#RO1)-[RO7](#RO7), [FB1](#FB1)-[FB7](#FB7)), a 404 of a not-found way or the 307 of an
+     unsigned request, or the document-load check of AC68: seven Skeletons (#270 E1, until #35; from #35 also for
+     F18.3-F18.5, `loading` and `attempts-loading`), each under `aria-hidden`, until the content;
+  4. the page moves focus during a handover: before any move of the learner's, to anything other than the element the
+     activation left it on, or `body` once that element has left the document; after a learner's move (Tab, `F6`, the
+     skip link), away from where the learner put it, or `body` once that element has left the document with the previous page's `main`, including `main` across the swap from the loading state to the
+     content (#309) ([LD5](#LD5)).
+
+  If the spike finds that current main already meets [LD1](#LD1)-[LD5](#LD5), the issue ships AC68's e2e only.
+  The #270 design deviation stays open until this ships. Its e2e waits for the content by role, never for zero
+  Skeletons (a page with no `main` has none) and never only for hydration of the top bar (#314), so neither a
+  second boundary nor the frame-only page can make it pass before the content; #314 stays its own issue, and
+  neither waits for the other.
+- **FU31. design: what every page shows between a navigation and its response** (design, from #302).
+  [LD1](#LD1)-[LD5](#LD5) bind only the handovers of [Loading on arrival (#302)](#loading-302). The catalog and the
+  lesson page have no loading state that a client navigation shows (the lesson by design, the catalog drawn but
+  not built, FU32), and what they show between the click and the response (the old page kept, or the top bar over
+  an empty page) is not measured (#302 research, spike S7). Decide one rule for every page with the top bar: the
+  old page kept within a bound, or the target's loading state; whether a pending indicator on the activated link
+  is needed (`useLinkStatus` in Next 16.4.3, with its live text under R2); what Back or Forward to `/` and a press
+  of "Академия" or "Главная" while on `/` show, which [Loading on arrival (#302)](#loading-302) leaves out with its
+  reasons; focus and announcement after a document load and after Back or Forward; and whether the document
+  load's loading state must also hold [LD4](#LD4)'s one set of Skeletons that stays the same elements until the
+  content with no other state between (the loading state's h1, status container, `aria-hidden` and nothing focusable
+  already bind the document load through [ES6](#ES6), AC73, AC66 and AC68, as before #302). Measure S7, S8 and S9 first.
+- **FU32. design: the catalog's loading state is drawn but not built** (design, then dev, from #302). The
+  catalog acceptance draws `#state-loading` with Skeletons, but the app has no loading boundary under
+  `app/(app)/courses/`, and a route boundary there would turn the catalog's `notFound()` into a 200 (the
+  #259 / #270 constraint), so only an in-page boundary could build it. Decide whether the state stays (and
+  is built that way, with its own arrival rules after FU31) or leaves the acceptance.
+- **FU33. fix(web): the route announcer can miss a page title streamed after the tree change** (dev, from #302). Next
+  16.4.3's route announcer reads `document.title` at each router tree change and speaks it only when it differs from
+  the title it read last and from the text it holds (`client/components/app-router-announcer.js`). Next streams
+  metadata on client navigations too (`server/base-server.js`, `shouldServeStreamingMetadata`), and the catalog and
+  lesson titles come from async `generateMetadata`, so after a client navigation (from `/` to a lesson through the
+  Card, for one) the new title may land after the tree change: that navigation may be announced with no title, and the
+  announcer keeps the old one, so the next navigation back to it ("Главная", [LD5](#LD5)) may be silent. Measure first
+  (FU30's spike records the announcer's text and `document.title` on arrival at the previous page); if confirmed, make
+  every client navigation's title reach the announcer (candidates, unjudged: metadata not streamed for these routes
+  through `htmlLimitedBots`, or titles that need no read) and say which navigations it changes. Until then
+  [LD5](#LD5)'s one announcement is not guaranteed when the previous page was reached by a client navigation from `/`.
+  Issue draft: `plans/302-followup-issue.md`, heading "FU33".
 
 Decided, no follow-up: the ring on the first mouse click on a tab (#30 test report F3) is accepted (R4,
 "Focus ring after a mouse click on a tab").

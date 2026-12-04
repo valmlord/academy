@@ -90,6 +90,8 @@ or #34 ships no lesson can be started, so the card always reads "Начать" (
   catalog that lists them. Data: today the app shows "В курсе пока нет готовых уроков" in both cases; the
   block needs to tell them apart (`ia.md` FU27), accepted until then because no course reaches the state.
 
+**Loading:** from #220 `ia.md` "Rules (#218)" row "loading"; [LD1](ia.md#LD1)-[LD5](ia.md#LD5).
+
 **Exit:** F4.3; or the catalog via the top bar (F5, from #30).
 
 **Keyboard path:** from #30, the skip link moves focus to `main` (R4); the next Tab, or `F6` to `main`
