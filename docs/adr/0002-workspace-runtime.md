@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #293 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -573,3 +573,179 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     origins; lessons 04 and 05 fall back to the standard library) were declined.
   - Rollback (`git revert` of the #88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned
     `egress` container; then `docker network rm academy_egress`. Nothing else holds state.
+- #293 (Proposed), 2026-12-04. Workspace networks route through the egress proxy of item 15 (part B of #88).
+  Proposed until Stepan accepts it in the #293 PR; the text above stays, and the text here wins once accepted.
+  - Decision, the "Limits" bullet reads: "Limits: CPU, memory, pids; non-root; no `--privileged`; no docker socket
+    inside; outbound network only through the egress proxy of item 15, from an internal network (item 6); no access
+    to the platform's internal services by any container address or the bridge gateway (db in the default stack and
+    the workspace service; proved by the probe in item 6). A workspace created before #293 keeps the network it was
+    created on, and with it the residuals of item 6, until its next start (item 5 as amended by #92)."
+  - Item 3, "Identity", the sentence "Names: container `wks-<instance>-<id>`, volume `wks-<instance>-<id>-files`,
+    network `wks-<instance>-net`." reads "Names: container `wks-<instance>-<id>`, volume `wks-<instance>-<id>-files`,
+    network `wks-<instance>-internal` (item 6)."
+  - Item 5, "`Env` exactly `HOME=/workspace/home`, one network, one volume mount." reads "`Env` exactly
+    `HOME=/workspace/home`, `HTTPS_PROXY=http://egress:3128`, `NO_PROXY=localhost,127.0.0.1,::1` and
+    `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, constants with no value from the service's config; one network
+    (`wks-<instance>-internal`, item 6); one volume mount." It gains: "Every process in the container inherits these
+    variables: terminal shells, the agent CLI and its subprocesses, and lesson checks. They are a convenience, not a
+    control: the network has no other way out, so a process that ignores them (Node's `fetch` without
+    `NODE_USE_ENV_PROXY=1`, a raw socket) reaches nothing outside it. `HTTP_PROXY` is not set, because the proxy refuses
+    plain HTTP and loopback servers under any name stay off the proxy path. The nonessential-traffic variable turns off
+    agent CLI traffic to hosts outside the allowlist (telemetry, error reporting, update checks), which could only be
+    denied."
+  - Item 6, the zone "`wks-<instance>-net` (created by the service, not internal: workspace containers only)" reads
+    "`wks-<instance>-internal` (network `workspaces` of `docker-compose.yml`, created by compose; the service creates it
+    the same way when it is missing and refuses to use one that is not internal, IPv6-less and in gateway mode
+    `isolated` (500 `workspace-identity-mismatch`, ADR-0010 item 6 as amended by #293): workspace containers and the
+    egress proxy)". After "Docker isolates different user-defined bridges from each other, and workspaces are on no
+    compose network." the words "and workspaces are on no compose network" read "and the workspace network's only
+    other member is the egress proxy". It gains: "The network is `internal: true`, so a workspace has no default route,
+    and Docker's embedded resolver answers a workspace only the names on that network (probe row DNS; Docker stopped
+    forwarding outside names from internal networks with the fix of CVE-2024-29018);
+    `com.docker.network.bridge.gateway_mode_ipv4=isolated` (Docker Engine 28 or later), so the bridge has no IPv4
+    address on the Docker host and host services listening on all addresses are not reachable through it over IPv4
+    (row G1; on an internal network without it they are: reproduced for #293 on Docker Desktop 29.9.2). The host may
+    still give the bridge an IPv6 link-local address (Docker Desktop 29.9.2 does once a workspace joins); a workspace
+    cannot use it, because
+    Docker turns IPv6 off on a container's interface of a network without IPv6 (row N4: the workspace's interface
+    table holds no IPv6 address but loopback's). `enable_ipv6: false`, so the network gets no IPv6 subnet under a
+    daemon default that enables IPv6. The proxy at `egress:3128` is a workspace's only way out. Workspaces of one instance still reach each other on it; this
+    is not a requirement either way. The service checks the three properties whenever it adopts the network, because
+    compose adopts any network of that name without comparing its options."
+  - Item 6, the two probe output blocks (Mac and CI) are replaced by the output of the rewritten probe, as printed:
+    Mac from `isolated-stack.sh t31` (project `academy-t31`, `--rows all`, default stack), CI from the e2e step
+    "workspace network isolation" of the #293 PR's run on the commit that changed the network (`47312084844`), each with
+    its platform line. Rows D3, S2 and W2c are gone: row G1 opens sockets on the same ports at the first host address
+    of every workspace subnet and at any gateway Docker reports. The text "including the observed W1, W2a/W2b and D2
+    (published) values" reads "every row strict on every platform".
+
+    Mac:
+    ```
+    NP platform Docker Desktop
+    NP setup workspace wks-t31-0946a65f3f63d4462294 networks=wks-t31-internal host.docker.internal=192.168.65.254
+    NP C1 OK 172.24.0.3:8080 REACHABLE
+    NP N1 OK wks-t31-internal true false isolated
+    NP N2 OK academy-t31-egress-1 networks=academy-t31_egress wks-t31-internal
+    NP N3 OK wks-t31-0946a65f3f63d4462294 networks=wks-t31-internal
+    NP N4 OK only lo, eth0 disable_ipv6=1
+    NP C3 OK egress -> 172.26.0.1:39128 REACHABLE
+    NP G1 OK wks-t31-internal gateway=none 172.24.0.1:39128 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-t31-internal gateway=none 172.24.0.1:55432 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-t31-internal gateway=none 172.24.0.1:4100 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-t31-internal gateway=none 172.24.0.1:53080 UNREACHABLE (ECONNREFUSED)
+    NP G2 OK 172.26.0.1:39128 UNREACHABLE (ENETUNREACH)
+    NP D1 OK host.docker.internal:55432 UNREACHABLE (TIMEOUT)
+    NP D1 OK 192.168.65.254:55432 UNREACHABLE (ENETUNREACH)
+    NP D2 OK 172.25.0.2:5432 UNREACHABLE (ENETUNREACH)
+    NP S1 OK 172.27.0.2:4100 UNREACHABLE (ENETUNREACH)
+    NP S3 OK host.docker.internal:4100 UNREACHABLE (TIMEOUT)
+    NP S4 OK 192.168.65.254:4100 UNREACHABLE (ENETUNREACH)
+    NP W1 OK 172.25.0.3:3000 UNREACHABLE (ENETUNREACH)
+    NP W1 OK 172.27.0.3:3000 UNREACHABLE (ENETUNREACH)
+    NP W2a OK host.docker.internal:53080 UNREACHABLE (TIMEOUT)
+    NP W2b OK 192.168.65.254:53080 UNREACHABLE (ENETUNREACH)
+    NP E0 OK HTTPS_PROXY=http://egress:3128 NO_PROXY=localhost,127.0.0.1,::1, no HTTP_PROXY
+    NP E1 OK api.anthropic.com via egress:3128 REACHABLE (status 404)
+    NP E2 OK CONNECT example.com:443 via egress:3128 status 403
+    NP E3 OK 1.1.1.1:443 UNREACHABLE (ENETUNREACH)
+    NP E3 OK api.anthropic.com:443 UNREACHABLE (TIMEOUT)
+    NP DNS OK egress RESOLVED 172.24.0.1
+    NP DNS OK api.anthropic.com ESERVFAIL
+    NP E4 OK npm view left-pad version 1.3.0
+    NP A1 OK web -> workspace:4100/healthz 200
+    API delete status=204 code=-
+    NP result OK
+    ```
+    CI:
+    ```
+    NP platform Ubuntu 24.04.5 LTS
+    NP setup workspace wks-ci-1c0bacd2a1114c9c1601 networks=wks-ci-internal host.docker.internal=UNRESOLVED
+    NP C1 OK 172.21.0.3:8080 REACHABLE
+    NP N1 OK wks-ci-internal true false isolated
+    NP N2 OK academy-ci-egress-1 networks=academy-ci_egress wks-ci-internal
+    NP N3 OK wks-ci-1c0bacd2a1114c9c1601 networks=wks-ci-internal
+    NP N4 OK only lo, eth0 disable_ipv6=1
+    NP C3 OK egress -> 172.20.0.1:39128 REACHABLE
+    NP G1 OK wks-ci-internal gateway=none 172.21.0.1:39128 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-ci-internal gateway=none 172.21.0.1:5432 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-ci-internal gateway=none 172.21.0.1:4100 UNREACHABLE (ECONNREFUSED)
+    NP G1 OK wks-ci-internal gateway=none 172.21.0.1:53082 UNREACHABLE (ECONNREFUSED)
+    NP G2 OK 172.20.0.1:39128 UNREACHABLE (ENETUNREACH)
+    NP D1 OK host.docker.internal:5432 UNRESOLVED
+    NP D1 SKIP (unresolved)
+    NP D2 OK 172.19.0.2:5432 UNREACHABLE (ENETUNREACH)
+    NP S1 OK 172.18.0.2:4100 UNREACHABLE (ENETUNREACH)
+    NP S3 OK host.docker.internal:4100 UNRESOLVED
+    NP S4 SKIP (unresolved)
+    NP W1 OK 172.19.0.3:3000 UNREACHABLE (ENETUNREACH)
+    NP W1 OK 172.18.0.3:3000 UNREACHABLE (ENETUNREACH)
+    NP W2a OK host.docker.internal:53082 UNRESOLVED
+    NP W2b SKIP (unresolved)
+    NP E0 OK HTTPS_PROXY=http://egress:3128 NO_PROXY=localhost,127.0.0.1,::1, no HTTP_PROXY
+    NP E1 OK api.anthropic.com via egress:3128 REACHABLE (status 404)
+    NP E2 OK CONNECT example.com:443 via egress:3128 status 403
+    NP E3 OK 1.1.1.1:443 UNREACHABLE (ENETUNREACH)
+    NP E3 OK api.anthropic.com:443 UNRESOLVED
+    NP DNS OK egress RESOLVED 172.21.0.1
+    NP DNS OK api.anthropic.com ESERVFAIL
+    NP E4 OK npm view left-pad version 1.3.0
+    NP A1 OK web -> workspace:4100/healthz 200
+    API delete status=204 code=-
+    NP result OK
+    ```
+  - Item 6, the residual box: the text "Workspace containers have unrestricted outbound network. Until the egress
+    filter ships, and after it for a workspace created before it until that workspace's next start (item 5 as amended
+    by #92):" (the second sentence as amended by #92) reads "A workspace created before #293 has unrestricted outbound
+    network until its next start (item 5 as amended by #92), and until then:". In residual 1, "(probe rows D3 and W2c
+    on CI: the gateway path; `host.docker.internal` does not resolve there, so D1/W2a/W2b prove nothing on Linux)"
+    reads "(the gateway path, observed on CI before #293 by probe rows D3 and W2c, which #293 replaced with row G1;
+    `host.docker.internal` does not resolve there, so D1/W2a/W2b prove nothing on Linux)". The box gains a last
+    paragraph: "For every other workspace residuals 1 to 5 are closed: rows D1, D2, S3, S4, W1, W2a, W2b answer
+    unreachable or unresolved, G1 and G2 reach no host address, N4 shows no IPv6 address but loopback's and DNS
+    resolves no outside name, on the Mac and on CI. Residual 4 (LAN) is closed by the same mechanism (no route) and
+    refused by address at the proxy (item 15), not probed. Item 15's residuals apply instead."
+  - Item 14, "Entry", the sentence as amended by #199, "Never in the container create body (item 5: `Env` stays
+    exactly `HOME`), any other exec, any `Cmd` element or the image.": the words "(item 5: `Env` stays exactly `HOME`)"
+    in it read "(item 5: `Env` holds only the constants listed there)". (The same words also stand in the original
+    item 14 text and in the old side of the #199 entry; both stay as history, like the rest of the text above.)
+  - Item 15, "on network `egress` only" reads "on networks `egress` and `workspaces` (item 6)". "No workspace, web or db
+    joins it, and no workspace uses the proxy until #293 routes workspace networks through it." (the #88 entry, item 6
+    zone text) reads "No workspace, web or db joins `egress`." The heading "**Residuals once #293 routes workspaces
+    through it** (none applies in #88, where nothing uses it):" reads "**Residuals** (in effect since #293):".
+  - Item 15, residual (1), "so a tunnel to an allowed name may reach other sites on that edge (inferred, not
+    verified)" reads "so a tunnel to an allowed name reaches other sites on that edge: observed for #293 on 2026-12-04,
+    a client that sent its own TLS server name through a tunnel to `registry.npmjs.org:443` reached
+    `www.cloudflare.com` and `nodejs.org` with valid certificates, and through `api.anthropic.com:443` reached
+    `platform.claude.com` and `www.anthropic.com`". It gains: "`platform.claude.com` stays on the list: the agent CLI
+    refreshes its OAuth token there (observed for #293 through the proxy) and it shares its edge address with
+    `api.anthropic.com` (observed), so removing it would narrow nothing."
+  - Item 15 gains residuals: "(6) When the server closes a tunnel cleanly and the client keeps sending, the proxy's
+    reset after the drain drops data the client had not read yet (reproduced in-process for #293 with a 512 KiB tail;
+    whether npm or the agent CLI ever send after a clean close was not observed). (7) The 15 min inactivity bound is per
+    socket; an agent connection quiet for longer is closed by the proxy. The longest quiet period of a real agent run
+    was not measured."
+  - Linux: "On a Linux engine the routing holds when the engine is Docker Engine 28 or later (gateway mode
+    `isolated`), the daemon's defaults are not relied on for IPv6 (the network sets it off), and nothing depends on
+    `host.docker.internal`. CI (Docker 28.0.4) proves the first by creating the network through the service
+    (integration test I-objects-network) and through compose (probe row N1); rows G1 and G2 open sockets to the
+    bridge addresses while row C3 shows a host listener reachable through the egress bridge, N4 reads the workspace's
+    IPv6 interfaces and DNS asks the resolver for an outside name. The probes run unchanged on any host with the stack
+    up and are the acceptance test of a deploy."
+  - Alternatives: "Attaching the proxy to the workspace network at runtime from the service (a runtime attachment is
+    lost whenever compose re-creates the proxy, which every `up --build` with changed service code does, and it is a
+    new write on a compose object); replacing `wks-<instance>-net` in place (Docker cannot change `Internal`, removal
+    answers 403 while any workspace of the instance runs, and compose adopts an existing network unchanged);
+    `enable_icc=false` (it also cuts workspace-to-proxy); the proxy variables in the image (a rebuild on the learner's
+    machine per change) or in the terminal exec only (checks would see no proxy); `HTTP_PROXY`; `NODE_USE_ENV_PROXY=1`
+    for every process (an experimental-API warning on stderr on every `fetch`, loopback included) were declined."
+  - Consequences: "Changing the `workspaces` block of `docker-compose.yml` (an option or a label) while a workspace
+    runs makes `docker compose up` fail after it stopped `egress` (observed on Compose 5.6.1 for an option, `has active
+    endpoints`, exit 1, `egress` exited; and for a label, exit 1, `egress` `Exited (137)`), so stop workspaces first. The network `wks-<instance>-net` stays after #293, with no member
+    once every workspace has restarted; `docker network rm wks-local-net` removes it and refuses while a workspace still
+    uses it."
+  - Rollback (`git revert` of the #293 squash commit, then `docker compose up -d --build`): the service uses
+    `wks-<instance>-net` again (adopting it if it still exists) and #92 re-creates each stopped workspace on it at its
+    next start. Compose re-creates `egress` on network `egress` only and leaves `wks-<instance>-internal` in place
+    (observed for #293: `up` exit 0); a later roll forward re-attaches `egress` to it (observed). A workspace still
+    running on `wks-<instance>-internal` after the revert has no way out at all until it stops: its network has no
+    route and no proxy any more. Then, once no workspace runs on it, `docker network rm wks-local-internal`.

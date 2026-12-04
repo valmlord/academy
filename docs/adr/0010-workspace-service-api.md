@@ -358,3 +358,8 @@ contract between them is costly to change once #32 builds its client on it, so i
     window also opens before the create of a re-create (ADR-0002 item 5 as amended by #92), where it spans the
     removal of the old container as well, and before the create of the start-404 retry, which now ensures the volume
     first.
+- #293 (Proposed), 2026-12-04. Item 6, the `workspace-identity-mismatch` row, "or a network named
+  `wks-<instance>-net` without the service's labels" reads "or a network named `wks-<instance>-internal` without the
+  service's labels or that is not internal, IPv6-less and in gateway mode `isolated` (ADR-0002 item 6 as amended by
+  #293)". The service logs the second case as `WorkspaceNetworkNotIsolatedError`; the answer's code is the same, so
+  clients need no change. Proposed until Stepan accepts it in the #293 PR.

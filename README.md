@@ -61,10 +61,10 @@ command also needs `WORKSPACE_SERVICE_SECRET` (at least 32 characters), appended
 
 The database is not published on the host by default. `pnpm dev`, `pnpm seed` and DB clients reach it only
 while the shell that starts it has exported `COMPOSE_FILE=docker-compose.yml:compose.db-port.yaml`, which adds
-`127.0.0.1:5432` (`DB_PORT`). While that port is published on Docker Desktop, every running workspace
-container reaches Postgres as the superuser (on Linux, as in CI, neither the host path nor the db container's
-IP was observed reachable), an accepted residual until the workspace egress filter ships
-([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5, #293). So stop workspaces first
+`127.0.0.1:5432` (`DB_PORT`). While that port is published, a workspace created before #293 that has not
+restarted since reaches Postgres as the superuser on Docker Desktop
+([ADR-0002](docs/adr/0002-workspace-runtime.md) item 6, residuals 1, 2 and 5); workspaces created or restarted
+since #293 cannot reach it (no route out of their network). So stop workspaces first
 (command under "Workspace service") and, when done, unset the variable and recreate db without the port:
 
 ```bash
@@ -197,7 +197,8 @@ db; web calls it at `http://workspace:4100` with `WORKSPACE_SERVICE_SECRET` (#32
 It drives Docker through the mounted socket, which is root on the Docker VM. Its workspaces are named
 `wks-local-...`, carry the labels `academy.workspace.managed=true` and `academy.workspace.instance=local`, keep
 the learner's files in a volume `wks-local-...-files` (kept when a workspace stops) and share the network
-`wks-local-net`, which has outbound internet for the agent. Every lesson names the image `academy-workspace:dev`,
+`wks-local-internal`, an internal network whose only way out is the `egress` proxy
+([ADR-0002](docs/adr/0002-workspace-runtime.md) item 15). Every lesson names the image `academy-workspace:dev`,
 which you build yourself (next section); the service never pulls one and answers 409 `image-missing` while it is
 absent.
 
@@ -223,8 +224,11 @@ Compose also starts `egress` (#88, [ADR-0002](docs/adr/0002-workspace-runtime.md
 from the service image. It lets through only `api.anthropic.com`, `registry.npmjs.org` and `platform.claude.com` on
 port 443, refuses a name that resolves to a loopback, private, link-local or other non-public address, and logs one
 JSON line per decision and per tunnel end. It is the only member of the network `academy_egress` and publishes no
-port. `egress` filters no workspace until #293 routes workspace networks through it. Rollback (a `git revert` of the
-#88 squash commit): `docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
+port. Workspaces reach the internet only through it: their network `wks-local-internal` is internal and the proxy
+is its other member. A workspace that was running when you upgraded keeps its old network until it stops;
+`docker network rm wks-local-net` removes the old network once nothing uses it. Stop workspaces before changing the
+`workspaces` network block of `docker-compose.yml`. Rollback (a `git revert` of the #88 squash commit):
+`docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
 `docker network rm academy_egress`.
 
 `services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
