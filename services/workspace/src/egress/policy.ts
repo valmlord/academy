@@ -8,6 +8,10 @@ export const ALLOWED_HOSTS: readonly string[] = [
 
 export const ALLOWED_PORT = 443;
 
+// Here, not in main.ts: main.ts starts the server on import, so any other module that needs the port imports it from
+// this side-effect-free file.
+export const EGRESS_PORT = 3128;
+
 export interface ConnectTarget {
   host: string;
   port: number;
