@@ -1,3 +1,4 @@
+import type { SlotTrust, TrustStopReason } from "./checks/runner.js";
 import type { CourseLessons } from "./course/lessons.js";
 import {
   DockerUnavailableError,
@@ -90,7 +91,7 @@ export interface ManagerOptions {
   stopHooks?: StopHooks;
 }
 
-export class WorkspaceManager {
+export class WorkspaceManager implements SlotTrust {
   readonly #options: ManagerOptions;
   readonly #records = new StartRecords();
 
@@ -165,6 +166,14 @@ export class WorkspaceManager {
   }
 
   /**
+   * For a task that already holds the key's lock: `KeyedMutex` is not reentrant, so taking it here would wait for the
+   * caller forever.
+   */
+  async stopUntrustedInHold(key: WorkspaceKey, reason: TrustStopReason): Promise<void> {
+    await this.#trustStop(key, reason);
+  }
+
+  /**
    * `POST W/activity`: moves the idle window (a running check moves it itself through `touchFromCheck`, terminal
    * traffic through `touchFromTerminal`). No Docker call: the tracker knows every workspace this process
    * started or adopted, and an untracked one is not running as far as idle stop is concerned.
@@ -224,6 +233,18 @@ export class WorkspaceManager {
       if (error instanceof DockerUnavailableError) return;
     }
     tracker.forget(id);
+  }
+
+  async #trustStop(key: WorkspaceKey, reason: TrustStopReason): Promise<void> {
+    const { runtime, tracker, log, instance } = this.#options;
+    const id = workspaceId(instance, key);
+    try {
+      await this.#stopping(id, () => runtime.stop(key));
+      tracker.forget(id);
+      log.info(`slot-trust stop: ${id} (${reason}): stopped`);
+    } catch (error: unknown) {
+      log.warn(`slot-trust stop: ${id} (${reason}): failed: ${errorKind(error)}`);
+    }
   }
 
   /** A runtime call that stops the workspace's container. */

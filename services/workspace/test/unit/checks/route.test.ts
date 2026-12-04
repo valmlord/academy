@@ -216,8 +216,8 @@ describe("stops and the check route", () => {
   });
 
   it("a stop queued behind a check's start ends the check after the start answered and before the runner adopted it, terminating it with wait true", async () => {
-    const starts = scriptedStartCheck();
-    const built = openApp({ startCheck: starts.startCheck });
+    const built = openApp({ scriptedStarts: true });
+    const { starts } = built;
     await built.manager.ensure(KEY);
     const response = built.app.inject({
       method: "POST",
@@ -253,6 +253,95 @@ describe("stops and the check route", () => {
       { t: "keepalive" },
       { t: "end", end: "service-stop" },
     ]);
+  });
+});
+
+interface InjectedRun {
+  response: Promise<{ body: string }>;
+  isAnswered: () => boolean;
+}
+
+function injectRun(built: TestApp): InjectedRun {
+  let isAnswered = false;
+  const response = built.app
+    .inject({ method: "POST", url: `${W}/checks/verify/run`, headers: AUTHORIZED })
+    .then((answer) => {
+      isAnswered = true;
+      return answer;
+    });
+  return { response, isAnswered: () => isAnswered };
+}
+
+/** Holds the workspace's lock until the returned function is called. */
+function holdLock(built: TestApp): () => void {
+  const gate = deferred();
+  void built.mutex.run(built.manager.lockKey(KEY), () => gate.promise);
+  return () => gate.resolve();
+}
+
+function stopCalls(built: TestApp): string[] {
+  return built.runtime.calls.filter((call) => call.startsWith("stop "));
+}
+
+function trustStopLines(built: TestApp): string[] {
+  return built.managerLogs.filter((line) => line.startsWith("slot-trust stop: "));
+}
+
+const NOT_RUNNING_BODY = [
+  { t: "keepalive" },
+  { t: "end", end: "not-started", stage: "container-not-running" },
+];
+
+describe("slot trust on the check route", () => {
+  it("T3: two concurrent runs after a service restart stop the container once", async () => {
+    const built = openApp({ scriptedStarts: true });
+    built.runtime.seed({
+      id: ID,
+      key: KEY,
+      state: "running",
+      containerId: "container-seeded",
+      image: "academy-workspace:dev",
+      exit: null,
+    });
+    const release = holdLock(built);
+    const runs = [injectRun(built), injectRun(built)];
+    expect(
+      await flushUntil(() => built.runner.busySlots(ID).length === 2),
+      "both runs hold a slot",
+    ).toBe(true);
+
+    release();
+    expect(
+      await flushUntil(() => runs.every((run) => run.isAnswered())),
+      "both runs answered",
+    ).toBe(true);
+
+    expect(stopCalls(built)).toEqual([`stop ${ID}`]);
+    expect(bodyLines((await runs[0]?.response)?.body ?? "")).toEqual(NOT_RUNNING_BODY);
+    expect(bodyLines((await runs[1]?.response)?.body ?? "")).toEqual([
+      { t: "keepalive" },
+      { t: "end", end: "service-stop" },
+    ]);
+    expect(built.starts.calls).toHaveLength(1);
+    expect(built.mutex.size).toBe(0);
+    const third = injectRun(built);
+    expect(await flushUntil(third.isAnswered), "the third run answered").toBe(true);
+    expect(bodyLines((await third.response).body)).toEqual(NOT_RUNNING_BODY);
+    expect(stopCalls(built)).toEqual([`stop ${ID}`]);
+  });
+
+  it("U-trust-external: a container started outside this process is refused and stopped", async () => {
+    const built = openApp({ scriptedStarts: true });
+    await built.manager.ensure(KEY);
+    built.runtime.restartOutside(KEY);
+
+    const run = injectRun(built);
+    expect(await flushUntil(run.isAnswered), "answered").toBe(true);
+
+    expect(bodyLines((await run.response).body)).toEqual(NOT_RUNNING_BODY);
+    expect(stopCalls(built)).toEqual([`stop ${ID}`]);
+    expect(trustStopLines(built)).toEqual([`slot-trust stop: ${ID} (start-unrecorded): stopped`]);
+    expect(built.managerLogs.filter((line) => line.includes(": failed: "))).toEqual([]);
   });
 });
 

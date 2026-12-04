@@ -9,12 +9,15 @@ import {
   type CheckLineSink,
   CheckRunFailedError,
   CheckRunner,
+  type SlotTrust,
+  type TrustStopReason,
 } from "../../../src/checks/runner.js";
 import type { CommandCheck } from "../../../src/course/lessons.js";
 import { CheckNotStartedError, ChecksRefusedError, DockerApiError } from "../../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
 import { KeyedMutex } from "../../../src/lock.js";
-import type { CleanupResult, ExitStatus, StreamEnd } from "../../../src/runtime.js";
+import type { CleanupResult, ContainerStart, ExitStatus, StreamEnd } from "../../../src/runtime.js";
+import type { StartTrust } from "../../../src/start-records.js";
 import {
   type Deferred,
   deferred,
@@ -22,7 +25,9 @@ import {
   fakeCheckProcess,
   flush,
   type PendingStart,
+  SCRIPTED_START,
   type ScriptedStartCheck,
+  type ScriptedStartOptions,
   scriptedStartCheck,
 } from "../../support/fake-check.js";
 
@@ -76,10 +81,30 @@ interface Handle {
   sink: FakeSink;
 }
 
+/** What the runner's state was when it asked the trust port for something. */
+interface TrustCall {
+  reason: TrustStopReason;
+  busy: number[];
+  lockSize: number;
+  endLogs: number;
+}
+
+interface FakeTrust extends SlotTrust {
+  /** `<workspace id> <container Id> <StartedAt>` of the starts judged trusted and untrusted; any other is unrecorded. */
+  trusted: Set<string>;
+  untrusted: Set<string>;
+  inHoldStops: TrustCall[];
+}
+
+function startEntry(id: string, start: ContainerStart): string {
+  return `${id} ${start.containerId} ${start.startedAt}`;
+}
+
 interface Harness {
   runner: CheckRunner;
   mutex: KeyedMutex;
   starts: ScriptedStartCheck;
+  trust: FakeTrust;
   /** `now` answers each read at once, `hold` queues it in `reads`, an Error rejects it. */
   readAnswer: "now" | "hold" | Error;
   reads: Deferred<Buffer>[];
@@ -89,9 +114,31 @@ interface Harness {
   run(check?: CommandCheck, key?: WorkspaceKey): Handle;
 }
 
-function harness(): Harness {
-  const starts = scriptedStartCheck();
+function harness(startOptions: ScriptedStartOptions = {}): Harness {
+  const starts = scriptedStartCheck(startOptions);
   const mutex = new KeyedMutex();
+  const callState = (reason: TrustStopReason): TrustCall => ({
+    reason,
+    busy: h.runner.busySlots(ID),
+    lockSize: mutex.size,
+    endLogs: endLogs(h).length,
+  });
+  const trust: FakeTrust = {
+    trusted: new Set([
+      startEntry(ID, SCRIPTED_START),
+      startEntry(workspaceId(INSTANCE, KEY2), SCRIPTED_START),
+    ]),
+    untrusted: new Set(),
+    inHoldStops: [],
+    judgeStart: (key, start): StartTrust => {
+      const entry = startEntry(workspaceId(INSTANCE, key), start);
+      if (trust.untrusted.has(entry)) return "untrusted";
+      return trust.trusted.has(entry) ? "trusted" : "unrecorded";
+    },
+    stopUntrustedInHold: async (_key, reason) => {
+      trust.inHoldStops.push(callState(reason));
+    },
+  };
   const logs: Harness["logs"] = [];
   const log: CheckRunLog = {
     info: (message) => logs.push({ level: "info", message }),
@@ -114,9 +161,11 @@ function harness(): Harness {
         return read.promise;
       },
       instance: INSTANCE,
+      trust,
     }),
     mutex,
     starts,
+    trust,
     readAnswer: "now",
     reads: [],
     readTar: CHECKS_TAR,
@@ -1161,5 +1210,74 @@ describe("activity, keepalive and logs", () => {
     await answerRunning(process, true);
 
     expect(endLogs(h).map((entry) => entry.level)).toEqual(["info"]);
+  });
+});
+
+/** Whether the promise settled within that many flushes; a hang reads `false` instead of timing the test out. */
+async function settlesWithin(promise: Promise<unknown>, flushes: number): Promise<boolean> {
+  let isSettled = false;
+  const settled = (): void => {
+    isSettled = true;
+  };
+  void promise.then(settled, settled);
+  for (let round = 0; round < flushes && !isSettled; round += 1) await flush();
+  return isSettled;
+}
+
+describe("slot trust", () => {
+  it.each([
+    { judged: "unrecorded", reason: "start-unrecorded" },
+    { judged: "untrusted", reason: "start-untrusted" },
+  ] as const)(
+    "U-rt6: a refused start ends container-not-running, then stops in the same hold, $judged",
+    async ({ judged, reason }) => {
+      const h = harness();
+      const entry = startEntry(ID, SCRIPTED_START);
+      h.trust.trusted.delete(entry);
+      if (judged === "untrusted") h.trust.untrusted.add(entry);
+
+      const { sink, done } = h.run();
+      await settlesWithin(done, 10);
+
+      expect(sink.lines).toEqual([
+        { t: "keepalive" },
+        { t: "end", end: "not-started", stage: "container-not-running" },
+      ]);
+      expect(endLogs(h)).toEqual([
+        { level: "info", message: expect.stringContaining(` reason=${reason} phase=starting`) },
+      ]);
+      expect(h.trust.inHoldStops).toMatchObject([{ reason, lockSize: 1, endLogs: 1 }]);
+    },
+  );
+
+  it("U-rt7: a refusal after stopAll requests no stop", async () => {
+    const h = harness({ admitWhen: "test" });
+    h.trust.trusted.clear();
+    const { done } = await begin(h);
+
+    h.runner.stopAll();
+    lastStart(h).admit();
+
+    expect(await settlesWithin(done, 10), "the run settled").toBe(true);
+    expect(h.trust.inHoldStops).toEqual([]);
+  });
+
+  it("U-rt9: a run whose caller closed while its start was inspected is still refused and stops in the same hold, with no end line", async () => {
+    const h = harness({ admitWhen: "test" });
+    h.trust.trusted.clear();
+    const { sink, done } = await begin(h);
+
+    sink.closeByCaller();
+    await flush();
+    lastStart(h).admit();
+    await settlesWithin(done, 10);
+
+    expect(sink.lines).toEqual([{ t: "keepalive" }]);
+    expect(endLogs(h)).toEqual([
+      { level: "info", message: expect.stringContaining(": end=aborted ") },
+    ]);
+    expect(h.trust.inHoldStops).toMatchObject([
+      { reason: "start-unrecorded", lockSize: 1, endLogs: 1 },
+    ]);
   });
 });

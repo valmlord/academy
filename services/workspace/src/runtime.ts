@@ -123,6 +123,13 @@ export interface CheckStartSpec {
   run: string;
   slot: CheckSlot;
   /**
+   * Called once, synchronously, after the inspect found the container running and before the archive put, with that
+   * inspect's Id and StartedAt; `false` rejects stage `container-not-running`, reason `start-refused`, before any
+   * other call. The caller holds the key lock, so no call of this service process changes the start between the
+   * judgement and the exec; another actor's start can (ADR-0010 item 14, Lock protocol (e)).
+   */
+  admit: (start: ContainerStart) => boolean;
+  /**
    * Called once, synchronously, right before the attached exec start is sent; from that call on Docker may have
    * started the exec. It only notifies and cannot stop the start. It must not throw: `startCheck` would then
    * reject with an error other than `CheckNotStartedError`, which the port forbids.

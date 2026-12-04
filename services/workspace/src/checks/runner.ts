@@ -5,7 +5,14 @@ import { CheckNotStartedError, ChecksRefusedError } from "../errors.js";
 import { type CheckSlot, type WorkspaceKey, workspaceId } from "../identity.js";
 import type { KeyedMutex } from "../lock.js";
 import { errorKindAndCode } from "../log-fields.js";
-import type { CheckProcess, CheckStage, CheckStartSpec, CleanupResult } from "../runtime.js";
+import type {
+  CheckProcess,
+  CheckStage,
+  CheckStartSpec,
+  CleanupResult,
+  ContainerStart,
+} from "../runtime.js";
+import type { StartTrust } from "../start-records.js";
 import {
   type CheckEndLine,
   type CheckLine,
@@ -38,6 +45,13 @@ export const CHECK_ACTIVITY_MS = 30_000;
 const SLOTS: readonly CheckSlot[] = [0, 1, 2, 3];
 const MS_PER_SECOND = 1000;
 
+export type TrustStopReason = "start-unrecorded" | "start-untrusted";
+
+export interface SlotTrust {
+  judgeStart(key: WorkspaceKey, start: ContainerStart): StartTrust;
+  stopUntrustedInHold(key: WorkspaceKey, reason: TrustStopReason): Promise<void>;
+}
+
 export interface CheckRunnerOptions {
   startCheck: (spec: CheckStartSpec) => Promise<CheckProcess>;
   mutex: KeyedMutex;
@@ -45,6 +59,7 @@ export interface CheckRunnerOptions {
   touch: (key: WorkspaceKey) => void;
   readChecksTar: (lessonDir: string) => Promise<Buffer>;
   instance: string;
+  trust: SlotTrust;
 }
 
 export interface CheckRunTarget {
@@ -82,6 +97,7 @@ interface CheckRun {
   slot: CheckSlot | null;
   phase: CheckPhase;
   isExecStartSent: boolean;
+  start: ContainerStart | null;
   process: CheckProcess | null;
   end: EndLogFields | null;
   /** Every timer the run armed and not yet cleared, with the clear call its kind needs. */
@@ -258,6 +274,7 @@ export class CheckRunner {
       slot: null,
       phase: "slot",
       isExecStartSent: false,
+      start: null,
       process: null,
       end: null,
       timers: new Map(),
@@ -290,7 +307,7 @@ export class CheckRunner {
   }
 
   async #steps(run: CheckRun, slot: CheckSlot): Promise<void> {
-    const { startCheck, mutex, lockKey, readChecksTar } = this.#options;
+    const { startCheck, mutex, lockKey, readChecksTar, trust } = this.#options;
     const { key, lessonDir, check } = run.target;
     // All arms come before the first await, so no end can precede them and `#finish` clears each one.
     this.#touch(run);
@@ -315,24 +332,41 @@ export class CheckRunner {
     }
     if (run.end !== null) return;
 
-    // Not raced either: the run must see the process or the rejection before `finally` may release the slot.
-    // The lock task awaits nothing but startCheck, which makes only engine calls: no task holding a workspace's
-    // lock may wait for work that needs the same lock, and setup, terminate and every manager call come after
-    // the task returned.
+    // Not raced either: the run must see the process or the rejection before `finally` may release the slot. The
+    // lock task waits only for startCheck and, after a refused start, for a stop that calls Docker directly; setup
+    // and terminate come after the task returned, because no task holding a workspace's lock may wait for work that
+    // needs the same lock.
     run.phase = "lock-wait";
+    let refusal: TrustStopReason | null = null;
     const started = await settle(
-      mutex.run(lockKey(key), () => {
+      mutex.run(lockKey(key), async () => {
         if (run.end !== null) return null;
         run.phase = "starting";
-        return startCheck({
-          key,
-          checksTar: checksTar.value,
-          run: check.run,
-          slot,
-          beforeExecStart: () => {
-            run.isExecStartSent = true;
-          },
-        });
+        const starting = await settle(
+          startCheck({
+            key,
+            checksTar: checksTar.value,
+            run: check.run,
+            slot,
+            admit: (start) => {
+              run.start = start;
+              refusal = refusalOf(trust.judgeStart(key, start));
+              return refusal === null;
+            },
+            beforeExecStart: () => {
+              run.isExecStartSent = true;
+            },
+          }),
+        );
+        if (refusal === null) {
+          if (starting.ok) return starting.value;
+          throw starting.error;
+        }
+        // The end comes before the stop: the stop's hooks end every run of the workspace that has not ended with
+        // `service-stop`.
+        this.#finish(run, { end: "not-started", stage: "container-not-running", reason: refusal });
+        if (!this.#closed) await trust.stopUntrustedInHold(key, refusal);
+        return null;
       }),
     );
     if (!started.ok) {
@@ -586,6 +620,11 @@ export class CheckRunner {
     clearTimeout(handle);
     run.timers.delete(handle);
   }
+}
+
+function refusalOf(trust: StartTrust): TrustStopReason | null {
+  if (trust === "trusted") return null;
+  return trust === "untrusted" ? "start-untrusted" : "start-unrecorded";
 }
 
 function checksMissing(error: unknown): EndOutcome {

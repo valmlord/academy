@@ -111,6 +111,7 @@ async function main(): Promise<void> {
     touch: (key) => manager.touchFromCheck(key),
     readChecksTar: checksTarReader(config.courseRoot),
     instance: config.instance,
+    trust: manager,
   });
   const { app } = buildApp({
     secret: config.secret,

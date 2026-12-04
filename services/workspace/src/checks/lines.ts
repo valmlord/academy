@@ -92,6 +92,8 @@ const INFO_REASONS: ReadonlySet<string> = new Set([
   "tmp-dir",
   "workspace-stop",
   "shutdown",
+  "start-unrecorded",
+  "start-untrusted",
 ]);
 
 /**

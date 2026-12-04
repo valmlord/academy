@@ -12,6 +12,7 @@ import {
 } from "../../src/manager.js";
 import type { CheckProcess, CheckStartSpec } from "../../src/runtime.js";
 import { TerminalRegistry } from "../../src/terminal/registry.js";
+import { type ScriptedStartCheck, scriptedStartCheck } from "./fake-check.js";
 import { FakeRuntime } from "./fake-runtime.js";
 
 // `buildApp` over a manager on the in-memory runtime, with the pino output captured, for the HTTP unit tests.
@@ -45,6 +46,11 @@ export interface TestApp extends BuiltApp {
   terminals: TerminalRegistry;
   /** The runner `testApp` built; with the `runner` override the route uses that one instead. */
   runner: CheckRunner;
+  mutex: KeyedMutex;
+  /** Every line the default manager logged. */
+  managerLogs: string[];
+  /** Scripted starts that inspect the in-memory runtime's current start; the runner's with `scriptedStarts`. */
+  starts: ScriptedStartCheck;
   /** Every line the terminal registry and its sessions logged. */
   terminalLogs: string[];
   /** Everything pino wrote so far, as the sink received it. */
@@ -56,13 +62,17 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, "manager">> {
   readCourse?: ManagerOptions["readCourse"];
   /** The runner's startCheck; the in-memory runtime starts no check. */
   startCheck?: (spec: CheckStartSpec) => Promise<CheckProcess>;
+  /** The runner starts through `starts`; ignored with `startCheck`. */
+  scriptedStarts?: boolean;
   readChecksTar?: (lessonDir: string) => Promise<Buffer>;
   runner?: AppDeps["checks"]["runner"];
+  /** The clock of the default manager and its idle tracker. */
+  now?: () => number;
 }
 
 export function testApp(overrides: TestAppOverrides = {}): TestApp {
   const runtime = new FakeRuntime(INSTANCE);
-  const now = (): number => T0;
+  const now = overrides.now ?? ((): number => T0);
   const chunks: string[] = [];
   const logStream = new Writable({
     decodeStrings: false,
@@ -73,7 +83,11 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
   });
   const mutex = new KeyedMutex();
   const readCourse = overrides.readCourse ?? (async () => TEST_COURSE);
-  const managerLog: ServiceLog = { info: () => {}, warn: () => {} };
+  const managerLogs: string[] = [];
+  const managerLog: ServiceLog = {
+    info: (line) => managerLogs.push(line),
+    warn: (line) => managerLogs.push(line),
+  };
   // The manager, the registry and the runner know each other, as in the service; the hooks run only once a stop
   // does.
   const stopHooks = fanOutStopHooks(() => [terminals, runner], managerLog);
@@ -100,13 +114,19 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     scrollbackLines: 1000,
     log: { info: (line) => terminalLogs.push(line), warn: (line) => terminalLogs.push(line) },
   });
+  const starts = scriptedStartCheck({ startOf: (key) => runtime.currentStart(key) });
+  const defaultStartCheck =
+    overrides.scriptedStarts === true
+      ? starts.startCheck
+      : (spec: CheckStartSpec) => runtime.startCheck(spec);
   const runner = new CheckRunner({
-    startCheck: overrides.startCheck ?? ((spec) => runtime.startCheck(spec)),
+    startCheck: overrides.startCheck ?? defaultStartCheck,
     mutex,
     lockKey: (key) => manager.lockKey(key),
     touch: (key) => manager.touchFromCheck(key),
     readChecksTar: overrides.readChecksTar ?? (async () => Buffer.alloc(0)),
     instance: INSTANCE,
+    trust: manager,
   });
   const built = buildApp({
     secret: TEST_SECRET,
@@ -128,6 +148,9 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     manager,
     terminals,
     runner,
+    mutex,
+    managerLogs,
+    starts,
     terminalLogs,
     logs: () => chunks.join(""),
   };
