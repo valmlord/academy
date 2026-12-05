@@ -701,3 +701,143 @@ Checked and unchanged: the Consequences bullet "Transcripts survive the database
 (#78) deletes them." (ADR-0013 residual 7), item 6 of the #101 amendment (the cascade covers Postgres rows only), item 8 "Every route or
 API that takes an attempt id checks `attempts.user_id` against the session user" (web checks before it calls the
 service; the service does not know attempts).
+
+### Amended by #307 (Proposed), 2026-12-05
+
+Item 10: changes items 5, 7 and 11, rules 1, 4 and 8 and S8 of the #101 amendment, the writer sentence of the #32
+amendment and a pointer in the #38 amendment; Proposed until Stepan accepts it in the #307 PR, then this line reads
+Accepted. P307-5 can be accepted or overturned on its own. The ADR's status stays Accepted. Where a point replaces a
+sentence, the original stays above and this text wins once accepted. No schema change and no code change.
+
+- P307-1. Rule 8, last sentence, "A lesson with no counted check shows its status (not started or in progress), counts
+  in neither numerator nor denominator and is never the next lesson." now reads: "A lesson with no counted check shows
+  its stored status like any other lesson: not started or in progress, or passed when it was `completed` before it lost
+  its counted checks, because `completed` is sticky (rule 4 as amended by P307-2). A stored `not-passed` of such a
+  lesson becomes `in-progress` at the next recompute of its row (rule 4), so it shows not passed only until then: within
+  the lag the Consequences of the #101 amendment state, or while the startup recompute of its row fails and is skipped
+  (rule 7). Whatever its status, it counts in neither numerator nor denominator and is never the next lesson." The code
+  already does this: `nextStoredStatus` (`rules.ts`) keeps `completed` whatever the derived outcome, the startup
+  recompute runs on the progress row of every visible lesson of a readable course, `completed` rows included, and
+  `toDashboardView` (`apps/web/lib/course/view.ts`) picks the counted lessons by `countedCheckCount`, never by status.
+  The design follows the same rule (`design/flows/ia.md` R5).
+- P307-2. Rule 4 gains, after "`completed` is sticky as before: a check added later, or a newly shipped kind, never
+  reopens it.": "Nor does a change that leaves the lesson with no counted check: it stays `completed` and shows passed
+  (rule 8 as amended by P307-1)." Its next sentence, "`not-passed` is recomputed while the lesson is not passed: a later
+  recompute may move it to `in-progress` (an open check appeared) or to `completed` (the closed check left the
+  lesson).", now reads: "`not-passed` is recomputed while the lesson is not passed, by the derivation above over the
+  lesson's current checks: it becomes `completed`, with `completed_at` set then, only when at least one counted check
+  remains and every remaining counted check has passed (for example, its closed checks were removed from the lesson); it
+  becomes `in-progress` when a counted check is open (for example, a check was added, a check's kind changed, or a kind
+  was newly shipped) or when no counted check remains; otherwise it stays `not-passed`." The parentheses of the old
+  sentence were examples; read as the only causes, they gave `completed` when the closed check left a lesson with no
+  other counted check, which the derivation's "at least one counted check" rules out. Tests: "(a) updates a not-passed
+  row whose closed check was removed from the lesson" (`recompute.int.test.ts`), "I-out-5b moves a not-passed lesson
+  back to in-progress when it gains an open counted check" (`outcome-writer.int.test.ts`), and, for a lesson with no
+  counted check, "keeps a lesson with no counted check in progress, never passed" for the derivation with "moves
+  not-passed back to in-progress when an open check appears" for the stored move (`rules.test.ts`). No test runs a
+  lesson that lost every counted check through the writer yet.
+- P307-3. S8's last clause, "a lesson with no counted check is never `completed` (rule 4; `design/flows/ia.md` R5).",
+  now reads: "a lesson with no counted check never becomes `completed` (rule 4; `design/flows/ia.md` R5); one that was
+  `completed` before it lost its counted checks stays `completed` (P307-2)."
+- P307-4. Rule 1 gains, after "Each runner issue (#36 quiz, #37 rubric, #39 hidden-task, the bug-hunt issue) adds its
+  kind there in its own PR.": "`SHIPPED_CHECK_KINDS` only grows: a kind once shipped is never removed, and a change that
+  removes one changes this rule first. Under it a check that is not counted has a kind that was never shipped, so it has
+  no result of its current kind (a run includes counted checks only, rule 5, and a runner ships its kind with it, as
+  above), its failed count is 0, below every limit (lesson-schema requires an `attempts.limit` of at least 1), and it
+  has no closure row of its current kind (only `applyLessonOutcome` writes one, rule 7, and only for a check whose
+  failed count reached its limit, rule 6). The writer does not test whether a check is counted before it closes it
+  (`evaluateLesson` in `rules.ts`, `applyLessonOutcome` in `outcome-writer.ts`); this rule is why it never closes a
+  check that is not counted, and why "Completion, closure, the lesson outcome and the course percentage consider counted
+  checks only" holds. Removing a kind would break that, for example: its checks would stop being counted and run while
+  their stored results of that kind still gave them a failed count, so the next recompute would write a `check_closures`
+  row for each of them that reached its limit and has none; every lesson whose counted checks were all of that kind
+  would leave the counted lessons, which changes the course and module percentages and the next lesson for every
+  learner, its `not-passed` rows would become `in-progress` and its `completed` rows would stay `completed`; and
+  shipping the kind again would count the old results again." No test guards this rule yet; a follow-up of #307 adds
+  one.
+- P307-5 (Stepan can accept or overturn it on its own). Item 5 "Dashboard", the sentences "Module status over its
+  counted lessons: `completed` when it has at least one and all are completed; `in-progress` when any of them has a
+  progress row and the module is not completed; otherwise `not started`." and "A module with 0 counted lessons has no
+  status and no percentage.", which the #101 amendment kept, now read: "A module's progress is its percentage over its
+  counted lessons (rule 8). This ADR defines no progress status for a module; whether a page shows one, and in which
+  words, is that page's design (`design/flows/progress.md`, built by #35). A module with 0 counted lessons has no
+  percentage." Because the kept rule has no word for `not-passed`: a module whose counted lessons are all finished, one
+  of them `not-passed`, would read `in-progress` for good, while rule 8 counts that lesson as finished. No code computes
+  a module status (`DashboardModuleView` in `apps/web/lib/course/view.ts` holds `isAvailable` and `lessonCount` only),
+  and the design shows a module's progress as a count and a bar with no status word, its module statuses being content
+  statuses (`design/flows/progress.md` F18.2, `design/flows/ia.md` module status set). If Stepan overturns this point,
+  the two sentences stay as they are.
+- P307-6. Item 11, "Null, by what spends": "`design/flows/mentor.md` F16.5" reads "`design/flows/mentor.md` F16.4", the
+  step that shows the review's cost; `mentor.md` has had no F16.5 since #238.
+- P307-7. Item 7, "The constraint is defence in depth: the reader (#38) still resolves `realpath(root + path)` and
+  refuses anything outside the root." now reads: "The constraint is defence in depth: the reader (#324, ADR-0013 item 9)
+  still resolves `realpath(root + path)` and refuses anything outside the root." The #38 amendment already says that
+  #324 meets this obligation.
+- P307-8. The #32 amendment's sentence "The writer is `apps/web`'s `recordLessonStarted` server action (one function,
+  `lib/progress/lesson-started.ts`), called by the browser; it can only mark the signed-in user's own lesson as
+  started." now reads: "The row has two writers, both through `insertLessonStarted` (`lib/progress/lesson-started.ts`,
+  `ON CONFLICT DO NOTHING`, so neither changes an existing row): the `recordLessonStarted` server action, called by the
+  browser; and the check run start (`startCheckRun`, `lib/check-run/start.ts`), before it inserts the attempt, which
+  item 5's "at the latest together with the first attempt" requires. Each can only mark the signed-in user's own
+  lesson as started: the user id of the row is the session user's, read on the server, never a value the browser
+  sends. `recordLessonStarted` reads it from the session itself; every caller of `startCheckRun` passes the session
+  user's id as its `userId`." The #150 amendment's "the writer #32 named" means the first of them.
+- P307-9. The #199 amendment's item 10 line, "Proposed until Stepan accepts it in the #230 PR", names the PR by its
+  issue, as the other "#N PR" phrases of this ADR do: it is PR #295, which closed #230, and Stepan's acceptance of the
+  #199 amendment is recorded there (P307-13).
+- P307-10. The #38 amendment's item 7 sentence "Web writes exactly the `transcriptPath` of a capture answer for the
+  attempt it captured, and leaves the column NULL for every other answer and for every capture that failed or was not
+  made (implemented by #165)." now reads: "Web writes exactly the `transcriptPath` of a capture answer for the attempt
+  it captured, and leaves the column NULL for every other answer and for every capture that failed or was not made
+  (implemented by #344)." #344 took this obligation over when #165 was narrowed, and #165 merged in PR #349 without
+  it; the mark follows ADR-0013's convention, and the PR of #344 removes it here too.
+- P307-11. The sentence "A format error or stage-0 rejection is decided before any comparison with grader material (key,
+  hidden tests), and before the check's first pass an uncounted result, platform errors included, shows the learner no
+  score, count or message derived from that material; a check of that material that runs later is counted (as task.md
+  01/01:133-135 says)." stands word for word three times: last in rule 2, last in the `is_format_error` bullet of the
+  item 4 additions, and last in the paragraph after rule 3's bullets. Rule 2's copy is the rule; the other two restate
+  it, and none is removed. An amendment that changes the rule changes rule 2's copy and says the same of both
+  restatements.
+- P307-12. The section "Follow-ups for #34 (the finish transaction and the stale-attempt sweep)" is historical. The #101
+  amendment disposed of all three bullets: S14 decided the first, S15 retired the second, and S16 keeps the third, which
+  applies to every transaction of R34-3, R34-14 and R34-15. Nothing in it is open; it stands after the #101 amendment
+  only because that amendment was inserted above it.
+- P307-13. Status of every amendment of this ADR on 2026-12-05, main at 1b301ec. "Accepted on GitHub" means a comment
+  that records Stepan's acceptance of the text; a PR body that asks for it is not one, and no acceptance is inferred.
+  When Stepan answers, the PR that records his answer changes the quoted text as the last column says, with the date of
+  his answer; until then every quoted text stays as it is. An acceptance flip changes the original line where the
+  quoted text stands, never this table's cell, which records the state on 2026-12-05. The "Implemented" column is the
+  state of main at 1b301ec on 2026-12-05 and is not part of what Stepan accepts. Every row other than this section's
+  reads its amendment's text as later amendments changed it, without this section's changes; this section's row reads
+  the new texts of its own points as its clauses. A row reads "in full" when every clause is on main or states a fact
+  that needs no code; "none" when no clause that needs code is on main; otherwise "partly", followed by every open
+  issue that owns a clause not on main. Where main contradicts a clause of another row, the point of this section that
+  replaces it is the fix, so no issue is listed for that clause. Each value was checked clause by clause against main.
+
+| Amendment | PR (merged) | Implemented | Accepted on GitHub | On acceptance, this text | becomes |
+|---|---|---|---|---|---|
+| #1, Consequences | #76 (2026-10-30) | partly: #342 | none recorded; the PR body says the content was approved on 2026-10-29 | "Amended by #1 (Proposed):" | "Amended by #1 (Accepted <date>):" |
+| #322, Consequences | #329 (2026-12-04) | in full | none recorded | "Amended by #322 (Proposed):" | "Amended by #322 (Accepted <date>):" |
+| #72, item 11 | #140 (2026-11-11) | none | none recorded | "**Cost sums (Proposed, #72; Stepan accepts or overturns it in the #72 PR).**" and "Proposed by #72: item 11 (cost sums), a reader rule with no schema change; Stepan accepts or overturns it in the #72 PR." | "**Cost sums (#72, accepted <date>).**" and "Proposed by #72 and accepted <date>: item 11 (cost sums), a reader rule with no schema change." |
+| #29, Consequences (items 6, 8) | #81 (2026-10-30) | partly: #78 | none recorded; the PR body asks for approval | "(item 10: Stepan approves in the #29 PR; the status stays Accepted)" | "(item 10: Stepan approved it on <date>; the status stays Accepted)" |
+| #32, Consequences (items 5, 6) | #105 (2026-11-09) | partly: #78 | none recorded; the PR body says "to confirm in this PR" | "(item 10: Stepan approved on 2026-11-04 and confirms in the #32 PR; the status stays Accepted)" | "(item 10: Stepan approved on 2026-11-04 and confirmed on <date>; the status stays Accepted)" |
+| #162, Consequences | #175 (2026-11-16) | in full | not needed: no item 2-9 change (item 10) | nothing | nothing |
+| #150, Consequences | #194 (2026-11-17) | in full | none recorded | "(Proposed; item 10: Stepan approves in the #150 PR, the ADR's status stays Accepted)" | "(Accepted <date>; item 10, the ADR's status stays Accepted)" |
+| #101, section | #149 (2026-11-11) | partly: #35, #36, #37, #39, #75, #164, #166, #342, #343, #348 | none recorded | "### Amended by #101 (Proposed), 2026-11-09" and "Proposed until Stepan accepts it in the #101 PR, then this line reads Accepted." | "### Amended by #101 (Accepted), 2026-11-09" and "Accepted by Stepan on <date>." |
+| #199, section | #295 (2026-12-01) | partly: #342, #343, #348 | yes, 2026-12-01: https://github.com/valmlord/academy/pull/295#issuecomment-7320799679 | "### Amended by #199 (Proposed), 2026-12-01" and "Proposed until Stepan accepts it in the #230 PR;" | "### Amended by #199 (Accepted), 2026-12-01" and "Accepted by Stepan on 2026-12-01 in PR #295;" |
+| #284, section | #340 (2026-12-04) | in full | none recorded; the PR body lists it for acceptance | "### Amended by #284 (Proposed), 2026-12-04" and "Proposed until Stepan accepts it in the #284 PR." | "### Amended by #284 (Accepted), 2026-12-04" and "Accepted by Stepan on <date>." |
+| #38, section | #333 (2026-12-05) | partly: #78, #324, #327, #344 | yes, 2026-12-05, given in chat and recorded in the PR: https://github.com/valmlord/academy/pull/333#issuecomment-7441738666 | "### Amended by #38 (Proposed), 2026-12-04" and "Proposed until Stepan approves it in the #38 A1 PR, then this line reads Accepted." | "### Amended by #38 (Accepted), 2026-12-04" and "Accepted by Stepan on 2026-12-05 (PR #333)." |
+| #307, this section | the #307 PR | partly: #35, #36, #37, #39, #75, #324, #342, #343, #344, #348 | pending | "### Amended by #307 (Proposed), 2026-12-05" and "Proposed until Stepan accepts it in the #307 PR, then this line reads Accepted." | "### Amended by #307 (Accepted), 2026-12-05" and "Accepted by Stepan on <date>.", followed by "P307-5 overturned; its two sentences stay." if he overturns it |
+
+Checked and unchanged: rule 4's derivation, "`in-progress` otherwise, including a lesson with no counted check" (it is
+the derived outcome; P307-2 says what is stored); rule 4's "A lesson never becomes `completed` while a counted check is
+closed."; S9 and the first sentence of "Sticky" it keeps; the item 4 additions' definition of `not-passed`; rule 6,
+whose closure definition needs no "counted" under P307-4; rule 7 (b), which lists a removed check and a newly shipped
+kind, never a removed kind; the Consequences bullet that starts "Removing a check kind from lesson-schema", which is
+about lesson-schema's `CHECK_KINDS`, not `SHIPPED_CHECK_KINDS`; the
+Consequences of the #101 amendment, "A lesson completed while only `command` is shipped stays completed when another
+kind ships (rule 4)."; rule 8's percentages, its finished and its next lesson; S11; item 5 "Dashboard", first sentence;
+the #162 amendment's "Distinct ids stay a writer rule (#165)." (`startCheckRun` refuses a duplicate included id); the
+#1 amendment's "The stale-attempt sweep ships with #34" and rule 7's "#34's stale sweep" (#34 is the epic, the sweep is
+its part #342); the other "#N PR" phrases, each the PR of issue N (#72: #140, #29: #81, #32: #105, #150: #194, #101:
+#149, #284: #340, #38 A1: #333); item 6's account-deletion clause, replaced by the #38 amendment.
