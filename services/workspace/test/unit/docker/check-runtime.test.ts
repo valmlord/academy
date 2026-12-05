@@ -6,7 +6,11 @@ import { join } from "node:path";
 import { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHECK_CLEANUP_TIMEOUT_MS, CLEANUP_POLL_MS } from "../../../src/docker/check-process.js";
+import {
+  CHECK_CLEANUP_TIMEOUT_MS,
+  CLEANUP_POLL_MS,
+  SLOT_OBSERVE_TIMEOUT_MS,
+} from "../../../src/docker/check-process.js";
 import { CHECK_MARKER } from "../../../src/docker/demux.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
 import { DockerRuntime } from "../../../src/docker/runtime.js";
@@ -1253,6 +1257,29 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     expect(daemon.count("container-by-id"), "T14 two inspects by Id").toBe(2);
   });
 
+  it("T15: an exec inspect in flight when the cap fires sends no further inspect after it answers Running", async () => {
+    const daemon = await startDaemon();
+    daemon.cleanupInspect = [{ Running: true, ExitCode: null }];
+    const held = daemon.hold("cleanup-inspect");
+    const check = await startedCheck(daemon);
+    useCleanupClock();
+    const result = check.terminate({ wait: true });
+    await afterStartAnswered(daemon);
+    await settleWithClock(CLEANUP_POLL_MS);
+    expect(daemon.count("cleanup-inspect"), "T15 first inspect held").toBe(1);
+    await settleWithClock(CHECK_CLEANUP_TIMEOUT_MS);
+    expect(await settled(result), "T15 cap fired while the inspect is held").toStrictEqual(
+      cleanupStepResult("timed-out", null, null),
+    );
+
+    held.release();
+    await realSleep(IO_BARRIER_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
+
+    expect(daemon.count("cleanup-inspect"), "T15 no inspect after the cap").toBe(1);
+  });
+
   it("RC1a: with wait false, terminate resolves cleanup-started only once the start answered", async () => {
     const daemon = await startDaemon();
     const held = daemon.hold("cleanup-start");
@@ -1659,6 +1686,26 @@ describe("terminate confirms a cleanup exit 0 with the observer (U-runtime-check
     );
     await realSleep(IO_BARRIER_MS);
     expect(daemon.count("observe-create"), "O8 no observer").toBe(0);
+  });
+
+  it("O10: an observer inspect in flight when the cap fires sends no further inspect after it answers Running", async () => {
+    const daemon = await startDaemon();
+    daemon.observeInspect = [{ Running: true, ExitCode: null }];
+    const held = daemon.hold("observe-inspect");
+    const { result } = await afterCleanExit(daemon);
+    await settleObserver(daemon);
+    expect(daemon.count("observe-inspect"), "O10 first inspect held").toBe(1);
+    await settleWithClock(SLOT_OBSERVE_TIMEOUT_MS);
+    expect(await settled(result), "O10 cap fired while the inspect is held").toStrictEqual(
+      observeStepResult("timed-out", null, null),
+    );
+
+    held.release();
+    await realSleep(IO_BARRIER_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
+
+    expect(daemon.count("observe-inspect"), "O10 no inspect after the cap").toBe(1);
   });
 
   it("O9: the cleanup step cannot carry clean (type)", () => {
