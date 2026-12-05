@@ -40,7 +40,9 @@ const key: WorkspaceKey = {
 /**
  * A workspace start and the test's checks, each followed by its cleanup and, after a cleanup exit 0, the observer:
  * about 0.6 s per check on the quiet path (two execs, each a create, a start and its first inspect `CLEANUP_POLL_MS`
- * after the start). A cleanup or an observer that runs into its 30 s cap does not fit, and the test fails.
+ * after the start). One terminate meets at most one 30 s cap, the cleanup's or the observer's, and then resolves
+ * `timed-out`: the test fails at the latest on that result, or at this timeout when the capped exec started more than
+ * about 10 s into the test.
  */
 const TEST_TIMEOUT_MS = 40_000;
 /**
