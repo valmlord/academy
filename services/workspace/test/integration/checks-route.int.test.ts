@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { CheckRunner, checksTarReader } from "../../src/checks/runner.js";
 import { readCourseById } from "../../src/course/lessons.js";
+import { CLEANUP_EXIT_KINDS } from "../../src/docker/check-process.js";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
 import { buildApp } from "../../src/http/app.js";
@@ -126,11 +127,12 @@ function idOf(key: WorkspaceKey): string {
 
 /**
  * Each member is delegated by name, not spread: the CheckProcess contract does not promise its methods are own
- * properties, and a spread copies only own ones. Only the result is replaced, by a cleanup-step result of that kind
- * with the real exit code and status, because no measured way makes a real cleanup non-clean deterministically; the
- * kinds themselves are #199's and tested there.
+ * properties, and a spread copies only own ones. Only the result is replaced, by the cleanup-step result the real code
+ * gives for the script exit that names the kind, because no measured way makes a real cleanup non-clean
+ * deterministically; the kinds themselves are #199's and tested there.
  */
 function withCleanupKind(checkProcess: CheckProcess, kind: CleanupStepKind): CheckProcess {
+  const exitCode = scriptExitCodeOf(kind);
   let relabelled: Promise<CleanupResult> | undefined;
   return {
     setup: checkProcess.setup,
@@ -140,14 +142,25 @@ function withCleanupKind(checkProcess: CheckProcess, kind: CleanupStepKind): Che
     isContainerRunning: () => checkProcess.isContainerRunning(),
     terminate: (options) =>
       (relabelled ??= checkProcess.terminate(options).then(
-        (result): CleanupResult => ({
+        (): CleanupResult => ({
           step: "cleanup",
           kind,
-          exitCode: result.exitCode,
-          httpStatus: result.httpStatus,
+          exitCode,
+          httpStatus: null,
         }),
       )),
   };
+}
+
+/**
+ * The cleanup script's exit code for `kind` in `CLEANUP_EXIT_KINDS`. A kind no exit names is refused rather than given
+ * a guessed exit code and status.
+ */
+function scriptExitCodeOf(kind: CleanupStepKind): number {
+  for (const [exitCode, named] of CLEANUP_EXIT_KINDS) {
+    if (named === kind) return exitCode;
+  }
+  throw new Error(`withCleanupKind: no cleanup script exit names the kind ${kind}`);
 }
 
 async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Promise<Stack> {
