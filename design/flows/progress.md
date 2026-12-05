@@ -61,9 +61,11 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    visible lessons in v1 (only `command` shipped), 35 once #36 ships `quiz`.
 2. F18.2 Learner sees one row per module in course order, by the first form that matches: a module with
    one or more counted lessons shows title, "2 из 6 уроков" over its counted lessons (N stored "Пройден", M
-   all counted lessons) and a bar, so in v1 module 01 reads "N из 6 уроков" although the catalog lists 7 lessons (#101 D6,
-   accepted: the row counts what can be finished); a module with visible lessons and no counted lesson
-   (state 2 of #147, not reachable with today's course) shows its title and the status "Доступен" (`ia.md`
+   all counted lessons) and a bar, and from #34, when the module also has visible lessons with no counted
+   check, the module row caption after the bar ("Module row caption (#308)" below); so in v1 module 01 reads
+   "N из 6 уроков" while its catalog section lists 7 lessons, and the caption says why the count is lower
+   (#101 D6, kept by Stepan in #308: the row counts what can be finished); a module with visible lessons
+   and no counted lesson (state 2 of #147, not reachable with today's course) shows its title and the status "Доступен" (`ia.md`
    module status set) with no count and no bar; a module with no visible lesson shows "Готовится" and no
    bar. Because: ADR-0007 gives a module with 0 counted lessons no status and no percentage, so "0 из 0
    уроков" or a bar is ruled out, while "Доступен" / "Готовится" are the content status the catalog shows for
@@ -71,7 +73,9 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    the other. A module holding a "Не пройден" lesson never reads "M из M уроков" (state 5): the dashboard has
    no word for a module's progress status, so "in progress" is the count and the bar below full. Data: today
    `DashboardModuleView.isAvailable` counts counted lessons, so the app shows "Готовится" for state 2; the
-   row needs availability over visible lessons, as the catalog's (`ia.md` FU27).
+   row needs availability over visible lessons, as the catalog's (`ia.md` FU27); the caption needs the
+   number of the module's visible lessons with no counted check, which the view does not carry yet (the
+   #308 dev follow-up, "Module row caption (#308)" below).
 3. F18.3 From #35, learner sees section "Последние попытки": the `RECENT_ATTEMPTS_SHOWN` (5, A72-1) newest
    attempts (runs and, from #36, quiz attempt records, A72-17) over every `ready` lesson of the course, newest first by `attempts.started_at`
    (`schema.ts:193`). Each row is one link, its accessible name its visible text in DOM order with the
@@ -119,8 +123,9 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 - Session expired during the read: F2 (the page-level alert), not this error state.
 
 **Empty states:**
-- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted lessons; a
-  module with no counted lesson "Доступен" or "Готовится", F18.2). Before #35 the
+- First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted lessons;
+  from #34 with the module row caption where F18.2 shows it; a module with no counted lesson "Доступен" or
+  "Готовится", F18.2). Before #35 the
   F18.3-F18.5 sections are not rendered at all (R6): no heading, no placeholder, no "$0". From #35:
   section "Последние попытки" with the text "Попыток пока нет", section "Где трудно" with "Пока нет
   проверок, которые не удаются". From #37 also the total "Потрачено на проверки и разборы: $0.00" and its
@@ -145,8 +150,9 @@ the check's latest result (`checks.md` "Check row fields"), or for a quiz check 
 
 **Keyboard path:** after the Card's button (and "Повторить" when shown) Tab reaches, in reading order, the
 module rows, then from #35 the "Последние попытки" rows, then the "Где трудно" rows; each row is one link,
-Enter opens it. The total (F18.5) holds nothing focusable. `F6` to `main` still lands on the Card's
-button (R3, unchanged). Progress bars carry the text value ("2 из 6") for screen readers. Each list
+Enter opens it. A module row's name is its title, its count (or its status Badge) and, from #34 where F18.2
+shows it, the module row caption ("Module row caption (#308)" below); the caption adds no Tab stop. The
+total (F18.5) holds nothing focusable. `F6` to `main` still lands on the Card's button (R3, unchanged). Progress bars carry the text value ("2 из 6") for screen readers. Each list
 section (F18.3, F18.4) is a `section` labelled by its h2; each list is a `ul` labelled by the same h2
 (`aria-labelledby`), so a screen reader announces "Последние попытки, список, 5 элементов". The total
 (F18.5) is a `section` with no accessible name, so it is no `region` landmark: its h2 is a figure
@@ -158,6 +164,55 @@ nothing needs to be: F18.3-F18.5 render with the page and are never re-read in t
 load they change only through the progress section's "Повторить", which moves focus to what it shows
 (`ia.md` R2, row "dashboard progress section", under its retry focus guard). The rows show the state of the read; an attempt still
 `running` reads "Идёт проверка" with the `running` ring held still until the next load (A72-8, A72-9).
+
+**Module row caption (#308).** Source: #308 (from #147 D9, accepted there); Stepan's decision in #308:
+the row keeps counting counted lessons only and gets a short caption that says why its count is lower than the number of
+lessons the learner sees in the module's catalog section. Decisions #308 D1-D7 are stated here with their
+reasons; the copy is the row "module row caption (#34, #308)" of the dashboard acceptance Copy table, which
+holds its four forms (the noun by the CLDR plural category of the number, the pronoun and verb singular only
+when the number is 1). This flow does not quote it, because the `ia.md` page copy register does not hold it
+yet (the #308 design follow-up adds it there).
+- **What it says (#308 D2).** In the words of the lesson page line (`checks.md` "A lesson with no counted
+  check", the vocabulary row "counted and uncounted check, counted and uncounted lesson"): how many of the
+  module's lessons the platform does not check yet, and that they are therefore not in the module's
+  progress. It names no page and no status, so no "каталог", no "готов", no "засчитан" (the vocabulary row),
+  and it says nothing about whether those lessons are passed.
+- **When it shows (#308 D1, D3, D5).** With V the module's visible lessons, C its counted lessons (the
+  row's M) and D = V - C: shown exactly when the row is in the count form (C at least 1) and D is at least
+  1, in a readable course block, from #34. Not shown when D is 0, because then the count and the catalog
+  section agree (v1: modules 00, 03, 04; the #217 stub's module); not on a "Готовится" row (V is 0); not on
+  a "Доступен" row (C is 0), because that row shows no number that could disagree with the catalog and its
+  Badge is the catalog's own word; never in a block in the empty or error form or under the progress error
+  ([ES1](ia.md#ES1), [ES3](ia.md#ES3)), which draw no module rows; never in the loading Skeleton, which
+  stands for the Card and one block and draws nothing per row ("Rules (#218)" row "loading", unchanged);
+  and not in the until-#220 form, which never meets #34 (#220 has shipped). With today's course: in v1
+  modules 01, 02 and 05 with D = 1 each; from #36 (`quiz` shipped) module 05 counts 05/01 and loses it.
+- **A lesson in D that is stored "Пройден"** (passed before a deploy left it with no counted check, ADR-0007
+  rule 4, `ia.md` R5): it stays in D, in neither N nor M, and the caption stays true for it, because it
+  says only that the platform does not check the lesson yet and that it is not in the module's progress.
+- **Release (#308 D5).** From #34, the release that runs any check, the same release as the lesson page
+  line. Before #34 no check runs, so a caption about some lessons would imply that the others are checked,
+  which is the reason the lesson line waits for #34 (`checks.md`); and before #34 no lesson can be passed,
+  so every row reads "0 из N уроков" and the full row the caption matters most for ("6 из 6 уроков" next
+  to a section of 7 lessons) cannot appear before the caption does. The release is the gate: the app needs
+  no runtime switch, because the dev follow-up ships with or after #34.
+- **Place and name (#308 D4).** Inside the row link, the last item of the row's content after the count
+  and the bar, so the row stays one link and one Tab stop and the caption is part of the link's
+  accessible name, read in this order: the title, the count, the join ". " (visually hidden, after the
+  count), the caption. Because the caption qualifies the count, and a screen reader user moving by Tab
+  hears only the link's name: a note after the link (`.item-note`) is skipped by Tab, and an
+  `aria-describedby` description is read after a pause or not at all depending on the reader and its
+  verbosity, so that learner could hear "6 из 6 уроков" without the reason. Inside the link the visible
+  text and the name agree and start with the title (WCAG 2.5.3), and the caption is tied to its count
+  by structure (WCAG 1.3.1). The module bar stays `aria-hidden`. The caption is page content: not live,
+  not focusable, no focus move; the counted set changes only with a new web process (ADR-0007 rule 7), so
+  it never changes while the page is open.
+- **Data (#308 D6).** Per module the number D of visible lessons with no counted check, from the course tree
+  (`countedCheckCount`, as the lesson line), so it does not depend on the progress read; the view model
+  does not carry it yet (the #308 dev follow-up).
+- **Not changed (#308 D7).** The course line keeps "Пройдено уроков: N из M" over counted lessons and gets
+  no caption; the catalog lists every visible lesson with no mark (`catalog.md` F5.3); the Card's rule
+  (`dashboard.md` "Rule for "next lesson"") and the loading rules ([LD1](ia.md#LD1)-[LD5](ia.md#LD5)).
 
 **Time limits:** none.
 
