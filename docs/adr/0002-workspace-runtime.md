@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -888,3 +888,13 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     "ADR-0014 item 9 (#313) accepts that; no red run is made on the VPS." After the paragraph: "On the VPS of
     ADR-0014 the stack, deployed by #313, runs as project `academy-vps` and instance `vps`, so the probes run there
     unmodified (precondition (a))."
+- #38 (Proposed), 2026-12-04. The transcript store (ADR-0013). Proposed until Stepan accepts it in the #38 A1 PR;
+  the text above stays, and the text here wins once accepted.
+  - Item 1, "with the Docker socket bind-mounted (`/var/run/docker.sock`), `course/` read-only at `/course`," reads
+    "with the Docker socket bind-mounted (`/var/run/docker.sock`), `course/` read-only at `/course`, the compose
+    named volume `transcripts` writable at `/transcripts` (the transcript store, ADR-0013),". The socket stays the
+    service's whole grant over workspaces; the store holds nothing the service executes, and from #327 on it holds
+    copies of session files.
+  - Item 14, "Where copies can go", gains after "(the agent CLI's transcripts and its record of the approval)": "; the
+    transcript store (ADR-0013) when a capture copies a session file (implemented by #327), in every form but the
+    occurrences the capture replaces (ADR-0013 item 5, residual 1)".

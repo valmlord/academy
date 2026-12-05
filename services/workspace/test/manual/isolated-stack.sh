@@ -81,8 +81,10 @@ readonly GW_NETWORK=probe-gw-$PROJECT
 readonly V6_NETWORK=probe-v6-$PROJECT
 readonly GW_LABEL=academy.workspace.test-run=gw-$PROJECT
 readonly OWNER_VOLUME=academy_db-data
+readonly OWNER_TRANSCRIPTS_VOLUME=academy_transcripts
 readonly OWNER_IMAGE=academy-web:local
 readonly T31_VOLUME=${PROJECT}_db-data
+readonly T31_TRANSCRIPTS_VOLUME=${PROJECT}_transcripts
 readonly T31_IMAGES=("academy-web:$TAG" "academy-workspace-service:$TAG")
 readonly MANAGED=(--filter label=academy.workspace.managed=true --filter "label=academy.workspace.instance=$INSTANCE")
 
@@ -117,6 +119,7 @@ tmp=$(mktemp -d)
 stack_started=""
 status=0
 owner_containers=""
+owner_transcripts=""
 # Under $tmp, so the teardown removes the export with it.
 readonly FIXTURE_EXPORT=$tmp/fixture-course-root
 
@@ -180,6 +183,7 @@ expect(services.web?.image === `academy-web:${tag}`, "services.web.image");
 expect(services.workspace?.image === `academy-workspace-service:${tag}`, "services.workspace.image");
 expect(services.egress?.image === `academy-workspace-service:${tag}`, "services.egress.image");
 expect(volumes["db-data"]?.name === `${project}_db-data`, "volumes.db-data.name");
+expect(label === "no-socket" ? volumes.transcripts === undefined : volumes.transcripts?.name === `${project}_transcripts`, "volumes.transcripts.name");
 expect(networks.default?.name === `${project}_default`, "networks.default.name");
 expect(networks["workspace-api"]?.name === `${project}_workspace-api`, "networks.workspace-api.name");
 expect(networks.egress?.name === `${project}_egress`, "networks.egress.name");
@@ -287,11 +291,13 @@ teardown() {
   ids=$(docker network ls -q "${MANAGED[@]}") || tfail "list of $INSTANCE workspace networks"
   if [ -n "$ids" ]; then docker network rm $ids >/dev/null || tfail "docker network rm of $INSTANCE workspace networks"; fi
   # A failed listing must be a TEARDOWN FAIL, not read as "absent", so it is captured before grep or test.
-  if ! ids=$(docker volume ls --filter "name=$T31_VOLUME" --format '{{.Name}}'); then
-    tfail "list of volume $T31_VOLUME"
-  elif grep -Fx "$T31_VOLUME" >/dev/null <<<"$ids"; then
-    docker volume rm "$T31_VOLUME" >/dev/null || tfail "docker volume rm $T31_VOLUME"
-  fi
+  for volume in "$T31_VOLUME" "$T31_TRANSCRIPTS_VOLUME"; do
+    if ! ids=$(docker volume ls --filter "name=$volume" --format '{{.Name}}'); then
+      tfail "list of volume $volume"
+    elif grep -Fx "$volume" >/dev/null <<<"$ids"; then
+      docker volume rm "$volume" >/dev/null || tfail "docker volume rm $volume"
+    fi
+  done
   for image in "${T31_IMAGES[@]}"; do
     if ! ids=$(docker image ls --format '{{.ID}}' "$image"); then
       tfail "list of image $image"
@@ -330,6 +336,15 @@ teardown() {
       echo "$PREFIX OK owner volume and image still there"
     else
       tfail "owner volume $OWNER_VOLUME or image $OWNER_IMAGE missing"
+    fi
+    if [ -n "$owner_transcripts" ]; then
+      if ! ids=$(docker volume ls --filter "name=$OWNER_TRANSCRIPTS_VOLUME" --format '{{.Name}}'); then
+        tfail "list of volume $OWNER_TRANSCRIPTS_VOLUME"
+      elif grep -Fx "$OWNER_TRANSCRIPTS_VOLUME" >/dev/null <<<"$ids"; then
+        echo "$PREFIX OK owner volume $OWNER_TRANSCRIPTS_VOLUME still there"
+      else
+        tfail "owner volume $OWNER_TRANSCRIPTS_VOLUME missing"
+      fi
     fi
     while IFS= read -r line; do
       [ -z "$line" ] && continue
@@ -514,6 +529,10 @@ guard fixture-root "${fixture[@]}"
 
 owner_containers=$(snapshot) || { echo "$PREFIX FAIL owner snapshot ($OWNER_VOLUME, $OWNER_IMAGE, project academy)"; exit 1; }
 echo "$PREFIX OK owner snapshot taken"
+if ! owner_volumes=$(docker volume ls --filter "name=$OWNER_TRANSCRIPTS_VOLUME" --format '{{.Name}}'); then
+  echo "$PREFIX FAIL list of volume $OWNER_TRANSCRIPTS_VOLUME"; exit 1
+fi
+owner_transcripts=$(grep -Fx "$OWNER_TRANSCRIPTS_VOLUME" <<<"$owner_volumes" || true)
 
 # 16.5 H9: node is pulled only when absent; postgres is never pulled (compose up would, and H9 allows no
 # compose pull).

@@ -675,3 +675,29 @@ S199-10, "and a later check's copy is exposed to it only as ADR-0002 item 12 res
 check of its slot runs only after the observer of ADR-0002 item 12 Cleanup (as amended by #284) found no process of
 the slot uid in a settled window of two scans (I-o1, I-o2), so, while the conditions of ADR-0002 item 12 Image hold,
 no later check's copy is exposed to it;". Proposed until Stepan accepts it in the #284 PR.
+
+### Amended by #38 (Proposed), 2026-12-04
+
+Item 10: changes items 6, 7 and 8; Proposed until Stepan approves it in the #38 A1 PR, then this line reads Accepted.
+The ADR's status stays Accepted. The store is ADR-0013.
+
+- Item 6, the clause after "The cascade covers **Postgres rows in these six tables only**:" (the #101 amendment's
+  S12 replaced that opening by its own item 6, seven tables; this amendment changes only the clause): "account
+  deletion first collects every `attempts.transcript_path` of the user, then deletes the user, then deletes those
+  transcript files (#78 owns the flow, #38 the store's delete operation; moved from #29 on 2026-10-30)." reads
+  "account deletion (#78 owns the flow) removes the user's transcripts with the store's delete
+  (`DELETE /v1/users/:userId/transcripts`, ADR-0010 item 15, ADR-0013 item 6), which finds every transcript by the
+  user id, so no path is collected first. ADR-0013 residual 7 states what this does not cover."
+- Item 7: the transcript store root is the workspace service's store (ADR-0013 item 1). A stored path is
+  `user-<userId>/attempt-<attemptId>`, a directory of session files (ADR-0013 item 2). Web writes exactly the
+  `transcriptPath` of a capture answer for the attempt it captured, and leaves the column NULL for every other
+  answer and for every capture that failed or was not made (implemented by #165). The reader obligation
+  ("resolves `realpath(root + path)` and refuses anything outside the root") is unchanged and is met by #324
+  (ADR-0013 item 9).
+- Item 8, "Requirement on the workspace API (#31): it returns ... the transcript path to `apps/web`": the capture
+  answer is that return (implemented by #327).
+
+Checked and unchanged: the Consequences bullet "Transcripts survive the database cascade; the account-deletion flow
+(#78) deletes them." (ADR-0013 residual 7), item 6 of the #101 amendment (the cascade covers Postgres rows only), item 8 "Every route or
+API that takes an attempt id checks `attempts.user_id` against the session user" (web checks before it calls the
+service; the service does not know attempts).

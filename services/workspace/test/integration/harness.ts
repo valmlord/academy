@@ -241,7 +241,7 @@ export interface OwnerSnapshot {
 
 const nameLine = z.object({ name: z.string() });
 const imageLine = z.object({ repository: z.string(), tag: z.string() });
-const OWNER_DB_VOLUME = "academy_db-data";
+const OWNER_VOLUMES: readonly string[] = ["academy_db-data", "academy_transcripts"];
 const OWNER_WEB_IMAGE = "academy-web:local";
 const OWNER_WORKSPACE_PREFIX = "wks-local-";
 
@@ -256,14 +256,8 @@ async function names(args: readonly string[]): Promise<string[]> {
  */
 export async function readOwnerSnapshot(): Promise<OwnerSnapshot> {
   const nameFormat = '{"name":{{json .Name}}}';
-  const dbVolume = await names([
-    "volume",
-    "ls",
-    "--filter",
-    `name=${OWNER_DB_VOLUME}`,
-    "--format",
-    nameFormat,
-  ]);
+  const nameFilters = OWNER_VOLUMES.flatMap((name) => ["--filter", `name=${name}`]);
+  const ownerVolumes = await names(["volume", "ls", ...nameFilters, "--format", nameFormat]);
   const imageFormat = '{"repository":{{json .Repository}},"tag":{{json .Tag}}}';
   const images = parseJsonLines(
     await docker(["image", "ls", "--format", imageFormat, "academy-web"]),
@@ -281,7 +275,7 @@ export async function readOwnerSnapshot(): Promise<OwnerSnapshot> {
   const workspaceVolumes = await names(["volume", "ls", "--filter", local, "--format", nameFormat]);
   return {
     volumes: [
-      ...dbVolume.filter((name) => name === OWNER_DB_VOLUME),
+      ...ownerVolumes.filter((name) => OWNER_VOLUMES.includes(name)),
       ...workspaceVolumes.filter((name) => name.startsWith(OWNER_WORKSPACE_PREFIX)),
     ],
     images: images.filter((name) => name === OWNER_WEB_IMAGE),

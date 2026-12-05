@@ -455,3 +455,22 @@ contract between them is costly to change once #32 builds its client on it, so i
     terminal's included, through every window of the observer of ADR-0002 item 12 Cleanup, or the container's CPU is
     so busy that none of its windows ends within 0.2 s; either stops the container like any other result other than
     `clean`."
+- #38 (Proposed), 2026-12-04. The transcript store (ADR-0013). Proposed until Stepan accepts it in the #38 A1 PR.
+  - Context, "keeps no state of its own: Docker objects and their labels are the only source of truth (ADR-0002 item
+    3)." reads "keeps no workspace state of its own: Docker objects and their labels are the only source of truth
+    about workspaces (ADR-0002 item 3). Its one durable store is the transcript store (ADR-0013)."
+  - Item 3, table, new row: `DELETE /v1/users/:userId/transcripts` | 204, also when nothing existed | 400
+    `invalid-workspace-key`, 401, 500 `transcript-store-failed`.
+  - Item 6, new row: 500 `transcript-store-failed` (the transcript store root is missing or not a directory, or a
+    file system call of the store failed; the message names the operation and `root not-a-directory`, `root <errno
+    code>` or an errno code, never a path).
+  - Item 15 (new), **Transcripts.** The workspace service owns the transcript store (ADR-0013).
+    `DELETE /v1/users/:userId/transcripts` removes every transcript of the user (ADR-0013 item 6); `userId` follows
+    item 3's rule. The capture route (#327) and the read route (#324) add their rows to items 3 and 6 when they
+    ship.
+  - Consequences as amended by #199, "The service holds no durable state, so a restart loses what it holds in memory;"
+    reads "The service's durable state is the transcript store (ADR-0013); a restart loses what it holds in memory;".
+
+Checked and unchanged: item 6's `invalid-workspace-key` row ("a path parameter breaks its rule") covers the delete
+route's `userId`; item 11 (the service never connects to Postgres); item 14's log rules (the delete line holds no
+path).

@@ -12,6 +12,7 @@ import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "./manager.js
 import { Reconciler } from "./reconcile.js";
 import { sweepOrphanShells } from "./terminal/orphan-sweep.js";
 import { TerminalRegistry } from "./terminal/registry.js";
+import { TranscriptStore } from "./transcripts/store.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
@@ -125,6 +126,7 @@ async function main(): Promise<void> {
     limits: config.limits,
     terminals,
     checks: { runner: checks, readCourse },
+    transcripts: new TranscriptStore(config.transcriptStoreRoot),
   });
   logTarget.current = app.log;
 

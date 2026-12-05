@@ -14,6 +14,7 @@ import {
   LessonNotFoundError,
   StarterRefusedError,
   StarterTooLargeError,
+  TranscriptStoreError,
   WorkspaceBusyError,
   WorkspaceIdentityMismatchError,
   WorkspaceNetworkNotIsolatedError,
@@ -56,6 +57,7 @@ const CLASS_MAP: ReadonlyArray<readonly [ErrorClass, number, string]> = [
   [CourseFileError, 500, "course-unreadable"],
   [WorkspaceIdentityMismatchError, 500, "workspace-identity-mismatch"],
   [WorkspaceNetworkNotIsolatedError, 500, "workspace-identity-mismatch"],
+  [TranscriptStoreError, 500, "transcript-store-failed"],
   [DockerApiError, 502, "docker-error"],
   // Docker answered, but contradicted itself (name taken, no container); a retry of the ensure converges.
   [ContainerNameUnresolvedError, 502, "docker-error"],

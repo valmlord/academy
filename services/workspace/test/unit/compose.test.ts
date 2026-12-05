@@ -40,6 +40,7 @@ const composeSchema = z.looseObject({
       }),
     )
     .optional(),
+  volumes: z.record(z.string(), z.unknown()).optional(),
 });
 
 function readYaml(file: string): unknown {
@@ -62,6 +63,7 @@ const EXPECTED_ENVIRONMENT: Readonly<Record<ConfigVariable | "DOCKER_HOST", stri
   WORKSPACE_HOST: "0.0.0.0",
   WORKSPACE_PORT: "4100",
   COURSE_ROOT: "/course",
+  TRANSCRIPT_STORE_ROOT: "/transcripts",
   WORKSPACE_IMAGE: "${WORKSPACE_IMAGE:-}",
   WORKSPACE_CPU_LIMIT: "${WORKSPACE_CPU_LIMIT:-2}",
   WORKSPACE_MEMORY_LIMIT: "${WORKSPACE_MEMORY_LIMIT:-2g}",
@@ -85,11 +87,24 @@ describe("docker-compose.yml (U-compose)", () => {
     expect(workspace.networks).toEqual(["workspace-api"]);
   });
 
-  it("mounts exactly the Docker socket and the course, read-only", () => {
+  it("mounts exactly the Docker socket, the course read-only and the transcript store", () => {
     expect(service("workspace").volumes).toEqual([
       "/var/run/docker.sock:/var/run/docker.sock",
       "./course:/course:ro",
+      "transcripts:/transcripts",
     ]);
+  });
+
+  it("declares the volume transcripts and mounts it in no service but workspace", () => {
+    expect(Object.keys(compose.volumes ?? {})).toContain("transcripts");
+    for (const [name, other] of Object.entries(compose.services)) {
+      if (name === "workspace") continue;
+      const mounts = other.volumes ?? [];
+      expect(
+        mounts.filter((mount) => mount.startsWith("transcripts:")),
+        name,
+      ).toEqual([]);
+    }
   });
 
   it("hardens the workspace service: read-only rootfs, no capabilities, init, no-new-privileges", () => {

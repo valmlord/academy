@@ -374,8 +374,8 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    `academy-workspace:dev` at its next start (ADR-0002 item 5); they only free the old image sooner. List the
    workspace containers that were created from another image. Only containers that carry the
    service's labels for instance `local` and are named `wks-local-...` are listed, so nothing of compose project
-   `academy` (`academy-db-1`, `academy-web-1`, the `workspace` service, volume `academy_db-data`, the
-   `academy-web:*` and `academy-workspace-service:*` images) can match:
+   `academy` (`academy-db-1`, `academy-web-1`, the `workspace` service, volume `academy_db-data`, volume
+   `academy_transcripts`, the `academy-web:*` and `academy-workspace-service:*` images) can match:
    ```zsh
    docker ps -a --filter label=academy.workspace.managed=true --filter label=academy.workspace.instance=local \
      --format '{{.ID}} {{.Names}} {{.Image}}' | awk '$2 ~ /^wks-local-/ && $3 != "academy-workspace:dev"'
