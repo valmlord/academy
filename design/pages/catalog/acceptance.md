@@ -264,7 +264,7 @@ the course-2 values are the #217 stub's sample data.
 ## Acceptance checks
 
 AC1-AC7, AC9-AC12 apply in both releases; AC8 is the one-course form until #220 (from #220: AC15-AC19);
-AC13-AC19 apply from #220.
+AC13-AC19 apply from #220. AC20-AC23 (#335): the paragraph before AC20.
 
 - AC1: the page lists every module of `course.yaml` in order with number, title and status "Доступен"
   (has `ready` lessons) or "Готовится" (`planned`, or `ready` without a `ready` lesson): content status only,
@@ -319,6 +319,45 @@ AC13-AC19 apply from #220.
   `#course-title` (limit 7).
 - AC19 (from #220, [ES12](../../flows/ia.md#ES12)): measured on a fresh load, Tab order in `main` and its first entry, the `F6`
   landing of `main`: `courses-course-error` "Повторить", "ИИ для разработчиков"; `root-error` "Повторить".
+
+Navigation checks (#335), AC20-AC23, for [Between a navigation and its response (#335)](../../flows/ia.md#nav-335): FU34
+adds their e2e (`ia.md` "Open follow-ups"). They run in the app (production build) in the `chromium` Playwright project,
+the only one CI runs; NV6's Tab start in WebKit and Firefox is FU34's. Every press, the first included, comes after the
+page shown has hydrated: a `Link` pressed before it is a document load, and [NV9](../../flows/ia.md#NV9) binds only
+after it. A held read is the target page's read held 3 s after its request reaches the server. The sampler: an init
+script records `document.activeElement` in every animation frame, with no input but the presses the check names, from
+the start (a capture-phase `click` listener for a link navigation, a capture-phase `popstate` listener for a traversal)
+until 2 s after the arrival frame, and the check fails on a focus change that no rule of [NV6](../../flows/ia.md#NV6)
+names; the 2 s sample NV6's window, they do not bound it. Every control a check presses during an interval is rendered
+by the page shown at that moment (during a held Back, the page left). The hold window: on a correct build the page left
+stays shown from the start until the arrival frame ([NV2](../../flows/ia.md#NV2)), which the held read puts more than 3
+s after the start; every press "during the hold" comes within 1 s after the start, inside that window. A check that
+meets a [known defect](../../flows/ia.md#nav-335-defects) says so and is expected to fail until FU34. Back is
+`page.goBack()` and Forward `page.goForward()`, called where the check's previous step left focus, never with focus
+inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Playwright cannot send to the page).
+
+- AC20 (#335, [NV1](../../flows/ia.md#NV1), [NV2](../../flows/ia.md#NV2), [NV7](../../flows/ia.md#NV7)): link
+  navigations to the catalog, each by click and by Enter: from `/` the block heading and a module row, from a lesson the
+  course crumb and the module crumb; and Back to the catalog from a lesson opened by one of its rows, the catalog's
+  entry opened by a block heading on `/` (`/` opened by the document load that opened the check), a URL with no
+  fragment. Each with the catalog read held and with none, 10 repetitions per case. Per frame from the start until 2 s
+  after the arrival frame: the number of `main` elements and whether `main` is the page left's element, whether the top
+  bar shows, the h1 text, `document.title`, any `[data-slot="skeleton"]` or `aria-busy` element before the arrival
+  frame, the text of both "Уведомления" containers and the route announcer's text. Passes when NV1, NV2 and NV7 hold
+  over these frames and the sampler passes.
+- AC21 (#335, [NV6](../../flows/ia.md#NV6), AC2): in AC20's module row and module crumb cases, focus on the module
+  heading of the URL's fragment is the only focus move the page makes in the sampler's window; in AC20's other cases the
+  page makes none.
+- AC22 (#335, [NV3](../../flows/ia.md#NV3)): on the catalog, opened by the document load that opened the check, a module
+  link, a lesson row, Back from the lesson row's entry to the module link's: the catalog shows, sampled and passed as
+  AC20, with `location.href` the module link's URL. Expected to fail until FU34 (known defect (i)).
+- AC23 (#335, [NV9](../../flows/ia.md#NV9)): a held Back from the catalog to a lesson (history: a lesson opened by the
+  document load that opened the check, its course crumb); during the hold (the hold window, the lesson having no loading
+  state) a module link, then the skip link. After each press: `history.length`, `location.href` and
+  `document.activeElement`; after the arrival, Forward to the course crumb's entry. Passes when NV9 holds: neither press
+  changes `history.length` or `location.href`, focus is on the module heading, then on `main`, and the Forward shows the
+  catalog.
+
 ## Open questions
 
 - Number format: the prototype shows the directory prefix ("00. ", "01. "). If Stepan prefers 1-based
