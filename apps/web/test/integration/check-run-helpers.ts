@@ -50,7 +50,11 @@ export function collectEvents(registry: CheckRunRegistry, attemptId: string): Ch
 // Postgres's own "Failing row contains" does, so a classified error carries the test's secrets.
 // All kinds share the trigger name and the raising kinds share the function, so a test installs one
 // kind only: a second install fails at CREATE.
-export type InjectedTrigger = "result-commit-fails" | "result-message-refused";
+export type InjectedTrigger =
+  | "result-commit-fails"
+  | "result-message-refused"
+  | "finish-commit-fails"
+  | "finish-update-skipped";
 
 interface InjectedTriggerDdl {
   table: string;
@@ -62,6 +66,11 @@ interface InjectedTriggerDdl {
 const CREATE_FAILURE_FUNCTION = `CREATE FUNCTION test_injected_failure() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'injected' USING DETAIL = row_to_json(NEW)::text;
+END $$`;
+
+const CREATE_SKIP_FUNCTION = `CREATE FUNCTION test_injected_skip() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RETURN NULL;
 END $$`;
 
 const INJECTED_TRIGGERS: Readonly<Record<InjectedTrigger, InjectedTriggerDdl>> = {
@@ -80,6 +89,22 @@ const INJECTED_TRIGGERS: Readonly<Record<InjectedTrigger, InjectedTriggerDdl>> =
     createFunction: CREATE_FAILURE_FUNCTION,
     createTrigger: `CREATE TRIGGER test_injected BEFORE INSERT ON check_results
   FOR EACH ROW WHEN (NEW.message IS NOT NULL) EXECUTE FUNCTION test_injected_failure()`,
+  },
+  // Deferred to the COMMIT: the guarded UPDATE and applyLessonOutcome succeed, then the COMMIT fails.
+  "finish-commit-fails": {
+    table: "attempts",
+    functionName: "test_injected_failure",
+    createFunction: CREATE_FAILURE_FUNCTION,
+    createTrigger: `CREATE CONSTRAINT TRIGGER test_injected AFTER UPDATE ON attempts
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_injected_failure()`,
+  },
+  // A BEFORE trigger returning NULL skips the row: the UPDATE matches none and the row stays running.
+  "finish-update-skipped": {
+    table: "attempts",
+    functionName: "test_injected_skip",
+    createFunction: CREATE_SKIP_FUNCTION,
+    createTrigger: `CREATE TRIGGER test_injected BEFORE UPDATE ON attempts
+  FOR EACH ROW EXECUTE FUNCTION test_injected_skip()`,
   },
 };
 
