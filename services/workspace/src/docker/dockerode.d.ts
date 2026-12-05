@@ -57,6 +57,8 @@ declare module "dockerode" {
     putArchive(file: Buffer, options: { path: string }): Promise<unknown>;
     /** `HEAD /archive`: resolves with the open response stream, which the caller must destroy. */
     infoArchive(options: { path: string }): Promise<unknown>;
+    /** `GET /archive`: resolves with the response stream (a tar of `path`), which the caller must read to its end or destroy. */
+    getArchive(options: { path: string }): Promise<unknown>;
     /**
      * `POST /exec`: the create body goes as JSON (docker-modem sends `_body` when present, `modem.js:208`; the
      * path has no `?`, so no query is built). Resolves with a handle whose `id` is the exec's Id.
