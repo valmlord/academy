@@ -1028,11 +1028,11 @@ async function expectHeldCallKeepsTerminatePending(
 
   const result = check.terminate({ wait: true });
   await held.arrived;
-  await settleWithClock(30_250);
+  await settleWithClock(CHECK_CLEANUP_TIMEOUT_MS + CLEANUP_POLL_MS);
   expect(await pendingRead(result), heldMessage).toBe("unsettled");
   held.release();
   await afterStartAnswered(daemon);
-  await settleWithClock(250);
+  await settleWithClock(CLEANUP_POLL_MS);
   await settleObserver(daemon);
 
   expect(await settled(result), resultMessage).toStrictEqual(observeStepResult("clean", 0, null));
@@ -1057,7 +1057,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
       const result = check.terminate({ wait: true });
       await afterStartAnswered(daemon);
-      await settleWithClock(250);
+      await settleWithClock(CLEANUP_POLL_MS);
 
       expect(await settled(result), "T1 result").toStrictEqual(cleanupStepResult(kind, code, null));
       await realSleep(IO_BARRIER_MS);
@@ -1073,7 +1073,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(await settled(result), "exit 128 is not-started").toStrictEqual(
       cleanupStepResult("not-started", 128, null),
@@ -1088,7 +1088,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(await settled(result), "T3 not-started").toStrictEqual(
       cleanupStepResult("not-started", code, null),
@@ -1115,7 +1115,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(await settled(result), "T5 result").toStrictEqual(
       cleanupStepResult("container-stopped", null, 404),
@@ -1160,7 +1160,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const second = check.terminate({ wait: false });
     expect(second, "T8 same promise").toBe(first);
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     await settleObserver(daemon);
     expect(await settled(first), "T8 result").toStrictEqual(observeStepResult("clean", 0, null));
@@ -1209,9 +1209,9 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
-    await settleWithClock(250);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
     // Only the cap and the polls: any other timer with another delay is not terminate's.
     const terminateTimers = setTimeoutSpy.mock.calls.flatMap((call, index) => {
       const delay = call[1];
@@ -1230,7 +1230,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
       terminateTimers.every((timer) => timer.handle?.hasRef() === false),
       "every terminate timer is unref'd",
     ).toBe(true);
-    await settleWithClock(30_000);
+    await settleWithClock(CHECK_CLEANUP_TIMEOUT_MS);
     expect(await settled(result), "T12 result").toStrictEqual(
       cleanupStepResult("timed-out", null, null),
     );
@@ -1305,8 +1305,8 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     expect(await settled(result), "RC1b result").toStrictEqual(
       cleanupStepResult("cleanup-started", null, null),
     );
-    await settleWithClock(250);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(daemon.count("cleanup-inspect"), "no cleanup inspect with wait false").toBe(0);
   });
@@ -1354,11 +1354,11 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
     await settleObserver(daemon);
     expect(await settled(result), "RC5a result").toStrictEqual(observeStepResult("clean", 0, null));
-    await settleWithClock(250);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(daemon.count("cleanup-inspect"), "one cleanup inspect").toBe(1);
   });
@@ -1371,7 +1371,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(await settled(result), "RC5b result").toStrictEqual(
       cleanupStepResult("docker-error", null, 500),
@@ -1425,11 +1425,11 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
 
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
     expect(await settled(result), "RC6-inspect result").toStrictEqual(
       cleanupStepResult("docker-error", null, null),
     );
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(daemon.count("cleanup-inspect"), "RC6-inspect one inspect").toBe(1);
   });
@@ -1471,7 +1471,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(1);
     expect(daemon.count("cleanup-inspect"), "RC9a one at 250").toBe(1);
     // Lets the cap fire, so no poll of this case outlives it.
-    await settleWithClock(30_000);
+    await settleWithClock(CHECK_CLEANUP_TIMEOUT_MS);
   });
 
   it("RC9b: the poll period is 250 ms (the measured RC9c form)", async () => {
@@ -1486,7 +1486,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     expect(daemon.count("cleanup-inspect"), "no inspect before one period").toBe(0);
     await settleWithClock(150);
     expect(daemon.count("cleanup-inspect"), "one inspect after one period").toBe(1);
-    await settleWithClock(30_000);
+    await settleWithClock(CHECK_CLEANUP_TIMEOUT_MS);
   });
 
   const statusZeroRuns: Readonly<
@@ -1509,7 +1509,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
       expect(await settled(result), "RC6b-start result").toStrictEqual(
         cleanupStepResult("docker-error", null, null),
       );
-      await settleWithClock(250);
+      await settleWithClock(CLEANUP_POLL_MS);
       expect(daemon.count("cleanup-create"), "RC6b-start one create").toBe(1);
       expect(engine.inspectCalls, "RC6b-start no inspect").toBe(0);
     },
@@ -1517,11 +1517,11 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
       useCleanupClock();
       const result = check.terminate({ wait: true });
       await afterStartAnswered(daemon);
-      await settleWithClock(250);
+      await settleWithClock(CLEANUP_POLL_MS);
       expect(await settled(result), "RC6b-inspect result").toStrictEqual(
         cleanupStepResult("docker-error", null, null),
       );
-      await settleWithClock(250);
+      await settleWithClock(CLEANUP_POLL_MS);
       expect(engine.inspectCalls, "RC6b-inspect not retried").toBe(1);
     },
   };
@@ -1657,8 +1657,8 @@ describe("terminate confirms a cleanup exit 0 with the observer (U-runtime-check
     const { result } = await afterCleanExit(daemon);
     await settleObserver(daemon);
     expect(await pendingRead(result), "O6 pending while the observer runs").toBe("unsettled");
-    await settleWithClock(250);
-    await settleWithClock(250);
+    await settleWithClock(CLEANUP_POLL_MS);
+    await settleWithClock(CLEANUP_POLL_MS);
 
     expect(await settled(result), "O6 result").toStrictEqual(observeStepResult("clean", 0, null));
   });
