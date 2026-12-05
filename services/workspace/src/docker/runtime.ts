@@ -13,6 +13,7 @@ import {
   checkUid,
   LABEL,
   type Labels,
+  LEARNER_HOME,
   listFilter,
   SPEC_LABEL,
   STARTER_MARKER,
@@ -42,6 +43,7 @@ import {
   type WorkspaceRuntime,
   type WorkspaceSpec,
 } from "../runtime.js";
+import type { ProjectsArchive, TranscriptSource } from "../transcripts/source.js";
 import { openCheckProcess } from "./check-process.js";
 import type { DockerEngine } from "./engine.js";
 import { checkImage, createOrAdoptContainer, ensureVolume, labelsMatchKey } from "./objects.js";
@@ -73,6 +75,8 @@ export interface DockerRuntimeOptions {
 
 const NOT_FOUND = 404;
 const CONFLICT = 409;
+/** The agent CLI's session tree in the learner's home (ADR-0013 item 3). */
+const PROJECTS_PATH = `${LEARNER_HOME}/.claude/projects`;
 /**
  * The tag of a shell's pid file. Per shell, not per workspace, so a new shell never overwrites a file a kill is still
  * owed for; 64 random bits make a collision between the shells of one container irrelevant.
@@ -123,7 +127,7 @@ function isOwnManaged(labels: Labels, instance: string): boolean {
  * The one real `WorkspaceRuntime` adapter: converges Docker objects to the state a request asks for (design
  * 6.1); its `implements` clause is the conformance check against the port.
  */
-export class DockerRuntime implements WorkspaceRuntime {
+export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   readonly #engine: DockerEngine;
   readonly #instance: string;
   readonly #courseRoot: string;
@@ -183,6 +187,19 @@ export class DockerRuntime implements WorkspaceRuntime {
     const { container, volume } = await this.#checkedObjects(key);
     if (container === null) return volume === null ? null : this.#view(key, null);
     return this.#view(key, container);
+  }
+
+  /**
+   * After the label-checked inspect of the key. A 404 of the archive read is `no-projects`, without a second inspect
+   * (ADR-0013 residual 12).
+   */
+  async openProjectsArchive(key: WorkspaceKey): Promise<ProjectsArchive> {
+    const workspace = await this.inspect(key);
+    if (workspace === null) throw new WorkspaceNotFoundError(workspaceId(this.#instance, key));
+    if (workspace.containerId === null) return { kind: "no-container" };
+    const archive = await this.#engine.getArchive(workspace.containerId, PROJECTS_PATH);
+    if (archive === null) return { kind: "no-projects" };
+    return { kind: "archive", stream: archive.stream, error: archive.error };
   }
 
   async inspectStart(key: WorkspaceKey): Promise<InspectedStart | null> {
