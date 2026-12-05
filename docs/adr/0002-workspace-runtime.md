@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -898,3 +898,30 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   - Item 14, "Where copies can go", gains after "(the agent CLI's transcripts and its record of the approval)": "; the
     transcript store (ADR-0013) when a capture copies a session file (implemented by #327), in every form but the
     occurrences the capture replaces (ADR-0013 item 5, residual 1)".
+- #330 (Proposed), 2026-12-05. The egress proxy's own error answers half-close toward the client like its refusals,
+  so a client that keeps sending, but sends no further request other than a `CONNECT`, and reads before the drain
+  deadline receives a `400`, `405`, `408` or `431`. Proposed until Stepan accepts it in the #330 PR; the text above
+  stays, and the text here wins once accepted.
+  - Item 15, the bound as amended by #320, "toward the client, after the server's clean close and after a `403`,
+    `502`, `503` or `504`," reads "toward the client, after the server's clean close and after a `400`, `403`, `405`,
+    `408`, `431`, `502`, `503` or `504`,".
+  - Item 15, after the #320 sentences that follow "never a header or tunnel content.": "A connection is answered once.
+    After a `400`, `405`, `408` or `431` the proxy reads and drops what the client still sends, a request body
+    included. A `CONNECT` completed on that connection afterwards gets no decision, no log line and no slot, and the
+    connection stays until the client's FIN or the 10 s bound above, because Node parses nothing after a `CONNECT`. A
+    further request other than a `CONNECT` on an answered connection, behind a `405` or completed after a `408`,
+    closes it at once, ahead of the client's FIN and of the 10 s bound above, because Node would keep every such
+    request until the drain deadline; a client that sent it and reads late may lose the `405` or `408`. A `400` or
+    `431` leaves the parser in its error, so no request follows them. The `405` writes one log line per connection;
+    the `400`, `408` and `431` write none. A request without `Host`, or with an `Expect` other than `100-continue`,
+    gets the `405` too, and on an answered connection the same cut; Node would otherwise answer it itself, with a
+    `400` that closes the connection at once or a `417` that on an answered connection is never sent while Node keeps
+    the request. The `405` carries no `Date` header, like the proxy's other answers."
+  - Residual (8) of the #320 entry is closed, except for a client that sends a further request other than a `CONNECT`
+    on an answered connection (behind a `405`, or completed after a `408`) and reads late: cases 20 to 24 of
+    `services/workspace/test/unit/egress/server.test.ts`, red on the code before #330, deliver each status to a client
+    that keeps sending and reads late. Its text in the #320 entry stays as history.
+  - Rollback (`git revert` of the #330 squash commit, then `docker compose up -d --build`; revert it before any revert
+    of #320, whose helper it uses): the proxy again closes the connection as soon as a `400`, `405`, `408` or `431` is
+    written, so a client that keeps sending may lose the status to a reset, and a request without `Host` or with an
+    unknown `Expect` gets Node's own `400` or `417` again; no state is involved.
