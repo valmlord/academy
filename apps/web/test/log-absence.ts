@@ -11,6 +11,12 @@ import {
 // A shorter value can occur in a line by chance.
 const MIN_SECRET_LENGTH = 8;
 
+/**
+ * Contained in every `exit` stdout an integration test commits, so the absence check can look for the
+ * grader's output. Upper-case, so it can never pass the id slug pattern of the log formatter.
+ */
+export const STDOUT_MARKER = "STDOUT-MARKER-R8VZ";
+
 export interface CollectingLog {
   log: CheckRunLog;
   records: CheckRunLogRecord[];
