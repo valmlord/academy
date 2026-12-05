@@ -12,7 +12,10 @@ import type { CheckRun, StartDeps } from "./start";
 // tryCommit, which returns a closed value: no error object reaches the code that logs or calls the
 // registry, and the registry calls sit outside every catch by construction.
 
-/** `stdout` lives only on `exit`: the message of an exit result is its stdout, no other end has one. */
+/**
+ * `stdout` lives only on `exit`: the message of an exit result is its normalised stdout, no other end
+ * has one.
+ */
 export type CheckEnd =
   | Exclude<GraderEnd, { end: "exit" }>
   | { end: "exit"; exitCode: number; stdout: string };
@@ -42,7 +45,7 @@ class ResultNotReturnedError extends Error {
   }
 }
 
-/** The stored columns of one result; created_at and details are never set by the writer. */
+/** The columns the writer sets besides the attempt id; it never sets created_at or details. */
 type ResultRow = Omit<CommittedResult, "finishedAt">;
 
 type TryResult =
@@ -72,7 +75,8 @@ async function tryCommit(
     return { kind: "committed", finishedAt };
   } catch (error: unknown) {
     const failure = classifyFailure(error);
-    // Another writer stored this check's row first; it stands, so nothing is retried.
+    // The check's row is already stored, by another writer or, on the retry, by this call's first try
+    // whose COMMIT applied but whose answer was lost. The stored row stands, so nothing is retried.
     if (failure.failure === "unique-violation" && failure.constraint === "check_results_pkey") {
       return { kind: "duplicate" };
     }
@@ -81,10 +85,11 @@ async function tryCommit(
 }
 
 /**
- * Commits the result of one included check. Any failed try, its COMMIT included, is retried once with
- * a NULL message and the same status: the message is the only field a retry can drop, and a message
- * the database refuses is one of the failures. A row that is already stored is discarded on either
- * try. `committed` is the only outcome that streams an event.
+ * Commits the result of one included check. A first try that fails, its COMMIT included, is retried
+ * once with a NULL message and the same status: the message is the only field a retry can drop, and a
+ * message the database refuses is one of the failures. A row that is already stored is discarded on
+ * either try, with no retry. `committed` is the only outcome that streams an event. A listener that
+ * throws in `recordResult` rejects the call after the commit, with no record.
  */
 export async function commitCheckResult(
   db: Database,
@@ -104,22 +109,22 @@ export async function commitCheckResult(
     message: end.end === "exit" ? normaliseGraderMessage(end.stdout) : null,
   };
 
-  let attempt = await tryCommit(db, run, row, shippedKinds);
-  if (attempt.kind === "failed") {
+  let tried = await tryCommit(db, run, row, shippedKinds);
+  if (tried.kind === "failed") {
     deps.log({
       event: "result-retry",
       courseId: run.courseId,
       lessonId: run.lesson.id,
       checkId: included.checkId,
-      ...attempt.failure,
+      ...tried.failure,
     });
     row = { ...row, message: null };
-    attempt = await tryCommit(db, run, row, shippedKinds);
+    tried = await tryCommit(db, run, row, shippedKinds);
   }
 
-  switch (attempt.kind) {
+  switch (tried.kind) {
     case "committed": {
-      const result: CommittedResult = { ...row, finishedAt: attempt.finishedAt };
+      const result: CommittedResult = { ...row, finishedAt: tried.finishedAt };
       deps.registry.recordResult(run.attemptId, result);
       return { kind: "committed", result };
     }
@@ -139,7 +144,7 @@ export async function commitCheckResult(
         courseId: run.courseId,
         lessonId: run.lesson.id,
         checkId: included.checkId,
-        ...attempt.failure,
+        ...tried.failure,
       });
       return { kind: "lost" };
   }

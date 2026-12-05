@@ -18,9 +18,9 @@ import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, finishAttempt, type SeededLesson, seedUser } from "./progress-seed";
 
 // I-fin: finishCheckRun against a migrated database, one fresh database per test, each on a run
-// started by startCheckRun whose results commitCheckResult committed. Assertion (0) checks that every
-// such setup commit committed, so a test never checks another situation than the one it names. Every
-// test ends with the log absence check over the lines its writers logged.
+// started by startCheckRun whose results commitCheckResult committed. Each test first asserts that
+// every such setup commit committed, so a test never checks another situation than the one it names.
+// Every test ends with the log absence check over the lines its writers logged.
 
 let database: TestDatabase | undefined;
 
@@ -134,7 +134,7 @@ describe("finishCheckRun", () => {
 
   it("I-fin-3 keeps the end of an attempt another writer finished", async () => {
     const db = await fresh();
-    // One check, so the rows guard passes and the guarded UPDATE is reached.
+    // Its only check gets a row, so the rows guard passes and the guarded UPDATE is reached.
     const { run, deps, registry, collected, events, commit } = await startedRun(db, [
       commandCheck("a"),
     ]);

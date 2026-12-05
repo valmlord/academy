@@ -48,8 +48,8 @@ export function collectEvents(registry: CheckRunRegistry, attemptId: string): Ch
 // Failure injection without mocking the writer. Every statement is constant text keyed by the kind,
 // so no test value reaches DDL. The raising function puts the whole row into the error's detail, as
 // Postgres's own "Failing row contains" does, so a classified error carries the test's secrets.
-// All kinds share the trigger name and the raising kinds share the function, so a test installs one
-// kind only: a second install fails at CREATE.
+// Kinds on one table share the trigger name and the raising kinds share the function, so a second
+// kind that shares either fails at CREATE; a test installs one kind at a time.
 export type InjectedTrigger =
   | "result-commit-fails"
   | "result-message-refused"
