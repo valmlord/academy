@@ -128,7 +128,7 @@ export function endLogLine(context: CheckLogContext, fields: EndLogFields): stri
 
 export function cleanupLogLine(context: CheckLogContext, result: CleanupResult): string {
   return (
-    `${prefix(context)} cleanup=${result.kind} http=${orNone(result.httpStatus)} ` +
+    `${prefix(context)} cleanup=${result.kind} step=${result.step} http=${orNone(result.httpStatus)} ` +
     `exit=${orNone(result.exitCode)}`
   );
 }

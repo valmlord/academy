@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import { CLEANUP_EXIT_KINDS } from "../../../src/docker/check-process.js";
+import { CLEANUP_EXIT_KINDS, OBSERVE_EXIT_KINDS } from "../../../src/docker/check-process.js";
 import { CHECK_MARKER } from "../../../src/docker/demux.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
 import {
@@ -19,7 +19,9 @@ import {
   execCreateBody,
   execStartBody,
   killExecCreateBody,
+  SLOT_OBSERVE_SCRIPT,
   shellSweepExecCreateBody,
+  slotObserveExecCreateBody,
 } from "../../../src/docker/spec.js";
 import { DockerApiError } from "../../../src/errors.js";
 import {
@@ -28,6 +30,7 @@ import {
   checkUid,
   GRADER_SCRATCH_ROOT,
   LEARNER_UID,
+  OBSERVER_UID,
   WORK_DIR,
 } from "../../../src/identity.js";
 
@@ -304,6 +307,7 @@ describe("exec bodies (U-exec-body)", () => {
     ["sweep", shellSweepExecCreateBody([TAG])],
     ["check", checkExecCreateBody(2000, CHECK_RUN)],
     ["cleanup", checkCleanupExecCreateBody(2000)],
+    ["observe", slotObserveExecCreateBody(2000)],
   ])("sends the %s create body as JSON with no other key and no query", async (_name, body) => {
     const daemon = await fakeDaemon();
     const engine = new DockerEngine({ socketPath: daemon.socketPath });
@@ -354,11 +358,14 @@ describe("check exec bodies (U-exec-check)", () => {
     expect(checkExecStartBody()).toStrictEqual({ Detach: false, Tty: false });
   });
 
-  it("E2: neither check body names the agent key variable", () => {
+  it("E2: no check, cleanup or observer body names the agent key variable", () => {
     expect(JSON.stringify(checkExecCreateBody(2000, CHECK_RUN)), "E2 check body").not.toContain(
       "ANTHROPIC_API_KEY",
     );
     expect(JSON.stringify(checkCleanupExecCreateBody(2000)), "E2 cleanup body").not.toContain(
+      "ANTHROPIC_API_KEY",
+    );
+    expect(JSON.stringify(slotObserveExecCreateBody(2000)), "E2 observer body").not.toContain(
       "ANTHROPIC_API_KEY",
     );
   });
@@ -442,22 +449,112 @@ describe("check cleanup exec body (U-exec-check)", () => {
     expect(CHECK_CLEANUP_SCRIPT, "E3 no backslash").not.toContain("\\");
   });
 
-  it("E5: every exit code the cleanup script names maps to its own cleanup kind", () => {
+  it("E5: every non-zero exit code the cleanup script names maps to its own cleanup kind, and 0 to none", () => {
     const codes = [...CHECK_CLEANUP_SCRIPT.matchAll(/exit (\d+)/g)]
       .map((match) => Number(match[1]))
       .sort((left, right) => left - right);
 
     expect(codes, "E5 codes").toStrictEqual([0, 4, 5, 6, 7]);
+    expect(CLEANUP_EXIT_KINDS.has(0), "E5 exit 0 is no cleanup result").toBe(false);
     expect(
-      codes.map((code) => CLEANUP_EXIT_KINDS.get(code)),
+      codes.filter((code) => code !== 0).map((code) => CLEANUP_EXIT_KINDS.get(code)),
       "E5 kinds",
-    ).toStrictEqual([
-      "clean",
-      "processes-left",
-      "files-left",
-      "no-proc",
-      "processes-and-files-left",
-    ]);
+    ).toStrictEqual(["processes-left", "files-left", "no-proc", "processes-and-files-left"]);
+  });
+});
+
+describe("slot observer exec body (U-exec-check)", () => {
+  // Restated line by line, as the shell receives it: this list is the reviewed script.
+  const SLOT_OBSERVE_SCRIPT_LINES = [
+    'u="$1"',
+    "g=$(/bin/cat /proc/sys/kernel/pid_max) || exit 6",
+    '[ "$g" -ge 4194304 ] || exit 6',
+    "read -r x x x x p < /proc/loadavg || exit 6",
+    "( : )",
+    "read -r x x x x q < /proc/loadavg || exit 6",
+    '[ "$p" != "$q" ] || exit 6',
+    "read -r k v 2>/dev/null < /proc/1/status || exit 6",
+    "c=",
+    "for r in 1 2 3 4 5; do",
+    "  t=0",
+    '  while [ "$t" -lt 20 ]; do',
+    "    t=$((t + 1))",
+    "    IFS='. ' read -r a b x < /proc/uptime || exit 6",
+    "    d=$((a * 100 + 1$b - 100))",
+    "    read -r x x x x p < /proc/loadavg || exit 6",
+    "    n=0",
+    "    for s in 1 2; do",
+    "      for f in /proc/[0-9]*/status; do",
+    "        m= z=",
+    "        {",
+    "          while read -r k v w; do",
+    '            case "$k" in State:) z="$v" ;; Uid:) [ "$v" = "$u" ] && m=1; break ;; esac',
+    "          done",
+    '          if [ -n "$m" ] && [ "$z" = Z ]; then',
+    '            while read -r k v w; do [ "$k" = Threads: ] && break; done',
+    '            [ "$k" = Threads: ] && [ "$v" -gt 1 ] || m=',
+    "          fi",
+    '        } 2>/dev/null < "$f"',
+    '        [ -n "$m" ] && n=$((n + 1))',
+    "      done",
+    '      [ "$n" -eq 0 ] || break',
+    "    done",
+    "    read -r x x x x q < /proc/loadavg || exit 6",
+    "    IFS='. ' read -r a b x < /proc/uptime || exit 6",
+    '    [ "$p" = "$q" ] || continue',
+    "    [ $((a * 100 + 1$b - 100 - d)) -le 20 ] || continue",
+    '    [ "$n" -eq 0 ] && exit 0',
+    "    c=$n",
+    "    break",
+    "  done",
+    '  [ "$r" = 5 ] || /bin/sleep 1',
+    "done",
+    '[ -n "$c" ] && exit 4',
+    "exit 8",
+  ];
+
+  it("E-o1: builds the exact observer create body", () => {
+    expect(slotObserveExecCreateBody(2001), "E-o1 body").toStrictEqual({
+      AttachStdin: false,
+      AttachStdout: false,
+      AttachStderr: false,
+      Tty: false,
+      Cmd: ["/bin/sh", "-c", SLOT_OBSERVE_SCRIPT_LINES.join("\n"), "academy-observe", "2001"],
+      User: "1999:1999",
+      WorkingDir: "/",
+      Env: ["PATH=/usr/bin:/bin"],
+    });
+  });
+
+  it("E-o2: the observer script has 45 lines, runs no program through a search path, kills and removes nothing, reads no workspace path and interpolates nothing", () => {
+    expect(SLOT_OBSERVE_SCRIPT.split("\n"), "E-o2 45 lines").toHaveLength(45);
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 sleep by absolute path").not.toMatch(/(^|[^/])sleep/m);
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 cat by absolute path").not.toMatch(/(^|[^/])cat /m);
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 no kill").not.toContain("kill");
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 no rm").not.toContain("rm ");
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 no workspace path").not.toContain("/workspace");
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 no interpolation").not.toContain("${");
+    expect(SLOT_OBSERVE_SCRIPT, "E-o2 no backslash").not.toContain("\\");
+  });
+
+  it("E-o4: every exit code the observer script names maps to its own kind", () => {
+    const codes = [
+      ...new Set([...SLOT_OBSERVE_SCRIPT.matchAll(/exit (\d+)/g)].map((match) => Number(match[1]))),
+    ].sort((left, right) => left - right);
+
+    expect(codes, "E-o4 codes").toStrictEqual([0, 4, 6, 8]);
+    expect(
+      codes.map((code) => OBSERVE_EXIT_KINDS.get(code)),
+      "E-o4 kinds",
+    ).toStrictEqual(["clean", "processes-left", "no-proc", "unsettled"]);
+  });
+
+  it("E-o3: the observer uid is neither root, the learner nor a slot uid", () => {
+    const slots: CheckSlot[] = [0, 1, 2, 3];
+
+    expect(OBSERVER_UID, "E-o3 not root").not.toBe(0);
+    expect(OBSERVER_UID, "E-o3 not the learner").not.toBe(LEARNER_UID);
+    expect(slots.map(checkUid), "E-o3 no slot uid").not.toContain(OBSERVER_UID);
   });
 });
 

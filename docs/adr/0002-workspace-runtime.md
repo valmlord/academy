@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #38 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #38 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -771,6 +771,109 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     (observed for #293: `up` exit 0); a later roll forward re-attaches `egress` to it (observed). A workspace still
     running on `wks-<instance>-internal` after the revert has no way out at all until it stops: its network has no
     route and no proxy any more. Then, once no workspace runs on it, `docker network rm wks-local-internal`.
+- #320 (Proposed), 2026-12-04. The egress proxy half-closes toward the client and reads until the client's FIN, so a
+  client that keeps sending after the server's clean close or after a refusal no longer gets a reset before the drain
+  deadline. Proposed until Stepan accepts it in the #320 PR; the text above stays, and the text here wins once
+  accepted.
+  - Item 15, in the bounds, "10 s for a socket left draining after the other side closed cleanly (then it is destroyed
+    and its unsent tail lost)" reads "10 s for a socket left draining after the other side closed cleanly; toward the
+    client, after the server's clean close and after a `403`, `502`, `503` or `504`, the proxy writes what is queued,
+    sends its FIN, reads and drops whatever the client still sends, and closes at the client's FIN (then it is
+    destroyed at the 10 s mark; a client still sending then gets a reset and loses what it had not read, as does
+    whatever the proxy had not yet written)". This bound is the only one after the server's close: the inactivity
+    bound restarts on every byte the client sends.
+  - Item 15, after "never a header or tunnel content.": "After the server's clean close the tunnel's end line is written
+    when the client side closes, so its duration includes the wait for the client's FIN. Its `end` stays `upstream`
+    also when the drain deadline or a client reset cuts the client side, so the line does not show whether the client
+    read the tail. `bytesDown` counts what the proxy read from the server and `bytesUp` what it wrote to the server, so
+    the bytes the proxy dropped are in neither, and a full `bytesDown` does not mean the client received it."
+  - Residual (6) of the #293 entry is closed: a client that keeps sending after the server's clean close now receives
+    the whole tail (the 512 KiB case of #293 is case 17 of `services/workspace/test/unit/egress/server.test.ts`, red on
+    the code before #320). Its text in the #293 entry stays as history, and residual (7) keeps its number.
+  - Item 15 gains residual "(8) A request the proxy answers `400`, `405`, `408` or `431` is closed as soon as the status
+    is written, so a client that keeps sending and reads late may lose the status to the reset (the mechanism of the
+    closed residual (6); inferred, not run; follow-up #330)."
+  - Rollback (`git revert` of the #320 squash commit, then `docker compose up -d --build`): the proxy again closes the
+    client socket as soon as the server's tail or the refusal status is written, so a client that keeps sending gets a
+    reset again and may lose what it had not read; no state is involved.
+- #284 (Proposed), 2026-12-04. The slot observer: a check's cleanup is confirmed from outside the slot uid. Proposed
+  until Stepan accepts it in the #284 PR; the text above stays, and the text here wins once accepted.
+  - Item 12, Identity, "so no process of an earlier check of the slot runs beside a later one (except residual 8)."
+    reads: "so no process of an earlier check of the slot runs beside a later one, while the conditions of Image hold
+    (residual 8). The observer of Cleanup runs as
+    uid and gid 1999: no slot's uid, not uid 1000 and not root, with no passwd entry in the image of item 10; it
+    owns no file in that image, nor on the volume, where only root, uid 1000 and the slot uids create files, and it
+    writes nothing. Nothing but the observer runs as uid 1999, so observers of different slots, which could trace
+    one another, run only the service's script."
+  - Item 12, Cleanup, "empties the slot directory and exits 0 (clean), 4 (processes left), 5 (files left), 7 (both)
+    or 6 (it could not read `/proc`)." reads: "empties the slot directory and exits 0 (none left), 4 (processes
+    left), 5 (files left), 7 (both) or 6 (it could not read `/proc`)."
+  - Item 12, Cleanup, "A process of the slot uid left by learner code can end the cleanup or keep it from running.
+    Its result is therefore an input to the slot-trust rule, never a bound by itself." reads: "A process of the slot
+    uid left by learner code can end the cleanup or keep it from running, and in principle make it exit 0 while that
+    process survives (residual 8). So the cleanup's exit 0 is not `clean` by itself: the service then creates and
+    starts, by the same container Id, a second detached exec, the observer (nothing attached, no TTY, `WorkingDir
+    /`, `Env` only `PATH=/usr/bin:/bin`), as uid and gid 1999 (Identity), which no process of the slot uid or of
+    uid 1000 can signal or trace (item 5: no exec has a capability). It runs no program but `/bin/sh`, `/bin/cat` and `/bin/sleep`, all named by
+    absolute path.
+    It first checks that `kernel.pid_max` is at least 4,194,304, that it can read the status of pid 1, the
+    container's init, and that the last pid the container's pid namespace allocated (the fifth field of
+    `/proc/loadavg`) changes across a subshell it starts itself; it exits 6 when any check fails or `pid_max`,
+    `/proc/loadavg` or `/proc/uptime` cannot be read. Then, in one window, it reads the time since boot
+    (`/proc/uptime`) and that last pid, reads the `State:` and `Uid:` lines of every `/proc/<pid>/status` and, for a
+    zombie of the slot uid, its `Threads:` line, reads them all a second time when the first scan counted none, and
+    reads the last pid and the time since boot again. The window is settled when both last-pid reads are equal and
+    both time reads are at most 0.2 s apart. While the conditions of Image hold, no pid was allocated during a
+    settled window: the last pid comes back to the same value only after more than four million allocations at that
+    `pid_max`, and within the container's CPU limit its processes cannot allocate that many in 0.21 s while
+    condition (vii) of Image holds; and since a pid is allocated before its process becomes visible in
+    `/proc`, one scan can miss a process whose creator was still creating it and then ended before its own entry was
+    read, and the second scan lists such a process, because its creator ended before the second scan began. The
+    observer counts every entry whose real uid is the slot uid, except a
+    zombie with at most one thread. It exits 0 at the first settled window in which both scans counted none;
+    otherwise a round ends at its first settled window or after 20 windows, and after a one-second pause the next
+    round begins, up to five rounds; then it exits 4 when a settled window counted an entry and 8 when no window
+    settled. Only the observer's exit 0 is `clean`: every other exit of the observer, every exit of the cleanup
+    other than 0, and every refusal, error or expired wait of either exec is a result other than `clean`
+    (`unsettled` for the observer's exit 8). The service waits for the observer as for the cleanup, at most 30 s
+    after Docker answered its start. It starts no observer for a cleanup it started without waiting for its end (a
+    `terminate` called after the shutdown began); a `terminate` already waiting when the shutdown begins still runs
+    the observer after a cleanup exit 0, and the shutdown does not wait for it. The runner releases the slot only
+    when `terminate` resolved, after both. A cleanup's result is therefore an input to the slot-trust rule, never a
+    bound by itself."
+  - Item 12, Slot trust, "and a later check's material only as residual 8 states." reads: "and of a later check in
+    another slot only what residual (2) lets uid 1000 have; its own slot runs no later check before that stop
+    while the conditions of Image hold (residual 8), because only an observer that counted no process of the slot
+    uid gives `clean` (Cleanup)."
+  - Item 12, Image, "The image provides `/bin/sh` with `kill`, `read` and `case` built in, `/proc`, and `sleep`,"
+    reads: "The image provides `/bin/sh` with `kill`, `read`, `case` and `[` built in, `/bin/cat`, `/bin/sleep`, `/proc`, and
+    `sleep`,"
+  - Item 12, Image, gains at its end: "The observer of Cleanup gives `clean` with the meaning Cleanup and residual
+    (8) state only while these conditions hold: (i) the container runs on a Linux kernel and sees the kernel's own
+    `/proc`, mounted without `hidepid`; (ii) the programs the observer runs (`/bin/sh`, `/bin/cat`, `/bin/sleep`), the files and
+    libraries they load and every directory on their paths cannot be written by uid 1000 or a slot uid (the root
+    file system is read-only); (iii) every exec runs with item 5's `CapDrop: ALL` and `no-new-privileges`; (iv)
+    nothing but the observer runs as uid 1999 (Identity); (v) the container's CPU limit is at most 16 CPUs and its
+    pids limit at most 32,768, the most the service's configuration accepts; (vi) the Docker host's
+    `kernel.pid_max` is at least 4,194,304; (vii) no process in the container creates and ends processes or threads
+    faster than 650,192 per second of CPU (about 1.5 microseconds each), an assumption about the kernel's cost that
+    is not measured for native code (a python3 generator reached about 14,000 for #284). The observer exits 6 where
+    it can tell that (i) does not hold and when (vi) does not, so a host below that `pid_max` ends every cleanup
+    `no-proc` and stops the container at every check."
+  - Item 12, Residuals, (5): "a uid 1000 process that fills it can make the cleanup exit 2 (`unexpected-exit`) or
+    keep it from starting, with the same stop." reads: "a uid 1000 process that fills it can make the cleanup exit 2
+    (`unexpected-exit`) or keep the cleanup or the observer from starting, with the same stop."
+  - Item 12, Residuals, (8) reads: "(8) A process of the slot uid left by learner code can stop every later process of
+    its uid before it runs and read and write its memory, code included, so in principle it can make a cleanup exit
+    0 while it survives; no such forgery was built or measured. The observer of Cleanup does not run as the slot uid
+    and gives `clean` only for a settled window whose two scans counted no process of the slot uid. While the
+    conditions of Image hold, that means no process of the slot uid was alive or being created at the end of that
+    window, and none can start before the slot's next setup; so such a process ends the check's cleanup with a
+    result other than `clean`, and the slot runs no later check (Slot trust). A process of any uid, the terminal's
+    included, that keeps starting processes through every window of the observer, or keeps the container's CPU so
+    busy that no window ends within 0.2 s, leaves none settled: the result is `unsettled`, or `timed-out` when the service's 30 s wait for the observer ends first,
+    and the container stops as after any other result, which ends the terminal session too; how often work in a
+    terminal does that is not measured."
 - #38 (Proposed), 2026-12-04. The transcript store (ADR-0013). Proposed until Stepan accepts it in the #38 A1 PR;
   the text above stays, and the text here wins once accepted.
   - Item 1, "with the Docker socket bind-mounted (`/var/run/docker.sock`), `course/` read-only at `/course`," reads

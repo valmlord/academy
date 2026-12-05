@@ -4,6 +4,7 @@ import {
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
+  OBSERVER_UID,
   SPEC_LABEL,
   WORK_DIR,
   WORKSPACE_MOUNT,
@@ -287,7 +288,7 @@ export interface SweepExecCreateBody {
   WorkingDir: "/";
 }
 
-/** `Tty` must match the kill, sweep and cleanup exec create bodies. */
+/** `Tty` must match the kill, sweep, cleanup and observer exec create bodies. */
 export interface DetachedExecStartBody {
   Detach: true;
   Tty: false;
@@ -438,8 +439,9 @@ const CHECK_CLEANUP_SCRIPT_NAME = "academy-cleanup";
 /**
  * The cleanup of a check's slot, run as the slot uid with `$1` the uid. `kill -9 -1` as that uid in up to five rounds,
  * each followed by a scan of `/proc` made of builtins only, so the scan forks nothing and skips the script itself;
- * zombies are not counted. Then it empties the slot dir and reports by exit code: 0 clean, 4 processes left, 5 files
- * left, 7 both, 6 when it cannot read its own `/proc` entry, so a count of 0 would mean nothing.
+ * zombies are not counted. Then it empties the slot dir and reports by exit code: 0 none left (not `clean` by itself:
+ * the observer then runs, check-process.ts), 4 processes left, 5 files left, 7 both, 6 when it cannot read its own
+ * `/proc` entry, so a count of 0 would mean nothing.
  */
 export const CHECK_CLEANUP_SCRIPT = `u="$1"
 s="/workspace/.academy-grader/$u"
@@ -485,5 +487,103 @@ export function checkCleanupExecCreateBody(uid: number): CheckCleanupExecCreateB
     Cmd: [EXEC_SHELL, "-c", CHECK_CLEANUP_SCRIPT, CHECK_CLEANUP_SCRIPT_NAME, String(uid)],
     User: `${uid}:${uid}`,
     WorkingDir: "/",
+  };
+}
+
+// The observer exec of a check's slot: a sixth exact allowlist, pinned by U-exec-check. It runs as OBSERVER_UID,
+// nothing attached and no TTY, started detached; its exit code is the whole report.
+
+/** The observer script's `$0`: what `ps` and sh's error messages show for it. */
+const SLOT_OBSERVE_SCRIPT_NAME = "academy-observe";
+
+/**
+ * Counts the processes of the slot uid `$1` from outside that uid. It first exits 6 unless `kernel.pid_max` is at least
+ * 4194304 (read with `/bin/cat`: the shell's `read` takes one byte per call, and a sysctl file answers only the first),
+ * it can read pid 1's status (no `hidepid`) and the last allocated pid moves across its own subshell (a live counter).
+ * A window counts only when the last allocated pid is the same before and after it and `/proc/uptime` moved by at most
+ * 20 hundredths: at that `pid_max`, and while the conditions of ADR-0002 item 12 "Image" hold, the counter cannot come
+ * round to the same value within the container's CPU limit in that time (ADR-0002 item 12 "Image", conditions (v) to
+ * (vii), as amended by #284). It scans twice when the first scan counts none: a pid is allocated before its process is
+ * listed, so one scan can miss a child whose parent ended before it was read, and the second scan lists that child.
+ * Between the two pid reads only builtins run; `1$b - 100` keeps a hundredths value like 08 from being read as octal. A
+ * zombie counts only with more than one thread, because its other threads still run. Exit 0 at the first such window
+ * that counts none; otherwise up to five rounds of up to 20 windows, one second apart, then 4 when a settled window
+ * counted a process and 8 when none settled; 6 when `/proc` cannot be read.
+ */
+export const SLOT_OBSERVE_SCRIPT = `u="$1"
+g=$(/bin/cat /proc/sys/kernel/pid_max) || exit 6
+[ "$g" -ge 4194304 ] || exit 6
+read -r x x x x p < /proc/loadavg || exit 6
+( : )
+read -r x x x x q < /proc/loadavg || exit 6
+[ "$p" != "$q" ] || exit 6
+read -r k v 2>/dev/null < /proc/1/status || exit 6
+c=
+for r in 1 2 3 4 5; do
+  t=0
+  while [ "$t" -lt 20 ]; do
+    t=$((t + 1))
+    IFS='. ' read -r a b x < /proc/uptime || exit 6
+    d=$((a * 100 + 1$b - 100))
+    read -r x x x x p < /proc/loadavg || exit 6
+    n=0
+    for s in 1 2; do
+      for f in /proc/[0-9]*/status; do
+        m= z=
+        {
+          while read -r k v w; do
+            case "$k" in State:) z="$v" ;; Uid:) [ "$v" = "$u" ] && m=1; break ;; esac
+          done
+          if [ -n "$m" ] && [ "$z" = Z ]; then
+            while read -r k v w; do [ "$k" = Threads: ] && break; done
+            [ "$k" = Threads: ] && [ "$v" -gt 1 ] || m=
+          fi
+        } 2>/dev/null < "$f"
+        [ -n "$m" ] && n=$((n + 1))
+      done
+      [ "$n" -eq 0 ] || break
+    done
+    read -r x x x x q < /proc/loadavg || exit 6
+    IFS='. ' read -r a b x < /proc/uptime || exit 6
+    [ "$p" = "$q" ] || continue
+    [ $((a * 100 + 1$b - 100 - d)) -le 20 ] || continue
+    [ "$n" -eq 0 ] && exit 0
+    c=$n
+    break
+  done
+  [ "$r" = 5 ] || /bin/sleep 1
+done
+[ -n "$c" ] && exit 4
+exit 8`;
+
+/**
+ * The observer's only variable: a `PATH` of root-owned image directories, so no command it might look up resolves to
+ * a file the learner or a check could plant. The script itself names `/bin/cat` and `/bin/sleep`.
+ */
+export const SLOT_OBSERVE_ENV: readonly string[] = ["PATH=/usr/bin:/bin"];
+
+export interface SlotObserveExecCreateBody {
+  AttachStdin: false;
+  AttachStdout: false;
+  AttachStderr: false;
+  Tty: false;
+  /** The observer script, then its $0 and the slot uid ($1). */
+  Cmd: [typeof EXEC_SHELL, "-c", string, typeof SLOT_OBSERVE_SCRIPT_NAME, string];
+  User: string;
+  WorkingDir: "/";
+  Env: string[];
+}
+
+/** `WorkingDir /` because the learner may have removed or replaced the work dir. */
+export function slotObserveExecCreateBody(uid: number): SlotObserveExecCreateBody {
+  return {
+    AttachStdin: false,
+    AttachStdout: false,
+    AttachStderr: false,
+    Tty: false,
+    Cmd: [EXEC_SHELL, "-c", SLOT_OBSERVE_SCRIPT, SLOT_OBSERVE_SCRIPT_NAME, String(uid)],
+    User: `${OBSERVER_UID}:${OBSERVER_UID}`,
+    WorkingDir: "/",
+    Env: [...SLOT_OBSERVE_ENV],
   };
 }

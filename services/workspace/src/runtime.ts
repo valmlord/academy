@@ -163,9 +163,10 @@ export type SetupOutcome =
 export type ExitStatus = number | "running" | "gone";
 
 /**
- * How a check's cleanup ended (ADR-0002 item 12 "Cleanup"): the cleanup script's own exits first, then Docker's
- * refusals and the service's wait. Only `clean` leaves the slot trusted for its next check; after any other kind
- * the caller must stop the container before the slot runs another check (ADR-0002 item 12 "Slot trust").
+ * How a check's cleanup ended (ADR-0002 item 12 "Cleanup"): an exit of the cleanup or of the observer, Docker's
+ * refusal of one of their calls, or a wait the service ended (`timed-out`) or did not make (`cleanup-started`). Only
+ * `clean`, which only the observer gives, leaves the slot trusted for its next check; after any other kind the caller
+ * must stop the container before the slot runs another check (ADR-0002 item 12 "Slot trust").
  */
 export type CleanupKind =
   | "clean"
@@ -179,19 +180,39 @@ export type CleanupKind =
   | "container-stopped"
   | "timed-out"
   | "docker-error"
-  | "cleanup-started";
+  | "cleanup-started"
+  | "unsettled";
 
-/** The cleanup exec's exit code and Docker's error status, each `null` when there is none. */
-export interface CleanupResult {
-  readonly kind: CleanupKind;
+/** The cleanup exec never gives `clean` (its exit 0 starts the observer) nor `unsettled`. */
+export type CleanupStepKind = Exclude<CleanupKind, "clean" | "unsettled">;
+/** The observer counts processes only and always runs waited for: no file kinds, no `cleanup-started`. */
+export type ObserveStepKind = Exclude<
+  CleanupKind,
+  "files-left" | "processes-and-files-left" | "cleanup-started"
+>;
+
+export interface CleanupStepResult {
+  readonly step: "cleanup";
+  readonly kind: CleanupStepKind;
   readonly exitCode: number | null;
   readonly httpStatus: number | null;
 }
 
+export interface ObserveStepResult {
+  readonly step: "observe";
+  readonly kind: ObserveStepKind;
+  readonly exitCode: number | null;
+  readonly httpStatus: number | null;
+}
+
+/** The deciding exec, its exit code and Docker's error status, each `null` when there is none. */
+export type CleanupResult = CleanupStepResult | ObserveStepResult;
+export type CleanupStep = CleanupResult["step"];
+
 /**
  * With `wait: false`, `terminate` resolves once Docker answered the cleanup's create, and its start when one was
  * sent: `cleanup-started` when the start succeeded, the mapped failure otherwise. For a shutdown that must not wait
- * for the cleanup's end.
+ * for the cleanup's end. No observer runs then.
  */
 export interface TerminateOptions {
   readonly wait: boolean;
@@ -214,7 +235,8 @@ export interface CheckProcess {
   isContainerRunning(): Promise<boolean>;
   /**
    * Ends the check and cleans up its slot (ADR-0002 item 12 "Cleanup"): destroys the attach socket, then creates and
-   * starts the cleanup exec. Never rejects; a second call returns the first call's promise, whatever its options.
+   * starts the cleanup exec and, after its exit 0, the observer exec. Never rejects; a second call returns the first
+   * call's promise, whatever its options.
    */
   terminate(options: TerminateOptions): Promise<CleanupResult>;
 }

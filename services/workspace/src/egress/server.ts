@@ -16,10 +16,10 @@ export const CONNECTIONS_CHECKING_INTERVAL_MS = 1_000;
 export const SETUP_DEADLINE_MS = 10_000;
 /** Reclaims dead tunnels; far above any expected quiet period of a model request, which is not measured. */
 export const IDLE_TIMEOUT_MS = 900_000;
-/** 100 times the slowest measured drain of the at most 64 KiB queued for a pausing reader. */
+/** 100 times the slowest measured drain of the at most 64 KiB queued for a pausing reader; it also bounds the wait for the client's FIN after the proxy ended its side. */
 export const DRAIN_DEADLINE_MS = 10_000;
 export const MAX_SLOTS = 128;
-/** The slots plus 64 sockets that hold none: header phase, a 405, or a 403 target or 503 still flushing. */
+/** The slots plus 64 sockets that hold none: header phase, a 405, or a 403 target or 503. The 403 and 503 wait for the client's FIN, at most until the drain deadline. */
 export const MAX_CONNECTIONS = 192;
 
 // The request-target of a non-CONNECT request is never logged (an absolute URL can carry a query secret); only a
@@ -98,14 +98,25 @@ export function createEgressServer(options: EgressServerOptions = {}): Server {
     socket.once("close", () => clearTimeout(drainDeadlineTimer));
   };
 
+  // Ends our side and reads (and drops) what the peer still sends until its FIN: closing the fd
+  // while the peer sends draws a reset that discards whatever the peer had not read yet. The drain deadline bounds
+  // the wait; a peer still sending then gets a reset.
+  const halfCloseClient = (socket: Socket): void => {
+    if (socket.destroyed) return;
+    socket.resume();
+    socket.end();
+    const drainDeadlineTimer = setTimeout(() => socket.destroy(), drainDeadlineMs);
+    socket.once("close", () => clearTimeout(drainDeadlineTimer));
+  };
+
   const attachCloseLines = (client: Socket, upstream: Socket): void => {
     client.on("close", (hadError) => (hadError ? upstream.destroy() : flushOrCut(upstream)));
-    upstream.on("close", (hadError) => (hadError ? client.destroy() : flushOrCut(client)));
+    upstream.on("close", (hadError) => (hadError ? client.destroy() : halfCloseClient(client)));
   };
 
   const refuse = (client: Socket, status: number): void => {
     if (client.writable) client.write(responseHead(status));
-    flushOrCut(client);
+    halfCloseClient(client);
   };
 
   function handleConnect(request: IncomingMessage, client: Duplex, head: Buffer): void {
@@ -256,6 +267,9 @@ export function createEgressServer(options: EgressServerOptions = {}): Server {
         upstream.pipe(client);
       } finally {
         setupSettled = true;
+        // The deadline guards setup only. A refused client stays open until
+        // its FIN, and the timer firing then would log a second decision for it.
+        clearTimeout(setupDeadlineTimer);
         finishIfDone();
       }
     };

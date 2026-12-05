@@ -1,7 +1,9 @@
 // The custom server's fixed log lines and error messages (#32 design 3.8, F1-F4), written once here; the tests
-// import them and compare whole lines. No placeholder ever receives an error message, a header or a URL.
+// import them and compare whole lines. No placeholder ever receives a header or a URL, and none but F1's `message`
+// ever receives an error message (which ones, in its doc).
 
-/** F1: `start()` rejected; `message` is the error's own message only for the classes 3.8 names. */
+/** F1: `start()` rejected; `message` is the error's own message only for the classes `startupFailure` in main.ts
+ * lists, whose messages are fixed strings. */
 export function startupFailedLine(errorName: string, message: string): string {
   return `web: startup failed: ${errorName}: ${message}`;
 }

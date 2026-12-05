@@ -3,6 +3,7 @@ import { type Auth, betterAuth } from "better-auth";
 import { vi } from "vitest";
 import { createAuthLog } from "@/lib/auth/logger";
 import { createAuthOptions } from "@/lib/auth/options";
+import type { PublicOrigin } from "@/server/public-origin";
 import type { TestDatabase } from "./db";
 
 // Built from the marker-free modules, like the app's getAuth(); never lib/auth/index.ts (server-only).
@@ -17,13 +18,17 @@ export interface TestAuth {
   sink: ReturnType<typeof vi.fn<(line: string) => void>>;
 }
 
-export function testAuth(database: TestDatabase): TestAuth {
+export function testAuth(
+  database: TestDatabase,
+  publicOrigin: PublicOrigin | null = null,
+): TestAuth {
   const sink = vi.fn<(line: string) => void>();
   const auth = betterAuth(
     createAuthOptions({
       db: database.db,
       secret: randomBytes(32).toString("hex"),
       log: createAuthLog(sink),
+      publicOrigin,
     }),
   );
   return { auth, sink };

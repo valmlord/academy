@@ -23,7 +23,9 @@ process.exitCode = await runSeed({
   createDb: (url) => createDb(url),
   seed: async ({ db, secret }, input) => {
     const log = createAuthLog((line) => console.error(line));
-    const auth = betterAuth(createAuthOptions({ db, secret, log }));
+    // seedUser uses only Better Auth's internal adapter and password hasher and handles no request, so the
+    // hosts, origins and cookies a public origin changes never apply here.
+    const auth = betterAuth(createAuthOptions({ db, secret, log, publicOrigin: null }));
     return seedUser(await auth.$context, input);
   },
   log: (line) => console.log(line),

@@ -92,6 +92,13 @@ export function checkUid(slot: CheckSlot): number {
   return CHECK_UID_BASE + slot;
 }
 
+/**
+ * The uid and gid of the slot observer (ADR-0002 item 12, Cleanup): not root, not LEARNER_UID and no slot uid, so no
+ * process of the learner or of a check can signal or trace it (no exec has a capability, ADR-0002 item 5). Numeric,
+ * with no passwd entry in the image; it owns no file there or on the volume, and nothing but the observer runs as it.
+ */
+export const OBSERVER_UID = 1999;
+
 /** Root-owned 0711 on the volume; each slot's own 0700 directory below it holds everything placed for a check. */
 export const GRADER_SCRATCH_ROOT = "/workspace/.academy-grader";
 

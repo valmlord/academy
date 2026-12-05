@@ -669,6 +669,13 @@ point replaces a sentence, the original stays above and this text wins once acce
 Checked and unchanged: R34-17 ("a check enters it when its grader started", now read with S199-1); rule 3's
 `exec-start` stage note on the pids limit; the Consequences of the #101 amendment.
 
+### Amended by #284 (Proposed), 2026-12-04
+
+S199-10, "and a later check's copy is exposed to it only as ADR-0002 item 12 residual 8 states;" reads "and a later
+check of its slot runs only after the observer of ADR-0002 item 12 Cleanup (as amended by #284) found no process of
+the slot uid in a settled window of two scans (I-o1, I-o2), so, while the conditions of ADR-0002 item 12 Image hold,
+no later check's copy is exposed to it;". Proposed until Stepan accepts it in the #284 PR.
+
 ### Amended by #38 (Proposed), 2026-12-04
 
 Item 10: changes items 6, 7 and 8; Proposed until Stepan approves it in the #38 A1 PR, then this line reads Accepted.

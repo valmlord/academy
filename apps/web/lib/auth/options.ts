@@ -2,12 +2,15 @@ import { accounts, type Database, sessions, users, verifications } from "@academ
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import type { PublicOrigin } from "../../server/public-origin.ts";
 import type { AuthLog } from "./logger";
 
 /**
- * Hosts the dynamic base URL accepts (ADR-0008 item 6). The stack publishes its ports on 127.0.0.1
- * only; refusing every other Host also blocks DNS rebinding, because Better Auth then throws before
- * its router runs. Any loopback port works: pnpm dev (3000), compose (3080) and isolated runs.
+ * The loopback hosts the dynamic base URL always accepts, on any port: pnpm dev (3000), compose (3080) and
+ * isolated runs; the stack publishes its ports on 127.0.0.1 only. Given a public origin (getAuth reads
+ * ACADEMY_PUBLIC_ORIGIN; the seed passes none), createAuthOptions adds that origin's host and no other.
+ * Every other Host is still refused, which blocks DNS rebinding because Better Auth throws before its
+ * router runs (ADR-0008 item 6).
  */
 export const LOOPBACK_HOST_PATTERNS: readonly string[] = ["localhost:*", "127.0.0.1:*", "[::1]:*"];
 
@@ -16,10 +19,16 @@ export interface AuthOptionsInput {
   /** Already validated by `readAuthSecret`. */
   secret: string;
   log: AuthLog;
+  publicOrigin: PublicOrigin | null;
 }
 
 /** The one Better Auth configuration of the app, shared by the server, the seed and the tests. */
-export function createAuthOptions({ db, secret, log }: AuthOptionsInput): BetterAuthOptions {
+export function createAuthOptions({
+  db,
+  secret,
+  log,
+  publicOrigin,
+}: AuthOptionsInput): BetterAuthOptions {
   return {
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -27,7 +36,10 @@ export function createAuthOptions({ db, secret, log }: AuthOptionsInput): Better
       usePlural: true,
     }),
     secret,
-    baseURL: { allowedHosts: [...LOOPBACK_HOST_PATTERNS], protocol: "http" },
+    baseURL:
+      publicOrigin === null
+        ? { allowedHosts: [...LOOPBACK_HOST_PATTERNS], protocol: "http" }
+        : { allowedHosts: [...LOOPBACK_HOST_PATTERNS, publicOrigin.host], protocol: "https" },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -39,8 +51,9 @@ export function createAuthOptions({ db, secret, log }: AuthOptionsInput): Better
     // Better Auth enables the limiter only in production by default; AC7 must hold in every mode.
     rateLimit: { enabled: true },
     advanced: {
-      // Plain HTTP on loopback: a Secure or __Secure- cookie would not round-trip.
-      useSecureCookies: false,
+      // Secure cookies only when given a public origin, which is always https: over plain-http loopback a
+      // Secure or __Secure- cookie may not round-trip.
+      useSecureCookies: publicOrigin !== null,
       // Explicit, because Better Auth skips the origin check under NODE_ENV=test by default.
       disableOriginCheck: false,
     },

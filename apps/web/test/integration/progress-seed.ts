@@ -56,7 +56,7 @@ export interface AttemptSeed {
 }
 
 export async function insertAttempt(
-  db: Database,
+  db: Database | DbTransaction,
   key: SeededLesson,
   seed: AttemptSeed,
 ): Promise<string> {

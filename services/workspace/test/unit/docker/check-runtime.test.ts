@@ -11,7 +11,7 @@ import { CHECK_MARKER } from "../../../src/docker/demux.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
 import { DockerRuntime } from "../../../src/docker/runtime.js";
 import type { ExecInspect } from "../../../src/docker/schemas.js";
-import { checkCleanupExecCreateBody } from "../../../src/docker/spec.js";
+import { checkCleanupExecCreateBody, slotObserveExecCreateBody } from "../../../src/docker/spec.js";
 import {
   CheckNotStartedError,
   DockerApiError,
@@ -26,7 +26,13 @@ import {
   workspaceLabels,
   workspaceNames,
 } from "../../../src/identity.js";
-import type { CheckProcess, CheckStartSpec, CleanupResult } from "../../../src/runtime.js";
+import type {
+  CheckProcess,
+  CheckStartSpec,
+  CleanupResult,
+  CleanupStepKind,
+  ObserveStepKind,
+} from "../../../src/runtime.js";
 
 // U-runtime-check: DockerRuntime.startCheck and its CheckProcess against a fake daemon on a temp unix socket (the
 // upgrade pattern of exec.test.ts, with the container and volume inspects, the archive put, the exec create, the
@@ -43,6 +49,7 @@ const CONTAINER_ID = "container-t198";
 const EXEC_ID = "exec-t198";
 /** The cleanup's exec, told apart from the check's own exec by its id. */
 const CLEANUP_EXEC_ID = "cleanup-exec-t198";
+const OBSERVE_EXEC_ID = "observe-exec-t198";
 /** A fake value with no real key's prefix; the runtime holds it as a configured service would. */
 const FAKE_KEY = "t198-fake-agent-key-not-real";
 /**
@@ -51,9 +58,9 @@ const FAKE_KEY = "t198-fake-agent-key-not-real";
  */
 const IO_BARRIER_MS = 100;
 /**
- * Real bound of a read that expects a settled value: with real timers the first cleanup poll comes 250 ms after the
- * start, so the 100 ms barrier would read "unsettled" on correct code. Under a fake clock the longer bound changes
- * nothing, because the clock stands still during the real wait.
+ * Real bound of a read that expects a settled value: with real timers a `clean` comes after the cleanup's first poll
+ * and then the observer's, each 250 ms after its start, so the 100 ms barrier would read "unsettled" on correct code.
+ * Under a fake clock the longer bound changes nothing, because the clock stands still during the real wait.
  */
 const SETTLED_BARRIER_MS = 1_000;
 /** How long the daemon waits for its socket to close after the client should have destroyed it. */
@@ -85,6 +92,9 @@ type Route =
   | "cleanup-create"
   | "cleanup-start"
   | "cleanup-inspect"
+  | "observe-create"
+  | "observe-start"
+  | "observe-inspect"
   | "container-by-id";
 
 type CleanupInspect = { Running: boolean; ExitCode: number | null };
@@ -117,6 +127,8 @@ interface CheckDaemon {
   execInspect: CleanupInspect;
   /** The cleanup's exec inspect answers in order; the last one repeats. */
   cleanupInspect: CleanupInspect[];
+  /** The observer's exec inspect answers in order; the last one repeats. */
+  observeInspect: CleanupInspect[];
   /** A request of a route in it is recorded, then its socket is destroyed with no answer. */
   drop: Set<Route>;
   /** Holds the answer to the next request of the route until `release`. */
@@ -156,23 +168,28 @@ function routeOf(method: string, path: string): Route | null {
   if (method === "GET" && path.endsWith(`/exec/${EXEC_ID}/json`)) return "exec-inspect";
   if (method === "POST" && path.endsWith(`/exec/${CLEANUP_EXEC_ID}/start`)) return "cleanup-start";
   if (method === "GET" && path.endsWith(`/exec/${CLEANUP_EXEC_ID}/json`)) return "cleanup-inspect";
+  if (method === "POST" && path.endsWith(`/exec/${OBSERVE_EXEC_ID}/start`)) return "observe-start";
+  if (method === "GET" && path.endsWith(`/exec/${OBSERVE_EXEC_ID}/json`)) return "observe-inspect";
   if (method === "GET" && path.endsWith(`/containers/${CONTAINER_ID}/json`)) {
     return "container-by-id";
   }
   return null;
 }
 
-/** Both execs are created on the same path; the cleanup's body names its script as `$0`. */
+/**
+ * The check, cleanup and observer execs are created on the same path; the cleanup's and the observer's bodies name
+ * their scripts as `$0` (`Cmd[3]`), the check's names `academy-check`.
+ */
 function refinedRoute(route: Route, body: string): Route {
   if (route !== "exec-create") return route;
   const parsed: unknown = JSON.parse(body);
-  const isCleanup =
-    typeof parsed === "object" &&
-    parsed !== null &&
-    "Cmd" in parsed &&
-    Array.isArray(parsed.Cmd) &&
-    parsed.Cmd[3] === "academy-cleanup";
-  return isCleanup ? "cleanup-create" : route;
+  const scriptName =
+    typeof parsed === "object" && parsed !== null && "Cmd" in parsed && Array.isArray(parsed.Cmd)
+      ? parsed.Cmd[3]
+      : undefined;
+  if (scriptName === "academy-cleanup") return "cleanup-create";
+  if (scriptName === "academy-observe") return "observe-create";
+  return route;
 }
 
 function json(response: ServerResponse, status: number, body: unknown): void {
@@ -226,6 +243,15 @@ function answerRequest(daemon: CheckDaemon, route: Route, response: ServerRespon
     const answer = daemon.cleanupInspect[0];
     if (daemon.cleanupInspect.length > 1) daemon.cleanupInspect.shift();
     json(response, 200, answer);
+  } else if (route === "observe-create") {
+    json(response, 201, { Id: OBSERVE_EXEC_ID });
+  } else if (route === "observe-start") {
+    response.statusCode = 200;
+    response.end();
+  } else if (route === "observe-inspect") {
+    const answer = daemon.observeInspect[0];
+    if (daemon.observeInspect.length > 1) daemon.observeInspect.shift();
+    json(response, 200, answer);
   } else {
     json(response, 200, daemon.execInspect);
   }
@@ -258,6 +284,7 @@ async function startDaemon(): Promise<CheckDaemon> {
     status: new Map(),
     execInspect: { Running: false, ExitCode: 0 },
     cleanupInspect: [{ Running: false, ExitCode: 0 }],
+    observeInspect: [{ Running: false, ExitCode: 0 }],
     drop: new Set(),
     hold: (route) => {
       let arrive = (): void => undefined;
@@ -890,6 +917,21 @@ async function afterStartAnswered(daemon: CheckDaemon): Promise<void> {
   await realSleep(IO_BARRIER_MS);
 }
 
+/**
+ * The observer's start has been read, as `afterStartAnswered` for the cleanup. Bounded in real time: when no observer
+ * is started at all, the test goes on to fail, or pass, at its own assertion instead of at vitest's timeout.
+ */
+async function afterObserveStartAnswered(daemon: CheckDaemon): Promise<void> {
+  await raceRealBarrier(daemon.arrived("observe-start"), SETTLED_BARRIER_MS);
+  await realSleep(IO_BARRIER_MS);
+}
+
+/** Under the fake clock only: the observer's start answered, then its first poll. */
+async function settleObserver(daemon: CheckDaemon): Promise<void> {
+  await afterObserveStartAnswered(daemon);
+  await settleWithClock(CLEANUP_POLL_MS);
+}
+
 async function startedCheck(
   daemon: CheckDaemon,
   engine: DockerEngine = new DockerEngine({ socketPath: daemon.socketPath }),
@@ -899,44 +941,69 @@ async function startedCheck(
   return check;
 }
 
-function cleanupResult(
-  kind: CleanupResult["kind"],
+function cleanupStepResult(
+  kind: CleanupStepKind,
   exitCode: number | null,
   httpStatus: number | null,
 ): CleanupResult {
-  return { kind, exitCode, httpStatus };
+  return { step: "cleanup", kind, exitCode, httpStatus };
+}
+
+function observeStepResult(
+  kind: ObserveStepKind,
+  exitCode: number | null,
+  httpStatus: number | null,
+): CleanupResult {
+  return { step: "observe", kind, exitCode, httpStatus };
 }
 
 type CleanupCall = "create" | "start" | "inspect";
+type TerminateExec = "cleanup" | "observe";
 
-/** Rejects one cleanup call with a status-0 `DockerApiError`; the check's own calls go to the fake daemon. */
+const SCRIPT_NAMES: Readonly<Record<TerminateExec, string>> = {
+  cleanup: "academy-cleanup",
+  observe: "academy-observe",
+};
+const TERMINATE_EXEC_IDS: Readonly<Record<TerminateExec, string>> = {
+  cleanup: CLEANUP_EXEC_ID,
+  observe: OBSERVE_EXEC_ID,
+};
+
+/**
+ * Rejects one call of the cleanup or of the observer, chosen by `exec`, with a status-0 `DockerApiError`; every other
+ * call goes to the fake daemon.
+ */
 class StatusZeroEngine extends DockerEngine {
   readonly #member: CleanupCall;
-  /** Exec inspects of the cleanup's exec, failing or not. */
+  readonly #exec: TerminateExec;
+  /** Exec inspects of the chosen exec, failing or not. */
   inspectCalls = 0;
 
-  constructor(socketPath: string, member: CleanupCall) {
+  constructor(socketPath: string, member: CleanupCall, exec: TerminateExec) {
     super({ socketPath });
     this.#member = member;
+    this.#exec = exec;
   }
 
   override async createExec(
     containerId: string,
     body: Parameters<DockerEngine["createExec"]>[1],
   ): Promise<string> {
-    if (this.#member === "create" && body.Cmd[3] === "academy-cleanup") {
+    if (this.#member === "create" && body.Cmd[3] === SCRIPT_NAMES[this.#exec]) {
       throw new DockerApiError("create exec", 0);
     }
     return super.createExec(containerId, body);
   }
 
   override async startDetachedExec(execId: string): Promise<void> {
-    if (this.#member === "start") throw new DockerApiError("start detached exec", 0);
+    if (this.#member === "start" && execId === TERMINATE_EXEC_IDS[this.#exec]) {
+      throw new DockerApiError("start detached exec", 0);
+    }
     return super.startDetachedExec(execId);
   }
 
   override async inspectExec(execId: string): Promise<ExecInspect> {
-    if (execId === CLEANUP_EXEC_ID) {
+    if (execId === TERMINATE_EXEC_IDS[this.#exec]) {
       this.inspectCalls += 1;
       if (this.#member === "inspect") throw new DockerApiError("inspect exec", 0);
     }
@@ -962,13 +1029,13 @@ async function expectHeldCallKeepsTerminatePending(
   held.release();
   await afterStartAnswered(daemon);
   await settleWithClock(250);
+  await settleObserver(daemon);
 
-  expect(await settled(result), resultMessage).toStrictEqual(cleanupResult("clean", 0, null));
+  expect(await settled(result), resultMessage).toStrictEqual(observeStepResult("clean", 0, null));
 }
 
 describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
-  it.each<[number, CleanupResult["kind"]]>([
-    [0, "clean"],
+  it.each<[number, CleanupStepKind]>([
     [4, "processes-left"],
     [5, "files-left"],
     [7, "processes-and-files-left"],
@@ -976,18 +1043,23 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     [128, "not-started"],
     [137, "killed"],
     [200, "unexpected-exit"],
-  ])("T1: terminate maps cleanup exit %i to %s", async (code, kind) => {
-    const daemon = await startDaemon();
-    daemon.cleanupInspect = [{ Running: false, ExitCode: code }];
-    const check = await startedCheck(daemon);
-    useCleanupClock();
+  ])(
+    "T1: a cleanup exit %i resolves %s from the cleanup step and starts no observer",
+    async (code, kind) => {
+      const daemon = await startDaemon();
+      daemon.cleanupInspect = [{ Running: false, ExitCode: code }];
+      const check = await startedCheck(daemon);
+      useCleanupClock();
 
-    const result = check.terminate({ wait: true });
-    await afterStartAnswered(daemon);
-    await settleWithClock(250);
+      const result = check.terminate({ wait: true });
+      await afterStartAnswered(daemon);
+      await settleWithClock(250);
 
-    expect(await settled(result), "T1 result").toStrictEqual(cleanupResult(kind, code, null));
-  });
+      expect(await settled(result), "T1 result").toStrictEqual(cleanupStepResult(kind, code, null));
+      await realSleep(IO_BARRIER_MS);
+      expect(daemon.count("observe-create"), "T1 no observer").toBe(0);
+    },
+  );
 
   it("T2: exit 128 is not-started", async () => {
     const daemon = await startDaemon();
@@ -1000,7 +1072,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(250);
 
     expect(await settled(result), "exit 128 is not-started").toStrictEqual(
-      cleanupResult("not-started", 128, null),
+      cleanupStepResult("not-started", 128, null),
     );
   });
 
@@ -1015,7 +1087,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(250);
 
     expect(await settled(result), "T3 not-started").toStrictEqual(
-      cleanupResult("not-started", code, null),
+      cleanupStepResult("not-started", code, null),
     );
   });
 
@@ -1027,7 +1099,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "T4 result").toStrictEqual(
-      cleanupResult("container-stopped", null, 409),
+      cleanupStepResult("container-stopped", null, 409),
     );
   });
 
@@ -1042,7 +1114,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(250);
 
     expect(await settled(result), "T5 result").toStrictEqual(
-      cleanupResult("container-stopped", null, 404),
+      cleanupStepResult("container-stopped", null, 404),
     );
   });
 
@@ -1054,7 +1126,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "T6 result").toStrictEqual(
-      cleanupResult("not-started", null, 500),
+      cleanupStepResult("not-started", null, 500),
     );
   });
 
@@ -1071,7 +1143,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(1);
 
     expect(await settled(result), "T7 result").toStrictEqual(
-      cleanupResult("timed-out", null, null),
+      cleanupStepResult("timed-out", null, null),
     );
   });
 
@@ -1086,9 +1158,11 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await afterStartAnswered(daemon);
     await settleWithClock(250);
 
-    expect(await settled(first), "T8 result").toStrictEqual(cleanupResult("clean", 0, null));
+    await settleObserver(daemon);
+    expect(await settled(first), "T8 result").toStrictEqual(observeStepResult("clean", 0, null));
     await realSleep(IO_BARRIER_MS);
     expect(daemon.count("cleanup-create"), "T8 one cleanup create").toBe(1);
+    expect(daemon.count("observe-create"), "T8 one observer create").toBe(1);
   });
 
   it("T9: terminate does not resolve while its start call is pending", async () => {
@@ -1119,7 +1193,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     );
     held.release();
 
-    expect(await settled(result), "T11 clean").toStrictEqual(cleanupResult("clean", 0, null));
+    expect(await settled(result), "T11 clean").toStrictEqual(observeStepResult("clean", 0, null));
   });
 
   it("T12: the terminate poll keeps no timer referenced", async () => {
@@ -1154,7 +1228,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     ).toBe(true);
     await settleWithClock(30_000);
     expect(await settled(result), "T12 result").toStrictEqual(
-      cleanupResult("timed-out", null, null),
+      cleanupStepResult("timed-out", null, null),
     );
   });
 
@@ -1190,7 +1264,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     held.release();
 
     expect(await settled(result), "cleanup-started after the start").toStrictEqual(
-      cleanupResult("cleanup-started", null, null),
+      cleanupStepResult("cleanup-started", null, null),
     );
   });
 
@@ -1202,7 +1276,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: false });
     await afterStartAnswered(daemon);
     expect(await settled(result), "RC1b result").toStrictEqual(
-      cleanupResult("cleanup-started", null, null),
+      cleanupStepResult("cleanup-started", null, null),
     );
     await settleWithClock(250);
     await settleWithClock(250);
@@ -1218,7 +1292,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "RC2 result").toStrictEqual(
-      cleanupResult("container-stopped", null, 404),
+      cleanupStepResult("container-stopped", null, 404),
     );
   });
 
@@ -1230,7 +1304,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "RC3 result").toStrictEqual(
-      cleanupResult("container-stopped", null, status),
+      cleanupStepResult("container-stopped", null, status),
     );
   });
 
@@ -1242,7 +1316,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "RC4 result").toStrictEqual(
-      cleanupResult("docker-error", null, 500),
+      cleanupStepResult("docker-error", null, 500),
     );
   });
 
@@ -1254,7 +1328,8 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
     await afterStartAnswered(daemon);
     await settleWithClock(250);
-    expect(await settled(result), "RC5a result").toStrictEqual(cleanupResult("clean", 0, null));
+    await settleObserver(daemon);
+    expect(await settled(result), "RC5a result").toStrictEqual(observeStepResult("clean", 0, null));
     await settleWithClock(250);
     await settleWithClock(250);
 
@@ -1272,7 +1347,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(250);
 
     expect(await settled(result), "RC5b result").toStrictEqual(
-      cleanupResult("docker-error", null, 500),
+      cleanupStepResult("docker-error", null, 500),
     );
   });
 
@@ -1299,7 +1374,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "RC6 result").toStrictEqual(
-      cleanupResult("docker-error", null, null),
+      cleanupStepResult("docker-error", null, null),
     );
   });
 
@@ -1311,7 +1386,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     const result = check.terminate({ wait: true });
 
     expect(await settled(result), "RC6 result").toStrictEqual(
-      cleanupResult("docker-error", null, null),
+      cleanupStepResult("docker-error", null, null),
     );
   });
 
@@ -1325,7 +1400,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await afterStartAnswered(daemon);
     await settleWithClock(250);
     expect(await settled(result), "RC6-inspect result").toStrictEqual(
-      cleanupResult("docker-error", null, null),
+      cleanupStepResult("docker-error", null, null),
     );
     await settleWithClock(250);
 
@@ -1351,7 +1426,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     await settleWithClock(1);
 
     expect(await settled(result), "RC8 result").toStrictEqual(
-      cleanupResult("timed-out", null, null),
+      cleanupStepResult("timed-out", null, null),
     );
   });
 
@@ -1396,7 +1471,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     create: async (daemon, _engine, check) => {
       const result = check.terminate({ wait: true });
       expect(await settled(result), "RC6b-create result").toStrictEqual(
-        cleanupResult("docker-error", null, null),
+        cleanupStepResult("docker-error", null, null),
       );
       await realSleep(IO_BARRIER_MS);
       expect(daemon.count("cleanup-start"), "RC6b-create no start").toBe(0);
@@ -1405,7 +1480,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
       useCleanupClock();
       const result = check.terminate({ wait: true });
       expect(await settled(result), "RC6b-start result").toStrictEqual(
-        cleanupResult("docker-error", null, null),
+        cleanupStepResult("docker-error", null, null),
       );
       await settleWithClock(250);
       expect(daemon.count("cleanup-create"), "RC6b-start one create").toBe(1);
@@ -1417,7 +1492,7 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
       await afterStartAnswered(daemon);
       await settleWithClock(250);
       expect(await settled(result), "RC6b-inspect result").toStrictEqual(
-        cleanupResult("docker-error", null, null),
+        cleanupStepResult("docker-error", null, null),
       );
       await settleWithClock(250);
       expect(engine.inspectCalls, "RC6b-inspect not retried").toBe(1);
@@ -1428,10 +1503,173 @@ describe("terminate maps the cleanup exec's end (U-runtime-check)", () => {
     "RC6b: a status-0 error at the cleanup %s is docker-error with neither field",
     async (member) => {
       const daemon = await startDaemon();
-      const engine = new StatusZeroEngine(daemon.socketPath, member);
+      const engine = new StatusZeroEngine(daemon.socketPath, member, "cleanup");
       const check = await startedCheck(daemon, engine);
 
       await statusZeroRuns[member](daemon, engine, check);
     },
   );
+});
+
+describe("terminate confirms a cleanup exit 0 with the observer (U-runtime-check)", () => {
+  /**
+   * A started check whose cleanup exited 0 and was read, under the fake clock. Wrapped in an object, because an async
+   * function that returned the pending result itself would await it.
+   */
+  async function afterCleanExit(
+    daemon: CheckDaemon,
+    engine?: DockerEngine,
+  ): Promise<{ result: Promise<CleanupResult> }> {
+    const check = await startedCheck(daemon, engine);
+    useCleanupClock();
+    const result = check.terminate({ wait: true });
+    await afterStartAnswered(daemon);
+    await settleWithClock(CLEANUP_POLL_MS);
+    return { result };
+  }
+
+  it.each<[number, ObserveStepKind]>([
+    [0, "clean"],
+    [4, "processes-left"],
+    [6, "no-proc"],
+    [8, "unsettled"],
+    [137, "killed"],
+    [126, "not-started"],
+    [127, "not-started"],
+    [128, "not-started"],
+    [5, "unexpected-exit"],
+    [7, "unexpected-exit"],
+    [2, "unexpected-exit"],
+    [200, "unexpected-exit"],
+  ])(
+    "O1: after a cleanup exit 0, observer exit %i resolves %s from the observe step",
+    async (code, kind) => {
+      const daemon = await startDaemon();
+      daemon.observeInspect = [{ Running: false, ExitCode: code }];
+
+      const { result } = await afterCleanExit(daemon);
+      await settleObserver(daemon);
+
+      expect(await settled(result), "O1 result").toStrictEqual(observeStepResult(kind, code, null));
+    },
+  );
+
+  it("O2: the observer is created once by the same container Id with the exact observer body for the slot's uid", async () => {
+    const daemon = await startDaemon();
+
+    await afterCleanExit(daemon);
+    await settleObserver(daemon);
+    const body: unknown = JSON.parse(daemon.bodies.get("observe-create")?.[0] ?? "null");
+
+    expect(body, "O2 observer uid").toHaveProperty("User", "1999:1999");
+    expect(body, "O2 script name").toHaveProperty(["Cmd", 3], "academy-observe");
+    expect(body, "O2 slot uid").toHaveProperty(["Cmd", 4], "2000");
+    expect(body, "O2 exact body").toStrictEqual(slotObserveExecCreateBody(2000));
+    expect(daemon.count("observe-create"), "O2 one observer create").toBe(1);
+  });
+
+  it.each<[Route, number, ObserveStepKind]>([
+    ["observe-create", 404, "container-stopped"],
+    ["observe-create", 409, "container-stopped"],
+    ["observe-create", 500, "docker-error"],
+    ["observe-start", 404, "container-stopped"],
+    ["observe-start", 409, "container-stopped"],
+    ["observe-start", 500, "not-started"],
+    ["observe-inspect", 404, "container-stopped"],
+    ["observe-inspect", 500, "docker-error"],
+  ])("O3: observer %s answered %i resolves %s", async (route, status, kind) => {
+    const daemon = await startDaemon();
+    daemon.status.set(route, status);
+
+    const { result } = await afterCleanExit(daemon);
+    // No observer start succeeds on the create and start rows, so only the inspect rows reach a poll.
+    if (route === "observe-inspect") await settleObserver(daemon);
+
+    expect(await settled(result), "O3 result").toStrictEqual(observeStepResult(kind, null, status));
+  });
+
+  it.each<CleanupCall>(["create", "start", "inspect"])(
+    "O4: a status-0 error at the observer's %s resolves docker-error",
+    async (member) => {
+      const daemon = await startDaemon();
+      const engine = new StatusZeroEngine(daemon.socketPath, member, "observe");
+
+      const { result } = await afterCleanExit(daemon, engine);
+      // The engine rejects the create and the start before the daemon sees them; only the inspect row polls.
+      if (member === "inspect") await settleObserver(daemon);
+
+      expect(await settled(result), "O4 result").toStrictEqual(
+        observeStepResult("docker-error", null, null),
+      );
+    },
+  );
+
+  it("O5: the observer still running resolves timed-out 30 s after its start answered", async () => {
+    const daemon = await startDaemon();
+    daemon.observeInspect = [{ Running: true, ExitCode: null }];
+
+    const { result } = await afterCleanExit(daemon);
+    await afterObserveStartAnswered(daemon);
+    await settleWithClock(29_999);
+    expect(await pendingRead(result), "O5 unsettled at 29,999 ms").toBe("unsettled");
+    await settleWithClock(1);
+
+    expect(await settled(result), "O5 result").toStrictEqual(
+      observeStepResult("timed-out", null, null),
+    );
+  });
+
+  it("O6: terminate stays pending while the observer runs, so the slot stays busy", async () => {
+    const daemon = await startDaemon();
+    daemon.observeInspect = [
+      { Running: true, ExitCode: null },
+      { Running: true, ExitCode: null },
+      { Running: false, ExitCode: 0 },
+    ];
+
+    const { result } = await afterCleanExit(daemon);
+    await settleObserver(daemon);
+    expect(await pendingRead(result), "O6 pending while the observer runs").toBe("unsettled");
+    await settleWithClock(250);
+    await settleWithClock(250);
+
+    expect(await settled(result), "O6 result").toStrictEqual(observeStepResult("clean", 0, null));
+  });
+
+  it("O7: an observer that ended with no exit code resolves docker-error", async () => {
+    const daemon = await startDaemon();
+    daemon.observeInspect = [{ Running: false, ExitCode: null }];
+
+    const { result } = await afterCleanExit(daemon);
+    await settleObserver(daemon);
+
+    expect(await settled(result), "O7 result").toStrictEqual(
+      observeStepResult("docker-error", null, null),
+    );
+  });
+
+  it("O8: terminate with wait false starts no observer", async () => {
+    const daemon = await startDaemon();
+    const check = await startedCheck(daemon);
+
+    const result = check.terminate({ wait: false });
+
+    expect(await settled(result), "O8 result").toStrictEqual(
+      cleanupStepResult("cleanup-started", null, null),
+    );
+    await realSleep(IO_BARRIER_MS);
+    expect(daemon.count("observe-create"), "O8 no observer").toBe(0);
+  });
+
+  it("O9: the cleanup step cannot carry clean (type)", () => {
+    // @ts-expect-error the cleanup step never carries clean
+    const forbidden: CleanupResult = {
+      step: "cleanup",
+      kind: "clean",
+      exitCode: 0,
+      httpStatus: null,
+    };
+
+    expect(forbidden.kind).toBe("clean");
+  });
 });
