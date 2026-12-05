@@ -1,8 +1,10 @@
+import { IncomingMessage } from "node:http";
 import { Duplex } from "node:stream";
 import Docker from "dockerode";
 import type { z } from "zod";
 import { DockerApiError, DockerResponseShapeError } from "../errors.js";
 import type { Labels, ListFilter } from "../identity.js";
+import { type WatchedArchive, watchArchive } from "../transcripts/source.js";
 import { classifyDockerError } from "./classify.js";
 import {
   type ContainerInspect,
@@ -54,6 +56,36 @@ export const ENGINE_API_VERSION = "v1.44";
  * of a call whose response keeps trickling (design 10).
  */
 export const ENGINE_TIMEOUT_MS = 30_000;
+
+/** The code Node gives a cut response; `classifyDockerError` reads it as Docker unavailable. */
+const CONNECTION_RESET = "ECONNRESET";
+
+/** The inactivity timeout ended an archive response before its reader took every byte. */
+class ArchiveInactiveError extends Error {
+  readonly code = CONNECTION_RESET;
+
+  constructor() {
+    super("get archive: the response socket was idle for the engine timeout");
+    this.name = "ArchiveInactiveError";
+  }
+}
+
+/**
+ * docker-modem answers the inactivity timeout with `req.destroy()`, which drops what the response still buffers and,
+ * when the daemon already sent every byte, ends it cleanly with bytes missing. This listener, prepended on the
+ * socket's `timeout`, destroys the response with an error, so its reader sees the timeout.
+ */
+function failOnInactivity(response: IncomingMessage): void {
+  const socket = response.socket;
+  const onTimeout = (): void => {
+    response.destroy(new ArchiveInactiveError());
+  };
+  socket.prependOnceListener("timeout", onTimeout);
+  // A keep-alive socket serves later requests, whose timeouts must not meet this response's listener.
+  response.once("close", () => {
+    socket.removeListener("timeout", onTimeout);
+  });
+}
 
 export interface EngineOptions {
   /** Defaults to docker-modem's choice: `DOCKER_HOST`, else the platform's default socket. */
@@ -271,6 +303,32 @@ export class DockerEngine {
     }
     destroyStream("stat path", response);
     return true;
+  }
+
+  /**
+   * A tar of `path` inside the container, also a stopped one; `null` when Docker answers 404, which it does for a
+   * missing path and a missing container alike. Docker holds the container's lock until the stream ends or is
+   * destroyed. The inactivity timeout counts the time the response's socket carries no byte (a silent daemon, or a
+   * reader that stopped taking bytes) and then ends the stream with an error that `error()` keeps and
+   * `classifyDockerError` reads as Docker unavailable.
+   */
+  async getArchive(id: string, path: string): Promise<WatchedArchive | null> {
+    let response: unknown;
+    try {
+      response = await call("get archive", () =>
+        this.#docker.getContainer(id).getArchive({ path }),
+      );
+    } catch (error: unknown) {
+      const isNotFound = error instanceof DockerApiError && error.statusCode === NOT_FOUND;
+      if (isNotFound) return null;
+      throw error;
+    }
+    if (!(response instanceof IncomingMessage)) {
+      throw new DockerResponseShapeError("get archive", "stream");
+    }
+    const archive = watchArchive(response);
+    failOnInactivity(response);
+    return archive;
   }
 
   /** Returns the new exec's Id; a stopped container is 409 and a missing one 404, both as `DockerApiError`. */
