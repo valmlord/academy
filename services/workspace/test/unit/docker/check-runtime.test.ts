@@ -1717,6 +1717,7 @@ describe("terminate confirms a cleanup exit 0 with the observer (U-runtime-check
       httpStatus: null,
     };
 
+    // Cannot fail at run time: the guard is the @ts-expect-error above, run by tsc, not vitest.
     expect(forbidden.kind).toBe("clean");
   });
 });
