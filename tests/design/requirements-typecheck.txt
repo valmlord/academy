@@ -1,7 +1,7 @@
-# mypy for the design validator and its test (.github/workflows/ci.yml, job design-types). Exact pins,
-# installed with --no-deps --only-binary :all:, so every version is deliberate and a missing pin fails
-# loudly. mypy 1.20 is the last line that accepts --python-version 3.9, the oldest python3 the validator
-# runs on (macOS /usr/bin/python3).
+# mypy for the design validator and its test (.github/workflows/ci.yml, job design-types) and for the VPS
+# host tool (job vps). Exact pins, installed with --no-deps --only-binary :all:, so every version is
+# deliberate and a missing pin fails loudly. mypy 1.20 is the last line that accepts --python-version 3.9,
+# the oldest python3 the design validator runs on (macOS /usr/bin/python3); job vps checks with 3.12.
 mypy==1.20.2
 librt==0.16.0
 mypy_extensions==1.1.0

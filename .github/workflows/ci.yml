@@ -126,6 +126,27 @@ jobs:
           MYPYPATH=scripts python -m mypy --strict --python-version 3.9
           --cache-dir "$RUNNER_TEMP/mypy-cache" scripts/design_tokens.py tests/design/test_design_tokens.py
 
+  # Its own job for the PEP 668 reason of design-types; the laptop runs the same two commands.
+  vps:
+    name: VPS host tool
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: >-
+          python -m pip install --no-deps --only-binary :all:
+          -r tests/design/requirements-typecheck.txt
+      - run: >-
+          MYPYPATH=scripts/vps python -m mypy --strict --python-version 3.12
+          --cache-dir "$RUNNER_TEMP/mypy-cache" scripts/vps
+      # discover puts scripts/vps on sys.path, where the tests import academyvps and test_support from.
+      - run: python -I -m unittest discover -s scripts/vps -v
+
   e2e:
     name: compose stack and Playwright e2e
     runs-on: ubuntu-24.04

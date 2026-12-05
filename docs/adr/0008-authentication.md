@@ -203,3 +203,7 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
   - The "Amended by #32" bullet, "The relay requires a loopback `Host` and `Origin` equal to `http://<Host>`", gains:
     "or, with `ACADEMY_PUBLIC_ORIGIN` set, the public host and exactly the public origin (ADR-0011 item 3 as amended by
     #331)."
+- Amended by #332 (Proposed), 2026-12-04: on the VPS of ADR-0014, loopback is shared by every user and process of the
+  host and by its host-networked containers. Context, the rotation alternative and the residuals above hold there only
+  as ADR-0014 residual 14 restates them: in particular any such caller can forge `X-Forwarded-For` and is not bounded
+  by the limiter. A host user or container that is not the operator's reopens this ADR.

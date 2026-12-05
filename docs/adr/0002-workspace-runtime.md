@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -874,3 +874,17 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     busy that no window ends within 0.2 s, leaves none settled: the result is `unsettled`, or `timed-out` when the service's 30 s wait for the observer ends first,
     and the container stops as after any other result, which ends the terminal session too; how often work in a
     terminal does that is not measured."
+- #332 (Proposed), 2026-12-04. Deployment on a VPS (ADR-0014). Proposed until Stepan accepts it in the #332 PR; the
+  text above stays, and the text here wins once accepted.
+  - Alternatives, the bullet "VPS: access from anywhere, ..." reads: "VPS on the internet: declined; a VPS reachable
+    only from the learner's tailnet is ADR-0014, which relies on the isolation of items 1, 5, 6 and 15 as amended by
+    #293."
+  - Alternatives, the bullet "(#31) A socket proxy, userns-remap or rootless Docker: declined ..." gains: "On the VPS
+    of ADR-0014 the socket is root on a host shared with other services; Stepan accepts that in the #332 PR as
+    ADR-0014 residual 1, and the decline stands."
+  - Consequences, "Docker Desktop (or an equivalent) is required on the learner's machine." reads: "Docker Desktop on
+    the learner's machine, or a Linux host with Docker Engine 28 or later under ADR-0014."
+  - Item 6, #293 Linux paragraph, precondition (e), "#313 accepts that or runs the red run on its host." reads:
+    "ADR-0014 item 9 (#313) accepts that; no red run is made on the VPS." After the paragraph: "On the VPS of
+    ADR-0014 the stack, deployed by #313, runs as project `academy-vps` and instance `vps`, so the probes run there
+    unmodified (precondition (a))."
