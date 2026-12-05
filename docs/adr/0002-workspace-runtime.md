@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #290 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -898,3 +898,44 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
   - Item 14, "Where copies can go", gains after "(the agent CLI's transcripts and its record of the approval)": "; the
     transcript store (ADR-0013) when a capture copies a session file (implemented by #327), in every form but the
     occurrences the capture replaces (ADR-0013 item 5, residual 1)".
+- #290 (Proposed), 2026-12-05. The agent CLI's subprocess scrub stays off. Proposed until Stepan accepts it in the
+  #290 PR; the text above stays, and the text here wins once accepted.
+  - Item 14, **Subprocess scrub**, the sentence "Turning it on is an open decision." reads: "It stays off (#290),
+    because making it work weakens the container for every process in it and still leaves the key readable to code
+    the agent runs. Measured 2026-12-05 with CLI 2.1.311 on Docker Desktop 29.9.2 (linux/arm64, kernel
+    7.0.14-linuxkit), in a container from an item 10 image with item 5's create settings and no network, with
+    bubblewrap and socat installed for the run, a fake key and a stub API: with bubblewrap alone the CLI starts but
+    its Bash tool refuses to run; the Bash tool runs under the scrub only with socat as well, a seccomp profile that
+    adds namespace and mount calls to Docker's default, and none of Docker's /proc masks and read-only paths. That
+    profile lets every process in the workspace, learner code and lesson checks included, create user, mount and
+    pid namespaces with full capabilities inside them and reach the kernel's namespaced mount code; network
+    namespaces stay blocked. On Ubuntu 24.04 (the VPS of ADR-0014, the CI runners) Docker's default AppArmor
+    profile denies `mount` (its source, read 2026-12-05), so a further relaxation would be needed there; that is
+    inferred, not measured. On the VPS that kernel is shared with other services (ADR-0014). Once working, the
+    scrub keeps the key out of the Bash tool's environment and every process environment its commands can see
+    (measured), and no further: the copies on the volume that **Where copies can go** lists stay readable to those
+    commands (inferred: a file in the home was measured readable inside the sandbox; these files were not
+    opened); hooks are not sandboxed and can read the CLI's environment (measured); stdio MCP servers and the Edit
+    and Write tools run outside the sandbox (its documentation, read 2026-12-05); the `/login` credentials file of
+    item 10 stays readable inside the sandbox (measured); and files the agent writes may later run in the keyed
+    terminal. The sandbox also leaves empty mount-point files such as `package.json` in the work tree. This rests
+    on workspace containers running under the daemon's default runtime (runc) with its built-in default seccomp
+    profile, its /proc masks and read-only paths and, on hosts with AppArmor, its default AppArmor profile, with
+    `CapDrop: ALL` and no capability added. It is reopened by a container create body that sets `Privileged`,
+    `CapAdd`, `Runtime`, a `seccomp` or `apparmor` security option, `MaskedPaths` or `ReadonlyPaths`, by an exec
+    create body that sets `Privileged`, or by a daemon configured with another default seccomp profile or another
+    default runtime. Revisit when an agent CLI release scrubs without the namespace sandbox or runs it under item
+    5's settings, or when item 5's settings let its sandbox run (for example after a change to Docker's default
+    seccomp profile); when the egress proxy of item 15 injects the key so that it never enters the workspace; or
+    when a key that is not the learner's own enters a workspace, for example one that the mentor (#37) or
+    agent-eval checks (#39) may bring under **Consumers**."
+  - Item 14, **Subprocess scrub**, the last sentence, "The smoke rows `SCRUB-*`
+    (`images/workspace/test/smoke.sh --key-test`, run by CI job `image` of `.github/workflows/workspace-image.yml`)
+    pin the refusal and check, against a stub API, that no Bash tool or SessionStart hook probe sees the key when
+    the scrub is set, with the unscrubbed run as their control.", gains: "Both parts hold today only because the
+    CLI does not start. Under a working scrub the Bash tool part would still hold (measured) and the hook part
+    would not: a hook can read the CLI's environment (above). `SCRUB-on` turns red when a CLI or image change lets
+    the CLI start with the scrub set; that is the signal to check the first revisit condition above, not the
+    condition itself, because bubblewrap alone also turns it red while the Bash tool still refuses. A CLI whose
+    sandbox would work under item 5's settings but still needs bubblewrap leaves the row green, so that case has no
+    automatic signal. The #290 PR says what the rows need before the scrub can be turned on."
