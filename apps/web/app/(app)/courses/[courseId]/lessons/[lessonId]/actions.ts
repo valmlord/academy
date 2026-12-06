@@ -1,7 +1,15 @@
 "use server";
 
 import { getDb } from "@/lib/auth";
+import { getCheckRunRegistry } from "@/lib/check-run/process-registry";
+import {
+  type AttemptResult,
+  type CheckStateResult,
+  createCheckReads,
+  lookupCheckTarget,
+} from "@/lib/check-run/reads";
 import { getCourseById } from "@/lib/course/server";
+import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -19,8 +27,9 @@ import {
   type OpenTerminalResult,
 } from "@/lib/workspace/environment";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1). Each passes the data access layer's session
-// read in, which the logic calls first; the arguments are typed unknown because a browser can send anything.
+// The lesson page's environment actions (#32 design 3.3 layer 1) and check reads. Each passes the data
+// access layer's session read in, which the logic calls first; the arguments are typed unknown because a
+// browser can send anything.
 
 const environment = createEnvironmentActions({
   getCourseById,
@@ -31,6 +40,16 @@ const environment = createEnvironmentActions({
   readStarted: (lesson) => readLessonStarted(getDb(), lesson),
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+});
+
+// The registry is the live source, so a running check shows as running; results still come only from
+// the database (R34-17).
+const checkReads = createCheckReads({
+  lookupTarget: (userId, courseId, lessonId) =>
+    lookupCheckTarget(getCourseById, userId, courseId, lessonId),
+  readState: (target) => readCheckState(getDb(), target, { live: getCheckRunRegistry() }),
+  readAttempt: (target) => readAttempt(getDb(), target, { live: getCheckRunRegistry() }),
+  log: (line) => console.error(line),
 });
 
 export async function peekEnvironment(
@@ -91,4 +110,19 @@ export async function recordEnvironmentActivity(
 
 export async function readAgentKeyStatus(): Promise<AgentKeyResult> {
   return environment.readAgentKeyStatus(() => getSession());
+}
+
+export async function readLessonCheckState(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<CheckStateResult> {
+  return checkReads.readCheckState(() => getSession(), courseId, lessonId);
+}
+
+export async function readCheckAttempt(
+  courseId: unknown,
+  lessonId: unknown,
+  attemptId: unknown,
+): Promise<AttemptResult> {
+  return checkReads.readAttempt(() => getSession(), courseId, lessonId, attemptId);
 }
