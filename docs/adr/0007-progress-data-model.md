@@ -701,3 +701,19 @@ Checked and unchanged: the Consequences bullet "Transcripts survive the database
 (#78) deletes them." (ADR-0013 residual 7), item 6 of the #101 amendment (the cascade covers Postgres rows only), item 8 "Every route or
 API that takes an attempt id checks `attempts.user_id` against the session user" (web checks before it calls the
 service; the service does not know attempts).
+
+### Amended by #345 (Proposed), 2026-12-06
+
+Item 10: changes item 8 for the host tool of ADR-0014. Proposed until Stepan accepts it in the #345 PR; the ADR's
+status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins once accepted.
+
+Item 8, first sentence, "`apps/web` is the only process that connects to Postgres and the only writer." reads:
+"`apps/web` is the only process that connects to Postgres and the only writer, except the host tool of ADR-0014
+(`scripts/vps/academy_vps.py`), an operator maintenance client allowed as this paragraph states." This is the change
+item 8 asks of "a command in another package". The tool connects only through `docker exec` into the db container. It
+reads (existence, sessions, the migrations table, table counts), dumps (`pg_dump`), creates a temporary database and
+restores a dump into it (`pg_restore` writes every row of that database), swaps it in for the live one by two renames
+in one transaction, and drops the replaced database and the temporary databases an earlier run left. It never runs
+migrations and never writes into the live database; it replaces it only after stopping every web container and
+finding no other client session connected to it (ADR-0014 item 8). After a swap the live database holds what the dump
+held; `apps/web` migrates it forward at its next start (item 8).

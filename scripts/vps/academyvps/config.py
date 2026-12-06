@@ -23,7 +23,10 @@ FIRST_UNPRIVILEGED_PORT = 1024
 SECRET_MIN_LENGTH = 32
 ORIGIN_CASE_FILE = "apps/web/server/public-origin.cases.json"
 RESERVED_DATABASES = frozenset({"postgres", "template0", "template1"})
-TEMPORARY_SUFFIXES = ("__restore", "__old")
+# The restore's working names beside <db> (backup.replace_database); no configured database may end with them.
+RESTORE_SUFFIX = "__restore"
+OLD_SUFFIX = "__old"
+TEMPORARY_SUFFIXES = (RESTORE_SUFFIX, OLD_SUFFIX)
 # At most 54 characters, so the name with __restore still fits Postgres' 63-byte limit.
 DATABASE_NAME_PATTERN = r"[a-z_][a-z0-9_]{0,53}"
 LOCAL_PROJECT = "academy"

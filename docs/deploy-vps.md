@@ -1,11 +1,12 @@
 # Deploying on a VPS
 
-The decision and its residual risks are [ADR-0014](adr/0014-vps-deployment.md). This is part 1: preparing the host
-and writing its config. Commands that run the stack come with later issues; until then nothing of the stack runs on
-the host.
+The decision and its residual risks are [ADR-0014](adr/0014-vps-deployment.md). Part 1 prepares the host and writes
+its config; "Once the stack runs" covers backup, the off-host copy and restore. Commands that run the stack come with
+later issues; until then nothing of the stack runs on the host.
 
 Placeholders: `<user>` is the operator's account on the host, `<app-subdomain>.<domain>` the site name the internal
-Caddy serves, `<internal caddy container>` that Caddy's container name.
+Caddy serves, `<internal caddy container>` that Caddy's container name, `<host>` the host's name as the laptop's ssh
+reaches it.
 
 ## Part 1: setup
 
@@ -58,3 +59,55 @@ Caddy serves, `<internal caddy container>` that Caddy's container name.
    or never keeps at rest. The file must be owned by `<user>` with mode 600, in a directory no one else can write,
    and outside `/opt/academy` and `/var/backups/academy`. `check-config` reads only this file; its Docker checks come
    with the deploy commands.
+
+## Once the stack runs
+
+The deploy commands of #313 start the stack. While its db container runs, two more commands of the tool work on the
+database. Each takes the tool's lock, so they never run beside each other or beside a deploy.
+
+1. A dump by hand (kind `daily`, like the daily timer's):
+
+   ```sh
+   python3 -I /opt/academy/repo/scripts/vps/academy_vps.py backup
+   ```
+
+   It prints `academy-vps: wrote /var/backups/academy/daily-<UTC time>-m<newest migration>.dump`. The newest 14
+   daily, 10 pre-deploy and 5 pre-restore dumps are kept; older ones of the same kind are deleted, except the dump
+   a restore is reading. It refuses when the backup directory has less than 1 GiB free.
+
+2. The off-host copy, run on the laptop. It copies dumps only (a dump being written starts with a dot) and never
+   deletes a laptop copy that the host has rotated out:
+
+   ```sh
+   mkdir -p ~/academy-backups && chmod 700 ~/academy-backups
+   rsync -a --ignore-existing --exclude '.*' <user>@<host>:/var/backups/academy/ ~/academy-backups/
+   ```
+
+   A dump holds password hashes and live session tokens: keep that directory private.
+
+3. A restore, from an absolute path in the backup directory:
+
+   ```sh
+   python3 -I /opt/academy/repo/scripts/vps/academy_vps.py restore /var/backups/academy/<name>.dump
+   ```
+
+   It asks for the word `restore` (or takes `--yes`), stops web, dumps the current database as `pre-restore`,
+   restores the file into a temporary database and swaps it in. It never starts web; the next deploy does. Its last
+   line names the pre-restore dump: restoring that one is the way back. It refuses with less than 1 GiB free in the
+   backup directory (the pre-restore dump goes there) or less than 2 GiB free under Docker's data root, because the
+   restored copy sits beside the live database while it runs.
+
+   A failure line names the step, what happened to web, the database and the pre-restore dump. When it says the
+   database is `unknown`, wait 10 seconds and run the check it prints; the line says how to read the result. If the
+   check says `unchanged`, run the restore again. If it says `the restored one`, the restore is done; the replaced
+   database stays as `<db>__old` until the next restore drops it.
+
+   Restore only dumps this tool wrote. A dump is restored as the database superuser, so a crafted one runs any SQL it
+   holds. To put back a laptop copy, run on the laptop (`-a` keeps its mode 600 and its name):
+
+   ```sh
+   rsync -a ~/academy-backups/<name>.dump <user>@<host>:/var/backups/academy/
+   ```
+
+   Then restore that path at once: the next `backup` deletes a daily dump that is not among the newest 14, and the
+   next restore of another file deletes a pre-restore dump that is not among the newest 5.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Host tool for the VPS stack (docs/adr/0014-vps-deployment.md, docs/deploy-vps.md).
 
-  python3 -I academy_vps.py [--config <path>] check-config
+  python3 -I academy_vps.py [--config <path>] check-config | backup [--timer] | restore <file> [--yes]
 """
 import os
 import sys
