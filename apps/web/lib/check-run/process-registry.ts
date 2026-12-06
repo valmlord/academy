@@ -2,7 +2,7 @@ import { type CheckRunLog, checkRunLogLevel, formatCheckRunLogLine } from "./log
 import { CheckRunRegistry } from "./registry";
 
 // The only file of lib/check-run exempt from noConsole and noRestrictedGlobals (biome.json), so it
-// holds only the registry slot and the console sink.
+// holds only the process's slots (each get... below) and the console sink.
 
 // Kept on globalThis, because next dev re-evaluates an edited module, and the instrumentation bundle,
 // route bundles and the custom server can hold separate module instances in one process: a
@@ -14,7 +14,7 @@ const slots = globalThis as typeof globalThis & { [REGISTRY_SLOT]?: CheckRunRegi
 
 /** The process's one registry, created on first use. */
 export function getCheckRunRegistry(): CheckRunRegistry {
-  slots[REGISTRY_SLOT] ??= new CheckRunRegistry();
+  slots[REGISTRY_SLOT] ??= new CheckRunRegistry(consoleCheckRunLog);
   return slots[REGISTRY_SLOT];
 }
 

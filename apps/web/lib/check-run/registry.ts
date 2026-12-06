@@ -1,17 +1,22 @@
 import type { AttemptStatus, CheckResultStatus } from "@academy/db";
 import type { LiveAttemptSource } from "../progress/check-state";
 import type { CheckKind } from "../progress/shipped-kinds";
+import { type CheckRunLog, classifyFailure } from "./log";
 
 // In-memory state of the check runs live in this process: which checks of a running attempt are
 // running and since when, which have started, and who listens. Every method is synchronous, so no
 // reader sees a half-applied change. Readers get copies, because readCheckState reads the port before
 // its snapshot opens and reads the map later: a live map could gain a check that started after the
-// snapshot or lose one whose row the snapshot lacks. Nothing here logs: readAttempt checks ownership,
-// and a line keyed by an attempt id would be written before that check.
+// snapshot or lose one whose row the snapshot lacks. The one record logged here, listener-failed,
+// holds no attempt or check id and no error text: subscribe is reachable with an id a browser sent,
+// before ownership is known, and an attempt id is a secret in logs (#165's logging rule).
 //
-// Listeners are not isolated yet: a listener that throws makes the emitting call throw, and a
-// listener's rejected promise is not handled here. So nothing outside tests may subscribe before
-// #164 adds isolation together with its first listener.
+// A listener that throws, or whose returned promise rejects, is removed and logged, never passed on.
+// The writers emit after their commit, so a throw would report a stored write as failed; and an
+// unhandled rejection is logged by the Next server with its whole reason, outside the closed record,
+// without ending the process. Removal comes before the record, so the listener is gone even when the
+// sink throws. Removal looks the entry up when it runs and tolerates a gone one: a rejection settles
+// later, after closeAttempt may have deleted the entry, which must not come back.
 
 /** A check result as the writer holds it right after its commit. */
 export interface CommittedResult {
@@ -45,12 +50,35 @@ interface AttemptEntry {
 
 const NO_RUNNING_CHECKS: ReadonlyMap<string, Date> = new Map();
 
-function emit(entry: AttemptEntry, event: CheckRunEvent): void {
-  for (const listener of [...entry.listeners]) listener(event);
-}
-
 export class CheckRunRegistry implements LiveAttemptSource {
   private readonly attempts = new Map<string, AttemptEntry>();
+  private readonly log: CheckRunLog;
+
+  constructor(log: CheckRunLog) {
+    this.log = log;
+  }
+
+  private emit(attemptId: string, entry: AttemptEntry, event: CheckRunEvent): void {
+    for (const listener of [...entry.listeners]) {
+      let returned: unknown;
+      try {
+        returned = listener(event);
+      } catch (error: unknown) {
+        this.dropFailedListener(attemptId, listener, error);
+        continue;
+      }
+      if (returned instanceof Promise) {
+        void returned.then(undefined, (error: unknown) => {
+          this.dropFailedListener(attemptId, listener, error);
+        });
+      }
+    }
+  }
+
+  private dropFailedListener(attemptId: string, listener: CheckRunListener, error: unknown): void {
+    this.attempts.get(attemptId)?.listeners.delete(listener);
+    this.log({ event: "listener-failed", ...classifyFailure(error) });
+  }
 
   /** Never throws: it runs after the start's commit, and a throw would leave a running attempt nobody drives. */
   openAttempt(attemptId: string): void {
@@ -64,7 +92,7 @@ export class CheckRunRegistry implements LiveAttemptSource {
     if (entry === undefined) return false;
     entry.running.set(checkId, startedAt);
     entry.started.add(checkId);
-    emit(entry, { type: "running", attemptId, checkId, startedAt });
+    this.emit(attemptId, entry, { type: "running", attemptId, checkId, startedAt });
     return true;
   }
 
@@ -73,7 +101,7 @@ export class CheckRunRegistry implements LiveAttemptSource {
     const entry = this.attempts.get(attemptId);
     if (entry === undefined) return;
     entry.running.delete(result.checkId);
-    emit(entry, { type: "result", attemptId, result });
+    this.emit(attemptId, entry, { type: "result", attemptId, result });
   }
 
   /** For a check whose row another writer committed: it leaves running, with no event. */
@@ -85,7 +113,7 @@ export class CheckRunRegistry implements LiveAttemptSource {
   closeAttempt(attemptId: string, end: AttemptEnd): void {
     const entry = this.attempts.get(attemptId);
     if (entry === undefined) return;
-    emit(entry, { type: "end", attemptId, end });
+    this.emit(attemptId, entry, { type: "end", attemptId, end });
     this.attempts.delete(attemptId);
   }
 

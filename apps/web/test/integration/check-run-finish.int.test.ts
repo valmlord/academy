@@ -55,8 +55,8 @@ async function fresh(): Promise<TestDatabase> {
 /** A started run whose checks have all started, with the collector subscribed before the first one. */
 async function startedRun(db: TestDatabase, checks: Check[]): Promise<StartedRun> {
   await seedUser(db.db, USER_ID);
-  const registry = new CheckRunRegistry();
   const collected = collectingLog();
+  const registry = new CheckRunRegistry(collected.log);
   const deps: StartDeps = { registry, log: collected.log };
   const outcome = await startCheckRun(
     db.db,

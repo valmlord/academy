@@ -44,8 +44,8 @@ function target(checks: Check[]): OutcomeTarget {
 }
 
 function startDeps(): { deps: StartDeps; registry: CheckRunRegistry; collected: CollectingLog } {
-  const registry = new CheckRunRegistry();
   const collected = collectingLog();
+  const registry = new CheckRunRegistry(collected.log);
   return { deps: { registry, log: collected.log }, registry, collected };
 }
 
