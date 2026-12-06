@@ -22,6 +22,7 @@ export async function runStartup(): Promise<void> {
       ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS,
     },
     publicOriginEnv: { ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN },
+    readHoldEnv: { ACADEMY_E2E_READ_HOLD: process.env.ACADEMY_E2E_READ_HOLD },
     migrate: (url) => migrateDatabase(url),
     exit: (code) => process.exit(code),
     logError: (line) => console.error(line),

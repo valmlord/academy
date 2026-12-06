@@ -2,6 +2,7 @@
 import { inspect } from "node:util";
 import { MigrationError, type MigrationStage } from "@academy/db";
 import { describe, expect, it, vi } from "vitest";
+import { READ_HOLD_ON_LINE } from "./e2e-read-hold";
 import { connectHint, migrateOnStartup, type StartupDeps } from "./startup";
 
 // The real exit never returns; the fake throws so the code after it does not run either.
@@ -31,12 +32,14 @@ function fakeDeps(
   authEnv: StartupDeps["authEnv"] = VALID_AUTH_ENV,
   workspaceEnv: StartupDeps["workspaceEnv"] = UNSET_WORKSPACE_ENV,
   publicOriginEnv: StartupDeps["publicOriginEnv"] = { ACADEMY_PUBLIC_ORIGIN: undefined },
+  readHoldEnv: StartupDeps["readHoldEnv"] = { ACADEMY_E2E_READ_HOLD: undefined },
 ) {
   const deps = {
     databaseUrl,
     authEnv,
     workspaceEnv,
     publicOriginEnv,
+    readHoldEnv,
     migrate: vi.fn(migrate),
     exit: vi.fn((code: number): never => {
       throw new ExitCalled(code);
@@ -322,4 +325,85 @@ describe("migrateOnStartup with ACADEMY_PUBLIC_ORIGIN (U-startup-origin)", () =>
       expect(deps.exit).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("migrateOnStartup with ACADEMY_E2E_READ_HOLD (#359)", () => {
+  const URL_H = "postgres://academy:secret@db:5432/academy";
+
+  it("exits with 1 before migrating when the read hold is on next to a public origin, naming the rule and not the origin", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "https://academy.example" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidReadHoldConfigError: ACADEMY_E2E_READ_HOLD is refused: public-origin",
+    );
+    expect(printed(deps)).not.toContain("academy.example");
+  });
+
+  it("exits with 1 before migrating for a non-empty switch value other than 1, naming the rule and not the value", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: undefined },
+      { ACADEMY_E2E_READ_HOLD: "canary-hold-u" },
+    );
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidReadHoldConfigError: ACADEMY_E2E_READ_HOLD is refused: value",
+    );
+    expect(printed(deps)).not.toContain("canary-hold-u");
+  });
+
+  it("starts with the read hold on and an empty public origin and says so before migrating", async () => {
+    // An empty origin is compose's form of an unset ${ACADEMY_PUBLIC_ORIGIN:-}.
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(deps.logInfo.mock.calls).toEqual([
+      [READ_HOLD_ON_LINE],
+      ["web: database migrations applied"],
+    ]);
+    expect(deps.exit).not.toHaveBeenCalled();
+  });
+
+  it("reports an invalid public origin before the read hold", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "http://academy.example" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(errorLine(deps)).toBe(
+      "web: InvalidPublicOriginError: ACADEMY_PUBLIC_ORIGIN is invalid: scheme",
+    );
+  });
 });

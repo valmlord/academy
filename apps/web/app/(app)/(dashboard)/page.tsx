@@ -10,6 +10,7 @@ import { courseElementId } from "@/lib/course/element-id";
 import { getEveryCourse } from "@/lib/course/server";
 import { type DashboardPageView, toDashboardPage } from "@/lib/course/view";
 import type { RetryFocusLayout } from "@/lib/dashboard-retry-focus";
+import { holdDashboardReadForE2e } from "@/lib/e2e-read-hold-request";
 import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -22,6 +23,9 @@ const ROOT_ERROR_TITLE_ID = "root-error-title";
 // place; otherwise the dashboard content is built from every listed course.
 export default async function DashboardPage(): Promise<ReactElement> {
   await requireSession("/");
+  // ADR-0008 item 9 as amended by #359: in a web whose environment holds ACADEMY_E2E_READ_HOLD=1,
+  // an e2e spec can hold this read through a cookie; with the switch off this returns at once.
+  await holdDashboardReadForE2e();
   const every = await getEveryCourse();
   const view = every.kind === "root-failure" ? null : toDashboardPage(every.courses);
   return (

@@ -56,11 +56,13 @@ let fixture: CourseFixture;
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   fixture = createCourseFixture();
+  vi.stubEnv("ACADEMY_E2E_READ_HOLD", undefined);
 });
 
 afterEach(() => {
   takeAnyRetryFocus();
   fixture.remove();
+  vi.unstubAllEnvs();
 });
 
 /** Breaks `rel` and returns the step that writes its original text back. */

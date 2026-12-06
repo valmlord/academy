@@ -181,6 +181,18 @@ folder (`/tmp` under `isolated-stack.sh`). That folder is reused by every run; `
 `Library/Application Support` with "Permission denied". Each switch is `1` or unset
 (any other value stops the run); export it in the shell, never in `.env`.
 
+`compose.e2e-hold.yaml` turns on web's e2e read hold (ADR-0008 item 9 as amended by #359): a signed-in request for
+`/` whose `academy-e2e-read-hold` cookie names 1 to 5000 milliseconds (decimal digits, no leading zero) waits that
+long right before the dashboard's course read, so a spec can see the dashboard's loading state. CI's e2e job
+selects the file in its job-level `COMPOSE_FILE` (its fixture-root web runs without it), and `isolated-stack.sh
+--e2e` for the stack's web, the fixture-root web included; web then logs
+`web: e2e read hold on (ACADEMY_E2E_READ_HOLD, test stacks only)` at startup. Any web whose environment holds
+`ACADEMY_E2E_READ_HOLD=1` and an empty or unset `ACADEMY_PUBLIC_ORIGIN` runs the hold, however it got there: keep
+the file out of your own stack's file set, the variable out of `.env` (`next.config.ts` loads it into `next dev`
+and `next start` from the checkout, `pnpm dev` included, unless `ACADEMY_SKIP_ROOT_ENV=1` or the process already
+holds the variable) and out of the shell that starts a web without turbo, such as
+`pnpm --filter @academy/web dev`. Web refuses to start with it next to a non-empty `ACADEMY_PUBLIC_ORIGIN`.
+
 `apps/web/app/globals.css` carries `design/system/tokens.css` verbatim between the `design-tokens`
 markers, and `pnpm test` fails when they differ. When a DESIGN PR changes `tokens.css`, its CI goes red;
 the orchestrator opens a dev HOTFIX issue "re-copy the token block" whose branch is cut from the DESIGN
@@ -245,6 +257,8 @@ the seeded user and the stopped workspace service. It runs `several-courses.spec
 fails unless its JSON report counts no unexpected and no skipped test and more passed tests than the one setup
 test. It then checks the recreated web's log for a
 server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
+With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
+hold above).
 `--design-shots` needs `--e2e` and the absolute path of an existing directory.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.

@@ -366,3 +366,28 @@ describe("compose.db-port.yaml (U-compose)", () => {
     });
   });
 });
+
+// ADR-0008 item 9 as amended by #359: among the root compose files, only compose.e2e-hold.yaml sets
+// ACADEMY_E2E_READ_HOLD, and only on web. The other two overlays are pinned whole above (U6, U-compose).
+describe("the e2e read hold (#359)", () => {
+  it("sets ACADEMY_E2E_READ_HOLD to 1 on web and nothing else in compose.e2e-hold.yaml", () => {
+    expect(readYaml("compose.e2e-hold.yaml")).toEqual({
+      services: { web: { environment: { ACADEMY_E2E_READ_HOLD: "1" } } },
+    });
+  });
+
+  it("passes ACADEMY_E2E_READ_HOLD to no service of docker-compose.yml and gives none an env_file", () => {
+    const services = Object.entries(compose.services);
+
+    const holders = services
+      .filter(
+        ([, definition]) =>
+          definition.environment?.ACADEMY_E2E_READ_HOLD !== undefined ||
+          definition.env_file !== undefined,
+      )
+      .map(([name]) => name);
+
+    expect(Object.keys(compose.services).length).toBeGreaterThan(0);
+    expect(holders).toEqual([]);
+  });
+});

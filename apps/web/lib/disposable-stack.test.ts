@@ -63,7 +63,7 @@ const CI_E2E_ENV: Env = {
 const CI_COURSE_UNREADABLE_ENV: Env = {
   CI: "true",
   NEXT_TELEMETRY_DISABLED: "1",
-  COMPOSE_FILE: "docker-compose.yml:compose.db-port.yaml",
+  COMPOSE_FILE: "docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml",
   COMPOSE_PROJECT_NAME: "academy-ci",
   WEB_PORT: "53082",
   E2E_BASE_URL: "http://127.0.0.1:53082",

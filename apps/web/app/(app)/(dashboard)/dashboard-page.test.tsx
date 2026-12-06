@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { cookies } from "next/headers";
 import { type ReactElement, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
@@ -16,6 +17,7 @@ import {
   rootErrorTitle,
   startLessonLabel,
 } from "@/lib/copy";
+import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -48,6 +50,7 @@ vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),
 }));
+vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/",
@@ -63,11 +66,14 @@ let fixture: CourseFixture;
 
 beforeEach(() => {
   fixture = createCourseFixture();
+  // vitest inherits the shell's environment: an ACADEMY_E2E_READ_HOLD exported there would reach the page's hold.
+  vi.stubEnv("ACADEMY_E2E_READ_HOLD", undefined);
 });
 
 afterEach(() => {
   fixture.remove();
   takeAnyRetryFocus();
+  vi.unstubAllEnvs();
 });
 
 /** List order: the theory-only course, then both fixture courses, each read. */
@@ -552,5 +558,31 @@ describe("the dashboard layout around the loading fallback and the page", () => 
     await screen.findByRole("link", { name: startLessonLabel });
     expect(screen.getByRole("main")).toBe(main);
     expect(document.activeElement).toBe(main);
+  });
+});
+
+describe("the e2e read hold (#359)", () => {
+  afterEach(() => {
+    vi.mocked(cookies).mockReset();
+    vi.mocked(requireSession).mockReset().mockResolvedValue(SESSION);
+  });
+
+  it("never reads the cookie with the switch unset", async () => {
+    useCourseRoot(fixture.root);
+
+    await renderDashboard();
+
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("asks for the session before it reads the read hold cookie", async () => {
+    vi.stubEnv("ACADEMY_E2E_READ_HOLD", "1");
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", undefined);
+    const sessionError = new Error("redirect to sign-in");
+    vi.mocked(requireSession).mockRejectedValueOnce(sessionError);
+
+    await expect(DashboardPage()).rejects.toBe(sessionError);
+
+    expect(cookies).not.toHaveBeenCalled();
   });
 });
