@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager, nullcontext
 from unittest import mock
 
 from academyvps.config import DEFAULTS, ORIGIN_CASE_FILE, ROOT_UID, RULES, VALUE_RULE_TEXT, is_valid_origin, load_config
-from test_support.harness import CONFIG_PASSWORD, FULL_CONFIG, SECRET, ToolTestCase
+from test_support.harness import CONFIG_PASSWORD, FULL_CONFIG, SECRET, ToolTestCase, host_rows
 
 # #331's case file contract (its design 3.1): a JSON array whose rows are exactly {"input", "accepted": true, "host"}
 # or {"input", "accepted": false, "rule"}.
@@ -236,10 +236,13 @@ class ConfigTest(ToolTestCase):
                 self.write_config(ACADEMY_BACKUP_DIR=backup_dir)
                 self.assert_refused(f"{self.config_path}: {message}")
 
-    def test_check_config_reads_only_the_file(self) -> None:
+    def test_check_config_reads_the_file_then_only_reads_docker(self) -> None:
+        self.script(host_rows())
+
         code, out, err = self.run_cli("check-config")
+
         self.assertEqual((code, out, err), (0, "academy-vps: config OK\n", ""))
-        self.assert_no_docker()
+        self.assert_read_only()
 
     def test_the_test_config_sets_every_allowed_key(self) -> None:
         self.assertEqual(set(FULL_CONFIG) | {"ACADEMY_ROOT", "ACADEMY_BACKUP_DIR"}, set(RULES))
@@ -254,6 +257,7 @@ class ConfigTest(ToolTestCase):
         }
         for title, (overrides, line_end, patch) in rows.items():
             with self.subTest(title), patch:
+                self.script(host_rows())
                 self.write_config(None, (), line_end, **overrides)
                 self.assertEqual(self.run_cli("check-config"), (0, "academy-vps: config OK\n", ""))
                 self.assertEqual(load_config(self.config_path).project, DEFAULTS["ACADEMY_PROJECT"])

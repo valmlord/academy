@@ -3,7 +3,7 @@ import os
 import re
 import stat
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DEFAULT_CONFIG_PATH = "/etc/academy/academy.env"
 GROUP_OTHER_BITS = 0o077
@@ -81,6 +81,13 @@ class Config:
     backup_dir: str
     postgres_user: str
     postgres_db: str
+    proxy_container: str
+    proxy_local_address: str
+    web_port: int
+    public_origin: str
+    # Kept out of repr, so no traceback or debug print of a Config shows them.
+    postgres_password: str = field(repr=False)
+    better_auth_secret: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -274,4 +281,10 @@ def load_config(path: str) -> Config:
         backup_dir=values["ACADEMY_BACKUP_DIR"],
         postgres_user=values["POSTGRES_USER"],
         postgres_db=values["POSTGRES_DB"],
+        proxy_container=values["ACADEMY_PROXY_CONTAINER"],
+        proxy_local_address=values["ACADEMY_PROXY_LOCAL_ADDRESS"],
+        web_port=int(values["WEB_PORT"]),
+        public_origin=values["ACADEMY_PUBLIC_ORIGIN"],
+        postgres_password=values["POSTGRES_PASSWORD"],
+        better_auth_secret=values["BETTER_AUTH_SECRET"],
     )
