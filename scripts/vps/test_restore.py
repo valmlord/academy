@@ -2,7 +2,7 @@ import hashlib
 import os
 import re
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from unittest import mock
@@ -50,10 +50,21 @@ class RefusedRestoreError(Exception):
 
 
 class DropOfTheOldDatabaseCannotStart(Runner):
-    def run(self, argv: Sequence[str], *, stdin_fd: int | None = None, stdout_fd: int | None = None) -> Result:
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        stdin_fd: int | None = None,
+        stdout_fd: int | None = None,
+        stderr_fd: int | None = None,
+        extra_env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
+    ) -> Result:
         if argv[-1] == "academy__old" and "--if-exists" not in argv:
             raise OSError("docker: cannot start")
-        return super().run(argv, stdin_fd=stdin_fd, stdout_fd=stdout_fd)
+        return super().run(
+            argv, stdin_fd=stdin_fd, stdout_fd=stdout_fd, stderr_fd=stderr_fd, extra_env=extra_env, cwd=cwd
+        )
 
 
 class RestoreTest(ToolTestCase):

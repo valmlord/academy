@@ -36,13 +36,13 @@ def require_free(statvfs: Statvfs, path: str, floor: int) -> None:
         raise InsufficientSpaceError(path, free, floor)
 
 
-def require_free_if_present(statvfs: Statvfs, path: str, floor: int) -> bool:
-    """False when the path does not exist here: Docker Desktop keeps its data root inside its VM."""
+def require_free_under_docker_root(run: RunRead, statvfs: Statvfs, floor: int, say: Callable[[str], None]) -> None:
+    """A data root this host does not have is reported, not refused: Docker Desktop keeps it inside its VM."""
+    root = dbread.docker_root(run)
     try:
-        require_free(statvfs, path, floor)
+        require_free(statvfs, root, floor)
     except FileNotFoundError:
-        return False
-    return True
+        say(f"academy-vps: free space under {root} not measured (not on this filesystem)")
 
 
 DOCKER_SERVER_MIN_MAJOR = 28

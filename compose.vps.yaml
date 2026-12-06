@@ -1,0 +1,32 @@
+# The VPS overlay (ADR-0014 item 2), always used with docker-compose.yml by scripts/vps/academy_vps.py, never alone
+# and never on the laptop. Caps memory and CPU of db, web and the workspace service, and rotates their logs; egress
+# already has its own in docker-compose.yml.
+services:
+  db:
+    mem_limit: 512m
+    cpus: 1
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    # Over TCP, not the socket: on a new volume the image's init runs a temporary server on the socket only, so a
+    # socket check would report healthy before the real server starts.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+  web:
+    mem_limit: 768m
+    cpus: 1
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  workspace:
+    mem_limit: 384m
+    cpus: 1
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    # The host config leaves these unset to mean the tool's defaults (scripts/vps/academyvps/config.py), which
+    # differ from docker-compose.yml's laptop defaults.
+    environment:
+      WORKSPACE_INSTANCE: ${WORKSPACE_INSTANCE:-vps}
+      WORKSPACE_CPU_LIMIT: ${WORKSPACE_CPU_LIMIT:-1.5}
+
+networks:
+  # The instance's workspace network carries the instance in its name and label, as the service expects.
+  workspaces:
+    name: wks-${WORKSPACE_INSTANCE:-vps}-internal
+    labels:
+      academy.workspace.instance: ${WORKSPACE_INSTANCE:-vps}

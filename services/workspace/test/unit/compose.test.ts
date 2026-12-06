@@ -391,3 +391,39 @@ describe("the e2e read hold (#359)", () => {
     expect(holders).toEqual([]);
   });
 });
+
+// ADR-0014 item 2: the VPS overlay, pinned whole. Its instance and CPU defaults are the host tool's
+// (scripts/vps/academyvps/config.py DEFAULTS), which differ from docker-compose.yml's laptop ones.
+describe("compose.vps.yaml (#313)", () => {
+  it("caps db, web and the service, rotates their logs, checks db over TCP and sets the VPS defaults", () => {
+    const logging = { driver: "json-file", options: { "max-size": "10m", "max-file": "3" } };
+    expect(readYaml("compose.vps.yaml")).toEqual({
+      services: {
+        db: {
+          mem_limit: "512m",
+          cpus: 1,
+          logging,
+          healthcheck: {
+            test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"],
+          },
+        },
+        web: { mem_limit: "768m", cpus: 1, logging },
+        workspace: {
+          mem_limit: "384m",
+          cpus: 1,
+          logging,
+          environment: {
+            WORKSPACE_INSTANCE: "${WORKSPACE_INSTANCE:-vps}",
+            WORKSPACE_CPU_LIMIT: "${WORKSPACE_CPU_LIMIT:-1.5}",
+          },
+        },
+      },
+      networks: {
+        workspaces: {
+          name: "wks-${WORKSPACE_INSTANCE:-vps}-internal",
+          labels: { "academy.workspace.instance": "${WORKSPACE_INSTANCE:-vps}" },
+        },
+      },
+    });
+  });
+});

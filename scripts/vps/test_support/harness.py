@@ -17,6 +17,7 @@ from typing import NamedTuple
 
 from academyvps import cli, dbread
 from academyvps.host import GIB, Statvfs, StatvfsResult
+from academyvps.smoke import Fetch
 
 DB_ID = "aaaaaaaaaaaa"
 WEB_ID = "bbbbbbbbbbbb"
@@ -139,6 +140,13 @@ def db_rows(**faults: list[Answer] | None) -> Rows:
     return rows
 
 
+def healthy_fetch(address: str, port: int, server_name: str | None, host: str, path: str) -> tuple[int, str | None]:
+    """A web and a proxy that pass the smoke check: the proxy redirects / to the public sign-in page."""
+    if server_name is not None and path == "/":
+        return 307, f"https://{host}/sign-in?callbackURL=%2F"
+    return 200, None
+
+
 class TimeBoundExceeded(BaseException):
     """Neither an Exception nor a KeyboardInterrupt, so no handler of the tool for those catches it: a bound that
     fires inside cli.main leaves it instead of becoming a refusal or a failure line."""
@@ -219,6 +227,7 @@ class ToolTestCase(unittest.TestCase):
         self.config_path = self.write_config()
         self.statvfs = statvfs_with_free(100 * GIB)
         self.script({})
+        self.fetch: Fetch = healthy_fetch
 
     def environ(self, **extra: str) -> dict[str, str]:
         return {"PATH": f"{self.shim_dir}:{self.bin_dir}", "HOME": self.home, **extra}
@@ -250,15 +259,18 @@ class ToolTestCase(unittest.TestCase):
         stdin: str = "",
         environ: dict[str, str] | None = None,
         statvfs: Statvfs | None = None,
+        with_config: bool = True,
     ) -> tuple[int, str, str]:
+        """with_config=False runs argv exactly as given, as a command the tool printed."""
         out, err = io.StringIO(), io.StringIO()
         code = cli.main(
-            ["--config", self.config_path, *argv],
+            ["--config", self.config_path, *argv] if with_config else list(argv),
             environ if environ is not None else self.environ(),
             io.StringIO(stdin),
             out,
             err,
             statvfs=statvfs or self.statvfs,
+            fetch=self.fetch,
         )
         self.assert_no_unscripted_call()
         return code, out.getvalue(), err.getvalue()

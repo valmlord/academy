@@ -13,10 +13,14 @@ GIT_ENVIRONMENT = {
     "GIT_COMMITTER_NAME": "fixture",
     "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
 }
-# Logs its argv under the tool's HOME and exits with the code a test writes there.
+# Logs its argv under the tool's HOME and exits with the code a test writes there, naming it on stderr. Builtins
+# only: the tool's PATH in a test holds the docker shim and nothing else.
 BUILD_STUB = """#!/bin/bash
 printf '%s\\n' "$*" >> "$HOME/build-workspace-image.log"
-exit "$(cat "$HOME/build-workspace-image.exit" 2>/dev/null || echo 0)"
+code=0
+[ -f "$HOME/build-workspace-image.exit" ] && read -r code < "$HOME/build-workspace-image.exit"
+[ "$code" = 0 ] || echo "build-workspace-image: stub failed with $code" >&2
+exit "$code"
 """
 
 
