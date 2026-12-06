@@ -3,13 +3,15 @@ import os
 import re
 import unittest
 from collections.abc import Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
+from unittest import mock
 
 from academyvps import dbread
-from academyvps.backup import Context, Progress, restore_into
+from academyvps.backup import Context, Progress, replace_database, restore_into
 from academyvps.host import GIB
 from academyvps.lock import acquire_lock
-from academyvps.run import Runner
+from academyvps.run import Result, Runner
 from test_support.harness import (
     DATABASE,
     DB_ID,
@@ -47,6 +49,13 @@ class RefusedRestoreError(Exception):
     pass
 
 
+class DropOfTheOldDatabaseCannotStart(Runner):
+    def run(self, argv: Sequence[str], *, stdin_fd: int | None = None, stdout_fd: int | None = None) -> Result:
+        if argv[-1] == "academy__old" and "--if-exists" not in argv:
+            raise OSError("docker: cannot start")
+        return super().run(argv, stdin_fd=stdin_fd, stdout_fd=stdout_fd)
+
+
 class RestoreTest(ToolTestCase):
     def pre_restore_pattern(self) -> str:
         return re.escape(self.backups + os.sep) + r"pre-restore-[0-9]{8}T[0-9]{6}Z-m2000\.dump"
@@ -67,16 +76,30 @@ class RestoreTest(ToolTestCase):
         linked = os.path.join(self.backups, "daily-20261203T000000Z-m2000.dump")
         os.symlink(target, linked)
         dump = self.make_dump()
-        rows: dict[str, tuple[list[str], str, str]] = {
+        missing = os.path.join(self.backups, "daily-20261204T000000Z-m2000.dump")
+        real_fstat = os.fstat
+
+        def fstat_of_another_file(fd: int) -> os.stat_result:
+            result = real_fstat(fd)
+            if result.st_ino != os.lstat(dump).st_ino:
+                return result
+            return os.stat_result((result.st_mode, result.st_ino + 1, *result[2:10]))
+
+        swapped = mock.patch("os.fstat", side_effect=fstat_of_another_file)
+        rows: dict[str, tuple[list[str], str, str, AbstractContextManager[object]]] = {
             "other directory": (
-                [outside, "--yes"], "", f"{outside} is not in the backup directory {self.backups}"
+                [outside, "--yes"], "", f"{outside} is not in the backup directory {self.backups}", nullcontext()
             ),
-            "bad name": ([misnamed, "--yes"], "", f"{misnamed} is not named like a dump of this tool"),
-            "symlink": ([linked, "--yes"], "", f"{linked} is a symlink or not a regular file"),
-            "not confirmed": ([dump], "no\n", "not confirmed (type restore, or pass --yes)"),
+            "bad name": ([misnamed, "--yes"], "", f"{misnamed} is not named like a dump of this tool", nullcontext()),
+            "symlink": ([linked, "--yes"], "", f"{linked} is a symlink or not a regular file", nullcontext()),
+            "missing": (
+                [missing, "--yes"], "", f"[Errno 2] No such file or directory: '{missing}'", nullcontext()
+            ),
+            "swapped while opened": ([dump, "--yes"], "", f"{dump} changed while it was opened", swapped),
+            "not confirmed": ([dump], "no\n", "not confirmed (type restore, or pass --yes)", nullcontext()),
         }
-        for title, (argv, stdin, reason) in rows.items():
-            with self.subTest(title):
+        for title, (argv, stdin, reason, patch) in rows.items():
+            with self.subTest(title), patch:
                 self.script({})
 
                 code, out, err = self.run_cli("restore", *argv, stdin=stdin)
@@ -99,6 +122,21 @@ class RestoreTest(ToolTestCase):
             ),
         )
         self.assert_read_only()
+
+    def test_a_dump_that_pg_restore_cannot_list_is_refused_before_any_change(self) -> None:
+        dump = self.make_dump()
+        rows = {
+            "list fails": ([answer(stderr="boom\n", exit=1)], "pg_restore --list exited 1: boom"),
+            "no table listed": ([answer(";\n")], f"pg_restore --list of {dump} lists no table"),
+        }
+        for title, (listing, reason) in rows.items():
+            with self.subTest(title):
+                self.script(db_rows(list=listing))
+
+                code, out, err = self.run_cli("restore", dump, "--yes")
+
+                self.assertEqual((code, err), (1, f"academy-vps: restore refused: {reason}\n"))
+                self.assert_read_only()
 
     def test_every_read_of_the_dump_uses_the_file_opened_first(self) -> None:
         dump = self.make_dump(content=b"PGDMP first")
@@ -190,6 +228,12 @@ class RestoreTest(ToolTestCase):
                 {"pg_restore": [answer(stderr="boom\n", exit=1)]},
                 f"pg_restore: pg_restore exited 1: boom; web is stopped; database academy is unchanged;"
                 f" pre-restore dump: {PRE_RESTORE}",
+                [SWAP_ARGV],
+            ),
+            "pg_restore onto a missing database": (
+                {"exists": [answer("0\n")], "pg_restore": [answer(stderr="boom\n", exit=1)]},
+                "pg_restore: pg_restore exited 1: boom; web is stopped; database academy still does not exist;"
+                " pre-restore dump: none (skipped)",
                 [SWAP_ARGV],
             ),
             "swap rejected by the server": (
@@ -291,6 +335,33 @@ class RestoreTest(ToolTestCase):
         assert progress.dump_path is not None
         self.assertTrue(os.path.exists(progress.dump_path))
         self.assert_no_unscripted_call()
+
+    def test_a_replaced_database_that_cannot_be_dropped_is_kept_and_the_restore_succeeds(self) -> None:
+        held = acquire_lock(self.root, "restore", NOW)
+        self.addCleanup(held.release)
+        fd = os.open(self.make_dump(), os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        table = db_rows()
+        drop_old = ["exec", DB_ID, "dropdb", "-U", USER, "--force", "academy__old"]
+        table["drop_old"] = (drop_old, [answer(stderr="boom\n", exit=1)])
+        rows = {
+            "dropdb exits 1": (Runner, "dropdb exited 1: boom"),
+            "dropdb cannot start": (DropOfTheOldDatabaseCannotStart, "docker: cannot start"),
+        }
+        for title, (runner, reason) in rows.items():
+            with self.subTest(title):
+                said: list[str] = []
+                ctx = Context(
+                    runner(self.environ()), DB_ID, USER, DATABASE, self.backups, said.append, lambda: NOW, None
+                )
+                progress = Progress()
+                self.script(table)
+
+                replace_database(held, fd, ctx, True, progress)
+
+                kept = f"academy-vps: kept database academy__old ({reason}); the next restore drops it"
+                self.assertEqual(said, [kept])
+                self.assertEqual(progress.database, "the restored one")
 
 
 class FreeSpaceTest(ToolTestCase):

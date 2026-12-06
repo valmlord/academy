@@ -6,7 +6,10 @@ import unittest
 from datetime import UTC, datetime
 
 from academyvps import dbread
-from academyvps.backup import DumpNameError, dump_name, rotate, swap_statement
+from academyvps.backup import Context, DumpExistsError, DumpNameError, Progress, dump, dump_name, rotate, swap_statement
+from academyvps.host import StatvfsResult
+from academyvps.lock import acquire_lock
+from academyvps.run import Runner
 from test_support.harness import (
     BLOCKING_CALL_BOUND_SECONDS,
     DATABASE,
@@ -21,11 +24,16 @@ from test_support.harness import (
 )
 
 LIST_ARGV = ["exec", "-i", DB_ID, "pg_restore", "-U", USER, "--list"]
+NOW = datetime(2026, 12, 4, tzinfo=UTC)
 KINDS = ("daily", "pre-deploy", "pre-restore")
 
 
 def _write_file(directory: str, name: str) -> None:
     os.close(os.open(os.path.join(directory, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+
+
+def _interrupted(path: str) -> StatvfsResult:
+    raise KeyboardInterrupt
 
 
 class StatementTest(unittest.TestCase):
@@ -74,6 +82,7 @@ class BackupTest(ToolTestCase):
             "pg_dump fails": (db_rows(pg_dump=[answer(stderr="pg_dump: error\n", exit=1)]), "pg_dump"),
             "listing without a table": (db_rows(list=[answer(";\n")]), "pg_restore --list"),
             "applied read fails": (db_rows(applied=[answer(stderr="boom\n", exit=1)]), "R-applied"),
+            "database gone before the dump": (db_rows(exists=[answer("1\n"), answer("0\n")]), "R-exists"),
         }
         for title, (table, step) in rows.items():
             with self.subTest(title):
@@ -109,13 +118,53 @@ class BackupTest(ToolTestCase):
 
                 self.assertEqual(result[:2], (0, f"academy-vps: daily backup skipped: {reason}\n"))
 
-    def test_a_manual_run_without_a_db_container_is_refused(self) -> None:
-        self.script(db_rows(db_ids=[answer("")]))
+    def test_a_manual_backup_is_refused_before_any_change_with_its_reason(self) -> None:
+        boom = [answer(stderr="boom\n", exit=1)]
+        rows = {
+            "no db container": (db_rows(db_ids=[answer("")]), "no db container for project academy-vps"),
+            "two db containers": (
+                db_rows(db_ids=[answer(f"{DB_ID}\n{'c' * 12}\n")]), "2 db containers for project academy-vps"
+            ),
+            "db ids read fails": (db_rows(db_ids=boom), "read R-db-ids failed: exit 1: boom"),
+            "no database": (db_rows(exists=[answer("0\n")]), "database academy does not exist"),
+            "database read fails": (db_rows(exists=boom), "read R-exists failed: exit 1: boom"),
+            "interrupted": ({}, "interrupted"),
+            # Last: the open state directory stays for the rest of the test.
+            "state directory open": (
+                {}, f"state directory {self.root}/state is open to group or others (mode must be 700)"
+            ),
+        }
+        for title, (table, reason) in rows.items():
+            with self.subTest(title):
+                self.script(table)
+                if title == "state directory open":
+                    os.makedirs(os.path.join(self.root, "state"), exist_ok=True)
+                    os.chmod(os.path.join(self.root, "state"), 0o755)
 
-        code, out, err = self.run_cli("backup")
+                try:
+                    code, out, err = self.run_cli("backup", statvfs=_interrupted if title == "interrupted" else None)
+                except KeyboardInterrupt:
+                    self.fail("the interrupt left cli.main")
 
-        self.assertEqual((code, err), (1, "academy-vps: backup refused: no db container for project academy-vps\n"))
-        self.assert_read_only()
+                self.assertEqual((code, err), (1, f"academy-vps: backup refused: {reason}\n"))
+                if table:
+                    self.assert_read_only()
+                else:
+                    self.assert_no_docker()
+
+    def test_a_dump_whose_name_is_taken_is_refused_and_the_file_kept(self) -> None:
+        taken = self.make_dump("daily-20261204T000000Z-m2000.dump")
+        held = acquire_lock(self.root, "backup", NOW)
+        self.addCleanup(held.release)
+        ctx = Context(Runner(self.environ()), DB_ID, USER, DATABASE, self.backups, print, lambda: NOW, None)
+        self.script(db_rows())
+
+        with self.assertRaises(DumpExistsError):
+            dump(held, "daily", ctx, Progress())
+
+        with open(taken, "rb") as file:
+            self.assertEqual(file.read(), b"PGDMP first")
+        self.assertEqual(self.calls("exec", DB_ID, "pg_dump"), [])
 
     def test_backup_hands_its_children_the_given_environ_not_the_process_one(self) -> None:
         self.script(db_rows())
@@ -141,6 +190,9 @@ class RotationTest(ToolTestCase):
                 others = [*older_of_other_kinds, "notes.dump", f".{dumps[0]}.partial"]
                 for name in dumps + others:
                     _write_file(directory, name)
+                # An older dump name of the kind that is not a regular file is never counted or deleted.
+                others.append(f"{kind}-20261001T000000Z-m1.dump")
+                os.symlink(os.path.join(directory, "notes.dump"), os.path.join(directory, others[-1]))
 
                 rotate(directory, kind)
 
