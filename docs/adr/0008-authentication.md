@@ -207,3 +207,38 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
   host and by its host-networked containers. Context, the rotation alternative and the residuals above hold there only
   as ADR-0014 residual 14 restates them: in particular any such caller can forge `X-Forwarded-For` and is not bounded
   by the limiter. A host user or container that is not the operator's reopens this ADR.
+- Amended by #359 (Proposed), 2026-12-06: an e2e read hold for test stacks. Proposed until Stepan accepts it in the
+  #359 PR; the text above stays, and the text here wins once accepted.
+  - Item 9 gains: "`ACADEMY_E2E_READ_HOLD` is unset, empty or `1`. Web refuses any other value, and `1` while
+    `ACADEMY_PUBLIC_ORIGIN` is set and not empty, at startup before migrating and after the public origin's own check
+    (`InvalidReadHoldConfigError`, naming the rule `value` or `public-origin`, never a value; exit 1). Otherwise, with
+    `1`, web logs `web: e2e read hold on (ACADEMY_E2E_READ_HOLD, test stacks only)` at startup, and a request for `/`
+    that passed `requireSession` and carries the cookie `academy-e2e-read-hold` with a decimal integer from 1 to 5000
+    and no leading zero waits that many milliseconds right before the dashboard's course read. Any other cookie
+    value, or none, waits nothing. The wait writes no header, cookie or content and reads or writes no table. Unset or
+    empty, web does not read the cookie."
+  - Where the variable can come from. Any web process whose own environment holds `ACADEMY_E2E_READ_HOLD=1` and an
+    unset or empty `ACADEMY_PUBLIC_ORIGIN` runs the hold, whatever put the variable there. Examples:
+    `compose.e2e-hold.yaml`, which CI's e2e job selects in its job-level `COMPOSE_FILE` (its fixture-root step does
+    not) and `isolated-stack.sh --e2e` adds for the stack's web, the fixture-root web included; a line in the root
+    `.env`, which `next.config.ts` loads into a `next dev` or `next start` run from a checkout, root `pnpm dev`
+    included, unless `ACADEMY_SKIP_ROOT_ENV=1` or the process already holds the key (a shell value wins over the
+    file); a shell export into a web started without turbo, such as `pnpm --filter @academy/web dev` (root `pnpm dev`
+    runs through turbo, whose strict env drops the export but not the `.env` line); `COMPOSE_FILE` in the owner's
+    `.env` naming the overlay; `docker compose run -e` or `docker run -e` on the image. The image holds no root
+    `.env` (the build context excludes it). Among the root compose files only the overlay sets the variable:
+    `docker-compose.yml` passes it to no service and loads no `env_file`, so neither a `.env` line nor a shell
+    variable reaches the compose web through it (a unit test pins both). `.env.example` keeps the variable a comment.
+    The VPS host tool of ADR-0014 refuses unknown keys and every `COMPOSE_*` key in its config file and passes its
+    children only `PATH`, `HOME` and `DOCKER_CONFIG` from the operator's shell; on main it runs no `docker compose`
+    command yet, and the deploy commands of #313 must keep both refusals.
+  - 5000 ms bounds how long one request can make its own render wait: AC68 holds the dashboard read 3 s, and the rest
+    leaves room for a spec that keeps the loading state through a key press or a full-page screenshot. A larger value
+    is ignored, not clamped, so a spec asking for more fails visibly instead of silently waiting less.
+  - Residual: any web process that runs the hold (the previous bullet) lets any client holding a session of that
+    web's database make each of its own dashboard renders wait up to 5 s, one pending timer and render per request;
+    the limiter of item 7 does not cover `/`. A non-empty public origin makes web refuse the switch whatever its
+    source, so a deploy behind the TLS proxy cannot run with it. A web without a public origin, a test stack, the
+    owner's local stack or a dev server, runs it once its operator puts the variable in its environment by any of the
+    paths above; it then exposes the hold to that web's own signed-in clients, under the single-user model of the
+    Context.

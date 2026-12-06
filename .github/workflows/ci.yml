@@ -156,7 +156,9 @@ jobs:
     timeout-minutes: 75
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
-      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml
+      # compose.e2e-hold.yaml turns on web's e2e read hold (ADR-0008 item 9 as amended by #359); the fixture-root step
+      # below names its own file set without it. apps/web/lib/disposable-stack.test.ts mirrors this value.
+      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml
       # Not the owner's project or port, so the destructive specs' origin check treats this stack like any
       # disposable one (#96).
       COMPOSE_PROJECT_NAME: academy-ci
@@ -334,6 +336,11 @@ jobs:
         run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: docker compose ps
+      # The job's COMPOSE_FILE names compose.e2e-hold.yaml: web must have started with the hold on. Its refusal next
+      # to a public origin is row I4 of check-image-migrations.sh below.
+      - name: web runs with the e2e read hold on
+        run: |
+          docker compose logs --no-color web 2>&1 | grep -F 'web: e2e read hold on'
       # P7: root without capabilities can use the mounted socket. 404 workspace-not-found means the service asked
       # Docker and got an answer; 503 means it could not reach the socket. The secret stays in the container.
       - name: workspace service reaches Docker

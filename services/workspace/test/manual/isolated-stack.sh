@@ -6,7 +6,7 @@
 # nor the caller's shell can change the project, a tag or a port.
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
-# over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I3 of
+# over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable and course-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
@@ -18,6 +18,8 @@
 # listener-taken (another run's listener holds the C3 port), ipv6-on (it joins an isolated network with IPv6) and
 # no-socket (the service without the Docker socket). Teardown and a
 # final check always run once the preflight passed.
+# With --e2e the stack's web, the fixture-root web included, also gets compose.e2e-hold.yaml (the e2e read hold of
+# ADR-0008 item 9 as amended by #359); check-image-migrations.sh's one-off web containers keep the db-port file set.
 # Exit 0 only when every check passed, every red run failed as expected and the teardown left nothing behind.
 set -euo pipefail
 
@@ -69,6 +71,7 @@ readonly NODE_IMAGE=node:22.23.4-alpine
 readonly POSTGRES_IMAGE=postgres:17.6-alpine
 readonly OVERRIDE=compose.db-port.yaml
 readonly FIXTURE_OVERRIDE=compose.fixture-course-root.yaml
+readonly HOLD_OVERRIDE=compose.e2e-hold.yaml
 readonly API=services/workspace/test/network/api.mjs
 readonly PROBE=services/workspace/test/network/probe-isolation.sh
 readonly PROBE_USER=probeuser
@@ -136,7 +139,13 @@ envv=(env -i "PATH=$PATH" "HOME=$HOME" COMPOSE_ENV_FILES=/dev/null "COMPOSE_PROJ
   "BETTER_AUTH_SECRET=$auth_secret" "WORKSPACE_SERVICE_SECRET=$service_secret"
   "FIXTURE_COURSE_ROOT_EXPORT=$FIXTURE_EXPORT")
 base=("${envv[@]}" docker compose -p "$PROJECT" -f docker-compose.yml)
-with_port=("${base[@]}" -f "$OVERRIDE")
+# With --e2e web also gets the e2e read hold; fixture below derives from with_port, so the fixture-root web keeps
+# it. Two assignments, no empty-array expansion: macOS /bin/bash 3.2 fails on one under set -u.
+if [ -n "$with_e2e" ]; then
+  with_port=("${base[@]}" -f "$OVERRIDE" -f "$HOLD_OVERRIDE")
+else
+  with_port=("${base[@]}" -f "$OVERRIDE")
+fi
 no_socket=("${base[@]}" -f "$tmp/no-socket.yaml")
 fixture=("${with_port[@]}" -f "$FIXTURE_OVERRIDE")
 
