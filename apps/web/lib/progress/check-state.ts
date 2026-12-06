@@ -28,7 +28,7 @@ import { type CheckKind, SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 // Server-only reads of the check panel (ADR-0007 as amended by #101; ADR-0009 item 3 as amended). Every
 // field is copied by name, so no grader field (run, file, rubric, task, verify, answers) can reach a
 // browser through a spread. Results come only from the database snapshot; the live port adds only which
-// checks are running and since when. No route, action or page calls these in #101 (D8 Q14).
+// checks are running and since when. The lesson actions and the check stream route call them (#164).
 
 /** Which included checks of a running attempt have a running grader, by check id, with the grader's start. */
 export interface LiveAttemptSource {
