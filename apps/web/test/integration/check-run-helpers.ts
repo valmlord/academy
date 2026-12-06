@@ -7,6 +7,8 @@ import type { TestDatabase } from "./db";
 // the waiter only after that shows as a poll timeout or a lock-timeout start-failed, not as a hang.
 const LOCK_WAIT_LIMIT_MS = 5_000;
 const LOCK_WAIT_POLL_MS = 20;
+// Absorbs timer granularity between performance.now() and the server's lock_timeout.
+export const LOWER_BOUND_MARGIN_MS = 100;
 
 export async function backendPid(tx: DbTransaction): Promise<number> {
   const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
