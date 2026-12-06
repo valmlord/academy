@@ -2430,6 +2430,97 @@ rows of the #69 and #72 states tagged "from #37" (Prototype limitation 8 (d)):
   live, is absent in the M0 lesson (which keeps its own line), and the page has no Проверки tab and no check
   bar.
 
+Navigation checks (#335), AC104-AC112, for [Between a navigation and its response (#335)](../../flows/ia.md#nav-335):
+FU34 adds their e2e (`ia.md` "Open follow-ups"). They run in the app (production build) in the `chromium` Playwright
+project, the only one CI runs; NV6's Tab start in WebKit and Firefox is FU34's. Every press, the first included, comes
+after the page shown has hydrated: a `Link` pressed before it is a document load, and [NV9](../../flows/ia.md#NV9) binds
+only after it. A held read is the target page's read held 3 s after its request reaches the server. The sampler: an init
+script records `document.activeElement` in every animation frame, with no input but the presses the check names, from
+the start (a capture-phase `click` listener for a link navigation, a capture-phase `popstate` listener for a traversal)
+until 2 s after the arrival frame, and the check fails on a focus change that no rule of [NV6](../../flows/ia.md#NV6)
+names; the 2 s sample NV6's window, they do not bound it. Every control a check presses during an interval is rendered
+by the page shown at that moment (during a held Back, the page left). The hold window: on a correct build the page left
+stays shown from the start until the arrival frame ([NV2](../../flows/ia.md#NV2)), which the held read puts more than 3
+s after the start; every press "during the hold" comes within 1 s after the start, inside that window. A check that
+meets a [known defect](../../flows/ia.md#nav-335-defects) says so and is expected to fail until FU34. Back is
+`page.goBack()` and Forward `page.goForward()`, called where the check's previous step left focus, never with focus
+inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Playwright cannot send to the page).
+
+- AC104, arrivals at a lesson (#335, [NV1](../../flows/ia.md#NV1), [NV2](../../flows/ia.md#NV2),
+  [NV6](../../flows/ia.md#NV6), [NV7](../../flows/ia.md#NV7)): link navigations to a lesson, each by click and by Enter:
+  from `/` the Card and a next-lesson link, from the catalog a lesson row and a prerequisite link; and Back to a lesson
+  from `/` and from the catalog (the lesson opened by the document load that opened the check, then its "Главная" link
+  or its course crumb, Back to the lesson's entry). Each with the lesson read held and with none, 10 repetitions per
+  case, sampled and passed as catalog AC20; the page makes no focus move in the sampler's window.
+- AC105, a tab selection during a link navigation (#335, [NV2](../../flows/ia.md#NV2)): a lesson `?tab=task`, opened by
+  the document load that opened the check, the course crumb with the catalog read held, "Теория" by click during the
+  hold (the hold window); the same after the skip link. Before the arrival: the panel shown, `location.href` and
+  `history.length`; then whether the catalog arrives; in the case without the skip link, after the arrival, Back from
+  the course crumb's entry to the lesson's, and `location.href`. Passes when NV2 holds: "Теория" shown, `location.href`
+  with `?tab=theory` and `history.length` unchanged by the tab selection before the arrival, the catalog arrives, and
+  after the Back `location.href` is the lesson's with `?tab=theory` (the lesson's entry kept the `?tab=` written during
+  the hold; the tab that Back shows is AC111's, known defect (iii)). The case presses on the lesson during the hold,
+  which holds while the app builds no catalog loading state (drawn, not built, #336): if #336 gives the catalog one
+  shown at once, the case is replaced by a check of that state.
+- AC106, presses during a held Back (#335, [NV9](../../flows/ia.md#NV9)): a lesson opened by a lesson row of the catalog
+  (the catalog opened by the document load that opened the check), on "Задание" (`?tab=task`), whose text load fails
+  (`#state-text-error`, a fixture); Back to the catalog held, and during the hold (the hold window) a click on "Теория",
+  then the text error's "Повторить", which the Теория panel holds. After each press: the panel shown, `location.href`,
+  `history.length`, requests to the app, `document.activeElement` and the text of the page's live containers. Passes
+  when NV9 holds over these samples. The case presses on the lesson during the hold, which holds while the app builds no
+  catalog loading state (drawn, not built, #336): if #336 gives the catalog one shown at once, the case is replaced by a
+  check of that state.
+- AC107, an in-page traversal across `?tab=` (#335, [NV5](../../flows/ia.md#NV5)): a lesson on "Задание" (`?tab=task`),
+  opened by the document load that opened the check, the skip link, "Теория" (which rewrites the skip link's entry),
+  Back to the lesson's entry. From `popstate` until 2 s later: requests, the `main` element, the tab shown,
+  `document.activeElement`, the announcer's text and `history.length`, and `location.href` in the frame after
+  `popstate`. Passes when NV5 holds: the same `main`, "Теория" shown, focus on its tab button, `location.href` with
+  `?tab=theory` and no fragment. Then "Задание" and Forward to the skip link's entry: "Задание" still shown and
+  `location.href` with `?tab=task#main`.
+- AC108, a tab selected during a held Back, then Forward (#335, [NV9](../../flows/ia.md#NV9),
+  [NV5](../../flows/ia.md#NV5)): a lesson opened by a lesson row of the catalog (the catalog opened by the document load
+  that opened the check), on "Задание" (`?tab=task`), Back to the catalog's entry held, "Теория" by click during the
+  hold (the hold window), then Forward to the lesson row's entry, also in the hold window. Sampled as AC107, and the
+  catalog has not shown 5 s after the hold ends. Passes when NV9 and NV5 hold: "Теория" shown, focus on its tab button,
+  `location.href` the lesson's with `?tab=theory` by the frame after `popstate`; then a reload opens "Теория", and
+  "Войти снова" (an ended session in the fixture) carries `?tab=theory` in `next`. The same with a second Back instead
+  of the Forward (history: the lesson `?tab=task` opened by the document load that opened the check, its course crumb,
+  its catalog row, "Задание", the held Back, "Теория", Back, both presses in the hold window). The case presses on the
+  lesson during the hold, which holds while the app builds no catalog loading state (drawn, not built, #336): if #336
+  gives the catalog one shown at once, the case is replaced by a check of that state.
+- AC109, Back to the skip link's entry during a held Back (#335, [NV5](../../flows/ia.md#NV5)): history (1) a lesson
+  `?tab=task` opened by the document load that opened the check, (2) the skip link, (3) the course crumb, (4) the
+  catalog row back to the same lesson, then "Теория"; Back from (4) to (3) with the catalog read held, and during the
+  hold (the hold window) Back again, to (2). Sampled as AC107, and the catalog has not shown 5 s after the hold ends.
+  Then, with no read held and each step after the previous one has arrived, the walk over every entry in this order:
+  Back to (1), Forward to (2), Forward to (3), Forward to (4), Back to (3), Back to (2); after each step `location.href`
+  and the page shown. Passes when NV5 holds over the second Back: the tab shown and focus unchanged, `location.href` the
+  lesson's with the shown URL's query (`?tab=theory`) and `#main`; and every step of the walk shows its entry's page.
+  The walk's last step, Back from the catalog to (2), walks known defects (i) (an entry the skip link added) and (ii)
+  (that entry's query rewritten after the skip link) and is expected to fail until FU34. The second Back is pressed on
+  the lesson during the hold, which holds while the app builds no catalog loading state (drawn, not built, #336): if
+  #336 gives the catalog one shown at once, the case is replaced by a check of that state.
+- AC110, Back to a lesson entry rewritten after the skip link (#335, [NV3](../../flows/ia.md#NV3)): a lesson by the Card
+  from `/` (opened by the document load that opened the check), the skip link, "Задание", the course crumb at least 1 s
+  later, Back from the course crumb's entry to the skip link's. A marker set on `window` before the Back, and the tab shown.
+  Passes when NV3 holds: the marker survives (no reload of the document), "Задание" shown. Expected to fail until FU34
+  (known defects (ii) and (iii)). On today's app the course crumb, pressed at least 1 s later, finds the skip link's
+  entry already restored by the router, so the Back is a client restore with no reload (the marker survives) and shows
+  "Теория" under `?tab=task#main`: the check fails on "Задание" shown (iii). Where the entry still forces a reload, it
+  fails on the marker instead (ii).
+- AC111, Back to a lesson after a tab selection (#335, [NV3](../../flows/ia.md#NV3)): a lesson opened by the document
+  load that opened the check at its URL with `?tab=task`, "Теория", the course crumb, Back to the lesson's entry: the
+  tab shown and `location.href`; and `/` opened by the document load that opened the check, the Card, the other tab,
+  Back to `/`'s entry, Forward to the Card's entry: the same. Passes when the tab shown is the one `?tab=` names.
+  Expected to fail until FU34 (known defect (iii)).
+- AC112, the idle warning on a Back (#335, [NV6](../../flows/ia.md#NV6), [NV7](../../flows/ia.md#NV7)): a lesson opened
+  by a lesson row of the catalog (the catalog opened by the document load that opened the check, with no fragment), the
+  idle warning shown (a short warning time in the fixture), focus on "Продолжить работу", Back to the catalog's entry.
+  The arrival is a Back to the catalog of catalog AC20, bound by NV1, NV2 and NV7, with no fragment, so by catalog AC21
+  the catalog makes no focus move. Per frame: whether the warning is in "Уведомления", whether `main` is the lesson's,
+  `document.activeElement` and the announcer's text. Passes when NV6 and NV7 hold over them; focus is never the target's
+  `main`.
+
 ## Open questions
 
 1. **Check kind in the check row:** answered (#69): hidden in v1 by Stepan's decision; the label set

@@ -566,7 +566,7 @@ AC15-AC44 apply from #35; AC45-AC59 apply from #37 (`ia.md` R6, "Progress by rel
 applies from #36 with #35; AC61-AC71 apply from #220, AC67 from #220 with #35 (`ia.md` "Several courses
 (#218)"); AC72-AC97 apply from #220 (`ia.md` [Error and focus states (#222)](../../flows/ia.md#errors-222)), AC93 and AC94 from
 #220 with #35; AC98 and AC99 apply from #220 (#147). AC100-AC104 apply from #220 with #34 (#308). AC6, AC7, AC8, AC9, AC26, AC27, AC31 and AC59 hold until #220 as written; their from-#220 form is
-named in each. AC3 is scoped by release in its text.
+named in each. AC3 is scoped by release in its text. AC105-AC110 (#335): the paragraph before AC105.
 
 - AC1: the Card shows the first counted lesson (a visible lesson with at least one counted check, ADR-0007 rule
   8) in catalog order that is not finished, with module title,
@@ -984,6 +984,69 @@ named in each. AC3 is scoped by release in its text.
 - AC104: (#220 with #34, #308 D4) no horizontal scroll at 320 px and at 640 px (1280 px at 200 % zoom), light
   and dark, in `courses-all-passed`, `all-finished`, `module-uncounted`, `first-run`; the caption wraps inside
   its row.
+
+Navigation checks (#335), AC105-AC110, for [Between a navigation and its response (#335)](../../flows/ia.md#nav-335):
+FU34 adds the e2e of AC105, AC106 and AC109, FU35 those of AC107, AC108 and AC110 (`ia.md` "Open follow-ups"). They run
+in the app (production build) in the `chromium` Playwright project, the only one CI runs; NV6's Tab start in WebKit and
+Firefox is FU34's. Every press, the first included, comes after the page shown has hydrated: a `Link` pressed before it
+is a document load, and [NV9](../../flows/ia.md#NV9) binds only after it. A
+held read is the target page's read held 3 s after its request reaches the server. The sampler: an init script records
+`document.activeElement` in every animation frame, with no input but the presses the check names, from the start (a
+capture-phase `click` listener for a link navigation, a capture-phase `popstate` listener for a traversal, the
+document's start for a document load) until 2 s after the arrival frame (on a document load, after the first frame of
+the content), and the check fails on a focus change that no rule of [NV6](../../flows/ia.md#NV6) names; the 2 s sample
+NV6's window, they do not bound it. Every control a check presses during an interval is rendered by the page shown at
+that moment (during a held Back, the page left). A check that meets a [known defect](../../flows/ia.md#nav-335-defects)
+says so and is expected to fail until FU34. Back is `page.goBack()` and Forward `page.goForward()`, called where the
+check's previous step left focus, never with focus inside the terminal or editor (Alt+Left and Alt+Right are browser
+shortcuts Playwright cannot send to the page).
+
+- AC105: (#335, [NV4](../../flows/ia.md#NV4), [NV3](../../flows/ia.md#NV3)) AC68's handover check, its sampler started
+  by a capture-phase `popstate` listener with the `popstate` time as the activation's: Back to `/` (opened by the
+  document load that opened the check) from the catalog, a lesson page and the not-found page, each reached from `/` by
+  a link (the not-found page by the Card once the fixture has made its lesson not `ready`), and Forward to `/` after a
+  Back from `/` to a lesson (the lesson opened by the document load that opened the check, `/` by its "Главная" link,
+  Back to the lesson's entry, Forward to the entry "Главная" made); by `page.goBack()` or `page.goForward()`, called
+  where the case's previous step left focus, after the page left has hydrated; the dashboard read held 3 s; 10
+  repetitions per case. Every check of AC68 passes as NV4 reads it, and so does the sampler. In the lesson case, reached
+  by the Card, after a pass that finishes the lesson the Card named, the Card shown after Back names the lesson a fresh
+  load of `/` names.
+- AC106: (#335, [NV3](../../flows/ia.md#NV3), [NV4](../../flows/ia.md#NV4)) on `/`, opened by the document load that
+  opened the check, the skip link (`location.href` ends `/#main`), the Card, Back from the Card's entry to the skip
+  link's: AC105's checks pass, `location.href` ending `/#main`. Expected to fail until FU34 (known defect (i)).
+- AC107: (#335, [NV5](../../flows/ia.md#NV5)) on `/` and on `/#main` (after the skip link), "Академия" and "Главная",
+  each by click and by Enter, once hydrated. From the press until 2 s after it: requests to the app, `history.length`,
+  `location.href`, `scrollY`, the element references of the Card heading and of each block section,
+  `document.activeElement`, the route announcer's text and the text of `#dashboard-status`. Passes when NV5 holds over
+  them. A Ctrl+click and a middle click on either link still open `/` in a new tab.
+- AC108: (#335, [NV5](../../flows/ia.md#NV5)) "Главная" by click, sampled as AC107: inside a held handover whose
+  activation is "Главная" by click on a lesson, pressed once the loading state shows and before the content, which the
+  held read puts more than 3 s after the activation (AC68's frame samples in place of the Card and block references;
+  AC68's checks then pass up to the content, its LD5 focus clause unchanged: the second click leaves focus on the
+  "Главная" link, the element recorded at the activation, which stays in the top bar); while a held link navigation from
+  `/` to a catalog is pending, within 1 s of its `click`, while on a correct build `/` stays shown until the catalog's
+  arrival frame more than 3 s later (NV2; the catalog still arrives, catalog AC20); while a held Back from `/` to a
+  lesson is pending (the lesson opened by the document load that opened the check, `/` by its "Главная" link, then
+  Back), within 1 s of `popstate`, `/` shown until the lesson's arrival frame more than 3 s later (NV2; the lesson still
+  arrives, lesson AC104). The catalog case presses on `/` during the hold, which holds while the app builds no catalog
+  loading state (drawn, not built, #336): if #336 gives the catalog one shown at once, that case is replaced by a check
+  of that state.
+- AC109: (#335, [NV5](../../flows/ia.md#NV5)) in-page traversals on `/`, by `page.goBack()`: (a) a handover from a
+  lesson, opened by the document load that opened the check, by "Главная" by click, the dashboard read held; once the
+  loading state shows and before the content, which the held read puts more than 3 s after the activation, the skip
+  link, then Back from the skip link's entry to the entry "Главная" made: no request but the held read, the Skeletons
+  the same element references before and after the Back, and AC68's checks pass up to the content except its LD5 focus
+  clause, replaced by LD5's clause on a learner's move: from the skip link on, `document.activeElement` is the
+  dashboard's `main`, across the Back and the swap from the loading state to the content (#309); (b) history `/` (opened
+  by the document load that opened the check), a lesson by the Card, `/` by "Главная", Back to the Card's entry with the
+  lesson read held, and during the hold, within 1 s of `popstate` while `/` stays shown until the lesson's arrival frame
+  more than 3 s later (NV2), Back again, to the first `/` entry: until 5 s after the hold ends the lesson never shows,
+  and requests, the `main` and Card heading element references, `document.activeElement`, the announcer's text and
+  `history.length` are sampled; passes when NV5 holds over them.
+- AC110: (#335, [NV8](../../flows/ia.md#NV8)) document loads of `/` with the dashboard read held: `page.goto("/")`, a
+  reload, and sign-in's return to `/`. From the document's start until 2 s after the first frame of the content, by a
+  `MutationObserver` and per frame: the `[data-slot="skeleton"]` element references in `main`, their number, and whether
+  `main` shows the content. Passes when NV8 holds over them and the sampler passes; run on #334's build (FU35).
 
 ## Open questions
 

@@ -162,7 +162,8 @@ set. Sample data (not copy): `learner@example.com`.
 
 ## Acceptance checks
 
-All checks apply from #220; the "until #220" lines above are the one-course form the app ships before it.
+All checks apply from #220; the "until #220" lines above are the one-course form the app ships before it. AC12
+(#335): the paragraph before it.
 
 - AC1: `<title>` and the one h1 read "Страница не найдена"; the h1 has `tabindex="-1"`.
 - AC2: `main` holds the h1, the sentence "Возможно, в адресе опечатка или ссылка устарела." and nothing else
@@ -183,6 +184,26 @@ All checks apply from #220; the "until #220" lines above are the one-course form
   focuses the h1 (`ia.md` R2, page-level retry table, not-found column; catalog AC18, lesson AC19).
 - AC10: the response is HTTP 404 for each way in (Route).
 - AC11: no horizontal scroll at 320, 375 and 1280, light and dark, in every state.
+
+Navigation check (#335), AC12, for [Between a navigation and its response (#335)](../../flows/ia.md#nav-335): FU34 adds
+its e2e (`ia.md` "Open follow-ups"). It runs in the app (production build) in the `chromium` Playwright project, the
+only one CI runs; NV6's Tab start in WebKit and Firefox is FU34's. Every press, the first included, comes after the page
+shown has hydrated: a `Link` pressed before it is a document load, and [NV9](../../flows/ia.md#NV9) binds only after it.
+A held read is the target page's read held 3 s after its request reaches the server. The sampler: an init script records
+`document.activeElement` in every animation frame, with no input but the presses the check names, from the start (a
+capture-phase `popstate` listener) until 2 s after the arrival frame, and the check fails on a focus change that no rule
+of [NV6](../../flows/ia.md#NV6) names; the 2 s sample NV6's window, they do not bound it. Every control a check presses
+during an interval is rendered by the page shown at that moment. Back is `page.goBack()` and Forward `page.goForward()`,
+called where the check's previous step left focus, never with focus inside the terminal or editor (Alt+Left and
+Alt+Right are browser shortcuts Playwright cannot send to the page).
+
+- AC12: (#335, [NV1](../../flows/ia.md#NV1), [NV2](../../flows/ia.md#NV2), [NV3](../../flows/ia.md#NV3),
+  [NV7](../../flows/ia.md#NV7)) a traversal to a URL that has become a way into this page: a lesson opened from the
+  catalog by a lesson row (the catalog opened by the document load that opened the check), its course crumb, the fixture
+  makes that lesson not `ready` (way (4)), Back from the course crumb's entry to the lesson row's; with the read held
+  and with none, 10 repetitions each. Sampled as catalog AC20, with the h1 and `<title>` of the arrival frame. Passes
+  when NV1, NV2, NV3 and NV7 hold and the sampler passes: the arrival frame shows "Страница не найдена", never the
+  lesson.
 
 ## Open questions
 
