@@ -1,6 +1,7 @@
-// Web's settings for the workspace service and the terminal (#32 design 3.3, "Web configuration"). Kept free
-// of the server-only marker so the startup check in instrumentation and the unit tests can import it. The
-// check never contacts the service, so web starts while the service is down (ADR-0010 item 10 amended).
+// Web's settings for the workspace service, the terminal (#32 design 3.3, "Web configuration") and
+// the check bar (#164). Kept free of the server-only marker so the startup check in instrumentation
+// and the unit tests can import it. The check never contacts the service, so web starts while the
+// service is down (ADR-0010 item 10 amended).
 // Messages name the variable and the rule, never a value.
 
 export interface WorkspaceServiceEnv {
@@ -9,6 +10,8 @@ export interface WorkspaceServiceEnv {
   TERMINAL_RECONNECT_ATTEMPTS: string | undefined;
   TERMINAL_RELAY_MAX_SECONDS: string | undefined;
   ENVIRONMENT_START_SLOW_SECONDS: string | undefined;
+  CHECK_STREAM_RECONNECT_ATTEMPTS: string | undefined;
+  CHECK_STATUS_TEXT_GAP_MS: string | undefined;
 }
 
 export class InvalidWorkspaceServiceConfigError extends Error {
@@ -26,7 +29,9 @@ interface IntegerSetting {
   name:
     | "TERMINAL_RECONNECT_ATTEMPTS"
     | "TERMINAL_RELAY_MAX_SECONDS"
-    | "ENVIRONMENT_START_SLOW_SECONDS";
+    | "ENVIRONMENT_START_SLOW_SECONDS"
+    | "CHECK_STREAM_RECONNECT_ATTEMPTS"
+    | "CHECK_STATUS_TEXT_GAP_MS";
   min: number;
   max: number;
   fallback: number;
@@ -53,6 +58,22 @@ export const START_SLOW_SECONDS: IntegerSetting = {
   min: 1,
   max: 120,
   fallback: 10,
+};
+// The lesson page's check bar reads the next two (#166); they sit here because this is web's one startup
+// check of integer settings. Reconnect attempts follow TERMINAL_RECONNECT_ATTEMPTS.
+export const CHECK_RECONNECT_ATTEMPTS: IntegerSetting = {
+  name: "CHECK_STREAM_RECONNECT_ATTEMPTS",
+  min: 1,
+  max: 20,
+  fallback: 5,
+};
+// Milliseconds between two status announcements. The default is the prototype's; 50 is one rendered frame
+// at 20 frames per second, and past 1000 an announcement would come more than a second late.
+export const STATUS_TEXT_GAP_MS: IntegerSetting = {
+  name: "CHECK_STATUS_TEXT_GAP_MS",
+  min: 50,
+  max: 1000,
+  fallback: 150,
 };
 
 export type WorkspaceServiceConfig =
@@ -111,4 +132,6 @@ export function checkWorkspaceServiceEnv(env: WorkspaceServiceEnv): void {
   readIntegerSetting(env, RECONNECT_ATTEMPTS);
   readIntegerSetting(env, RELAY_MAX_SECONDS);
   readIntegerSetting(env, START_SLOW_SECONDS);
+  readIntegerSetting(env, CHECK_RECONNECT_ATTEMPTS);
+  readIntegerSetting(env, STATUS_TEXT_GAP_MS);
 }

@@ -118,7 +118,8 @@ async function decideFinish(
  * Finishes the run with the aggregate status of its rows. Every failure of the transaction ends in one
  * finish-failed record and the finish-failed outcome, with no event and the registry entry kept; a
  * missing row ends in rows-missing with nothing written. Only finished and already-finished close the
- * entry; a listener that throws in `closeAttempt` rejects the call after the commit, with no record.
+ * entry; a listener that throws or rejects in `closeAttempt` is removed and logged as listener-failed,
+ * and the call still returns its outcome.
  */
 export async function finishCheckRun(
   db: Database,

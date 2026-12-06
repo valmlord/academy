@@ -89,7 +89,8 @@ async function tryCommit(
  * once with a NULL message and the same status: the message is the only field a retry can drop, and a
  * message the database refuses is one of the failures. A row that is already stored is discarded on
  * either try, with no retry. `committed` is the only outcome that streams an event. A listener that
- * throws in `recordResult` rejects the call after the commit, with no record.
+ * throws or rejects in `recordResult` is removed and logged as listener-failed; the call still returns
+ * its outcome.
  */
 export async function commitCheckResult(
   db: Database,
