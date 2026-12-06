@@ -4,11 +4,14 @@ import io
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from types import FrameType
 
 from academyvps import cli
 
@@ -46,6 +49,14 @@ Rows = dict[str, tuple[list[str], list[Answer]]]
 
 def answer(stdout: str = "", stderr: str = "", exit: int = 0) -> Answer:
     return {"stdout": stdout, "stderr": stderr, "exit": exit}
+
+
+class TimeBoundExceeded(BaseException):
+    """Neither an Exception nor a KeyboardInterrupt, so no handler of the tool for those catches it: a bound that
+    fires inside cli.main leaves it instead of becoming a refusal or a failure line."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"{what} still blocked when its time bound ran out")
 
 
 @dataclass(frozen=True)
@@ -150,3 +161,19 @@ class ToolTestCase(unittest.TestCase):
 
     def assert_no_docker(self) -> None:
         self.assertEqual(self.log(), [])
+
+    @contextmanager
+    def time_bound(self, seconds: int, what: str) -> Iterator[None]:
+        """A subTest records a BaseException and goes on to the next subTest, so a bound sits inside the subTest whose
+        blocking calls it bounds."""
+
+        def exceeded(signum: int, frame: FrameType | None) -> None:
+            raise TimeBoundExceeded(what)
+
+        previous_handler = signal.signal(signal.SIGALRM, exceeded)
+        signal.alarm(seconds)
+        try:
+            yield
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous_handler)

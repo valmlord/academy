@@ -1,12 +1,10 @@
 import fcntl
 import os
 import re
-import signal
 import tempfile
 import unittest
 from collections.abc import Callable
 from datetime import UTC, datetime
-from types import FrameType
 from unittest import mock
 
 from academyvps.lock import LockBusyError, LockHeld, StateDirectoryError, acquire_lock
@@ -22,14 +20,6 @@ CLIENT_ONLY_ARGV = ["docker", "--version"]
 NOW = datetime(2026, 12, 4, tzinfo=UTC)
 # Long enough for a non-blocking flock on a loaded CI runner, short enough that a blocking one fails fast.
 SECOND_ACQUIRE_TIMEOUT_SECONDS = 2
-
-
-class SecondAcquireBlockedError(Exception):
-    pass
-
-
-def _raise_blocked(signum: int, frame: FrameType | None) -> None:
-    raise SecondAcquireBlockedError()
 
 
 class ProcessTest(ToolTestCase):
@@ -67,16 +57,9 @@ class LockTest(ToolTestCase):
         held = acquire_lock(self.root, "deploy", NOW)
         self.addCleanup(held.release)
 
-        previous_handler = signal.signal(signal.SIGALRM, _raise_blocked)
-        signal.alarm(SECOND_ACQUIRE_TIMEOUT_SECONDS)
-        try:
+        with self.time_bound(SECOND_ACQUIRE_TIMEOUT_SECONDS, "second acquire"):
             with self.assertRaises(LockBusyError) as caught:
                 acquire_lock(self.root, "backup", datetime(2026, 12, 5, tzinfo=UTC))
-        except SecondAcquireBlockedError:
-            self.fail("second acquire blocked: LOCK_NB missing")
-        finally:
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, previous_handler)
 
         self.assertEqual(caught.exception.holder, f"deploy {os.getpid()} 2026-12-04T00:00:00Z")
         self.assertEqual(str(caught.exception), f"another operation holds the lock ({caught.exception.holder})")
