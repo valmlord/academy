@@ -352,6 +352,22 @@ jobs:
       - name: web runs with the e2e read hold on
         run: |
           docker compose logs --no-color web 2>&1 | grep -F 'web: e2e read hold on'
+      # #342: runStartup must run the stale sweep, and before the lesson outcome recompute (startup-node.ts). Both
+      # summary lines print at a start whose course root reads and whose database queries succeed, also with no
+      # running attempt, so this fresh database is enough.
+      - name: web swept stale attempts before the outcome recompute
+        run: |
+          docker compose logs --no-color web > "$RUNNER_TEMP/web-startup.log" 2>&1
+          swept=$(grep -m 1 -nF 'web: stale attempts swept:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          recomputed=$(grep -m 1 -nF 'web: lesson outcomes recomputed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          if [ -z "$swept" ] && [ -z "$recomputed" ]; then
+            echo "web log: neither summary line found; the log may come from another stack, or web logged nothing"
+            exit 1
+          fi
+          if [ -z "$swept" ] || [ -z "$recomputed" ] || [ "$swept" -ge "$recomputed" ]; then
+            echo "web log: stale sweep summary at line ${swept:-none}, recompute summary at line ${recomputed:-none}; the sweep must log first"
+            exit 1
+          fi
       # P7: root without capabilities can use the mounted socket. 404 workspace-not-found means the service asked
       # Docker and got an answer; 503 means it could not reach the socket. The secret stays in the container.
       - name: workspace service reaches Docker

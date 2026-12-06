@@ -50,7 +50,10 @@ export type CheckRunLogRecord =
   | ({ readonly event: "result-lost" } & CheckIds & ClassifiedFailure)
   | ({ readonly event: "finish-rows-missing"; readonly missingCount: number } & LessonIds)
   | ({ readonly event: "finish-failed" } & LessonIds & ClassifiedFailure)
-  | ({ readonly event: "listener-failed" } & ClassifiedFailure);
+  | ({ readonly event: "listener-failed" } & ClassifiedFailure)
+  | ({ readonly event: "deadline-attempt-gone" } & LessonIds)
+  | ({ readonly event: "deadline-attempt-unfinishable" } & LessonIds)
+  | ({ readonly event: "deadline-failed" } & LessonIds & ClassifiedFailure);
 
 export type CheckRunLogEvent = CheckRunLogRecord["event"];
 
@@ -104,6 +107,7 @@ const WARN_EVENTS: ReadonlySet<CheckRunLogEvent> = new Set<CheckRunLogEvent>([
   "result-discarded",
   "result-retry",
   "finish-rows-missing",
+  "deadline-attempt-gone",
 ]);
 
 export function checkRunLogLevel(event: CheckRunLogEvent): "warn" | "error" {
@@ -119,6 +123,9 @@ const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
   "finish-rows-missing": true,
   "finish-failed": true,
   "listener-failed": true,
+  "deadline-attempt-gone": true,
+  "deadline-attempt-unfinishable": true,
+  "deadline-failed": true,
 };
 const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);
 const CONSTRAINT_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_CONSTRAINTS);
