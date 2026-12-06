@@ -4,9 +4,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The full AC68 handover set (#334) runs nightly on main; the other jobs skip the schedule.
+  schedule:
+    - cron: "17 2 * * *"
 
+# Per event: a scheduled run on main must neither cancel nor be cancelled by a push run on main (#334).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -19,6 +23,7 @@ jobs:
   checks:
     name: lint, typecheck, test, build
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +47,7 @@ jobs:
   content:
     name: lesson contract
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +65,7 @@ jobs:
   db:
     name: db migrations and integration tests
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 15
     env:
       # The runner VM is discarded after the job, so the reaper has nothing to clean up.
@@ -93,6 +100,7 @@ jobs:
   design:
     name: design tokens
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +118,7 @@ jobs:
   design-types:
     name: design validator types
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 5
     permissions:
       contents: read
@@ -130,6 +139,7 @@ jobs:
   vps:
     name: VPS host tool
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     timeout-minutes: 5
     permissions:
       contents: read
@@ -150,6 +160,7 @@ jobs:
   e2e:
     name: compose stack and Playwright e2e
     runs-on: ubuntu-24.04
+    if: github.event_name != 'schedule'
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33). 75, not 60: on a workspace image cache miss the
     # job's worst path came to 59.75 min (#316), so one slow mirror would have timed it out.
@@ -526,3 +537,132 @@ jobs:
       # Safe here only: the runner is ephemeral and this job created the volume.
       - if: always()
         run: docker compose down -v
+
+  handover-scope:
+    name: AC68 handover scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+      repetitions: ${{ steps.scope.outputs.repetitions }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # HEAD^1 to HEAD: on a pull request the merge commit and the base tip.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          HANDOVER_PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          bash apps/web/scripts/handover-scope.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+
+  # AC68 (#334): 40 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
+  # (apps/web/scripts/handover-scope.sh), 40 x 10 nightly; each handover about 5 s (measured on one worker for #334),
+  # on two workers. Its own job so the e2e job keeps its 75-minute margin (#316).
+  e2e-handover:
+    name: AC68 handover e2e
+    needs: handover-scope
+    if: needs.handover-scope.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml
+      COMPOSE_PROJECT_NAME: academy-ci-handover
+      WEB_PORT: "53083"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: grep -v '^WEB_PORT=' .env.example > .env
+      - name: generate the auth and workspace service secrets
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          printf 'BETTER_AUTH_SECRET=%s\n' "$secret" >> .env
+          service_secret=$(openssl rand -hex 32)
+          echo "::add-mask::$service_secret"
+          printf 'WORKSPACE_SERVICE_SECRET=%s\n' "$service_secret" >> .env
+      - run: docker compose config --quiet
+      # db and web only: the dashboard, catalog and not-found pages need no workspace service, and a lesson page
+      # renders its main without it (#334 research ran the handovers this way).
+      - run: docker compose up -d --build --wait --wait-timeout 180 db web
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: web runs with the read hold on
+        run: |
+          docker compose logs --no-color web 2>&1 | grep -F 'web: e2e read hold on'
+      - name: seed the e2e user
+        timeout-minutes: 3
+        run: |
+          pw=$(openssl rand -hex 24)
+          echo "::add-mask::$pw"
+          { echo "SEED_EMAIL=learner@example.com"; echo "SEED_PASSWORD=$pw"; } >> "$GITHUB_ENV"
+          DATABASE_URL=postgres://academy:academy@127.0.0.1:5432/academy SEED_EMAIL=learner@example.com SEED_PASSWORD="$pw" pnpm seed | tee seed.log
+          grep -qF 'seed: created' seed.log
+      - run: pnpm --filter @academy/web exec playwright install --with-deps --only-shell chromium
+      - id: handover
+        name: AC68 handovers
+        run: |
+          pnpm --filter @academy/web exec playwright test e2e/handover.spec.ts --project=chromium --workers=2 --output test-results/handover --reporter=github,json
+        env:
+          E2E_BASE_URL: http://127.0.0.1:53083
+          E2E_HANDOVER: "1"
+          E2E_HANDOVER_REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/handover.json
+      # 40 cases x the repetitions, plus the one setup test: with the switch lost every test skips and Playwright
+      # exits 0.
+      - name: handover report ran every repetition
+        if: always() && steps.handover.outcome != 'skipped'
+        env:
+          REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
+        run: |
+          case "$REPETITIONS" in 5|10) ;; *) echo "repetitions '$REPETITIONS' is not 5 or 10" >&2; exit 1;; esac
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; const want=40*Number(process.argv[2])+1; console.log("handover stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky+" (want expected="+want+")"); process.exit(s.unexpected===0&&s.skipped===0&&s.flaky===0&&s.expected===want?0:1)' apps/web/test-results/handover.json "$REPETITIONS"
+      - if: failure() || cancelled()
+        run: |
+          docker compose logs --no-color > compose.log
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-handover-report
+          path: |
+            apps/web/test-results
+            compose.log
+          retention-days: 7
+      - if: always()
+        run: docker compose down -v
+
+  # A nightly that did not pass (failed, timed out, cancelled, or skipped after a failed scope job) is noticed
+  # through one open issue this job opened, commented on each further time; only issues by github-actions[bot] are
+  # looked up, because anyone can open an issue with this title and no person's login can hold brackets. The token
+  # here can write issues and runs no repository code.
+  e2e-handover-nightly-report:
+    name: report a nightly AC68 run that did not pass
+    needs: e2e-handover
+    if: always() && github.event_name == 'schedule' && needs.e2e-handover.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HANDOVER_RESULT: ${{ needs.e2e-handover.result }}
+          ISSUE_TITLE: "CI nightly: AC68 handover failed"
+        run: |
+          set -euo pipefail
+          number=$(gh issue list --state open --author 'github-actions[bot]' --limit 100 --json number,title | jq -r --arg t "$ISSUE_TITLE" 'first(.[] | select(.title == $t) | .number)')
+          if [ -z "$number" ]; then
+            gh issue create --title "$ISSUE_TITLE" --body "The nightly AC68 handover run on main ended with result $HANDOVER_RESULT: $RUN_URL (#334, .github/workflows/ci.yml job e2e-handover)."
+          elif [[ "$number" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            gh issue comment "$number" --body "Again, result $HANDOVER_RESULT: $RUN_URL"
+          else
+            exit 1
+          fi

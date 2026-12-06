@@ -173,6 +173,9 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
+`E2E_HANDOVER=1` runs `handover.spec.ts`, the AC68 handovers (#334), against a web with the e2e read hold below;
+`E2E_HANDOVER_REPETITIONS` (1 to 10, default 10) sets the repetitions per case. CI's `e2e-handover` job and
+`isolated-stack.sh --handover` set them.
 `E2E_WEBKIT=1` adds the region-key spec in WebKit and `E2E_FIREFOX=1` in Firefox, as the last project (once:
 `pnpm --filter @academy/web exec playwright install chromium webkit firefox`). Playwright's Firefox does not
 launch on macOS 27 by itself ("Could not find profile folder.", measured with Playwright 1.64.1 and 1.65.1), so on
@@ -183,9 +186,9 @@ folder (`/tmp` under `isolated-stack.sh`). That folder is reused by every run; `
 
 `compose.e2e-hold.yaml` turns on web's e2e read hold (ADR-0008 item 9 as amended by #359): a signed-in request for
 `/` whose `academy-e2e-read-hold` cookie names 1 to 5000 milliseconds (decimal digits, no leading zero) waits that
-long right before the dashboard's course read, so a spec can see the dashboard's loading state. CI's e2e job
-selects the file in its job-level `COMPOSE_FILE` (its fixture-root web runs without it), and `isolated-stack.sh
---e2e` for the stack's web, the fixture-root web included; web then logs
+long right before the dashboard's course read, so a spec can see the dashboard's loading state. CI's e2e and
+`e2e-handover` jobs select the file in their job-level `COMPOSE_FILE` (the e2e job's fixture-root web runs without
+it), and `isolated-stack.sh --e2e` for the stack's web, the fixture-root web included; web then logs
 `web: e2e read hold on (ACADEMY_E2E_READ_HOLD, test stacks only)` at startup. Any web whose environment holds
 `ACADEMY_E2E_READ_HOLD=1` and an empty or unset `ACADEMY_PUBLIC_ORIGIN` runs the hold, however it got there: keep
 the file out of your own stack's file set, the variable out of `.env` (`next.config.ts` loads it into `next dev`
@@ -243,7 +246,7 @@ is its other member. A workspace that was running when you upgraded keeps its ol
 `docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
 `docker network rm academy_egress`.
 
-`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
+`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--handover] [--design-shots=<dir>]]` runs a throwaway compose stack next to
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
@@ -259,7 +262,9 @@ test. It then checks the recreated web's log for a
 server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
 With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
 hold above).
-`--design-shots` needs `--e2e` and the absolute path of an existing directory.
+`--design-shots` needs `--e2e` and the absolute path of an existing directory. `--handover` (needs `--e2e`) runs
+`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 40 cases with
+`E2E_HANDOVER_REPETITIONS` repetitions each (passed through from your shell, 10 when unset), on two workers.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.
 

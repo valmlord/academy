@@ -1,8 +1,8 @@
 # For test stacks (ADR-0008 item 9 as amended by #359): web lets a signed-in request for / hold the dashboard's
 # course read for the milliseconds its academy-e2e-read-hold cookie names, at most 5000, so an e2e spec can see the
-# loading state. Keep it out of the owner's and a deploy's file set; in this repository CI's e2e job (its job-level
-# COMPOSE_FILE) and isolated-stack.sh --e2e select it. Web refuses to start with it when ACADEMY_PUBLIC_ORIGIN is set
-# and not empty.
+# loading state. Keep it out of the owner's and a deploy's file set; in this repository CI's e2e and e2e-handover jobs
+# (their job-level COMPOSE_FILE) and isolated-stack.sh --e2e select it. Web refuses to start with it when
+# ACADEMY_PUBLIC_ORIGIN is set and not empty.
 services:
   web:
     environment:
