@@ -56,6 +56,11 @@ FULL_CONFIG = {
 }
 # Every argv a phase-B row may log; the shim logs argv without the leading "docker".
 READ_ONLY_PREFIXES = (
+    ["version", "--format"],
+    ["compose", "up", "--help"],
+    ["buildx", "version"],
+    ["image", "ls"],
+    ["image", "inspect"],
     ["info", "--format"],
     ["inspect"],
     ["ps"],
@@ -87,6 +92,23 @@ def ids_read(service: str) -> list[str]:
         "--filter", f"label=com.docker.compose.project={PROJECT}",
         "--filter", f"label=com.docker.compose.service={service}",
     ]  # fmt: skip
+
+
+def host_rows(**faults: list[Answer]) -> Rows:
+    """A host that passes B1 and B2; a fault replaces a row's answers."""
+    rows: Rows = {
+        "version": (["version", "--format", "{{.Server.Version}}"], [answer("28.5.1\n")]),
+        "up_help": (["compose", "up", "--help"], [answer("  -d, --detach\n      --wait   Wait for services\n")]),
+        "buildx": (["buildx", "version"], [answer("github.com/docker/buildx v0.29.1\n")]),
+        "security": (["info", "--format", "{{json .SecurityOptions}}"], [answer('["name=seccomp,profile=builtin"]\n')]),
+        "proxy": (
+            ["inspect", "--type", "container", "-f", "{{.HostConfig.NetworkMode}}", FULL_CONFIG["ACADEMY_PROXY_CONTAINER"]],
+            [answer("host\n")],
+        ),
+    }
+    for name, answers in faults.items():
+        rows[name] = (rows[name][0], answers)
+    return rows
 
 
 def db_rows(**faults: list[Answer] | None) -> Rows:

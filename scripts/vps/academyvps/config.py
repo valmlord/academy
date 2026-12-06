@@ -81,6 +81,7 @@ class Config:
     backup_dir: str
     postgres_user: str
     postgres_db: str
+    proxy_container: str
 
 
 @dataclass(frozen=True)
@@ -274,4 +275,5 @@ def load_config(path: str) -> Config:
         backup_dir=values["ACADEMY_BACKUP_DIR"],
         postgres_user=values["POSTGRES_USER"],
         postgres_db=values["POSTGRES_DB"],
+        proxy_container=values["ACADEMY_PROXY_CONTAINER"],
     )

@@ -1,9 +1,10 @@
 """Commands check-config, backup and restore (ADR-0014 items 6 and 8).
 
 Phase A reads argv, the config, free space, the dump path and the confirmation, and takes the lock; phase B only
-reads (Docker, and free space under its data root); phase C changes something. check-config reads only the config
-and takes no lock. A refusal (A, B) leaves the database, the containers and the backup directory unchanged; a phase C
-failure line claims only what Progress and a read of the files at print time show.
+reads (Docker, and free space under its data root); phase C changes something. check-config reads the config, then
+the Docker runtime and the proxy container (phase B), and takes no lock. A refusal (A, B) leaves the database, the
+containers and the backup directory unchanged; a phase C failure line claims only what Progress and a read of the
+files at print time show.
 """
 import argparse
 import os
@@ -66,6 +67,7 @@ REFUSALS = (
     StateDirectoryError,
     LockBusyError,
     host.InsufficientSpaceError,
+    host.HostCheckError,
     backup.DatabaseMissingError,
     backup.CommandFailedError,
     backup.DumpUnverifiedError,
@@ -247,6 +249,9 @@ def main(
         try:
             config = load_config(args.config)
             if command == "check-config":
+                runner = Runner(environ)
+                host.check_docker(runner.run)
+                host.check_proxy(runner.run, config.proxy_container)
                 say("academy-vps: config OK")
                 return 0
             host.require_free(statvfs, config.backup_dir, host.BACKUP_DIR_FLOOR_BYTES)

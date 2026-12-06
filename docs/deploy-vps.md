@@ -57,8 +57,9 @@ reaches it.
    open or whose owner, mode or place is wrong. An unknown key is refused by name (a line whose key is not an
    upper-case name is refused by line number only, in case it holds a secret), and so is a key the tool sets itself
    or never keeps at rest. The file must be owned by `<user>` with mode 600, in a directory no one else can write,
-   and outside `/opt/academy` and `/var/backups/academy`. `check-config` reads only this file; its Docker checks come
-   with the deploy commands.
+   and outside `/opt/academy` and `/var/backups/academy`. After the file, `check-config` only reads Docker: Engine
+   28 or later, `docker compose up --wait`, buildx, a daemon without userns-remap or rootless mode, and that the
+   container `ACADEMY_PROXY_CONTAINER` names runs with network mode `host` (ADR-0014 items 1 and 2).
 
 ## Once the stack runs
 

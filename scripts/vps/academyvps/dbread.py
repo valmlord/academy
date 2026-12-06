@@ -53,6 +53,10 @@ def _sql(run: RunRead, read: str, db_id: str, user: str, database: str, sql: str
     return _read(run, read, argv, pattern, DatabaseReadError)
 
 
+def docker_read(run: RunRead, read: str, argv: Sequence[str], pattern: re.Pattern[str]) -> str:
+    return _read(run, read, argv, pattern, DockerReadError)
+
+
 def container_ids(run: RunRead, project: str, service: str) -> list[str]:
     argv = [
         "docker", "ps", "-aq",
