@@ -1,7 +1,7 @@
 "use client";
 
-import { Component, createRef, type ReactNode } from "react";
-import { DashboardStatus } from "@/components/dashboard/frame";
+import { Component, type ReactNode } from "react";
+import { DASHBOARD_STATUS_ID } from "@/components/dashboard/frame";
 import { isFocusLeftToRetry, RETRY_START_EVENT, takePendingRetry } from "@/components/retry-button";
 import {
   type FocusPlace,
@@ -21,7 +21,8 @@ import {
 // root error and the content, so a retry that turns one into the other updates it instead of remounting it: a
 // remount gets no snapshot and moves no focus.
 //
-// ES6's status container is rendered here, before the children (#263 design D8).
+// ES6's status container is rendered by the page shell before the Suspense boundary (#334), so it is one element
+// from the loading state on; this component writes it by id.
 // AN1 (ia.md) writes it from componentDidUpdate after the move, one task later (D1), only in a commit that took a retry
 // flag (D3); a RetryButton press empties it through RETRY_START_EVENT (D2).
 
@@ -59,14 +60,18 @@ function placeOf(element: Element | null, layout: RetryFocusLayout): FocusPlace 
 }
 
 export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
-  private readonly status = createRef<HTMLDivElement>();
   private pendingStatus: ReturnType<typeof setTimeout> | undefined;
 
   private readonly emptyStatus = (): void => {
     clearTimeout(this.pendingStatus);
     this.pendingStatus = undefined;
-    if (this.status.current !== null) this.status.current.textContent = "";
+    const status = this.statusElement();
+    if (status !== null) status.textContent = "";
   };
+
+  private statusElement(): HTMLElement | null {
+    return document.getElementById(DASHBOARD_STATUS_ID);
+  }
 
   componentDidMount(): void {
     window.addEventListener(RETRY_START_EVENT, this.emptyStatus);
@@ -111,16 +116,12 @@ export class DashboardRetryFocus extends Component<DashboardRetryFocusProps> {
     const text = retryAnnouncement(prevProps.layout, this.props.layout, landedTitleId);
     if (text === null) return;
     this.pendingStatus = setTimeout(() => {
-      if (this.status.current !== null) this.status.current.textContent = text;
+      const status = this.statusElement();
+      if (status !== null) status.textContent = text;
     }, 0);
   }
 
   render(): ReactNode {
-    return (
-      <>
-        <DashboardStatus ref={this.status} />
-        {this.props.children}
-      </>
-    );
+    return this.props.children;
   }
 }

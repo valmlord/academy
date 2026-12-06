@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import type { ReactElement } from "react";
+import { type ReactElement, Suspense } from "react";
 import { CourseBlock } from "@/components/dashboard/course-block";
-import { DashboardFrame } from "@/components/dashboard/frame";
+import { DashboardFrame, DashboardStatus } from "@/components/dashboard/frame";
 import { LoadErrorAlert } from "@/components/dashboard/load-error";
+import { DashboardLoadingBody } from "@/components/dashboard/loading-body";
 import { NEXT_LESSON_HEADING_ID, NextLessonCard } from "@/components/dashboard/next-lesson-card";
 import { DashboardRetryFocus } from "@/components/dashboard/retry-focus";
 import { homeTitle, rootErrorTitle } from "@/lib/copy";
@@ -19,31 +20,44 @@ export const metadata: Metadata = {
 
 const ROOT_ERROR_TITLE_ID = "root-error-title";
 
-// design/pages/dashboard: on a root failure of getEveryCourse the root error (ES2) stands alone in the Card's
-// place; otherwise the dashboard content is built from every listed course.
+// design/pages/dashboard: the shell (h1, the ES6 status container) streams in the first chunk of a document load and
+// of a client navigation, and the Suspense fallback shows the loading state until the data part streams. One
+// boundary and no route loading.tsx: with both, a navigation showed loading.tsx's Skeletons and then this
+// fallback's, other elements (LD4, measured for #334). requireSession stays above the boundary, as in the layout.
 export default async function DashboardPage(): Promise<ReactElement> {
   await requireSession("/");
+  return (
+    <DashboardFrame>
+      <DashboardStatus />
+      <Suspense fallback={<DashboardLoadingBody />}>
+        <DashboardData />
+      </Suspense>
+    </DashboardFrame>
+  );
+}
+
+// On a root failure of getEveryCourse the root error (ES2) stands alone in the Card's place; otherwise the content
+// is built from every listed course. One DashboardRetryFocus across both: see its header.
+async function DashboardData(): Promise<ReactElement> {
   // ADR-0008 item 9 as amended by #359: in a web whose environment holds ACADEMY_E2E_READ_HOLD=1,
-  // an e2e spec can hold this read through a cookie; with the switch off this returns at once.
+  // an e2e spec can hold this read through a cookie; with the switch off this returns at once. Inside the boundary,
+  // so the shell and the loading state stream first (#334).
   await holdDashboardReadForE2e();
   const every = await getEveryCourse();
   const view = every.kind === "root-failure" ? null : toDashboardPage(every.courses);
   return (
-    <DashboardFrame>
-      {/* One instance across the root error and the content: see DashboardRetryFocus. */}
-      <DashboardRetryFocus layout={retryFocusLayoutOf(view)}>
-        {view === null ? (
-          <LoadErrorAlert
-            titleId={ROOT_ERROR_TITLE_ID}
-            titleLevel={2}
-            title={rootErrorTitle}
-            successTargetId={NEXT_LESSON_HEADING_ID}
-          />
-        ) : (
-          <DashboardContent view={view} />
-        )}
-      </DashboardRetryFocus>
-    </DashboardFrame>
+    <DashboardRetryFocus layout={retryFocusLayoutOf(view)}>
+      {view === null ? (
+        <LoadErrorAlert
+          titleId={ROOT_ERROR_TITLE_ID}
+          titleLevel={2}
+          title={rootErrorTitle}
+          successTargetId={NEXT_LESSON_HEADING_ID}
+        />
+      ) : (
+        <DashboardContent view={view} />
+      )}
+    </DashboardRetryFocus>
   );
 }
 

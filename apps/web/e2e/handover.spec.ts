@@ -1,0 +1,194 @@
+import { expect, type Page, test } from "@playwright/test";
+import { brandName, homeTitle, nextLessonHeading, startLessonLabel } from "../lib/copy";
+import { catalogPath, lessonPath } from "../lib/routes";
+import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
+import { repoCourse, repoDashboard } from "./course";
+import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { handoverViolations, swapSummary } from "./handover-checks";
+import {
+  HandoverRecordSchema,
+  installHandoverSampler,
+  SAMPLER_KEY,
+  SAMPLER_WINDOW_MS,
+} from "./handover-sampler";
+import {
+  type BoundaryPrefetches,
+  HANDOVER_READ_HOLD_MS,
+  HELD_TEST_TIMEOUT_MS,
+  HOLD_RELEASE_MARGIN_MS,
+  holdBoundaryPrefetchOfRootUntilNavigation,
+  holdDashboardRead,
+  trackBoundaryPrefetchesOfRoot,
+} from "./held-navigation";
+
+// AC68 (design/pages/dashboard/acceptance.md): every press of the top bar's home or brand link on a page other than /
+// is a handover that LD1-LD5 bind, checked on every frame with the dashboard read held 3 s. Each repetition is a test
+// of its own in a fresh context, so the router cache and the announcer start clean.
+
+export class InvalidHandoverRepetitionsError extends Error {
+  constructor(value: string) {
+    super(`E2E_HANDOVER_REPETITIONS must be unset, empty or 1 to 10, not "${value}"`);
+    this.name = "InvalidHandoverRepetitionsError";
+  }
+}
+
+function handoverRepetitions(): number {
+  const value = process.env.E2E_HANDOVER_REPETITIONS;
+  if (value === undefined || value === "") return 10;
+  if (!/^(10|[1-9])$/.test(value)) throw new InvalidHandoverRepetitionsError(value);
+  return Number(value);
+}
+
+const REPETITIONS = handoverRepetitions();
+
+test.skip(
+  !isSwitchOn("E2E_HANDOVER"),
+  "E2E_HANDOVER=1 runs the AC68 handovers (CI job e2e-handover, isolated-stack.sh --handover)",
+);
+test.describe.configure({ mode: "parallel", timeout: HELD_TEST_TIMEOUT_MS });
+
+type PreviousPage = "catalog" | "lesson page" | "not-found page";
+type Arrival = "a document load" | "a client navigation from /";
+type Prefetch = "ended" | "held until the activation's request";
+
+const LINKS = [homeTitle, brandName];
+const PRESSES: ("click" | "Enter")[] = ["click", "Enter"];
+const PREVIOUS: [PreviousPage, Arrival][] = [
+  ["catalog", "a document load"],
+  ["lesson page", "a document load"],
+  ["not-found page", "a document load"],
+  ["catalog", "a client navigation from /"],
+  ["lesson page", "a client navigation from /"],
+];
+const PREFETCHES: Prefetch[] = ["ended", "held until the activation's request"];
+
+async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Promise<void> {
+  const course = await repoCourse();
+  const next = (await repoDashboard()).next;
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  const lesson = lessonPath(course.id, next.id);
+  if (arrival === "a document load") {
+    const url =
+      previous === "catalog"
+        ? catalogPath(course.id)
+        : previous === "lesson page"
+          ? lesson
+          : "/no/such/path";
+    await page.goto(url);
+    return;
+  }
+  await page.goto("/");
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  await expect(card).toBeVisible();
+  const link =
+    previous === "lesson page"
+      ? card.getByRole("link", { name: startLessonLabel })
+      : page.getByRole("heading", { level: 2, name: course.title }).getByRole("link");
+  await waitForHydration(link, "the link on / hydrated before the arrival");
+  await link.click();
+  await page.waitForURL(previous === "lesson page" ? lesson : catalogPath(course.id));
+  const h1 = previous === "lesson page" ? next.title : course.title;
+  await expect(page.getByRole("heading", { level: 1, name: h1 })).toBeVisible();
+}
+
+// Step 4 of the procedure: the prefetch condition the case needs at the activation.
+function isPrefetchReady(
+  prefetch: Prefetch,
+  arrival: Arrival,
+  prefetches: BoundaryPrefetches,
+): boolean {
+  if (prefetch === "ended") {
+    return arrival === "a document load"
+      ? prefetches.started() >= 1 && prefetches.inFlight() === 0
+      : prefetches.inFlight() === 0;
+  }
+  // Under #334 a page reached from / sends no boundary prefetch of / (#350), so the held case has no requirement.
+  return arrival === "a document load" ? prefetches.inFlight() >= 1 : true;
+}
+
+for (const name of LINKS) {
+  for (const press of PRESSES) {
+    for (const [previous, arrival] of PREVIOUS) {
+      for (const prefetch of PREFETCHES) {
+        for (let repetition = 1; repetition <= REPETITIONS; repetition += 1) {
+          test(`AC68 "${name}" by ${press} from the ${previous} reached by ${arrival}, prefetch ${prefetch}, repetition ${repetition}/${REPETITIONS}`, async ({
+            browser,
+          }) => {
+            const context = await browser.newContext({
+              storageState: STORAGE_STATE,
+              viewport: { width: 1280, height: 800 },
+            });
+            let page: Page | undefined;
+            let prefetchHold: { release(): void } | undefined;
+            try {
+              await context.addInitScript(installHandoverSampler, {
+                key: SAMPLER_KEY,
+                windowMs: SAMPLER_WINDOW_MS,
+              });
+              page = await context.newPage();
+              await useOwnBucket(page);
+              trackLoadFailures(page);
+              const prefetches = trackBoundaryPrefetchesOfRoot(page);
+              if (prefetch !== "ended") {
+                prefetchHold = await holdBoundaryPrefetchOfRootUntilNavigation(page);
+              }
+
+              await arrive(page, previous, arrival);
+              const startedAtArrival = prefetches.started();
+              const link = page.getByRole("banner").getByRole("link", { name, exact: true });
+              await waitForHydration(link, "the top bar link hydrated before the press");
+              const onArrival = await page.evaluate(() => ({
+                title: document.title,
+                announcer:
+                  document
+                    .querySelector("next-route-announcer")
+                    ?.shadowRoot?.querySelector("#__next-route-announcer__")?.textContent ?? null,
+              }));
+              test
+                .info()
+                .annotations.push({ type: "arrival", description: JSON.stringify(onArrival) });
+              await expect
+                .poll(() => isPrefetchReady(prefetch, arrival, prefetches), {
+                  message: `boundary prefetch of / ${prefetch} at the activation`,
+                })
+                .toBe(true);
+              test.info().annotations.push({
+                type: "boundary prefetch of /",
+                description: `in flight at the activation: ${prefetches.inFlight()}; started since the arrival: ${prefetches.started() - startedAtArrival}`,
+              });
+
+              await holdDashboardRead(context, HANDOVER_READ_HOLD_MS);
+              if (press === "click") await link.click();
+              else {
+                await link.focus();
+                await page.keyboard.press("Enter");
+              }
+              await page.waitForFunction(
+                (key) => {
+                  const shown: unknown = Reflect.get(window, key);
+                  return (
+                    typeof shown === "object" &&
+                    shown !== null &&
+                    Reflect.get(shown, "isDone") === true
+                  );
+                },
+                SAMPLER_KEY,
+                { timeout: SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS },
+              );
+              const record = HandoverRecordSchema.parse(
+                await page.evaluate((key): unknown => Reflect.get(window, key), SAMPLER_KEY),
+              );
+
+              expect(handoverViolations(record), swapSummary(record)).toEqual([]);
+              await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+            } finally {
+              prefetchHold?.release();
+              await page?.unrouteAll({ behavior: "ignoreErrors" });
+              await context.close();
+            }
+          });
+        }
+      }
+    }
+  }
+}

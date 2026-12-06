@@ -219,19 +219,19 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     empty, web does not read the cookie."
   - Where the variable can come from. Any web process whose own environment holds `ACADEMY_E2E_READ_HOLD=1` and an
     unset or empty `ACADEMY_PUBLIC_ORIGIN` runs the hold, whatever put the variable there. Examples:
-    `compose.e2e-hold.yaml`, which CI's e2e job selects in its job-level `COMPOSE_FILE` (its fixture-root step does
-    not) and `isolated-stack.sh --e2e` adds for the stack's web, the fixture-root web included; a line in the root
-    `.env`, which `next.config.ts` loads into a `next dev` or `next start` run from a checkout, root `pnpm dev`
-    included, unless `ACADEMY_SKIP_ROOT_ENV=1` or the process already holds the key (a shell value wins over the
-    file); a shell export into a web started without turbo, such as `pnpm --filter @academy/web dev` (root `pnpm dev`
-    runs through turbo, whose strict env drops the export but not the `.env` line); `COMPOSE_FILE` in the owner's
-    `.env` naming the overlay; `docker compose run -e` or `docker run -e` on the image. The image holds no root
-    `.env` (the build context excludes it). Among the root compose files only the overlay sets the variable:
-    `docker-compose.yml` passes it to no service and loads no `env_file`, so neither a `.env` line nor a shell
-    variable reaches the compose web through it (a unit test pins both). `.env.example` keeps the variable a comment.
-    The VPS host tool of ADR-0014 refuses unknown keys and every `COMPOSE_*` key in its config file and passes its
-    children only `PATH`, `HOME` and `DOCKER_CONFIG` from the operator's shell; on main it runs no `docker compose`
-    command yet, and the deploy commands of #313 must keep both refusals.
+    `compose.e2e-hold.yaml`, which CI's e2e and `e2e-handover` jobs select in their job-level `COMPOSE_FILE` (the e2e
+    job's fixture-root step does not) and `isolated-stack.sh --e2e` adds for the stack's web, the fixture-root web
+    included; a line in the root `.env`, which `next.config.ts` loads into a `next dev` or `next start` run from a
+    checkout, root `pnpm dev` included, unless `ACADEMY_SKIP_ROOT_ENV=1` or the process already holds the key (a shell
+    value wins over the file); a shell export into a web started without turbo, such as `pnpm --filter @academy/web dev`
+    (root `pnpm dev` runs through turbo, whose strict env drops the export but not the `.env` line); `COMPOSE_FILE` in
+    the owner's `.env` naming the overlay; `docker compose run -e` or `docker run -e` on the image. The image holds no
+    root `.env` (the build context excludes it). Among the root compose files only the overlay sets the variable:
+    `docker-compose.yml` passes it to no service and loads no `env_file`, so neither a `.env` line nor a shell variable
+    reaches the compose web through it (a unit test pins both). `.env.example` keeps the variable a comment. The VPS
+    host tool of ADR-0014 refuses unknown keys and every `COMPOSE_*` key in its config file and passes its children only
+    `PATH`, `HOME` and `DOCKER_CONFIG` from the operator's shell; on main it runs no `docker compose` command yet, and
+    the deploy commands of #313 must keep both refusals.
   - 5000 ms bounds how long one request can make its own render wait: AC68 holds the dashboard read 3 s, and the rest
     leaves room for a spec that keeps the loading state through a key press or a full-page screenshot. A larger value
     is ignored, not clamped, so a spec asking for more fails visibly instead of silently waiting less.
