@@ -262,15 +262,17 @@ class ToolTestCase(unittest.TestCase):
         with_config: bool = True,
     ) -> tuple[int, str, str]:
         """with_config=False runs argv exactly as given, as a command the tool printed."""
-        out, err = io.StringIO(), io.StringIO()
+        out, err, stream = io.StringIO(), io.StringIO(), io.StringIO(stdin)
         code = cli.main(
             ["--config", self.config_path, *argv] if with_config else list(argv),
             environ if environ is not None else self.environ(),
-            io.StringIO(stdin),
+            stream,
             out,
             err,
             statvfs=statvfs or self.statvfs,
             fetch=self.fetch,
+            # The secret prompts read the same stdin, one line each, in the order the tool asks.
+            read_secret=lambda prompt: stream.readline().removesuffix("\n"),
         )
         self.assert_no_unscripted_call()
         return code, out.getvalue(), err.getvalue()

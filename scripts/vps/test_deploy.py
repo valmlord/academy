@@ -109,6 +109,8 @@ class DeployTestCase(ReleaseTestCase):
             "image_id": (["image", "inspect", "--format", "{{.Id}}"], [answer("sha256:" + "1" * 64 + "\n")]),
             "restored_table": (psql_read(RESTORED, dbread.TABLE_SQL), [answer("t\n")]),
             "restored_applied": (psql_read(RESTORED, dbread.APPLIED_SQL), [answer("1:1000\n")]),
+            "tags": (["image", "ls", "--format"], [answer()]),
+            "image_rm": (["image", "rm"], [answer()]),
         })  # fmt: skip
         for name, answers in faults.items():
             if answers is None:

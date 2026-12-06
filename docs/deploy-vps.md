@@ -93,8 +93,10 @@ database. Each takes the tool's lock, so they never run beside each other or bes
    ```
 
    It asks for the word `restore` (or takes `--yes`), stops web, dumps the current database as `pre-restore`,
-   restores the file into a temporary database and swaps it in. It never starts web; the next deploy does. Its last
-   line names the pre-restore dump: restoring that one is the way back. It refuses with less than 1 GiB free in the
+   restores the file into a temporary database and swaps it in. It never starts web; the next deploy does, after its
+   schema guard. Its result line names the pre-restore dump: restoring that one is the way back. The line after it,
+   also after a failure, prints that deploy: the current release, or `deploy main` before the first one. With no db
+   container at all, `restore` refuses and prints the same deploy with `--restore-db <path>`. It refuses with less than 1 GiB free in the
    backup directory (the pre-restore dump goes there) or less than 2 GiB free under Docker's data root, because the
    restored copy sits beside the live database while it runs.
 

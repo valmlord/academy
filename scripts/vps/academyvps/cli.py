@@ -1,4 +1,4 @@
-"""Commands check-config, backup, restore, deploy, rollback and status (ADR-0014 items 4 to 8).
+"""Commands check-config, backup, restore, deploy, rollback, seed and status (ADR-0014 items 4 to 8).
 
 Phase A reads argv, the config, free space, the dump path and the confirmation, and takes the lock; phase B only
 reads (Docker, and free space under its data root); phase C changes something. check-config reads the config, then
@@ -8,6 +8,7 @@ files at print time show.
 """
 import argparse
 import functools
+import getpass
 import os
 import stat
 from collections.abc import Callable, Mapping, Sequence
@@ -15,7 +16,7 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from typing import NoReturn, TextIO
 
-from academyvps import backup, dbread, deploy, host, release, smoke, state, status
+from academyvps import backup, dbread, deploy, host, release, seed, smoke, state, status
 from academyvps.backup import Context, Progress
 from academyvps.config import DEFAULT_CONFIG_PATH, RESTORE_SUFFIX, Config, ConfigError, load_config
 from academyvps.lock import LockBusyError, LockHeld, StateDirectoryError, acquire_lock
@@ -75,6 +76,7 @@ REFUSALS = (
     backup.DumpUnverifiedError,
     release.ReleaseRefusedError,
     state.StateFileError,
+    seed.SeedInputError,
     dbread.DockerReadError,
     dbread.DatabaseReadError,
     OSError,
@@ -97,6 +99,7 @@ def _parser() -> _Parser:
         parser_of_move.add_argument("--restore-db", dest="restore_db")
         parser_of_move.add_argument("--yes", action="store_true")
     commands.add_parser("status")
+    commands.add_parser("seed")
     return parser
 
 
@@ -117,14 +120,14 @@ def _open_dump(file: str, backup_dir: str) -> tuple[str, int]:
     return path, fd
 
 
-def _db_container(runner: Runner, project: str, timer: bool) -> str:
+def _db_container(runner: Runner, project: str, timer: bool, missing_hint: str = "") -> str:
     ids = dbread.container_ids(runner.run, project, "db")
     if len(ids) > 1:
         raise DbContainerError(f"{len(ids)} db containers for project {project}")
     if not ids:
         if timer:
             raise _Skip(f"academy-vps: daily backup skipped: no db container for project {project}")
-        raise DbContainerError(f"no db container for project {project}")
+        raise DbContainerError(f"no db container for project {project}{missing_hint}")
     if not dbread.is_running(runner.run, ids[0]):
         raise DbContainerError(f"db container {ids[0]} is not running; start it with: docker start {ids[0]}")
     return ids[0]
@@ -179,7 +182,14 @@ def _database_part(progress: Progress, ctx: Context) -> str:
     return f"database {database} is {progress.database}"
 
 
-def _restore(held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int, stderr: TextIO) -> int:
+def _next_deploy(current: state.State) -> list[str]:
+    """The deploy that starts web again: the current release, or main before the first deploy."""
+    return ["deploy", current.current.sha if current.current is not None else "main"]
+
+
+def _restore(
+    held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int, stderr: TextIO, next_deploy: str
+) -> int:
     progress = Progress()
     try:
         backup.stop_web(ctx.runner, project, progress)
@@ -190,9 +200,11 @@ def _restore(held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int
             f" {_database_part(progress, ctx)}; pre-restore dump: {_dump_part(progress)}",
             file=stderr,
         )
+        print(f"academy-vps: web starts with the next deploy: {next_deploy}", file=stderr)
         return 1
     web = "web is stopped (restore never starts it)" if progress.web_ids else "there is no web container"
     ctx.say(f"academy-vps: restored {dump_path}; {web}; pre-restore dump: {_dump_part(progress)}")
+    ctx.say(f"academy-vps: web starts with the next deploy: {next_deploy}")
     return 0
 
 
@@ -227,7 +239,7 @@ def _deploy(
         lines += plan.advice
         if plan.context is not None and progress.database != backup.UNCHANGED:
             lines.append(f"academy-vps: {_database_part(progress, plan.context)}")
-        last = d.printed(["deploy", d.state.current.sha] if d.state.current is not None else ["deploy", "main"])
+        last = d.printed(_next_deploy(d.state))
         lines += [
             "academy-vps: nothing was undone; the stack is as that step left it and web may be stopped"
             f" (see: {d.printed(['status'])})",
@@ -264,6 +276,7 @@ def main(
     stderr: TextIO,
     statvfs: host.Statvfs = os.statvfs,
     fetch: smoke.Fetch = smoke.fetch,
+    read_secret: Callable[[str], str] = getpass.getpass,
 ) -> int:
     """environ is the operator's environment; a command that starts a child passes it to run.Runner, which keeps
     only the keys of run.CHILD_ENVIRONMENT_KEYS."""
@@ -296,7 +309,11 @@ def main(
                 host.check_proxy(runner.run, config.proxy_container)
                 say("academy-vps: config OK")
                 return 0
-            host.require_free(statvfs, config.backup_dir, host.BACKUP_DIR_FLOOR_BYTES)
+            printed = functools.partial(printed_command, args.config)
+            seed_input = seed.ask(stdin, stdout, read_secret) if command == "seed" else None
+            seed_release = ""
+            if command != "seed":
+                host.require_free(statvfs, config.backup_dir, host.BACKUP_DIR_FLOOR_BYTES)
             dump_path, dump_fd = "", -1
             dump_file = args.file if command == "restore" else getattr(args, "restore_db", None)
             if dump_file is not None:
@@ -323,7 +340,18 @@ def main(
                 target = _deploy_target(args, config, state.load(config.root), runner, (dump_path, dump_fd))
                 plan = deploy.phase_b(target, runner, statvfs, say)
                 return _deploy(held, target, plan, runner, fetch, statvfs, say, stderr)
-            db_id = _db_container(runner, config.project, timer)
+            current = state.load(config.root) if command in ("restore", "seed") else state.State()
+            if command == "seed":
+                if current.current is None:
+                    first = printed(["deploy", "main"])
+                    raise deploy.DeployRefusedError(f"no current release; deploy first: {first}")
+                seed_release = current.current.sha
+                host.check_docker(runner.run)
+            hint = ""
+            if command == "restore":
+                instead = printed([*_next_deploy(current), "--restore-db", dump_path])
+                hint = f"; restore through a deploy instead: {instead}"
+            db_id = _db_container(runner, config.project, timer, hint)
             ctx = Context(
                 runner=runner,
                 db_id=db_id,
@@ -334,7 +362,7 @@ def main(
                 now=lambda: datetime.now(UTC),
                 restoring=dump_path if command == "restore" else None,
             )
-            if command == "backup" and not dbread.database_exists(runner.run, db_id, ctx.user, ctx.database):
+            if command in ("backup", "seed") and not dbread.database_exists(runner.run, db_id, ctx.user, ctx.database):
                 if timer:
                     raise _Skip(f"academy-vps: daily backup skipped: database {ctx.database} does not exist")
                 raise backup.DatabaseMissingError(ctx.database)
@@ -358,6 +386,13 @@ def main(
             return refuse(backup.first_line(error))
         if command == "backup":
             return _backup(held, ctx, stderr)
-        return _restore(held, ctx, config.project, dump_path, dump_fd, stderr)
+        if seed_input is not None:
+            try:
+                seed.run_seed(runner, config, seed_release, seed_input, say)
+            except (Exception, KeyboardInterrupt) as error:
+                print(f"academy-vps: seed FAILED: {backup.first_line(error)}", file=stderr, flush=True)
+                return 1
+            return 0
+        return _restore(held, ctx, config.project, dump_path, dump_fd, stderr, printed(_next_deploy(current)))
     # ExitStack could suppress an exception as far as the type checker knows; none of its callbacks does.
     raise AssertionError("every branch of the with block returns")

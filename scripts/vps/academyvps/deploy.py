@@ -1,17 +1,17 @@
 """deploy and rollback, phases B and C (ADR-0014 items 3 to 5).
 
 Phase B only reads. Phase C changes the stack in one order: stop workspaces, build, stop every web, stop workspaces
-again, start db alone, require no other session, guard, dump or restore, retag :dev, compose up, smoke, record. No
-step after the web stop starts web except compose up, so up is web's first start on the database the guard read.
-A failure undoes nothing and records nothing; the caller prints what to do. Every step prints its name; builds and
-compose calls write their output to <root>/state/<command>.log.
+again, start db alone, require no other session, guard, dump or restore, retag :dev, compose up, smoke, record,
+prune. No step after the web stop starts web except compose up, so up is web's first start on the database the
+guard read. A failure undoes nothing and records nothing; the caller prints what to do. Every step prints its name;
+builds and compose calls write their output to <root>/state/<command>.log.
 """
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from academyvps import backup, dbread, guard, host, release, smoke, state
+from academyvps import backup, dbread, guard, host, prune, release, smoke, state
 from academyvps.backup import Context, Progress
 from academyvps.config import Config
 from academyvps.lock import LockHeld
@@ -214,4 +214,6 @@ def phase_c(
     step("C11 smoke")
     smoke.check(run, fetch, config, d.release.tag)
     step("C12 state")
-    state.write(held, config.root, state.advanced(d.state, d.release.sha, now()))
+    recorded = state.advanced(d.state, d.release.sha, now())
+    state.write(held, config.root, recorded)
+    prune.prune(runner, _repo(d), config.root, recorded, say)
