@@ -56,7 +56,7 @@ interface StoredEnd {
  * Narrows a stored attempt row to its end without an assertion. Called inside the transaction, so a
  * throw rolls it back and ends in finish-failed rather than in an invented end.
  */
-function toAttemptEnd(attemptId: string, row: StoredEnd): AttemptEnd {
+export function toAttemptEnd(attemptId: string, row: StoredEnd): AttemptEnd {
   if (row.status === "running") throw new AttemptStillRunningError(attemptId);
   if (row.finishedAt === null) throw new FinishedAttemptWithoutEndError(attemptId);
   return { status: row.status, finishedAt: row.finishedAt };
