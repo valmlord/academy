@@ -67,11 +67,13 @@ exists (ADR-0002 item 10). Migrations are forward-only and run at web start (ADR
    when the caller passes one (the deploy's schema guard, #313), runs before the swap. `restore` never starts web; a
    deploy starts it after the schema guard (#313). When the swap step itself fails, the tool reports the database as
    unchanged only when Postgres rejected the swap (psql's error, the transaction rolled back); any other failure is
-   reported as unknown, with a query the operator runs ten seconds later, because the swap may still complete in the
+   reported as unknown, with a check the operator runs ten seconds later, because the swap may still complete in the
    db container after the tool's client has gone. The operator restores only dumps this tool wrote: `pg_restore` runs
    as the database superuser, so a crafted dump runs any SQL it holds. The tool reaches Postgres only through `docker
    exec` into the db container (ADR-0007 item 8 as amended by #345). Off-host copy: the operator pulls the directory;
    dumps (and the laptop copy) hold password hashes and live session tokens. Workspace volumes are not backed up.
+   `backup` and `restore` refuse below 1 GiB free in the backup directory, and `restore` also below 2 GiB free under
+   Docker's data root (when the host sees that path), where `<db>__restore` sits beside `<db>` while it runs.
 9. **Acceptance of a host (#313).** `probe-isolation.sh academy-vps vps --rows all` and `probe-egress.sh academy-vps
    vps` run on the host after the first deploy and after any change of Docker, the kernel or the compose networks.
    ADR-0002 #293 precondition (e) is accepted from Docker's documentation and CI; no red run is made on this host.
