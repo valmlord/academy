@@ -1,0 +1,10 @@
+# Daily at 03:30 host time; Persistent catches up a run missed while the host was off.
+[Unit]
+Description=academy daily database dump
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

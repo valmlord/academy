@@ -16,6 +16,7 @@ docs/architecture.md      platform components
 docs/adr/                 architecture decisions
 docs/courses/<course-id>/ reference program of each course (reference.md)
 docs/check-exit-codes.md  how a command check's grader ends, for every course
+docs/deploy-vps.md        running the platform on a VPS inside a tailnet (ADR-0014)
 packages/lesson-schema/   lesson contract between the teams + validator
 course/                   course content (written by the methodologists)
 design/                   flows, design system and page prototypes (written by the design team, ADR-0006)
