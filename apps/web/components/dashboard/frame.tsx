@@ -1,12 +1,12 @@
-import type { ReactElement, ReactNode, Ref } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { homeTitle } from "@/lib/copy";
 
-// The dashboard's main, which (dashboard)/layout.tsx renders above loading.tsx's boundary, so the swap from the
-// fallback to the page keeps main and focus on it (#309); and the column, h1 and ES6 container that loading.tsx
-// and page.tsx render inside it (#270 D5).
+// The dashboard's main, which (dashboard)/layout.tsx renders above the page's Suspense boundary, so the swap from the
+// loading state to the content keeps main and focus on it (#309); and the column, h1 and ES6 container that
+// page.tsx renders in it, the container before the boundary so one element serves the loading state and the content.
 
 const MAIN_ID = "main";
-const STATUS_ID = "dashboard-status";
+export const DASHBOARD_STATUS_ID = "dashboard-status";
 
 export function DashboardMain({ children }: { children: ReactNode }): ReactElement {
   return (
@@ -25,7 +25,7 @@ export function DashboardFrame({ children }: { children: ReactNode }): ReactElem
   );
 }
 
-// Its text is never React's (no children); on the page DashboardRetryFocus writes it through `ref` (AN1).
-export function DashboardStatus({ ref }: { ref?: Ref<HTMLDivElement> }): ReactElement {
-  return <div ref={ref} id={STATUS_ID} role="status" aria-live="polite" className="sr-only" />;
+// Its text is never React's (no children); DashboardRetryFocus writes it by id (AN1).
+export function DashboardStatus(): ReactElement {
+  return <div id={DASHBOARD_STATUS_ID} role="status" aria-live="polite" className="sr-only" />;
 }

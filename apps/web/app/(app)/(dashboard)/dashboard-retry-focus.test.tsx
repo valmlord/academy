@@ -22,6 +22,7 @@ import {
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
+import { resolveServerTree } from "@/test/server-tree";
 import DashboardPage from "./page";
 
 // The dashboard's retries on the real page with the refresh answer held: where focus lands when a block's retry
@@ -75,7 +76,7 @@ function breakFile(rel: string): () => void {
 async function renderDashboard(): Promise<void> {
   render(
     <DashboardMain>
-      <RetriedPage initial={await DashboardPage()} />
+      <RetriedPage initial={await resolveServerTree(await DashboardPage())} />
     </DashboardMain>,
   );
 }
@@ -86,7 +87,7 @@ async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
     <>
       <a href="/">Главная</a>
       <DashboardMain>
-        <RetriedPage initial={await DashboardPage()} />
+        <RetriedPage initial={await resolveServerTree(await DashboardPage())} />
       </DashboardMain>
     </>,
   );
@@ -95,7 +96,7 @@ async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
 
 /** Queues the page as the fixture reads now; a retry's answer must be queued before its press. */
 async function queueDashboard(): Promise<void> {
-  queueRetryAnswer(await DashboardPage());
+  queueRetryAnswer(await resolveServerTree(await DashboardPage()));
 }
 
 function main(): HTMLElement {
@@ -602,9 +603,11 @@ describe("the dashboard status container after a retry (AN1)", () => {
   it("announces nothing on an update without a retry (AN1, D3)", async () => {
     makeBrokenCourseReadable(fixture);
     useCourseRoot(fixture.root);
-    const { rerender } = render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
+    const { rerender } = render(
+      <DashboardMain>{await resolveServerTree(await DashboardPage())}</DashboardMain>,
+    );
     breakFile(BROKEN_MODULE);
-    const page = await DashboardPage();
+    const page = await resolveServerTree(await DashboardPage());
 
     act(() => {
       rerender(<DashboardMain>{page}</DashboardMain>);

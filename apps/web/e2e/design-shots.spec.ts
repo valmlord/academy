@@ -8,8 +8,8 @@ import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import {
   boundaryPrefetchOfRootEnded,
-  type HeldNavigation,
-  holdClientNavigationToRoot,
+  holdDashboardRead,
+  LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
 
 // Screenshots of the dashboard, catalog, lesson and not-found pages for the design conformance check
@@ -82,7 +82,7 @@ for (const { slug, url } of PAGES) {
   }
 }
 
-// The loading state from a held client navigation to / (a first load cannot be held).
+// The loading state of a client navigation to / whose dashboard read the server holds (a first load cannot be held).
 for (const width of WIDTHS) {
   for (const theme of THEMES) {
     test(`writes dashboard/app-loading-${width}-${theme}.png from a held navigation to /`, async ({
@@ -94,7 +94,6 @@ for (const width of WIDTHS) {
         viewport: { width, height: SHOT_HEIGHT },
         storageState: STORAGE_STATE,
       });
-      let navigation: HeldNavigation | undefined;
       try {
         const page = await context.newPage();
         await useOwnBucket(page);
@@ -106,9 +105,11 @@ for (const width of WIDTHS) {
           "hydrated before the navigation",
         );
         await prefetchEnded;
-        navigation = await holdClientNavigationToRoot(page);
+        await holdDashboardRead(context, LOADING_STATE_HOLD_MS);
+        const clickedAt = Date.now();
         await page.getByRole("banner").getByRole("link", { name: homeTitle }).click();
-        await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
+        const skeletons = page.locator('[data-slot="skeleton"]');
+        await expect(skeletons.first()).toBeVisible();
 
         if (theme === "dark") await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
         else await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
@@ -116,8 +117,13 @@ for (const width of WIDTHS) {
           path: path.join(shotsDir, "dashboard", `app-loading-${width}-${theme}.png`),
           fullPage: true,
         });
+        // A shot taken after the hold ended would file the content as the loading state.
+        await expect(skeletons).toHaveCount(7);
+        test.info().annotations.push({
+          type: "ms from the click to the check after the screenshot",
+          description: String(Date.now() - clickedAt),
+        });
       } finally {
-        navigation?.release();
         await context.close();
       }
     });

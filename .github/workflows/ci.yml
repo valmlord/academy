@@ -156,8 +156,8 @@ jobs:
     timeout-minutes: 75
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
-      # compose.e2e-hold.yaml turns on web's e2e read hold (ADR-0008 item 9 as amended by #359); the fixture-root step
-      # below names its own file set without it. apps/web/lib/disposable-stack.test.ts mirrors this value.
+      # compose.e2e-hold.yaml turns on the dashboard read hold (ADR-0008 item 9 as amended by #359) that the #309 focus
+      # test uses (#334); the fixture-root step below names its own file set without it. apps/web/lib/disposable-stack.test.ts mirrors this value.
       COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml
       # Not the owner's project or port, so the destructive specs' origin check treats this stack like any
       # disposable one (#96).
