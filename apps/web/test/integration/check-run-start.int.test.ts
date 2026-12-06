@@ -7,7 +7,7 @@ import { type StartDeps, type StartOutcome, startCheckRun } from "@/lib/check-ru
 import type { OutcomeTarget } from "@/lib/progress/outcome-writer";
 import { type CollectingLog, collectingLog, expectNoSecretInLog } from "@/test/log-absence";
 import { commandCheck, lessonWith, quizCheck } from "@/test/progress-facts";
-import { backendPid, waitUntilBlockedBy } from "./check-run-helpers";
+import { backendPid, LOWER_BOUND_MARGIN_MS, waitUntilBlockedBy } from "./check-run-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import {
   COURSE_ID,
@@ -34,8 +34,6 @@ const KEY: SeededLesson = { userId: USER_ID, courseId: COURSE_ID, lessonId: less
 const LOCK_HASH = String(checkRunLockKey(KEY)[1]);
 // The start must settle within this after its call: the lock_timeout bounds its wait.
 const START_SETTLE_LIMIT_MS = 5_000;
-// Absorbs timer granularity between performance.now() and the server's lock_timeout.
-const LOWER_BOUND_MARGIN_MS = 100;
 
 const ATTEMPTS = `SELECT id, status, included_check_ids, included_check_kinds FROM attempts`;
 
@@ -44,8 +42,8 @@ function target(checks: Check[]): OutcomeTarget {
 }
 
 function startDeps(): { deps: StartDeps; registry: CheckRunRegistry; collected: CollectingLog } {
-  const registry = new CheckRunRegistry();
   const collected = collectingLog();
+  const registry = new CheckRunRegistry(collected.log);
   return { deps: { registry, log: collected.log }, registry, collected };
 }
 

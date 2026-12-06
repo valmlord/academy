@@ -717,3 +717,25 @@ in one transaction, and drops the replaced database and the temporary databases 
 migrations and never writes into the live database; it replaces it only after stopping every web container and
 finding no other client session connected to it (ADR-0014 item 8). After a swap the live database holds what the dump
 held; `apps/web` migrates it forward at its next start (item 8).
+
+### Amended by #342 (Accepted), 2026-12-06
+
+Item 10: changes R34-14, R34-15 and S13 (the startup sweep and the run deadline of #34, built by #342). Accepted by
+Stepan on 2026-12-06 in the #342 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original
+stays above and this text wins.
+
+- R34-15, "is finished by the live process": an attempt that no call can finish is left `running`, and the call
+  writes nothing (the deadline answers `attempt-unfinishable`). There are two such causes. No included check: only
+  a hand-seeded row has none (the start refuses an empty run, R34-2); deleting it, or setting it final by hand,
+  clears it, and the next start's recompute (rule 7(b)) converges its progress row. A stored check kind the running
+  code does not know: a migration that drops a kind fails while any row holds it, so this is reached only when an
+  older web image runs against a database a newer image migrated and wrote that kind into (a rollback); starting a
+  web image that knows the kind again clears it, and the next call there finishes the attempt.
+- R34-14, "for each attempt still `running`", and S13's replacement, "At startup every attempt still `running`
+  gets ...": they apply to each attempt still `running` whose lesson is visible (ADR-0009 item 5) in a course that
+  reads. An attempt of another lesson (not visible, its course failing, unlisted or the course root failing) is
+  left `running` with its rows unchanged and is swept at the first start that shows its lesson; it blocks only
+  starts of that lesson, which cannot be reached while it is not visible. An attempt whose sweep transaction fails
+  (a lock held longer than `lock_timeout` 2 s, any other error) is logged, left `running` and retried at the next
+  start, as rule 7(b) does for a failed row. An attempt that no call can finish (the R34-15 point above) is logged
+  at every start with its recovery and left `running` until that recovery.

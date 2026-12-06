@@ -56,7 +56,7 @@ interface StoredEnd {
  * Narrows a stored attempt row to its end without an assertion. Called inside the transaction, so a
  * throw rolls it back and ends in finish-failed rather than in an invented end.
  */
-function toAttemptEnd(attemptId: string, row: StoredEnd): AttemptEnd {
+export function toAttemptEnd(attemptId: string, row: StoredEnd): AttemptEnd {
   if (row.status === "running") throw new AttemptStillRunningError(attemptId);
   if (row.finishedAt === null) throw new FinishedAttemptWithoutEndError(attemptId);
   return { status: row.status, finishedAt: row.finishedAt };
@@ -118,7 +118,8 @@ async function decideFinish(
  * Finishes the run with the aggregate status of its rows. Every failure of the transaction ends in one
  * finish-failed record and the finish-failed outcome, with no event and the registry entry kept; a
  * missing row ends in rows-missing with nothing written. Only finished and already-finished close the
- * entry; a listener that throws in `closeAttempt` rejects the call after the commit, with no record.
+ * entry; a listener that throws or rejects in `closeAttempt` is removed and logged as listener-failed,
+ * and the call still returns its outcome.
  */
 export async function finishCheckRun(
   db: Database,

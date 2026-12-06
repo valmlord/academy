@@ -1,5 +1,4 @@
 import { createDb } from "@academy/db";
-import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EveryCourse } from "@/lib/course/courses";
@@ -7,7 +6,8 @@ import { CourseReadError, CourseRootReadError } from "@/lib/course/errors";
 import type { CourseTree } from "@/lib/course/read";
 import { recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
 import { recomputeOutcomesOnStartup } from "@/lib/progress/recompute";
-import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { commandCheck } from "@/test/progress-facts";
+import { readyLesson, tree } from "./course-tree";
 import { type TestDatabase, testDatabase } from "./db";
 import {
   COURSE_ID,
@@ -29,38 +29,6 @@ afterEach(async () => {
 const USER = "user_a";
 // A lock held longer than this bound means the recompute waited for it instead of timing out.
 const LOCKED_CALL_BOUND_MS = 10_000;
-
-function readyLesson(id: string, checks: Check[], status: Lesson["status"] = "ready"): Lesson {
-  return { ...lessonWith(checks), id, status };
-}
-
-function tree(lessons: Lesson[], courseId = COURSE_ID): CourseTree {
-  return {
-    id: courseId,
-    title: "Course",
-    description: "A course.",
-    dir: courseId,
-    modules: [
-      {
-        dir: "00-module",
-        number: "00",
-        module: {
-          id: "module",
-          title: "Module",
-          summary: "S.",
-          outcomes: [],
-          status: "ready",
-          lessons: lessons.map((_, index) => `0${index + 1}-lesson`),
-        },
-        lessons: lessons.map((lesson, index) => ({
-          dir: `00-module/0${index + 1}-lesson`,
-          number: `0${index + 1}`,
-          lesson,
-        })),
-      },
-    ],
-  };
-}
 
 function key(lessonId: string, userId = USER): SeededLesson {
   return { userId, courseId: COURSE_ID, lessonId };

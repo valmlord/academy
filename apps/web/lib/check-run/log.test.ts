@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { classifyFailure, formatCheckRunLogLine } from "./log";
+import { checkRunLogLevel, classifyFailure, formatCheckRunLogLine } from "./log";
 
 // Upper case, so it can never pass the id pattern, and found nowhere else in the lines checked.
 const MARKER = "LOG-MARKER-Q7X";
@@ -75,5 +75,29 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     expect(line).toBe(
       "web: check run ? course=? lesson=l check=? missing=? failure=? constraint=?",
     );
+  });
+
+  it("U-log-6 logs a gone attempt at warn and an unfinishable or failed deadline at error", () => {
+    const lessonIds = { courseId: "c", lessonId: "l" };
+
+    const lines = [
+      formatCheckRunLogLine({ event: "deadline-attempt-gone", ...lessonIds }),
+      formatCheckRunLogLine({ event: "deadline-attempt-unfinishable", ...lessonIds }),
+      formatCheckRunLogLine({
+        event: "deadline-failed",
+        ...lessonIds,
+        failure: "lock-timeout",
+        constraint: "none",
+      }),
+    ];
+
+    expect(checkRunLogLevel("deadline-attempt-gone")).toBe("warn");
+    expect(checkRunLogLevel("deadline-attempt-unfinishable")).toBe("error");
+    expect(checkRunLogLevel("deadline-failed")).toBe("error");
+    expect(lines).toEqual([
+      "web: check run deadline-attempt-gone course=c lesson=l",
+      "web: check run deadline-attempt-unfinishable course=c lesson=l",
+      "web: check run deadline-failed course=c lesson=l failure=lock-timeout",
+    ]);
   });
 });

@@ -1,0 +1,73 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import type { SessionData } from "@/lib/session-reader";
+import { expectNoSecretInLog } from "@/test/log-absence";
+import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { type CheckReadDeps, createCheckReads } from "./reads";
+
+const USER_ID = "b8e2d4f6-3a5c-4e7b-9d1f-6c8a0e2b4d93";
+const ATTEMPT_ID = "f1a3c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e15";
+const COURSE_ID = "agentic-dev";
+const LESSON = lessonWith([commandCheck("a")]);
+const SESSION: SessionData = {
+  user: { id: USER_ID, email: "learner@example.com" },
+  session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
+};
+
+// Holds the ids in its message and in its cause's detail, as a database error can.
+function databaseDown(): Error {
+  return new Error(`read of ${ATTEMPT_ID} for ${USER_ID} failed`, {
+    cause: { code: "08006", detail: `Key (id)=(${ATTEMPT_ID})` },
+  });
+}
+
+type Step = "session" | "lookup" | "state" | "attempt";
+
+function readsFailingAt(step: Step, lines: string[]) {
+  const deps: CheckReadDeps = {
+    lookupTarget: async (userId, courseId) => {
+      if (step === "lookup") throw databaseDown();
+      return { userId, courseId: String(courseId), lesson: LESSON };
+    },
+    // Reached only in the rows whose step is the data read, so they always reject.
+    readState: async () => {
+      throw databaseDown();
+    },
+    readAttempt: async () => {
+      throw databaseDown();
+    },
+    log: (line) => lines.push(line),
+  };
+  const readSession = async (): Promise<SessionData | null> => {
+    if (step === "session") throw databaseDown();
+    return SESSION;
+  };
+  return { reads: createCheckReads(deps), readSession };
+}
+
+describe("createCheckReads", () => {
+  it.each([
+    { read: "readCheckState", step: "session" },
+    { read: "readCheckState", step: "state" },
+    { read: "readAttempt", step: "session" },
+    { read: "readAttempt", step: "lookup" },
+    { read: "readAttempt", step: "attempt" },
+  ] as const)(
+    "R4 answers failed with one fixed line when $read's $step rejects",
+    async ({ read, step }) => {
+      const lines: string[] = [];
+      const { reads, readSession } = readsFailingAt(step, lines);
+
+      const result =
+        read === "readCheckState"
+          ? await reads.readCheckState(readSession, COURSE_ID, LESSON.id)
+          : await reads.readAttempt(readSession, COURSE_ID, LESSON.id, ATTEMPT_ID);
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(lines).toEqual([
+        "web: check state read failed failure=connection-failure constraint=none",
+      ]);
+      expectNoSecretInLog(lines, [USER_ID, ATTEMPT_ID]);
+    },
+  );
+});

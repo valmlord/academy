@@ -4,7 +4,7 @@
 # name: project academy-<run>, image tag <run>, workspace instance <run>, host ports per run (t31: 55432/53080,
 # t32: 55433/53081), and every compose call gets an explicit environment through `env -i`, so neither the root .env
 # nor the caller's shell can change the project, a tag or a port.
-#   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<absolute dir>]]
+#   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--handover] [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
@@ -20,17 +20,21 @@
 # final check always run once the preflight passed.
 # With --e2e the stack's web, the fixture-root web included, also gets compose.e2e-hold.yaml (the e2e read hold of
 # ADR-0008 item 9 as amended by #359); check-image-migrations.sh's one-off web containers keep the db-port file set.
+# --handover also runs the AC68 handover spec (#334) right after the e2e suite, with E2E_HANDOVER_REPETITIONS passed
+# through from the caller when set (10 otherwise).
 # Exit 0 only when every check passed, every red run failed as expected and the teardown left nothing behind.
 set -euo pipefail
 
 # Arguments first: no docker call and no file before the run is known.
 run=""
 with_e2e=""
+with_handover=""
 design_shots=""
 for arg in "$@"; do
   case $arg in
     t31 | t32) run=$arg ;;
     --e2e) with_e2e=1 ;;
+    --handover) with_handover=1 ;;
     --design-shots=*)
       design_shots=${arg#--design-shots=}
       if [[ $design_shots != /* ]] || [ ! -d "$design_shots" ]; then
@@ -48,6 +52,10 @@ run=${run:-t31}
 # The shots are taken inside the e2e stages; without them the argument would do nothing.
 if [ -n "$design_shots" ] && [ -z "$with_e2e" ]; then
   echo "--design-shots needs --e2e"
+  exit 1
+fi
+if [ -n "$with_handover" ] && [ -z "$with_e2e" ]; then
+  echo "--handover needs --e2e"
   exit 1
 fi
 # Not the owner's 5432/3080, and one pair per run, so the owner's stack and both runs can live side by side.
@@ -421,6 +429,18 @@ run_e2e_stages() {
     E2E_FIREFOX=1 E2E_DISPOSABLE_STACK=1)
   if "${e2e_env[@]}" pnpm seed; then echo "$PREFIX OK seed"; else echo "$PREFIX FAIL seed"; status=1; fi
   if "${e2e_env[@]}" pnpm test:e2e; then echo "$PREFIX OK e2e"; else echo "$PREFIX FAIL e2e"; status=1; fi
+  if [ -n "$with_handover" ]; then
+    rm -f apps/web/test-results/handover.json
+    if "${e2e_env[@]}" E2E_HANDOVER=1 ${E2E_HANDOVER_REPETITIONS:+"E2E_HANDOVER_REPETITIONS=$E2E_HANDOVER_REPETITIONS"} \
+      PLAYWRIGHT_JSON_OUTPUT_NAME=test-results/handover.json pnpm --filter @academy/web exec playwright test \
+      e2e/handover.spec.ts --project=chromium --workers=2 --output test-results/handover --reporter=list,json &&
+      report_ran_every_test handover; then
+      echo "$PREFIX OK handover"
+    else
+      echo "$PREFIX FAIL handover"
+      status=1
+    fi
+  fi
   # #192: volume-recreated.spec.ts removes one lesson's workspace container and volume of this run's instance and
   # takes the recreated-note screenshots and the destructive button colours (under --design-shots when given).
   rm -f apps/web/test-results/volume-recreated.json

@@ -2,7 +2,6 @@ import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { cookies } from "next/headers";
-import { type ReactElement, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
@@ -17,6 +16,7 @@ import {
   rootErrorTitle,
   startLessonLabel,
 } from "@/lib/copy";
+import { READ_HOLD_COOKIE } from "@/lib/e2e-read-hold";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import {
@@ -29,8 +29,8 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import { holdServerTree, resolveServerTree } from "@/test/server-tree";
 import DashboardLayout from "./layout";
-import DashboardLoading from "./loading";
 import DashboardPage from "./page";
 
 // The dashboard page over fixture roots, through the real every-course read: the Card of the first course with
@@ -50,7 +50,17 @@ vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),
 }));
-vi.mock("next/headers", () => ({ cookies: vi.fn() }));
+// The cookies a request carries; the fake cookie store reads from it.
+const jar = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+  })),
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/",
@@ -84,7 +94,7 @@ function useThreeCourses(): void {
 }
 
 async function renderDashboard(): Promise<HTMLElement> {
-  render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
+  render(<DashboardMain>{await resolveServerTree(await DashboardPage())}</DashboardMain>);
   return screen.getByRole("main");
 }
 
@@ -525,45 +535,61 @@ describe("the dashboard page", () => {
   );
 });
 
-describe("the dashboard layout around the loading fallback and the page", () => {
-  function Revealed({ view }: { view: Promise<ReactElement> }): ReactElement {
-    return use(view);
-  }
-
-  it("keeps focus on main when the page replaces the loading fallback (#309)", async () => {
+describe("the dashboard layout around the page's loading state and content (#309, #334)", () => {
+  it("keeps main, focus on main and the status element when the content replaces the loading state (#309, AC73)", async () => {
     useThreeCourses();
-    let reveal = (_page: ReactElement): void => {};
-    const view = new Promise<ReactElement>((resolve) => {
-      reveal = resolve;
-    });
-    const tree = await DashboardLayout({
-      children: (
-        <Suspense fallback={<DashboardLoading />}>
-          <Revealed view={view} />
-        </Suspense>
-      ),
-      params: Promise.resolve({}),
-    });
+    const { tree, reveal } = holdServerTree(await DashboardPage());
+    const layout = await DashboardLayout({ children: tree, params: Promise.resolve({}) });
     await act(async () => {
-      render(tree);
+      render(layout);
     });
     const main = screen.getByRole("main");
     expect(main.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    const status = main.querySelector("#dashboard-status");
+    expect(status).not.toBeNull();
+    const h1 = main.querySelector("h1");
     act(() => main.focus());
     expect(document.activeElement).toBe(main);
 
-    const page = await DashboardPage();
-    await act(async () => reveal(page));
+    await reveal();
 
     await screen.findByRole("link", { name: startLessonLabel });
     expect(screen.getByRole("main")).toBe(main);
     expect(document.activeElement).toBe(main);
+    expect(main.querySelector("#dashboard-status")).toBe(status);
+    expect(h1?.nextElementSibling).toBe(status);
+    expect(main.querySelector('[data-slot="skeleton"]')).toBeNull();
   });
 });
 
+// Under vitest's default 5 s test timeout, so a data part that never settles fails with this test's own message;
+// an unheld fixture read settles within milliseconds.
+const DATA_PART_DEADLINE_MS = 2_000;
+
+class DataPartDeadlineError extends Error {
+  constructor(ms: number) {
+    super(`the dashboard's data part did not settle within ${ms} ms after its hold ended`);
+    this.name = "DataPartDeadlineError";
+  }
+}
+
+async function settlesWithin<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    deadline = setTimeout(() => reject(new DataPartDeadlineError(ms)), ms);
+  });
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 describe("the e2e read hold (#359)", () => {
   afterEach(() => {
-    vi.mocked(cookies).mockReset();
+    vi.useRealTimers();
+    jar.clear();
+    vi.mocked(cookies).mockClear();
     vi.mocked(requireSession).mockReset().mockResolvedValue(SESSION);
   });
 
@@ -584,5 +610,37 @@ describe("the e2e read hold (#359)", () => {
     await expect(DashboardPage()).rejects.toBe(sessionError);
 
     expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("streams the shell at once and holds only the data part for the cookie's milliseconds", async () => {
+    useCourseRoot(fixture.root);
+    vi.stubEnv("ACADEMY_E2E_READ_HOLD", "1");
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", undefined);
+    jar.set(READ_HOLD_COOKIE, "3000");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const tick = (): Promise<"tick"> =>
+      new Promise((resolve) => {
+        setImmediate(() => resolve("tick"));
+      });
+
+    const page = DashboardPage();
+    const firstToSettle = await Promise.race([page.then((): "page" => "page"), tick()]);
+    // Checked before the page is awaited below: a page that holds would keep that await waiting on the faked timer.
+    expect(firstToSettle).toBe("page");
+    const data = resolveServerTree(await page);
+    // One macrotask lets the data part read the cookie and arm its hold, the only faked timer the page starts. The
+    // effect is what counts: the course root is not listed until that timer fires, and is listed once it has.
+    await tick();
+    expect(cookies).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(fsCalls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.useRealTimers();
+    await expect(settlesWithin(data, DATA_PART_DEADLINE_MS)).resolves.toBeDefined();
+    expect(fsCalls).toContain('listDirs ""');
   });
 });

@@ -1,3 +1,4 @@
+import { createDb } from "@academy/db";
 import { sql } from "drizzle-orm";
 import type { CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import type { DbTransaction } from "@/lib/progress/facts";
@@ -7,6 +8,12 @@ import type { TestDatabase } from "./db";
 // the waiter only after that shows as a poll timeout or a lock-timeout start-failed, not as a hang.
 const LOCK_WAIT_LIMIT_MS = 5_000;
 const LOCK_WAIT_POLL_MS = 20;
+// Absorbs timer granularity between performance.now() and the server's lock_timeout.
+export const LOWER_BOUND_MARGIN_MS = 100;
+// A lock-bound test races its call against this: the 2 s lock_timeout plus 1 s for the statements
+// around the wait. A bound raised to this value or more loses the race, so the limit is kept this
+// tight rather than at the start test's settle limit.
+export const LOCK_BOUND_UPPER_MS = 3_000;
 
 export async function backendPid(tx: DbTransaction): Promise<number> {
   const { rows } = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
@@ -32,6 +39,56 @@ export async function waitUntilBlockedBy(db: TestDatabase, holderPid: number): P
     await new Promise((resolve) => setTimeout(resolve, LOCK_WAIT_POLL_MS));
   }
   throw new Error(`no backend waited on holder ${holderPid} within ${LOCK_WAIT_LIMIT_MS} ms`);
+}
+
+export interface Holder {
+  /** The holder's backend, for waitUntilBlockedBy. */
+  readonly pid: number;
+  /** Commits the holder's transaction and closes its handle; a later call waits for the same end. */
+  release(): Promise<void>;
+}
+
+/**
+ * Runs the statements in a transaction on a handle of its own and keeps it open, with every lock
+ * they took, until `release()`. The statements are constant text per kind of hold, so no test value
+ * reaches SQL text. Rejects, with the handle closed, when a statement fails.
+ */
+export async function holdLock(db: TestDatabase, statements: readonly string[]): Promise<Holder> {
+  const handle = createDb(db.url);
+  let open: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let signalHeld: (pid: number) => void = () => undefined;
+  const held = new Promise<number>((resolve) => {
+    signalHeld = resolve;
+  });
+  const holding = handle.db.transaction(async (tx) => {
+    const pid = await backendPid(tx);
+    for (const statement of statements) await tx.execute(statement);
+    signalHeld(pid);
+    await released;
+  });
+  // A holder that ended before it held resolves the race with undefined; a failed one rejects it.
+  const pid = await Promise.race([held, holding.then(() => undefined)]).catch(
+    async (error: unknown) => {
+      await handle.close();
+      throw error;
+    },
+  );
+  if (pid === undefined) {
+    await handle.close();
+    throw new Error("the lock holder ended before it held its locks");
+  }
+  let ended: Promise<void> | undefined;
+  return {
+    pid,
+    release: () => {
+      open();
+      ended ??= holding.finally(() => handle.close());
+      return ended;
+    },
+  };
 }
 
 /** Subscribes to the attempt's live entry and returns the array every later event is pushed to. */
