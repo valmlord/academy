@@ -11,6 +11,7 @@ import type {
   WorkspaceFailure,
   WorkspaceKey,
 } from "./client";
+import type { CheckRunningRefusal } from "./maintenance";
 
 // The logic of the lesson page's environment actions (#32 design 3.3 layer 1); the server action module only
 // wires the data access layer in. Every action reads the session first and takes nothing but the course and
@@ -32,6 +33,11 @@ export type EnvironmentResult =
   // Stopped after an out-of-memory kill (ADR-0010 item 4 `exit.reason`), for the memory-limit copy.
   | { kind: "limits" }
   | WorkspaceFailure;
+
+/** What restart and reset can answer: an environment result, or the refusal while a check runs (R34-18). */
+export type MaintenanceResult = EnvironmentResult | CheckRunningRefusal;
+
+export type { CheckRunningRefusal };
 
 export type ReadSession = () => Promise<SessionData | null>;
 

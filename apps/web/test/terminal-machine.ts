@@ -6,6 +6,7 @@ import type {
   AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
+  MaintenanceResult,
   OpenTerminalResult,
 } from "@/lib/workspace/environment";
 
@@ -122,8 +123,8 @@ export interface Harness {
   starts: Deferred<EnvironmentResult>[];
   opens: Deferred<OpenTerminalResult>[];
   records: Deferred<LessonStartedResult>[];
-  restarts: Deferred<EnvironmentResult>[];
-  resets: Deferred<EnvironmentResult>[];
+  restarts: Deferred<MaintenanceResult>[];
+  resets: Deferred<MaintenanceResult>[];
   agentKeyReads: Deferred<AgentKeyResult>[];
   /** For each agent key read: how many start and openTerminal calls were issued before it. */
   agentKeyReadIssuedAfter: number[];
@@ -148,8 +149,8 @@ export function harness(options: HarnessOptions = {}): Harness {
   const starts: Deferred<EnvironmentResult>[] = [];
   const opens: Deferred<OpenTerminalResult>[] = [];
   const records: Deferred<LessonStartedResult>[] = [];
-  const restarts: Deferred<EnvironmentResult>[] = [];
-  const resets: Deferred<EnvironmentResult>[] = [];
+  const restarts: Deferred<MaintenanceResult>[] = [];
+  const resets: Deferred<MaintenanceResult>[] = [];
   const agentKeyReads: Deferred<AgentKeyResult>[] = [];
   const agentKeyReadIssuedAfter: number[] = [];
   const statuses: TerminalStatus[] = [];
