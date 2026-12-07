@@ -57,3 +57,14 @@ export class MigrationError extends Error {
     this.stage = stage;
   }
 }
+
+/**
+ * Handed to pg-pool's `release(err)` so it ends a pool client instead of keeping it. It never reaches
+ * a caller or a log: the caller still gets the transaction's own outcome.
+ */
+export class PoolClientDiscardedError extends Error {
+  constructor() {
+    super("pool client discarded: its transaction did not begin or did not end idle");
+    this.name = "PoolClientDiscardedError";
+  }
+}
