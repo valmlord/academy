@@ -1,10 +1,14 @@
 import { dbErrorConstraint } from "../db-error";
+// The client module is server-only and loads node:http; only its type may come in, and the inline
+// `import { type ... }` form would keep a runtime import of the module under verbatimModuleSyntax.
+import type { StreamFault } from "../workspace/check-run-client";
 
-// What the check run writer may print, closed by construction. A failing statement's error carries
-// its params in the message (Drizzle's "Failed query: ... params: ...") and the row in the pg cause's
-// detail, which can hold the grader's stdout, the attempt id, the user id or the lock hash. So no
-// record field holds text taken from an error: every field is a closed string union, an id or a
-// count, and an error reaches a record only as the class and constraint classifyFailure picks.
+// What the check run writers and the run driver may print, closed by construction. A failing
+// statement's error carries its params in the message (Drizzle's "Failed query: ... params: ...") and
+// the row in the pg cause's detail, which can hold the grader's stdout, the attempt id, the user id or
+// the lock hash. So no record field holds text taken from an error: every field is a closed string
+// union, a boolean, an id or a number (a count or an HTTP status), and an error reaches a record only
+// as the class and constraint classifyFailure picks.
 
 const LOG_FAILURE_CLASSES = [
   "unique-violation",
@@ -26,6 +30,21 @@ const LOG_CONSTRAINTS = [
   "none",
 ] as const;
 export type LogConstraint = (typeof LOG_CONSTRAINTS)[number];
+
+// The client exports StreamFault only as a type, and the formatter needs a runtime set. `satisfies`
+// refuses a name the client lacks and UnlistedStreamFault a fault this list lacks, so a fault added
+// to the client fails to compile here until the formatter can print it.
+const STREAM_FAULTS = [
+  "unconfigured",
+  "network",
+  "stream-cut",
+  "stream-error",
+  "malformed-line",
+  "oversize-line",
+  "inactivity",
+] as const satisfies readonly StreamFault[];
+type RequireNever<T extends never> = T;
+type UnlistedStreamFault = RequireNever<Exclude<StreamFault, (typeof STREAM_FAULTS)[number]>>;
 
 export interface ClassifiedFailure {
   readonly failure: LogFailureClass;
@@ -53,7 +72,14 @@ export type CheckRunLogRecord =
   | ({ readonly event: "listener-failed" } & ClassifiedFailure)
   | ({ readonly event: "deadline-attempt-gone" } & LessonIds)
   | ({ readonly event: "deadline-attempt-unfinishable" } & LessonIds)
-  | ({ readonly event: "deadline-failed" } & LessonIds & ClassifiedFailure);
+  | ({ readonly event: "deadline-failed" } & LessonIds & ClassifiedFailure)
+  | ({
+      readonly event: "service-fault";
+      readonly fault: StreamFault;
+      readonly hasStarted: boolean;
+    } & CheckIds)
+  | ({ readonly event: "service-refused"; readonly httpStatus: number } & CheckIds)
+  | ({ readonly event: "driver-failed" } & LessonIds & ClassifiedFailure);
 
 export type CheckRunLogEvent = CheckRunLogRecord["event"];
 
@@ -156,9 +182,17 @@ const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
   "deadline-attempt-gone": true,
   "deadline-attempt-unfinishable": true,
   "deadline-failed": true,
+  "service-fault": true,
+  "service-refused": true,
+  "driver-failed": true,
 };
 const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);
 const CONSTRAINT_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_CONSTRAINTS);
+const STREAM_FAULT_SET: ReadonlySet<unknown> = new Set<unknown>(STREAM_FAULTS);
+// The RFC 9110 status range. The client passes `statusCode ?? 0` for an answer with no code, which
+// therefore prints "?".
+const HTTP_STATUS_MIN = 100;
+const HTTP_STATUS_MAX = 599;
 // The lesson-schema slug, which course, lesson and check ids satisfy. Error text holds a space, a
 // colon or an upper-case letter, so it fails the pattern even when it sits in an id field.
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -171,12 +205,22 @@ const isCount = (value: unknown): boolean =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isFailureClass = (value: unknown): boolean => FAILURE_CLASS_SET.has(value);
 const isConstraint = (value: unknown): boolean => CONSTRAINT_SET.has(value);
+const isStreamFault = (value: unknown): boolean => STREAM_FAULT_SET.has(value);
+const isBoolean = (value: unknown): boolean => typeof value === "boolean";
+const isHttpStatus = (value: unknown): boolean =>
+  typeof value === "number" &&
+  Number.isSafeInteger(value) &&
+  value >= HTTP_STATUS_MIN &&
+  value <= HTTP_STATUS_MAX;
 
 const FIELDS = [
   ["courseId", "course", isSlug],
   ["lessonId", "lesson", isSlug],
   ["checkId", "check", isSlug],
   ["missingCount", "missing", isCount],
+  ["fault", "fault", isStreamFault],
+  ["hasStarted", "started", isBoolean],
+  ["httpStatus", "status", isHttpStatus],
   ["failure", "failure", isFailureClass],
   ["constraint", "constraint", isConstraint],
 ] as const;

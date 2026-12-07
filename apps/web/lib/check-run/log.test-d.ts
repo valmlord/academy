@@ -14,10 +14,20 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
     constraint: "none",
     detail: text,
   } as const;
+  const driverWithCheck = {
+    event: "driver-failed",
+    ...check,
+    failure: "other",
+    constraint: "none",
+  } as const;
 
-  // Controls: the two forms the writer uses compile.
+  // Controls: the two forms the writers use compile, and so does one record of each event the run
+  // driver (#383) is to log.
   log({ event: "result-lost", ...check, failure: "other", constraint: "none" });
   log({ event: "start-failed", ...lesson, ...classifyFailure(caught) });
+  log({ event: "service-fault", ...check, fault: "inactivity", hasStarted: true });
+  log({ event: "service-refused", ...check, httpStatus: 404 });
+  log({ event: "driver-failed", ...lesson, ...classifyFailure(caught) });
 
   // @ts-expect-error A (closed `failure` union): free text
   log({ event: "result-lost", ...check, failure: text, constraint: "none" });
@@ -33,4 +43,12 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log(withDetail);
   // @ts-expect-error G (the parameter is a record): a free line
   log(text);
+  // @ts-expect-error H (closed `fault` union): free text
+  log({ event: "service-fault", ...check, fault: text, hasStarted: false });
+  // @ts-expect-error I (`hasStarted` is a boolean): a string
+  log({ event: "service-fault", ...check, fault: "network", hasStarted: "true" });
+  // @ts-expect-error J (`httpStatus` is a number): a string
+  log({ event: "service-refused", ...check, httpStatus: "404" });
+  // @ts-expect-error K (ExactLogRecord): a non-fresh driver-failed record with a checkId
+  log(driverWithCheck);
 }

@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 import { StoredFactError } from "../progress/facts";
 import { LessonProgressMissingError, OutcomeIsolationError } from "../progress/outcome-writer";
 import { FinishedAttemptWithoutEndError } from "../progress/rules";
-import { checkRunLogLevel, classifyFailure, formatCheckRunLogLine } from "./log";
+import type { StreamFault } from "../workspace/check-run-client";
+import {
+  type CheckRunLogRecord,
+  checkRunLogLevel,
+  classifyFailure,
+  formatCheckRunLogLine,
+} from "./log";
 import { UnknownRunCheckError } from "./result";
 import { DuplicateIncludedCheckError } from "./start";
 
@@ -195,13 +201,16 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
   it("U-log-5 prints ? for every value of an any-typed record outside its set or shape", () => {
     const record = JSON.parse(
       JSON.stringify({
-        event: MARKER,
+        event: ATTEMPT_ID,
         courseId: `Failed query: ${MARKER}`,
         lessonId: "l",
         checkId: MARKER,
         missingCount: -1,
-        failure: `Failed query: ${MARKER}`,
-        constraint: MARKER,
+        fault: ATTEMPT_ID,
+        hasStarted: "true",
+        httpStatus: 404.5,
+        failure: ATTEMPT_ID,
+        constraint: ATTEMPT_ID,
         detail: MARKER,
       }),
     );
@@ -209,7 +218,7 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     const line = formatCheckRunLogLine(record);
 
     expect(line).toBe(
-      "web: check run ? course=? lesson=l check=? missing=? failure=? constraint=?",
+      "web: check run ? course=? lesson=l check=? missing=? fault=? started=? status=? failure=? constraint=?",
     );
   });
 
@@ -235,5 +244,71 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
       "web: check run deadline-attempt-unfinishable course=c lesson=l",
       "web: check run deadline-failed course=c lesson=l failure=lock-timeout",
     ]);
+  });
+
+  it("U-log-7 logs a service fault, a refused check and a failed driver at error, with no error text", () => {
+    const check = { courseId: "c", lessonId: "l", checkId: "a" };
+    const failure = classifyFailure(new Error(MARKER));
+
+    const lines = [
+      formatCheckRunLogLine({
+        event: "service-fault",
+        ...check,
+        fault: "inactivity",
+        hasStarted: true,
+      }),
+      formatCheckRunLogLine({ event: "service-refused", ...check, httpStatus: 404 }),
+      formatCheckRunLogLine({ event: "driver-failed", courseId: "c", lessonId: "l", ...failure }),
+    ];
+
+    expect(lines).toEqual([
+      "web: check run service-fault course=c lesson=l check=a fault=inactivity started=true",
+      "web: check run service-refused course=c lesson=l check=a status=404",
+      "web: check run driver-failed course=c lesson=l failure=other",
+    ]);
+    expect(checkRunLogLevel("service-fault")).toBe("error");
+    expect(checkRunLogLevel("service-refused")).toBe("error");
+    expect(checkRunLogLevel("driver-failed")).toBe("error");
+  });
+
+  it.each<[unknown, string]>([
+    [100, "100"],
+    [599, "599"],
+    [99, "?"],
+    [600, "?"],
+    [0, "?"],
+    [404.5, "?"],
+    ["404", "?"],
+  ])("U-log-8 prints httpStatus %j as status=%s", (httpStatus, shown) => {
+    const check = { courseId: "c", lessonId: "l", checkId: "a" };
+    const record: CheckRunLogRecord = { event: "service-refused", ...check, httpStatus: 200 };
+    Object.defineProperty(record, "httpStatus", { value: httpStatus });
+
+    const line = formatCheckRunLogLine(record);
+
+    expect(line).toBe(`web: check run service-refused course=c lesson=l check=a status=${shown}`);
+  });
+
+  it.each<StreamFault>([
+    "unconfigured",
+    "network",
+    "stream-cut",
+    "stream-error",
+    "malformed-line",
+    "oversize-line",
+    "inactivity",
+  ])("U-log-9 prints the stream fault %s by name", (fault) => {
+    const check = { courseId: "c", lessonId: "l", checkId: "a" };
+
+    const line = formatCheckRunLogLine({
+      event: "service-fault",
+      ...check,
+      fault,
+      hasStarted: false,
+    });
+
+    expect(line).toBe(
+      `web: check run service-fault course=c lesson=l check=a fault=${fault} started=false`,
+    );
   });
 });
