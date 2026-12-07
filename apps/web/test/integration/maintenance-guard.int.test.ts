@@ -1,12 +1,11 @@
 import { createDb, type Database } from "@academy/db";
-import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkRunLockKey, lockCheckRunLesson, START_LOCK_TIMEOUT_MS } from "@/lib/check-run/lock";
+import { lockCheckRunLesson, START_LOCK_TIMEOUT_MS } from "@/lib/check-run/lock";
 import { classifyFailure } from "@/lib/check-run/log";
 import type { LessonKey } from "@/lib/progress/facts";
 import type { IncludedCheck } from "@/lib/progress/rules";
 import { decideMaintenance, MaintenanceMarkers } from "@/lib/workspace/maintenance";
-import { LOWER_BOUND_MARGIN_MS } from "./check-run-helpers";
+import { isLessonLockFree, LOWER_BOUND_MARGIN_MS } from "./check-run-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, insertAttempt, seedProgress } from "./progress-seed";
 
@@ -29,15 +28,6 @@ async function fresh(): Promise<TestDatabase> {
   return database;
 }
 
-/** Whether the lesson lock is free: tries it in a transaction of its own, which releases it again. */
-async function isLockFree(db: Database, key: LessonKey): Promise<boolean> {
-  const [lockClass, hash] = checkRunLockKey(key);
-  const { rows } = await db.execute(
-    sql`SELECT pg_try_advisory_xact_lock(${lockClass}::int4, ${hash}::int4) AS free`,
-  );
-  return rows[0]?.free === true;
-}
-
 class CommitAnswerLostError extends Error {
   constructor() {
     super("the commit answer was lost");
@@ -56,7 +46,7 @@ describe("decideMaintenance", () => {
 
     expect(decision).toEqual({ kind: "check-running", runningAttemptId: running });
     expect(markers.isSet(KEY)).toBe(false);
-    expect(await isLockFree(db.db, KEY)).toBe(true);
+    expect(await isLessonLockFree(db.db, KEY)).toBe(true);
   });
 
   it("G2 proceeds and marks the lesson when only another lesson runs and this lesson's attempts finished", async () => {
@@ -73,7 +63,7 @@ describe("decideMaintenance", () => {
     expect(decision.kind).toBe("proceed");
     expect(markers.isSet(KEY)).toBe(true);
     expect(markers.isSet(other)).toBe(false);
-    expect(await isLockFree(db.db, KEY)).toBe(true);
+    expect(await isLessonLockFree(db.db, KEY)).toBe(true);
     if (decision.kind === "proceed") decision.release();
     expect(markers.isSet(KEY)).toBe(false);
   });
