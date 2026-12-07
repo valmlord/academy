@@ -38,7 +38,8 @@ export interface AttemptEnd {
 export type CheckRunEvent =
   | { type: "running"; attemptId: string; checkId: string; startedAt: Date }
   | { type: "result"; attemptId: string; result: CommittedResult }
-  | { type: "end"; attemptId: string; end: AttemptEnd };
+  | { type: "end"; attemptId: string; end: AttemptEnd }
+  | { type: "dropped"; attemptId: string };
 
 export type CheckRunListener = (event: CheckRunEvent) => void;
 
@@ -114,6 +115,18 @@ export class CheckRunRegistry implements LiveAttemptSource {
     const entry = this.attempts.get(attemptId);
     if (entry === undefined) return;
     this.emit(attemptId, entry, { type: "end", attemptId, end });
+    this.attempts.delete(attemptId);
+  }
+
+  /**
+   * For an attempt this process stops tracking while its row may still be running (the run
+   * deadline's gone, unfinishable, given-up and crashed ends): wakes its listeners with `dropped`,
+   * then drops the entry with them. A stream ends on it (stream.ts).
+   */
+  dropAttempt(attemptId: string): void {
+    const entry = this.attempts.get(attemptId);
+    if (entry === undefined) return;
+    this.emit(attemptId, entry, { type: "dropped", attemptId });
     this.attempts.delete(attemptId);
   }
 

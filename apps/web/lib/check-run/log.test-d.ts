@@ -22,12 +22,15 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   } as const;
 
   // Controls: the two forms the writers use compile, and so does one record of each event the run
-  // driver (#383) is to log.
+  // driver (#383) and the run deadline (#382) log.
   log({ event: "result-lost", ...check, failure: "other", constraint: "none" });
   log({ event: "start-failed", ...lesson, ...classifyFailure(caught) });
   log({ event: "service-fault", ...check, fault: "inactivity", hasStarted: true });
   log({ event: "service-refused", ...check, httpStatus: 404 });
   log({ event: "driver-failed", ...lesson, ...classifyFailure(caught) });
+  log({ event: "deadline-attempt-unfinishable", ...lesson, reason: "unknown-stored-kind" });
+  log({ event: "deadline-given-up", ...lesson });
+  log({ event: "deadline-waiting", ...lesson });
 
   // @ts-expect-error A (closed `failure` union): free text
   log({ event: "result-lost", ...check, failure: text, constraint: "none" });
@@ -51,4 +54,8 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log({ event: "service-refused", ...check, httpStatus: "404" });
   // @ts-expect-error K (ExactLogRecord): a non-fresh driver-failed record with a checkId
   log(driverWithCheck);
+  // @ts-expect-error L (closed reason union): free text
+  log({ event: "deadline-attempt-unfinishable", ...lesson, reason: text });
+  // @ts-expect-error M (reason is required): an unfinishable record without one
+  log({ event: "deadline-attempt-unfinishable", ...lesson });
 }

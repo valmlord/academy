@@ -438,4 +438,69 @@ describe("serveCheckStream", () => {
       expect(second.response.status).toBe(200);
     },
   );
+
+  it("S12 a dropped entry ends a live stream without end and frees its slot", async () => {
+    const h = await harness();
+    const run = await h.start();
+    const stream = bodyOf(await openStream(h.deps(), run.attemptId));
+    const first = await stream.nextEvents(2);
+
+    h.registry.dropAttempt(run.attemptId);
+    const rest = await stream.untilClosed();
+    const liveAfterDrop = h.registry.live;
+    const followUp = await openStream(h.deps(), run.attemptId);
+    const followUpEvents = await bodyOf(followUp).untilClosed();
+
+    expect(first.map(named)).toEqual(["queued a", "queued b"]);
+    expect(rest).toEqual([]);
+    expect(liveAfterDrop).toBe(0);
+    expect(followUp.response.status).toBe(200);
+    expect(followUpEvents.map(named)).toEqual(["queued a", "queued b"]);
+  });
+
+  it("S13 a drop between the subscription and the first read ends the stream after its first state", async () => {
+    const h = await harness();
+    const run = await h.start();
+    const real = h.deps().readAttempt;
+    let calls = 0;
+    const dropThenRead: CheckStreamDeps["readAttempt"] = (target) => {
+      calls += 1;
+      if (calls === 1) h.registry.dropAttempt(run.attemptId);
+      return real(target);
+    };
+
+    const stream = bodyOf(await openStream(h.deps({ readAttempt: dropThenRead }), run.attemptId));
+    const events = await stream.untilClosed();
+
+    expect(events.map(named)).toEqual(["queued a", "queued b"]);
+    expect(h.registry.live).toBe(0);
+  });
+
+  it("S14 a foreign attempt dropped during the read answers 404 with no frame", async () => {
+    const h = await harness();
+    const run = await h.start();
+    const ownerEvents: string[] = [];
+    h.registry.subscribe(run.attemptId, (event) => ownerEvents.push(event.type));
+    // The owner's collector is the one subscription the stream must leave behind.
+    const liveBeforeOpen = h.registry.live;
+    const real = h.deps().readAttempt;
+    let calls = 0;
+    const dropThenRead: CheckStreamDeps["readAttempt"] = (target) => {
+      calls += 1;
+      if (calls === 1) h.registry.dropAttempt(run.attemptId);
+      return real(target);
+    };
+
+    const opened = await openStream(
+      h.deps({ readSession: sessionOf(USER_B), readAttempt: dropThenRead }),
+      run.attemptId,
+    );
+    const body = await opened.response.text();
+
+    expect(opened.response.status).toBe(404);
+    expect(body).toBe("");
+    expect(liveBeforeOpen).toBe(1);
+    expect(h.registry.live).toBe(liveBeforeOpen);
+    expect(ownerEvents).toEqual(["dropped"]);
+  });
 });

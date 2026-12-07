@@ -147,4 +147,23 @@ describe("CheckRunRegistry", () => {
     expect(collected.records).toEqual([LISTENER_FAILED, LISTENER_FAILED]);
     expect(registry.startedChecks(ATTEMPT_ID)).toBeNull();
   });
+
+  it("U-reg-7 dropAttempt wakes listeners with dropped and removes the entry", () => {
+    const registry = runningCheck();
+    const events: CheckRunEvent[] = [];
+    registry.subscribe(ATTEMPT_ID, (event) => events.push(event));
+
+    const drops = () => {
+      registry.dropAttempt(ATTEMPT_ID);
+      registry.dropAttempt(ATTEMPT_ID);
+      registry.dropAttempt("unknown");
+    };
+
+    expect(drops).not.toThrow();
+    expect(events).toEqual([{ type: "dropped", attemptId: ATTEMPT_ID }]);
+    expect(registry.startedChecks(ATTEMPT_ID)).toBeNull();
+    expect(registry.runningChecks(ATTEMPT_ID).size).toBe(0);
+    expect(registry.subscribe(ATTEMPT_ID, () => undefined)).toBeNull();
+    expect(registry.checkStarted(ATTEMPT_ID, "b", STARTED_AT)).toBe(false);
+  });
 });

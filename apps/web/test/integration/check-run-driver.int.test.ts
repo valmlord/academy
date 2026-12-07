@@ -32,6 +32,7 @@ import {
   STDOUT_MARKER,
 } from "@/test/log-absence";
 import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { inertRunDeadline } from "@/test/run-deadline-timers";
 import {
   collectEvents,
   holdLock,
@@ -69,7 +70,8 @@ const { createCheckRunClient } = await import("@/lib/workspace/check-run-client"
 // by startCheckRun and driven through a scripted port, or in I-drv-wire through the real client
 // against a loopback service. Every test compares the whole records the run logged and ends with
 // the log absence check over their lines. Every wait is bounded, so a driver that hangs shows as
-// "timed-out", not as the test timeout.
+// "timed-out", not as the test timeout. Each run is launched with a run deadline whose timers never
+// fire (inertRunDeadline), so the driver's own ends are what the tests see.
 
 let database: TestDatabase | undefined;
 // Every handle launch() returned, in launch order; afterEach empties it.
@@ -166,7 +168,7 @@ async function startRun(checkIds: string[], options: StartOptions = {}): Promise
 }
 
 function launch(s: Started, port: CheckRunPort): RunHandle {
-  const handle = launchCheckRun(s.db.db, s.run, s.deps, port);
+  const handle = launchCheckRun(s.db.db, s.run, s.deps, port, inertRunDeadline());
   launched.push(handle);
   return handle;
 }
@@ -483,7 +485,9 @@ describe("driveCheckRun: the writers' answers", () => {
     const port = scriptedPort(s.db, { a: PASS, b: PASS });
     const lossy = commitAnswerLostOnce(s.db.db, s.run.attemptId);
 
-    const outcome = await settled(launchCheckRun(lossy, s.run, s.deps, port).done);
+    const outcome = await settled(
+      launchCheckRun(lossy, s.run, s.deps, port, inertRunDeadline()).done,
+    );
 
     expect(outcome).toEqual(FINISHED);
     expect(callIds(port)).toEqual(["a", "b"]);

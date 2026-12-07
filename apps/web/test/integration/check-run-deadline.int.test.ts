@@ -351,7 +351,12 @@ describe("finishRunAtDeadline", () => {
 
     expect(outcome).toEqual({ kind: "attempt-unfinishable", reason: "no-included-checks" });
     expect(collected.records).toEqual([
-      { event: "deadline-attempt-unfinishable", courseId: COURSE_ID, lessonId: LESSON_ID },
+      {
+        event: "deadline-attempt-unfinishable",
+        courseId: COURSE_ID,
+        lessonId: LESSON_ID,
+        reason: "no-included-checks",
+      },
     ]);
     expect(await db.rows(ATTEMPT)).toEqual([{ status: "running", finished_at: null }]);
     expect(await db.rows("SELECT check_id FROM check_results")).toEqual([]);
