@@ -224,6 +224,7 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
         httpStatus: 404.5,
         failure: ATTEMPT_ID,
         constraint: ATTEMPT_ID,
+        reason: ATTEMPT_ID,
         detail: MARKER,
       }),
     );
@@ -231,31 +232,47 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     const line = formatCheckRunLogLine(record);
 
     expect(line).toBe(
-      "web: check run ? course=? lesson=l check=? missing=? fault=? started=? status=? failure=? constraint=?",
+      "web: check run ? course=? lesson=l check=? missing=? fault=? started=? status=? failure=? constraint=? reason=?",
     );
   });
 
-  it("U-log-6 logs a gone attempt at warn and an unfinishable or failed deadline at error", () => {
+  it("U-log-6 logs a gone attempt or a waiting deadline at warn and an unfinishable, failed or given-up deadline at error", () => {
     const lessonIds = { courseId: "c", lessonId: "l" };
 
     const lines = [
       formatCheckRunLogLine({ event: "deadline-attempt-gone", ...lessonIds }),
-      formatCheckRunLogLine({ event: "deadline-attempt-unfinishable", ...lessonIds }),
+      formatCheckRunLogLine({
+        event: "deadline-attempt-unfinishable",
+        ...lessonIds,
+        reason: "no-included-checks",
+      }),
+      formatCheckRunLogLine({
+        event: "deadline-attempt-unfinishable",
+        ...lessonIds,
+        reason: "unknown-stored-kind",
+      }),
       formatCheckRunLogLine({
         event: "deadline-failed",
         ...lessonIds,
         failure: "lock-timeout",
         constraint: "none",
       }),
+      formatCheckRunLogLine({ event: "deadline-given-up", ...lessonIds }),
+      formatCheckRunLogLine({ event: "deadline-waiting", ...lessonIds }),
     ];
 
     expect(checkRunLogLevel("deadline-attempt-gone")).toBe("warn");
     expect(checkRunLogLevel("deadline-attempt-unfinishable")).toBe("error");
     expect(checkRunLogLevel("deadline-failed")).toBe("error");
+    expect(checkRunLogLevel("deadline-given-up")).toBe("error");
+    expect(checkRunLogLevel("deadline-waiting")).toBe("warn");
     expect(lines).toEqual([
       "web: check run deadline-attempt-gone course=c lesson=l",
-      "web: check run deadline-attempt-unfinishable course=c lesson=l",
+      "web: check run deadline-attempt-unfinishable course=c lesson=l reason=no-included-checks",
+      "web: check run deadline-attempt-unfinishable course=c lesson=l reason=unknown-stored-kind",
       "web: check run deadline-failed course=c lesson=l failure=lock-timeout",
+      "web: check run deadline-given-up course=c lesson=l",
+      "web: check run deadline-waiting course=c lesson=l",
     ]);
   });
 

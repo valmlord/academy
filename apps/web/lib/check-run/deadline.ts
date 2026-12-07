@@ -13,7 +13,7 @@ import {
 import type { StartDeps } from "./start";
 
 // The run deadline transaction of ADR-0007 R34-15: finishes the attempt it is given, now. Whether
-// the attempt is due, and the timer that calls this, belong to the caller.
+// the attempt is due, and the timer that calls this, belong to run-deadline.ts.
 
 export type DeadlineOutcome =
   | { kind: "finished"; end: AttemptEnd }
@@ -37,8 +37,9 @@ export function labelAtDeadline(started: ReadonlySet<string> | null): RowlessLab
 /**
  * Every rejection ends in one deadline-failed record and the deadline-failed outcome, with no event
  * and the registry entry kept. An attempt that is gone or unfinishable gets one record and keeps
- * its entry. A listener that throws or rejects in `recordResult` or `closeAttempt` is removed and
- * logged as listener-failed, and the call still returns its outcome.
+ * its entry, which run-deadline.ts then drops. A listener that throws or rejects in `recordResult`
+ * or `closeAttempt` is removed and logged as listener-failed, and the call still returns its
+ * outcome.
  */
 export async function finishRunAtDeadline(
   db: Database,
@@ -86,6 +87,7 @@ export async function finishRunAtDeadline(
         event: "deadline-attempt-unfinishable",
         courseId: target.courseId,
         lessonId: target.lesson.id,
+        reason: decision.reason,
       });
       return { kind: "attempt-unfinishable", reason: decision.reason };
   }

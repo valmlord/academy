@@ -864,3 +864,88 @@ amended by S199-6, the #101 Consequences bullet. Unchanged:
 - R34-4 (every end through `classifyResult`), R34-6, S199-10, the #377 residuals (service stops and removals, not
   the deadline), ADR-0010 item 14 ("When web closes the response, the service ends the check the
   same way and writes nothing more").
+
+### Amended by #382 (Accepted), 2026-12-07
+
+Item 10: changes R34-3 (its sentence "the run is left to the deadline (R34-15), which commits it ..."), R34-15 (its
+margin, its first sentence as amended by #342, and its record of started checks) and R34-17, and adds the deadline's
+timer, wait records, retry and end to R34-15. Accepted by Stepan on 2026-12-07; the ADR's status stays
+Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- R34-15, "plus a margin #34 names" reads "plus 70 s for each included check; a check whose kind has no `timeoutSec`
+  counts 3600 s, the largest `timeoutSec` the lesson schema allows". The workspace service ends a check that has not
+  sent `started` 60 s after it took the check's slot, and a started check at its `timeoutSec` (R34-4; ADR-0010 item
+  14), so a check within those bounds ends within its `timeoutSec` plus 60 s. The other 10 s per included check are,
+  in total over the run, for web's requests and writes: each result's commit with its retry, and the finish after
+  the last check with its second try. A run whose checks stay within those bounds, and whose requests and writes take
+  under that total, is finished by its driver before its deadline; the residuals of the #383 point need a slower run.
+  The live process takes each `timeoutSec` from the lesson it parsed at the start; the workspace service bounds a
+  check by its own copy of the course, so the margin holds only while both read the same course version.
+- R34-15 gains: "The live process measures "older than" with a timer it arms when it launches the run's driver, after
+  the start's commit, and reads no clock. `started_at` is the start transaction's `now()`, taken before that commit,
+  so when the timer fires the attempt is older than its deadline whatever the offset between the web and database
+  clocks. A web restart drops the timer, and the startup sweep (R34-14) finishes the attempt. When the timer fires,
+  the deadline's transaction waits for the run's driver to end, with no bound of its own (the #383 point): a write
+  that waits on a row lock holds or waits for a lock that transaction also takes, and one that waits for a
+  connection waits on the pool that transaction draws from, so a bound would not finish the attempt sooner. A write
+  that never settles keeps the attempt `running` until the next web start. When the driver has not ended 60 s after
+  the stop, the live process logs that once for the lesson and goes on waiting; it does the same for each try of the
+  deadline's transaction below that has not answered after 60 s."
+- R34-15 gains: "A deadline transaction that fails is tried again every 30 s, 20 tries in all, and each failed try is
+  logged once. A try that finds the attempt no longer `running` ends the deadline with the stored end: an earlier try's
+  commit applied with its answer lost, or another writer finished the attempt. After the 20th failed try the deadline
+  gives up and logs it once. The attempt then stays `running` until the startup sweep of the next web start finishes
+  it, or it is finished or deleted by hand, unless a try's commit applied with its answer lost, or another writer
+  finished it: then it is finished, and the give-up record overstates. A deadline that finds the attempt deleted, or
+  one no call can finish (the #342 point; through the timer only a hand change of the attempt row during the run
+  reaches it), is not tried again. When the live process's log output fails on a record of the deadline's
+  transaction (a failed try, a deleted or unfinishable attempt, or a failed listener during its emits) or on the
+  give-up record, the deadline stops there with no further try; a failure on the 60 s wait record is ignored and the
+  deadline goes on. In these ends the process stops tracking the attempt (when the log output failed, as far as it
+  can): it drops its record of the attempt's started and running checks and ends every open stream of it, and a
+  stream opened later reads the attempt from the database as any stream of an attempt not live in this process."
+- R34-15, "is finished by the live process, so the unique index never blocks a learner until the next restart" (with
+  the #342 point on it) reads: "is finished by the live process, so the unique index blocks a learner until the next
+  restart only while the live process cannot finish the attempt. With the deadline of #382 that is: no call can
+  finish the attempt (#342); the deadline gave up and none of its tries committed; a write of the run's driver or a
+  try of the deadline's transaction never settles; or the live process's log output failed on a record of the
+  deadline's transaction or on the give-up record, and none of its tries committed. The first three are logged (the
+  unfinishable record, the give-up record, the 60 s wait record); the last is not, because the log output is what
+  failed."
+- R34-15, "kept for the attempt until it has left `running`" reads "kept for the attempt until it has left `running`
+  or the deadline stopped tracking it; no writer of this process labels its rows after that".
+- R34-17, "leaves it only after a row for it committed (its R34-3 row, or the deadline's, R34-15)" reads "leaves it
+  after a row for it committed (its R34-3 row, or the deadline's, R34-15), or when the deadline stops tracking its
+  attempt (R34-15 as amended by #382); readers then show the attempt's rowless checks as not running".
+- R34-3, "the run is left to the deadline (R34-15), which commits it as a counted `failed` (`no-result`)" reads "the
+  run is left to the deadline (R34-15), which commits it as a counted `failed` (`no-result`) when the deadline's
+  transaction commits. When it does not (R34-15 as amended by #382, for example: the deadline gave up, a wait never
+  settled, or the log output failed on a record of the deadline's transaction or on the give-up record), the startup
+  sweep of the next web start labels that check `platform-stop: web-restart`, uncounted, like every rowless check it
+  finds (R34-14), although its grader started. Accepted as a residual: it needs a database fault or a hung database
+  call outlasting the deadline's retries, which learner code cannot cause."
+
+Checked: every sentence of this ADR, amendments included, that says what the deadline does or when an attempt stays
+`running` (grep `deadline`, `blocks a learner`, `left to`, `running`). The "only while" list above is the set of ends
+of the timer's state machine that may leave the attempt `running` (#382 design, section 3), plus a wait that never
+ends; a web restart before the fire is the sweep's case. Replaced above: R34-3 "which commits it as a counted
+`failed`", R34-15 "plus a margin #34 names", "is finished by the live process, so ...", "kept for the attempt until
+it has left `running`", R34-17 "leaves it only after a row for it committed" (also as the #383 amendment's checked
+list reads it). Unchanged:
+- rule 2 "set final by the finish, a sweep or the deadline" and "writers never leave such a gap (R34-3, R34-14,
+  R34-15)": the deadline sets an attempt final only in its transaction, which fills each rowless check; a deadline
+  that does not commit sets nothing final, and the sweep fills the gap;
+- rule 3 fourth bullet as amended by #383 and the #383 "Web's view of a start": how the deadline labels when its
+  transaction commits; after a give-up the sweep labels instead (the R34-3 point above);
+- R34-3 "23505 ... means the deadline or a sweep already recorded" (as amended by #383), "0 rows: the deadline or a
+  sweep finished it", and the #383 point "the run is left to the deadline": the driver's side, unchanged;
+- R34-4 and S199-2 "cannot push a started check past the deadline": the service's timer; the margin keeps the
+  deadline after it while both read one course version;
+- R34-15's transaction, labels and #34's test: what the transaction writes when it commits; the test's run reaches
+  the deadline with the database up;
+- the #383 R34-15 points ("Because of R34-4 ...", the stop, "the deadline's transaction runs after it", "then writes a
+  row", the cleanup and both residuals): they hold when the transaction runs and commits; the wait record adds a log
+  line, not a bound; the margin above only sets how often the residuals happen;
+- S2 "Every writer that sets an attempt final (the finish, the sweep, the deadline)": unchanged;
+- R34-14, the #101 Consequences bullet on a web restart, and the #342 points: the sweep finishes, at the next start,
+  what the deadline gave up on or dropped, and logs an unfinishable attempt at every start with its recovery.

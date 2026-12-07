@@ -9,11 +9,13 @@ import type { CheckRunEvent, CheckRunRegistry } from "./registry";
 // readAttempt: registry events only wake it, every per-check field comes from a fresh read, so a
 // result is sent only once it is committed and carries what a reconnect would read. Every exit after
 // the slot is taken, normal or not, runs one cleanup that frees the slot, the listener, the keepalive
-// and the body.
+// and the body. A `dropped` entry ends the stream after its next read, without `end`; the browser's
+// reconnect then finds the attempt not live here.
 
 // Per user and process; a slot frees when its stream ends, at the latest when its run's entry
-// closes (the finish, or #343's run deadline), or when its connection is found dead, whichever
-// comes first, so 12 leaves one tab room for 11 streams dropped by network changes within one run.
+// closes or is dropped (the finish, or the run deadline of run-deadline.ts), or when its connection
+// is found dead, whichever comes first, so 12 leaves one tab room for 11 streams dropped by network
+// changes within one run.
 export const CHECK_STREAMS_PER_USER = 12;
 // The browser's wait before it reconnects, so the check bar's reconnect cycle has a known length.
 export const STREAM_RETRY_MS = 2000;
@@ -130,6 +132,7 @@ class CheckStreamConnection {
   private closed = false;
   private dirty = false;
   private isLive = false;
+  private isDropped = false;
   private pumpRunning = false;
   private seq = 0;
   private readonly sent = new Map<string, number>();
@@ -155,6 +158,7 @@ class CheckStreamConnection {
   private readonly listener = (event: CheckRunEvent): void => {
     if (this.closed) return;
     if (event.type === "running") this.keptStartedAt.set(event.checkId, event.startedAt);
+    if (event.type === "dropped") this.isDropped = true;
     this.dirty = true;
     if (this.isLive && !this.pumpRunning) {
       this.pumpRunning = true;
@@ -183,14 +187,15 @@ class CheckStreamConnection {
       }
       const end = endOf(view);
       this.send(this.frames(view, end));
-      if (end !== null) {
+      if (end !== null || this.isDropped) {
         this.cleanup();
         return;
       }
     }
     // Cleared here, in the same synchronous step as the loop's last dirty check, never on the returned
     // promise: an end landing between the two would set dirty and schedule nothing, and closeAttempt
-    // drops the entry right after it, so the stream would wait for an event that never comes.
+    // and dropAttempt drop the entry right after it, so the stream would wait for an event that
+    // never comes.
     this.pumpRunning = false;
   }
 

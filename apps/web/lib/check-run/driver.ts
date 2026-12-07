@@ -3,16 +3,20 @@ import type { Database } from "@academy/db";
 // keep a runtime import of them under verbatimModuleSyntax, so only their types come in.
 import type { CheckRunPort, CheckStreamOutcome } from "../workspace/check-run-client";
 import type { WorkspaceKey } from "../workspace/client";
+import { finishRunAtDeadline } from "./deadline";
 import { finishCheckRun } from "./finish";
 import { classifyFailure } from "./log";
 import { type CheckEnd, commitCheckResult } from "./result";
+import { armRunDeadline, RUN_DEADLINE_SETTINGS, type RunDeadlineSettings } from "./run-deadline";
 import type { CheckRun, StartDeps } from "./start";
 
 // Drives one started run at the workspace service: its included checks one at a time in their stored
 // order, each end committed by commitCheckResult, then finishCheckRun (ADR-0007 R34-3 and R34-15 as
-// amended by #383). It writes only through those writers and reads nothing from the database. Its
-// own calls on `deps` are registry.checkStarted and log; `deps` reaches both writers unchanged, so
-// registry, log and shippedKinds stay the start's.
+// amended by #383). It writes only through those writers and reads nothing from the database;
+// launchCheckRun also arms the run's deadline (run-deadline.ts), which writes through
+// finishRunAtDeadline. The driver's own calls on `deps` are registry.checkStarted and log; `deps`
+// reaches both writers and the deadline unchanged, so registry, log and shippedKinds stay the
+// start's.
 //
 // An abort is honoured between calls, never by racing one: a signal check precedes every port and
 // writer call with no await between them, so after abort() the driver starts no writer call, and a
@@ -165,19 +169,23 @@ export async function driveCheckRun(
 }
 
 /**
- * Starts the driver detached, not through after(), and keeps no handle. driveCheckRun rejects only
- * when its catch threw, as when the log sink throws there; that sink is the one output the driver
- * has, so the rejection handler logs nothing.
+ * Starts the driver detached, not through after(), and arms the run's deadline (run-deadline.ts),
+ * which holds the handle, so the caller need keep none; `deadline` is for tests. driveCheckRun
+ * rejects only when its catch threw, as when the log sink throws there; that sink is the one output
+ * the driver has, so the rejection handler logs nothing.
  */
 export function launchCheckRun(
   db: Database,
   run: CheckRun,
   deps: StartDeps,
   port: CheckRunPort,
+  deadline: RunDeadlineSettings = RUN_DEADLINE_SETTINGS,
 ): RunHandle {
   const controller = new AbortController();
   const done = driveCheckRun(db, run, deps, port, controller.signal).catch(
     (): DriverOutcome => FAILED,
   );
-  return { attemptId: run.attemptId, abort: () => controller.abort(), done };
+  const handle: RunHandle = { attemptId: run.attemptId, abort: () => controller.abort(), done };
+  void armRunDeadline(handle, run, deps, deadline, () => finishRunAtDeadline(db, run, deps));
+  return handle;
 }
