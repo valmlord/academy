@@ -128,14 +128,16 @@ export function collectEvents(registry: CheckRunRegistry, attemptId: string): Ch
 }
 
 // Failure injection without mocking the writer. Every statement is constant text keyed by the kind,
-// so no test value reaches DDL. The raising function puts the whole row into the error's detail, as
+// so no test value reaches DDL. The raising functions put the whole row into the error's detail, as
 // Postgres's own "Failing row contains" does, so a classified error carries the test's secrets.
-// Kinds on one table share the trigger name and the raising kinds share the function, so a second
-// kind that shares either fails at CREATE; a test installs one kind at a time.
+// Kinds on one table share the trigger name and the raising kinds but finish-commit-fails-once share
+// the function, so a second kind that shares either fails at CREATE; a test installs one kind at a
+// time.
 export type InjectedTrigger =
   | "result-commit-fails"
   | "result-message-refused"
   | "finish-commit-fails"
+  | "finish-commit-fails-once"
   | "finish-update-skipped";
 
 interface InjectedTriggerDdl {
@@ -143,11 +145,21 @@ interface InjectedTriggerDdl {
   functionName: string;
   createFunction: string;
   createTrigger: string;
+  createSequence?: string;
 }
 
 const CREATE_FAILURE_FUNCTION = `CREATE FUNCTION test_injected_failure() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'injected' USING DETAIL = row_to_json(NEW)::text;
+END $$`;
+
+// A sequence advance survives the rollback of its transaction, so only the first COMMIT fails.
+const CREATE_FAILURE_ONCE_FUNCTION = `CREATE FUNCTION test_injected_failure_once() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF nextval('test_injected_once') = 1 THEN
+    RAISE EXCEPTION 'injected' USING DETAIL = row_to_json(NEW)::text;
+  END IF;
+  RETURN NULL;
 END $$`;
 
 const CREATE_SKIP_FUNCTION = `CREATE FUNCTION test_injected_skip() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -180,6 +192,15 @@ const INJECTED_TRIGGERS: Readonly<Record<InjectedTrigger, InjectedTriggerDdl>> =
     createTrigger: `CREATE CONSTRAINT TRIGGER test_injected AFTER UPDATE ON attempts
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_injected_failure()`,
   },
+  // As finish-commit-fails for the first COMMIT that updates an attempt; later ones pass.
+  "finish-commit-fails-once": {
+    table: "attempts",
+    functionName: "test_injected_failure_once",
+    createSequence: "CREATE SEQUENCE test_injected_once",
+    createFunction: CREATE_FAILURE_ONCE_FUNCTION,
+    createTrigger: `CREATE CONSTRAINT TRIGGER test_injected AFTER UPDATE ON attempts
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION test_injected_failure_once()`,
+  },
   // A BEFORE trigger returning NULL skips the row: the UPDATE matches none and the row stays running.
   "finish-update-skipped": {
     table: "attempts",
@@ -205,6 +226,9 @@ async function removeTrigger(db: TestDatabase, ddl: InjectedTriggerDdl): Promise
   // The trigger first: dropping a function while a trigger uses it fails (2BP01).
   await db.db.execute(`DROP TRIGGER IF EXISTS test_injected ON ${ddl.table}`);
   await db.db.execute(`DROP FUNCTION IF EXISTS ${ddl.functionName}()`);
+  if (ddl.createSequence !== undefined) {
+    await db.db.execute("DROP SEQUENCE IF EXISTS test_injected_once");
+  }
 }
 
 /**
@@ -218,6 +242,7 @@ export async function withInjectedTrigger(
   body: () => Promise<void>,
 ): Promise<void> {
   const ddl = INJECTED_TRIGGERS[kind];
+  if (ddl.createSequence !== undefined) await db.db.execute(ddl.createSequence);
   await db.db.execute(ddl.createFunction);
   await db.db.execute(ddl.createTrigger);
   const ran = await settle(body);
