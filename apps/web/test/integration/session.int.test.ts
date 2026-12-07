@@ -114,6 +114,9 @@ describe("I-redact: a failing session read leaks no token", () => {
     expect(body).toBeNull();
     expect(readError).toBeInstanceOf(SessionReadError);
     expect(readError instanceof Error ? readError.cause : "not an error").toBeUndefined();
+    expect(readError instanceof SessionReadError ? readError.code : "not a SessionReadError").toBe(
+      "42P01",
+    );
     const printed = serialised([
       ...sink.mock.calls,
       ...consoleSpies.flatMap((spy) => spy.mock.calls),

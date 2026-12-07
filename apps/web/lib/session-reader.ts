@@ -1,4 +1,4 @@
-import { describeDbError } from "./db-error";
+import { dbErrorCode, describeDbError } from "./db-error";
 
 // The data access layer's session read (ADR-0008 items 4, 8, 11), with Better Auth's getSession
 // injected so the logic is testable without the server-only wiring.
@@ -24,11 +24,19 @@ export interface GetSessionInput {
 
 export type GetSession = (input: GetSessionInput) => Promise<SessionData | null>;
 
-/** A failed session read, carrying only the error's name, code and constraint (no cause). */
+/**
+ * A failed session read. The message holds the original error's name, code and constraint as
+ * describeDbError prints them, and `code` holds the same validated code alone, where classifyFailure
+ * reads it first, so a caller that classifies it gets connection-failure for a connection code. No
+ * cause and nothing else of the original, whose Drizzle error carries the session token.
+ */
 export class SessionReadError extends Error {
-  constructor(message: string) {
+  readonly code: string | undefined;
+
+  constructor(message: string, code: string | undefined) {
     super(message);
     this.name = "SessionReadError";
+    this.code = code;
   }
 }
 
@@ -40,7 +48,10 @@ export function createSessionReader({ getSession }: { getSession: GetSession }):
       return await getSession({ headers, query: { disableRefresh: true } });
     } catch (error: unknown) {
       // No cause: the Drizzle error under it carries the session token in its message and params.
-      throw new SessionReadError(`session read failed: ${describeDbError(error)}`);
+      // dbErrorCode, not the APIError's body.code (Better Auth's own FAILED_TO_GET_SESSION): the
+      // database's code sits further down the cause chain.
+      const code = dbErrorCode(error);
+      throw new SessionReadError(`session read failed: ${describeDbError(error)}`, code);
     }
   };
 }
