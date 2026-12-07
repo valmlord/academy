@@ -764,3 +764,103 @@ PR; the ADR's status stays Accepted. Where a point replaces a sentence, the orig
   check can end `platform-stop: service-stop` after `started`, spending no attempt and recording no failure (a free
   probe). Accepted. A change that makes the stop or removal route wait on anything before it takes the lock makes
   this order depend on timing and reopens the residual.
+
+### Amended by #383 (Accepted), 2026-12-07
+
+Item 10: changes rule 3 (first bullet as amended by S199-5, fourth bullet as amended by S199-4), S199-9, R34-3 and
+R34-15 (its sentence "Because of R34-4 ...", and a new point), and states how rule 3's first, second and last
+bullets, S2, S3, S13, R34-15, R34-17, R34-19 as amended by S199-6 and the #101 amendment's Consequences bullet on
+platform faults read a start, for web's run driver of #34. Accepted by Stepan on 2026-12-07 in the #383 PR; the
+ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- Rule 3, first bullet: `service-unreachable` is the pre-start stage that web records itself; the workspace service
+  does not send it. Web records it for a check when it read no end line and no `started` line for it from the
+  workspace service, because web has no usable service configuration, its request failed, the service answered with
+  a status other than 200, or the stream ended, failed, carried a line web cannot read (not JSON, not a line of
+  ADR-0010 item 14, out of their order, or longer than web's line cap) or sent nothing for web's inactivity bound.
+  The result is `error` and is not counted. Web knows of a start from the `started` line it read, so a stream that
+  fails after the service sent `started` and before web read it is recorded the same way although the grader
+  started (S199-1). That is a free probe, proposed as a residual: learner code cannot cause it, because the service
+  writes the stream's lines, escapes and caps the grader's output, and sends its keepalives from its own timer; a
+  fault between the two processes can.
+- Web's view of a start. Web's records follow the `started` line web read (S199-8), not the one the service sent
+  (S199-1). In rule 3's first, second and last bullets ("Before the grader started", "After it", "after the start"),
+  S2 and S13 ("after a grader started"), S3 ("no grader process of the check started"), R34-15 ("for a check whose
+  grader started", "for a check whose grader never started"), R34-17 ("a check enters it when its grader started"),
+  R34-19 as amended by S199-6 ("after a grader started") and the #101 amendment's Consequences bullet "A platform
+  fault after a grader started that is not a recorded platform stop spends the attempt.", "the grader started" reads
+  "web read the check's `started` line" and "never started" reads "web read no `started` line for it". The two
+  differ for a check whose `started` line the service sent and web did not read, because its stream failed first
+  (the point above) or the run deadline stopped the run first (the R34-15 points below): it is recorded as not
+  started although its grader started.
+- Rule 3, fourth bullet as amended by S199-4, "The run deadline (R34-15) is not such a stop for a check whose grader
+  started: it stops no grader (the workspace service's timer at `timeoutSec` already did, R34-4), so a started check
+  it finds without a row has lost its result to a fault in web's runner, and that result is a counted `failed`
+  (`no-result`). Only an included check whose grader never started gets `error` with `raw_error` `platform-stop:
+  run-deadline`, never counted." reads: "The run deadline (R34-15) is not such a stop for a check whose `started`
+  line web read. Such a check that the deadline finds without a row lost its result to a fault in web's runner or to
+  a row deleted by hand, or had its grader ended because the deadline stopped the run while the check ran, or had its
+  end dropped because the deadline stopped the run after the run's driver read that end and before it committed it
+  (R34-15). Either way its grader started, and the result is a counted `failed` (`no-result`). Only an included check
+  whose `started` line web did not read gets `error` with `raw_error` `platform-stop: run-deadline`, never counted: a
+  check whose grader never started, and a check whose `started` line the service sent but web did not read, although
+  its grader started (R34-15)."
+- S199-9, "and `container-ended`, `no-result` and a stream that ends with no end line are counted `failed`" reads
+  "and `container-ended`, `no-result`, and a stream that, after web read `started`, ends, fails, carries a line web
+  cannot read or sends nothing for web's inactivity bound before its end line, are counted `failed` (web stores the
+  last four as `no-result`)".
+- R34-3, "23505 on `check_results_pkey` means the deadline or a sweep already recorded that check: the result is
+  discarded and never streamed." reads: "23505 on `check_results_pkey` means the check's row is already stored, by
+  the deadline or a sweep, or by the writer's own first try whose COMMIT applied but whose answer was lost. The
+  stored row stands, the result is discarded and sent as no `result` event, and the run goes on with its next
+  check. When another writer finished the attempt, each later result of the run is discarded the same way and the
+  finish ends with the stored end. A row the writer stored itself is shown by `readAttempt`, and by a live stream at
+  its next event."
+- R34-3 gains: "The run calls its included checks one at a time in their stored order, and calls each one also after
+  an earlier check ended `not-started` or `service-stop`, so each row records what the service reported for that
+  check. When a result's commit and its retry both fail, the run calls no later check and does not finish. A finish
+  whose transaction fails is tried once more at once; when that try fails too, or when an included check has no row,
+  the run is left to the deadline (R34-15)."
+- R34-15, "Because of R34-4 a started check reaches the deadline without a row only when web's runner itself failed,
+  and that spends the attempt." reads: "Because of R34-4, a check in the record of started checks below reaches the
+  deadline without a row when web's runner itself failed, when its row was deleted by hand, when the deadline
+  stopped the run while that check ran, or when the deadline stopped the run after the run's driver read the
+  check's end and before it committed it; either way it spends the attempt. A rowless check outside that record
+  whose `started` line the service sent spends none (rule 3, fourth bullet, as amended by #383)."
+- R34-15 gains: "Once the run deadline has stopped a run, the run's driver starts no further write for it. A write
+  the driver had already started (a result's commit with its retry, or a finish) completes, and the deadline's
+  transaction runs after it. An end the driver had read but not yet committed is dropped. The deadline's transaction
+  then writes a row for each included check that has none, labelled by whether web read that check's `started` line:
+  a counted `no-result` if it did, an uncounted `platform-stop: run-deadline` if not. Stopping the run closes the
+  request of the check in progress, if there is one; the workspace service then ends that check without an end line
+  and ends its grader through the cleanup (ADR-0010 item 14). When the service had sent the grader's exec start and
+  that cleanup does not resolve `clean`, the container's start is untrusted: the service stops the container, which
+  also ends the terminal session in it, and runs no check in it until it has started again (ADR-0002 item 12, Slot
+  trust; S199-10). That stop need not follow at once: after a cleanup that rejects, or while the service shuts down,
+  it comes when the next check start in that container is refused, and a container started again in between needs
+  none. Two residuals follow. When the deadline stops the run after the service sent a check's `started` line and
+  before web read it, that check is stored uncounted although its grader started; the deadline's margin decides how
+  often the deadline falls inside a check's run. When the stop comes after the driver read a check's end and before
+  it committed it, the deadline's label replaces that end, and for a started check that is a counted `failed`
+  (`no-result`): a pass, a format error (exit 3) or a `service-stop` after `started` becomes a counted failure. The
+  client hands over an end and the driver checks for the stop in one run of microtasks, so a stop from a timer
+  cannot fall between them; a stop made by code that runs inside that window can."
+
+Checked (every sentence of this ADR, amendments included, on the deadline, a grader's stop, started or rowless
+checks and `run-deadline`). Replaced above: rule 3 fourth bullet, R34-15 "Because of R34-4 ...". Read by "Web's view
+of a start": rule 3 first, second and last bullets, S2, S3, S13, R34-15's labels, R34-17 "enters it", R34-19 as
+amended by S199-6, the #101 Consequences bullet. Unchanged:
+- the Words paragraph as amended by S199-1: it says when the grader starts, which web's view builds on;
+- rule 3 opening ("an uncounted end there would be a free probe"): learner code causes neither residual;
+- rule 3 third bullet: the deadline is not added to the recorded stops; S199-5: it names no other check;
+- R34-4 as amended by S199-2 ("cannot push a started check past the deadline"): the service's timer still ends a
+  started check; a deadline falls inside a check's run through start time outside `timeoutSec`;
+- R34-3 "it stays recorded as started": a check web read `started` for; R34-15's record, first sentence and test,
+  and #342's R34-15 point: they hold for the record as read above;
+- R34-17 "leaves it only after a row for it committed": the driver writes no row after the stop, the deadline does;
+- rule 2 "writers never leave such a gap": the driver sets no attempt final; the deadline fills each rowless check;
+- item 4 `message` "NULL on an `error` result": web read no output for a check it read no `started` line for;
+- the #101 Consequences bullet on a web restart, and R34-14: a restart labels every rowless check alike;
+- R34-4 (every end through `classifyResult`), R34-6, S199-10, the #377 residuals (service stops and removals, not
+  the deadline), ADR-0010 item 14 ("When web closes the response, the service ends the check the
+  same way and writes nothing more").
