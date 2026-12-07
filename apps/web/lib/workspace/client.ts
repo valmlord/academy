@@ -159,12 +159,19 @@ type Target =
   | { kind: "workspace"; key: WorkspaceKey; suffix: "" | "/stop" | "/activity" }
   | { kind: "settings" };
 
-function pathOf(target: Target): string {
-  if (target.kind === "settings") return "/v1/settings";
-  const { key, suffix } = target;
+/**
+ * The path of one workspace's route. The key's parts are encoded here; `suffix` is appended as it is, so the caller
+ * encodes every dynamic segment it puts there.
+ */
+export function workspacePath(key: WorkspaceKey, suffix: string): string {
   return `/v1/users/${encodeURIComponent(key.userId)}/courses/${encodeURIComponent(
     key.courseId,
   )}/lessons/${encodeURIComponent(key.lessonId)}/workspace${suffix}`;
+}
+
+function pathOf(target: Target): string {
+  if (target.kind === "settings") return "/v1/settings";
+  return workspacePath(target.key, target.suffix);
 }
 
 export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClient {
