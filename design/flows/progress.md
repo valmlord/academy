@@ -301,9 +301,11 @@ mentor review of that attempt.
   `attempt` value, because the page cannot show any attempt and the learner asked for one (`ia.md`
   "Attempt deep link").
 - The check state cannot be read: the history is read only after the check state, in the same server
-  read (A72-9), so F19 renders nothing (no heading, no error text of its own) and `attempt` has no effect.
-  What the Проверки tab shows then is #69's state; #69's flows do not define it, so it is recorded as
-  question Q1 for #69 (`ia.md` FU13), and F19 adds nothing until #69 answers.
+  read (A72-9), so F19 renders nothing (no heading, no error text of its own) and `attempt` expands nothing.
+  The Проверки tab shows the check-state error in place of the check rows (`checks.md` B28, #406, which
+  closes `ia.md` FU13 Q1), and the attempt deep link moves focus to its heading (`ia.md` "Attempt deep link",
+  row 6). When a later check-state read succeeds (`checks.md` B29), the history renders from that read, its
+  baseline set from it, and nothing is announced by it.
 - A re-read that a new attempt record starts (a run's end; from #36 an answered quiz send or a visibility
   re-read that finds a record this page has not shown, sent in another browser tab or by this page's own
   send that timed out and the server recorded; Loading below) fails: the list stays as
@@ -445,7 +447,7 @@ after a send", "Send window", and F15 Error states).
   row `?tab=quiz`, A72-2) and moves no focus, as any load of the tab. A `?check=` parameter would need its own fallback set (unknown id,
   removed check, check not shown); left for the author phase to propose (`ia.md` FU13).
 - Open questions handed to other tasks: Q1 for #69 (what the Проверки tab shows when the check state
-  cannot be read), Q4 for #69 and #39 (the word of a budget-spent result reported as not counted, A72-6),
+  cannot be read; closed by #406, `checks.md` B28), Q4 for #69 and #39 (the word of a budget-spent result reported as not counted, A72-6),
   Q5 for #69 (the Проверки tab's own empty text during the first run before #35, answered by #70 for a
   lesson with a quiz check), `ia.md` FU13. Q2 and Q3, handed to #70, are decided in A72-17, because #70
   merged without them.
