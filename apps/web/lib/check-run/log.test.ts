@@ -1,6 +1,13 @@
 // @vitest-environment node
+
+import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { StoredFactError } from "../progress/facts";
+import { LessonProgressMissingError, OutcomeIsolationError } from "../progress/outcome-writer";
+import { FinishedAttemptWithoutEndError } from "../progress/rules";
 import { checkRunLogLevel, classifyFailure, formatCheckRunLogLine } from "./log";
+import { UnknownRunCheckError } from "./result";
+import { DuplicateIncludedCheckError } from "./start";
 
 // Upper case, so it can never pass the id pattern, and found nowhere else in the lines checked.
 const MARKER = "LOG-MARKER-Q7X";
@@ -23,6 +30,135 @@ function queryError(constraint: string): Error {
     { query: `insert into check_results ${secret}`, params: [MARKER, ATTEMPT_ID] },
   );
 }
+
+const secret = `${MARKER} ${ATTEMPT_ID}`;
+
+/** The raw rejection of pool.connect() when the host name does not resolve; errno as measured. */
+function resolveError(code: "ENOTFOUND" | "EAI_AGAIN", errno: number): Error {
+  return Object.assign(new Error(`getaddrinfo ${code} ${secret}`), {
+    code,
+    errno,
+    syscall: "getaddrinfo",
+    hostname: secret,
+  });
+}
+
+/** pg's DatabaseError shape; pg is not a dependency of web, so the class itself cannot be built. */
+function pgError(code: string, severity: "FATAL" | "ERROR"): Error {
+  return Object.assign(new Error(`server message ${secret}`), {
+    code,
+    severity,
+    detail: secret,
+    hint: secret,
+    where: secret,
+  });
+}
+
+/** A statement's rejection as Drizzle rethrows it, pg's error at depth 1. */
+function failedQuery(cause: Error): DrizzleQueryError {
+  return new DrizzleQueryError(`select ${secret}`, [MARKER, ATTEMPT_ID], cause);
+}
+
+/**
+ * What Drizzle rethrows when the rollback after a lost connection rejects. No marker: the real error
+ * carries no data, only the query "rollback", no params and pg's fixed message.
+ */
+function rollbackFailure(message: string): DrizzleQueryError {
+  return new DrizzleQueryError("rollback", [], new Error(message));
+}
+
+describe("classifyFailure on database outages", () => {
+  it.each([
+    {
+      code: "ENOTFOUND",
+      meaning: "the database host name is gone",
+      error: resolveError("ENOTFOUND", -3008),
+    },
+    {
+      code: "EAI_AGAIN",
+      meaning: "the resolver does not answer",
+      error: resolveError("EAI_AGAIN", -3001),
+    },
+    {
+      code: "57P03",
+      meaning: "the server refuses sessions while it starts, stops or recovers",
+      error: pgError("57P03", "FATAL"),
+    },
+    {
+      code: "53300",
+      meaning: "no connection slot is left",
+      error: pgError("53300", "FATAL"),
+    },
+    {
+      code: "57P01",
+      meaning: "the server ended the session of a query outside a transaction",
+      error: failedQuery(pgError("57P01", "FATAL")),
+    },
+  ])(
+    "U-conn-1 logs $code, $meaning, as connection-failure with no text of the error",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+      const line = formatCheckRunLogLine({
+        event: "start-failed",
+        courseId: "c",
+        lessonId: "l",
+        ...failure,
+      });
+
+      expect(failure).toEqual({ failure: "connection-failure", constraint: "none" });
+      expect(line).toBe("web: check run start-failed course=c lesson=l failure=connection-failure");
+    },
+  );
+
+  it.each([
+    {
+      code: "57014",
+      meaning: "a cancelled or timed-out statement",
+      error: failedQuery(pgError("57014", "ERROR")),
+    },
+    {
+      code: "53100",
+      meaning: "a full disk failing one statement",
+      error: failedQuery(pgError("53100", "ERROR")),
+    },
+    {
+      code: "58030",
+      meaning: "an I/O error failing one statement",
+      error: failedQuery(pgError("58030", "ERROR")),
+    },
+  ])("U-conn-2 logs $code, $meaning, as other", ({ error }) => {
+    const failure = classifyFailure(error);
+
+    expect(failure).toEqual({ failure: "other", constraint: "none" });
+  });
+
+  it("U-conn-3 logs every writer bug as other, never as connection-failure", () => {
+    const values = [
+      new LessonProgressMissingError(MARKER, MARKER),
+      new OutcomeIsolationError(MARKER),
+      new FinishedAttemptWithoutEndError(ATTEMPT_ID),
+      new StoredFactError(MARKER, MARKER, MARKER),
+      new UnknownRunCheckError(MARKER),
+      new DuplicateIncludedCheckError(MARKER),
+    ];
+
+    const failures = values.map(classifyFailure);
+
+    expect(failures).toEqual(values.map(() => ({ failure: "other", constraint: "none" })));
+  });
+
+  it.each([
+    { message: "Connection terminated unexpectedly" },
+    { message: "Client has encountered a connection error and is not queryable" },
+  ])(
+    "U-conn-4 logs a connection lost inside a transaction as other, because Drizzle's rollback error carries no code ($message)",
+    ({ message }) => {
+      const failure = classifyFailure(rollbackFailure(message));
+
+      expect(failure).toEqual({ failure: "other", constraint: "none" });
+    },
+  );
+});
 
 describe("classifyFailure and formatCheckRunLogLine", () => {
   it("U-log-1 keeps only the class and constraint of a DB error whose text fields carry the marker", () => {

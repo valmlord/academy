@@ -75,9 +75,21 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   ["40001", "serialization-failure"],
   ["55P03", "lock-timeout"],
   ["P0001", "raised-by-trigger"],
+  // The database is unreachable or refuses the session. ENOTFOUND: the host name is gone, as when a
+  // stopped compose container takes its DNS name with it; EAI_AGAIN: the resolver does not answer.
+  // 57P01: the server ended the session (fast shutdown, pg_terminate_backend); 57P03: it refuses
+  // sessions while it starts, stops or recovers; 53300: no connection slot is left. Left out: 57014
+  // and the rest of classes 53 and 58 fail one statement on a live connection; 57P02 is sent only as a
+  // warning notice; 57P05 and 25P03 end an idle session, so pg reports them as a client error event,
+  // not as the rejection of a query.
   ["ECONNREFUSED", "connection-failure"],
   ["ECONNRESET", "connection-failure"],
   ["ETIMEDOUT", "connection-failure"],
+  ["ENOTFOUND", "connection-failure"],
+  ["EAI_AGAIN", "connection-failure"],
+  ["57P01", "connection-failure"],
+  ["57P03", "connection-failure"],
+  ["53300", "connection-failure"],
 ]);
 
 // SQLSTATE class 08: connection exceptions.
@@ -96,7 +108,25 @@ function constraintOf(constraint: string | undefined): LogConstraint {
   return "other";
 }
 
-/** Reads only the code and constraint of the cause chain; the output is one of the closed values. */
+/**
+ * Reads only the code and constraint of the cause chain; the output is one of the closed values.
+ *
+ * What an operator reads during a database outage: work that starts after the database went away
+ * logs connection-failure when its connect, its begin or a statement outside a transaction fails
+ * with a code; work in flight inside a transaction when the connection is lost logs other, the same
+ * as a writer bug.
+ *
+ * Why: pool.connect() and begin run before the try block of drizzle-orm 0.45's node-postgres
+ * transaction(), and a statement outside db.transaction keeps pg's error as the cause of its
+ * DrizzleQueryError, so those codes reach here. Inside the try, any error makes Drizzle send rollback
+ * on the same client; on a dead connection that rollback rejects with a DrizzleQueryError over pg's
+ * plain Error ("Connection terminated unexpectedly", "Client has encountered a connection error and
+ * is not queryable"), which has no code and replaces the original error. A begin on a pooled client
+ * that died before the pool dropped it, and a statement in flight during a crash restart (a backend
+ * killed by the OOM killer or kill -9) or an immediate shutdown, also reject with no code. Their
+ * code and constraint do not tell these apart from a writer bug, and nothing else is read.
+ * An error a caller rewraps without its code, such as SessionReadError, logs other too.
+ */
 export function classifyFailure(error: unknown): ClassifiedFailure {
   const coded = dbErrorConstraint(error);
   if (coded === undefined) return { failure: "other", constraint: "none" };
