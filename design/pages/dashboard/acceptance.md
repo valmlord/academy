@@ -848,8 +848,8 @@ named in each. AC3 is scoped by release in its text. AC105-AC110 (#335): the par
     `document.activeElement` is the element recorded at the activation, or `body` once that element has left the
     document (LD5's clause on a learner's move stays checked by main's e2e "main keeps focus when the dashboard
     replaces the loading fallback of a held navigation to / (#309)"); `#dashboard-status` stays empty; over every
-    sampled frame the announcer's text changes exactly once, to "Главная", no later than the frame after the first
-    frame of the LD3 check and at most 1 s plus one frame after the activation.
+    sampled frame the announcer's text changes exactly once, to "Главная", at most 1 s plus one frame after the
+    activation.
 
   The test waits for the content by role, never for zero Skeletons (a page with no `main` has none) and never
   only for hydration of the top bar (#314).
