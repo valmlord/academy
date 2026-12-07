@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MigrationError } from "../../src/errors.js";
 import { MIGRATION_LOCK_KEY, MIGRATIONS_FOLDER, migrateDatabase } from "../../src/migrate.js";
 import { causeCodes, rejectionOf } from "../assertions.js";
@@ -14,7 +14,10 @@ import {
   journalEntryCount,
   openClient,
   queryRows,
+  terminateOtherSessions,
   testPassword,
+  uncaughtErrors,
+  waitForSleepingStatement,
 } from "./helpers.js";
 
 const BROKEN_MIGRATIONS = fileURLToPath(new URL("./fixtures/broken-migrations", import.meta.url));
@@ -32,6 +35,9 @@ const SCHEMA_TABLES = [
 ];
 const LOCK_WAIT_POLL_MS = 100;
 const LOCK_WAIT_LIMIT_MS = 10_000;
+// Journal `when` of the slow migration. Drizzle applies an entry whose `when` is later than the last
+// recorded migration; the test database is fresh, so any fixed value is applied.
+const SLOW_MIGRATION_WHEN = 1_793_281_564_975;
 
 let databases: FreshDatabase[] = [];
 
@@ -118,6 +124,25 @@ async function migrationsFolderWith(tags: readonly string[]): Promise<string> {
   }
   const entries = journal.entries.slice(0, tags.length);
   await writeFile(path.join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
+  return folder;
+}
+
+/** A migrations folder whose one migration sleeps for 30 s, so a test can terminate it mid-apply. */
+async function slowMigrationsFolder(): Promise<string> {
+  const folder = await mkdtemp(path.join(tmpdir(), "academy-migrations-"));
+  await mkdir(path.join(folder, "meta"));
+  await writeFile(path.join(folder, "0000_slow.sql"), "SELECT pg_sleep(30);\n");
+  const entry = {
+    idx: 0,
+    version: "7",
+    when: SLOW_MIGRATION_WHEN,
+    tag: "0000_slow",
+    breakpoints: true,
+  };
+  await writeFile(
+    path.join(folder, "meta/_journal.json"),
+    JSON.stringify({ version: "7", dialect: "postgresql", entries: [entry] }),
+  );
   return folder;
 }
 
@@ -337,6 +362,33 @@ describe("migrateDatabase", () => {
       ),
     ).toEqual([{ n: 0 }]);
     expectNoSecret(error, testPassword());
+  });
+
+  it("survives a migration session terminated mid-apply and logs one line without the connection string", async () => {
+    const url = await database();
+    const migrationsFolder = await slowMigrationsFolder();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { escaped, restore } = uncaughtErrors();
+    try {
+      const failure = rejectionOf(migrateDatabase(url, { migrationsFolder }), MigrationError);
+      await waitForSleepingStatement(url);
+      await terminateOtherSessions(url);
+      const error = await failure;
+
+      expect(escaped).toEqual([]);
+      expect(error.stage).toBe("apply");
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const call = consoleError.mock.calls[0] ?? [];
+      expect(call).toHaveLength(1);
+      const [line] = call;
+      expect(line).toMatch(/^@academy\/db: migration client error \(/);
+      expect(line).not.toContain(testPassword());
+      expect(line).not.toContain(url);
+    } finally {
+      vi.restoreAllMocks();
+      restore();
+      await rm(migrationsFolder, { recursive: true, force: true });
+    }
   });
 
   it("I12 reports a wrong password as stage connect without either password", async () => {
