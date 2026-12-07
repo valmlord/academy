@@ -1,27 +1,52 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { consoleCheckRunLog, getCheckRunRegistry } from "@/lib/check-run/process-registry";
+import type { CheckRun, StartCheckRunDeps } from "@/lib/check-run/start";
 import { getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { type CourseFixture, createCourseFixture, FIXTURE_COURSE_ID } from "@/test/course-fixture";
 import { useCourseRoot } from "@/test/course-server-fake";
-import { resetEnvironment, restartEnvironment } from "./actions";
+import { lessonWith } from "@/test/progress-facts";
+import { resetEnvironment, restartEnvironment, startLessonCheck } from "./actions";
 
 // W1: the wiring of the guard, the decideMaintenance dep in actions.ts: it must pass the app database
 // and the process markers.
+// W-start: the check start's wiring: the app database, the production start deps, the service client
+// and the driver; W-start-log: its line log.
 
 const mocked = vi.hoisted(() => ({
   appDb: { name: "the app database" },
+  port: { name: "the service client" },
   decideMaintenance: vi.fn(async (_db: unknown, _markers: unknown, _key: unknown) => ({
     kind: "check-running",
     runningAttemptId: "attempt-1",
   })),
+  // FAKE_RUN is read at call time, after the module body declared it.
+  startCheckRun: vi.fn(async (_db: unknown, _target: unknown, _deps: StartCheckRunDeps) => ({
+    kind: "started",
+    run: FAKE_RUN,
+  })),
+  launchCheckRun: vi.fn((_db: unknown, run: CheckRun, _deps: unknown, _port: unknown) => ({
+    attemptId: run.attemptId,
+    abort() {},
+    done: Promise.resolve({ kind: "finished" }),
+  })),
+  getSession: vi.fn(async () => ({
+    user: { id: "user_a", email: "learner@example.com" },
+    session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
+  })),
 }));
 
 vi.mock("@/lib/auth", () => ({ getDb: () => mocked.appDb }));
-vi.mock("@/lib/session", () => ({
-  getSession: async () => ({
-    user: { id: "user_a", email: "learner@example.com" },
-    session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
-  }),
+vi.mock("@/lib/session", () => ({ getSession: mocked.getSession }));
+// The real client module starts with `import "server-only"`, which throws outside Next's bundler.
+vi.mock("@/lib/workspace/check-run-client", () => ({ workspaceCheckRunPort: mocked.port }));
+vi.mock("@/lib/check-run/start", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/check-run/start")>()),
+  startCheckRun: mocked.startCheckRun,
+}));
+vi.mock("@/lib/check-run/driver", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/check-run/driver")>()),
+  launchCheckRun: mocked.launchCheckRun,
 }));
 vi.mock(
   "@/lib/course/server",
@@ -35,6 +60,15 @@ vi.mock("@/lib/workspace/maintenance", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/workspace/maintenance")>()),
   decideMaintenance: mocked.decideMaintenance,
 }));
+
+const FAKE_RUN: CheckRun = {
+  attemptId: "attempt-2",
+  userId: "user_a",
+  courseId: FIXTURE_COURSE_ID,
+  lesson: lessonWith([]),
+  includedChecks: [],
+  startedAt: new Date(0),
+};
 
 let fixture: CourseFixture;
 
@@ -70,4 +104,49 @@ describe("lesson environment actions", () => {
       });
     },
   );
+});
+
+describe("lesson check start action", () => {
+  it("W-start startLessonCheck starts over the app database with the production deps and launches on the service client", async () => {
+    mocked.startCheckRun.mockClear();
+    mocked.launchCheckRun.mockClear();
+
+    const result = await startLessonCheck(FIXTURE_COURSE_ID, "second-lesson");
+
+    expect(result).toEqual({ kind: "started", attemptId: "attempt-2" });
+    expect(mocked.startCheckRun).toHaveBeenCalledTimes(1);
+    const [db, target, deps] = mocked.startCheckRun.mock.calls[0] ?? [];
+    expect(db).toBe(mocked.appDb);
+    expect(target).toMatchObject({
+      userId: "user_a",
+      courseId: FIXTURE_COURSE_ID,
+      lesson: { id: "second-lesson" },
+    });
+    expect(deps?.registry).toBe(getCheckRunRegistry());
+    expect(deps?.log).toBe(consoleCheckRunLog);
+    expect(deps?.maintenance).toBe(getMaintenanceMarkers());
+    expect(mocked.launchCheckRun).toHaveBeenCalledTimes(1);
+    const [launchDb, run, launchDeps, port] = mocked.launchCheckRun.mock.calls[0] ?? [];
+    expect(launchDb).toBe(mocked.appDb);
+    expect(run).toBe(FAKE_RUN);
+    expect(launchDeps).toBe(deps);
+    expect(port).toBe(mocked.port);
+  });
+
+  it("W-start-log startLessonCheck logs a failed start through console.error", async () => {
+    mocked.startCheckRun.mockClear();
+    mocked.getSession.mockRejectedValueOnce(new Error("session read failed: session-secret-7Q2W"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const result = await startLessonCheck(FIXTURE_COURSE_ID, "second-lesson");
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(consoleError.mock.calls).toEqual([
+        ["web: check start failed failure=other constraint=none"],
+      ]);
+      expect(mocked.startCheckRun).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });
