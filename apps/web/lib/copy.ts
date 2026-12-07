@@ -266,12 +266,66 @@ export const cancelLabel = "Отмена";
 export const resetConfirmLabel = "Сбросить";
 
 // design/pages/lesson/acceptance.md, Copy "terminal connection" and "status actions".
+// reconnectLabel is also the check bar's: Copy "check bar"; design/flows/ia.md, table "Action
+// labels": "reconnect to the check result stream".
 export const connectionLostStatus = "Соединение с терминалом потеряно. Переподключаемся...";
 export const reconnectFailedStatus = "Не удалось переподключиться";
 export const shellExitedStatus = "Сеанс терминала завершён";
 export const reconnectLabel = "Переподключиться";
 export const openNewSessionLabel = "Открыть новый сеанс";
 export const startAgainLabel = "Запустить снова";
+
+// design/flows/ia.md, vocabulary "page region" and page copy "lesson, accessible names (#69)";
+// design/pages/lesson/acceptance.md, Copy "region headings (hidden)": the check bar's hidden
+// heading.
+export const checkRegionHeading = "Проверка";
+
+// design/flows/ia.md, table "Action labels": "run the checks", "open the results", "move focus to
+// the environment"; design/pages/lesson/acceptance.md, Copy "check bar".
+export const runChecksLabel = "Проверить";
+export const openResultsLabel = "Открыть результаты";
+export const toEnvironmentLabel = "К окружению";
+
+// design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
+// "disabled reasons" (the sixth is environmentNotRunningReason above).
+export const environmentStartingReason =
+  "Окружение запускается, проверка станет доступна после запуска";
+export const startEnvironmentFirstReason = "Сначала запустите окружение";
+export const waitForCheckReason = "Дождитесь окончания проверки";
+export const checkResultPendingReason = "Результат проверки ещё не получен";
+export const checksFinishedReason = "Проверки завершены";
+
+// design/flows/ia.md, closed set "check bar status line", summaries;
+// design/pages/lesson/acceptance.md, Copy "check bar status (summaries)". Every number follows a
+// colon, so no plural form is needed.
+export const checkRunningStatus = "Идёт проверка";
+export const checkStreamLostStatus = "Соединение с проверкой потеряно. Переподключаемся...";
+export const checkStreamFailedStatus = "Не удалось получить результат проверки";
+export const checkRunnerErrorStatus = "Сбой проверки, попытка не засчитана";
+export const lessonPassedStatus = "Урок пройден";
+export function checksPassedStatus(passed: number, counted: number): string {
+  return `Пройдено: ${passed} из ${counted}`;
+}
+export function lessonPassedCountStatus(passed: number, counted: number): string {
+  return `${lessonPassedStatus}. ${checksPassedStatus(passed, counted)}`;
+}
+export function lessonNotPassedStatus(passed: number, counted: number): string {
+  return `Урок завершён: не пройден. ${checksPassedStatus(passed, counted)}`;
+}
+
+// design/flows/ia.md, closed set "check bar status line", notes; design/pages/lesson/acceptance.md,
+// Copy "check bar status (notes ...)". The ". " that joins them to a summary is the status line's,
+// not copy.
+export function closedChecksNote(count: number): string {
+  return `Закрытых проверок: ${count}`;
+}
+export const lastAttemptNote = "Осталась 1 попытка";
+export function lastAttemptChecksNote(count: number): string {
+  return `Проверок на последней попытке: ${count}`;
+}
+export function runnerErrorChecksNote(count: number): string {
+  return `Проверок со сбоем: ${count}`;
+}
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).
