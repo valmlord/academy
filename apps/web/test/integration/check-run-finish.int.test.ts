@@ -4,8 +4,9 @@ import { finishCheckRun } from "@/lib/check-run/finish";
 import { checkRunLockKey } from "@/lib/check-run/lock";
 import { type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import { type CheckEnd, commitCheckResult, type ResultOutcome } from "@/lib/check-run/result";
-import { type CheckRun, type StartDeps, startCheckRun } from "@/lib/check-run/start";
+import { type CheckRun, type StartCheckRunDeps, startCheckRun } from "@/lib/check-run/start";
 import { readCheckState } from "@/lib/progress/check-state";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import {
   type CollectingLog,
   collectingLog,
@@ -39,7 +40,7 @@ const FAILED: CheckEnd = { end: "exit", exitCode: 1, stdout: STDOUT_MARKER };
 
 interface StartedRun {
   run: CheckRun;
-  deps: StartDeps;
+  deps: StartCheckRunDeps;
   registry: CheckRunRegistry;
   collected: CollectingLog;
   events: CheckRunEvent[];
@@ -57,7 +58,11 @@ async function startedRun(db: TestDatabase, checks: Check[]): Promise<StartedRun
   await seedUser(db.db, USER_ID);
   const collected = collectingLog();
   const registry = new CheckRunRegistry(collected.log);
-  const deps: StartDeps = { registry, log: collected.log };
+  const deps: StartCheckRunDeps = {
+    registry,
+    log: collected.log,
+    maintenance: new MaintenanceMarkers(),
+  };
   const outcome = await startCheckRun(
     db.db,
     { userId: USER_ID, courseId: COURSE_ID, lesson: lessonWith(checks) },

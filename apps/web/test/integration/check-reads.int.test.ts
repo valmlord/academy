@@ -4,6 +4,7 @@ import { CheckRunRegistry } from "@/lib/check-run/registry";
 import { startCheckRun } from "@/lib/check-run/start";
 import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import type { SessionData } from "@/lib/session-reader";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { collectingLog } from "@/test/log-absence";
 import { commandCheck, lessonWith } from "@/test/progress-facts";
 import { type TestDatabase, testDatabase } from "./db";
@@ -69,7 +70,7 @@ async function startedAttempt(
   const outcome = await startCheckRun(
     db.db,
     { userId, courseId: COURSE_ID, lesson: LESSON },
-    { registry, log: collectingLog().log },
+    { registry, log: collectingLog().log, maintenance: new MaintenanceMarkers() },
   );
   if (outcome.kind !== "started") throw new Error(`the run did not start: ${outcome.kind}`);
   return outcome.run.attemptId;

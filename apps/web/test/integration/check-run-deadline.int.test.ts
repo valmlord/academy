@@ -7,8 +7,14 @@ import { checkRunLockKey } from "@/lib/check-run/lock";
 import { type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import { type CheckEnd, commitCheckResult } from "@/lib/check-run/result";
 import { STALE_FINISH_LOCK_TIMEOUT_MS } from "@/lib/check-run/stale-finish";
-import { type CheckRun, type StartDeps, startCheckRun } from "@/lib/check-run/start";
+import {
+  type CheckRun,
+  type StartCheckRunDeps,
+  type StartDeps,
+  startCheckRun,
+} from "@/lib/check-run/start";
 import { readCheckState } from "@/lib/progress/check-state";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import {
   type CollectingLog,
   collectingLog,
@@ -60,7 +66,7 @@ const LOCK_PROGRESS_ROWS = "SELECT 1 FROM lesson_progress FOR NO KEY UPDATE";
 
 interface StartedRun {
   run: CheckRun;
-  deps: StartDeps;
+  deps: StartCheckRunDeps;
   registry: CheckRunRegistry;
   collected: CollectingLog;
   events: CheckRunEvent[];
@@ -80,7 +86,11 @@ async function startedRun(
   await seedUser(db.db, USER_ID);
   const collected = collectingLog();
   const registry = new CheckRunRegistry(collected.log);
-  const deps: StartDeps = { registry, log: collected.log };
+  const deps: StartCheckRunDeps = {
+    registry,
+    log: collected.log,
+    maintenance: new MaintenanceMarkers(),
+  };
   const outcome = await startCheckRun(
     db.db,
     { userId: USER_ID, courseId: COURSE_ID, lesson: lessonWith(checks) },

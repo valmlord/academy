@@ -29,7 +29,9 @@ export type StartOutcome =
   | { kind: "started"; run: CheckRun }
   | { kind: "check-running"; runningAttemptId: string }
   | { kind: "refused"; reason: "no-check-in-next-run" }
-  | { kind: "start-failed" };
+  | { kind: "start-failed"; reason?: StartFailureReason };
+
+export type StartFailureReason = "environment-maintenance";
 
 export type AttemptPlan =
   | { kind: "insert"; includedCheckIds: string[]; includedCheckKinds: CheckKind[] }
@@ -40,6 +42,16 @@ export interface StartDeps {
   log: CheckRunLog;
   shippedKinds?: ReadonlySet<CheckKind>;
 }
+
+export interface MaintenanceView {
+  /**
+   * Whether a restart or reset of the lesson is in progress in this process
+   * (lib/workspace/maintenance.ts).
+   */
+  isSet(key: LessonKey): boolean;
+}
+
+export type StartCheckRunDeps = StartDeps & { maintenance: MaintenanceView };
 
 /** The lesson schema refuses duplicate check ids at parse; the writer refuses them again. */
 export class DuplicateIncludedCheckError extends Error {
@@ -80,7 +92,8 @@ type StartDecision =
   | { kind: "inserted"; run: CheckRun }
   | { kind: "check-running"; runningAttemptId: string }
   | { kind: "refused"; reason: "no-check-in-next-run" }
-  | { kind: "running-attempt-gone" };
+  | { kind: "running-attempt-gone" }
+  | { kind: "maintenance" };
 
 function lessonKey(target: OutcomeTarget): LessonKey {
   return { userId: target.userId, courseId: target.courseId, lessonId: target.lesson.id };
@@ -90,9 +103,13 @@ async function decideInTransaction(
   tx: DbTransaction,
   target: OutcomeTarget,
   shippedKinds: ReadonlySet<CheckKind>,
+  maintenance: MaintenanceView,
 ): Promise<StartDecision> {
   const key = lessonKey(target);
   await lockCheckRunLesson(tx, key);
+  // Under the lock, because the restart or reset guard marks the lesson before its COMMIT, so a start
+  // granted the lock after that COMMIT sees the mark (#377 design D1).
+  if (maintenance.isSet(key)) return { kind: "maintenance" };
   const facts = await loadLessonFacts(tx, key);
   // hasProgressRow only feeds derivedOutcome, which the start does not read.
   const evaluation = evaluateLesson({
@@ -158,11 +175,13 @@ async function decideStart(
   db: Database,
   target: OutcomeTarget,
   shippedKinds: ReadonlySet<CheckKind>,
+  maintenance: MaintenanceView,
 ): Promise<StartDecision> {
   try {
-    return await db.transaction((tx) => decideInTransaction(tx, target, shippedKinds), {
-      isolationLevel: "read committed",
-    });
+    return await db.transaction(
+      (tx) => decideInTransaction(tx, target, shippedKinds, maintenance),
+      { isolationLevel: "read committed" },
+    );
   } catch (error: unknown) {
     const { failure, constraint } = classifyFailure(error);
     if (failure !== "unique-violation" || constraint !== "attempts_one_running_idx") throw error;
@@ -179,15 +198,22 @@ async function decideStart(
 /**
  * Starts a run in one READ COMMITTED transaction under the lesson lock. Every failure ends in one
  * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress row.
+ * A lesson under restart or reset answers start-failed with reason environment-maintenance and writes
+ * no record.
  */
 export async function startCheckRun(
   db: Database,
   target: OutcomeTarget,
-  deps: StartDeps,
+  deps: StartCheckRunDeps,
 ): Promise<StartOutcome> {
   let decision: StartDecision;
   try {
-    decision = await decideStart(db, target, deps.shippedKinds ?? SHIPPED_CHECK_KINDS);
+    decision = await decideStart(
+      db,
+      target,
+      deps.shippedKinds ?? SHIPPED_CHECK_KINDS,
+      deps.maintenance,
+    );
   } catch (error: unknown) {
     deps.log({
       event: "start-failed",
@@ -205,6 +231,9 @@ export async function startCheckRun(
     case "running-attempt-gone":
       // The conflicting attempt left running before the read: nothing failed, so no record.
       return { kind: "start-failed" };
+    case "maintenance":
+      // A start that cannot happen (R34-12): nothing failed, so no record.
+      return { kind: "start-failed", reason: "environment-maintenance" };
     default:
       return decision;
   }
