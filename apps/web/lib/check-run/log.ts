@@ -125,7 +125,7 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * that died before the pool dropped it, and a statement in flight during a crash restart (a backend
  * killed by the OOM killer or kill -9) or an immediate shutdown, also reject with no code. Their
  * code and constraint do not tell these apart from a writer bug, and nothing else is read.
- * An error a caller rewraps without its code, such as SessionReadError, logs other too.
+ * An error a caller rewraps without its code logs other too.
  */
 export function classifyFailure(error: unknown): ClassifiedFailure {
   const coded = dbErrorConstraint(error);

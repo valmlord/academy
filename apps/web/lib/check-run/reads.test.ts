@@ -1,14 +1,16 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionData } from "@/lib/session-reader";
 import { expectNoSecretInLog } from "@/test/log-absence";
 import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { failedSessionRead, sessionReadRejecting } from "@/test/session-read-failure";
 import { type CheckReadDeps, createCheckReads } from "./reads";
 
 const USER_ID = "b8e2d4f6-3a5c-4e7b-9d1f-6c8a0e2b4d93";
 const ATTEMPT_ID = "f1a3c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e15";
 const COURSE_ID = "agentic-dev";
 const LESSON = lessonWith([commandCheck("a")]);
+const CANARY = "canary-session-token-r4";
 const SESSION: SessionData = {
   user: { id: USER_ID, email: "learner@example.com" },
   session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
@@ -68,6 +70,37 @@ describe("createCheckReads", () => {
         "web: check state read failed failure=connection-failure constraint=none",
       ]);
       expectNoSecretInLog(lines, [USER_ID, ATTEMPT_ID]);
+    },
+  );
+
+  it.each([
+    { read: "readCheckState", code: "ECONNREFUSED" },
+    { read: "readCheckState", code: "ENOTFOUND" },
+    { read: "readAttempt", code: "ECONNREFUSED" },
+    { read: "readAttempt", code: "ENOTFOUND" },
+  ] as const)(
+    "R4-session logs connection-failure when $read's session read fails with $code",
+    async ({ read, code }) => {
+      const lines: string[] = [];
+      const reads = createCheckReads({
+        // Never reached: the session read fails first.
+        lookupTarget: vi.fn(),
+        readState: vi.fn(),
+        readAttempt: vi.fn(),
+        log: (line) => lines.push(line),
+      });
+      const readSession = sessionReadRejecting(failedSessionRead(code, CANARY));
+
+      const result =
+        read === "readCheckState"
+          ? await reads.readCheckState(readSession, COURSE_ID, LESSON.id)
+          : await reads.readAttempt(readSession, COURSE_ID, LESSON.id, ATTEMPT_ID);
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(lines).toEqual([
+        "web: check state read failed failure=connection-failure constraint=none",
+      ]);
+      expectNoSecretInLog(lines, [CANARY]);
     },
   );
 });
