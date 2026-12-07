@@ -739,3 +739,28 @@ stays above and this text wins.
   (a lock held longer than `lock_timeout` 2 s, any other error) is logged, left `running` and retried at the next
   start, as rule 7(b) does for a failed row. An attempt that no call can finish (the R34-15 point above) is logged
   at every start with its recovery and left `running` until that recovery.
+
+### Amended by #377 (Accepted), 2026-12-07
+
+Item 10: changes R34-18 and R34-19 and records two residuals of rule 3. Accepted by Stepan on 2026-12-07 in the #377
+PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- R34-18 gains: "While a restart or reset of a lesson is between its decision and the answer of its last workspace
+  service call, the web process marks the lesson in memory, as a count, so overlapping restarts and resets keep it
+  marked. The decision sets the mark under the lesson lock before its transaction commits. A check start that takes
+  the lock while the lesson is marked is a start that cannot happen (R34-12), with reason
+  `environment-maintenance`, and writes no attempt row."
+- R34-19, "(idle stop, restart, shutdown)", reads "(idle stop, restart, reset, shutdown)": the service ends a running
+  check `service-stop` when it removes the workspace as when it stops it (ADR-0010 item 14).
+- Residuals of rule 3. The mark ends when web has the answer of its last call, or gives up on it (any client
+  failure), or when the web process restarts; the service may still carry out a stop or removal it received. That
+  late call cannot end a started grader once the service has queued it: the service runs a workspace's stop,
+  removal and check exec start on one first-in, first-out lock (ADR-0010 item 8 as amended by #199 and #273: calls
+  on one workspace queue on its lock behind earlier calls), a stop or removal takes it before
+  any other work, and a check takes it after its checks read and writes `started` only after the exec and its
+  setup. So a check that a later start sends ends before `started` (`service-stop` or `not-started`), uncounted,
+  with no learner code run under the grader. What stays open is a stop or removal the service received but has not
+  yet queued when a later check takes the lock: a stalled service or a platform fault, not learner input. Such a
+  check can end `platform-stop: service-stop` after `started`, spending no attempt and recording no failure (a free
+  probe). Accepted. A change that makes the stop or removal route wait on anything before it takes the lock makes
+  this order depend on timing and reopens the residual.

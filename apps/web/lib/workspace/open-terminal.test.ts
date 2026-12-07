@@ -9,7 +9,7 @@ import {
   FIXTURE_COURSE_ID,
   fixtureSource,
 } from "@/test/course-fixture";
-import { fakeWorkspaceClient, NO_SLEEP } from "@/test/workspace-fakes";
+import { fakeWorkspaceClient, NO_SLEEP, PROCEED_GUARD } from "@/test/workspace-fakes";
 import type { Workspace, WorkspaceAnswer, WorkspaceKey } from "./client";
 import { createEnvironmentActions } from "./environment";
 
@@ -79,6 +79,7 @@ function setup(answer: WorkspaceAnswer = { kind: "workspace", workspace: workspa
     readStarted: async () => false,
     log: () => {},
     sleep: NO_SLEEP,
+    decideMaintenance: PROCEED_GUARD,
   });
   return { actions, keys };
 }
@@ -199,6 +200,7 @@ describe("openTerminal (U-action-uid)", () => {
       readStarted: async () => false,
       log: () => {},
       sleep: NO_SLEEP,
+      decideMaintenance: PROCEED_GUARD,
     });
 
     expect(await actions.openTerminal(session("user_a"), FIXTURE_COURSE_ID, LESSON)).toEqual({

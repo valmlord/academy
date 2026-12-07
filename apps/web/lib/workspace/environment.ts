@@ -1,3 +1,4 @@
+import { checkFailureFields } from "../check-run/reads";
 import type { CourseLookup } from "../course/courses";
 import { findLesson } from "../course/view";
 import { describeDbError } from "../db-error";
@@ -11,6 +12,7 @@ import type {
   WorkspaceFailure,
   WorkspaceKey,
 } from "./client";
+import type { CheckRunningRefusal, MaintenanceDecision } from "./maintenance";
 
 // The logic of the lesson page's environment actions (#32 design 3.3 layer 1); the server action module only
 // wires the data access layer in. Every action reads the session first and takes nothing but the course and
@@ -32,6 +34,11 @@ export type EnvironmentResult =
   // Stopped after an out-of-memory kill (ADR-0010 item 4 `exit.reason`), for the memory-limit copy.
   | { kind: "limits" }
   | WorkspaceFailure;
+
+/** What restart and reset can answer: an environment result, or the refusal while a check runs (R34-18). */
+export type MaintenanceResult = EnvironmentResult | CheckRunningRefusal;
+
+export type { CheckRunningRefusal };
 
 export type ReadSession = () => Promise<SessionData | null>;
 
@@ -82,6 +89,11 @@ export interface EnvironmentDeps {
   readStarted: (lesson: StartedLesson) => Promise<boolean>;
   log: (line: string) => void;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * The R34-18 guard: refuses while a check of the lesson runs, else marks the lesson for the start until
+   * released.
+   */
+  decideMaintenance: (key: WorkspaceKey) => Promise<MaintenanceDecision>;
 }
 
 // ADR-0010 item 7: the caller retries DELETE on any non-204 answer. Bounded, so a volume that stays busy cannot
@@ -157,18 +169,24 @@ export interface EnvironmentActions {
     courseId: unknown,
     lessonId: unknown,
   ): Promise<LessonStartedResult>;
-  /** `POST W/stop`, then `PUT W`: the container restarts and the files stay. */
+  /**
+   * `POST W/stop`, then `PUT W`: the container restarts and the files stay. Refused with check-running while a
+   * check of the lesson runs (R34-18).
+   */
   restartEnvironment(
     readSession: ReadSession,
     courseId: unknown,
     lessonId: unknown,
-  ): Promise<EnvironmentResult>;
-  /** `DELETE W`, then `PUT W` only after a 204: the workspace is created again from the lesson's starter. */
+  ): Promise<MaintenanceResult>;
+  /**
+   * `DELETE W`, then `PUT W` only after a 204: the workspace is created again from the lesson's starter. Refused
+   * with check-running while a check of the lesson runs (R34-18).
+   */
   resetEnvironment(
     readSession: ReadSession,
     courseId: unknown,
     lessonId: unknown,
-  ): Promise<EnvironmentResult>;
+  ): Promise<MaintenanceResult>;
   /** `GET W`: when the idle warning of a running workspace starts and when the idle stop comes. */
   readEnvironmentIdle(
     readSession: ReadSession,
@@ -251,6 +269,20 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
     return answer;
   }
 
+  // Fails closed: a guard that rejects or throws calls no service, because a stop or removal under a
+  // running check is what the guard exists to prevent. The dep is called inside the try, so a
+  // synchronous throw is caught like a rejection.
+  async function guardMaintenance(
+    key: WorkspaceKey,
+  ): Promise<MaintenanceDecision | { kind: "failed" }> {
+    try {
+      return await deps.decideMaintenance(key);
+    } catch (error: unknown) {
+      deps.log(`web: environment maintenance guard failed ${checkFailureFields(error)}`);
+      return { kind: "failed" };
+    }
+  }
+
   return {
     async peekEnvironment(readSession, courseId, lessonId) {
       const lookup = await lookupWorkspaceKey(readSession, deps.getCourseById, courseId, lessonId);
@@ -311,25 +343,37 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
     async restartEnvironment(readSession, courseId, lessonId) {
       const lookup = await lookupWorkspaceKey(readSession, deps.getCourseById, courseId, lessonId);
       if (lookup.kind !== "key") return { kind: lookup.kind };
-      const isStartedBefore = await wasStarted(lookup.key);
-      const stopped = await deps.client.stop(lookup.key);
-      if (stopped.kind === "workspace") {
-        // A stop that answers running would break ADR-0010's contract.
-        if (stopped.workspace.state === "running") return { kind: "failed" };
-      } else if (stopped.kind !== "not-found") {
-        return stopped;
+      const guard = await guardMaintenance(lookup.key);
+      if (guard.kind !== "proceed") return guard;
+      try {
+        const isStartedBefore = await wasStarted(lookup.key);
+        const stopped = await deps.client.stop(lookup.key);
+        if (stopped.kind === "workspace") {
+          // A stop that answers running would break ADR-0010's contract.
+          if (stopped.workspace.state === "running") return { kind: "failed" };
+        } else if (stopped.kind !== "not-found") {
+          return stopped;
+        }
+        return await ensureRunning(lookup.key, isStartedBefore);
+      } finally {
+        guard.release();
       }
-      return ensureRunning(lookup.key, isStartedBefore);
     },
 
     async resetEnvironment(readSession, courseId, lessonId) {
       const lookup = await lookupWorkspaceKey(readSession, deps.getCourseById, courseId, lessonId);
       if (lookup.kind !== "key") return { kind: lookup.kind };
-      const removed = await removeWithRetries(lookup.key);
-      // A PUT after a failed DELETE would start the old volume and report a reset that did not happen.
-      if (removed.kind === "busy") return { kind: "failed" };
-      if (removed.kind !== "removed") return removed;
-      return ensureRunning(lookup.key, false);
+      const guard = await guardMaintenance(lookup.key);
+      if (guard.kind !== "proceed") return guard;
+      try {
+        const removed = await removeWithRetries(lookup.key);
+        // A PUT after a failed DELETE would start the old volume and report a reset that did not happen.
+        if (removed.kind === "busy") return { kind: "failed" };
+        if (removed.kind !== "removed") return removed;
+        return await ensureRunning(lookup.key, false);
+      } finally {
+        guard.release();
+      }
     },
 
     async readEnvironmentIdle(readSession, courseId, lessonId) {

@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { harness, RUNNING, settle, T0, ticket, toRunning } from "@/test/terminal-machine";
+import {
+  type Harness,
+  harness,
+  RUNNING,
+  settle,
+  T0,
+  ticket,
+  toRunning,
+} from "@/test/terminal-machine";
 
 // U-machine, restart and reset (#106 design 3.2): both leave a running environment through ST, drop the old
 // connection before the server call, and only a reset that answered running shows the reset note.
@@ -159,4 +167,31 @@ describe("restart and reset", () => {
     expect(h.resets).toEqual([]);
     expect(h.statuses).toHaveLength(statusesBefore);
   });
+
+  it.each([
+    {
+      name: "restart",
+      act: (h: Harness) => h.machine.restart(),
+      calls: (h: Harness) => h.restarts,
+    },
+    { name: "reset", act: (h: Harness) => h.machine.reset(), calls: (h: Harness) => h.resets },
+  ])(
+    "M1 $name opens the terminal again when the server refuses because a check runs",
+    async ({ act, calls }) => {
+      const h = harness();
+      await toRunning(h);
+
+      act(h);
+      calls(h)[0]?.resolve({ kind: "check-running", runningAttemptId: "attempt-1" });
+      await settle();
+      const statusAfterRefusal = h.status();
+      h.lastOpen().resolve(ticket("t2"));
+      await settle();
+      h.lastSocket().attached(false);
+
+      expect(statusAfterRefusal).toEqual({ kind: "connecting" });
+      expect(h.status()).toEqual({ kind: "running" });
+      expect(h.statuses.map((status) => status.kind)).not.toContain("failed");
+    },
+  );
 });

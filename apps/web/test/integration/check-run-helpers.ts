@@ -1,7 +1,8 @@
-import { createDb } from "@academy/db";
+import { createDb, type Database } from "@academy/db";
 import { sql } from "drizzle-orm";
+import { checkRunLockKey } from "@/lib/check-run/lock";
 import type { CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
-import type { DbTransaction } from "@/lib/progress/facts";
+import type { DbTransaction, LessonKey } from "@/lib/progress/facts";
 import type { TestDatabase } from "./db";
 
 // Bounds, not measurements. The limit is longer than the start's 2 s lock_timeout, so a poll that sees
@@ -25,20 +26,36 @@ export async function backendPid(tx: DbTransaction): Promise<number> {
 }
 
 /**
- * Polls until some backend waits on a lock the holder holds, any lock type, or fails at the limit.
- * Keyed by the holder's pid, because a pooled start does not expose its own, and a holder pid is
- * unique in the cluster, so another test's waits never satisfy it.
+ * Polls until at least `waiterCount` backends wait on a lock the holder holds, any lock type, or
+ * fails at the limit. Keyed by the holder's pid, because a pooled start does not expose its own, and
+ * a holder pid is unique in the cluster, so another test's waits never satisfy it.
  */
-export async function waitUntilBlockedBy(db: TestDatabase, holderPid: number): Promise<void> {
+export async function waitUntilBlockedBy(
+  db: TestDatabase,
+  holderPid: number,
+  waiterCount = 1,
+): Promise<void> {
   const deadline = Date.now() + LOCK_WAIT_LIMIT_MS;
   while (Date.now() < deadline) {
     const { rows } = await db.db.execute(
-      sql`SELECT 1 FROM pg_stat_activity WHERE ${holderPid}::int4 = ANY (pg_blocking_pids(pid))`,
+      sql`SELECT count(*)::int4 AS waiters FROM pg_stat_activity WHERE ${holderPid}::int4 = ANY (pg_blocking_pids(pid))`,
     );
-    if (rows.length > 0) return;
+    const waiters = rows[0]?.waiters;
+    if (typeof waiters === "number" && waiters >= waiterCount) return;
     await new Promise((resolve) => setTimeout(resolve, LOCK_WAIT_POLL_MS));
   }
-  throw new Error(`no backend waited on holder ${holderPid} within ${LOCK_WAIT_LIMIT_MS} ms`);
+  throw new Error(
+    `fewer than ${waiterCount} backends waited on holder ${holderPid} within ${LOCK_WAIT_LIMIT_MS} ms`,
+  );
+}
+
+/** Whether the lesson lock is free: tries it in a transaction of its own, which releases it again. */
+export async function isLessonLockFree(db: Database, key: LessonKey): Promise<boolean> {
+  const [lockClass, hash] = checkRunLockKey(key);
+  const { rows } = await db.execute(
+    sql`SELECT pg_try_advisory_xact_lock(${lockClass}::int4, ${hash}::int4) AS free`,
+  );
+  return rows[0]?.free === true;
 }
 
 export interface Holder {

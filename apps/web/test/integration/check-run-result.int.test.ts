@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkRunLockKey } from "@/lib/check-run/lock";
 import { type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import { commitCheckResult } from "@/lib/check-run/result";
-import { type CheckRun, type StartDeps, startCheckRun } from "@/lib/check-run/start";
+import { type CheckRun, type StartCheckRunDeps, startCheckRun } from "@/lib/check-run/start";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import {
   type CollectingLog,
   collectingLog,
@@ -37,7 +38,7 @@ const RESULT_ROWS = `SELECT check_id, check_kind, status, is_format_error, messa
 
 interface StartedRun {
   run: CheckRun;
-  deps: StartDeps;
+  deps: StartCheckRunDeps;
   registry: CheckRunRegistry;
   collected: CollectingLog;
   events: CheckRunEvent[];
@@ -53,7 +54,11 @@ async function startedRun(db: TestDatabase, checks: Check[]): Promise<StartedRun
   await seedUser(db.db, USER_ID);
   const collected = collectingLog();
   const registry = new CheckRunRegistry(collected.log);
-  const deps: StartDeps = { registry, log: collected.log };
+  const deps: StartCheckRunDeps = {
+    registry,
+    log: collected.log,
+    maintenance: new MaintenanceMarkers(),
+  };
   const outcome = await startCheckRun(
     db.db,
     { userId: USER_ID, courseId: COURSE_ID, lesson: lessonWith(checks) },

@@ -24,8 +24,10 @@ import {
   type EnvironmentResult,
   type IdleResult,
   type LessonStartedResult,
+  type MaintenanceResult,
   type OpenTerminalResult,
 } from "@/lib/workspace/environment";
+import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 
 // The lesson page's environment actions (#32 design 3.3 layer 1) and check reads. Each passes the data
 // access layer's session read in, which the logic calls first; the arguments are typed unknown because a
@@ -40,6 +42,7 @@ const environment = createEnvironmentActions({
   readStarted: (lesson) => readLessonStarted(getDb(), lesson),
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
 });
 
 // The registry is the live source, so a running check shows as running; results still come only from
@@ -83,14 +86,14 @@ export async function recordLessonStarted(
 export async function restartEnvironment(
   courseId: unknown,
   lessonId: unknown,
-): Promise<EnvironmentResult> {
+): Promise<MaintenanceResult> {
   return environment.restartEnvironment(() => getSession(), courseId, lessonId);
 }
 
 export async function resetEnvironment(
   courseId: unknown,
   lessonId: unknown,
-): Promise<EnvironmentResult> {
+): Promise<MaintenanceResult> {
   return environment.resetEnvironment(() => getSession(), courseId, lessonId);
 }
 

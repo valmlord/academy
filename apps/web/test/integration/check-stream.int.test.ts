@@ -13,6 +13,7 @@ import {
 } from "@/lib/check-run/stream";
 import { readAttempt } from "@/lib/progress/check-state";
 import type { SessionData } from "@/lib/session-reader";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import {
   type CollectingLog,
   collectingLog,
@@ -121,7 +122,11 @@ async function harness(): Promise<Harness> {
     }),
     async start(userId = USER_A, lesson = LESSON, on = registry) {
       const target = { userId, courseId: COURSE_ID, lesson };
-      const outcome = await startCheckRun(db.db, target, { registry: on, log: collected.log });
+      const outcome = await startCheckRun(db.db, target, {
+        registry: on,
+        log: collected.log,
+        maintenance: new MaintenanceMarkers(),
+      });
       if (outcome.kind !== "started") throw new Error(`the run did not start: ${outcome.kind}`);
       return outcome.run;
     },

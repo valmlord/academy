@@ -16,6 +16,7 @@ import {
 import {
   fakeWorkspaceClient,
   NO_SLEEP,
+  PROCEED_GUARD,
   UnexpectedWorkspaceCallError,
 } from "@/test/workspace-fakes";
 import type {
@@ -27,6 +28,7 @@ import type {
   WorkspaceKey,
 } from "./client";
 import { createEnvironmentActions } from "./environment";
+import { type MaintenanceDecision, MaintenanceMarkers } from "./maintenance";
 
 // The environment actions' logic (#32 design 3.3 layer 1, 3.6): the session first, the key from the session's
 // own user id, the lesson checked against the course, and each service answer mapped to a state.
@@ -112,6 +114,7 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
     readStarted: async () => false,
     log,
     sleep: NO_SLEEP,
+    decideMaintenance: PROCEED_GUARD,
   });
   return { actions, calls, mintTicket, started, recordStarted, log };
 }
@@ -295,11 +298,14 @@ interface Script {
   activity?: ActivityAnswer;
   // The started read; without it the lesson has no row. Called as given, so a synchronous throw stays one.
   readStarted?: (lesson: StartedLesson) => Promise<boolean>;
+  // The maintenance guard; without it the guard proceeds. Called as given, like readStarted.
+  guard?: (key: WorkspaceKey) => Promise<MaintenanceDecision>;
 }
 
 function scripted(script: Script, getCourseById = fixtureCourseById) {
   const order: string[] = [];
   const reads: StartedLesson[] = [];
+  const guards: WorkspaceKey[] = [];
   const lines: string[] = [];
   const sleeps: number[] = [];
   const removes = [...(script.removes ?? [])];
@@ -338,8 +344,12 @@ function scripted(script: Script, getCourseById = fixtureCourseById) {
     sleep: async (ms) => {
       sleeps.push(ms);
     },
+    decideMaintenance: (key) => {
+      guards.push(key);
+      return script.guard === undefined ? PROCEED_GUARD() : script.guard(key);
+    },
   });
-  return { actions, order, reads, lines, sleeps };
+  return { actions, order, reads, guards, lines, sleeps };
 }
 
 const RUNNING_ANSWER: WorkspaceAnswer = {
@@ -360,7 +370,7 @@ describe("restart, reset, idle and activity actions", () => {
     "recordEnvironmentActivity",
   ] as const)("%s answers unauthenticated without a session and calls nothing", async (name) => {
     const getCourseById = vi.fn(fixtureCourseById);
-    const { actions, order } = scripted(
+    const { actions, order, guards } = scripted(
       {
         get: RUNNING_ANSWER,
         ensure: RUNNING_ANSWER,
@@ -376,6 +386,7 @@ describe("restart, reset, idle and activity actions", () => {
     expect(result).toEqual({ kind: "unauthenticated" });
     expect(getCourseById).not.toHaveBeenCalled();
     expect(order).toEqual([]);
+    expect(guards).toEqual([]);
   });
 
   it.each<[string, WorkspaceAnswer]>([
@@ -726,6 +737,13 @@ const ACTION_NAMES = [
   "recordEnvironmentActivity",
 ] as const;
 
+class UnexpectedGuardCallError extends Error {
+  constructor() {
+    super("the maintenance guard was called for a request it should have refused first");
+    this.name = "UnexpectedGuardCallError";
+  }
+}
+
 // Every client method and every side-effect dependency records its call, so a test sees any of them.
 function recordingActions() {
   const { fs, calls: fsCalls } = recordingCourseFs();
@@ -757,6 +775,10 @@ function recordingActions() {
     },
     log: () => {},
     sleep: NO_SLEEP,
+    decideMaintenance: async () => {
+      sideEffects.push("decideMaintenance");
+      throw new UnexpectedGuardCallError();
+    },
   });
   return { actions, fsCalls, sideEffects };
 }
@@ -817,6 +839,7 @@ function keyStatusActions(client: WorkspaceClient) {
     readStarted: async () => false,
     log: () => {},
     sleep: NO_SLEEP,
+    decideMaintenance: PROCEED_GUARD,
   });
   return { actions, getCourseById };
 }
@@ -852,5 +875,247 @@ describe("readAgentKeyStatus action", () => {
     const result = await actions.readAgentKeyStatus(session("user_a"));
 
     expect(result).toStrictEqual({ kind: "failed" });
+  });
+});
+
+const REFUSAL: MaintenanceDecision = { kind: "check-running", runningAttemptId: "attempt-1" };
+const GUARD_FAILED_LINE =
+  "web: environment maintenance guard failed failure=connection-failure constraint=none";
+
+// A connection error whose message carries a canary and a user id, so a line that printed the
+// message would not equal GUARD_FAILED_LINE.
+function guardFailure(): Error {
+  return Object.assign(new Error("guard canary-c7e3a9f1 user_a"), { cause: { code: "08006" } });
+}
+
+const MAINTENANCE_ACTIONS = ["restartEnvironment", "resetEnvironment"] as const;
+
+// Each stop, remove and ensure call records whether KEY was marked when it was made; the guard
+// marks for real.
+function markedActions(markers: MaintenanceMarkers, overrides: Partial<WorkspaceClient>) {
+  const marks: boolean[] = [];
+  const watched =
+    <A extends unknown[], R>(
+      method: keyof WorkspaceClient,
+      call: ((...args: A) => Promise<R>) | undefined,
+    ) =>
+    async (...args: A): Promise<R> => {
+      marks.push(markers.isSet(KEY));
+      if (call === undefined) throw new UnexpectedWorkspaceCallError(method);
+      return call(...args);
+    };
+  const actions = createEnvironmentActions({
+    getCourseById: fixtureCourseById,
+    client: fakeWorkspaceClient({
+      stop: watched("stop", overrides.stop),
+      remove: watched("remove", overrides.remove),
+      ensure: watched("ensure", overrides.ensure),
+    }),
+    mintTicket: () => ({ ticket: "minted", renewInMs: 1 }),
+    now: () => NOW,
+    recordStarted: async () => {},
+    readStarted: async () => false,
+    log: () => {},
+    sleep: NO_SLEEP,
+    decideMaintenance: async (key) => ({ kind: "proceed", release: markers.begin(key) }),
+  });
+  return { actions, marks };
+}
+
+const answering =
+  <T>(answer: T) =>
+  async (): Promise<T> =>
+    answer;
+
+function removing(answers: RemoveAnswer[]): () => Promise<RemoveAnswer> {
+  const queue = [...answers];
+  return async () => {
+    const next = queue.shift();
+    if (next === undefined) throw new UnexpectedWorkspaceCallError("remove");
+    return next;
+  };
+}
+
+const RUNNING_RESULT = { kind: "running", outcome: "started", isVolumeRecreated: false };
+const BUSY: RemoveAnswer = { kind: "busy" };
+const REMOVE_DOCKER_DOWN: RemoveAnswer = { kind: "docker-down" };
+
+describe("maintenance guard of restart and reset", () => {
+  it.each(MAINTENANCE_ACTIONS)(
+    "E1 %s refuses while a check runs and calls no service",
+    async (name) => {
+      const { actions, order, reads } = scripted({
+        stop: STOPPED_ANSWER,
+        removes: [{ kind: "removed" }],
+        ensure: RUNNING_ANSWER,
+        guard: async () => REFUSAL,
+      });
+
+      const result = await actions[name](session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+      expect(result).toEqual(REFUSAL);
+      expect(order).toEqual([]);
+      expect(reads).toEqual([]);
+    },
+  );
+
+  it.each(MAINTENANCE_ACTIONS)(
+    "E2 %s answers failed and calls no service when the guard fails",
+    async (name) => {
+      const { actions, order, lines } = scripted({
+        stop: STOPPED_ANSWER,
+        removes: [{ kind: "removed" }],
+        ensure: RUNNING_ANSWER,
+        guard: async () => {
+          throw guardFailure();
+        },
+      });
+
+      const result = await actions[name](session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(order).toEqual([]);
+      expect(lines).toEqual([GUARD_FAILED_LINE]);
+    },
+  );
+
+  it.each(MAINTENANCE_ACTIONS)(
+    "E2b %s answers failed and calls no service when the guard throws synchronously",
+    async (name) => {
+      const { actions, order, lines } = scripted({
+        stop: STOPPED_ANSWER,
+        removes: [{ kind: "removed" }],
+        ensure: RUNNING_ANSWER,
+        guard: () => {
+          throw guardFailure();
+        },
+      });
+
+      const result = await actions[name](session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(order).toEqual([]);
+      expect(lines).toEqual([GUARD_FAILED_LINE]);
+    },
+  );
+
+  it.each<{
+    name: string;
+    action: (typeof MAINTENANCE_ACTIONS)[number];
+    client: Partial<WorkspaceClient>;
+    settled: { isRejected: true } | { isRejected: false; result: unknown };
+  }>([
+    {
+      name: "restart, the stop rejects",
+      action: "restartEnvironment",
+      client: {},
+      settled: { isRejected: true },
+    },
+    {
+      name: "restart, the stop answers docker-down",
+      action: "restartEnvironment",
+      client: { stop: answering({ kind: "docker-down" }) },
+      settled: { isRejected: false, result: { kind: "docker-down" } },
+    },
+    {
+      name: "restart, the stop answers running",
+      action: "restartEnvironment",
+      client: { stop: answering(RUNNING_ANSWER) },
+      settled: { isRejected: false, result: { kind: "failed" } },
+    },
+    {
+      name: "restart, the ensure fails",
+      action: "restartEnvironment",
+      client: { stop: answering(STOPPED_ANSWER), ensure: answering({ kind: "failed" }) },
+      settled: { isRejected: false, result: { kind: "failed" } },
+    },
+    {
+      name: "restart, the ensure rejects",
+      action: "restartEnvironment",
+      client: { stop: answering(STOPPED_ANSWER) },
+      settled: { isRejected: true },
+    },
+    {
+      name: "restart succeeds",
+      action: "restartEnvironment",
+      client: { stop: answering(STOPPED_ANSWER), ensure: answering(RUNNING_ANSWER) },
+      settled: { isRejected: false, result: RUNNING_RESULT },
+    },
+    {
+      name: "reset, the remove rejects",
+      action: "resetEnvironment",
+      client: {},
+      settled: { isRejected: true },
+    },
+    {
+      name: "reset, the remove is busy three times",
+      action: "resetEnvironment",
+      client: { remove: removing([BUSY, BUSY, BUSY]) },
+      settled: { isRejected: false, result: { kind: "failed" } },
+    },
+    {
+      name: "reset, the remove answers docker-down three times",
+      action: "resetEnvironment",
+      client: { remove: removing([REMOVE_DOCKER_DOWN, REMOVE_DOCKER_DOWN, REMOVE_DOCKER_DOWN]) },
+      settled: { isRejected: false, result: { kind: "docker-down" } },
+    },
+    {
+      name: "reset, the ensure fails",
+      action: "resetEnvironment",
+      client: { remove: removing([{ kind: "removed" }]), ensure: answering({ kind: "failed" }) },
+      settled: { isRejected: false, result: { kind: "failed" } },
+    },
+    {
+      name: "reset, the ensure rejects",
+      action: "resetEnvironment",
+      client: { remove: removing([{ kind: "removed" }]) },
+      settled: { isRejected: true },
+    },
+    {
+      name: "reset succeeds",
+      action: "resetEnvironment",
+      client: { remove: removing([{ kind: "removed" }]), ensure: answering(RUNNING_ANSWER) },
+      settled: { isRejected: false, result: RUNNING_RESULT },
+    },
+  ])("E3 releases the mark when $name", async ({ action, client, settled }) => {
+    const markers = new MaintenanceMarkers();
+    const { actions, marks } = markedActions(markers, client);
+
+    const pending = actions[action](session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+    if (settled.isRejected) {
+      await expect(pending).rejects.toBeInstanceOf(UnexpectedWorkspaceCallError);
+    } else {
+      await expect(pending).resolves.toEqual(settled.result);
+    }
+    expect(marks[0]).toBe(true);
+    expect(markers.isSet(KEY)).toBe(false);
+  });
+
+  it("E4 keeps the mark until both overlapping resets ended", async () => {
+    const markers = new MaintenanceMarkers();
+    const removals: ((answer: RemoveAnswer) => void)[] = [];
+    const { actions } = markedActions(markers, {
+      remove: () =>
+        new Promise<RemoveAnswer>((resolve) => {
+          removals.push(resolve);
+        }),
+      ensure: answering(RUNNING_ANSWER),
+    });
+
+    // Both resets read the course from disk before their remove, so either could reach it first; the
+    // second starts only once the first holds removals[0].
+    const first = actions.resetEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+    await vi.waitFor(() => expect(removals).toHaveLength(1));
+    const second = actions.resetEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+    await vi.waitFor(() => expect(removals).toHaveLength(2));
+    removals[0]?.({ kind: "removed" });
+    await first;
+    const isSetAfterFirst = markers.isSet(KEY);
+    removals[1]?.({ kind: "removed" });
+    await second;
+
+    expect(isSetAfterFirst).toBe(true);
+    expect(markers.isSet(KEY)).toBe(false);
   });
 });

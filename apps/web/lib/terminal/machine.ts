@@ -2,6 +2,7 @@ import type {
   AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
+  MaintenanceResult,
   OpenTerminalResult,
 } from "../workspace/environment";
 import { chunkInput } from "./chunk";
@@ -44,8 +45,8 @@ export interface EnvironmentActions {
   startEnvironment(): Promise<EnvironmentResult>;
   openTerminal(): Promise<OpenTerminalResult>;
   recordLessonStarted(): Promise<LessonStartedResult>;
-  restartEnvironment(): Promise<EnvironmentResult>;
-  resetEnvironment(): Promise<EnvironmentResult>;
+  restartEnvironment(): Promise<MaintenanceResult>;
+  resetEnvironment(): Promise<MaintenanceResult>;
   readAgentKeyStatus(): Promise<AgentKeyResult>;
 }
 
@@ -552,7 +553,7 @@ export class TerminalMachine {
    */
   #maintain(
     copy: "creating" | "starting",
-    call: () => Promise<EnvironmentResult>,
+    call: () => Promise<MaintenanceResult>,
     isReset: boolean,
   ): void {
     if (!this.#isMounted || !isEnvironmentRunning(this.status)) return;
@@ -563,6 +564,12 @@ export class TerminalMachine {
     this.#call(
       call,
       (result) => {
+        // Refused because a check runs (R34-18): nothing was restarted, and the connection was dropped
+        // before the call, so it opens again. What the page says about the running check is #166's.
+        if (result.kind === "check-running") {
+          this.#openTerminal();
+          return;
+        }
         if (result.kind !== "running") {
           this.#onStartFailure(result);
           return;
