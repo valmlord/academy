@@ -60,11 +60,28 @@ export class MigrationError extends Error {
 
 /**
  * Handed to pg-pool's `release(err)` so it ends a pool client instead of keeping it. It never reaches
- * a caller or a log: the caller still gets the transaction's own outcome.
+ * a caller or a log: the caller gets the transaction's result or rejection, never this error.
  */
 export class PoolClientDiscardedError extends Error {
   constructor() {
     super("pool client discarded: its transaction did not begin or did not end idle");
     this.name = "PoolClientDiscardedError";
+  }
+}
+
+// SQLSTATE 08006 connection_failure (PostgreSQL Appendix A, class 08 connection exception).
+const CONNECTION_FAILURE_SQLSTATE = "08006";
+
+/**
+ * The rejection of `db.transaction` when its pool client emitted an `error` event while the
+ * transaction held it and drizzle's rejection is not the callback's own error (that one is passed
+ * on as is). 08006 is set by this package, not sent by the server (for most of these losses pg has
+ * no code); the cause is drizzle's rejection, passed on unchanged.
+ */
+export class TransactionConnectionLostError extends Error {
+  readonly code = CONNECTION_FAILURE_SQLSTATE;
+  constructor(cause: unknown) {
+    super("database connection lost during a transaction", { cause });
+    this.name = "TransactionConnectionLostError";
   }
 }

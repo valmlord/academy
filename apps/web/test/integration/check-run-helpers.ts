@@ -49,6 +49,14 @@ export async function waitUntilBlockedBy(
   );
 }
 
+/** Terminates every backend blocked by the holder and returns how many were terminated. */
+export async function terminateBlockedBy(db: TestDatabase, holderPid: number): Promise<number> {
+  const { rows } = await db.db.execute(
+    sql`SELECT pg_terminate_backend(pid) AS terminated FROM pg_stat_activity WHERE ${holderPid}::int4 = ANY (pg_blocking_pids(pid))`,
+  );
+  return rows.filter((row) => row.terminated === true).length;
+}
+
 /** Whether the lesson lock is free: tries it in a transaction of its own, which releases it again. */
 export async function isLessonLockFree(db: Database, key: LessonKey): Promise<boolean> {
   const [lockClass, hash] = checkRunLockKey(key);

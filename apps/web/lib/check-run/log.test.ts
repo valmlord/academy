@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { TransactionConnectionLostError } from "@academy/db";
 import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { StoredFactError } from "../progress/facts";
@@ -157,7 +158,19 @@ describe("classifyFailure on database outages", () => {
     { message: "Connection terminated unexpectedly" },
     { message: "Client has encountered a connection error and is not queryable" },
   ])(
-    "U-conn-4 logs a connection lost inside a transaction as other, because Drizzle's rollback error carries no code ($message)",
+    "U-conn-4 logs a connection lost inside a transaction as connection-failure, from the 08006 of TransactionConnectionLostError ($message)",
+    ({ message }) => {
+      const failure = classifyFailure(new TransactionConnectionLostError(rollbackFailure(message)));
+
+      expect(failure).toEqual({ failure: "connection-failure", constraint: "none" });
+    },
+  );
+
+  it.each([
+    { message: "Connection terminated unexpectedly" },
+    { message: "Client has encountered a connection error and is not queryable" },
+  ])(
+    "U-conn-5 reads no message: Drizzle's code-less rollback error on its own logs other ($message)",
     ({ message }) => {
       const failure = classifyFailure(rollbackFailure(message));
 

@@ -6,6 +6,7 @@ export {
   InvalidVocabularyValueError,
   MigrationError,
   type MigrationStage,
+  TransactionConnectionLostError,
 } from "./errors.js";
 export {
   MAX_LOCK_TIMEOUT_MS,

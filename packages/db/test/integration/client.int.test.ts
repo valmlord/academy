@@ -3,11 +3,13 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createDb, type Database, type DbHandle } from "../../src/client.js";
+import { TransactionConnectionLostError } from "../../src/errors.js";
 import { inspected } from "../assertions.js";
 import {
   type FreshDatabase,
   failureOf,
   freshDatabase,
+  queryRows,
   sqlState,
   terminateOtherSessions,
   testPassword,
@@ -214,12 +216,16 @@ interface CheckedOutArrangement {
 }
 
 /** A pool with the default logger whose one client is idle after a warm-up query. */
-async function checkedOutArrangement(): Promise<CheckedOutArrangement> {
+async function checkedOutArrangement(sessionOptions?: string): Promise<CheckedOutArrangement> {
   const url = await database();
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const collector = uncaughtErrors();
   collectors.push(collector);
-  const handle = createDb(url);
+  const handleUrl = new URL(url);
+  if (sessionOptions !== undefined) {
+    handleUrl.searchParams.set("options", sessionOptions);
+  }
+  const handle = createDb(handleUrl.toString());
   handles.push(handle);
   await handle.db.execute(sql`SELECT 1`);
   return { url, handle, consoleError, escaped: collector.escaped };
@@ -467,9 +473,266 @@ describe("createDb transactions", () => {
       "the next transaction",
     );
 
-    // The rollback error replaces the callback's; drizzle did that before this wrapper too (#387).
+    // The rollback error replaces the callback's (drizzle does that), and on a live connection the
+    // override passes it on as is.
     expect(rejection).toHaveProperty("cause", rollbackFailure);
     expect(nextPid).not.toBe(idlePid);
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+});
+
+// The server ends a session idle inside a transaction this long with 25P03.
+const IDLE_IN_TRANSACTION_SESSION_OPTION = "-c idle_in_transaction_session_timeout=500";
+
+function capturedClient(pool: pg.Pool): () => pg.PoolClient {
+  let last: pg.PoolClient | undefined;
+  pool.on("acquire", (client) => {
+    last = client;
+  });
+  return () => {
+    if (last === undefined) {
+      throw new Error("no client was acquired");
+    }
+    return last;
+  };
+}
+
+async function terminateBackend(url: string, pid: number): Promise<void> {
+  await queryRows(url, "SELECT pg_terminate_backend($1)", [pid]);
+}
+
+function expectConnectionLost(rejection: unknown, url: string): void {
+  expect(rejection).toBeInstanceOf(TransactionConnectionLostError);
+  expect(rejection).toHaveProperty("code", "08006");
+  expect(rejection).toHaveProperty("cause.query", "rollback");
+  const text = inspected(rejection);
+  expect(text).not.toContain(testPassword());
+  expect(text).not.toContain(url);
+}
+
+function rejectionOf(transaction: Promise<unknown>, what: string): Promise<unknown> {
+  return settleWithin(
+    transaction.then(
+      () => undefined,
+      (error: unknown) => error,
+    ),
+    what,
+  );
+}
+
+describe("createDb lost connections", () => {
+  it("I-lost-1 rejects with TransactionConnectionLostError when the backend is terminated during an active statement", async () => {
+    const { url, handle, escaped } = await checkedOutArrangement();
+    let statementCode: string | undefined;
+
+    const rejection = await rejectionOf(
+      handle.db.transaction(async (tx) => {
+        const outcome = tx.execute(sql`SELECT pg_sleep(30)`).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        await waitForSleepingStatement(url);
+        await terminateOtherSessions(url);
+        const failure = await outcome;
+        statementCode = sqlState(failure).code;
+        throw failure;
+      }),
+      "the transaction",
+    );
+
+    expect(statementCode).toBe("57P01");
+    expectConnectionLost(rejection, url);
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it.each([
+    {
+      case: "terminated",
+      sessionOptions: undefined,
+      trigger: (url: string, _client: pg.PoolClient) => terminateOtherSessions(url),
+      line: /\(57P01\): /,
+    },
+    {
+      case: "idle-in-transaction timeout",
+      sessionOptions: IDLE_IN_TRANSACTION_SESSION_OPTION,
+      trigger: async (_url: string, _client: pg.PoolClient) => undefined,
+      line: /\(25P03\): /,
+    },
+    {
+      case: "socket destroyed",
+      sessionOptions: undefined,
+      trigger: async (_url: string, client: pg.PoolClient) => {
+        client.connection.stream.destroy();
+      },
+      line: /\(unknown\): /,
+    },
+  ])(
+    "I-lost-2 rejects with TransactionConnectionLostError when the connection is lost between two statements ($case)",
+    async (row) => {
+      const { url, handle, consoleError, escaped } = await checkedOutArrangement(
+        row.sessionOptions,
+      );
+      const acquired = capturedClient(poolOf(handle));
+
+      const rejection = await rejectionOf(
+        handle.db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT 1`);
+          await row.trigger(url, acquired());
+          await waitUntil(() => consoleError.mock.calls.length > 0, "the checked-out client error");
+          await tx.execute(sql`SELECT 2`);
+        }),
+        "the transaction",
+      );
+
+      expectConnectionLost(rejection, url);
+      const [line] = consoleError.mock.calls[0] ?? [];
+      expect(line).toMatch(/^@academy\/db: checked-out pool client error /);
+      expect(line).toMatch(row.line);
+      expect(escaped).toEqual([]);
+      await closeWithinLimit(handle);
+    },
+  );
+
+  it("I-lost-3 rejects with TransactionConnectionLostError when the connection is lost after the callback resolved", async () => {
+    const { url, handle, consoleError, escaped } = await checkedOutArrangement();
+    let hasCallbackResolved = false;
+
+    const rejection = await rejectionOf(
+      handle.db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT 1`);
+        await terminateOtherSessions(url);
+        await waitUntil(() => consoleError.mock.calls.length > 0, "the checked-out client error");
+        hasCallbackResolved = true;
+      }),
+      "the transaction",
+    );
+
+    expect(hasCallbackResolved).toBe(true);
+    expectConnectionLost(rejection, url);
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-lost-4 keeps a healthy commit's own error after a warning notice that claims 57P02", async () => {
+    const { handle, consoleError, escaped } = await checkedOutArrangement();
+    const acquired = capturedClient(poolOf(handle));
+    await handle.db.execute(
+      sql`CREATE TABLE probe_deferred (k integer UNIQUE DEFERRABLE INITIALLY DEFERRED)`,
+    );
+    const noticeCodes: (string | undefined)[] = [];
+
+    const transaction = handle.db.transaction(async (tx) => {
+      acquired().on("notice", (notice) => noticeCodes.push(notice.code));
+      await tx.execute(
+        sql`DO $$ BEGIN RAISE WARNING 'notice raised by the test' USING ERRCODE = '57P02'; END $$`,
+      );
+      // Accepted here: the unique check is deferred to the COMMIT.
+      await tx.execute(sql`INSERT INTO probe_deferred (k) VALUES (1), (1)`);
+    });
+
+    const rejection = await rejectionOf(transaction, "the transaction");
+    // The 25P01 is drizzle's rollback after the failed COMMIT (no transaction in progress).
+    expect(noticeCodes).toEqual(["57P02", "25P01"]);
+    expect(rejection).not.toBeInstanceOf(TransactionConnectionLostError);
+    expect(rejection).toHaveProperty("query", "commit");
+    expect(sqlState(rejection).code).toBe("23505");
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-lost-5 keeps the commit error of a concurrent healthy transaction while another one loses its connection", async () => {
+    const { url, handle, consoleError, escaped } = await checkedOutArrangement();
+    await handle.db.execute(
+      sql`CREATE TABLE probe_deferred (k integer UNIQUE DEFERRABLE INITIALLY DEFERRED)`,
+    );
+    let openT1Gate: () => void = () => undefined;
+    const t1Gate = new Promise<void>((resolve) => {
+      openT1Gate = resolve;
+    });
+    let confirmT1Inside: () => void = () => undefined;
+    const t1Inside = new Promise<void>((resolve) => {
+      confirmT1Inside = resolve;
+    });
+
+    const t1 = handle.db.transaction(async (tx) => {
+      await tx.execute(sql`INSERT INTO probe_deferred (k) VALUES (1), (1)`);
+      confirmT1Inside();
+      await t1Gate;
+    });
+    const t1Outcome = t1.then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await settleWithin(t1Inside, "T1 inside its callback");
+    const t2Rejection = await rejectionOf(
+      handle.db.transaction(async (tx) => {
+        const pid = await backendPid(tx);
+        await terminateBackend(url, pid);
+        await waitUntil(() => consoleError.mock.calls.length > 0, "the checked-out client error");
+        await tx.execute(sql`SELECT 1`);
+      }),
+      "T2",
+    );
+    openT1Gate();
+    const t1Rejection = await settleWithin(t1Outcome, "T1");
+
+    expectConnectionLost(t2Rejection, url);
+    expect(t1Rejection).not.toBeInstanceOf(TransactionConnectionLostError);
+    expect(sqlState(t1Rejection).code).toBe("23505");
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-lost-6 leaves no error listener behind on a client that serves many transactions", async () => {
+    const { handle } = await checkedOutArrangement();
+    const acquired = capturedClient(poolOf(handle));
+    const pids: number[] = [];
+    const counts: number[] = [];
+
+    for (let run = 1; run <= REUSE_RUNS; run += 1) {
+      await settleWithin(
+        handle.db.transaction(async (tx) => {
+          pids.push(await backendPid(tx));
+          counts.push(acquired().listenerCount("error"));
+        }),
+        `the transaction in run ${run}`,
+      );
+    }
+
+    expect(new Set(pids).size).toBe(1);
+    expect(counts).toEqual(counts.map(() => counts[0]));
+    await closeWithinLimit(handle);
+  });
+
+  it("I-lost-7 keeps the callback's own coded error when the client reports an error event in the same transaction", async () => {
+    const { handle, consoleError, escaped } = await checkedOutArrangement();
+    const acquired = capturedClient(poolOf(handle));
+    await handle.db.execute(sql`CREATE TABLE probe_keys (k integer PRIMARY KEY)`);
+    await handle.db.execute(sql`INSERT INTO probe_keys (k) VALUES (1)`);
+    let failure: unknown;
+
+    const transaction = handle.db.transaction(async (tx) => {
+      failure = await tx.execute(sql`INSERT INTO probe_keys (k) VALUES (1)`).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      // Stands in for a FATAL that lands right after a successful rollback: the override sees
+      // the same two inputs (flag set, the callback's own rejection), and an emitted event leaves
+      // the connection queryable, so the rollback still succeeds.
+      acquired().emit("error", new Error("error event raised by the test"));
+      throw failure;
+    });
+
+    const rejection = await rejectionOf(transaction, "the transaction");
+    expect(rejection).toBe(failure);
+    expect(sqlState(rejection).code).toBe("23505");
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0]?.[0]).toMatch(
+      /^@academy\/db: checked-out pool client error \(unknown\): /,
+    );
     expect(escaped).toEqual([]);
     await closeWithinLimit(handle);
   });
