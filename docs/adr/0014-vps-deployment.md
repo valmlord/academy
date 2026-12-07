@@ -129,9 +129,14 @@ exists (ADR-0002 item 10). Migrations are forward-only and run at web start (ADR
       rule of ADR-0011 item 3), so it can sign in and open terminals over plain http, where the `Secure` cookie flag
       binds only browsers; it sets `X-Forwarded-For` to any one address per request, so the limiter of ADR-0008 item 7
       does not bound its password guesses; and it reaches the internal Caddy's admin endpoint when that listens on
-      loopback (runbook K14, #313). Accepted because every such user, process and container is the operator's (K15). A
-      user or container of anyone else on this host, or one that gains root or reads Docker's state another way,
-      breaks the premise of this ADR and of ADR-0008's residuals; it needs its own decision (for example publishing
-      web on a Unix socket only Caddy can open) before it is admitted.
+      loopback (runbook K14, #313). Accepted because every such user, process and container is the operator's and
+      passes nothing of loopback on to anyone else (K15); the public Caddy, when it runs host-networked, is one of
+      them, and runbook K10 shows it does not serve web. A user or container of anyone else on this host, or one that
+      gains root or reads Docker's state another way, breaks the premise of this ADR and of ADR-0008's residuals; it
+      needs its own decision (for example publishing web on a Unix socket only Caddy can open) before it is admitted.
+  15. The workspace service's transcript store (the `transcripts` volume, ADR-0013) is not backed up: a dump holds
+      the database only, a host loss loses the store, and a restore leaves it as it was (ADR-0013 names the paths a
+      restore of one without the other leaves). Backing it up would add a second, non-database artifact to every dump
+      kind and its rotation; the store is a learning record the operator can live without, while the database is not.
 - The editor of ADR-0012 needs its own public origin on a deploy (ADR-0012 as amended by #331; the deploy is #313).
 - A Postgres major upgrade is a dump and restore (`backup`, `restore`, #345), not an image bump.

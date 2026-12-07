@@ -53,6 +53,10 @@ def _sql(run: RunRead, read: str, db_id: str, user: str, database: str, sql: str
     return _read(run, read, argv, pattern, DatabaseReadError)
 
 
+def docker_read(run: RunRead, read: str, argv: Sequence[str], pattern: re.Pattern[str]) -> str:
+    return _read(run, read, argv, pattern, DockerReadError)
+
+
 def container_ids(run: RunRead, project: str, service: str) -> list[str]:
     argv = [
         "docker", "ps", "-aq",
@@ -116,3 +120,14 @@ def applied_migrations(run: RunRead, db_id: str, user: str, database: str) -> fr
     if len(items) != int(match.group(1)):
         raise DatabaseReadError("R-applied", f"count {match.group(1)} differs from {len(items)} items")
     return frozenset(int(item) for item in items)
+
+
+def image_present(run: RunRead, name: str) -> bool:
+    argv = ["docker", "image", "ls", "-q", "--filter", f"reference={name}"]
+    return docker_read(run, "R-images", argv, CONTAINER_IDS) != ""
+
+
+def label_of(run: RunRead, name: str) -> str:
+    """The image's academy.image.context label: the git tree it was built from, empty when it has none."""
+    argv = ["docker", "image", "inspect", "--format", '{{index .Config.Labels "academy.image.context"}}', name]
+    return docker_read(run, "R-label", argv, re.compile(r"(?:[0-9a-f]{40})?"))

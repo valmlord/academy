@@ -1,8 +1,9 @@
 import hashlib
 import os
 import re
+import shlex
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
 from unittest import mock
@@ -11,7 +12,7 @@ from academyvps import dbread
 from academyvps.backup import Context, Progress, replace_database, restore_into
 from academyvps.host import GIB
 from academyvps.lock import acquire_lock
-from academyvps.run import Result, Runner
+from academyvps.run import ENTRY_SCRIPT, Result, Runner
 from test_support.harness import (
     DATABASE,
     DB_ID,
@@ -50,15 +51,31 @@ class RefusedRestoreError(Exception):
 
 
 class DropOfTheOldDatabaseCannotStart(Runner):
-    def run(self, argv: Sequence[str], *, stdin_fd: int | None = None, stdout_fd: int | None = None) -> Result:
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        stdin_fd: int | None = None,
+        stdout_fd: int | None = None,
+        stderr_fd: int | None = None,
+        extra_env: Mapping[str, str] | None = None,
+        cwd: str | None = None,
+    ) -> Result:
         if argv[-1] == "academy__old" and "--if-exists" not in argv:
             raise OSError("docker: cannot start")
-        return super().run(argv, stdin_fd=stdin_fd, stdout_fd=stdout_fd)
+        return super().run(
+            argv, stdin_fd=stdin_fd, stdout_fd=stdout_fd, stderr_fd=stderr_fd, extra_env=extra_env, cwd=cwd
+        )
 
 
 class RestoreTest(ToolTestCase):
     def pre_restore_pattern(self) -> str:
         return re.escape(self.backups + os.sep) + r"pre-restore-[0-9]{8}T[0-9]{6}Z-m2000\.dump"
+
+    def next_deploy(self) -> str:
+        """The line after every restore result: no deploy recorded yet, so main."""
+        command = shlex.join(["python3", "-I", ENTRY_SCRIPT, "--config", self.config_path, "deploy", "main"])
+        return re.escape(f"academy-vps: web starts with the next deploy: {command}\n")
 
     def expected_line(self, line: str) -> str:
         return self.pre_restore_pattern().join(re.escape(part) for part in line.split(PRE_RESTORE))
@@ -163,8 +180,8 @@ class RestoreTest(ToolTestCase):
         # The prompt ends without a newline (the operator's terminal echoes the typed one), so it opens the line.
         prompt = f"academy-vps: restore replaces database academy with {dump} and stops web; type restore to go on: "
         restored = f"academy-vps: restored {dump}; web is stopped (restore never starts it); pre-restore dump: "
-        self.assertRegex(out, rf"\A{re.escape(prompt + restored)}{self.pre_restore_pattern()}\n\Z")
-        self.assertTrue(os.path.isfile(out.rstrip("\n").rsplit(" ", 1)[1]))
+        self.assertRegex(out, rf"\A{re.escape(prompt + restored)}{self.pre_restore_pattern()}\n{self.next_deploy()}\Z")
+        self.assertTrue(os.path.isfile(out.splitlines()[0].rsplit(" ", 1)[1]))
         self.assert_order(
             ids_read("db"),
             ["inspect"],
@@ -265,7 +282,8 @@ class RestoreTest(ToolTestCase):
                 code, out, err = self.run_cli("restore", dump, "--yes")
 
                 self.assertEqual(code, 1)
-                self.assertRegex(err, rf"\Aacademy-vps: restore FAILED at {self.expected_line(line)}\n\Z")
+                expected = rf"\Aacademy-vps: restore FAILED at {self.expected_line(line)}\n{self.next_deploy()}\Z"
+                self.assertRegex(err, expected)
                 for prefix in absent:
                     self.assertEqual(self.calls(*prefix), [], prefix)
                 if title == "pre-restore dump":
@@ -284,7 +302,8 @@ class RestoreTest(ToolTestCase):
         self.assertTrue(
             out.endswith(
                 f"academy-vps: restored {dump}; web is stopped (restore never starts it); pre-restore dump: none"
-                " (skipped)\n"
+                " (skipped)\nacademy-vps: web starts with the next deploy: "
+                + shlex.join(["python3", "-I", ENTRY_SCRIPT, "--config", self.config_path, "deploy", "main"]) + "\n"
             ),
             out,
         )

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from academyvps import dbread
+from academyvps import dbread, host
 from academyvps.config import OLD_SUFFIX, RESTORE_SUFFIX
 from academyvps.lock import LockHeld
 from academyvps.run import Result, Runner
@@ -36,7 +36,7 @@ CheckRestored = Callable[[str], None]
 
 class CommandFailedError(Exception):
     def __init__(self, command: str, result: Result) -> None:
-        detail = result.first_stderr_line()
+        detail = result.failure_detail()
         super().__init__(f"{command} exited {result.exit_code}" + (f": {detail}" if detail else ""))
         self.result = result
 
@@ -82,7 +82,11 @@ class Context:
         return ["docker", "exec", self.db_id, *argv]
 
     def exec_with_stdin(self, *argv: str) -> list[str]:
-        return ["docker", "exec", "-i", self.db_id, *argv]
+        return exec_with_stdin(self.db_id, *argv)
+
+
+def exec_with_stdin(db_id: str, *argv: str) -> list[str]:
+    return ["docker", "exec", "-i", db_id, *argv]
 
 
 @dataclass
@@ -96,6 +100,38 @@ class Progress:
     web_stopped: list[str] = field(default_factory=list)
     database_existed: bool | None = None
     database: str = UNCHANGED
+
+
+def check_dump_and_room(
+    runner: Runner, db_id: str, user: str, dump: tuple[str, int], statvfs: host.Statvfs, say: Callable[[str], None]
+) -> None:
+    """Every restore's phase B check: the file is a dump with tables, and Docker's data root has room for
+    <db>__restore beside <db> (ADR-0014 item 8)."""
+    verify_dump(runner, db_id, user, *dump)
+    host.require_free_under_docker_root(runner.run, statvfs, host.DOCKER_ROOT_FLOOR_BYTES, say)
+
+
+def verify_dump(runner: Runner, db_id: str, user: str, path: str, fd: int) -> None:
+    listing = runner.run(exec_with_stdin(db_id, "pg_restore", "-U", user, "--list"), stdin_fd=fd)
+    require_success(listing, "pg_restore --list")
+    if " TABLE " not in listing.stdout:
+        raise DumpUnverifiedError(path)
+
+
+def stop_web(runner: Runner, project: str, progress: Progress) -> None:
+    """Stops every web container of the project; progress records each stop for the failure line."""
+    progress.step = "R-web-ids"
+    progress.web_ids = dbread.container_ids(runner.run, project, "web")
+    for web_id in progress.web_ids:
+        progress.step = f"docker stop {web_id}"
+        require_success(runner.run(["docker", "stop", web_id]), f"docker stop {web_id}")
+        progress.web_stopped.append(web_id)
+
+
+def require_quiet(ctx: Context) -> None:
+    sessions = dbread.client_sessions(ctx.runner.run, ctx.db_id, ctx.user, ctx.database)
+    if sessions != 0:
+        raise SessionsConnectedError(ctx.database, sessions)
 
 
 def first_line(error: BaseException) -> str:
@@ -140,7 +176,7 @@ def rotate(backup_dir: str, kind: str, keep: str | None = None) -> None:
         os.unlink(path)
 
 
-def _require_success(result: Result, command: str) -> None:
+def require_success(result: Result, command: str) -> None:
     if result.exit_code != 0:
         raise CommandFailedError(command, result)
 
@@ -182,13 +218,10 @@ def dump(held: LockHeld, kind: str, ctx: Context, progress: Progress) -> str | N
         try:
             reach("pg_dump")
             dumped = run(ctx.exec("pg_dump", "-U", ctx.user, "-d", ctx.database, "--format=custom"), stdout_fd=fd)
-            _require_success(dumped, "pg_dump")
+            require_success(dumped, "pg_dump")
             os.fsync(fd)
             reach("pg_restore --list")
-            listing = run(ctx.exec_with_stdin("pg_restore", "-U", ctx.user, "--list"), stdin_fd=fd)
-            _require_success(listing, "pg_restore --list")
-            if " TABLE " not in listing.stdout:
-                raise DumpUnverifiedError(partial)
+            verify_dump(ctx.runner, ctx.db_id, ctx.user, partial, fd)
             reach("rename")
             os.replace(partial, final_path)
         except BaseException:
@@ -210,9 +243,7 @@ def restore_into(
 ) -> None:
     run = ctx.runner.run
     progress.step = "R-quiet"
-    sessions = dbread.client_sessions(run, ctx.db_id, ctx.user, ctx.database)
-    if sessions != 0:
-        raise SessionsConnectedError(ctx.database, sessions)
+    require_quiet(ctx)
     progress.step = "R-exists"
     exists = dbread.database_exists(run, ctx.db_id, ctx.user, ctx.database)
     progress.database_existed = exists
@@ -244,14 +275,14 @@ def replace_database(
     old_name = ctx.database + OLD_SUFFIX
     progress.step = "dropdb leftovers"
     for name in (restore_name, old_name):
-        _require_success(run(ctx.exec("dropdb", "-U", ctx.user, "--if-exists", "--force", name)), f"dropdb {name}")
+        require_success(run(ctx.exec("dropdb", "-U", ctx.user, "--if-exists", "--force", name)), f"dropdb {name}")
     progress.step = "createdb"
-    _require_success(run(ctx.exec("createdb", "-U", ctx.user, "-O", ctx.user, restore_name)), "createdb")
+    require_success(run(ctx.exec("createdb", "-U", ctx.user, "-O", ctx.user, restore_name)), "createdb")
     progress.step = "pg_restore"
     restore_argv = ctx.exec_with_stdin(
         "pg_restore", "-U", ctx.user, "-d", restore_name, "--no-owner", "--exit-on-error"
     )
-    _require_success(run(restore_argv, stdin_fd=fd), "pg_restore")
+    require_success(run(restore_argv, stdin_fd=fd), "pg_restore")
     if check_restored is not None:
         progress.step = "check"
         check_restored(restore_name)

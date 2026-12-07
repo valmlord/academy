@@ -1,27 +1,31 @@
-"""Commands check-config, backup and restore (ADR-0014 items 6 and 8).
+"""Commands check-config, backup, restore, deploy, rollback, seed and status (ADR-0014 items 4 to 8).
 
 Phase A reads argv, the config, free space, the dump path and the confirmation, and takes the lock; phase B only
-reads (Docker, and free space under its data root); phase C changes something. check-config reads only the config
-and takes no lock. A refusal (A, B) leaves the database, the containers and the backup directory unchanged; a phase C
-failure line claims only what Progress and a read of the files at print time show.
+reads (Docker, and free space under its data root); phase C changes something. check-config reads the config, then
+the Docker runtime and the proxy container (phase B), and takes no lock. A refusal (A, B) leaves the database, the
+containers and the backup directory unchanged; a phase C failure line claims only what Progress and a read of the
+files at print time show.
 """
 import argparse
+import functools
+import getpass
 import os
 import stat
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from typing import NoReturn, TextIO
 
-from academyvps import backup, dbread, host
+from academyvps import backup, dbread, deploy, host, release, seed, smoke, state, status
 from academyvps.backup import Context, Progress
-from academyvps.config import DEFAULT_CONFIG_PATH, RESTORE_SUFFIX, ConfigError, load_config
+from academyvps.config import DEFAULT_CONFIG_PATH, RESTORE_SUFFIX, Config, ConfigError, load_config
 from academyvps.lock import LockBusyError, LockHeld, StateDirectoryError, acquire_lock
-from academyvps.run import Runner
+from academyvps.run import Runner, printed_command
 
 # Twice the ~5 s a rename waits for other sessions on the database before it commits or fails (measured).
 SWAP_CHECK_WAIT_SECONDS = 10
 CONFIRMATION_WORD = "restore"
+DEPLOYS = ("deploy", "rollback")
 
 
 class _ParserExit(Exception):
@@ -66,9 +70,13 @@ REFUSALS = (
     StateDirectoryError,
     LockBusyError,
     host.InsufficientSpaceError,
+    host.HostCheckError,
     backup.DatabaseMissingError,
     backup.CommandFailedError,
     backup.DumpUnverifiedError,
+    release.ReleaseRefusedError,
+    state.StateFileError,
+    seed.SeedInputError,
     dbread.DockerReadError,
     dbread.DatabaseReadError,
     OSError,
@@ -85,6 +93,13 @@ def _parser() -> _Parser:
     restore_parser = commands.add_parser("restore")
     restore_parser.add_argument("file")
     restore_parser.add_argument("--yes", action="store_true")
+    deploy_parser = commands.add_parser("deploy")
+    deploy_parser.add_argument("ref")
+    for parser_of_move in (deploy_parser, commands.add_parser("rollback")):
+        parser_of_move.add_argument("--restore-db", dest="restore_db")
+        parser_of_move.add_argument("--yes", action="store_true")
+    commands.add_parser("status")
+    commands.add_parser("seed")
     return parser
 
 
@@ -105,14 +120,14 @@ def _open_dump(file: str, backup_dir: str) -> tuple[str, int]:
     return path, fd
 
 
-def _db_container(runner: Runner, project: str, timer: bool) -> str:
+def _db_container(runner: Runner, project: str, timer: bool, missing_hint: str = "") -> str:
     ids = dbread.container_ids(runner.run, project, "db")
     if len(ids) > 1:
         raise DbContainerError(f"{len(ids)} db containers for project {project}")
     if not ids:
         if timer:
             raise _Skip(f"academy-vps: daily backup skipped: no db container for project {project}")
-        raise DbContainerError(f"no db container for project {project}")
+        raise DbContainerError(f"no db container for project {project}{missing_hint}")
     if not dbread.is_running(runner.run, ids[0]):
         raise DbContainerError(f"db container {ids[0]} is not running; start it with: docker start {ids[0]}")
     return ids[0]
@@ -167,28 +182,17 @@ def _database_part(progress: Progress, ctx: Context) -> str:
     return f"database {database} is {progress.database}"
 
 
-def _check_dump_and_room(ctx: Context, dump_path: str, dump_fd: int, statvfs: host.Statvfs) -> None:
-    listing = ctx.runner.run(ctx.exec_with_stdin("pg_restore", "-U", ctx.user, "--list"), stdin_fd=dump_fd)
-    if listing.exit_code != 0:
-        raise backup.CommandFailedError("pg_restore --list", listing)
-    if " TABLE " not in listing.stdout:
-        raise backup.DumpUnverifiedError(dump_path)
-    root = dbread.docker_root(ctx.runner.run)
-    if not host.require_free_if_present(statvfs, root, host.DOCKER_ROOT_FLOOR_BYTES):
-        ctx.say(f"academy-vps: free space under {root} not measured (not on this filesystem)")
+def _next_deploy(current: state.State) -> list[str]:
+    """The deploy that starts web again: the current release, or main before the first deploy."""
+    return ["deploy", current.current.sha if current.current is not None else "main"]
 
 
-def _restore(held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int, stderr: TextIO) -> int:
+def _restore(
+    held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int, stderr: TextIO, next_deploy: str
+) -> int:
     progress = Progress()
     try:
-        progress.step = "R-web-ids"
-        progress.web_ids = dbread.container_ids(ctx.runner.run, project, "web")
-        for web_id in progress.web_ids:
-            progress.step = f"docker stop {web_id}"
-            stopped = ctx.runner.run(["docker", "stop", web_id])
-            if stopped.exit_code != 0:
-                raise backup.CommandFailedError(f"docker stop {web_id}", stopped)
-            progress.web_stopped.append(web_id)
+        backup.stop_web(ctx.runner, project, progress)
         backup.restore_into(held, fd, ctx, progress)
     except (Exception, KeyboardInterrupt) as error:
         print(
@@ -196,9 +200,56 @@ def _restore(held: LockHeld, ctx: Context, project: str, dump_path: str, fd: int
             f" {_database_part(progress, ctx)}; pre-restore dump: {_dump_part(progress)}",
             file=stderr,
         )
+        print(f"academy-vps: web starts with the next deploy: {next_deploy}", file=stderr)
         return 1
     web = "web is stopped (restore never starts it)" if progress.web_ids else "there is no web container"
     ctx.say(f"academy-vps: restored {dump_path}; {web}; pre-restore dump: {_dump_part(progress)}")
+    ctx.say(f"academy-vps: web starts with the next deploy: {next_deploy}")
+    return 0
+
+
+def _deploy_target(
+    args: argparse.Namespace, config: Config, current: state.State, runner: Runner, dump: tuple[str, int]
+) -> deploy.Deploy:
+    printed = functools.partial(printed_command, args.config)
+    repo = os.path.join(config.root, "repo")
+    if args.command == "rollback":
+        if current.previous is None:
+            instead = printed(["deploy", "main"])
+            raise deploy.DeployRefusedError(f"no previous release; deploy a commit instead: {instead}")
+        # No fetch: a rollback works while the network or GitHub is down.
+        sha = release.resolve(runner.run, repo, current.previous.sha)
+    else:
+        release.fetch(runner.run, repo)
+        sha = release.resolve(runner.run, repo, args.ref)
+    target = release.check(runner.run, repo, config.root, sha)
+    path, fd = dump
+    return deploy.Deploy(args.command, config, target, current, path or None, fd, printed)
+
+
+def _deploy(
+    held: LockHeld, d: deploy.Deploy, plan: deploy.Plan, runner: Runner, fetch: smoke.Fetch,
+    statvfs: host.Statvfs, say: Callable[[str], None], stderr: TextIO,
+) -> int:  # fmt: skip
+    try:
+        deploy.phase_c(held, d, plan, runner, fetch, statvfs, say, lambda: datetime.now(UTC))
+    except (Exception, KeyboardInterrupt) as error:
+        progress = plan.progress
+        lines = [f"academy-vps: {d.command} {d.release.sha} FAILED at {progress.step}: {backup.first_line(error)}"]
+        lines += plan.advice
+        if plan.context is not None and progress.database != backup.UNCHANGED:
+            lines.append(f"academy-vps: {_database_part(progress, plan.context)}")
+        last = d.printed(_next_deploy(d.state))
+        lines += [
+            "academy-vps: nothing was undone; the stack is as that step left it and web may be stopped"
+            f" (see: {d.printed(['status'])})",
+            f"academy-vps: recover by deploying a commit you choose, e.g. the current release (main before the first"
+            f" deploy): {last};"
+            " if the database is newer than that commit, its guard refuses and lists the dumps that commit can run on",
+        ]
+        print("\n".join(lines), file=stderr, flush=True)
+        return 1
+    say(f"academy-vps: deployed {d.release.sha}")
     return 0
 
 
@@ -224,6 +275,8 @@ def main(
     stdout: TextIO,
     stderr: TextIO,
     statvfs: host.Statvfs = os.statvfs,
+    fetch: smoke.Fetch = smoke.fetch,
+    read_secret: Callable[[str], str] = getpass.getpass,
 ) -> int:
     """environ is the operator's environment; a command that starts a child passes it to run.Runner, which keeps
     only the keys of run.CHILD_ENVIRONMENT_KEYS."""
@@ -246,19 +299,32 @@ def main(
     with ExitStack() as cleanup:
         try:
             config = load_config(args.config)
+            if command == "status":
+                return status.show(config, Runner(environ), statvfs, say, datetime.now(UTC))
+            if command == "deploy":
+                release.parse_ref(args.ref)
             if command == "check-config":
+                runner = Runner(environ)
+                host.check_docker(runner.run)
+                host.check_proxy(runner.run, config.proxy_container)
                 say("academy-vps: config OK")
                 return 0
-            host.require_free(statvfs, config.backup_dir, host.BACKUP_DIR_FLOOR_BYTES)
+            printed = functools.partial(printed_command, args.config)
+            seed_input = seed.ask(stdin, stdout, read_secret) if command == "seed" else None
+            seed_release = ""
+            if command != "seed":
+                host.require_free(statvfs, config.backup_dir, host.BACKUP_DIR_FLOOR_BYTES)
             dump_path, dump_fd = "", -1
-            if command == "restore":
-                dump_path, dump_fd = _open_dump(args.file, config.backup_dir)
+            dump_file = args.file if command == "restore" else getattr(args, "restore_db", None)
+            if dump_file is not None:
+                dump_path, dump_fd = _open_dump(dump_file, config.backup_dir)
                 cleanup.callback(os.close, dump_fd)
                 if not args.yes:
-                    stdout.write(
-                        f"academy-vps: restore replaces database {config.postgres_db} with {dump_path} and stops"
-                        f" web; type {CONFIRMATION_WORD} to go on: "
-                    )
+                    replaces = f"replaces database {config.postgres_db} with {dump_path}"
+                    does = f"{replaces} and stops web"
+                    if command in DEPLOYS:
+                        does = f"stops web, {replaces}, then starts the release"
+                    stdout.write(f"academy-vps: {command} {does}; type {CONFIRMATION_WORD} to go on: ")
                     stdout.flush()
                     if stdin.readline().strip() != CONFIRMATION_WORD:
                         raise NotConfirmedError()
@@ -270,7 +336,22 @@ def main(
                 raise
             cleanup.callback(held.release)
             runner = Runner(environ)
-            db_id = _db_container(runner, config.project, timer)
+            if command in DEPLOYS:
+                target = _deploy_target(args, config, state.load(config.root), runner, (dump_path, dump_fd))
+                plan = deploy.phase_b(target, runner, statvfs, say)
+                return _deploy(held, target, plan, runner, fetch, statvfs, say, stderr)
+            current = state.load(config.root) if command in ("restore", "seed") else state.State()
+            if command == "seed":
+                if current.current is None:
+                    first = printed(["deploy", "main"])
+                    raise deploy.DeployRefusedError(f"no current release; deploy first: {first}")
+                seed_release = current.current.sha
+                host.check_docker(runner.run)
+            hint = ""
+            if command == "restore":
+                instead = printed([*_next_deploy(current), "--restore-db", dump_path])
+                hint = f"; restore through a deploy instead: {instead}"
+            db_id = _db_container(runner, config.project, timer, hint)
             ctx = Context(
                 runner=runner,
                 db_id=db_id,
@@ -281,15 +362,20 @@ def main(
                 now=lambda: datetime.now(UTC),
                 restoring=dump_path if command == "restore" else None,
             )
-            if command == "backup" and not dbread.database_exists(runner.run, db_id, ctx.user, ctx.database):
+            if command in ("backup", "seed") and not dbread.database_exists(runner.run, db_id, ctx.user, ctx.database):
                 if timer:
                     raise _Skip(f"academy-vps: daily backup skipped: database {ctx.database} does not exist")
                 raise backup.DatabaseMissingError(ctx.database)
             if command == "restore":
-                _check_dump_and_room(ctx, dump_path, dump_fd, statvfs)
+                backup.check_dump_and_room(ctx.runner, db_id, ctx.user, (dump_path, dump_fd), statvfs, say)
         except ConfigError as error:
             for message in error.messages:
                 refuse(message)
+            return 1
+        except deploy.DeployRefusedError as refused:
+            refuse(str(refused))
+            for line in refused.advice:
+                print(line, file=stderr, flush=True)
             return 1
         except _Skip as skip:
             say(str(skip))
@@ -300,6 +386,13 @@ def main(
             return refuse(backup.first_line(error))
         if command == "backup":
             return _backup(held, ctx, stderr)
-        return _restore(held, ctx, config.project, dump_path, dump_fd, stderr)
+        if seed_input is not None:
+            try:
+                seed.run_seed(runner, config, seed_release, seed_input, say)
+            except (Exception, KeyboardInterrupt) as error:
+                print(f"academy-vps: seed FAILED: {backup.first_line(error)}", file=stderr, flush=True)
+                return 1
+            return 0
+        return _restore(held, ctx, config.project, dump_path, dump_fd, stderr, printed(_next_deploy(current)))
     # ExitStack could suppress an exception as far as the type checker knows; none of its callbacks does.
     raise AssertionError("every branch of the with block returns")
