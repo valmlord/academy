@@ -1,7 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { assertPostgresUrl } from "./connection-string.js";
-import { PoolClientDiscardedError } from "./errors.js";
+import { PoolClientDiscardedError, TransactionConnectionLostError } from "./errors.js";
 
 export type Database = NodePgDatabase;
 
@@ -19,7 +19,9 @@ export interface DbHandle {
  * Wraps a pg Pool in Drizzle. Reads no env: the caller decides where the URL comes from. A Pool
  * `error` listener is always registered, because an unhandled `error` event crashes Node when the
  * server terminates an idle connection. `db.transaction` checks out its own client and discards it
- * when the transaction did not begin or did not end idle.
+ * when the transaction did not begin or did not end idle, and, when it rejects after its client
+ * emitted an `error` event while held, rejects with TransactionConnectionLostError unless the
+ * rejection is the callback's own error.
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
   assertPostgresUrl(connectionString);
@@ -34,24 +36,50 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
 /**
  * drizzle-orm 0.45.4 runs `begin` before the `try` whose `finally` releases the client, so a rejected
  * begin keeps the client checked out forever; after `max` such failures every checkout waits. The
- * upstream fix ships only in the 1.0 release candidates; this wrapper goes away with that upgrade.
+ * upstream fix for the begin leak ships only in the 1.0 release candidates; the begin-leak handling
+ * can go with that upgrade, the lost-connection handling below is not part of that fix.
  * A client goes back to the pool only when its transaction began and it is idle afterwards: a failed
  * begin can leave a dead client that still reports idle, and a failed rollback leaves a live one
- * inside the transaction. Nothing is caught, so the caller sees exactly drizzle's own outcome.
+ * inside the transaction. A rejection reaches the caller as is (pg-pool's from the checkout,
+ * drizzle's after it) unless the client emitted an `error` event while this call held it and the
+ * rejection is not the callback's own error. pg emits that event, and refuses every later query on
+ * the client, when the socket closes or fails or the server sends an error outside a query;
+ * drizzle's rollback on that client then rejects with no code and replaces the original error, so
+ * the call rejects with TransactionConnectionLostError (08006) over drizzle's error instead. A
+ * callback error that drizzle rethrows means its rollback succeeded, so it is passed on as is.
  */
 function releasingTransaction(pool: pg.Pool): Database["transaction"] {
   return async (run, config) => {
     const client = await pool.connect();
     let hasBegun = false;
+    let hasLostConnection = false;
+    const callbackRejections: unknown[] = [];
+    const markConnectionLost = (): void => {
+      hasLostConnection = true;
+    };
     try {
+      // Added per call and removed before the release, so the flag belongs to this call only; a
+      // listener left behind would add one to the client's listeners per transaction.
+      client.on("error", markConnectionLost);
       // drizzle(pool) and drizzle(client) get no drizzle options today (logger, schema, casing); an
       // option given to the first must be given here too, because this instance builds the queries.
-      return await drizzle(client).transaction((tx) => {
+      return await drizzle(client).transaction(async (tx) => {
         // drizzle calls this only after its begin succeeded, with nothing in between.
         hasBegun = true;
-        return run(tx);
+        try {
+          return await run(tx);
+        } catch (failure: unknown) {
+          // Kept so it is never wrapped: drizzle rethrows the callback's own error only after a
+          // successful rollback, so the connection was alive through the rollback.
+          callbackRejections.push(failure);
+          throw failure;
+        }
       }, config);
+    } catch (error: unknown) {
+      const isLostConnectionError = hasLostConnection && !callbackRejections.includes(error);
+      throw isLostConnectionError ? new TransactionConnectionLostError(error) : error;
     } finally {
+      client.off("error", markConnectionLost);
       const isReusable = hasBegun && client.getTransactionStatus() === "I";
       // pg-pool ends a client released with an error instead of putting it back.
       client.release(isReusable ? undefined : new PoolClientDiscardedError());
@@ -103,10 +131,12 @@ function logCheckedOutClientErrors(pool: pg.Pool): void {
   const checkedOut = new WeakSet<pg.PoolClient>();
   pool.on("acquire", (client) => checkedOut.add(client));
   pool.on("release", (_error, client) => checkedOut.delete(client));
-  // pg-pool removes its own idle `error` listener while a client is checked out (`_acquireClient`),
-  // so a server termination or a socket loss during a transaction would be an unhandled `error` event,
-  // which ends a plain Node process. `connect` fires once per new client, before its first checkout,
-  // so the client carries this listener for its whole life.
+  // pg-pool removes its own idle `error` listener while a client is checked out (`_acquireClient`).
+  // This listener logs the first `error` event a client emits while checked out, and it keeps an
+  // event that no other listener handles from ending a plain Node process: pool.query and
+  // db.transaction each add their own listener for only part of the checkout. `connect` fires once
+  // per new client, before its first checkout, so the client carries this listener for its
+  // whole life.
   pool.on("connect", (client) => {
     const logFirstError = firstClientErrorLogger("checked-out pool client");
     client.on("error", (error) => {

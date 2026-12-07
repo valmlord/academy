@@ -81,7 +81,8 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // sessions while it starts, stops or recovers; 53300: no connection slot is left. Left out: 57014
   // and the rest of classes 53 and 58 fail one statement on a live connection; 57P02 is sent only as a
   // warning notice; 57P05 and 25P03 end an idle session, so pg reports them as a client error event,
-  // not as the rejection of a query.
+  // not as the rejection of a query. Inside db.transaction such an event can make @academy/db reject
+  // with TransactionConnectionLostError, whose 08006 the class 08 rule below maps.
   ["ECONNREFUSED", "connection-failure"],
   ["ECONNRESET", "connection-failure"],
   ["ETIMEDOUT", "connection-failure"],
@@ -113,19 +114,17 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  *
  * What an operator reads during a database outage: work that starts after the database went away
  * logs connection-failure when its connect, its begin or a statement outside a transaction fails
- * with a code; work in flight inside a transaction when the connection is lost logs other, the same
- * as a writer bug.
+ * with a code. A db.transaction whose connection is lost while it runs logs connection-failure too:
+ * @academy/db rejects it with TransactionConnectionLostError, code 08006, when the pool client
+ * emitted an `error` event while the transaction held it. pg emits that event when the socket
+ * closes or fails or the server sends an error outside a query; a statement that fails on a live
+ * connection rejects without it, and the transaction callback's own error is never wrapped, so a
+ * writer bug in the callback on a connection that stays alive through the rollback keeps its own
+ * code or has none.
  *
- * Why: pool.connect() and begin run before the try block of drizzle-orm 0.45's node-postgres
- * transaction(), and a statement outside db.transaction keeps pg's error as the cause of its
- * DrizzleQueryError, so those codes reach here. Inside the try, any error makes Drizzle send rollback
- * on the same client; on a dead connection that rollback rejects with a DrizzleQueryError over pg's
- * plain Error ("Connection terminated unexpectedly", "Client has encountered a connection error and
- * is not queryable"), which has no code and replaces the original error. A begin on a pooled client
- * that died before the pool dropped it, and a statement in flight during a crash restart (a backend
- * killed by the OOM killer or kill -9) or an immediate shutdown, also reject with no code. Their
- * code and constraint do not tell these apart from a writer bug, and nothing else is read.
- * An error a caller rewraps without its code logs other too.
+ * Logged as other: a statement outside a transaction that is in flight during a crash restart (a
+ * backend killed by the OOM killer or kill -9) or an immediate shutdown, because pg rejects it with
+ * no code; and an error a caller rewraps without its code.
  */
 export function classifyFailure(error: unknown): ClassifiedFailure {
   const coded = dbErrorConstraint(error);

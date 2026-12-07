@@ -1,5 +1,5 @@
 import type { Check } from "@academy/lesson-schema/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { finishCheckRun } from "@/lib/check-run/finish";
 import { checkRunLockKey } from "@/lib/check-run/lock";
 import { type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
@@ -14,7 +14,13 @@ import {
   STDOUT_MARKER,
 } from "@/test/log-absence";
 import { commandCheck, lessonWith } from "@/test/progress-facts";
-import { collectEvents, withInjectedTrigger } from "./check-run-helpers";
+import {
+  collectEvents,
+  holdLock,
+  terminateBlockedBy,
+  waitUntilBlockedBy,
+  withInjectedTrigger,
+} from "./check-run-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, finishAttempt, type SeededLesson, seedUser } from "./progress-seed";
 
@@ -34,6 +40,9 @@ afterEach(async () => {
 const USER_ID = "e5d1b9a3-7c2f-4a6e-b8d0-3f1c5e7a9b24";
 const KEY: SeededLesson = { userId: USER_ID, courseId: COURSE_ID, lessonId: lessonWith([]).id };
 const LOCK_HASH = String(checkRunLockKey(KEY)[1]);
+
+// finish's guarded UPDATE waits on it.
+const LOCK_ATTEMPT_ROW = "SELECT 1 FROM attempts FOR UPDATE";
 
 const PASSED: CheckEnd = { end: "exit", exitCode: 0, stdout: STDOUT_MARKER };
 const FAILED: CheckEnd = { end: "exit", exitCode: 1, stdout: STDOUT_MARKER };
@@ -255,5 +264,41 @@ describe("finishCheckRun", () => {
       ]);
       expectNoSecretInLog(collected.lines, secretsOf(run));
     });
+  });
+
+  it("I-fin-7 logs finish-failed as connection-failure when the finish loses its connection while it waits", async () => {
+    const db = await fresh();
+    const { run, deps, collected, commit } = await startedRun(db, [commandCheck("a")]);
+    expect((await commit("a", PASSED)).kind).toBe("committed");
+    const holder = await holdLock(db, [LOCK_ATTEMPT_ROW]);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let call: ReturnType<typeof finishCheckRun> | undefined;
+    try {
+      call = finishCheckRun(db.db, run, deps);
+      await waitUntilBlockedBy(db, holder.pid);
+      expect(await terminateBlockedBy(db, holder.pid)).toBe(1);
+      const outcome = await call;
+
+      expect(outcome).toEqual({ kind: "finish-failed" });
+      expect(collected.records).toEqual([
+        {
+          event: "finish-failed",
+          courseId: COURSE_ID,
+          lessonId: run.lesson.id,
+          failure: "connection-failure",
+          constraint: "none",
+        },
+      ]);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0]?.[0]).toMatch(
+        /^@academy\/db: checked-out pool client error /,
+      );
+      expect(await db.rows("SELECT status FROM attempts")).toEqual([{ status: "running" }]);
+      expectNoSecretInLog(collected.lines, secretsOf(run));
+    } finally {
+      await holder.release();
+      await call?.catch(() => undefined);
+      consoleError.mockRestore();
+    }
   });
 });
