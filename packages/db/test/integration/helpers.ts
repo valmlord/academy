@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import pg from "pg";
 import { expect, inject } from "vitest";
 import { MIGRATIONS_FOLDER } from "../../src/migrate.js";
@@ -17,6 +18,8 @@ export interface SqlState {
 }
 
 const SQLSTATE = /^[0-9A-Z]{5}$/;
+const SLEEP_WAIT_POLL_MS = 50;
+const SLEEP_WAIT_LIMIT_MS = 10_000;
 
 async function withClient<T>(url: string, action: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });
@@ -112,4 +115,66 @@ export function testPassword(): string {
     throw new Error("the test container must run with a canary password");
   }
   return password;
+}
+
+/** Terminates every other session of the test database, as a server restart would. */
+export async function terminateOtherSessions(url: string): Promise<void> {
+  await queryRows(
+    url,
+    `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+     WHERE datname = current_database() AND pid <> pg_backend_pid()`,
+  );
+}
+
+/**
+ * Waits until another session of the test database runs `pg_sleep`. Not any active session: a
+ * migration session runs short statements before its `pg_sleep`, and a termination during one of
+ * those takes a path that emits no client `error` event.
+ */
+export async function waitForSleepingStatement(url: string): Promise<void> {
+  const deadline = Date.now() + SLEEP_WAIT_LIMIT_MS;
+  while (Date.now() < deadline) {
+    const rows = await queryRows(
+      url,
+      `SELECT 1 FROM pg_stat_activity
+       WHERE datname = current_database() AND pid <> pg_backend_pid()
+         AND state = 'active' AND wait_event = 'PgSleep'`,
+    );
+    if (rows.length > 0) {
+      return;
+    }
+    await sleep(SLEEP_WAIT_POLL_MS);
+  }
+  throw new Error(
+    `no session of the test database was running pg_sleep (state active, wait_event PgSleep) within ${SLEEP_WAIT_LIMIT_MS} ms`,
+  );
+}
+
+export interface UncaughtErrors {
+  escaped: string[];
+  restore(): void;
+}
+
+/**
+ * Collects what reaches `uncaughtException` / `unhandledRejection`, such as an `error` event emitted
+ * with no listener. While these listeners are installed vitest does not report such an error, so the
+ * test must assert `escaped` itself.
+ */
+export function uncaughtErrors(): UncaughtErrors {
+  const escaped: string[] = [];
+  const onException = (error: unknown): void => {
+    escaped.push(`uncaughtException ${String(error)}`);
+  };
+  const onRejection = (reason: unknown): void => {
+    escaped.push(`unhandledRejection ${String(reason)}`);
+  };
+  process.on("uncaughtException", onException);
+  process.on("unhandledRejection", onRejection);
+  return {
+    escaped,
+    restore() {
+      process.off("uncaughtException", onException);
+      process.off("unhandledRejection", onRejection);
+    },
+  };
 }
