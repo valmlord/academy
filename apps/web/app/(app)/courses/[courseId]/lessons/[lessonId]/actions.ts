@@ -1,6 +1,7 @@
 "use server";
 
 import { getDb } from "@/lib/auth";
+import { launchCheckRun } from "@/lib/check-run/driver";
 import { getCheckRunRegistry } from "@/lib/check-run/process-registry";
 import {
   type AttemptResult,
@@ -8,6 +9,11 @@ import {
   createCheckReads,
   lookupCheckTarget,
 } from "@/lib/check-run/reads";
+import {
+  createCheckStartAction,
+  productionCheckStartDeps,
+  type StartCheckResult,
+} from "@/lib/check-run/start-entry";
 import { getCourseById } from "@/lib/course/server";
 import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import {
@@ -16,6 +22,7 @@ import {
 } from "@/lib/progress/lesson-started";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
+import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
 import { workspaceClient } from "@/lib/workspace/client";
 import {
   type ActivityResult,
@@ -29,9 +36,9 @@ import {
 } from "@/lib/workspace/environment";
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1) and check reads. Each passes the data
-// access layer's session read in, which the logic calls first; the arguments are typed unknown because a
-// browser can send anything.
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads and check start. Each
+// passes the data access layer's session read in, which the logic calls first; the arguments are
+// typed unknown because a browser can send anything.
 
 const environment = createEnvironmentActions({
   getCourseById,
@@ -52,6 +59,15 @@ const checkReads = createCheckReads({
     lookupCheckTarget(getCourseById, userId, courseId, lessonId),
   readState: (target) => readCheckState(getDb(), target, { live: getCheckRunRegistry() }),
   readAttempt: (target) => readAttempt(getDb(), target, { live: getCheckRunRegistry() }),
+  log: (line) => console.error(line),
+});
+
+const checkStart = createCheckStartAction({
+  getCourseById,
+  db: getDb,
+  startDeps: productionCheckStartDeps,
+  port: workspaceCheckRunPort,
+  launch: launchCheckRun,
   log: (line) => console.error(line),
 });
 
@@ -128,4 +144,11 @@ export async function readCheckAttempt(
   attemptId: unknown,
 ): Promise<AttemptResult> {
   return checkReads.readAttempt(() => getSession(), courseId, lessonId, attemptId);
+}
+
+export async function startLessonCheck(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<StartCheckResult> {
+  return checkStart(() => getSession(), courseId, lessonId);
 }

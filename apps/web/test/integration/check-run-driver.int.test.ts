@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import type { ServerResponse } from "node:http";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { finishRunAtDeadline } from "@/lib/check-run/deadline";
 import {
   type DriverOutcome,
@@ -11,7 +12,19 @@ import type { CheckRunLog } from "@/lib/check-run/log";
 import { type AttemptEnd, type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import { UnknownRunCheckError } from "@/lib/check-run/result";
 import { type CheckRun, type StartCheckRunDeps, startCheckRun } from "@/lib/check-run/start";
-import type { CheckStreamOutcome, ServiceEnd, StreamFault } from "@/lib/workspace/check-run-client";
+import {
+  type CheckStreamDeps,
+  OpenStreamCounter,
+  STREAM_KEEPALIVE_MS,
+} from "@/lib/check-run/stream";
+import { readAttempt } from "@/lib/progress/check-state";
+import type { SessionData } from "@/lib/session-reader";
+import type {
+  CheckRunPort,
+  CheckStreamOutcome,
+  ServiceEnd,
+  StreamFault,
+} from "@/lib/workspace/check-run-client";
 import {
   type CollectingLog,
   collectingLog,
@@ -27,26 +40,58 @@ import {
   withInjectedTrigger,
 } from "./check-run-helpers";
 import {
+  closeLoopbackServices,
   commitAnswerLostOnce,
+  loopbackService,
   type ScriptedPort,
   type Step,
   scriptedPort,
   settleWithin,
   startDepsFor,
 } from "./check-run-port";
+import {
+  CountingRegistry,
+  cancelOpenedStreams,
+  LESSON,
+  lookupTarget,
+  named,
+  openStream,
+} from "./check-stream-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, type SeededLesson, seedUser } from "./progress-seed";
 
+// The marker throws outside Next's server layers; I-drv-wire drives the real client.
+vi.mock("server-only", () => ({}));
+
+const { createCheckRunClient } = await import("@/lib/workspace/check-run-client");
+
 // I-drv: the run driver against a migrated database, one fresh database per test, on a run started
-// by startCheckRun and driven through a scripted port. Every test compares the whole records the run
-// logged and ends with the log absence check over their lines. Every wait is bounded, so a driver
-// that hangs shows as "timed-out", not as the test timeout.
+// by startCheckRun and driven through a scripted port, or in I-drv-wire through the real client
+// against a loopback service. Every test compares the whole records the run logged and ends with
+// the log absence check over their lines. Every wait is bounded, so a driver that hangs shows as
+// "timed-out", not as the test timeout.
 
 let database: TestDatabase | undefined;
+// Every handle launch() returned, in launch order; afterEach empties it.
+const launched: RunHandle[] = [];
 
 afterEach(async () => {
-  await database?.drop();
+  // Taken out first, so the next test starts with an empty list even when this one throws. Aborting
+  // a settled handle does nothing; a gated run is stopped before its database drops.
+  let unsettled = 0;
+  for (const handle of launched.splice(0)) {
+    handle.abort();
+    if ((await settleWithin(handle.done, WAIT_MS)) === "timed-out") unsettled += 1;
+  }
+  const db = database;
   database = undefined;
+  try {
+    await cancelOpenedStreams();
+    await closeLoopbackServices();
+  } finally {
+    await db?.drop();
+  }
+  if (unsettled > 0) throw new Error(`${unsettled} runs did not settle within ${WAIT_MS} ms`);
 });
 
 // Uuid-like and found in no course, lesson or check id, so the absence check can look for it.
@@ -120,8 +165,31 @@ async function startRun(checkIds: string[], options: StartOptions = {}): Promise
   return { db, run: outcome.run, deps, registry, collected, events };
 }
 
-function launch(s: Started, port: ScriptedPort): RunHandle {
-  return launchCheckRun(s.db.db, s.run, s.deps, port);
+function launch(s: Started, port: CheckRunPort): RunHandle {
+  const handle = launchCheckRun(s.db.db, s.run, s.deps, port);
+  launched.push(handle);
+  return handle;
+}
+
+function sessionOf(userId: string): () => Promise<SessionData> {
+  return async () => ({
+    user: { id: userId, email: `${userId}@example.com` },
+    session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
+  });
+}
+
+/** The deps of one check stream of USER_ID over the test's database, its lines pushed to `lines`. */
+function streamDeps(s: Started, registry: CheckRunRegistry, lines: string[]): CheckStreamDeps {
+  return {
+    readSession: sessionOf(USER_ID),
+    lookupTarget,
+    readAttempt: (target) => readAttempt(s.db.db, target, { live: registry }),
+    registry,
+    counter: new OpenStreamCounter(),
+    maxStreamsPerUser: 1,
+    log: (line) => lines.push(line),
+    keepaliveMs: STREAM_KEEPALIVE_MS,
+  };
 }
 
 function settled<T>(promise: Promise<T>): Promise<T | "timed-out"> {
@@ -709,5 +777,122 @@ describe("launchCheckRun: abort", () => {
         constraint: "none",
       },
     ]);
+  });
+});
+
+/** One NDJSON line. */
+function serviceLine(line: object): string {
+  return `${JSON.stringify(line)}\n`;
+}
+
+// The service's bearer secret, a canary for the log absence check.
+const SECRET = "canary-driver-wire-secret".padEnd(40, "x");
+
+/** A gate the test opens once. */
+function gate(): { opened: Promise<void>; open: () => void } {
+  let open: () => void = () => undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+describe("launchCheckRun: the service wire and a browser that leaves", () => {
+  it("I-drv-wire drives a run with the real check run client against a loopback service and commits each answer", async () => {
+    const s = await startRun(["a", "b"]);
+    const runPath = (checkId: string): string =>
+      `/v1/users/${USER_ID}/courses/${COURSE_ID}/lessons/${LESSON_ID}/workspace/checks/${checkId}/run`;
+    const service = await loopbackService((url: string, response: ServerResponse) => {
+      if (url === runPath("a")) {
+        response.writeHead(200, { "content-type": "application/x-ndjson" });
+        response.write(serviceLine({ t: "keepalive" }));
+        response.write(serviceLine({ t: "started" }));
+        response.end(serviceLine({ t: "end", end: "exit", exitCode: 0, stdout: STDOUT_MARKER }));
+      } else if (url === runPath("b")) {
+        response.writeHead(200, { "content-type": "application/x-ndjson" });
+        response.end(serviceLine({ t: "end", end: "not-started", stage: "container-not-running" }));
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    const client = createCheckRunClient({
+      config: () => ({ kind: "configured", baseUrl: service.baseUrl, secret: SECRET }),
+    });
+
+    const outcome = await settled(launch(s, client).done);
+
+    expect(outcome).toEqual(FINISHED);
+    expect(await s.db.rows(RESULTS)).toEqual([
+      row("passed", null, STDOUT_MARKER),
+      { ...row("error", "pre-start: container-not-running"), check_id: "b" },
+    ]);
+    expect(eventTypes(s.events)).toEqual(["running", "result a", "result b", "end"]);
+    expect(service.exchanges).toEqual(
+      ["a", "b"].map((checkId) => ({
+        method: "POST",
+        url: runPath(checkId),
+        authorization: `Bearer ${SECRET}`,
+        body: "",
+      })),
+    );
+    expectLogged(s, [], [SECRET]);
+  });
+
+  it("I-drv-browser-leaves finishes the run after the browser left its stream, and a later read shows every result", async () => {
+    const s = await startRun(["a", "b"], { registry: (log) => new CountingRegistry(log) });
+    const counting = s.registry;
+    if (!(counting instanceof CountingRegistry))
+      throw new Error("the run has no counting registry");
+    const gateA = gate();
+    const gateB = gate();
+    const port = scriptedPort(s.db, {
+      a: { started: true, gate: gateA.opened, answer: exitWith(0) },
+      b: { before: () => gateB.opened, started: true, answer: exitWith(0) },
+    });
+    const lines: string[] = [];
+    try {
+      const liveBeforeOpen = counting.live;
+      const opened = await openStream(streamDeps(s, counting, lines), s.run.attemptId);
+      if (opened.frames === null) throw new Error(`expected 200, got ${opened.response.status}`);
+      // Read before the launch, so no driver change can coalesce into the first state.
+      const snapshot = await opened.frames.nextEvents(2);
+      const liveOpen = counting.live;
+
+      const handle = launch(s, port);
+      const startedA = await settled(port.started("a"));
+      const running = await opened.frames.nextEvents(1);
+      gateA.open();
+      // b's call comes after a's commit, and `before` holds b ahead of onStarted, so exactly one
+      // registry change lies between.
+      const calledB = await settled(port.called("b"));
+      const result = await opened.frames.nextEvents(1);
+      opened.abort();
+      const liveAfterAbort = counting.live;
+      gateB.open();
+      const outcome = await settled(handle.done);
+      const view = await readAttempt(
+        s.db.db,
+        { userId: USER_ID, courseId: COURSE_ID, lesson: LESSON, attemptId: s.run.attemptId },
+        { live: counting },
+      );
+
+      expect(snapshot.map(named)).toEqual(["queued a", "queued b"]);
+      expect(running.map(named)).toEqual(["running a"]);
+      expect(result.map(named)).toEqual(["result a"]);
+      expect(startedA).not.toBe("timed-out");
+      expect(calledB).not.toBe("timed-out");
+      // startRun's own collector holds the standing 1 and never unsubscribes; the stream adds one
+      // while open and gives it back when the browser leaves.
+      expect([liveBeforeOpen, liveOpen, liveAfterAbort]).toEqual([1, 2, 1]);
+      expect(outcome).toEqual(FINISHED);
+      expect(view?.status).toBe("passed");
+      expect(view?.checks.map((check) => check.state)).toEqual(["done", "done"]);
+      expect(counting.live).toBe(1);
+      expect(lines).toEqual([]);
+      expectLogged(s, []);
+    } finally {
+      gateA.open();
+      gateB.open();
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { Database } from "@academy/db";
 import type { CheckRunLog } from "@/lib/check-run/log";
 import type { CheckRunRegistry } from "@/lib/check-run/registry";
@@ -13,10 +14,11 @@ import type { WorkspaceKey } from "@/lib/workspace/client";
 import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import type { TestDatabase } from "./db";
 
-// A scripted stand-in for the workspace service's check run client, for the run driver's tests. Like
-// the real client it answers `aborted` when the signal aborted and not otherwise, and calls
-// `onStarted` at most once and never after it answered. It rejects only on a setup fault: a check
-// with no step, or a failed row read or `before`.
+// A scripted stand-in for the workspace service's check run client, for the run driver's and the
+// check start action's tests, and a loopback HTTP service for the driver's wire test with the real
+// client. Like the real client the scripted port answers `aborted` when the signal aborted and not
+// otherwise, and calls `onStarted` at most once and never after it answered. It rejects only on a
+// setup fault: a check with no step, or a failed row read or `before`.
 
 export interface Step {
   started?: boolean;
@@ -133,7 +135,9 @@ export function scriptedPort(db: TestDatabase, script: Record<string, Step>): Sc
   };
 }
 
-/** The deps a start and its run share, with no shippedKinds, as production sets none. */
+/**
+ * The deps a start and its run share, with no shippedKinds, as productionCheckStartDeps sets none.
+ */
 export function startDepsFor(registry: CheckRunRegistry, log: CheckRunLog): StartCheckRunDeps {
   return { registry, log, maintenance: new MaintenanceMarkers() };
 }
@@ -176,4 +180,58 @@ export function commitAnswerLostOnce(db: Database, secret: string): Database {
       };
     },
   });
+}
+
+export interface LoopbackExchange {
+  method: string | undefined;
+  url: string | undefined;
+  authorization: string | undefined;
+  body: string;
+}
+
+export interface LoopbackService {
+  baseUrl: URL;
+  /** One entry per request, pushed when its body ended and before `answer` runs. */
+  exchanges: LoopbackExchange[];
+}
+
+const LOOPBACK_CLOSE_MS = 5_000;
+const loopbackServers: Server[] = [];
+
+/** An HTTP server on an ephemeral loopback port; `answer` writes each response. */
+export async function loopbackService(
+  answer: (url: string, response: ServerResponse) => void,
+): Promise<LoopbackService> {
+  const exchanges: LoopbackExchange[] = [];
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      exchanges.push({
+        method: request.method,
+        url: request.url,
+        authorization: request.headers.authorization,
+        body: Buffer.concat(chunks).toString(),
+      });
+      answer(request.url ?? "", response);
+    });
+  });
+  loopbackServers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("server has no TCP address");
+  return { baseUrl: new URL(`http://127.0.0.1:${address.port}`), exchanges };
+}
+
+/** Closes every server loopbackService opened; throws when one does not close in time. */
+export async function closeLoopbackServices(): Promise<void> {
+  let unclosed = 0;
+  for (const server of loopbackServers.splice(0)) {
+    server.closeAllConnections();
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    if ((await settleWithin(closed, LOOPBACK_CLOSE_MS)) === "timed-out") unclosed += 1;
+  }
+  if (unclosed > 0) {
+    throw new Error(`${unclosed} loopback servers did not close within ${LOOPBACK_CLOSE_MS} ms`);
+  }
 }
