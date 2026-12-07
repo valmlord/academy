@@ -1,6 +1,7 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { assertPostgresUrl } from "./connection-string.js";
+import { PoolClientDiscardedError } from "./errors.js";
 
 export type Database = NodePgDatabase;
 
@@ -17,14 +18,45 @@ export interface DbHandle {
 /**
  * Wraps a pg Pool in Drizzle. Reads no env: the caller decides where the URL comes from. A Pool
  * `error` listener is always registered, because an unhandled `error` event crashes Node when the
- * server terminates an idle connection.
+ * server terminates an idle connection. `db.transaction` checks out its own client and discards it
+ * when the transaction did not begin or did not end idle.
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
   assertPostgresUrl(connectionString);
   const pool = new pg.Pool({ connectionString });
   pool.on("error", options.onPoolError ?? logIdlePoolError);
   logCheckedOutClientErrors(pool);
-  return { db: drizzle(pool), close: () => pool.end() };
+  const db = drizzle(pool);
+  db.transaction = releasingTransaction(pool);
+  return { db, close: () => pool.end() };
+}
+
+/**
+ * drizzle-orm 0.45.4 runs `begin` before the `try` whose `finally` releases the client, so a rejected
+ * begin keeps the client checked out forever; after `max` such failures every checkout waits. The
+ * upstream fix ships only in the 1.0 release candidates; this wrapper goes away with that upgrade.
+ * A client goes back to the pool only when its transaction began and it is idle afterwards: a failed
+ * begin can leave a dead client that still reports idle, and a failed rollback leaves a live one
+ * inside the transaction. Nothing is caught, so the caller sees exactly drizzle's own outcome.
+ */
+function releasingTransaction(pool: pg.Pool): Database["transaction"] {
+  return async (run, config) => {
+    const client = await pool.connect();
+    let hasBegun = false;
+    try {
+      // drizzle(pool) and drizzle(client) get no drizzle options today (logger, schema, casing); an
+      // option given to the first must be given here too, because this instance builds the queries.
+      return await drizzle(client).transaction((tx) => {
+        // drizzle calls this only after its begin succeeded, with nothing in between.
+        hasBegun = true;
+        return run(tx);
+      }, config);
+    } finally {
+      const isReusable = hasBegun && client.getTransactionStatus() === "I";
+      // pg-pool ends a client released with an error instead of putting it back.
+      client.release(isReusable ? undefined : new PoolClientDiscardedError());
+    }
+  };
 }
 
 // A SQLSTATE (57P01) or a Node code (ECONNRESET). A `code` of any other shape is printed as
