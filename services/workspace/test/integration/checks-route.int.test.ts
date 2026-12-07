@@ -10,6 +10,7 @@ import { readCourseById } from "../../src/course/lessons.js";
 import { CLEANUP_EXIT_KINDS } from "../../src/docker/check-process.js";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
+import type { ExecInspect } from "../../src/docker/schemas.js";
 import { buildApp } from "../../src/http/app.js";
 import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../src/identity.js";
 import { IdleTracker } from "../../src/idle.js";
@@ -39,7 +40,7 @@ import {
   valueOrFail,
   withCap,
 } from "./check-stream.js";
-import { inspectObject, TEST_IMAGE } from "./docker-cli.js";
+import { docker, inspectObject, TEST_IMAGE } from "./docker-cli.js";
 import { TEST_LIMITS } from "./fixtures.js";
 import { onCleanup, useTestInstance } from "./harness.js";
 
@@ -68,6 +69,10 @@ const TRUST_RESTART_TEST_TIMEOUT_MS = 140_000;
 // Sum of the caps the test waits on, plus 15 s: MARGIN 10 + PUT 30 + RESPONSE 5 + STARTED 20 + END 10
 // + CLEANUP_LINE 35 + stop poll (PUT) 30 + RESPONSE 5 + END 10 = 155 s.
 const TRUST_CLEANUP_TEST_TIMEOUT_MS = 170_000;
+// Sum of the caps the test waits on, plus 15 s: MARGIN 10 + PUT 30 + RESPONSE 5 + STARTED 20 + END 10 + CLEANUP_LINE 35
+// (the plant, at most one exec and 5 s, and the observer, about 5 s, run inside it) + stop poll (PUT) 30 + RESPONSE 5
+// + END 10 = 155 s.
+const TRUST_OBSERVER_TEST_TIMEOUT_MS = 170_000;
 
 const pinoLineSchema = z.looseObject({ level: z.number(), msg: z.string().optional() });
 
@@ -109,6 +114,11 @@ interface Stack {
   checkLogs: () => LogEntry[];
   /** Every line the manager, the registry and the stop hooks logged. */
   managerLogs: () => string[];
+  /**
+   * Every pino chunk and manager line in the order written. The service writes both through one logger (main.ts), the
+   * test through two sinks; this keeps their order.
+   */
+  timeline: () => string[];
   socketsClosed: Promise<void>[];
   controllers: AbortController[];
 }
@@ -128,8 +138,9 @@ function idOf(key: WorkspaceKey): string {
 /**
  * Each member is delegated by name, not spread: the CheckProcess contract does not promise its methods are own
  * properties, and a spread copies only own ones. Only the result is replaced, by the cleanup-step result the real code
- * gives for the script exit that names the kind, because no measured way makes a real cleanup non-clean
- * deterministically; the kinds themselves are #199's and tested there.
+ * gives for the script exit that names the kind, because no measured way makes the real cleanup script exit non-zero
+ * deterministically (I-trust-observer makes the observer's result non-clean with a plant, which gives no cleanup-step
+ * kind); the kinds themselves are #199's and tested there.
  */
 function withCleanupKind(checkProcess: CheckProcess, kind: CleanupStepKind): CheckProcess {
   const exitCode = scriptExitCodeOf(kind);
@@ -163,10 +174,56 @@ function scriptExitCodeOf(kind: CleanupStepKind): number {
   throw new Error(`withCleanupKind: no cleanup script exit names the kind ${kind}`);
 }
 
-async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Promise<Stack> {
+type PlantOutcome = "not fired" | "started" | "seen" | "not seen" | `failed: ${string}`;
+
+/**
+ * Runs `plant` once, when the cleanup exec is seen exited 0, before `terminate` goes on. The observer's create comes
+ * after that answer, and a terminate with no observer step still gets the plant, so a test fails on what the observer
+ * finds, not on a plant that never ran. The plant's outcome is kept, never thrown: a throw here would turn into a
+ * cleanup inspect failure.
+ */
+class PlantAfterCleanupEngine extends DockerEngine {
+  /** Resolves true when the planted process was listed. */
+  plant: (() => Promise<boolean>) | null = null;
+  /**
+   * `not fired`: no cleanup exec was seen exited 0. `started`: the plant is still running; if it hangs, the product's
+   * 30 s cleanup wait gives up first. Any other value: the plant finished.
+   */
+  plantOutcome: PlantOutcome = "not fired";
+  #cleanupExecId: string | null = null;
+
+  override async createExec(
+    containerId: string,
+    body: Parameters<DockerEngine["createExec"]>[1],
+  ): Promise<string> {
+    const execId = await super.createExec(containerId, body);
+    if (body.Cmd[3] === "academy-cleanup") this.#cleanupExecId = execId;
+    return execId;
+  }
+
+  override async inspectExec(execId: string): Promise<ExecInspect> {
+    const answer = await super.inspectExec(execId);
+    const plant = this.plant;
+    const isCleanupExit0 =
+      execId === this.#cleanupExecId && !answer.Running && answer.ExitCode === 0;
+    if (plant === null || !isCleanupExit0) return answer;
+    this.plant = null;
+    this.plantOutcome = "started";
+    try {
+      this.plantOutcome = (await plant()) ? "seen" : "not seen";
+    } catch (error: unknown) {
+      this.plantOutcome = `failed: ${String(error)}`;
+    }
+    return answer;
+  }
+}
+
+async function buildStack(
+  options: { cleanupKind?: CleanupStepKind; engine?: DockerEngine } = {},
+): Promise<Stack> {
   const root = await checksCourseRoot();
   const runtime = new DockerRuntime({
-    engine: new DockerEngine(),
+    engine: options.engine ?? new DockerEngine(),
     instance,
     courseRoot: root,
     limits: TEST_LIMITS,
@@ -174,9 +231,16 @@ async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Prom
   });
   const mutex = new KeyedMutex();
   const managerLines: string[] = [];
+  const timeline: string[] = [];
   const log: ServiceLog = {
-    info: (line) => managerLines.push(line),
-    warn: (line) => managerLines.push(line),
+    info: (line) => {
+      managerLines.push(line);
+      timeline.push(line);
+    },
+    warn: (line) => {
+      managerLines.push(line);
+      timeline.push(line);
+    },
   };
   const readCourse = (courseId: string) => readCourseById(root, courseId);
   const manager = new WorkspaceManager({
@@ -219,7 +283,9 @@ async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Prom
   const logStream = new Writable({
     decodeStrings: false,
     write(chunk: unknown, _encoding, callback): void {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk));
+      const text = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+      chunks.push(text);
+      timeline.push(text);
       callback();
     },
   });
@@ -273,6 +339,7 @@ async function buildStack(options: { cleanupKind?: CleanupStepKind } = {}): Prom
           line.msg?.startsWith("check ") === true ? [{ level: line.level, msg: line.msg }] : [],
         ),
     managerLogs: () => [...managerLines],
+    timeline: () => [...timeline],
     socketsClosed,
     controllers,
   };
@@ -717,5 +784,48 @@ describe("slot trust on the real daemon", () => {
       expect(second.stream.lines().filter(isEnd)).toEqual([CONTAINER_NOT_RUNNING]);
     },
     TRUST_CLEANUP_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-trust-observer: a slot-uid process planted after a cleanup exit 0 is found by the observer, stops the container, and the next run ends container-not-running",
+    async () => {
+      const engine = new PlantAfterCleanupEngine();
+      const stack = await buildStack({ engine });
+      const key = keyFor("trust-observer");
+      const containerId = await put(stack, key);
+      const uid = checkUid(0);
+      engine.plant = async () => {
+        await docker(["exec", "-d", "-u", `${uid}:${uid}`, containerId, "sleep", "300"]);
+        return graderSeen(containerId, uid, "sleep 300");
+      };
+      const cleanupLine = `check ${idOf(key)} slot=0 check=pass: cleanup=processes-left step=observe http=none exit=4`;
+      const stopLine = `slot-trust stop: ${idOf(key)} (cleanup): stopped`;
+
+      const { stream } = await startedRun(stack, key, "pass");
+      expect(await stream.until(isEnd, END_CAP_MS), "end line").toBe(true);
+      expect(withoutKeepalives(stream.lines()), "the planted run's stream").toEqual([
+        { t: "started" },
+        { t: "end", end: "exit", exitCode: 0, stdout: "route-ok\n", truncated: false },
+      ]);
+      const logs = await logsWithCleanups(stack, 1);
+
+      expect(engine.plantOutcome, "the plant's outcome after the cleanup exit 0").toBe("seen");
+      expect(cleanupLogs(logs), "the observer's cleanup line").toEqual([
+        { level: PINO_WARN, msg: cleanupLine },
+      ]);
+      expect(await stoppedLines(stack), "the cleanup stop line").toEqual([stopLine]);
+      const order = stack.timeline().flatMap((entry) => {
+        if (entry.includes(cleanupLine)) return ["cleanup"];
+        if (entry === stopLine) return ["stop"];
+        return [];
+      });
+      expect(order, "the stop after the cleanup line").toEqual(["cleanup", "stop"]);
+      const next = await openRun(stack, key, "pass");
+      expect(await next.stream.until(isEnd, END_CAP_MS), "the next run's end line").toBe(true);
+      expect(next.stream.lines().filter(isEnd), "the next run ends container-not-running").toEqual([
+        CONTAINER_NOT_RUNNING,
+      ]);
+    },
+    TRUST_OBSERVER_TEST_TIMEOUT_MS,
   );
 });
