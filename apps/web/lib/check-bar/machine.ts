@@ -5,6 +5,7 @@ import type {
   AttemptCheckView,
   AttemptView,
   CheckStateView,
+  LatestFinishedAttemptView,
 } from "../progress/check-state";
 import type { MachineClock } from "../terminal/machine";
 import type {
@@ -14,10 +15,9 @@ import type {
   StreamClose,
 } from "./protocol";
 
-// The lesson check bar's run state machine (checks.md F13: B3-B5, B7, B12-B17, B19; ADR-0007 R34-7,
-// R34-8, and of R34-10 the reads after a 409 that starts following a run, after every confirmed
-// reconnect and after every end). It builds no copy: the caller maps each status to its text and
-// paces the texts.
+// The lesson check bar's run state machine (checks.md F13: B3-B5, B7-B17, B19, B34, B35, and
+// B29-B31 for the reads it issues; ADR-0007 R34-7, R34-8, R34-10, R34-11). It builds no copy: the
+// caller maps each status to its text and paces the texts.
 
 export interface CheckBarActions {
   readCheckState(): Promise<CheckStateResult>;
@@ -32,9 +32,24 @@ export type CheckBarStatus =
   | { kind: "stream-failed"; cause: StreamFailureCause }
   | { kind: "stream-not-found" }
   | { kind: "start-failed" }
-  | { kind: "start-refused"; reason: "no-check-in-next-run" | "environment-maintenance" }
-  | { kind: "ended"; attemptId: string; state: CheckStateView }
+  | { kind: "start-refused"; reason: "environment-maintenance" }
+  // The machine always sets `reread`; it is optional only so that a literal without it still
+  // type-checks.
+  | { kind: "start-refused"; reason: "no-check-in-next-run"; reread?: RefusalReread }
+  // `isReannounce` only on an end a visibility read found (B9, B10): checks.md Live regions has
+  // that text set again even when the line already holds it.
+  | { kind: "ended"; attemptId: string; state: CheckStateView; isReannounce?: true }
   | { kind: "end-unreadable"; attemptId: string };
+
+/**
+ * The check-state read that answers a press refused with nothing left to run (checks.md B31).
+ * `state` is a read that shows neither a run going nor nothing to run, or one the nothing-to-run
+ * rule could not judge.
+ */
+export type RefusalReread =
+  | { kind: "nothing-to-run"; state: CheckStateView }
+  | { kind: "state"; state: CheckStateView }
+  | { kind: "failed" };
 
 export type CheckBarPhase =
   | "idle"
@@ -65,6 +80,11 @@ export interface CheckBarOptions {
   onStatus(status: CheckBarStatus): void;
   onView(view: CheckBarView): void;
   onSessionExpired(): void;
+  /**
+   * The builder's nothing-to-run rule (checks.md "Nothing to run"), consulted only by the refusal
+   * read (B31). A pure function of the state: it calls no machine method.
+   */
+  isNothingToRun(state: CheckStateView): boolean;
 }
 
 // The server's retry (`STREAM_RETRY_MS`, lib/check-run/stream.ts, a server module), so the cycle
@@ -98,6 +118,22 @@ export const RECONNECT_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhas
   "end-unreadable",
 ]);
 
+// checks.md "Which tabs re-read": a tab that holds no live stream re-reads when it becomes visible.
+// Not while starting: the start reads the state itself under the lesson lock and its answer sets
+// the line (B4, B5, B31-B33). Not while ending: the end read reports the run. Not after the session
+// expired (B35), where the machine ignores every later input.
+const VISIBILITY_READ_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
+  "idle",
+  "stream-failed",
+  "stream-not-found",
+  "end-unreadable",
+]);
+
+// checks.md "Baseline of a re-read": the id of the latest finished run the page has read (null when
+// none has finished), unknown after a load that could not read the check state (B28) until a read
+// succeeds (B29).
+type Baseline = { kind: "unknown" } | { kind: "known"; attemptId: string | null };
+
 type RowEvent = Exclude<CheckStreamEvent, { type: "end" }>;
 
 const RANK_OF_STATE: Record<AttemptCheckState, number> = { queued: 0, running: 1, done: 2 };
@@ -109,7 +145,11 @@ interface ConnectionToken {
   readonly openedAt: number;
 }
 
-type ReadPurpose = { kind: "attach" } | { kind: "end"; endedAttemptId: string };
+type ReadPurpose =
+  | { kind: "attach" }
+  | { kind: "end"; endedAttemptId: string }
+  | { kind: "visibility" }
+  | { kind: "refusal" };
 
 interface IssuedRead {
   readonly seq: number;
@@ -155,6 +195,10 @@ function rowOf(event: RowEvent, held: AttemptCheckView | undefined): AttemptChec
   }
 }
 
+function knownBaseline(state: CheckStateView): Baseline {
+  return { kind: "known", attemptId: state.latestFinishedAttempt?.attemptId ?? null };
+}
+
 export class CheckBarMachine {
   readonly #options: CheckBarOptions;
   #phase: CheckBarPhase = "idle";
@@ -171,6 +215,8 @@ export class CheckBarMachine {
   #cancelRetry: (() => void) | null = null;
   #cancelOutcome: (() => void) | null = null;
   #readSeq = 0;
+  #baseline: Baseline = { kind: "unknown" };
+  #isVisibilityReadPending = false;
 
   constructor(options: CheckBarOptions) {
     this.#options = options;
@@ -185,6 +231,7 @@ export class CheckBarMachine {
     switch (initial.kind) {
       case "state": {
         this.#state = initial.state;
+        this.#baseline = knownBaseline(initial.state);
         const runningAttemptId = initial.state.runningAttemptId;
         if (runningAttemptId !== null) {
           this.#follow(runningAttemptId, initial.state);
@@ -233,6 +280,21 @@ export class CheckBarMachine {
     this.#open(attemptId);
   }
 
+  /** The page became visible (`visibilitychange` with `document.hidden` false). */
+  becameVisible(): void {
+    // One read at a time: Next runs a client's server actions one at a time, so every queued read
+    // delays the learner's next press by its own duration.
+    if (
+      this.#isDisposed ||
+      !VISIBILITY_READ_PHASES.has(this.#phase) ||
+      this.#isVisibilityReadPending
+    ) {
+      return;
+    }
+    this.#isVisibilityReadPending = true;
+    this.#read({ kind: "visibility" });
+  }
+
   dispose(): void {
     this.#endConnection();
     this.#isDisposed = true;
@@ -255,8 +317,10 @@ export class CheckBarMachine {
           this.#follow(answer.runningAttemptId, null);
           return;
         case "refused":
-          this.#phase = "idle";
-          this.#publish({ kind: "start-refused", reason: answer.reason });
+          // checks.md B31 answers the press with the check-state read after the refusal, so the
+          // phase stays starting until that read answers: no press, visibility read or reconnect
+          // action comes in between.
+          this.#read({ kind: "refusal" });
           return;
         case "start-failed":
           this.#phase = "idle";
@@ -457,6 +521,7 @@ export class CheckBarMachine {
 
   #onReadAnswer(read: IssuedRead, answer: ReadAnswer): void {
     if (this.#isDisposed || this.#phase === "session-expired") return;
+    if (read.purpose.kind === "visibility") this.#isVisibilityReadPending = false;
     // An unauthenticated answer carries no state for a newer read to replace; it reports the
     // session. If the session was renewed in between (sign-in in another tab), the cost is a
     // needless expiry: the machine ends its stream and timers, ignores every later input and
@@ -467,17 +532,31 @@ export class CheckBarMachine {
     }
     // Reads are answered in dispatch order, so an older answer arrives while a newer read is
     // pending. That read was issued at the latest change or renewal of purpose (follow, confirmed
-    // reconnect, end) and computed later: if it answers a state, that state is at least as new.
+    // reconnect, end, a refused press, the page becoming visible) and computed later: if it answers
+    // a state, that state is at least as new.
     if (read.seq !== this.#readSeq) return;
+    // A start or the reconnect action pressed while the visibility read was pending is newer, and
+    // its answer or its cycle reports the run.
+    if (read.purpose.kind === "visibility" && !VISIBILITY_READ_PHASES.has(this.#phase)) return;
+    const baseline = this.#baseline;
     const wasUnreadable = this.#isStateUnreadable;
     if (answer.kind === "state") {
       this.#state = answer.state;
       this.#isStateUnreadable = false;
+      if (baseline.kind === "unknown") this.#baseline = knownBaseline(answer.state);
     } else {
       this.#isStateUnreadable = true;
     }
     if (read.purpose.kind === "end") {
       this.#onEndRead(read.purpose.endedAttemptId, answer);
+      return;
+    }
+    if (read.purpose.kind === "refusal") {
+      this.#onRefusalRead(answer);
+      return;
+    }
+    if (read.purpose.kind === "visibility" && answer.kind === "state") {
+      this.#onVisibilityState(answer.state, baseline);
       return;
     }
     if (answer.kind === "state") {
@@ -497,10 +576,7 @@ export class CheckBarMachine {
   ): void {
     if (answer.kind === "state" && answer.state.latestFinishedAttempt !== null) {
       const state = answer.state;
-      this.#attemptId = null;
-      this.#rows.clear();
-      this.#runStartedAt = null;
-      this.#phase = "idle";
+      this.#endRun(answer.state.latestFinishedAttempt);
       this.#publish({ kind: "ended", attemptId: endedAttemptId, state });
       if (this.#isDisposed) return;
       if (state.runningAttemptId !== null) this.#follow(state.runningAttemptId, state);
@@ -510,6 +586,91 @@ export class CheckBarMachine {
     // reconnect action needs its id to open its stream again.
     this.#phase = "end-unreadable";
     this.#publish({ kind: "end-unreadable", attemptId: endedAttemptId });
+  }
+
+  #onVisibilityState(state: CheckStateView, baseline: Baseline): void {
+    if (state.runningAttemptId !== null) {
+      this.#follow(state.runningAttemptId, state);
+      return;
+    }
+    const latest = state.latestFinishedAttempt;
+    // With no baseline (B28) a finished run is news only while the page holds a followed run whose
+    // end it has not shown (summary 3), and the end shown is the latest finished run, which need
+    // not be the followed one (B29).
+    const isUnseenEnd =
+      latest !== null &&
+      (baseline.kind === "unknown"
+        ? this.#attemptId !== null
+        : latest.attemptId !== baseline.attemptId);
+    if (!isUnseenEnd) {
+      this.#publish(null);
+      return;
+    }
+    this.#endRun(latest);
+    this.#publish({ kind: "ended", attemptId: latest.attemptId, state, isReannounce: true });
+  }
+
+  #onRefusalRead(answer: Exclude<ReadAnswer, { kind: "unauthenticated" }>): void {
+    if (answer.kind === "state" && answer.state.runningAttemptId !== null) {
+      this.#follow(answer.state.runningAttemptId, answer.state);
+      return;
+    }
+    if (answer.kind !== "state") {
+      this.#phase = "idle";
+      this.#publish({
+        kind: "start-refused",
+        reason: "no-check-in-next-run",
+        reread: { kind: "failed" },
+      });
+      return;
+    }
+    const readSeqBeforeRule = this.#readSeq;
+    const isNothingToRun = this.#judgeNothingToRun(answer.state);
+    // The rule is page code: a dispose, or an attach (it issues a read), that it made anyway has
+    // acted, and this answer is then about a press no longer waited for.
+    if (this.#isDisposed || this.#readSeq !== readSeqBeforeRule) return;
+    this.#phase = "idle";
+    if (!isNothingToRun) {
+      this.#publish({
+        kind: "start-refused",
+        reason: "no-check-in-next-run",
+        reread: { kind: "state", state: answer.state },
+      });
+      return;
+    }
+    // checks.md B31 sets the baseline as B10 does only when the read shows nothing to run; any
+    // other refused press leaves it as it is (unless B29 has just set it from this read).
+    this.#baseline = knownBaseline(answer.state);
+    this.#publish({
+      kind: "start-refused",
+      reason: "no-check-in-next-run",
+      reread: { kind: "nothing-to-run", state: answer.state },
+    });
+  }
+
+  #judgeNothingToRun(state: CheckStateView): boolean {
+    try {
+      return this.#options.isNothingToRun(state);
+    } catch (error) {
+      // A throw must not leave the press pending in starting: the read counts as one that does not
+      // show nothing to run (summary 4, the baseline kept, so at worst a later end is announced
+      // twice), and the error is thrown again from a timer so the page's error reporting sees it.
+      this.#options.clock.setTimer(() => {
+        throw error;
+      }, 0);
+      return false;
+    }
+  }
+
+  // The baseline is the latest finished run of the read whose end is shown, which can be a run that
+  // finished after the ended one (another tab): the page shows that read's state, so a later read
+  // that finds the same id is no news.
+  #endRun(latest: LatestFinishedAttemptView): void {
+    this.#attemptId = null;
+    this.#rows.clear();
+    this.#runStartedAt = null;
+    this.#phase = "idle";
+    this.#baseline = { kind: "known", attemptId: latest.attemptId };
   }
 
   #expire(): void {
