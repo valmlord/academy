@@ -74,8 +74,8 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    no word for a module's progress status, so "in progress" is the count and the bar below full. Data: today
    `DashboardModuleView.isAvailable` counts counted lessons, so the app shows "Готовится" for state 2; the
    row needs availability over visible lessons, as the catalog's (`ia.md` FU27); the caption needs the
-   number of the module's visible lessons with no counted check, which the view does not carry yet (the
-   #308 dev follow-up, "Module row caption (#308)" below).
+   number of the module's visible lessons with no counted check, which the view does not carry yet (#351,
+   `ia.md` FU37; "Module row caption (#308)" below).
 3. F18.3 From #35, learner sees section "Последние попытки": the `RECENT_ATTEMPTS_SHOWN` (5, A72-1) newest
    attempts (runs and, from #36, quiz attempt records, A72-17) over every `ready` lesson of the course, newest first by `attempts.started_at`
    (`schema.ts:193`). Each row is one link, its accessible name its visible text in DOM order with the
@@ -168,10 +168,10 @@ load they change only through the progress section's "Повторить", which
 **Module row caption (#308).** Source: #308 (from #147 D9, accepted there); Stepan's decision in #308:
 the row keeps counting counted lessons only and gets a short caption that says why its count is lower than the number of
 lessons the learner sees in the module's catalog section. Decisions #308 D1-D7 are stated here with their
-reasons; the copy is the row "module row caption (#34, #308)" of the dashboard acceptance Copy table, which
+reasons; the copy is the module row caption in `ia.md` page copy "dashboard (F4, F18, F20, F21)", which
 holds its four forms (the noun by the CLDR plural category of the number, the pronoun and verb singular only
-when the number is 1). This flow does not quote it, because the `ia.md` page copy register does not hold it
-yet (the #308 design follow-up adds it there).
+when the number is 1), drawn in the row "module row caption (#34, #308)" of the dashboard acceptance Copy
+table. This flow does not quote it, so a change of the copy edits the register and the Copy row only.
 - **What it says (#308 D2).** In the words of the lesson page line (`checks.md` "A lesson with no counted
   check", the vocabulary row "counted and uncounted check, counted and uncounted lesson"): how many of the
   module's lessons the platform does not check yet, and that they are therefore not in the module's
@@ -195,7 +195,7 @@ yet (the #308 design follow-up adds it there).
   which is the reason the lesson line waits for #34 (`checks.md`); and before #34 no lesson can be passed,
   so every row reads "0 из N уроков" and the full row the caption matters most for ("6 из 6 уроков" next
   to a section of 7 lessons) cannot appear before the caption does. The release is the gate: the app needs
-  no runtime switch, because the dev follow-up ships with or after #34.
+  no runtime switch, because #351 (`ia.md` FU37) ships with or after #34.
 - **Place and name (#308 D4).** Inside the row link, the last item of the row's content after the count
   and the bar, so the row stays one link and one Tab stop and the caption is part of the link's
   accessible name, read in this order: the title, the count, the join ". " (visually hidden, after the
@@ -209,7 +209,7 @@ yet (the #308 design follow-up adds it there).
   it never changes while the page is open.
 - **Data (#308 D6).** Per module the number D of visible lessons with no counted check, from the course tree
   (`countedCheckCount`, as the lesson line), so it does not depend on the progress read; the view model
-  does not carry it yet (the #308 dev follow-up).
+  does not carry it yet (#351, `ia.md` FU37).
 - **Not changed (#308 D7).** The course line keeps "Пройдено уроков: N из M" over counted lessons and gets
   no caption; the catalog lists every visible lesson with no mark (`catalog.md` F5.3); the Card's rule
   (`dashboard.md` "Rule for "next lesson"") and the loading rules ([LD1](ia.md#LD1)-[LD5](ia.md#LD5)).
