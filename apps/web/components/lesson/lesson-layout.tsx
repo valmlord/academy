@@ -13,6 +13,7 @@ import { flushSync } from "react-dom";
 import type { EnvironmentAttention } from "@/components/environment/status-view";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import { ResizableHandle } from "@/components/ui/resizable";
+import type { CheckBarView } from "@/lib/check-bar/machine";
 import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
 import { splitHandleLabel, splitHandleTooltip } from "@/lib/copy";
 import {
@@ -61,6 +62,7 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
   );
   const [checkEnvironment, setCheckEnvironment] = useState<CheckBarEnvironment>("starting");
   const [openCheckResults, setOpenCheckResultsState] = useState<(() => void) | null>(null);
+  const [checkView, setCheckView] = useState<CheckBarView | null>(null);
   const showPane = useCallback((pane: LessonPane, options?: ShowPaneOptions): void => {
     flushSync(() => setActivePane(pane));
     if (options?.focusTwin === true) twinTab(pane)?.focus();
@@ -79,6 +81,8 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
       setCheckEnvironment,
       openCheckResults,
       setOpenCheckResults,
+      checkView,
+      setCheckView,
     }),
     [
       activePane,
@@ -87,6 +91,7 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
       checkEnvironment,
       openCheckResults,
       setOpenCheckResults,
+      checkView,
     ],
   );
 }

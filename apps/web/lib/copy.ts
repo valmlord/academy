@@ -132,6 +132,13 @@ export const lessonTabsLabel = "Разделы урока";
 export const theoryTabLabel = "Теория";
 export const taskTabLabel = "Задание";
 
+// design/pages/lesson/acceptance.md, Copy "left tabs", "running tab name (hidden part)" and
+// "checks heading": the checks tab, the hidden words its name gains while a run is going (AC6),
+// and its panel's heading.
+export const checksTabLabel = "Проверки";
+export const checksRunningTabSuffix = ", идёт проверка";
+export const checksHeading = "Проверки";
+
 // design/pages/lesson/acceptance.md, Copy "one-pane switch label", "one-pane switch tabs" and "switch suffix
 // (hidden)": the switch shown in each pane below 64rem, and the hidden word after "Окружение".
 export const paneSwitchLabel = "Область";
@@ -146,6 +153,10 @@ export const splitHandleTooltip = "Перетащите или щёлкните,
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": the M0 line under the lesson header.
 export const m0LessonNote = "Окружение и проверки появятся в следующей версии платформы";
+
+// design/pages/lesson/acceptance.md, Copy "no counted check line (from #34)": AC103.
+export const noCountedCheckNote =
+  "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса";
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
 export const tableOfContentsHeading = "Содержание";

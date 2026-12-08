@@ -241,16 +241,26 @@ function actionsReason(input: CheckBarInput): string | null {
   return input.environment === "running" ? null : environmentNotRunningReason;
 }
 
+/**
+ * The page shows the run as going: the spinner, the timer and the checks tab's running name (AC6).
+ * In these phases the line holds summary 1 or 2: `following` is entered with `running`,
+ * `reconnecting` with `reconnecting`, and `ending` keeps the line the stream left until the end
+ * read answers.
+ */
+export function isRunShown(view: CheckBarView): boolean {
+  return RUN_SHOWN_PHASES.has(view.phase);
+}
+
 export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
   const reason = runChecksReason(input);
-  const isRunShown = RUN_SHOWN_PHASES.has(input.view.phase);
+  const isShown = isRunShown(input.view);
   return {
     runChecksReason: reason,
     actionsReason: actionsReason(input),
     isToEnvironmentShown: reason === startEnvironmentFirstReason,
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
     isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),
-    isSpinnerShown: isRunShown,
-    isTimerShown: isRunShown && input.view.runStartedAt !== null,
+    isSpinnerShown: isShown,
+    isTimerShown: isShown && input.view.runStartedAt !== null,
   };
 }

@@ -3,14 +3,19 @@ import {
   brandName,
   breadcrumbLabel,
   homeTitle,
+  lessonTabsLabel,
+  m0LessonNote,
   nextLessonHeading,
   nextLessonLinkLabel,
+  noCountedCheckNote,
   noModuleLessonsMessage,
   noReadyLessonsMessage,
   openCourseLabel,
   otherCoursesHeading,
   progressValueText,
   startLessonLabel,
+  taskTabLabel,
+  theoryTabLabel,
 } from "../lib/copy";
 import type { CourseTree, LessonNode } from "../lib/course/read";
 import {
@@ -434,4 +439,18 @@ test("E7 an unknown lesson of a fixture course is not found and offers its cours
     page.getByRole("main").getByRole("link", { name: openCourseLabel, exact: true }),
   ).toHaveAttribute("href", catalogPath(stub.id));
   await expectBannerLinks(page, false);
+});
+
+test("E8 ?tab=checks without an environment opens theory, no checks tab (AC2, AC4)", async ({
+  page,
+}) => {
+  const lesson = firstLessonOf(longName);
+
+  await page.goto(`${lessonPath(longName.id, lesson.id)}?tab=checks`);
+
+  const tabs = page.getByRole("tablist", { name: lessonTabsLabel });
+  await expect(tabs.getByRole("tab")).toHaveText([theoryTabLabel, taskTabLabel]);
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText(theoryTabLabel);
+  await expect(page.getByText(m0LessonNote, { exact: true })).toBeVisible();
+  await expect(page.getByText(noCountedCheckNote, { exact: true })).toHaveCount(0);
 });

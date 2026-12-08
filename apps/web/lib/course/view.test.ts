@@ -7,6 +7,7 @@ import {
   FIXTURE_COURSE_ID,
   fixtureSource,
   makeBrokenCourseReadable,
+  makeSecondLessonUncounted,
   readFixtureTree,
   THEORY_COURSE_TITLE,
   writeTheoryOnlyCourse,
@@ -255,5 +256,28 @@ sources:
     ]);
     expect(view.module).toEqual({ id: "basics", title: "Basics" });
     expect(view.courseTitle).toBe("Fixture course");
+  });
+
+  it("V-hcc-1 marks a lesson with a counted check, not one with no check (FU27)", async () => {
+    const tree = await read();
+
+    const marks = ["first-lesson", "second-lesson"].map((id) => {
+      const found = findLesson(tree, id);
+      if (found === undefined) throw new Error(`${id} not found`);
+      return toLessonView(tree, found).hasCountedCheck;
+    });
+
+    expect(marks).toEqual([false, true]);
+  });
+
+  it("V-hcc-2 leaves a lesson unmarked whose only check is not counted yet (FU27)", async () => {
+    makeSecondLessonUncounted(fixture);
+    const tree = await read();
+    const found = findLesson(tree, "second-lesson");
+    if (found === undefined) throw new Error("second-lesson not found");
+
+    const view = toLessonView(tree, found);
+
+    expect(view.hasCountedCheck).toBe(false);
   });
 });

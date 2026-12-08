@@ -187,6 +187,34 @@ export function createCourseFixture(): CourseFixture {
   return fixture;
 }
 
+/**
+ * Rewrites `second-lesson` to keep its workspace and only its quiz check, which this release does
+ * not count: a lesson with an environment and no counted check (AC103).
+ */
+export function makeSecondLessonUncounted(fixture: CourseFixture): void {
+  fixture.write(
+    `${FIXTURE_COURSE_ID}/00-basics/02-second/lesson.yaml`,
+    `id: second-lesson
+title: Second lesson
+type: artifact
+outcomes:
+  - Builds the artifact.
+estimatedMinutes: 20
+status: ready
+${SOURCES}workspace:
+  image: CANARY-CHECKS-1-image
+checks:
+  - id: quiz-check
+    kind: quiz
+    title: Quiz check
+    file: checks/CANARY-CHECKS-4-file.yaml
+    passScore: 0.5
+    attempts:
+      limit: 3
+`,
+  );
+}
+
 /** Gives `broken-course` its own id, so both courses of the fixture read. */
 export function makeBrokenCourseReadable(fixture: CourseFixture): void {
   fixture.write("broken-course/course.yaml", brokenCourseYaml(BROKEN_COURSE_ID));

@@ -8,15 +8,16 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 import { lessonTextErrorTitle } from "@/lib/copy";
 import { LessonTextReadError } from "@/lib/course/errors";
 import { getLessonText } from "@/lib/course/server";
+import type { LessonTextKind } from "@/lib/course/text";
 import type { SourceView } from "@/lib/course/view";
-import { LESSON_PANEL_IDS, type LessonTab } from "./lesson-panels";
+import { LESSON_PANEL_IDS } from "./lesson-panels";
 import { Sources } from "./sources";
 import { TableOfContents } from "./toc";
 
 export interface LessonTextProps {
   /** The lesson directory relative to the course root; server-side only, never a client prop. */
   lessonDir: string;
-  kind: LessonTab;
+  kind: LessonTextKind;
   sources: SourceView[];
 }
 

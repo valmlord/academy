@@ -71,6 +71,8 @@ function layoutValue(overrides: Partial<LessonLayoutContextValue> = {}): LessonL
     setCheckEnvironment: () => undefined,
     openCheckResults: null,
     setOpenCheckResults: () => undefined,
+    checkView: null,
+    setCheckView: () => undefined,
     ...overrides,
   };
 }

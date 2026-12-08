@@ -5,13 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   brandName,
   breadcrumbLabel,
+  checksHeading,
+  checksTabLabel,
   courseErrorTitle,
   homeTitle,
+  lessonTabsLabel,
+  m0LessonNote,
+  noCountedCheckNote,
   notFoundTitle,
   otherCoursesHeading,
   retryLabel,
+  taskTabLabel,
+  theoryTabLabel,
 } from "@/lib/copy";
 import { CourseRootReadError } from "@/lib/course/errors";
+import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -19,8 +27,10 @@ import {
   createCourseFixture,
   FIXTURE_COURSE_ID,
   makeBrokenCourseReadable,
+  makeSecondLessonUncounted,
 } from "@/test/course-fixture";
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import { RecordingResizeObserver } from "@/test/dom-stubs";
 import AppLayout from "../layout";
 import LessonPage, {
   generateMetadata as lessonMetadata,
@@ -59,6 +69,7 @@ vi.mock("@/components/check-bar/check-bar-slot", () => ({ CheckBarSlot: () => nu
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
 
 const FIRST_LESSON_ID = "first-lesson";
+const SECOND_LESSON_ID = "second-lesson";
 // The four request ids of the per-course read's form and lookup steps, with the file calls each may make.
 const UNKNOWN_IDS: [string, string[]][] = [
   ["A B", []],
@@ -278,6 +289,76 @@ describe("the lesson page's breadcrumb", () => {
       "href",
       `/courses/${FIXTURE_COURSE_ID}#basics`,
     );
+  });
+});
+
+describe("the lesson page's tabs and line", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function tabProps(
+    lessonId: string,
+    tab: string,
+  ): PageProps<"/courses/[courseId]/lessons/[lessonId]"> {
+    return {
+      params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId }),
+      searchParams: Promise.resolve({ tab }),
+    };
+  }
+
+  function lessonTabs(): { names: (string | null)[]; selected: string | null } {
+    const list = within(screen.getByRole("tablist", { name: lessonTabsLabel }));
+    return {
+      names: list.getAllByRole("tab").map((tab) => tab.textContent),
+      selected: list.getByRole("tab", { selected: true }).textContent,
+    };
+  }
+
+  it("PG1 opens theory for ?tab=checks with no environment, and no checks tab", async () => {
+    render(await LessonPage(tabProps(FIRST_LESSON_ID, "checks")));
+
+    expect(lessonTabs()).toEqual({
+      names: [theoryTabLabel, taskTabLabel],
+      selected: theoryTabLabel,
+    });
+    expect(screen.getByText(m0LessonNote)).toBeInTheDocument();
+    expect(screen.queryByText(noCountedCheckNote)).toBeNull();
+  });
+
+  it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
+    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
+
+    expect(lessonTabs()).toEqual({
+      names: [theoryTabLabel, taskTabLabel, checksTabLabel],
+      selected: checksTabLabel,
+    });
+    expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toHaveAttribute(
+      "id",
+      "checks-heading",
+    );
+    expect(screen.queryByText(noCountedCheckNote)).toBeNull();
+    expect(screen.queryByText(m0LessonNote)).toBeNull();
+    expect(requireSession).toHaveBeenLastCalledWith(
+      `/courses/${FIXTURE_COURSE_ID}/lessons/${SECOND_LESSON_ID}?tab=checks`,
+    );
+  });
+
+  it("PG3 shows the AC103 line and no checks tab when no check is counted", async () => {
+    makeSecondLessonUncounted(fixture);
+
+    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
+
+    expect(lessonTabs()).toEqual({
+      names: [theoryTabLabel, taskTabLabel],
+      selected: theoryTabLabel,
+    });
+    expect(screen.getByText(noCountedCheckNote)).toBeInTheDocument();
+    expect(screen.queryByText(m0LessonNote)).toBeNull();
   });
 });
 

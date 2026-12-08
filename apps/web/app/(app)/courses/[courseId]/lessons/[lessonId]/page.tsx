@@ -8,7 +8,7 @@ import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { FocusOnMount } from "@/components/focus-on-mount";
 import { LESSON_TITLE_ID, LessonHeader } from "@/components/lesson/lesson-header";
 import { LessonLayout } from "@/components/lesson/lesson-layout";
-import { LESSON_PANE_IDS, type LessonTab, lessonTabOf } from "@/components/lesson/lesson-panels";
+import { LESSON_PANE_IDS, lessonTabOf, shownLessonTab } from "@/components/lesson/lesson-panels";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import { LessonText } from "@/components/lesson/lesson-text";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
@@ -27,6 +27,7 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   m0LessonNote,
+  noCountedCheckNote,
   notFoundTitle,
 } from "@/lib/copy";
 import { getCourseById } from "@/lib/course/server";
@@ -37,12 +38,19 @@ import { RECONNECT_ATTEMPTS, readIntegerSetting, START_SLOW_SECONDS } from "@/li
 
 type LessonPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]">;
 
-// The path requireSession returns to: the lesson with the tab it was opened on, when that tab exists.
+// The path requireSession returns to: the lesson with its `?tab=` when that names a tab of this
+// release; the lesson is not read yet, so the page itself falls back from a tab the lesson lacks.
 async function returnPath({ params, searchParams }: LessonPageProps): Promise<string> {
   const { courseId, lessonId } = await params;
   const tab = lessonTabOf((await searchParams).tab);
   const path = lessonPath(courseId, lessonId);
   return tab === undefined ? path : `${path}?tab=${tab}`;
+}
+
+/** The line under the header (AC2, AC103): the M0 line, the no-counted-check line, or none. */
+function lessonNoteOf(hasEnvironment: boolean, hasCountedCheck: boolean): string | null {
+  if (!hasEnvironment) return m0LessonNote;
+  return hasCountedCheck ? null : noCountedCheckNote;
 }
 
 export async function generateMetadata(props: LessonPageProps): Promise<Metadata> {
@@ -56,10 +64,11 @@ export async function generateMetadata(props: LessonPageProps): Promise<Metadata
   return { title: found.node.lesson.title };
 }
 
-// The lesson region: breadcrumb, header, the prerequisite Alert, the theory and task tabs. A lesson with a
-// `workspace` gets the two-pane lesson layout with the environment region (#106 design 2.2: two panes and the
-// split handle from 64rem, one pane with the switch below); one without keeps design/pages/lesson `#state-m0`,
-// full width with the M0 line.
+// The lesson region: breadcrumb, header, the prerequisite Alert, the lesson tabs. A lesson with a
+// `workspace` gets the two-pane lesson layout with the environment region (#106 design 2.2: two
+// panes and the split handle from 64rem, one pane with the switch below), plus the check bar and
+// the checks tab when it has a counted check, or the AC103 line when it has none; one without a
+// `workspace` keeps design/pages/lesson `#state-m0`, full width with the M0 line.
 // `main` is no F6 stop of its own (ia.md R3: the regions are), so the second F6 lands on the breadcrumb's
 // course link. A course id that names no course of the root is not found; a course that cannot be read uses
 // the catalog's error composition (#30 design notes, D2); an unknown, foreign or invisible lesson is not found.
@@ -80,8 +89,12 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   const found = findLesson(course.tree, lessonId);
   if (found === undefined) notFound();
   const lesson = toLessonView(course.tree, found);
-  const initialTab: LessonTab = lessonTabOf((await props.searchParams).tab) ?? "theory";
   const hasEnvironment = found.node.lesson.workspace !== undefined;
+  // AC2, AC103: the checks tab goes with the check bar, which only a lesson with an environment and
+  // a counted check has.
+  const hasChecksTab = hasEnvironment && lesson.hasCountedCheck;
+  const initialTab = shownLessonTab((await props.searchParams).tab, hasChecksTab);
+  const note = lessonNoteOf(hasEnvironment, lesson.hasCountedCheck);
   const heading = (
     <h2 id="lesson-region-heading" className="sr-only">
       {lessonRegionHeading}
@@ -112,10 +125,11 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
       </Breadcrumb>
       <LessonHeader lesson={lesson} />
       <FocusOnMount id={LESSON_TITLE_ID} />
-      {hasEnvironment ? null : <p className="mb-4 text-sm text-muted-foreground">{m0LessonNote}</p>}
+      {note === null ? null : <p className="mb-4 text-sm text-muted-foreground">{note}</p>}
       <PrerequisiteAlert courseId={lesson.courseId} prerequisites={lesson.prerequisites} />
       <LessonTabs
         initialTab={initialTab}
+        hasChecksTab={hasChecksTab}
         theory={<LessonText lessonDir={found.node.dir} kind="theory" sources={lesson.sources} />}
         task={<LessonText lessonDir={found.node.dir} kind="task" sources={lesson.sources} />}
       />

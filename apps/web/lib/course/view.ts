@@ -122,6 +122,8 @@ export interface LessonView {
   module: { id: string; title: string };
   prerequisites: LessonLink[];
   sources: SourceView[];
+  /** ia.md FU27: the lesson has a counted check (rules.ts rule 8); a boolean, never the checks. */
+  hasCountedCheck: boolean;
 }
 
 export interface FoundLesson {
@@ -305,5 +307,6 @@ export function toLessonView(tree: CourseTree, { module, node }: FoundLesson): L
     sources: lesson.sources
       .filter((source) => isLinkableUrl(source.url))
       .map((source) => ({ title: source.title, url: source.url, checkedAt: source.checkedAt })),
+    hasCountedCheck: countedCheckCount(lesson) >= 1,
   };
 }

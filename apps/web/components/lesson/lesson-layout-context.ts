@@ -2,13 +2,14 @@
 
 import { createContext, useContext } from "react";
 import type { EnvironmentAttention } from "@/components/environment/status-view";
+import type { CheckBarView } from "@/lib/check-bar/machine";
 import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
 import type { LessonPane } from "./lesson-panels";
 
 // What the two-pane lesson layout shares with the panes and the check bar inside it (#106 design
 // 2.2): which pane the one-pane mode shows, whether the environment needs attention, which the
-// environment switch tab names, the environment as the check bar's R1 reasons read it, and what
-// the check bar's results button does.
+// environment switch tab names, the environment as the check bar's R1 reasons read it, what the
+// check bar's results button does, and the check bar's view, which the checks tab reads.
 
 export interface ShowPaneOptions {
   /** Focus the same-valued tab in the newly shown pane's switch (proto.js: the twin tab). */
@@ -29,6 +30,12 @@ export interface LessonLayoutContextValue {
    */
   openCheckResults: (() => void) | null;
   setOpenCheckResults(open: (() => void) | null): void;
+  /**
+   * The check bar's latest view, null until the bar publishes its first. The checks tab reads the
+   * run from it, so the tab and the bar share one check-state read and one machine (#409).
+   */
+  checkView: CheckBarView | null;
+  setCheckView(view: CheckBarView | null): void;
 }
 
 export function isLessonPane(value: unknown): value is LessonPane {
