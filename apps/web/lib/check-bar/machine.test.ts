@@ -116,6 +116,31 @@ describe("CheckBarMachine load", () => {
     expect(h.view().attemptChecks).toEqual([queuedRow("c1")]);
     expect(h.statuses).toEqual([RUNNING]);
   });
+
+  it("U-cb-L3 a load row whose fields contradict its state is queued; a later state wins", () => {
+    const h = harness();
+
+    h.machine.mount(
+      stateResult(
+        runningState("a1", {
+          checks: [
+            { checkId: "c1", state: "running", runningStartedAt: null, result: null },
+            { checkId: "c2", state: "done", runningStartedAt: T1, result: null },
+          ],
+        }),
+      ),
+    );
+
+    expect(h.view().attemptChecks).toEqual([queuedRow("c1"), queuedRow("c2")]);
+    nth(h.streams, 0).open();
+    nth(h.streams, 0).event({ type: "running", checkId: "c1", startedAt: T2 });
+    expect(nth(h.view().attemptChecks, 0)).toEqual({
+      checkId: "c1",
+      state: "running",
+      runningStartedAt: T2,
+      result: null,
+    });
+  });
 });
 
 describe("CheckBarMachine session expiry", () => {
@@ -369,24 +394,38 @@ describe("CheckBarMachine start", () => {
     expect(h.statuses).toEqual([RUNNING]);
   });
 
-  it("U-cb-S2 a start refused for a running run follows that run and reads the state; a failed read marks the state unreadable", async () => {
-    const h = harness();
-    mountIdle(h);
-    h.machine.start();
+  it.each([
+    {
+      id: "U-cb-S2",
+      answer: "failed",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve({ kind: "failed" }),
+    },
+    {
+      id: "U-cb-S2b",
+      answer: "rejected",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a start refused for a running run follows that run and reads the state; a $answer read marks the state unreadable",
+    async ({ answerRead }) => {
+      const h = harness();
+      mountIdle(h);
+      h.machine.start();
 
-    nth(h.starts, 0).resolve({ kind: "check-running", runningAttemptId: "a1" });
-    await settle();
+      nth(h.starts, 0).resolve({ kind: "check-running", runningAttemptId: "a1" });
+      await settle();
 
-    expect(h.streams).toHaveLength(1);
-    expect(nth(h.streams, 0).attemptId).toBe("a1");
-    expect(h.reads).toHaveLength(1);
-    expect(h.view().phase).toBe("following");
-    nth(h.reads, 0).resolve({ kind: "failed" });
-    await settle();
-    expect(h.view().isStateUnreadable).toBe(true);
-    expect(h.view().phase).toBe("following");
-    expect(h.statuses).toEqual([RUNNING]);
-  });
+      expect(h.streams).toHaveLength(1);
+      expect(nth(h.streams, 0).attemptId).toBe("a1");
+      expect(h.reads).toHaveLength(1);
+      expect(h.view().phase).toBe("following");
+      answerRead(h);
+      await settle();
+      expect(h.view().isStateUnreadable).toBe(true);
+      expect(h.view().phase).toBe("following");
+      expect(h.statuses).toEqual([RUNNING]);
+    },
+  );
 
   it("U-cb-S3a a start refused with nothing left to run stays starting and reads the check state once, with no status", async () => {
     const h = harness();
@@ -511,6 +550,21 @@ describe("CheckBarMachine attach", () => {
     expect(h.view().attemptChecks).toEqual([]);
     expect(h.view().runStartedAt).toBeNull();
     expect(h.statuses).toEqual([RUNNING, RUNNING]);
+  });
+
+  it("U-cb-A3 after a failed load a failed attach read publishes no new view", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    const viewBeforeRead = h.view();
+
+    nth(h.reads, 0).resolve({ kind: "failed" });
+    await settle();
+
+    expect(h.view()).toBe(viewBeforeRead);
+    expect(h.view().isStateUnreadable).toBe(true);
+    expect(h.view().phase).toBe("following");
+    expect(h.statuses).toEqual([RUNNING]);
   });
 });
 
