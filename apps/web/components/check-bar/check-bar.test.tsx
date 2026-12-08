@@ -59,6 +59,8 @@ const layout: LessonLayoutContextValue = {
   setCheckEnvironment: () => undefined,
   openCheckResults: null,
   setOpenCheckResults: () => undefined,
+  checkView: null,
+  setCheckView: () => undefined,
 };
 
 function bar(initial: CheckStateResult): ReactElement {

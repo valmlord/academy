@@ -7,6 +7,8 @@ import {
   breadcrumbLabel,
   cancelLabel,
   checkRegionHeading,
+  checksHeading,
+  checksTabLabel,
   codeBlockLabel,
   copyDeniedLabel,
   copyLabel,
@@ -18,6 +20,7 @@ import {
   lessonRegionHeading,
   lessonTabsLabel,
   m0LessonNote,
+  noCountedCheckNote,
   paneSwitchLabel,
   prerequisiteNotePrefix,
   resetDialogTitle,
@@ -60,6 +63,10 @@ const lessonWithCode = lessonWith((lesson) => lesson.theory.includes("```"), "wi
 const lessonWithPrerequisite = lessonWith(
   (lesson) => lesson.view.prerequisites.length > 0,
   "with a prerequisite",
+);
+const lessonWithoutCountedCheck = lessonWith(
+  (lesson) => !lesson.view.hasCountedCheck,
+  "without a counted check",
 );
 
 function pathOf(lesson: RepoLesson): string {
@@ -113,7 +120,8 @@ test("?tab= picks the tab, a selection rewrites it without a history entry (AC4,
 
   await page.goto(`${path}?tab=task`);
   expect(await selectedTab(page)).toBe(taskTabLabel);
-  for (const unknown of ["checks", "x"]) {
+  // Before #36 a quiz value falls back as an unknown one does (AC4).
+  for (const unknown of ["quiz", "x"]) {
     await page.goto(`${path}?tab=${unknown}`);
     expect(await selectedTab(page), `?tab=${unknown}`).toBe(theoryTabLabel);
   }
@@ -134,6 +142,60 @@ test("?tab= picks the tab, a selection rewrites it without a history entry (AC4,
   expect(await selectedTab(page)).toBe(taskTabLabel);
 });
 
+test("E-checks-tab: ?tab=checks opens the checks tab and a reload keeps it (AC4, AC17)", async ({
+  page,
+}) => {
+  const path = pathOf(firstLesson);
+  const lessonTabs = page.getByRole("tablist", { name: lessonTabsLabel });
+  const checksTab = lessonTabs.getByRole("tab", { name: checksTabLabel, exact: true });
+  const theoryTab = lessonTabs.getByRole("tab", { name: theoryTabLabel, exact: true });
+
+  await page.goto(`${path}?tab=checks`);
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page
+      .getByRole("region", { name: lessonRegionHeading })
+      .getByRole("tabpanel")
+      .getByRole("heading", { level: 2, name: checksHeading, exact: true }),
+  ).toBeVisible();
+  await waitForHydration(theoryTab, "hydrated before the theory tab click");
+  await theoryTab.click();
+  await expect(theoryTab).toHaveAttribute("aria-selected", "true");
+  const lengthBefore = await page.evaluate(() => window.history.length);
+
+  await checksTab.click();
+
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).search).toBe("?tab=checks");
+  expect(await page.evaluate(() => window.history.length), "history length").toBe(lengthBefore);
+  await page.reload();
+  expect(await selectedTab(page)).toBe(checksTabLabel);
+});
+
+// The repo course gives every lesson a workspace (see the environment lesson test), so the lesson
+// picked here keeps the environment region; the test's last line goes red if that stops holding.
+test("E-ac103: no counted check: the AC103 line, no checks tab, no check bar", async ({ page }) => {
+  await page.goto(`${pathOf(lessonWithoutCountedCheck)}?tab=checks`);
+
+  const note = page.getByText(noCountedCheckNote, { exact: true });
+  await expect(note).toBeVisible();
+  expect(
+    await note.evaluate((element) => ({
+      tabIndex: element.tabIndex,
+      isLive: element.closest('[aria-live], [role="status"], [role="alert"]') !== null,
+    })),
+    "not focusable, not live",
+  ).toEqual({ tabIndex: -1, isLive: false });
+  await expect(page.getByText(m0LessonNote, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab")).toHaveText([
+    theoryTabLabel,
+    taskTabLabel,
+  ]);
+  expect(await selectedTab(page), "?tab=checks falls back").toBe(theoryTabLabel);
+  await expect(page.getByRole("region", { name: checkRegionHeading, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: environmentRegionHeading })).toBeVisible();
+});
+
 test("the sign-in-again link follows a tab selected while it is shown (AC17)", async ({ page }) => {
   const path = pathOf(firstLesson);
   await page.route("**/api/auth/get-session", (route) =>
@@ -148,6 +210,11 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
     .toBe(`${path}?tab=task`);
+  await page.getByRole("tab", { name: checksTabLabel, exact: true }).click();
+
+  await expect
+    .poll(() => signInAgainNext(page), { message: "next after selecting the checks tab" })
+    .toBe(`${path}?tab=checks`);
 });
 
 test("the table of contents and the copy button keep ?tab= (AC18)", async ({ page }) => {
@@ -190,7 +257,7 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
   await expect(page.getByText(m0LessonNote, { exact: true })).toHaveCount(0);
   await expect(
     lessonRegion.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab"),
-  ).toHaveCount(2);
+  ).toHaveText([theoryTabLabel, taskTabLabel, checksTabLabel]);
   await expect(
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
   ).toHaveText([terminalTabLabel]);

@@ -3,23 +3,44 @@
 
 import type { LessonTextKind } from "@/lib/course/text";
 
-/** Each tab shows one lesson text, so the tab values are the text kinds. */
-export type LessonTab = LessonTextKind;
+/**
+ * The text tabs show one lesson text each; the checks tab shows the check results, and only a
+ * lesson the platform checks has it (AC2, AC103).
+ */
+export type LessonTab = LessonTextKind | "checks";
 
 /** Fixed ids, so a retry can name the panel it focuses (as the prototype's `panel-theory`). */
 export const LESSON_PANEL_IDS: Record<LessonTab, string> = {
   theory: "panel-theory",
   task: "panel-task",
+  checks: "panel-checks",
 };
 
 export const LESSON_TRIGGER_IDS: Record<LessonTab, string> = {
   theory: "tab-theory",
   task: "tab-task",
+  checks: "tab-checks",
 };
 
-/** A `?tab=` value this release shows, or undefined (a missing, unknown or later tab such as `checks`). */
+/** The checks tab's heading, which the results button focuses (B25, prototype's id). */
+export const CHECKS_HEADING_ID = "checks-heading";
+
+/**
+ * A `?tab=` value naming a tab of this release, or undefined (missing, unknown, or a later tab such
+ * as `quiz`). Whether the lesson has that tab is for `shownLessonTab` to decide.
+ */
 export function lessonTabOf(value: unknown): LessonTab | undefined {
-  return value === "theory" || value === "task" ? value : undefined;
+  return value === "theory" || value === "task" || value === "checks" ? value : undefined;
+}
+
+/**
+ * The tab a lesson opens on (AC4): the one `?tab=` names when the lesson has it, else the theory
+ * tab, so a lesson without the checks tab (M0, AC103) falls back from `?tab=checks`.
+ */
+export function shownLessonTab(value: unknown, hasChecksTab: boolean): LessonTab {
+  const tab = lessonTabOf(value);
+  if (tab === undefined || (tab === "checks" && !hasChecksTab)) return "theory";
+  return tab;
 }
 
 /** The two panes of the lesson layout (#106 design 2.2), the values of `data-pane` and of the one-pane switch. */

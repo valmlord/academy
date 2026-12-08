@@ -1,12 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  checksHeading,
   checksPassedStatus,
+  checksRunningTabSuffix,
+  checksTabLabel,
   closedChecksNote,
   type KeyHintPart,
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
+  noCountedCheckNote,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -72,5 +76,37 @@ describe("check bar status builders", () => {
     },
   ])("$id $call equals the checks.md example", ({ text, example }) => {
     expect(text).toBe(example);
+  });
+});
+
+// The expected strings are the rows of design/pages/lesson/acceptance.md "Copy" (#409).
+describe("lesson checks tab copy", () => {
+  it.each([
+    {
+      id: "U-copy-2a",
+      constant: "checksTabLabel",
+      text: checksTabLabel,
+      row: "Проверки",
+    },
+    {
+      id: "U-copy-2b",
+      constant: "checksRunningTabSuffix",
+      text: checksRunningTabSuffix,
+      row: ", идёт проверка",
+    },
+    {
+      id: "U-copy-2c",
+      constant: "checksHeading",
+      text: checksHeading,
+      row: "Проверки",
+    },
+    {
+      id: "U-copy-2d",
+      constant: "noCountedCheckNote",
+      text: noCountedCheckNote,
+      row: "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса",
+    },
+  ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
+    expect(text).toBe(row);
   });
 });

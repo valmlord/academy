@@ -123,6 +123,13 @@ export function CheckBarPanel({
     };
   }, [actions, openStream, loaded, gapMs, reconnectAttempts]);
 
+  // The checks tab reads the run from this view through the layout (#409): the bar and the tab
+  // share one check-state read and one machine.
+  const setCheckView = layout?.setCheckView;
+  useEffect(() => {
+    setCheckView?.(view);
+  }, [view, setCheckView]);
+
   const display = checkBarDisplay({
     view,
     line,
