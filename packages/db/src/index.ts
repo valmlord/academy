@@ -6,6 +6,7 @@ export {
   InvalidVocabularyValueError,
   MigrationError,
   type MigrationStage,
+  StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "./errors.js";
 export {

@@ -85,3 +85,21 @@ export class TransactionConnectionLostError extends Error {
     this.name = "TransactionConnectionLostError";
   }
 }
+
+/**
+ * The rejection of pool.query for a statement outside db.transaction when that rejection is the
+ * error its pool client emitted as an `error` event: the client became unusable under the
+ * statement because its socket closed or failed (a crash restart, an immediate shutdown, a killed
+ * backend, a lost network). An error the server sends while the statement runs, 57P01 included,
+ * goes to the statement instead and is not wrapped. drizzle wraps this error in DrizzleQueryError,
+ * so the 08006 sits one level down the cause chain. 08006 is set by this package, not sent by the
+ * server (for a closed socket pg's error has no code); the cause is the emitted error, passed on
+ * unchanged.
+ */
+export class StatementConnectionLostError extends Error {
+  readonly code = CONNECTION_FAILURE_SQLSTATE;
+  constructor(cause: Error) {
+    super("database connection lost during a statement", { cause });
+    this.name = "StatementConnectionLostError";
+  }
+}
