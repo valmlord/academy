@@ -6,6 +6,7 @@ import {
   brandName,
   breadcrumbLabel,
   cancelLabel,
+  checkRegionHeading,
   codeBlockLabel,
   copyDeniedLabel,
   copyLabel,
@@ -21,6 +22,7 @@ import {
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
+  runChecksLabel,
   sessionExpiredMessage,
   signInAgainLabel,
   splitHandleLabel,
@@ -168,9 +170,11 @@ test("the table of contents and the copy button keep ?tab= (AC18)", async ({ pag
   expect(new URL(page.url()).search).toBe("?tab=theory");
 });
 
-// Every lesson of the course has a `workspace`, so the page has the environment region (#32 design 3.6, 10.5).
-// Nothing is typed into the terminal: plain `pnpm test:e2e` must not run commands in a workspace (D12).
-test("the lesson with its environment: two regions, F6 stops, no horizontal scroll (AC1, AC3, AC13)", async ({
+// Every lesson of the course has a `workspace`, so the page has the environment region (#32 design
+// 3.6, 10.5); the first lesson has a counted check, so the check bar comes after the lesson pane in
+// DOM order (#416). Nothing is typed into the terminal: plain `pnpm test:e2e` must not run commands
+// in a workspace (D12).
+test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, AC3)", async ({
   page,
 }) => {
   await page.goto(pathOf(firstLesson));
@@ -178,9 +182,11 @@ test("the lesson with its environment: two regions, F6 stops, no horizontal scro
 
   const lessonRegion = page.getByRole("region", { name: lessonRegionHeading });
   const environmentRegion = page.getByRole("region", { name: environmentRegionHeading });
+  const checkRegion = page.getByRole("region", { name: checkRegionHeading });
   await expect(lessonRegion).toBeVisible();
   await expect(environmentRegion).toBeVisible();
-  await expect(page.getByRole("region")).toHaveCount(2);
+  await expect(checkRegion).toBeVisible();
+  await expect(page.getByRole("region")).toHaveCount(3);
   await expect(page.getByText(m0LessonNote, { exact: true })).toHaveCount(0);
   await expect(
     lessonRegion.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab"),
@@ -198,7 +204,9 @@ test("the lesson with its environment: two regions, F6 stops, no horizontal scro
   await expect(crumb).toBeFocused();
   expect(await focusedRegionName(page), "the region holding the crumb").toBe(lessonRegionHeading);
   await page.keyboard.press("F6");
-  expect(await focusedRegionName(page), "the third F6 stop").toBe(environmentRegionHeading);
+  await expect(runChecksButton(page)).toBeFocused();
+  await page.keyboard.press("F6");
+  expect(await focusedRegionName(page), "the fourth F6 stop").toBe(environmentRegionHeading);
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 
@@ -215,10 +223,12 @@ test("the lesson with its environment: two regions, F6 stops, no horizontal scro
     );
     await expect(lessonRegion).toBeVisible();
     await expect(environmentRegion).toBeHidden();
+    await expect(checkRegion).toBeVisible();
     expect(await scrollWidthOf(page), `scrollWidth at ${width}x${height}, lesson`).toBe(width);
     await lessonRegion.getByRole("tab", { name: environmentPaneTabLabel }).click();
     await expect(environmentRegion).toBeVisible();
     await expect(lessonRegion).toBeHidden();
+    await expect(checkRegion).toBeVisible();
     expect(await scrollWidthOf(page), `scrollWidth at ${width}x${height}, environment`).toBe(width);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -226,6 +236,12 @@ test("the lesson with its environment: two regions, F6 stops, no horizontal scro
   await expect(environmentRegion).toBeVisible();
   expect(await scrollWidthOf(page), "scrollWidth at 1280x800").toBe(1280);
 });
+
+function runChecksButton(page: Page): Locator {
+  return page
+    .getByRole("region", { name: checkRegionHeading })
+    .getByRole("button", { name: runChecksLabel });
+}
 
 function scrollWidthOf(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth);
@@ -595,19 +611,19 @@ async function expectFitted(page: Page, what: string): Promise<void> {
     .toBe("fitted");
 }
 
-/** Focuses the lesson pane's last drawn focusable element, so the next Tab leaves the pane. */
-async function focusLastInLessonPane(page: Page): Promise<void> {
-  const isFocused = await page.evaluate(() => {
+/** Focuses the last drawn focusable element under `selector`, so the next Tab leaves it. */
+async function focusLastIn(page: Page, selector: string): Promise<void> {
+  const isFocused = await page.evaluate((rootSelector) => {
     const candidates = Array.from(
       document
-        .getElementById("lesson-pane")
+        .querySelector(rootSelector)
         ?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]') ?? [],
     ).filter((element) => element.checkVisibility({ visibilityProperty: true }));
     const last = candidates.at(-1);
     last?.focus();
     return last !== undefined && document.activeElement === last;
-  });
-  expect(isFocused, "the lesson pane's last focusable has focus").toBe(true);
+  }, selector);
+  expect(isFocused, `the last focusable of ${selector} has focus`).toBe(true);
 }
 
 async function splitValue(page: Page): Promise<string | null> {
@@ -704,13 +720,15 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
   await page.goto(pathOf(firstLesson));
 
   await expect(separator(page)).toBeHidden();
-  await focusLastInLessonPane(page);
+  // From the check bar's last control: the bar sits between the lesson pane and the handle in DOM
+  // order (#416), so a Tab from the lesson pane would always land on the bar's run button.
+  await focusLastIn(page, ".check-bar");
   await page.keyboard.press("Tab");
   const landing = await page.evaluate(() => ({
     isSeparator: document.activeElement?.getAttribute("role") === "separator",
     isInEnvironment: document.getElementById("environment-pane")?.contains(document.activeElement),
   }));
-  expect(landing, "Tab after the lesson pane").toEqual({
+  expect(landing, "Tab after the check bar").toEqual({
     isSeparator: false,
     isInEnvironment: false,
   });
@@ -940,14 +958,15 @@ test("E-tooltip: hover and keyboard focus open it, it is hoverable, Esc closes i
   );
 
   await page.mouse.move(0, 0);
-  await focusLastInLessonPane(page);
+  // The check bar comes between the lesson pane and the handle in DOM order (#416).
+  await focusLastIn(page, ".check-bar");
   await page.keyboard.press("Tab");
   await expect(separator(page)).toBeFocused();
   await expect(tip).toBeVisible();
   await expect(separator(page)).toHaveAccessibleDescription(splitHandleTooltip);
 });
 
-test("E-f6-handle: from the handle F6 goes on to the environment, Shift+F6 back to the lesson", async ({
+test("E-f6-handle: from the handle F6 goes to the environment, Shift+F6 to the check bar", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -959,11 +978,7 @@ test("E-f6-handle: from the handle F6 goes on to the environment, Shift+F6 back 
   expect(await focusedRegionName(page), "F6 from the handle").toBe(environmentRegionHeading);
   await separator(page).focus();
   await page.keyboard.press("Shift+F6");
-  await expect(
-    page
-      .getByRole("navigation", { name: breadcrumbLabel })
-      .getByRole("link", { name: firstLesson.view.courseTitle, exact: true }),
-  ).toBeFocused();
+  await expect(runChecksButton(page)).toBeFocused();
 });
 
 test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", async ({ page }) => {
@@ -975,10 +990,51 @@ test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", asyn
   await page.keyboard.press("F6");
   await expect(switchTab(page, lessonPaneTabLabel)).toBeFocused();
   await page.keyboard.press("F6");
+  await expect(runChecksButton(page)).toBeFocused();
+  await page.keyboard.press("F6");
   await expect(pane(page, "environment")).toBeVisible();
   await expect(switchTab(page, environmentPaneTabLabel)).toBeFocused();
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
+});
+
+// AC13 on load: the states the course reaches here are the load states of the first lesson with the
+// environment as it comes up; the run states need runnable checks (#420).
+test("E-ac13: a focused run button is the element at its centre, in view, at every size", async ({
+  page,
+}) => {
+  for (const { width, height } of [
+    { width: 375, height: 667 },
+    { width: 320, height: 500 },
+    { width: 320, height: 200 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(pathOf(firstLesson));
+    await waitForHydration(runChecksButton(page), `hydrated at ${width}x${height}`);
+    const panes = width < 1024 ? [lessonPaneTabLabel, environmentPaneTabLabel] : [null];
+    for (const paneTab of panes) {
+      if (paneTab !== null) await switchTab(page, paneTab).click();
+      await runChecksButton(page).focus();
+
+      const hit = await runChecksButton(page).evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const centre = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return {
+          isAtCentre: centre !== null && button.contains(centre),
+          isInViewport:
+            box.top >= 0 &&
+            box.left >= 0 &&
+            box.bottom <= window.innerHeight &&
+            box.right <= window.innerWidth,
+        };
+      });
+      expect(hit, `${width}x${height}, ${paneTab ?? "two panes"}`).toEqual({
+        isAtCentre: true,
+        isInViewport: true,
+      });
+    }
+  }
 });
 
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.

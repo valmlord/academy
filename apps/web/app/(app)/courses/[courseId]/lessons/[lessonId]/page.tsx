@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
+import { CheckBarSlot } from "@/components/check-bar/check-bar-slot";
 import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { FocusOnMount } from "@/components/focus-on-mount";
@@ -149,6 +150,9 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
           <PaneSwitch />
           <ScrollArea className="flex-1 p-4">{content}</ScrollArea>
         </section>
+      }
+      checks={
+        <CheckBarSlot lesson={found.node.lesson} courseId={lesson.courseId} lessonId={lesson.id} />
       }
       environment={
         <EnvironmentRegion

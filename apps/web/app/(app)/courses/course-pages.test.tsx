@@ -54,6 +54,8 @@ vi.mock("next/navigation", async (importOriginal) => ({
 vi.mock("@/components/lesson/lesson-text", () => ({ LessonText: () => null }));
 // Its server actions reach the auth and workspace clients; the fixture's lesson under test has no workspace.
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
+// The same for the check bar, whose server part reads the check state through those actions.
+vi.mock("@/components/check-bar/check-bar-slot", () => ({ CheckBarSlot: () => null }));
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
 
 const FIRST_LESSON_ID = "first-lesson";

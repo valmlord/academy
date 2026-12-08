@@ -13,6 +13,7 @@ import { flushSync } from "react-dom";
 import type { EnvironmentAttention } from "@/components/environment/status-view";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import { ResizableHandle } from "@/components/ui/resizable";
+import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
 import { splitHandleLabel, splitHandleTooltip } from "@/lib/copy";
 import {
   isLessonPane,
@@ -30,6 +31,8 @@ import { clampSplit, type SplitRange, splitRange } from "./split";
 
 export interface LessonLayoutProps {
   lesson: ReactNode;
+  /** The check bar region, after the lesson pane and before the handle (acceptance.md Layout). */
+  checks?: ReactNode;
   environment: ReactNode;
 }
 
@@ -56,13 +59,35 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
   const [environmentAttention, setEnvironmentAttention] = useState<EnvironmentAttention | null>(
     null,
   );
+  const [checkEnvironment, setCheckEnvironment] = useState<CheckBarEnvironment>("starting");
+  const [openCheckResults, setOpenCheckResultsState] = useState<(() => void) | null>(null);
   const showPane = useCallback((pane: LessonPane, options?: ShowPaneOptions): void => {
     flushSync(() => setActivePane(pane));
     if (options?.focusTwin === true) twinTab(pane)?.focus();
   }, []);
+  // Wrapped: useState calls a function it is given as an updater instead of storing it.
+  const setOpenCheckResults = useCallback((open: (() => void) | null): void => {
+    setOpenCheckResultsState(() => open);
+  }, []);
   return useMemo(
-    () => ({ activePane, showPane, environmentAttention, setEnvironmentAttention }),
-    [activePane, showPane, environmentAttention],
+    () => ({
+      activePane,
+      showPane,
+      environmentAttention,
+      setEnvironmentAttention,
+      checkEnvironment,
+      setCheckEnvironment,
+      openCheckResults,
+      setOpenCheckResults,
+    }),
+    [
+      activePane,
+      showPane,
+      environmentAttention,
+      checkEnvironment,
+      openCheckResults,
+      setOpenCheckResults,
+    ],
   );
 }
 
@@ -86,7 +111,7 @@ function shownPaneOf(event: Event): LessonPane | null {
   return isLessonPane(pane) ? pane : null;
 }
 
-export function LessonLayout({ lesson, environment }: LessonLayoutProps): ReactElement {
+export function LessonLayout({ lesson, checks, environment }: LessonLayoutProps): ReactElement {
   const context = useLessonLayoutState();
   const { activePane, showPane } = context;
   const mainRef = useRef<HTMLElement>(null);
@@ -137,6 +162,7 @@ export function LessonLayout({ lesson, environment }: LessonLayoutProps): ReactE
         data-active-pane={activePane}
       >
         {lesson}
+        {checks}
         <ResizableHandle
           value={split}
           range={range}

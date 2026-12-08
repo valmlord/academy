@@ -8,6 +8,7 @@ import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { regionStep } from "@/components/region-cycle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { checkBarEnvironment } from "@/lib/check-bar/status-line";
 import {
   environmentRegionHeading,
   environmentTabsLabel,
@@ -256,12 +257,20 @@ export function EnvironmentPanel({
 
   const view = status === null ? null : statusView(status);
   const attention = view?.attention ?? null;
-  const setEnvironmentAttention = useLessonLayout()?.setEnvironmentAttention;
+  const checkEnvironment = checkBarEnvironment(status);
+  const layout = useLessonLayout();
+  const setEnvironmentAttention = layout?.setEnvironmentAttention;
+  const setCheckEnvironment = layout?.setCheckEnvironment;
 
   // The environment switch tab names a stopped or failed environment while the pane is hidden (design 2.3).
   useEffect(() => {
     setEnvironmentAttention?.(attention);
   }, [attention, setEnvironmentAttention]);
+
+  // The check bar's R1 reasons read the environment (status-line.ts checkBarEnvironment).
+  useEffect(() => {
+    setCheckEnvironment?.(checkEnvironment);
+  }, [checkEnvironment, setCheckEnvironment]);
 
   function act(): void {
     machineRef.current?.act();

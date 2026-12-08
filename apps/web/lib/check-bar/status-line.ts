@@ -109,7 +109,7 @@ const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
  * checks.md "Run composition": S3 (finished, not passed) or S12 (passed, a run would include no
  * check), only on a lesson with a counted check.
  */
-function isNothingToRun(state: CheckStateView): boolean {
+export function isNothingToRun(state: CheckStateView): boolean {
   if (state.countedCount === 0) return false;
   return state.outcome === "not-passed" || (state.outcome === "passed" && !state.hasNextRun);
 }
@@ -174,7 +174,7 @@ export function initialStatusLine(initial: CheckStateResult): StatusLine {
 
 /**
  * The line a machine status decides. Null for a press refused with no check in the next run:
- * B31's text comes from the refusal read the machine reports in `reread`, which #416 maps; until
+ * B31's text comes from the refusal read the machine reports in `reread`, which #419 maps; until
  * then this status changes nothing here.
  */
 export function statusLineChange(status: CheckBarStatus): LineChange | null {
