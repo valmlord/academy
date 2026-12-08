@@ -4,7 +4,8 @@ import type { HandoverFrame, HandoverRecord } from "./handover-sampler";
 // AC68's checks of LD1-LD5 (design/flows/ia.md "Loading on arrival") over one sampled handover, split into halves
 // so each can be seen failing alone. Every message starts with its half id and a colon.
 
-// LD3: the loading state or the content at most 1 s after the activation. LD2: at most 100 ms without main.
+// 1 s after the activation bounds LD3 (the loading state or the content) and LD5 (the announcement, which may come
+// in the frame after that 1 s); the sampler's window ends past the same 1 s. LD2: at most 100 ms without main.
 const FIRST_DASHBOARD_FRAME_BOUND_MS = 1000;
 const NO_MAIN_BOUND_MS = 100;
 
@@ -71,7 +72,7 @@ function loadingFrameViolations(frames: HandoverFrame[]): string[] {
   return out;
 }
 
-function announcerViolations(record: HandoverRecord, firstDashboardIndex: number): string[] {
+function announcerViolations(record: HandoverRecord): string[] {
   const out: string[] = [];
   const changes: number[] = [];
   let text = record.activation.announcer;
@@ -84,11 +85,8 @@ function announcerViolations(record: HandoverRecord, firstDashboardIndex: number
   if (first === undefined) return out;
   const announced = record.frames[first]?.announcer;
   if (announced !== homeTitle) out.push(`LD5d: frame ${first} announced "${announced}"`);
-  if (firstDashboardIndex !== -1 && first > firstDashboardIndex + 1) {
-    out.push(
-      `LD5e: announced in frame ${first}, after the frame following the first dashboard frame`,
-    );
-  }
+  // No bound from the first dashboard frame (#400): the announcer's text commits two scheduler tasks after the tree
+  // change (a passive effect, then a re-render), and a frame can be rendered before each; LD5 bounds it by time only.
   const lateIndex = record.frames.findIndex((late) => late.t > FIRST_DASHBOARD_FRAME_BOUND_MS);
   if (lateIndex !== -1 && first > lateIndex) {
     out.push(`LD5f: announced in frame ${first}, after 1 s plus one frame`);
@@ -164,7 +162,7 @@ export function handoverViolations(record: HandoverRecord): string[] {
   if (spoke !== undefined) {
     out.push(`LD5b: ${at(spoke.index, spoke.frame)} has a non-empty or missing status`);
   }
-  out.push(...announcerViolations(record, firstDashboard?.index ?? -1));
+  out.push(...announcerViolations(record));
   return out;
 }
 
