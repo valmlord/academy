@@ -1767,6 +1767,66 @@ describe("CheckBarMachine visibility re-read", () => {
   });
 });
 
+describe("CheckBarMachine restore read", () => {
+  it("U-cb-RS1 a restore read that finds a newer end reports it as restored", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.restore();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([{ kind: "restored", state: finishedState("a1") }]);
+  });
+
+  it("U-cb-RS2 a run a restore read reported becomes the baseline", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.restore();
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([{ kind: "restored", state: finishedState("a1") }]);
+  });
+
+  it("U-cb-RS3 a restore read that finds a run going follows it", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.restore();
+
+    nth(h.reads, 0).resolve(stateResult(runningState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("following");
+    expect(h.lastStream().attemptId).toBe("a1");
+    expect(h.statuses).toEqual([RUNNING]);
+  });
+
+  it("U-cb-RS4 a restore after dispose reads nothing", () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.dispose();
+
+    h.machine.restore();
+
+    expect(h.reads).toHaveLength(0);
+  });
+
+  it("U-cb-RS5 a restore while a run is followed reads nothing", () => {
+    const h = harness();
+    toFollowing(h);
+
+    h.machine.restore();
+
+    expect(h.reads).toHaveLength(0);
+  });
+});
+
 describe("CheckBarMachine re-read baseline", () => {
   it("U-cb-BL1 the end of the followed run becomes the baseline", async () => {
     const h = harness();

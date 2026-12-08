@@ -17,6 +17,7 @@ export interface CheckBarProps {
   courseId: string;
   lessonId: string;
   initial: CheckStateResult;
+  readId: string;
   gapMs: number;
   reconnectAttempts: number;
 }
@@ -25,6 +26,7 @@ export function CheckBar({
   courseId,
   lessonId,
   initial,
+  readId,
   gapMs,
   reconnectAttempts,
 }: CheckBarProps): ReactElement {
@@ -44,6 +46,7 @@ export function CheckBar({
       actions={actions}
       openStream={openStream}
       initial={initial}
+      readId={readId}
       gapMs={gapMs}
       reconnectAttempts={reconnectAttempts}
     />

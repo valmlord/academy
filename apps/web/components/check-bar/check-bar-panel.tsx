@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { StatusTextGap } from "@/lib/check-bar/status-gap";
 import {
   checkBarDisplay,
+  firstReadLine,
   initialStatusLine,
   isNothingToRun,
   type StatusLine,
@@ -20,6 +21,7 @@ import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   checkRegionHeading,
   openResultsLabel,
+  reconnectLabel,
   runChecksLabel,
   toEnvironmentLabel,
 } from "@/lib/copy";
@@ -27,15 +29,22 @@ import { browserClock } from "@/lib/terminal/machine";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 
 // The check bar region (acceptance.md "Layout and breakpoints", "Components"; proto.css
-// `.check-bar`): the run, environment and results buttons, the status line with its spinner and
-// timer, and the R1 reason. One CheckBarMachine per effect run drives it; the line goes through
-// the status text gap.
+// `.check-bar`): the run, environment, reconnect and results buttons, the status line with its
+// spinner and timer, and the R1 reason. One CheckBarMachine per effect run drives it; the line goes
+// through the status text gap.
+
+// The read ids this tab has mounted a check bar with. Next reuses a page's server render on Back
+// and Forward (its docs, glossary "Client Cache"), so only a restored page brings an id back; a
+// reload starts with an empty set. Only the effect touches it, so the server render never does.
+const mountedReadIds = new Set<string>();
 
 export interface CheckBarPanelProps {
   actions: CheckBarActions;
   openStream: OpenCheckStream;
   /** The check-state read the page was rendered with (page.tsx, on the server). */
   initial: CheckStateResult;
+  /** The id the server gave this render of `initial` (check-bar-slot.tsx). */
+  readId: string;
   /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server. */
   gapMs: number;
   /** `CHECK_STREAM_RECONNECT_ATTEMPTS`, read on the server. */
@@ -58,16 +67,22 @@ export function CheckBarPanel({
   actions,
   openStream,
   initial,
+  readId,
   gapMs,
   reconnectAttempts,
 }: CheckBarPanelProps): ReactElement {
   // The first render's read only: a refresh of the page (the lesson text's retry) renders a
   // new read, but the machine is the live source after load and is not mounted again.
   const [loaded] = useState(initial);
+  const [loadedReadId] = useState(readId);
   const [view, setView] = useState(() => viewBeforeMount(loaded));
   const [line, setLine] = useState<StatusLine>(() => initialStatusLine(loaded));
   const [text, setText] = useState(line.text);
   const machineRef = useRef<CheckBarMachine | null>(null);
+  const runButtonRef = useRef<HTMLButtonElement>(null);
+  // Decided by the first effect run of this component: React's development remount runs the effect
+  // again with the same refs (CB31), which is no restored page.
+  const isRestoredRef = useRef<boolean | null>(null);
   const layout = useLessonLayout();
   const headingId = useId();
   const reasonId = useId();
@@ -92,12 +107,16 @@ export function CheckBarPanel({
       reconnectAttempts,
       isNothingToRun,
       onView: (next) => {
+        const firstLine = firstReadLine(latestView, next);
         latestView = next;
         setView(next);
+        if (firstLine !== null) {
+          setLine(firstLine);
+          gap.set(firstLine.text, { isReannounce: false });
+        }
       },
       onStatus: (status) => {
         const change = statusLineChange(status);
-        if (change === null) return;
         setLine(change.line);
         gap.set(change.line.text, { isReannounce: change.isReannounce });
       },
@@ -114,14 +133,38 @@ export function CheckBarPanel({
       },
     });
     machineRef.current = machine;
+    const onVisibilityChange = (): void => {
+      if (!document.hidden) machine.becameVisible();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (isRestoredRef.current === null) {
+      isRestoredRef.current = mountedReadIds.has(loadedReadId);
+      mountedReadIds.add(loadedReadId);
+    }
     machine.mount(loaded);
+    if (isRestoredRef.current) machine.restore();
     return () => {
       isActive = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       machineRef.current = null;
       machine.dispose();
       gap.dispose();
     };
-  }, [actions, openStream, loaded, gapMs, reconnectAttempts]);
+  }, [actions, openStream, loaded, loadedReadId, gapMs, reconnectAttempts]);
+
+  // ia.md R2 item 3: a bar control removed while it holds focus sends focus to the run button,
+  // never to body. React runs a ref's cleanup before it removes the node
+  // (commitDeletionEffectsOnFiber, case 5, in react-dom 19.3.1 and in Next's vendored
+  // 19.3.0-canary-278794d7, which the app runs; CB25 pins the first only), so the cleanup still
+  // sees the focus and needs no blur event. Stable: a new callback would run the cleanup on every
+  // render, moving focus to the run button and back, since React refocuses an element still in
+  // the page after a commit (CB27).
+  const keepFocusInBar = useCallback((node: HTMLButtonElement | null) => {
+    if (node === null) return;
+    return () => {
+      if (document.activeElement === node) runButtonRef.current?.focus();
+    };
+  }, []);
 
   // The checks tab reads the run from this view through the layout (#409): the bar and the tab
   // share one check-state read and one machine.
@@ -144,6 +187,12 @@ export function CheckBarPanel({
     machineRef.current?.start();
   }
 
+  function reconnect(): void {
+    machineRef.current?.reconnect();
+    // B16: the button goes; focus moves also after a press that did not focus it.
+    runButtonRef.current?.focus();
+  }
+
   function toEnvironment(): void {
     layout?.showPane("environment");
     document
@@ -163,6 +212,7 @@ export function CheckBarPanel({
       </h2>
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          ref={runButtonRef}
           type="button"
           aria-disabled={reason === null ? undefined : true}
           aria-describedby={reason === null ? undefined : reasonId}
@@ -171,12 +221,17 @@ export function CheckBarPanel({
           {runChecksLabel}
         </Button>
         {display.isToEnvironmentShown ? (
-          <Button type="button" variant="outline" onClick={toEnvironment}>
+          <Button ref={keepFocusInBar} type="button" variant="outline" onClick={toEnvironment}>
             {toEnvironmentLabel}
           </Button>
         ) : null}
+        {display.isReconnectShown ? (
+          <Button ref={keepFocusInBar} type="button" variant="outline" onClick={reconnect}>
+            {reconnectLabel}
+          </Button>
+        ) : null}
         {display.isOpenResultsShown && openCheckResults !== null ? (
-          <Button type="button" variant="ghost" onClick={openCheckResults}>
+          <Button ref={keepFocusInBar} type="button" variant="ghost" onClick={openCheckResults}>
             {openResultsLabel}
           </Button>
         ) : null}

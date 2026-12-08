@@ -47,9 +47,19 @@ describe("CheckBarSlot", () => {
         courseId="c1"
         lessonId="l1"
         initial={stateResult(idleState())}
+        readId={expect.any(String)}
         gapMs={300}
         reconnectAttempts={7}
       />,
     );
+  });
+
+  it("SL3 gives every request's read its own id", async () => {
+    const lesson = lessonWith([commandCheck("tests")]);
+
+    const first = await CheckBarSlot({ lesson, courseId: "c1", lessonId: "l1" });
+    const second = await CheckBarSlot({ lesson, courseId: "c1", lessonId: "l1" });
+
+    expect(first).not.toEqual(second);
   });
 });

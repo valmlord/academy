@@ -61,6 +61,7 @@ function checkBar(initial: CheckStateResult = stateResult(idleState())): ReactEl
       }}
       openStream={() => ({ close: () => undefined })}
       initial={initial}
+      readId={crypto.randomUUID()}
       gapMs={150}
       reconnectAttempts={5}
     />
