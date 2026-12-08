@@ -116,6 +116,20 @@ const ROWS: [string, string, string[], HandoverFrame[]][] = [
     [],
     [...run(previous, 0, 1000), ...run(loading, 1000, 3050), ...CONTENT_FRAMES],
   ],
+  [
+    "G5",
+    "announced two frames after the first loading frame, within 1 s (#400)",
+    [],
+    [...run(previous, 0, 100), ...run(loading, 100, 3050), ...CONTENT_FRAMES].map((frame) =>
+      frame.t <= 150 ? { ...frame, announcer: BEFORE } : frame,
+    ),
+  ],
+  [
+    "G6",
+    "announced in the first frame after 1 s",
+    [],
+    compliant().map((frame) => (frame.t <= 1000 ? { ...frame, announcer: BEFORE } : frame)),
+  ],
   ["R1", "no content frame", ["LD1a"], [previous(0), ...run(loading, 50, 5050)]],
   ["R2", "no loading frame", ["LD1b"], [...run(previous, 0, 300), ...run(content, 300, 4150)]],
   [
@@ -235,9 +249,9 @@ const ROWS: [string, string, string[], HandoverFrame[]][] = [
   ],
   [
     "R23",
-    "the change two frames after the first loading frame",
-    ["LD5e"],
-    compliant().map((frame) => (frame.t <= 100 ? { ...frame, announcer: BEFORE } : frame)),
+    "announced in the second frame after 1 s, the loading state from 50 ms",
+    ["LD5f"],
+    compliant().map((frame) => (frame.t <= 1050 ? { ...frame, announcer: BEFORE } : frame)),
   ],
   [
     "R24",
