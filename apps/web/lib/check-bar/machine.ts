@@ -92,7 +92,7 @@ const READ_REJECTED: ReadAnswer = { kind: "rejected" };
 
 // checks.md offers the reconnect action after a failed cycle, after a 404 and after an end read
 // that failed (B15, B34); after a 401 it does not (B35).
-const RECONNECT_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
+export const RECONNECT_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
   "stream-failed",
   "stream-not-found",
   "end-unreadable",

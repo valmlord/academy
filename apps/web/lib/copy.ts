@@ -302,6 +302,7 @@ export const checkRunningStatus = "Идёт проверка";
 export const checkStreamLostStatus = "Соединение с проверкой потеряно. Переподключаемся...";
 export const checkStreamFailedStatus = "Не удалось получить результат проверки";
 export const checkRunnerErrorStatus = "Сбой проверки, попытка не засчитана";
+export const checkMaintenanceStatus = "Проверка не началась: окружение перезапускается";
 export const lessonPassedStatus = "Урок пройден";
 export function checksPassedStatus(passed: number, counted: number): string {
   return `Пройдено: ${passed} из ${counted}`;
