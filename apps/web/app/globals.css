@@ -367,6 +367,19 @@
   flex: 1 1 0%;
   min-width: 0;
 }
+/* proto.css `.check-bar`: the row under the left pane (two panes) or under the area (one pane);
+   both width blocks name the area `checks`. Its controls, status and reason wrap inside it. */
+.lesson-layout > .check-bar {
+  grid-area: checks;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
 @media (width >= 64rem) {
   .lesson-layout {
     grid-template-columns: minmax(20rem, var(--split-left)) 1.5rem minmax(20rem, 1fr);

@@ -2,10 +2,13 @@
 
 import { createContext, useContext } from "react";
 import type { EnvironmentAttention } from "@/components/environment/status-view";
+import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
 import type { LessonPane } from "./lesson-panels";
 
-// What the two-pane lesson layout shares with the panes inside it (#106 design 2.2): which pane the one-pane
-// mode shows, and whether the environment needs attention, which the environment switch tab names.
+// What the two-pane lesson layout shares with the panes and the check bar inside it (#106 design
+// 2.2): which pane the one-pane mode shows, whether the environment needs attention, which the
+// environment switch tab names, the environment as the check bar's R1 reasons read it, and what
+// the check bar's results button does.
 
 export interface ShowPaneOptions {
   /** Focus the same-valued tab in the newly shown pane's switch (proto.js: the twin tab). */
@@ -17,6 +20,15 @@ export interface LessonLayoutContextValue {
   showPane(pane: LessonPane, options?: ShowPaneOptions): void;
   environmentAttention: EnvironmentAttention | null;
   setEnvironmentAttention(attention: EnvironmentAttention | null): void;
+  /** "starting" until the environment panel reports, as `checkBarEnvironment(null)` reads it. */
+  checkEnvironment: CheckBarEnvironment;
+  setCheckEnvironment(environment: CheckBarEnvironment): void;
+  /**
+   * Shows the checks tab and focuses its heading (B25). Null until the tab sets it (#409); the
+   * check bar draws its results button only while it is set.
+   */
+  openCheckResults: (() => void) | null;
+  setOpenCheckResults(open: (() => void) | null): void;
 }
 
 export function isLessonPane(value: unknown): value is LessonPane {
