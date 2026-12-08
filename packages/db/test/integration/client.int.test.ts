@@ -3,18 +3,20 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createDb, type Database, type DbHandle } from "../../src/client.js";
-import { TransactionConnectionLostError } from "../../src/errors.js";
+import { StatementConnectionLostError, TransactionConnectionLostError } from "../../src/errors.js";
 import { inspected } from "../assertions.js";
 import {
   type FreshDatabase,
   failureOf,
   freshDatabase,
+  openClient,
   queryRows,
   sqlState,
   terminateOtherSessions,
   testPassword,
   type UncaughtErrors,
   uncaughtErrors,
+  waitForLockWait,
   waitForSleepingStatement,
 } from "./helpers.js";
 
@@ -734,6 +736,165 @@ describe("createDb lost connections", () => {
       /^@academy\/db: checked-out pool client error \(unknown\): /,
     );
     expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+});
+
+// The text drizzle puts in DrizzleQueryError's `query`, so the rejection is shown to be this one's.
+const SLEEPING_STATEMENT = "SELECT pg_sleep(30)";
+const UNIQUE_VIOLATION = "23505";
+
+function causeOf(rejection: unknown): unknown {
+  return typeof rejection === "object" && rejection !== null && "cause" in rejection
+    ? rejection.cause
+    : undefined;
+}
+
+function expectStatementConnectionLost(rejection: unknown, emitted: unknown, url: string): void {
+  expect(rejection).toHaveProperty("query", SLEEPING_STATEMENT);
+  // classifyFailure takes the first code in the chain, so drizzle's level must carry none.
+  expect(rejection).not.toHaveProperty("code");
+  const cause = causeOf(rejection);
+  expect(cause).toBeInstanceOf(StatementConnectionLostError);
+  expect(cause).toHaveProperty("code", "08006");
+  expect(causeOf(cause)).toBe(emitted);
+  const text = inspected(rejection);
+  expect(text).not.toContain(testPassword());
+  expect(text).not.toContain(url);
+}
+
+describe("createDb lost statements outside a transaction", () => {
+  it.each([
+    {
+      case: "socket destroyed",
+      trigger: (client: pg.PoolClient) => {
+        client.connection.stream.destroy();
+      },
+      line: /\(unknown\): /,
+    },
+    {
+      case: "coded socket error",
+      trigger: (client: pg.PoolClient) => {
+        client.emit("error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }));
+      },
+      line: /\(ECONNRESET\): /,
+    },
+  ])(
+    "I-stmt-1 rejects with StatementConnectionLostError under drizzle's error when the client emits an error event during the statement ($case)",
+    async (row) => {
+      const { url, handle, consoleError, escaped } = await checkedOutArrangement();
+      const acquired = capturedClient(poolOf(handle));
+      const statement = rejectionOf(
+        handle.db.execute(sql.raw(SLEEPING_STATEMENT)),
+        "the statement",
+      );
+      await waitForSleepingStatement(url);
+      let emitted: unknown;
+      acquired().once("error", (error) => {
+        emitted = error;
+      });
+
+      row.trigger(acquired());
+      const rejection = await statement;
+
+      expect(emitted).toBeInstanceOf(Error);
+      expectStatementConnectionLost(rejection, emitted, url);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const [line] = consoleError.mock.calls[0] ?? [];
+      expect(line).toMatch(/^@academy\/db: checked-out pool client error /);
+      expect(line).toMatch(row.line);
+      const next = await settleWithin(
+        handle.db.execute(sql`SELECT 1 AS alive`),
+        "the next statement",
+      );
+      expect(next.rows).toEqual([{ alive: 1 }]);
+      expect(escaped).toEqual([]);
+      await closeWithinLimit(handle);
+    },
+  );
+
+  it("I-stmt-2 keeps the server's 57P01 when the backend of a statement is terminated during it", async () => {
+    const { url, handle, escaped } = await checkedOutArrangement();
+    const statement = rejectionOf(handle.db.execute(sql.raw(SLEEPING_STATEMENT)), "the statement");
+    await waitForSleepingStatement(url);
+
+    await terminateOtherSessions(url);
+    const rejection = await statement;
+
+    expect(causeOf(rejection)).not.toBeInstanceOf(StatementConnectionLostError);
+    expect(sqlState(rejection).code).toBe("57P01");
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-stmt-3 keeps the 23505 of a statement that fails after another client of the pool lost its connection", async () => {
+    const { url, handle, consoleError, escaped } = await checkedOutArrangement();
+    await handle.db.execute(sql`CREATE TABLE probe_keys (k integer PRIMARY KEY)`);
+    const holder = await openClient(url);
+    try {
+      await holder.query("BEGIN");
+      await holder.query("INSERT INTO probe_keys (k) VALUES (1)");
+      const acquired = capturedClient(poolOf(handle));
+      const lost = rejectionOf(
+        handle.db.execute(sql.raw(SLEEPING_STATEMENT)),
+        "the lost statement",
+      );
+      await waitForSleepingStatement(url);
+      const lostClient = acquired();
+      // Waits on the holder's uncommitted row, so it fails only after the other client's event.
+      const healthy = rejectionOf(
+        handle.db.execute(sql`INSERT INTO probe_keys (k) VALUES (1)`),
+        "the healthy statement",
+      );
+      await waitForLockWait(url);
+
+      lostClient.connection.stream.destroy();
+      const lostRejection = await lost;
+      await waitUntil(() => consoleError.mock.calls.length > 0, "the checked-out client error");
+      await holder.query("COMMIT");
+      const healthyRejection = await healthy;
+
+      expect(causeOf(lostRejection)).toBeInstanceOf(StatementConnectionLostError);
+      expect(causeOf(healthyRejection)).not.toBeInstanceOf(StatementConnectionLostError);
+      expect(sqlState(healthyRejection).code).toBe(UNIQUE_VIOLATION);
+    } finally {
+      await holder.end();
+    }
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-stmt-4 keeps the 22012 of a statement that fails on a live connection", async () => {
+    const { handle, consoleError, escaped } = await checkedOutArrangement();
+
+    const rejection = await rejectionOf(handle.db.execute(sql`SELECT 1/0`), "the statement");
+
+    expect(causeOf(rejection)).not.toBeInstanceOf(StatementConnectionLostError);
+    expect(sqlState(rejection).code).toBe(DIVISION_BY_ZERO);
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-stmt-5 leaves pg-pool's callback form of query working and returning undefined", async () => {
+    const { handle } = await checkedOutArrangement();
+    let returned: unknown = "not called";
+
+    const rows = await settleWithin(
+      new Promise<unknown>((resolve, reject) => {
+        returned = poolOf(handle).query("SELECT 1 AS alive", (error, result) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve(result.rows);
+        });
+      }),
+      "the callback",
+    );
+
+    expect(returned).toBeUndefined();
+    expect(rows).toEqual([{ alive: 1 }]);
     await closeWithinLimit(handle);
   });
 });

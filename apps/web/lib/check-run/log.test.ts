@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { TransactionConnectionLostError } from "@academy/db";
+import { StatementConnectionLostError, TransactionConnectionLostError } from "@academy/db";
 import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { StoredFactError } from "../progress/facts";
@@ -177,6 +177,21 @@ describe("classifyFailure on database outages", () => {
       expect(failure).toEqual({ failure: "other", constraint: "none" });
     },
   );
+
+  it("U-conn-6 logs a connection lost under a statement outside a transaction as connection-failure, from the 08006 of StatementConnectionLostError", () => {
+    const lost = new StatementConnectionLostError(new Error("Connection terminated unexpectedly"));
+
+    const failure = classifyFailure(failedQuery(lost));
+    const line = formatCheckRunLogLine({
+      event: "start-failed",
+      courseId: "c",
+      lessonId: "l",
+      ...failure,
+    });
+
+    expect(failure).toEqual({ failure: "connection-failure", constraint: "none" });
+    expect(line).toBe("web: check run start-failed course=c lesson=l failure=connection-failure");
+  });
 });
 
 describe("classifyFailure and formatCheckRunLogLine", () => {

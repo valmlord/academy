@@ -18,8 +18,8 @@ export interface SqlState {
 }
 
 const SQLSTATE = /^[0-9A-Z]{5}$/;
-const SLEEP_WAIT_POLL_MS = 50;
-const SLEEP_WAIT_LIMIT_MS = 10_000;
+const STATEMENT_WAIT_POLL_MS = 50;
+const STATEMENT_WAIT_LIMIT_MS = 10_000;
 
 async function withClient<T>(url: string, action: (client: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: url });
@@ -132,7 +132,7 @@ export async function terminateOtherSessions(url: string): Promise<void> {
  * those takes a path that emits no client `error` event.
  */
 export async function waitForSleepingStatement(url: string): Promise<void> {
-  const deadline = Date.now() + SLEEP_WAIT_LIMIT_MS;
+  const deadline = Date.now() + STATEMENT_WAIT_LIMIT_MS;
   while (Date.now() < deadline) {
     const rows = await queryRows(
       url,
@@ -143,10 +143,29 @@ export async function waitForSleepingStatement(url: string): Promise<void> {
     if (rows.length > 0) {
       return;
     }
-    await sleep(SLEEP_WAIT_POLL_MS);
+    await sleep(STATEMENT_WAIT_POLL_MS);
   }
   throw new Error(
-    `no session of the test database was running pg_sleep (state active, wait_event PgSleep) within ${SLEEP_WAIT_LIMIT_MS} ms`,
+    `no session of the test database was running pg_sleep (state active, wait_event PgSleep) within ${STATEMENT_WAIT_LIMIT_MS} ms`,
+  );
+}
+
+/** Waits until another session of the test database waits for a lock, such as a row lock. */
+export async function waitForLockWait(url: string): Promise<void> {
+  const deadline = Date.now() + STATEMENT_WAIT_LIMIT_MS;
+  while (Date.now() < deadline) {
+    const rows = await queryRows(
+      url,
+      `SELECT 1 FROM pg_stat_activity
+       WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
+    );
+    if (rows.length > 0) {
+      return;
+    }
+    await sleep(STATEMENT_WAIT_POLL_MS);
+  }
+  throw new Error(
+    `no session of the test database was waiting for a lock (wait_event_type Lock) within ${STATEMENT_WAIT_LIMIT_MS} ms`,
   );
 }
 

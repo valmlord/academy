@@ -1,7 +1,11 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { assertPostgresUrl } from "./connection-string.js";
-import { PoolClientDiscardedError, TransactionConnectionLostError } from "./errors.js";
+import {
+  PoolClientDiscardedError,
+  StatementConnectionLostError,
+  TransactionConnectionLostError,
+} from "./errors.js";
 
 export type Database = NodePgDatabase;
 
@@ -21,13 +25,16 @@ export interface DbHandle {
  * server terminates an idle connection. `db.transaction` checks out its own client and discards it
  * when the transaction did not begin or did not end idle, and, when it rejects after its client
  * emitted an `error` event while held, rejects with TransactionConnectionLostError unless the
- * rejection is the callback's own error.
+ * rejection is the callback's own error. A statement outside db.transaction goes through the pool's
+ * `query`, which rejects with StatementConnectionLostError (08006) when its rejection is the error
+ * the statement's client emitted as an `error` event, and passes every other rejection on as is.
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
   assertPostgresUrl(connectionString);
   const pool = new pg.Pool({ connectionString });
   pool.on("error", options.onPoolError ?? logIdlePoolError);
   logCheckedOutClientErrors(pool);
+  wrapLostStatementRejections(pool);
   const db = drizzle(pool);
   db.transaction = releasingTransaction(pool);
   return { db, close: () => pool.end() };
@@ -132,11 +139,11 @@ function logCheckedOutClientErrors(pool: pg.Pool): void {
   pool.on("acquire", (client) => checkedOut.add(client));
   pool.on("release", (_error, client) => checkedOut.delete(client));
   // pg-pool removes its own idle `error` listener while a client is checked out (`_acquireClient`).
-  // This listener logs the first `error` event a client emits while checked out, and it keeps an
-  // event that no other listener handles from ending a plain Node process: pool.query and
-  // db.transaction each add their own listener for only part of the checkout. `connect` fires once
-  // per new client, before its first checkout, so the client carries this listener for its
-  // whole life.
+  // This listener logs the first `error` event a client emits while checked out. `connect` fires
+  // once per new client, before its first checkout, so from then on the client carries this
+  // listener and the one wrapLostStatementRejections adds; pool.query and db.transaction each add
+  // their own listener for only part of the checkout. From `connect` on, with these listeners, an
+  // `error` event, which ends a plain Node process when nothing handles it, is never unhandled.
   pool.on("connect", (client) => {
     const logFirstError = firstClientErrorLogger("checked-out pool client");
     client.on("error", (error) => {
@@ -147,4 +154,51 @@ function logCheckedOutClientErrors(pool: pg.Pool): void {
       }
     });
   });
+}
+
+/**
+ * pg-pool's `query` rejects with the very object its client emitted as `error` while the statement
+ * held the client (its `onError` releases the client with that error and rejects with it); for a
+ * crash restart, an immediate shutdown, a killed backend or a closed socket that object is pg's
+ * code-less "Connection terminated unexpectedly". pg emits `error`, and marks the client unusable,
+ * when the socket closes or fails, or when the server sends an error or a message pg does not
+ * expect while no query is active. An error the server sends for a running statement (22012, 23505,
+ * or 57P01 from a terminate or a fast shutdown) goes to that statement and is not emitted. So
+ * identity with an emitted object tells a client that became unusable under the statement from a
+ * statement that failed on a working connection, without reading a message. Such a rejection
+ * becomes StatementConnectionLostError (08006) over the emitted error, which drizzle then wraps in
+ * DrizzleQueryError like any query error. Every other rejection is passed on as is.
+ */
+function wrapLostStatementRejections(pool: pg.Pool): void {
+  const emittedErrors = new WeakSet<Error>();
+  // From a client's pool `connect` on, idle or checked out: pg-pool removes an idle client on its
+  // first `error`, so an idle client's error never becomes a statement's rejection and recording it
+  // changes nothing; a WeakSet keeps no error alive.
+  pool.on("connect", (client) => {
+    client.on("error", (error) => {
+      emittedErrors.add(error);
+    });
+  });
+  const poolQuery = pool.query;
+  const query = (...args: unknown[]): unknown => {
+    // Reflect.apply, because `poolQuery.apply` is checked against the last overload only.
+    const result: unknown = Reflect.apply(poolQuery, pool, args);
+    // pg-pool returns undefined for the callback form, which reports through its callback; that
+    // form is returned untouched. drizzle uses only the promise form, built with the global
+    // Promise because createDb passes no `Promise` option.
+    if (!(result instanceof Promise)) {
+      return result;
+    }
+    return result.catch((error: unknown) => {
+      throw error instanceof Error && emittedErrors.has(error)
+        ? new StatementConnectionLostError(error)
+        : error;
+    });
+  };
+  // TypeScript cannot check one function against the seven `query` overloads of @types/pg. The
+  // wrapper passes every argument to pg-pool's own `query` and returns what it returns, chained
+  // only to replace a rejection that is a recorded error, so every form behaves as pg-pool's own
+  // `query` does (pg-pool has no Submittable branch, so that overload describes pg's Client, not
+  // the pool).
+  pool.query = query as pg.Pool["query"];
 }

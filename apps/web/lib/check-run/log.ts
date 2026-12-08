@@ -123,8 +123,11 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // sessions while it starts, stops or recovers; 53300: no connection slot is left. Left out: 57014
   // and the rest of classes 53 and 58 fail one statement on a live connection; 57P02 is sent only as a
   // warning notice; 57P05 and 25P03 end an idle session, so pg reports them as a client error event,
-  // not as the rejection of a query. Inside db.transaction such an event can make @academy/db reject
-  // with TransactionConnectionLostError, whose 08006 the class 08 rule below maps.
+  // not as the rejection of a query. A client error event while a db.transaction holds the client
+  // (such as 25P03, or pg's code-less one for a closed socket) can make @academy/db reject with
+  // TransactionConnectionLostError; a statement outside a transaction gets
+  // StatementConnectionLostError under Drizzle's error only when its socket closes or fails. The
+  // class 08 rule below maps their 08006.
   ["ECONNREFUSED", "connection-failure"],
   ["ECONNRESET", "connection-failure"],
   ["ETIMEDOUT", "connection-failure"],
@@ -162,11 +165,13 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * closes or fails or the server sends an error outside a query; a statement that fails on a live
  * connection rejects without it, and the transaction callback's own error is never wrapped, so a
  * writer bug in the callback on a connection that stays alive through the rollback keeps its own
- * code or has none.
+ * code or has none. A statement outside a transaction whose connection is lost while it runs (a
+ * crash restart, an immediate shutdown, a killed backend, a lost socket) logs connection-failure
+ * the same way: @academy/db puts StatementConnectionLostError, code 08006, under Drizzle's error
+ * when the rejection is the error its pool client emitted; a terminate or a fast shutdown rejects
+ * it with the server's 57P01.
  *
- * Logged as other: a statement outside a transaction that is in flight during a crash restart (a
- * backend killed by the OOM killer or kill -9) or an immediate shutdown, because pg rejects it with
- * no code; and an error a caller rewraps without its code.
+ * Logged as other: an error a caller rewraps without its code.
  */
 export function classifyFailure(error: unknown): ClassifiedFailure {
   const coded = dbErrorConstraint(error);
