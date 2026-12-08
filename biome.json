@@ -100,11 +100,7 @@
       }
     },
     {
-      "includes": [
-        "apps/web/lib/check-bar/machine.ts",
-        "apps/web/lib/check-bar/machine.test.ts",
-        "apps/web/test/check-bar-machine.ts"
-      ],
+      "includes": ["apps/web/lib/check-bar/**", "apps/web/test/check-bar-machine.ts"],
       "linter": {
         "rules": {
           "suspicious": {
