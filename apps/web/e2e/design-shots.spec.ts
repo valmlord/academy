@@ -1,6 +1,6 @@
 import path from "node:path";
-import { expect, test } from "@playwright/test";
-import { brandName, homeTitle } from "../lib/copy";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { brandName, homeTitle, nextLessonHeading } from "../lib/copy";
 import { toCatalogView } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
@@ -38,8 +38,21 @@ const [stubLesson] = toCatalogView(stub).modules.flatMap((module) => module.less
 if (stubLesson === undefined)
   throw new Error(`the fixture course ${stub.id} needs a visible lesson`);
 
-const PAGES = [
-  { slug: "dashboard", url: "/" },
+interface ShotPage {
+  slug: string;
+  url: string;
+  revealed?: { locator: (page: Page) => Locator; what: string };
+}
+
+const PAGES: ShotPage[] = [
+  {
+    slug: "dashboard",
+    url: "/",
+    revealed: {
+      locator: (page) => page.getByRole("region", { name: nextLessonHeading, exact: true }),
+      what: "the next-lesson Card before the shot (absent while loading, on a root read error, or when no course has a next lesson)",
+    },
+  },
   { slug: "catalog", url: catalogPath(stub.id) },
   { slug: "lesson", url: lessonPath(stub.id, stubLesson.id) },
   { slug: "not-found", url: lessonPath(stub.id, "no-such-lesson") },
@@ -48,7 +61,7 @@ const WIDTHS = [375, 1280];
 const SHOT_HEIGHT = 800;
 const THEMES = ["light", "dark"] as const;
 
-for (const { slug, url } of PAGES) {
+for (const { slug, url, revealed } of PAGES) {
   for (const width of WIDTHS) {
     for (const theme of THEMES) {
       test(`writes ${slug}/app-${width}-${theme}.png from ${url}`, async ({ browser }) => {
@@ -67,6 +80,11 @@ for (const { slug, url } of PAGES) {
             page.getByRole("link", { name: brandName }),
             "hydrated before the shot",
           );
+          // On the dashboard the brand link can hydrate while the Suspense fallback is still shown:
+          // React reveals the streamed content on a timer after first paint. So the shot waits
+          // until the revealed next-lesson region is visible.
+          if (revealed !== undefined)
+            await expect(revealed.locator(page), revealed.what).toBeVisible();
 
           if (theme === "dark") await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
           else await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
