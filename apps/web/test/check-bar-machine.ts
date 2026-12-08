@@ -15,7 +15,7 @@ import type {
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import type { AttemptCheckView, CheckStateView, ResultView } from "@/lib/progress/check-state";
-import { Deferred } from "@/test/terminal-machine";
+import { Deferred, settle } from "@/test/terminal-machine";
 
 // U-cb support: a fake stream opener whose handlers the test fires by hand, server actions whose
 // answers the test gives one call at a time, and check-state fixtures. Timers are vitest's fake
@@ -62,10 +62,14 @@ export class FakeStream implements CheckStreamConnection {
   }
 }
 
-/** Set by a test to act inside the machine's callbacks; `onStatus` runs after the harness records. */
+/**
+ * Set by a test to act inside the machine's callbacks; `onStatus` and `isNothingToRun` run after
+ * the harness records, and `isNothingToRun` answers false while null.
+ */
 export interface CallbackHooks {
   onStatus: ((status: CheckBarStatus) => void) | null;
   onView: ((view: CheckBarView) => void) | null;
+  isNothingToRun: ((state: CheckStateView) => boolean) | null;
 }
 
 export interface Harness {
@@ -78,6 +82,8 @@ export interface Harness {
   /** The machine's `view.phase` read inside each `onStatus` call. */
   statusPhases: CheckBarPhase[];
   sessionExpired: ReturnType<typeof vi.fn>;
+  /** The states the machine passed to `isNothingToRun`, in order. */
+  nothingToRunCalls: CheckStateView[];
   hooks: CallbackHooks;
   view(): CheckBarView;
   lastStream(): FakeStream;
@@ -91,7 +97,8 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
   const statuses: CheckBarStatus[] = [];
   const statusPhases: CheckBarPhase[] = [];
   const sessionExpired = vi.fn();
-  const hooks: CallbackHooks = { onStatus: null, onView: null };
+  const nothingToRunCalls: CheckStateView[] = [];
+  const hooks: CallbackHooks = { onStatus: null, onView: null, isNothingToRun: null };
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
     queue.push(deferred);
@@ -119,6 +126,10 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     },
     onView: (view) => hooks.onView?.(view),
     onSessionExpired: sessionExpired,
+    isNothingToRun: (state) => {
+      nothingToRunCalls.push(state);
+      return hooks.isNothingToRun?.(state) ?? false;
+    },
   });
   return {
     machine,
@@ -129,6 +140,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     statuses,
     statusPhases,
     sessionExpired,
+    nothingToRunCalls,
     hooks,
     view: () => machine.view,
     lastStream: () => {
@@ -242,4 +254,23 @@ export function toGaveUp(h: Harness): void {
   confirm(h);
   drop(h);
   for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+}
+
+/** Following, the first connection is answered 404: phase `stream-not-found`. */
+export function toNotFound(h: Harness): void {
+  toFollowing(h);
+  h.lastStream().refuse(404);
+}
+
+/** Following, the run's end arrives and the end read fails: phase `end-unreadable`. */
+export async function toEndUnreadable(h: Harness): Promise<void> {
+  toFollowing(h);
+  h.lastStream().open();
+  h.lastStream().event({ type: "end", status: "passed", finishedAt: T2 });
+  lastRead(h).resolve({ kind: "failed" });
+  await settle();
+}
+
+export function lastRead(h: Harness): Deferred<CheckStateResult> {
+  return nth(h.reads, h.reads.length - 1);
 }

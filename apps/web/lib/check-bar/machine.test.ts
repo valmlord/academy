@@ -8,6 +8,7 @@ import {
   type Harness,
   harness,
   idleState,
+  lastRead,
   nth,
   passedResult,
   queuedRow,
@@ -16,13 +17,17 @@ import {
   stateResult,
   T1,
   T2,
+  toEndUnreadable,
   toFollowing,
   toGaveUp,
+  toNotFound,
 } from "@/test/check-bar-machine";
 import { STREAM_RETRY_MS } from "../check-run/stream";
+import type { CheckStateView } from "../progress/check-state";
 import {
   type CheckBarStatus,
   RECONNECT_DELAY_MS,
+  type RefusalReread,
   STREAM_CONFIRM_MS,
   STREAM_OUTCOME_MS,
 } from "./machine";
@@ -36,14 +41,33 @@ function endedA1(): CheckBarStatus {
   return { kind: "ended", attemptId: "a1", state: finishedState("a1") };
 }
 
+function visibilityEnded(attemptId: string, state: CheckStateView): CheckBarStatus {
+  return { kind: "ended", attemptId, state, isReannounce: true };
+}
+
+function refused(reread: RefusalReread): CheckBarStatus {
+  return { kind: "start-refused", reason: "no-check-in-next-run", reread };
+}
+
 function mountIdle(h: Harness): void {
   h.machine.mount(stateResult(idleState()));
 }
 
-/** After an expiry: no timer opens a stream, and neither start() nor reconnect() acts or emits. */
+/** A press refused with nothing left to run: phase `starting`, the refusal read pending. */
+async function toRefusalRead(h: Harness, loaded: CheckStateView = idleState()): Promise<void> {
+  h.machine.mount(stateResult(loaded));
+  h.machine.start();
+  nth(h.starts, 0).resolve({ kind: "refused", reason: "no-check-in-next-run" });
+  await settle();
+}
+
+/**
+ * After an expiry: no timer opens a stream, and no start(), reconnect() or becameVisible() acts.
+ */
 function expectInertAfterExpiry(h: Harness): void {
   const streamCount = h.streams.length;
   const startCount = h.starts.length;
+  const readCount = h.reads.length;
   const statuses = [...h.statuses];
   vi.advanceTimersByTime(2 * RECONNECT_DELAY_MS);
   expect(h.streams).toHaveLength(streamCount);
@@ -51,6 +75,8 @@ function expectInertAfterExpiry(h: Harness): void {
   expect(h.starts).toHaveLength(startCount);
   h.machine.reconnect();
   expect(h.streams).toHaveLength(streamCount);
+  h.machine.becameVisible();
+  expect(h.reads).toHaveLength(readCount);
   expect(h.statuses).toEqual(statuses);
   expect(h.sessionExpired).toHaveBeenCalledTimes(1);
   expect(h.view().phase).toBe("session-expired");
@@ -238,6 +264,90 @@ describe("CheckBarMachine session expiry", () => {
     expect(h.sessionExpired).toHaveBeenCalledTimes(1);
     expect(h.statuses).toEqual([RUNNING, RECONNECTING]);
   });
+
+  it("U-cb-E1j an unauthenticated visibility read expires the session once", async () => {
+    const h = harness();
+    toGaveUp(h);
+    h.machine.becameVisible();
+
+    nth(h.reads, 0).resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expectInertAfterExpiry(h);
+    expect(h.statuses).toEqual([RUNNING, RECONNECTING, UNREACHABLE]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-E1k",
+      answer: "a finished state",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve(stateResult(finishedState("a1"))),
+    },
+    {
+      id: "U-cb-E1l",
+      answer: "a rejection",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a visibility read answering $answer after a stream 401 leaves the expired view",
+    async ({ answerRead }) => {
+      const h = harness();
+      toGaveUp(h);
+      h.machine.becameVisible();
+      h.machine.reconnect();
+      h.lastStream().refuse(401);
+      const viewAfterExpiry = h.view();
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view()).toBe(viewAfterExpiry);
+      expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+      expect(h.statuses).toEqual([RUNNING, RECONNECTING, UNREACHABLE, RECONNECTING]);
+    },
+  );
+
+  it("U-cb-E1m an unauthenticated refusal read expires the session once", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+
+    nth(h.reads, 0).resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expectInertAfterExpiry(h);
+    expect(h.statuses).toEqual([]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-E1n",
+      answer: "a state with no run going",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve(stateResult(finishedState("a0"))),
+    },
+    {
+      id: "U-cb-E1o",
+      answer: "a rejection",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a refusal read answering $answer after a stream 401 leaves the expired view",
+    async ({ answerRead }) => {
+      const h = harness();
+      await toRefusalRead(h);
+      h.machine.attach("a1");
+      h.lastStream().refuse(401);
+      const viewAfterExpiry = h.view();
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view()).toBe(viewAfterExpiry);
+      expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+      expect(h.statuses).toEqual([RUNNING]);
+    },
+  );
 });
 
 describe("CheckBarMachine start", () => {
@@ -278,14 +388,21 @@ describe("CheckBarMachine start", () => {
     expect(h.statuses).toEqual([RUNNING]);
   });
 
+  it("U-cb-S3a a start refused with nothing left to run stays starting and reads the check state once, with no status", async () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.start();
+
+    nth(h.starts, 0).resolve({ kind: "refused", reason: "no-check-in-next-run" });
+    await settle();
+
+    expect(h.view().phase).toBe("starting");
+    expect(h.reads).toHaveLength(1);
+    expect(h.streams).toHaveLength(0);
+    expect(h.statuses).toEqual([]);
+  });
+
   it.each([
-    {
-      id: "U-cb-S3a",
-      answer: "refused no-check-in-next-run",
-      settleStart: (h: Harness) =>
-        nth(h.starts, 0).resolve({ kind: "refused", reason: "no-check-in-next-run" }),
-      status: { kind: "start-refused", reason: "no-check-in-next-run" } satisfies CheckBarStatus,
-    },
     {
       id: "U-cb-S3b",
       answer: "start-failed environment-maintenance",
@@ -976,6 +1093,72 @@ describe("CheckBarMachine dispose", () => {
     expect(h.streams).toHaveLength(1);
     expect(h.statuses).toEqual([RUNNING]);
   });
+
+  it("U-cb-X1l becoming visible after dispose reads nothing", () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.dispose();
+
+    h.machine.becameVisible();
+
+    expect(h.reads).toHaveLength(0);
+    expect(h.statuses).toEqual([]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-X1m",
+      answer: "a newer finished run",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve(stateResult(finishedState("a1"))),
+    },
+    {
+      id: "U-cb-X1n",
+      answer: "a rejection",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a visibility read answering $answer after dispose leaves the view as it was",
+    async ({ answerRead }) => {
+      const h = harness();
+      h.machine.mount(stateResult(finishedState("a0")));
+      h.machine.becameVisible();
+      h.machine.dispose();
+      const viewBeforeAnswer = h.view();
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view()).toBe(viewBeforeAnswer);
+      expect(h.statuses).toEqual([]);
+    },
+  );
+
+  it.each([
+    {
+      id: "U-cb-X1o",
+      answer: "a state with no run going",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve(stateResult(finishedState("a1"))),
+    },
+    {
+      id: "U-cb-X1p",
+      answer: "a rejection",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a refusal read answering $answer after dispose leaves the view as it was",
+    async ({ answerRead }) => {
+      const h = harness();
+      await toRefusalRead(h);
+      h.machine.dispose();
+      const viewBeforeAnswer = h.view();
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view()).toBe(viewBeforeAnswer);
+      expect(h.statuses).toEqual([]);
+    },
+  );
 });
 
 // These tests dispose from inside a callback, which the page must not do with any other method:
@@ -1071,5 +1254,817 @@ describe("CheckBarMachine dispose inside a callback", () => {
     expect(h.sessionExpired).not.toHaveBeenCalled();
     expect(h.view().phase).toBe("session-expired");
     expect(h.statuses).toEqual([]);
+  });
+
+  it("U-cb-X2f a dispose inside the nothing-to-run rule of a refusal read leaves the view and sets no status", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.hooks.isNothingToRun = () => {
+      h.machine.dispose();
+      return true;
+    };
+    const viewBeforeAnswer = h.view();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view()).toBe(viewBeforeAnswer);
+    expect(h.statuses).toEqual([]);
+  });
+});
+
+describe("CheckBarMachine visibility re-read", () => {
+  it.each([
+    { id: "U-cb-V1a", phase: "idle", arrange: (h: Harness) => mountIdle(h), statuses: [] },
+    {
+      id: "U-cb-V1b",
+      phase: "stream-failed",
+      arrange: (h: Harness) => toGaveUp(h),
+      statuses: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    {
+      id: "U-cb-V1c",
+      phase: "stream-not-found",
+      arrange: (h: Harness) => toNotFound(h),
+      statuses: [RUNNING, NOT_FOUND],
+    },
+    {
+      id: "U-cb-V1d",
+      phase: "end-unreadable",
+      arrange: (h: Harness) => toEndUnreadable(h),
+      statuses: [RUNNING, { kind: "end-unreadable", attemptId: "a1" } satisfies CheckBarStatus],
+    },
+  ])(
+    "$id becoming visible in $phase reads once and opens nothing",
+    async ({ arrange, statuses }) => {
+      const h = harness();
+      await arrange(h);
+      const readCount = h.reads.length;
+      const streamCount = h.streams.length;
+
+      h.machine.becameVisible();
+
+      expect(h.reads).toHaveLength(readCount + 1);
+      expect(h.streams).toHaveLength(streamCount);
+      expect(h.statuses).toEqual(statuses);
+    },
+  );
+
+  it.each([
+    {
+      id: "U-cb-V2a",
+      phase: "starting",
+      arrange: (h: Harness) => {
+        mountIdle(h);
+        h.machine.start();
+      },
+      statuses: [],
+    },
+    {
+      id: "U-cb-V2b",
+      phase: "following",
+      arrange: (h: Harness) => toFollowing(h),
+      statuses: [RUNNING],
+    },
+    {
+      id: "U-cb-V2c",
+      phase: "reconnecting",
+      arrange: (h: Harness) => {
+        toFollowing(h);
+        confirm(h);
+        drop(h);
+      },
+      statuses: [RUNNING, RECONNECTING],
+    },
+    {
+      id: "U-cb-V2d",
+      phase: "ending",
+      arrange: (h: Harness) => {
+        toFollowing(h);
+        h.lastStream().open();
+        h.lastStream().event({ type: "end", status: "passed", finishedAt: T2 });
+      },
+      statuses: [RUNNING],
+    },
+  ])("$id becoming visible in $phase reads nothing", ({ arrange, statuses }) => {
+    const h = harness();
+    arrange(h);
+    const readCount = h.reads.length;
+    const streamCount = h.streams.length;
+
+    h.machine.becameVisible();
+
+    expect(h.reads).toHaveLength(readCount);
+    expect(h.streams).toHaveLength(streamCount);
+    expect(h.statuses).toEqual(statuses);
+  });
+
+  it.each([
+    {
+      id: "U-cb-V3a",
+      answer: "a state",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve(stateResult(idleState())),
+    },
+    {
+      id: "U-cb-V3b",
+      answer: "a failure",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve({ kind: "failed" }),
+    },
+  ])(
+    "$id a second visibility change while the read is pending reads nothing; after $answer the next one reads",
+    async ({ answerRead }) => {
+      const h = harness();
+      mountIdle(h);
+      h.machine.becameVisible();
+
+      h.machine.becameVisible();
+      expect(h.reads).toHaveLength(1);
+      answerRead(h);
+      await settle();
+      h.machine.becameVisible();
+
+      expect(h.reads).toHaveLength(2);
+      expect(h.statuses).toEqual([]);
+    },
+  );
+
+  it("U-cb-V4 a visibility read in idle that finds a run going follows it with the read's rows and start time", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.becameVisible();
+
+    nth(h.reads, 0).resolve(
+      stateResult(runningState("a1", { startedAt: T1, checks: [queuedRow("c1")] })),
+    );
+    await settle();
+
+    expect(h.streams).toHaveLength(1);
+    expect(nth(h.streams, 0).attemptId).toBe("a1");
+    expect(h.reads).toHaveLength(1);
+    expect(h.view().phase).toBe("following");
+    expect(h.view().runStartedAt).toEqual(T1);
+    expect(h.view().attemptChecks).toEqual([queuedRow("c1")]);
+    expect(h.statuses).toEqual([RUNNING]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-V5a",
+      phase: "stream-failed",
+      arrange: (h: Harness) => toGaveUp(h),
+      statuses: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    {
+      id: "U-cb-V5b",
+      phase: "stream-not-found",
+      arrange: (h: Harness) => toNotFound(h),
+      statuses: [RUNNING, NOT_FOUND],
+    },
+    {
+      id: "U-cb-V5c",
+      phase: "end-unreadable",
+      arrange: (h: Harness) => toEndUnreadable(h),
+      statuses: [RUNNING, { kind: "end-unreadable", attemptId: "a1" } satisfies CheckBarStatus],
+    },
+  ])(
+    "$id a visibility read in $phase that finds the followed run going attaches again",
+    async ({ arrange, statuses }) => {
+      const h = harness();
+      await arrange(h);
+      h.machine.becameVisible();
+      const streamCount = h.streams.length;
+      const readCount = h.reads.length;
+
+      lastRead(h).resolve(
+        stateResult(runningState("a1", { startedAt: T1, checks: [queuedRow("c1")] })),
+      );
+      await settle();
+
+      expect(h.streams).toHaveLength(streamCount + 1);
+      expect(h.lastStream().attemptId).toBe("a1");
+      expect(h.reads).toHaveLength(readCount);
+      expect(h.view().phase).toBe("following");
+      expect(h.view().attemptChecks).toEqual([queuedRow("c1")]);
+      expect(h.statuses).toEqual([...statuses, RUNNING]);
+    },
+  );
+
+  it.each([
+    {
+      id: "U-cb-V5d",
+      phase: "stream-failed",
+      arrange: (h: Harness) => toGaveUp(h),
+      statuses: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    {
+      id: "U-cb-V5e",
+      phase: "stream-not-found",
+      arrange: (h: Harness) => toNotFound(h),
+      statuses: [RUNNING, NOT_FOUND],
+    },
+    {
+      id: "U-cb-V5f",
+      phase: "end-unreadable",
+      arrange: (h: Harness) => toEndUnreadable(h),
+      statuses: [RUNNING, { kind: "end-unreadable", attemptId: "a1" } satisfies CheckBarStatus],
+    },
+  ])(
+    "$id a visibility read in $phase that finds another run going follows that run",
+    async ({ arrange, statuses }) => {
+      const h = harness();
+      await arrange(h);
+      h.machine.becameVisible();
+      const streamCount = h.streams.length;
+      const readCount = h.reads.length;
+
+      lastRead(h).resolve(
+        stateResult(runningState("a2", { startedAt: T1, checks: [queuedRow("c2")] })),
+      );
+      await settle();
+
+      expect(h.streams).toHaveLength(streamCount + 1);
+      expect(h.lastStream().attemptId).toBe("a2");
+      expect(h.reads).toHaveLength(readCount);
+      expect(h.view().attemptId).toBe("a2");
+      expect(h.view().runStartedAt).toEqual(T1);
+      expect(h.view().attemptChecks).toEqual([queuedRow("c2")]);
+      expect(h.statuses).toEqual([...statuses, RUNNING]);
+    },
+  );
+
+  it("U-cb-V6 a visibility read in idle that finds a run other than the baseline ended sets ended with re-announce", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.becameVisible();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.streams).toHaveLength(0);
+    expect(h.statuses).toEqual([visibilityEnded("a1", finishedState("a1"))]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-V7a",
+      phase: "stream-failed",
+      arrange: (h: Harness) => toGaveUp(h),
+      statuses: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    {
+      id: "U-cb-V7b",
+      phase: "stream-not-found",
+      arrange: (h: Harness) => toNotFound(h),
+      statuses: [RUNNING, NOT_FOUND],
+    },
+    {
+      id: "U-cb-V7c",
+      phase: "end-unreadable",
+      arrange: (h: Harness) => toEndUnreadable(h),
+      statuses: [RUNNING, { kind: "end-unreadable", attemptId: "a1" } satisfies CheckBarStatus],
+    },
+  ])(
+    "$id a visibility read in $phase that finds the followed run ended sets ended with re-announce and drops the run",
+    async ({ arrange, statuses }) => {
+      const h = harness();
+      await arrange(h);
+      h.machine.becameVisible();
+      const streamCount = h.streams.length;
+
+      lastRead(h).resolve(stateResult(finishedState("a1")));
+      await settle();
+
+      expect(h.view().phase).toBe("idle");
+      expect(h.view().attemptId).toBeNull();
+      expect(h.view().attemptChecks).toEqual([]);
+      expect(h.streams).toHaveLength(streamCount);
+      expect(h.statuses).toEqual([...statuses, visibilityEnded("a1", finishedState("a1"))]);
+    },
+  );
+
+  it.each([
+    {
+      id: "U-cb-V7d",
+      phase: "stream-failed",
+      arrange: (h: Harness) => toGaveUp(h),
+      statuses: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    {
+      id: "U-cb-V7e",
+      phase: "stream-not-found",
+      arrange: (h: Harness) => toNotFound(h),
+      statuses: [RUNNING, NOT_FOUND],
+    },
+    {
+      id: "U-cb-V7f",
+      phase: "end-unreadable",
+      arrange: (h: Harness) => toEndUnreadable(h),
+      statuses: [RUNNING, { kind: "end-unreadable", attemptId: "a1" } satisfies CheckBarStatus],
+    },
+  ])(
+    "$id a visibility read in $phase that finds another run ended last sets ended for that run and drops the followed one",
+    async ({ arrange, statuses }) => {
+      const h = harness();
+      await arrange(h);
+      h.machine.becameVisible();
+
+      lastRead(h).resolve(stateResult(finishedState("a2")));
+      await settle();
+
+      expect(h.view().phase).toBe("idle");
+      expect(h.view().attemptId).toBeNull();
+      expect(h.statuses).toEqual([...statuses, visibilityEnded("a2", finishedState("a2"))]);
+    },
+  );
+
+  it("U-cb-V8 a visibility read that finds the baseline's run sets no status and shows the read's state", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.becameVisible();
+    const answerState: CheckStateView = { ...finishedState("a0"), passedCount: 1 };
+
+    nth(h.reads, 0).resolve(stateResult(answerState));
+    await settle();
+
+    expect(h.view().state).toBe(answerState);
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-V9a",
+      answer: "failed",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve({ kind: "failed" }),
+    },
+    {
+      id: "U-cb-V9b",
+      answer: "rejected",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a visibility read $answer after give-up sets no status and keeps the run",
+    async ({ answerRead }) => {
+      const h = harness();
+      toGaveUp(h);
+      h.machine.becameVisible();
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view().phase).toBe("stream-failed");
+      expect(h.view().attemptId).toBe("a1");
+      expect(h.view().isStateUnreadable).toBe(true);
+      expect(h.statuses).toEqual([RUNNING, RECONNECTING, UNREACHABLE]);
+    },
+  );
+
+  it("U-cb-V10 a visibility read answered after a start was pressed changes nothing; the start is answered and the next change reads", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.becameVisible();
+    h.machine.start();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("starting");
+    expect(h.view().state).toEqual(finishedState("a0"));
+    nth(h.starts, 0).resolve({ kind: "start-failed" });
+    await settle();
+    expect(h.view().phase).toBe("idle");
+    h.machine.becameVisible();
+    expect(h.reads).toHaveLength(2);
+    expect(h.statuses).toEqual([{ kind: "start-failed" }]);
+  });
+
+  it("U-cb-V11 a visibility read answered after the reconnect action changes nothing in the cycle; after the next give-up a change reads", async () => {
+    const h = harness();
+    toGaveUp(h);
+    h.machine.becameVisible();
+    h.machine.reconnect();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("reconnecting");
+    expect(h.streams).toHaveLength(5);
+    expect(nth(h.streams, 4).closeCalls).toBe(0);
+    h.lastStream().fail();
+    failTry(h);
+    failTry(h);
+    h.machine.becameVisible();
+    expect(h.reads).toHaveLength(2);
+    expect(h.statuses).toEqual([RUNNING, RECONNECTING, UNREACHABLE, RECONNECTING, UNREACHABLE]);
+  });
+
+  it("U-cb-V12 a visibility read superseded by an attach read changes nothing when it answers, and the next change reads", async () => {
+    const h = harness();
+    toGaveUp(h);
+    h.machine.becameVisible();
+    expect(h.reads).toHaveLength(1);
+    h.machine.attach("a2");
+    h.lastStream().refuse(503);
+    for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) {
+      vi.advanceTimersByTime(RECONNECT_DELAY_MS);
+      h.lastStream().refuse(503);
+    }
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("stream-failed");
+    expect(h.view().attemptId).toBe("a2");
+    const readCount = h.reads.length;
+    h.machine.becameVisible();
+    expect(h.reads).toHaveLength(readCount + 1);
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+    ]);
+  });
+
+  it("U-cb-V13 a visibility read answered after a reconnect cycle gave up again applies", async () => {
+    const h = harness();
+    toGaveUp(h);
+    h.machine.becameVisible();
+    h.machine.reconnect();
+    h.lastStream().fail();
+    failTry(h);
+    failTry(h);
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      RECONNECTING,
+      UNREACHABLE,
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+});
+
+describe("CheckBarMachine re-read baseline", () => {
+  it("U-cb-BL1 the end of the followed run becomes the baseline", async () => {
+    const h = harness();
+    toFollowing(h);
+    nth(h.streams, 0).open();
+    nth(h.streams, 0).event({ type: "end", status: "passed", finishedAt: T2 });
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([RUNNING, endedA1()]);
+  });
+
+  it("U-cb-BL2 an end read that finds a later run finished takes that run as the baseline", async () => {
+    const h = harness();
+    toFollowing(h);
+    nth(h.streams, 0).open();
+    nth(h.streams, 0).event({ type: "end", status: "passed", finishedAt: T2 });
+    nth(h.reads, 0).resolve(stateResult(finishedState("a2")));
+    await settle();
+    const endedByEndRead: CheckBarStatus = {
+      kind: "ended",
+      attemptId: "a1",
+      state: finishedState("a2"),
+    };
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a2")));
+    await settle();
+
+    expect(h.statuses).toEqual([RUNNING, endedByEndRead]);
+  });
+
+  it("U-cb-BL3 a run shown by a visibility read becomes the baseline", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.becameVisible();
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    const endedByFirstRead = visibilityEnded("a1", finishedState("a1"));
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([endedByFirstRead]);
+  });
+
+  it("U-cb-BL4 after a failed load the first read that succeeds sets the baseline and sets no status in idle", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.becameVisible();
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a2")));
+    await settle();
+
+    expect(h.view().isStateUnreadable).toBe(false);
+    expect(h.statuses).toEqual([visibilityEnded("a2", finishedState("a2"))]);
+  });
+
+  it("U-cb-BL5 after a failed load a tab whose followed run's end was unreadable shows the latest end", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    nth(h.reads, 0).resolve({ kind: "failed" });
+    await settle();
+    h.lastStream().open();
+    h.lastStream().event({ type: "end", status: "passed", finishedAt: T2 });
+    nth(h.reads, 1).resolve({ kind: "failed" });
+    await settle();
+
+    h.machine.becameVisible();
+    nth(h.reads, 2).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      { kind: "end-unreadable", attemptId: "a1" },
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+
+  it("U-cb-BL7 after a failed load a tab whose followed run's end was unreadable shows the latest end, also of another run", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    nth(h.reads, 0).resolve({ kind: "failed" });
+    await settle();
+    h.lastStream().open();
+    h.lastStream().event({ type: "end", status: "passed", finishedAt: T2 });
+    nth(h.reads, 1).resolve({ kind: "failed" });
+    await settle();
+
+    h.machine.becameVisible();
+    nth(h.reads, 2).resolve(stateResult(finishedState("a2")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.view().attemptId).toBeNull();
+    expect(h.statuses).toEqual([
+      RUNNING,
+      { kind: "end-unreadable", attemptId: "a1" },
+      visibilityEnded("a2", finishedState("a2")),
+    ]);
+  });
+
+  it("U-cb-BL6 after a failed load an attach read that succeeds sets the baseline", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    nth(h.reads, 0).resolve(stateResult(finishedState("a0", { runningAttemptId: "a1" })));
+    await settle();
+    h.lastStream().refuse(404);
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a0")));
+    await settle();
+
+    expect(h.view().phase).toBe("stream-not-found");
+    expect(h.view().attemptId).toBe("a1");
+    expect(h.statuses).toEqual([RUNNING, NOT_FOUND]);
+  });
+});
+
+describe("CheckBarMachine refusal re-read", () => {
+  it("U-cb-RF1 while the refusal read is pending a press, a visibility change and the reconnect action call nothing", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+
+    h.machine.start();
+    h.machine.becameVisible();
+    h.machine.reconnect();
+
+    expect(h.starts).toHaveLength(1);
+    expect(h.reads).toHaveLength(1);
+    expect(h.streams).toHaveLength(0);
+    expect(h.statuses).toEqual([]);
+  });
+
+  it("U-cb-RF2 a refusal read that shows something to run returns to idle with start-refused carrying that state", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    const answerState = finishedState("a1");
+
+    nth(h.reads, 0).resolve(stateResult(answerState));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.view().state).toBe(answerState);
+    expect(h.streams).toHaveLength(0);
+    expect(h.nothingToRunCalls).toEqual([answerState]);
+    expect(h.statuses).toEqual([refused({ kind: "state", state: answerState })]);
+  });
+
+  it.each([
+    {
+      id: "U-cb-RF3a",
+      answer: "failed",
+      answerRead: (h: Harness) => nth(h.reads, 0).resolve({ kind: "failed" }),
+    },
+    {
+      id: "U-cb-RF3b",
+      answer: "rejected",
+      answerRead: (h: Harness) => nth(h.reads, 0).reject(new Error("network")),
+    },
+  ])(
+    "$id a refusal read $answer returns to idle with start-refused carrying the failure",
+    async ({ answerRead }) => {
+      const h = harness();
+      await toRefusalRead(h);
+
+      answerRead(h);
+      await settle();
+
+      expect(h.view().phase).toBe("idle");
+      expect(h.view().state).toEqual(idleState());
+      expect(h.view().isStateUnreadable).toBe(true);
+      expect(h.statuses).toEqual([refused({ kind: "failed" })]);
+    },
+  );
+
+  it("U-cb-RF4 a refusal read that finds a run going follows it with the read's rows and no start-refused, whatever the nothing-to-run rule says", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.hooks.isNothingToRun = () => true;
+
+    nth(h.reads, 0).resolve(
+      stateResult(runningState("a1", { startedAt: T1, checks: [queuedRow("c1")] })),
+    );
+    await settle();
+
+    expect(h.streams).toHaveLength(1);
+    expect(nth(h.streams, 0).attemptId).toBe("a1");
+    expect(h.reads).toHaveLength(1);
+    expect(h.view().phase).toBe("following");
+    expect(h.view().attemptChecks).toEqual([queuedRow("c1")]);
+    expect(h.nothingToRunCalls).toEqual([]);
+    expect(h.statuses).toEqual([RUNNING]);
+  });
+
+  it("U-cb-RF5 a refusal read that shows nothing to run becomes the baseline", async () => {
+    const h = harness();
+    h.hooks.isNothingToRun = () => true;
+    await toRefusalRead(h, finishedState("a0"));
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    const refusedByRead = refused({ kind: "nothing-to-run", state: finishedState("a1") });
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([refusedByRead]);
+  });
+
+  it("U-cb-RF6 a refusal read superseded by an attach read changes nothing when it answers", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.machine.attach("a2");
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("following");
+    expect(h.view().attemptId).toBe("a2");
+    expect(h.statuses).toEqual([RUNNING]);
+  });
+
+  it("U-cb-RF7 a refusal read that shows something to run leaves the baseline", async () => {
+    const h = harness();
+    await toRefusalRead(h, finishedState("a0"));
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    const refusedByRead = refused({ kind: "state", state: finishedState("a1") });
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([refusedByRead, visibilityEnded("a1", finishedState("a1"))]);
+  });
+
+  it("U-cb-RF8 a refusal read whose nothing-to-run rule attaches a run leaves that run followed and a later press calls nothing", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.hooks.isNothingToRun = () => {
+      h.machine.attach("a2");
+      return true;
+    };
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    h.machine.start();
+
+    expect(h.starts).toHaveLength(1);
+    expect(h.view().phase).toBe("following");
+    expect(h.view().attemptId).toBe("a2");
+    expect(h.streams).toHaveLength(1);
+    expect(h.statuses).toEqual([RUNNING]);
+  });
+
+  it("U-cb-RF9 a nothing-to-run rule that throws answers the press as something to run and the error is thrown from a timer", async () => {
+    const h = harness();
+    const ruleError = new Error("nothing-to-run rule failed");
+    await toRefusalRead(h, finishedState("a0"));
+    h.hooks.isNothingToRun = () => {
+      throw ruleError;
+    };
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([refused({ kind: "state", state: finishedState("a1") })]);
+    expect(() => vi.advanceTimersByTime(1)).toThrow(ruleError);
+  });
+
+  it("U-cb-RF10 after a failed load a refusal read that shows something to run sets the baseline", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.start();
+    nth(h.starts, 0).resolve({ kind: "refused", reason: "no-check-in-next-run" });
+    await settle();
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    const refusedByRead = refused({ kind: "state", state: finishedState("a1") });
+
+    h.machine.becameVisible();
+    nth(h.reads, 1).resolve(stateResult(finishedState("a2")));
+    await settle();
+
+    expect(h.statuses).toEqual([refusedByRead, visibilityEnded("a2", finishedState("a2"))]);
+  });
+
+  it("U-cb-RF11 a press, a visibility change and the reconnect action inside the nothing-to-run rule call nothing and the press is answered", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.hooks.isNothingToRun = () => {
+      h.machine.start();
+      h.machine.becameVisible();
+      h.machine.reconnect();
+      return true;
+    };
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.starts).toHaveLength(1);
+    expect(h.reads).toHaveLength(1);
+    expect(h.streams).toHaveLength(0);
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([refused({ kind: "nothing-to-run", state: finishedState("a1") })]);
+  });
+
+  it("U-cb-RF12 a refusal read whose nothing-to-run rule attaches a run leaves the baseline", async () => {
+    const h = harness();
+    await toRefusalRead(h, finishedState("a0"));
+    h.hooks.isNothingToRun = () => {
+      h.machine.attach("a2");
+      return true;
+    };
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    h.lastStream().refuse(404);
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([RUNNING, NOT_FOUND, visibilityEnded("a1", finishedState("a1"))]);
+  });
+
+  it("U-cb-RF13 a refusal read that shows nothing to run returns to idle with start-refused carrying that state", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.hooks.isNothingToRun = () => true;
+    const answerState = finishedState("a1");
+
+    nth(h.reads, 0).resolve(stateResult(answerState));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.view().state).toBe(answerState);
+    expect(h.streams).toHaveLength(0);
+    expect(h.nothingToRunCalls).toEqual([answerState]);
+    expect(h.statuses).toEqual([refused({ kind: "nothing-to-run", state: answerState })]);
   });
 });

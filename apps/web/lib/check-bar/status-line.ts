@@ -173,8 +173,9 @@ export function initialStatusLine(initial: CheckStateResult): StatusLine {
 }
 
 /**
- * The line a machine status decides. Null for a press refused with nothing to run: B31 sets its
- * text from a re-read the machine does not make (#410), so this status changes nothing here.
+ * The line a machine status decides. Null for a press refused with no check in the next run:
+ * B31's text comes from the refusal read the machine reports in `reread`, which #416 maps; until
+ * then this status changes nothing here.
  */
 export function statusLineChange(status: CheckBarStatus): LineChange | null {
   switch (status.kind) {
