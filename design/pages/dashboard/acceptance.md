@@ -472,9 +472,8 @@ page renders title and h1, skip link, top bar brand and nav, user menu item, the
 session alert and action, and "no ready lessons". Rows marked (#34) are shown from #34, rows marked (#35)
 from #35, rows marked (#37) from #37 (`ia.md` R6, "Progress by release (#72)"); rows marked (#220) from #220.
 Every string is in the
-`ia.md` register: page copy "dashboard (F4, F18, F20, F21)" (its from-#220 parts included) and "dashboard, progress (#72)", closed sets "attempt summary", "cost", "check status"
-("Закрыта: не пройдено") and "check row note" (the counters), except the row "module row caption (#34, #308)",
-registered in this table only until FU308-1 adds it to `ia.md` (blocked by #335). Money is formatted as `checks.md` "Money"
+`ia.md` register: page copy "dashboard (F4, F18, F20, F21)" (its from-#220 and from-#34 parts included) and "dashboard, progress (#72)", closed sets "attempt summary", "cost", "check status"
+("Закрыта: не пройдено") and "check row note" (the counters). Money is formatted as `checks.md` "Money"
 (two decimals, a dot, rounded up once per figure). The cost variant of a row or the total is ADR-0007 item
 11 ("Known or at least"); an attempt of free checks only, or still running, shows no cost (A72-12).
 
@@ -1073,6 +1072,7 @@ shortcuts Playwright cannot send to the page).
    flows, #233 design section 8).
 6. **Not drawn in #222.** [ES11](../../flows/ia.md#ES11) (only if #219 drops Q1), RO4 and FB1, FB3-FB7 (AC87, AC91, AC93-AC97: app
    tests), the busy state of a re-read (`courses.md` "Not designed in #222").
-7. **Module row caption register (#308).** The row "module row caption (#34, #308)" is registered in Copy only;
-   `ia.md` (vocabulary row "counted and uncounted ... lesson", module status set, page copy "dashboard") gets
-   it with FU308-1 after #335 merges.
+7. **Module row caption register (#308, closed by #352).** The row "module row caption (#34, #308)" is registered
+   in `ia.md`: its four forms in page copy "dashboard (F4, F18, F20, F21)", one form with a pointer in the
+   vocabulary row "counted and uncounted check, counted and uncounted lesson", and the module status set says a
+   row in the count form whose module has visible lessons with no counted check ends with it from #34.
