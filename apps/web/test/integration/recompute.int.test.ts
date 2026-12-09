@@ -6,7 +6,8 @@ import { CourseReadError, CourseRootReadError } from "@/lib/course/errors";
 import type { CourseTree } from "@/lib/course/read";
 import { recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
 import { recomputeOutcomesOnStartup } from "@/lib/progress/recompute";
-import { commandCheck } from "@/test/progress-facts";
+import type { CheckKind } from "@/lib/progress/shipped-kinds";
+import { commandCheck, quizCheck } from "@/test/progress-facts";
 import { readyLesson, tree } from "./course-tree";
 import { type TestDatabase, testDatabase } from "./db";
 import {
@@ -39,7 +40,11 @@ interface Logs {
   errors: string[];
 }
 
-async function recompute(db: TestDatabase, course: CourseTree | EveryCourse): Promise<Logs> {
+async function recompute(
+  db: TestDatabase,
+  course: CourseTree | EveryCourse,
+  shippedKinds?: ReadonlySet<CheckKind>,
+): Promise<Logs> {
   const every: EveryCourse =
     "kind" in course ? course : { kind: "courses", courses: [{ kind: "course", tree: course }] };
   const logs: Logs = { info: [], errors: [] };
@@ -48,6 +53,7 @@ async function recompute(db: TestDatabase, course: CourseTree | EveryCourse): Pr
     readCourses: async () => every,
     logInfo: (line) => logs.info.push(line),
     logError: (line) => logs.errors.push(line),
+    shippedKinds,
   });
   return logs;
 }
@@ -61,6 +67,58 @@ const CLOSURES = `SELECT lesson_id, check_id, check_kind, attempt_limit, failed_
 
 async function statusOf(db: TestDatabase, lessonId: string): Promise<unknown> {
   return (await db.rows(PROGRESS)).find((row) => row.lesson_id === lessonId)?.status;
+}
+
+// Injected instead of the real set so (f) and (g) keep a lesson with no counted check after quiz
+// ships; the real set is guarded by shipped-kinds.test.ts.
+const COMMAND_ONLY: ReadonlySet<CheckKind> = new Set<CheckKind>(["command"]);
+
+type ProgressRow = Record<string, unknown> | undefined;
+
+interface DoneAndFailedRows {
+  done: ProgressRow;
+  failed: ProgressRow;
+}
+
+async function doneAndFailedRows(db: TestDatabase): Promise<DoneAndFailedRows> {
+  const rows = await db.rows(PROGRESS);
+  return {
+    done: rows.find((row) => row.lesson_id === "done"),
+    failed: rows.find((row) => row.lesson_id === "failed"),
+  };
+}
+
+/**
+ * Brings lesson `done` to completed and lesson `failed` to not-passed through the writer under
+ * their original command checks, then runs the startup recompute over `changed` and returns its logs.
+ */
+async function recomputeAfterLosingCountedChecks(
+  db: TestDatabase,
+  changed: CourseTree,
+): Promise<{ before: DoneAndFailedRows; after: DoneAndFailedRows; logs: Logs }> {
+  await seedProgress(db.db, key("done"));
+  await finishedAttempt(db.db, key("done"), [{ checkId: "a", status: "passed" }]);
+  await recomputeLessonOutcome(
+    db.db,
+    { userId: USER, courseId: COURSE_ID, lesson: readyLesson("done", [commandCheck("a")]) },
+    COMMAND_ONLY,
+  );
+  await seedProgress(db.db, key("failed"));
+  await failures(db.db, key("failed"), 2, "b");
+  await recomputeLessonOutcome(
+    db.db,
+    {
+      userId: USER,
+      courseId: COURSE_ID,
+      lesson: readyLesson("failed", [commandCheck("b", { limit: 2 })]),
+    },
+    COMMAND_ONLY,
+  );
+  const before = await doneAndFailedRows(db);
+
+  const logs = await recompute(db, changed, COMMAND_ONLY);
+
+  return { before, after: await doneAndFailedRows(db), logs };
 }
 
 describe("I-recompute recomputeOutcomesOnStartup", () => {
@@ -196,6 +254,42 @@ describe("I-recompute recomputeOutcomesOnStartup", () => {
       await holder.close();
     }
   }, 30_000);
+
+  it("(f) keeps a completed row completed with its first completed_at and moves a not-passed row to in-progress when every counted check is removed from the lesson", async () => {
+    database = await testDatabase();
+    const changed = tree([
+      readyLesson("done", [quizCheck("q", { limit: 3 })]),
+      readyLesson("failed", [quizCheck("q", { limit: 3 })]),
+    ]);
+
+    const { before, after, logs } = await recomputeAfterLosingCountedChecks(database, changed);
+
+    expect(before.done?.status).toBe("completed");
+    expect(before.done?.completed_at).toEqual(expect.any(String));
+    expect(before.failed?.status).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(after.done?.status).toBe("completed");
+    expect(after.done?.completed_at).toBe(before.done?.completed_at);
+    expect(after.failed?.status).toBe("in-progress");
+  });
+
+  it("(g) keeps a completed row completed with its first completed_at and moves a not-passed row to in-progress when the lesson's only check changes to an unshipped kind", async () => {
+    database = await testDatabase();
+    const changed = tree([
+      readyLesson("done", [quizCheck("a", { limit: 2 })]),
+      readyLesson("failed", [quizCheck("b", { limit: 2 })]),
+    ]);
+
+    const { before, after, logs } = await recomputeAfterLosingCountedChecks(database, changed);
+
+    expect(before.done?.status).toBe("completed");
+    expect(before.done?.completed_at).toEqual(expect.any(String));
+    expect(before.failed?.status).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(after.done?.status).toBe("completed");
+    expect(after.done?.completed_at).toBe(before.done?.completed_at);
+    expect(after.failed?.status).toBe("in-progress");
+  });
 
   it("logs the root failure and writes nothing when the course root fails", async () => {
     database = await testDatabase();
