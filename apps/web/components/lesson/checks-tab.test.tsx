@@ -38,6 +38,14 @@ const RECONNECT_ATTEMPTS = 2;
 // machine.ts RECONNECT_DELAY_MS: the wait before each retry of a reconnect cycle.
 const RECONNECT_DELAY_MS = 2000;
 
+let readIdCount = 0;
+
+/** A read id no earlier render of this file used: a load, not a restored page (#419). */
+function freshReadId(): string {
+  readIdCount += 1;
+  return `read-${readIdCount}`;
+}
+
 /** S3: finished, not passed, a check closed: the results button is there from load (AC21). */
 function closedState(): CheckStateView {
   return { ...finishedState("a0"), outcome: "not-passed", closedCount: 1 };
@@ -62,6 +70,8 @@ function renderPage({
 }: PageOptions = {}): Page {
   const reads: Deferred<CheckStateResult>[] = [];
   const streams: FakeStream[] = [];
+  // One id per page: a rerender keeps the same mount, so it keeps the same server read.
+  const readId = freshReadId();
   const actions: CheckBarActions = {
     readCheckState: () => {
       const deferred = new Deferred<CheckStateResult>();
@@ -92,6 +102,7 @@ function renderPage({
           actions={actions}
           openStream={openStream}
           initial={initial}
+          readId={readId}
           gapMs={150}
           reconnectAttempts={RECONNECT_ATTEMPTS}
         />
