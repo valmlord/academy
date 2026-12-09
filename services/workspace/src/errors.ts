@@ -351,12 +351,13 @@ export class CheckNotStartedError extends Error {
 }
 
 /** The store operation a `TranscriptStoreError` names. */
-export type TranscriptStoreOperation = "delete";
+export type TranscriptStoreOperation = "delete" | "capture";
 
 /**
  * The transcript store root is missing or not a directory, or a store file system call failed (HTTP 500
- * `transcript-store-failed`). `reason` is `root not-a-directory`, `root <errno code>` or an errno code, so the
- * message never holds a path.
+ * `transcript-store-failed`). `reason` is `root not-a-directory`, `root <errno code>`,
+ * `not-a-directory` (a store path that must be a directory is a link or a file) or an errno code,
+ * so the message never holds a path.
  */
 export class TranscriptStoreError extends Error {
   readonly operation: TranscriptStoreOperation;
@@ -367,5 +368,26 @@ export class TranscriptStoreError extends Error {
     this.name = "TranscriptStoreError";
     this.operation = operation;
     this.reason = reason;
+  }
+}
+
+/** The capture cap a `TranscriptTooLargeError` names (ADR-0013 item 3). */
+export type TranscriptLimit = "file" | "total" | "entries" | "archive";
+
+/**
+ * A capture went past one of its caps and was refused whole (HTTP 422 `transcript-too-large`). The
+ * message names the cap and its value only, never a name or a byte from the archive.
+ */
+export class TranscriptTooLargeError extends Error {
+  readonly limit: TranscriptLimit;
+  readonly max: number;
+
+  constructor(limit: TranscriptLimit, max: number) {
+    super(
+      `transcript too large: ${limit} over ${max} ${limit === "entries" ? "entries" : "bytes"}`,
+    );
+    this.name = "TranscriptTooLargeError";
+    this.limit = limit;
+    this.max = max;
   }
 }
