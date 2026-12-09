@@ -314,3 +314,54 @@ test("the first load shows seven aria-hidden Skeletons after the h1 and the empt
   const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
   expect(record).toEqual({ added: 7, exposed: 0, isEmptyStatusAfterH1: true });
 });
+
+// #337: a client navigation can commit the page before its streamed <title>. Next's route
+// announcer then finds document.title empty and speaks the first h1. The init script samples
+// the announcer once per frame and appends each non-empty text unlike the last one appended,
+// so a wrong text it samples before the last check passes still fails the walk.
+const ANNOUNCEMENTS_KEY = "__routeAnnouncements";
+
+// Runs in the page, so it uses nothing from this module's scope.
+function recordAnnouncements(key: string): void {
+  const shown: string[] = [];
+  Reflect.set(window, key, shown);
+  const sample = (): void => {
+    const text = document
+      .querySelector("next-route-announcer")
+      ?.shadowRoot?.querySelector("#__next-route-announcer__")?.textContent;
+    if (typeof text === "string" && text !== "" && text !== shown.at(-1)) shown.push(text);
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
+test("the Card and top bar walk announces the lesson title, then the home title (#337)", async ({
+  page,
+}) => {
+  const dashboard = await repoDashboard();
+  const { next } = dashboard;
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  await page.addInitScript(recordAnnouncements, ANNOUNCEMENTS_KEY);
+  // One read of both, so a poll waits for the pair and a failure prints the pair.
+  const heard = (): Promise<unknown> =>
+    page.evaluate(
+      (key): unknown => ({ announced: Reflect.get(window, key), title: document.title }),
+      ANNOUNCEMENTS_KEY,
+    );
+
+  await page.goto("/");
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  const start = card.getByRole("link", { name: startLessonLabel });
+  await waitForHydration(start, "the Card link hydrated before the click");
+  await start.click();
+  await page.waitForURL(lessonPath(dashboard.courseId, next.id));
+
+  // Polled: the announcer can speak frames after the commit (#400). The dashboard's own state
+  // cannot pass: no announcement yet, and the home title.
+  await expect.poll(heard).toEqual({ announced: [next.title], title: next.title });
+
+  await page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }).click();
+  await page.waitForURL("/");
+
+  await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
+});

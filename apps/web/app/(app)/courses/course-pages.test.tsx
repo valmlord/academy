@@ -157,6 +157,19 @@ describe.each([
     expect(screen.getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
     expect((await title(FIXTURE_COURSE_ID)).title).toBe(heading);
   });
+
+  // #337: a client navigation can commit the page before its streamed <title>. Next's route
+  // announcer then finds document.title empty and speaks the document's first h1 instead, so
+  // the first h1 under the layout holds the exact title text (not the normalised name).
+  it.each([FIXTURE_COURSE_ID, BROKEN_COURSE_ID])(
+    "gives the first h1 under the layout the text of its title for %s (#337)",
+    async (courseId) => {
+      const page = await renderPage(courseId);
+      render(await AppLayout({ children: page, params: Promise.resolve({}) }));
+
+      expect(document.querySelector("h1")?.textContent).toBe((await title(courseId)).title);
+    },
+  );
 });
 
 describe("the catalog's other courses", () => {
