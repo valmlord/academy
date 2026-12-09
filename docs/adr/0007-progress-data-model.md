@@ -949,3 +949,22 @@ list reads it). Unchanged:
 - S2 "Every writer that sets an attempt final (the finish, the sweep, the deadline)": unchanged;
 - R34-14, the #101 Consequences bullet on a web restart, and the #342 points: the sweep finishes, at the next start,
   what the deadline gave up on or dropped, and logs an unfinishable attempt at every start with its recovery.
+
+### Amended by #393 (Proposed), 2026-12-08
+
+Item 10: changes R34-15 as amended by #382 (what the deadline's wait waits on). Proposed until Stepan accepts it in
+the #393 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this
+text wins.
+
+- R34-15 as amended by #382, "a write that waits on a row lock holds or waits for a lock that transaction also
+  takes, and one that waits for a connection waits on the pool that transaction draws from, so a bound would not
+  finish the attempt sooner" reads: "a write that waits on a row lock holds or waits for a lock that transaction
+  also takes, so a bound would not finish the attempt sooner. A write of the run's driver, or a try of the
+  deadline's transaction, that waits for a pool connection fails after the pool's connection timeout of 5 s
+  (`@academy/db` createDb, #393): the write fails like any other failed write of the driver, and the try fails, is
+  logged and is tried again 30 s later."
+
+Checked and unchanged: the #382 "only while" list ("a write of the run's driver or a try of the deadline's
+transaction never settles") and the R34-3 residual ("a hung database call outlasting the deadline's retries"): a row
+lock wait or a statement on a connection whose server does not answer still has no bound (#376); ADR-0008 item 11
+("Pool errors log the code only"): this change adds no pool log line.

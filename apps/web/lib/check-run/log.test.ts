@@ -1,6 +1,11 @@
 // @vitest-environment node
 
-import { StatementConnectionLostError, TransactionConnectionLostError } from "@academy/db";
+import {
+  PoolClientTimeoutError,
+  PoolConnectTimeoutError,
+  StatementConnectionLostError,
+  TransactionConnectionLostError,
+} from "@academy/db";
 import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { StoredFactError } from "../progress/facts";
@@ -72,6 +77,18 @@ function failedQuery(cause: Error): DrizzleQueryError {
  */
 function rollbackFailure(message: string): DrizzleQueryError {
   return new DrizzleQueryError("rollback", [], new Error(message));
+}
+
+/** pg-pool's code-less rejection of a call it gave up on in its queue. */
+function poolQueueTimeout(): Error {
+  return new Error("timeout exceeded when trying to connect");
+}
+
+/** pg-pool's code-less rejection of a new connection it gave up on, over pg's own error. */
+function poolConnectTimeout(): Error {
+  return new Error("Connection terminated due to connection timeout", {
+    cause: new Error("Connection terminated unexpectedly"),
+  });
 }
 
 describe("classifyFailure on database outages", () => {
@@ -192,6 +209,68 @@ describe("classifyFailure on database outages", () => {
     expect(failure).toEqual({ failure: "connection-failure", constraint: "none" });
     expect(line).toBe("web: check run start-failed course=c lesson=l failure=connection-failure");
   });
+
+  it.each([
+    {
+      path: "a transaction's checkout",
+      error: new PoolConnectTimeoutError(5_000, poolConnectTimeout()),
+    },
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new PoolConnectTimeoutError(5_000, poolConnectTimeout())),
+    },
+  ])(
+    "U-conn-7 logs a new connection that did not open within the pool's timeout as connection-failure, from the 08001 of PoolConnectTimeoutError ($path)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+      const line = formatCheckRunLogLine({
+        event: "start-failed",
+        courseId: "c",
+        lessonId: "l",
+        ...failure,
+      });
+
+      expect(failure).toEqual({ failure: "connection-failure", constraint: "none" });
+      expect(line).toBe("web: check run start-failed course=c lesson=l failure=connection-failure");
+    },
+  );
+
+  it.each([
+    {
+      path: "a transaction's checkout",
+      error: new PoolClientTimeoutError(5_000, poolQueueTimeout()),
+    },
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new PoolClientTimeoutError(5_000, poolQueueTimeout())),
+    },
+  ])(
+    "U-pool-1 logs a call that got no pool client within the pool's timeout as pool-timeout ($path)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+      const line = formatCheckRunLogLine({
+        event: "start-failed",
+        courseId: "c",
+        lessonId: "l",
+        ...failure,
+      });
+
+      expect(failure).toEqual({ failure: "pool-timeout", constraint: "none" });
+      expect(line).toBe("web: check run start-failed course=c lesson=l failure=pool-timeout");
+    },
+  );
+
+  it.each([
+    { message: "timeout exceeded when trying to connect", error: failedQuery(poolQueueTimeout()) },
+    { message: "Connection terminated due to connection timeout", error: poolConnectTimeout() },
+  ])(
+    "U-pool-2 reads no message: pg-pool's code-less timeout on its own logs other ($message)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+
+      expect(failure).toEqual({ failure: "other", constraint: "none" });
+    },
+  );
 });
 
 describe("classifyFailure and formatCheckRunLogLine", () => {

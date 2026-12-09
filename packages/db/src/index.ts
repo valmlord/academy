@@ -1,11 +1,14 @@
 export { type CreateDbOptions, createDb, type Database, type DbHandle } from "./client.js";
 export {
   InvalidConnectionStringError,
+  InvalidConnectionTimeoutError,
   InvalidLockTimeoutError,
   InvalidMigrationsFolderError,
   InvalidVocabularyValueError,
   MigrationError,
   type MigrationStage,
+  PoolClientTimeoutError,
+  PoolConnectTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "./errors.js";

@@ -23,6 +23,8 @@ const CONNECT_CODES = new Set([
   "28P01",
   "3D000",
   "57P03",
+  // @academy/db's PoolConnectTimeoutError: no connection opened within the pool's bound.
+  "08001",
 ]);
 // undefined_table: the migrations have not run, and only web applies them.
 const MISSING_TABLE_CODE = "42P01";
