@@ -1028,9 +1028,8 @@ shortcuts Playwright cannot send to the page).
   arrival frame more than 3 s later (NV2; the catalog still arrives, catalog AC20); while a held Back from `/` to a
   lesson is pending (the lesson opened by the document load that opened the check, `/` by its "Главная" link, then
   Back), within 1 s of `popstate`, `/` shown until the lesson's arrival frame more than 3 s later (NV2; the lesson still
-  arrives, lesson AC104). The catalog case presses on `/` during the hold, which holds while the app builds no catalog
-  loading state (drawn, not built, #336): if #336 gives the catalog one shown at once, that case is replaced by a check
-  of that state.
+  arrives, lesson AC104). The catalog case presses on `/` during the hold, which `/` stays shown for because the catalog
+  has no loading state (catalog acceptance, "No loading state (#336)").
 - AC109: (#335, [NV5](../../flows/ia.md#NV5)) in-page traversals on `/`, by `page.goBack()`: (a) a handover from a
   lesson, opened by the document load that opened the check, by "Главная" by click, the dashboard read held; once the
   loading state shows and before the content, which the held read puts more than 3 s after the activation, the skip

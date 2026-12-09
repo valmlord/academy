@@ -27,14 +27,13 @@
     <a class="topbar-brand" href="../dashboard/prototype.html#state-in-progress" data-state="default failed-lesson ready-no-lessons session-expired user-menu">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-courses-two" data-state="courses-two stub-course">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-courses-one-empty" data-state="courses-one-empty stub-course-empty">Академия</a>
-    <a class="topbar-brand" href="../dashboard/prototype.html#state-loading" data-state="loading">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-course-error" data-state="course-error">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-progress-unavailable" data-state="progress-unavailable">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-courses-one-broken" data-state="courses-course-error">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-root-error" data-state="root-error">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-courses-broken-no-title" data-state="courses-other-no-title">Академия</a>
     <a class="topbar-brand" href="../dashboard/prototype.html#state-in-progress-until-220" data-state="default-until-220">Академия</a>
-    <nav class="topbar-nav"><a href="../dashboard/prototype.html#state-in-progress" data-state="default failed-lesson ready-no-lessons session-expired user-menu">Главная</a><a href="../dashboard/prototype.html#state-courses-two" data-state="courses-two stub-course">Главная</a><a href="../dashboard/prototype.html#state-courses-one-empty" data-state="courses-one-empty stub-course-empty">Главная</a><a href="../dashboard/prototype.html#state-loading" data-state="loading">Главная</a><a href="../dashboard/prototype.html#state-course-error" data-state="course-error">Главная</a><a href="../dashboard/prototype.html#state-progress-unavailable" data-state="progress-unavailable">Главная</a><a href="../dashboard/prototype.html#state-courses-one-broken" data-state="courses-course-error">Главная</a><a href="../dashboard/prototype.html#state-root-error" data-state="root-error">Главная</a><a href="../dashboard/prototype.html#state-courses-broken-no-title" data-state="courses-other-no-title">Главная</a><a href="../dashboard/prototype.html#state-in-progress-until-220" data-state="default-until-220">Главная</a><a href="prototype.html#state-course-error" aria-current="page" data-state="course-error">Курс</a><a href="prototype.html#state-progress-unavailable" aria-current="page" data-state="progress-unavailable">Курс</a><a href="prototype.html#state-default-until-220" aria-current="page" data-state="default-until-220">Курс</a></nav>
+    <nav class="topbar-nav"><a href="../dashboard/prototype.html#state-in-progress" data-state="default failed-lesson ready-no-lessons session-expired user-menu">Главная</a><a href="../dashboard/prototype.html#state-courses-two" data-state="courses-two stub-course">Главная</a><a href="../dashboard/prototype.html#state-courses-one-empty" data-state="courses-one-empty stub-course-empty">Главная</a><a href="../dashboard/prototype.html#state-course-error" data-state="course-error">Главная</a><a href="../dashboard/prototype.html#state-progress-unavailable" data-state="progress-unavailable">Главная</a><a href="../dashboard/prototype.html#state-courses-one-broken" data-state="courses-course-error">Главная</a><a href="../dashboard/prototype.html#state-root-error" data-state="root-error">Главная</a><a href="../dashboard/prototype.html#state-courses-broken-no-title" data-state="courses-other-no-title">Главная</a><a href="../dashboard/prototype.html#state-in-progress-until-220" data-state="default-until-220">Главная</a><a href="prototype.html#state-course-error" aria-current="page" data-state="course-error">Курс</a><a href="prototype.html#state-progress-unavailable" aria-current="page" data-state="progress-unavailable">Курс</a><a href="prototype.html#state-default-until-220" aria-current="page" data-state="default-until-220">Курс</a></nav>
     <div class="topbar-end">
       <div class="dropdown">
         <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-open-in-states="user-menu" data-step="F3.1"><span class="user-email">learner@example.com</span></button>
@@ -64,14 +63,6 @@
 
   <main id="main" class="page" tabindex="-1" data-region>
     <div class="column">
-
-      <!-- Loading -->
-      <div class="stack" data-state="loading" aria-hidden="true">
-        <span class="skeleton" style="width: 50%; height: 2rem"></span>
-        <span class="skeleton" style="width: 90%"></span>
-        <span class="skeleton" style="width: 70%"></span>
-        <span class="skeleton" style="width: 60%"></span>
-      </div>
 
       <!-- F5 error: course data cannot be read. The alert title is the page h1 in this state; the Alert is not live
            (it renders with the page). course-error is the one-course form, kept until #220. From #220:
@@ -495,7 +486,6 @@
     <span hidden data-state="default" data-state-label="#220, default (ready and planned modules, prerequisites)"></span>
     <span hidden data-state="failed-lesson" data-state-label="#220, lesson failed (D1 data)"></span>
     <span hidden data-state="ready-no-lessons" data-state-label="#220, ready module without ready lessons"></span>
-    <span hidden data-state="loading" data-state-label="#220, loading"></span>
     <span hidden data-state="session-expired" data-state-label="#220, session expired (F2.1)"></span>
     <span hidden data-state="user-menu" data-state-label="#220, user menu open (F3.1)"></span>
     <span hidden data-state="courses-two" data-state-label="#220, two courses: course 1"></span>
