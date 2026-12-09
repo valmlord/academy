@@ -9,6 +9,7 @@ import {
   DockerResponseShapeError,
   DockerUnavailableError,
   ImageMissingError,
+  InvalidTranscriptRequestError,
   LessonHasNoWorkspaceError,
   LessonNotFoundError,
   StarterRefusedError,
@@ -65,6 +66,11 @@ describe("error mapping", () => {
       error: new TranscriptTooLargeError("file", 67108864),
       status: 422,
       code: "transcript-too-large",
+    },
+    {
+      error: new InvalidTranscriptRequestError("since"),
+      status: 400,
+      code: "invalid-transcript-request",
     },
     {
       error: new StarterRefusedError("a/starter", "symlink"),

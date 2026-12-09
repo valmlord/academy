@@ -474,3 +474,53 @@ contract between them is costly to change once #32 builds its client on it, so i
 Checked and unchanged: item 6's `invalid-workspace-key` row ("a path parameter breaks its rule") covers the delete
 route's `userId`; item 11 (the service never connects to Postgres); item 14's log rules (the delete line holds no
 path).
+
+- #327 (Proposed), 2026-12-09. The transcript capture (ADR-0013 items 3-5). Proposed until Stepan accepts it in the
+  #432 PR. Additive within `/v1` (item 2): one route and two error codes.
+  - Item 3, table, new row: `POST W/transcripts/:attemptId?since=<instant>` | 200 `{ "outcome", "transcriptPath" }`
+    (item 15) | 400 `invalid-workspace-key` / `invalid-transcript-request`, 401, 404 `workspace-not-found`, 422
+    `transcript-too-large`, 500 `workspace-identity-mismatch` / `transcript-store-failed`, 502 `docker-error` /
+    `docker-response-invalid`, 503 `docker-unavailable`.
+  - Item 6, the `invalid-workspace-key` row, "a path parameter breaks its rule" reads "a key parameter (`userId`,
+    `courseId`, `lessonId`) breaks its rule", so no parameter answers two codes.
+  - Item 6, new rows: 400 `invalid-transcript-request` (the capture's `attemptId` or `since` breaks its rule, item 15;
+    the message names the parameter, `invalid transcript request: since`); 422 `transcript-too-large` (a capture went
+    past one of its bounds and kept nothing, ADR-0013 item 3; the message names the bound and its value,
+    `transcript too large: file over 67108864 bytes`).
+  - Item 6, the `transcript-store-failed` row added by #38: its reasons also include `not-a-directory` (a store path
+    that must be a directory is a link or a file).
+  - Item 8 gains at its end: "A capture takes no workspace lock: it makes at most a container inspect, a volume
+    inspect and one archive read, under the transcript store's user lock (ADR-0013 item 7). While the archive
+    streams, Docker holds the container's lock, so other calls on that container (inspect, exec create, start, stop,
+    remove) wait for the read. On Docker Desktop, after a client closed the stream before Docker sent the whole
+    archive (as a capture can when a bound refuses it or it fails while the archive still streams), the lock was
+    released up to 11 s later (two runs: 0.3-0.4 s and 8-11 s); after a read to the end, an inspect answered within
+    0.1 s (two runs: 0.03 s and 0.07 s); native Linux not measured. A routed call that waits 30 s with no byte
+    answers 503 `docker-unavailable`; idle stop and reconcile, which have no route, fail and log. The capture's
+    archive read has the same 30 s inactivity bound, which counts time in which the socket receives no byte, not the
+    capture's progress: a capture whose disk writes leave the socket unread that long answers 503. A capture that
+    ends before Docker sent the whole archive destroys the stream, and Docker may log a write error on its side. A
+    capture has no overall deadline: after the stream ended, its syncs and its rename run under no timer."
+  - Item 15 gains: "`POST W/transcripts/:attemptId?since=<instant>` copies the workspace's agent CLI sessions into
+    the store (ADR-0013 items 3-5). `attemptId` is the attempt's lowercase UUID; `since` is
+    `YYYY-MM-DDTHH:MM:SS`, an optional fraction of one to three digits, and `Z`, and must be a real date and time
+    (`2026-02-30T00:00:00Z` is refused). The key, `attemptId` and `since` are checked in that order before any store
+    or Docker call; the first that breaks its rule answers 400. The body is `{ "outcome": "captured" | "existing" |
+    "no-sessions" | "no-container", "transcriptPath": string | null }`: `captured` when this call kept at least one
+    session file, `existing` when an earlier capture of the attempt did (no Docker call), `no-sessions` when no
+    session file passed ADR-0013 item 3 or the workspace has no session tree, `no-container` when only the volume
+    exists. `transcriptPath` is the stored path `user-<userId>/attempt-<attemptId>` for `captured` and `existing`,
+    `null` otherwise. A bound past which the capture keeps nothing answers 422 and a store failure 500
+    `transcript-store-failed`, also when the archive stream failed as well. Any other failure after Docker answered
+    the archive request with the archive (its stream, or a tar the service cannot read) answers 503
+    `docker-unavailable` when its error carries `ECONNRESET`, `ENOENT`, `ECONNREFUSED` or `EACCES`, 502
+    `docker-error` when it carries another system error code, and 502 `docker-response-invalid` otherwise. The
+    inspect and the archive request themselves answer as on every route, apart from the 404s above (a missing
+    container answers `no-container` when the volume exists and 404 `workspace-not-found` when it does not; a
+    missing session tree answers `no-sessions`); as item 6 says, an error status other than those 404s is 502
+    `docker-error`, a refused or cut connection 503 `docker-unavailable`, an unexpected shape 502
+    `docker-response-invalid`. A capture runs to its end when its caller goes away."
+
+Checked and unchanged: item 3's "Routes take no request body" and "Only `PUT` reads the course" (the capture takes
+no body and reads no course); item 11 (no Postgres); item 6's closing rules on bodies and logs (the capture's
+answers and log lines hold no file contents, no Docker text and no key).
