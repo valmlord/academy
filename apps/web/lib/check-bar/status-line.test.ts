@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CheckStateView } from "@/lib/progress/check-state";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
-import type { CheckBarPhase, CheckBarStatus, CheckBarView } from "./machine";
+import type { CheckBarPhase, CheckBarStatus, CheckBarView, RefusalReread } from "./machine";
 import {
   type CheckBarDisplay,
   type CheckBarEnvironment,
@@ -10,6 +10,7 @@ import {
   checkBarDisplay,
   checkBarEnvironment,
   endLine,
+  firstReadLine,
   initialStatusLine,
   type LineChange,
   type LineSummary,
@@ -49,6 +50,7 @@ function lastRun(included: number, errors: number): CheckStateView["latestFinish
 const S3 = lesson({ outcome: "not-passed", passedCount: 0, countedCount: 1, closedCount: 1 });
 const S12 = lesson({ outcome: "passed", passedCount: 1, countedCount: 1, hasNextRun: false });
 const NO_COUNTED = lesson({ outcome: "passed", countedCount: 0, hasNextRun: false });
+const NOT_PASSED_TEXT = "Урок завершён: не пройден. Пройдено: 0 из 1";
 
 function line(summary: LineSummary, text = ""): StatusLine {
   return { summary, text };
@@ -110,17 +112,123 @@ describe("statusLineChange", () => {
       expected: change("environment-maintenance", MAINTENANCE, true),
     },
     { id: "U-line-E", status: ended, expected: change("checks-count", "Пройдено: 0 из 1") },
+    {
+      id: "U-line-E2",
+      status: { ...ended, isReannounce: true },
+      expected: change("checks-count", "Пройдено: 0 из 1", true),
+    },
+    {
+      id: "U-line-R1",
+      status: { kind: "restored", state: lesson({ ...S3, latestFinishedAttempt: lastRun(1, 1) }) },
+      expected: change("lesson-not-passed", NOT_PASSED_TEXT),
+    },
+    {
+      id: "U-line-R2",
+      status: { kind: "restored", state: lesson({ latestFinishedAttempt: lastRun(1, 0) }) },
+      expected: change("empty", ""),
+    },
   ])("$id maps $status.kind to its line", ({ status, expected }) => {
     const decided = statusLineChange(status);
 
     expect(decided).toEqual(expected);
   });
 
-  it("U-line-B31 leaves the line to the re-read for a press refused with nothing to run", () => {
-    const decided = statusLineChange({ kind: "start-refused", reason: "no-check-in-next-run" });
+  it.each<{ id: string; why: string; reread: RefusalReread | undefined; expected: LineChange }>([
+    {
+      id: "U-line-B31a",
+      why: "nothing to run in S3, from the outcome even when the last run errored",
+      reread: {
+        kind: "nothing-to-run",
+        state: lesson({ ...S3, latestFinishedAttempt: lastRun(1, 1) }),
+      },
+      expected: change("lesson-not-passed", NOT_PASSED_TEXT, true),
+    },
+    {
+      id: "U-line-B31b",
+      why: "nothing to run in S12",
+      reread: { kind: "nothing-to-run", state: S12 },
+      expected: change("lesson-passed", "Урок пройден", true),
+    },
+    {
+      id: "U-line-B31c",
+      why: "a state with something to run",
+      reread: { kind: "state", state: S3 },
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+    {
+      id: "U-line-B31d",
+      why: "a read that failed",
+      reread: { kind: "failed" },
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+    {
+      id: "U-line-B31e",
+      why: "no re-read",
+      reread: undefined,
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+  ])("$id answers a press refused with nothing to run, for $why (B31)", ({ reread, expected }) => {
+    const decided = statusLineChange({
+      kind: "start-refused",
+      reason: "no-check-in-next-run",
+      reread,
+    });
+
+    expect(decided).toEqual(expected);
+  });
+});
+
+describe("firstReadLine", () => {
+  const unread = barView("idle", { state: null, isStateUnreadable: true });
+
+  it.each<{ id: string; why: string; previous: CheckBarView; next: CheckBarView }>([
+    {
+      id: "U-first-2",
+      why: "an earlier read succeeded",
+      previous: barView("idle", { state: S3 }),
+      next: barView("idle", { state: S3 }),
+    },
+    {
+      id: "U-first-3",
+      why: "the read failed",
+      previous: unread,
+      next: unread,
+    },
+    {
+      id: "U-first-4",
+      why: "the read answers a refused press",
+      previous: barView("starting", { state: null }),
+      next: barView("idle", { state: S3 }),
+    },
+    {
+      id: "U-first-5",
+      why: "the read found a run going",
+      previous: unread,
+      next: barView("following", { attemptId: "a1", state: { ...S12, runningAttemptId: "a1" } }),
+    },
+    {
+      id: "U-first-6",
+      why: "something is left to run",
+      previous: unread,
+      next: barView("idle", { state: lesson({ latestFinishedAttempt: lastRun(1, 0) }) }),
+    },
+  ])("$id sets nothing when $why", ({ previous, next }) => {
+    const decided = firstReadLine(previous, next);
 
     expect(decided).toBeNull();
   });
+
+  it.each([
+    { id: "U-first-1a", state: S3, expected: line("lesson-not-passed", NOT_PASSED_TEXT) },
+    { id: "U-first-1b", state: S12, expected: line("lesson-passed", "Урок пройден") },
+  ])(
+    "$id sets the nothing-to-run text from the first read that succeeds in idle (B29)",
+    ({ state, expected }) => {
+      const decided = firstReadLine(unread, barView("idle", { state }));
+
+      expect(decided).toEqual(expected);
+    },
+  );
 });
 
 // The examples of checks.md "Check bar status line", plus the order rules around them.

@@ -63,10 +63,17 @@ const layout: LessonLayoutContextValue = {
   setCheckView: () => undefined,
 };
 
-function bar(initial: CheckStateResult): ReactElement {
+function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): ReactElement {
   return (
     <LessonLayoutContext value={layout}>
-      <CheckBar courseId="c1" lessonId="l1" initial={initial} gapMs={150} reconnectAttempts={5} />
+      <CheckBar
+        courseId="c1"
+        lessonId="l1"
+        initial={initial}
+        readId={readId}
+        gapMs={150}
+        reconnectAttempts={5}
+      />
     </LessonLayoutContext>
   );
 }
@@ -119,5 +126,14 @@ describe("CheckBar", () => {
     expect(built).toHaveLength(1);
     expect(streams).toHaveLength(1);
     expect(streams[0]?.stream.closeCalls).toBe(0);
+  });
+
+  it("BD4 reads the lesson's state again when it mounts with a read id it mounted before", () => {
+    render(bar(stateResult(idleState()), "read-bd4")).unmount();
+
+    render(bar(stateResult(idleState()), "read-bd4"));
+
+    expect(readLessonCheckState).toHaveBeenCalledTimes(1);
+    expect(readLessonCheckState).toHaveBeenCalledWith("c1", "l1");
   });
 });

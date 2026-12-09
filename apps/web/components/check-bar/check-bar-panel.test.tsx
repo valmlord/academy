@@ -6,7 +6,7 @@ import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
 } from "@/components/lesson/lesson-layout-context";
-import type { CheckBarActions, CheckBarOptions } from "@/lib/check-bar/machine";
+import type { CheckBarActions, CheckBarMachine, CheckBarOptions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { isNothingToRun } from "@/lib/check-bar/status-line";
 import type { CheckStateResult } from "@/lib/check-run/reads";
@@ -16,11 +16,14 @@ import {
   checkRunnerErrorStatus,
   checkRunningStatus,
   checkStreamFailedStatus,
+  checkStreamLostStatus,
   checksFinishedReason,
   checksPassedStatus,
   environmentStartingReason,
   lessonNotPassedStatus,
+  lessonPassedStatus,
   openResultsLabel,
+  reconnectLabel,
   runChecksLabel,
   startEnvironmentFirstReason,
   toEnvironmentLabel,
@@ -45,6 +48,7 @@ import { CheckBarPanel } from "./check-bar-panel";
 // wrapped only to record the options each machine is built with.
 
 const built = vi.hoisted((): CheckBarOptions[] => []);
+const machines = vi.hoisted((): CheckBarMachine[] => []);
 
 vi.mock("@/lib/check-bar/machine", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/check-bar/machine")>();
@@ -52,7 +56,9 @@ vi.mock("@/lib/check-bar/machine", async (importOriginal) => {
     ...real,
     CheckBarMachine: vi.fn(function (options: CheckBarOptions) {
       built.push(options);
-      return new real.CheckBarMachine(options);
+      const machine = new real.CheckBarMachine(options);
+      machines.push(machine);
+      return machine;
     }),
   };
 });
@@ -90,6 +96,19 @@ function endedState(attemptId: string): CheckStateView {
   return { ...state, latestFinishedAttempt: { ...latest, includedCheckIds: ["c1"] } };
 }
 
+/** `attemptId` finished with one included check, and nothing is left to run (S3): summary 6. */
+function closedEndState(attemptId: string): CheckStateView {
+  return { ...endedState(attemptId), outcome: "not-passed", closedCount: 1 };
+}
+
+let readIdCount = 0;
+
+/** A read id no earlier render of this file used: a load, not a restored page. */
+function freshReadId(): string {
+  readIdCount += 1;
+  return `read-${readIdCount}`;
+}
+
 interface BarProps {
   initial: CheckStateResult;
   layout: LessonLayoutContextValue;
@@ -107,7 +126,8 @@ function renderBar({
   initial = stateResult(idleState()),
   layout = layoutValue(),
   isStrict = false,
-}: Partial<BarProps> & { isStrict?: boolean } = {}): Bar {
+  readId = freshReadId(),
+}: Partial<BarProps> & { isStrict?: boolean; readId?: string } = {}): Bar {
   const reads: Deferred<CheckStateResult>[] = [];
   const starts: Deferred<StartCheckResult>[] = [];
   const streams: FakeStream[] = [];
@@ -132,6 +152,7 @@ function renderBar({
           actions={actions}
           openStream={openStream}
           initial={props.initial}
+          readId={readId}
           gapMs={GAP_MS}
           reconnectAttempts={RECONNECT_ATTEMPTS}
         />
@@ -177,12 +198,52 @@ function advance(ms: number): void {
   act(() => vi.advanceTimersByTime(ms));
 }
 
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+function buttonNames(): string[] {
+  return screen.getAllByRole("button").map((element) => element.textContent ?? "");
+}
+
+function changeVisibility(isHidden: boolean): void {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(isHidden);
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+}
+
+/** The waiting text lands, then a whole gap passes, so the next text is set at once. */
+function letTextLand(): void {
+  advance(2 * GAP_MS);
+}
+
+/** A followed run's first connection is answered 404: summary 3 with the reconnect action. */
+function toNotFound(bar: Bar): void {
+  act(() => lastStream(bar).refuse(404));
+  letTextLand();
+}
+
+/** The followed run a1 ends with summary 7 set, and a gap passes. */
+async function toEnded(bar: Bar): Promise<void> {
+  lastStream(bar).open();
+  act(() => lastStream(bar).event({ type: "end", status: "failed", finishedAt: T1 }));
+  await answer(bar.reads, stateResult(endedState("a1")));
+  letTextLand();
+}
+
+/** A press refused with nothing left to run, its refusal read pending. */
+async function pressRefused(bar: Bar): Promise<void> {
+  fireEvent.click(runButton());
+  await answer(bar.starts, { kind: "refused", reason: "no-check-in-next-run" });
+}
+
 beforeEach(() => {
   built.length = 0;
+  machines.length = 0;
   vi.useFakeTimers();
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -193,6 +254,7 @@ describe("CheckBarPanel", () => {
         actions={{ readCheckState: vi.fn(), startCheck: vi.fn() }}
         openStream={vi.fn()}
         initial={stateResult(closedState())}
+        readId={freshReadId()}
         gapMs={GAP_MS}
         reconnectAttempts={RECONNECT_ATTEMPTS}
       />,
@@ -460,5 +522,356 @@ describe("CheckBarPanel", () => {
     } finally {
       window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
     }
+  });
+  it.each([
+    {
+      id: "CB22a",
+      why: "a reconnect cycle gave up",
+      reach: (bar: Bar) => {
+        lastStream(bar).open();
+        act(() => lastStream(bar).serverClose());
+        for (let attempt = 0; attempt < RECONNECT_ATTEMPTS; attempt += 1) {
+          advance(2000);
+          act(() => lastStream(bar).fail());
+        }
+      },
+    },
+    { id: "CB22b", why: "a 404", reach: (bar: Bar) => toNotFound(bar) },
+    {
+      id: "CB22c",
+      why: "a failed read at the run's end",
+      reach: async (bar: Bar) => {
+        lastStream(bar).open();
+        act(() => lastStream(bar).event({ type: "end", status: "failed", finishedAt: T1 }));
+        await answer(bar.reads, { kind: "failed" });
+      },
+    },
+  ])(
+    "$id offers the reconnect action right after the run button after $why (B15, B34)",
+    async ({ reach }) => {
+      const bar = renderBar({ initial: stateResult(runningState("a1")) });
+
+      await reach(bar);
+
+      expect(buttonNames()).toEqual([runChecksLabel, reconnectLabel]);
+      expect(runButton()).toHaveAccessibleDescription(checkResultPendingReason);
+    },
+  );
+
+  it("CB22d offers no reconnect action after the session ends on the stream (B35)", () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+
+    act(() => lastStream(bar).refuse(401));
+
+    expect(buttonNames()).toEqual([runChecksLabel]);
+  });
+
+  it("CB23 reconnects at once on a press and moves focus to the run button (B16, AC24)", () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
+
+    fireEvent.click(button(reconnectLabel));
+
+    expect(bar.streams).toHaveLength(2);
+    expect(lastStream(bar).attemptId).toBe("a1");
+    expect(statusText()).toBe(checkStreamLostStatus);
+    expect(buttonNames()).toEqual([runChecksLabel]);
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB24 gives a cycle that fails at once its two texts a gap apart, focus kept (AC24)", () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
+    button(reconnectLabel).focus();
+    fireEvent.click(button(reconnectLabel));
+
+    act(() => lastStream(bar).refuse(404));
+
+    expect(statusText()).toBe(checkStreamLostStatus);
+    expect(buttonNames()).toEqual([runChecksLabel, reconnectLabel]);
+    advance(GAP_MS - 1);
+    expect(statusText()).toBe(checkStreamLostStatus);
+    advance(1);
+    expect(statusText()).toBe(checkStreamFailedStatus);
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB25a focuses the run button when a found run removes focused reconnect (B8)", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
+    button(reconnectLabel).focus();
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(runningState("a1")));
+
+    expect(screen.queryByRole("button", { name: reconnectLabel })).toBeNull();
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB25b focuses the run button when the starting environment removes its button (B22)", () => {
+    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+    button(toEnvironmentLabel).focus();
+
+    bar.rerender({ layout: layoutValue({ checkEnvironment: "starting" }) });
+
+    expect(screen.queryByRole("button", { name: toEnvironmentLabel })).toBeNull();
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB25c focuses the run button when a found run removes the focused results (B8)", async () => {
+    const bar = renderBar({
+      initial: stateResult(runningState("a1")),
+      layout: layoutValue({ openCheckResults: vi.fn() }),
+    });
+    await toEnded(bar);
+    button(openResultsLabel).focus();
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(runningState("a2")));
+
+    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB25d focuses the run button when an expiry removes focused reconnect (B35)", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
+    button(reconnectLabel).focus();
+
+    changeVisibility(false);
+    await answer(bar.reads, { kind: "unauthenticated" });
+
+    expect(screen.queryByRole("button", { name: reconnectLabel })).toBeNull();
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB26 moves no focus when the removed control did not hold it (ia.md R2)", () => {
+    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+
+    bar.rerender({ layout: layoutValue({ checkEnvironment: "starting" }) });
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it("CB27 keeps focus on a bar control that stays through a re-render", () => {
+    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+    button(toEnvironmentLabel).focus();
+    const onRunFocus = vi.fn();
+    runButton().addEventListener("focus", onRunFocus);
+
+    bar.rerender({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+
+    expect(button(toEnvironmentLabel)).toHaveFocus();
+    expect(onRunFocus).not.toHaveBeenCalled();
+  });
+
+  it("CB28 re-reads the state when the tab becomes visible, not when it is hidden (B8-B11)", () => {
+    const bar = renderBar();
+
+    changeVisibility(true);
+    expect(bar.reads).toHaveLength(0);
+    changeVisibility(false);
+
+    expect(bar.reads).toHaveLength(1);
+  });
+
+  it("CB29 stops listening for visibility changes on unmount", () => {
+    const bar = renderBar();
+    const machine = machines[0];
+    if (machine === undefined) throw new Error("no machine built");
+    const becameVisible = vi.spyOn(machine, "becameVisible");
+
+    bar.unmount();
+    changeVisibility(false);
+
+    expect(becameVisible).not.toHaveBeenCalled();
+  });
+
+  it("CB30 empties an equal end text found on return, then sets it a gap later (B9)", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    await toEnded(bar);
+    expect(statusText()).toBe(checksPassedStatus(0, 1));
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(endedState("a2")));
+
+    expect(statusText()).toBe("");
+    advance(GAP_MS);
+    expect(statusText()).toBe(checksPassedStatus(0, 1));
+  });
+
+  it("CB31 reads nothing on React's development remount, which is no restored page", () => {
+    const bar = renderBar({ isStrict: true });
+
+    expect(built).toHaveLength(2);
+    expect(bar.reads).toHaveLength(0);
+    changeVisibility(false);
+    expect(bar.reads).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      id: "CB32a",
+      why: "nothing to run",
+      read: stateResult(closedState()),
+      text: lessonNotPassedStatus(0, 1),
+      reason: checksFinishedReason,
+    },
+    {
+      id: "CB32b",
+      why: "something to run",
+      read: stateResult(idleState()),
+      text: checkRunnerErrorStatus,
+      reason: null,
+    },
+    {
+      id: "CB32c",
+      why: "nothing",
+      read: { kind: "failed" },
+      text: checkRunnerErrorStatus,
+      reason: null,
+    },
+  ] as const)(
+    "$id answers a refused press whose read shows $why (B31)",
+    async ({ read, text, reason }) => {
+      const bar = renderBar({ layout: layoutValue({ openCheckResults: vi.fn() }) });
+      runButton().focus();
+      await pressRefused(bar);
+
+      await answer(bar.reads, read);
+
+      expect(statusText()).toBe(text);
+      if (reason === null) expect(runButton()).not.toHaveAttribute("aria-disabled");
+      else expect(runButton()).toHaveAccessibleDescription(reason);
+      expect(button(openResultsLabel)).toBeVisible();
+      expect(runButton()).toHaveFocus();
+    },
+  );
+
+  it("CB33 sets summary 5 again when a refused press finds S12 the line holds (B31)", async () => {
+    const passedEnd: CheckStateView = { ...endedState("a1"), outcome: "passed", passedCount: 1 };
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    lastStream(bar).open();
+    act(() => lastStream(bar).event({ type: "end", status: "passed", finishedAt: T1 }));
+    await answer(bar.reads, stateResult(passedEnd));
+    letTextLand();
+    expect(statusText()).toBe(lessonPassedStatus);
+    await pressRefused(bar);
+
+    await answer(bar.reads, stateResult({ ...passedEnd, hasNextRun: false }));
+
+    expect(statusText()).toBe("");
+    advance(GAP_MS);
+    expect(statusText()).toBe(lessonPassedStatus);
+  });
+
+  it("CB34 sets summary 4 again for a second refused press answered the same (B31)", async () => {
+    const bar = renderBar();
+    await pressRefused(bar);
+    await answer(bar.reads, stateResult(idleState()));
+    advance(GAP_MS);
+    await pressRefused(bar);
+
+    await answer(bar.reads, stateResult(idleState()));
+
+    expect(statusText()).toBe("");
+    advance(GAP_MS);
+    expect(statusText()).toBe(checkRunnerErrorStatus);
+  });
+
+  it("CB35 sets the nothing-to-run text once from the first read after B28 (B29)", async () => {
+    const bar = renderBar({ initial: { kind: "failed" } });
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(closedState()));
+
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+    expect(runButton()).toHaveAccessibleDescription(checksFinishedReason);
+    advance(GAP_MS);
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+  });
+
+  it("CB36 sets nothing from the first read after B28 when runs are left (B29)", async () => {
+    const bar = renderBar({ initial: { kind: "failed" } });
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(endedState("a1")));
+    advance(GAP_MS);
+
+    expect(statusText()).toBe("");
+  });
+
+  it("CB37 announces once the end of a run given up on, found after B28 (B29)", async () => {
+    const bar = renderBar({ initial: { kind: "failed" } });
+    fireEvent.click(runButton());
+    await answer(bar.starts, { kind: "started", attemptId: "a1" });
+    await answer(bar.reads, { kind: "failed" });
+    toNotFound(bar);
+    expect(statusText()).toBe(checkStreamFailedStatus);
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(closedEndState("a1")));
+
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+    advance(GAP_MS);
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+  });
+
+  it("CB38 answers once a refused press whose read is the first after B28 (B29)", async () => {
+    const bar = renderBar({ initial: { kind: "failed" } });
+    await pressRefused(bar);
+
+    await answer(bar.reads, stateResult(closedState()));
+
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+    advance(GAP_MS);
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+  });
+
+  it.each([
+    {
+      id: "CB39a",
+      why: "runs are left: no text",
+      readId: "read-restored-a",
+      read: endedState("a1"),
+      text: "",
+    },
+    {
+      id: "CB39b",
+      why: "nothing is left: summary 6",
+      readId: "read-restored-b",
+      read: closedEndState("a1"),
+      text: lessonNotPassedStatus(0, 1),
+    },
+  ])(
+    "$id sets a newer end found on a restored page as a load would, $why (Q-S1)",
+    async ({ readId, read, text }) => {
+      const initial = stateResult(finishedState("a0"));
+      renderBar({ initial, readId }).unmount();
+      const bar = renderBar({ initial, readId });
+      expect(bar.reads).toHaveLength(1);
+
+      await answer(bar.reads, stateResult(read));
+      expect(statusText()).toBe(text);
+      advance(GAP_MS);
+
+      expect(statusText()).toBe(text);
+    },
+  );
+
+  it("CB41 follows a run a restored page's read shows going and reads nothing more", () => {
+    const initial = stateResult(runningState("a1"));
+    renderBar({ initial, readId: "read-restored-running" }).unmount();
+
+    const bar = renderBar({ initial, readId: "read-restored-running" });
+
+    expect(lastStream(bar).attemptId).toBe("a1");
+    expect(bar.reads).toHaveLength(0);
+  });
+
+  it("CB40 reads nothing on the mount of a read id this tab has not mounted (B1)", () => {
+    const bar = renderBar({ initial: stateResult(finishedState("a0")) });
+
+    expect(bar.reads).toHaveLength(0);
   });
 });

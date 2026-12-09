@@ -39,6 +39,10 @@ export type CheckBarStatus =
   // `isReannounce` only on an end a visibility read found (B9, B10): checks.md Live regions has
   // that text set again even when the line already holds it.
   | { kind: "ended"; attemptId: string; state: CheckStateView; isReannounce?: true }
+  // An end the restore read found (a page restored from the client router cache, #419): not
+  // re-announced. The line becomes what a load with that read renders, so a new non-empty text is
+  // still announced.
+  | { kind: "restored"; state: CheckStateView }
   | { kind: "end-unreadable"; attemptId: string };
 
 /**
@@ -148,7 +152,7 @@ interface ConnectionToken {
 type ReadPurpose =
   | { kind: "attach" }
   | { kind: "end"; endedAttemptId: string }
-  | { kind: "visibility" }
+  | { kind: "visibility"; isRestore: boolean }
   | { kind: "refusal" };
 
 interface IssuedRead {
@@ -282,6 +286,24 @@ export class CheckBarMachine {
 
   /** The page became visible (`visibilitychange` with `document.hidden` false). */
   becameVisible(): void {
+    this.#readAgain(false);
+  }
+
+  /**
+   * The page mounted the machine with a read it had shown before (Back or Forward served from the
+   * client router cache): it re-reads as a tab that becomes visible does, and reports a newer end
+   * as `restored`.
+   */
+  restore(): void {
+    this.#readAgain(true);
+  }
+
+  dispose(): void {
+    this.#endConnection();
+    this.#isDisposed = true;
+  }
+
+  #readAgain(isRestore: boolean): void {
     // One read at a time: Next runs a client's server actions one at a time, so every queued read
     // delays the learner's next press by its own duration.
     if (
@@ -292,12 +314,7 @@ export class CheckBarMachine {
       return;
     }
     this.#isVisibilityReadPending = true;
-    this.#read({ kind: "visibility" });
-  }
-
-  dispose(): void {
-    this.#endConnection();
-    this.#isDisposed = true;
+    this.#read({ kind: "visibility", isRestore });
   }
 
   #onStartAnswer(answer: StartAnswer): void {
@@ -556,7 +573,7 @@ export class CheckBarMachine {
       return;
     }
     if (read.purpose.kind === "visibility" && answer.kind === "state") {
-      this.#onVisibilityState(answer.state, baseline);
+      this.#onVisibilityState(answer.state, baseline, read.purpose.isRestore);
       return;
     }
     if (answer.kind === "state") {
@@ -588,7 +605,7 @@ export class CheckBarMachine {
     this.#publish({ kind: "end-unreadable", attemptId: endedAttemptId });
   }
 
-  #onVisibilityState(state: CheckStateView, baseline: Baseline): void {
+  #onVisibilityState(state: CheckStateView, baseline: Baseline, isRestore: boolean): void {
     if (state.runningAttemptId !== null) {
       this.#follow(state.runningAttemptId, state);
       return;
@@ -607,7 +624,11 @@ export class CheckBarMachine {
       return;
     }
     this.#endRun(latest);
-    this.#publish({ kind: "ended", attemptId: latest.attemptId, state, isReannounce: true });
+    this.#publish(
+      isRestore
+        ? { kind: "restored", state }
+        : { kind: "ended", attemptId: latest.attemptId, state, isReannounce: true },
+    );
   }
 
   #onRefusalRead(answer: Exclude<ReadAnswer, { kind: "unauthenticated" }>): void {

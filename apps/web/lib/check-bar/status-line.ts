@@ -27,6 +27,7 @@ import {
   type CheckBarStatus,
   type CheckBarView,
   RECONNECT_PHASES,
+  type RefusalReread,
 } from "./machine";
 
 // The check bar's status line and controls as pure functions of what the page knows (checks.md
@@ -54,7 +55,8 @@ export interface StatusLine {
 export interface LineChange {
   line: StatusLine;
   /**
-   * True for the answer to a press (B32, B33): the gap re-announces a text the line already shows.
+   * True for the answer to a press (B31-B33) and for an end a visibility read found (B9, B10): the
+   * gap re-announces a text the line already shows.
    */
   isReannounce: boolean;
 }
@@ -166,18 +168,25 @@ export function endLine(state: CheckStateView): StatusLine {
  * going on load is announced when the machine follows it, so the line starts empty then.
  */
 export function initialStatusLine(initial: CheckStateResult): StatusLine {
-  if (initial.kind !== "state") return EMPTY_LINE;
-  const { state } = initial;
+  return initial.kind === "state" ? loadLine(initial.state) : EMPTY_LINE;
+}
+
+function loadLine(state: CheckStateView): StatusLine {
   if (state.runningAttemptId !== null || !isNothingToRun(state)) return EMPTY_LINE;
   return outcomeLine(state);
 }
 
 /**
- * The line a machine status decides. Null for a press refused with no check in the next run:
- * B31's text comes from the refusal read the machine reports in `reread`, which #419 maps; until
- * then this status changes nothing here.
+ * B31: summary 6 or 5 when the refusal read shows nothing to run, else summary 4: a read that shows
+ * something to run or that the nothing-to-run rule could not judge (`state`), a failed read, or no
+ * read at all (the type allows it).
  */
-export function statusLineChange(status: CheckBarStatus): LineChange | null {
+function refusalLine(reread: RefusalReread | undefined): StatusLine {
+  return reread?.kind === "nothing-to-run" ? outcomeLine(reread.state) : RUNNER_ERROR_LINE;
+}
+
+/** The line a machine status decides. */
+export function statusLineChange(status: CheckBarStatus): LineChange {
   switch (status.kind) {
     case "running":
       return { line: { summary: "running", text: checkRunningStatus }, isReannounce: false };
@@ -191,16 +200,37 @@ export function statusLineChange(status: CheckBarStatus): LineChange | null {
     case "end-unreadable":
       return { line: RESULT_UNAVAILABLE_LINE, isReannounce: false };
     case "ended":
-      return { line: endLine(status.state), isReannounce: false };
+      return { line: endLine(status.state), isReannounce: status.isReannounce === true };
+    case "restored":
+      return { line: loadLine(status.state), isReannounce: false };
     case "start-failed":
       return { line: RUNNER_ERROR_LINE, isReannounce: true };
     case "start-refused":
-      if (status.reason === "no-check-in-next-run") return null;
+      if (status.reason === "no-check-in-next-run") {
+        return { line: refusalLine(status.reread), isReannounce: true };
+      }
       return {
         line: { summary: "environment-maintenance", text: checkMaintenanceStatus },
         isReannounce: true,
       };
   }
+}
+
+/**
+ * B29 after B28: the first read that succeeds sets summary 6 or 5 when it shows nothing to run and
+ * nothing else decides the line: a visibility or restore read that finds no run going, published
+ * from idle to idle. On every other path of a first read the line is already decided:
+ * - the refusal read (from starting) and the end read (from ending) report a status;
+ * - a refusal, end, visibility or restore read that finds a run going reports `running`;
+ * - an attach read (after a start answer, an attach or a confirmed reconnect) publishes the view
+ *   only, while the line holds the `running` status that came with it or a later status;
+ * - a visibility read in a reconnect phase (summary 3) reports `running` or `ended`, or, when no
+ *   run has finished, publishes the view only and summary 3 stays.
+ */
+export function firstReadLine(previous: CheckBarView, next: CheckBarView): StatusLine | null {
+  if (previous.state !== null || next.state === null) return null;
+  if (previous.phase !== "idle" || next.phase !== "idle") return null;
+  return isNothingToRun(next.state) ? outcomeLine(next.state) : null;
 }
 
 /**
