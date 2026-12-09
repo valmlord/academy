@@ -85,7 +85,6 @@ Top-bar links per state (each a `data-state` variant, one renders per state; app
 | `default`, `failed-lesson`, `ready-no-lessons`, `session-expired`, `user-menu` | `../dashboard/prototype.html#state-in-progress` | none |
 | `courses-two`, `stub-course` | `../dashboard/prototype.html#state-courses-two` | none |
 | `courses-one-empty`, `stub-course-empty` | `../dashboard/prototype.html#state-courses-one-empty` | none |
-| `loading` | `../dashboard/prototype.html#state-loading` | none |
 | `courses-course-error` | `../dashboard/prototype.html#state-courses-one-broken` | none |
 | `root-error` | `../dashboard/prototype.html#state-root-error` | none |
 | `courses-other-no-title` | `../dashboard/prototype.html#state-courses-broken-no-title` | none |
@@ -143,7 +142,6 @@ Content column `max-width: 48rem`, gap `space-8`.
 | Alert | course load error (destructive, static); session expired in "Уведомления" |
 | Button | "Повторить" (secondary, sm); "Войти снова" (sm, link) |
 | DropdownMenu | user menu: label with the email and "Выйти" (link item) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
-| Skeleton | loading |
 
 Compositions: top bar, "Уведомления" (R2), the "Прогресс недоступен" line (`.icon-note`, same as the
 dashboard), the prerequisite note (`.item-note`, a `p` after the row link in the same `li`: "Сначала
@@ -159,7 +157,6 @@ new component.
 | #220, default (ready and planned modules, prerequisites) | `#state-default` | course 1: six modules "Доступен"; lesson statuses and prerequisite notes per the sample data |
 | #220, lesson failed (D1 data) | `#state-failed-lesson` | as default, lesson 02 "Не пройден" (sample data: only once checks can close, D1 / F14.4) |
 | #220, ready module without ready lessons | `#state-ready-no-lessons` | as default, module 05 `legacy-code` with no `ready` lesson (sample variant): "Готовится" in the list and in its section, "Уроки модуля готовятся" instead of the rows; summary and outcomes stay |
-| #220, loading | `#state-loading` | Skeletons (`aria-hidden`); the h1 arrives with the data |
 | #220, session expired (F2.1) | `#state-session-expired` | default content plus the Alert in "Уведомления" |
 | #220, user menu open (F3.1) | `#state-user-menu` | default content with the menu open |
 | #220, two courses: course 1 | `#state-courses-two` | default content, then "Другие курсы" with "Пробный курс" |
@@ -174,6 +171,21 @@ new component.
 | default, until #220 | `#state-default-until-220` | the default content in the release before #220: top bar with "Курс", no "Другие курсы" |
 
 Not-found is its own page (`design/pages/not-found/`), not a catalog state.
+
+**No loading state (#336).** No v1 state of this page draws a loading skeleton: the course read decides the page's 404
+(not-found way (2), `ia.md` page inventory; not-found AC10), and `requireSession` before it decides the 307 of a stale
+or forged session, so both must end before any loading fallback renders, a route `loading.tsx` or an in-page `Suspense`
+alike, or the response starts as a 200 (`ia.md` FU30, measured by #259 and #270; Next docs `loading.js`). A loading
+state shown before the course has been read, as this page drew one until #336 (Skeletons only, the h1 arriving with the
+data), would need the not-found check moved before the response starts (a Proxy check or a second, cheaper read), for a
+wait nobody has measured. What shows instead, read from code (`CatalogPage` in `app/(app)/courses/[courseId]/page.tsx`
+and `AppLayout` in `app/(app)/layout.tsx` await every read; no `loading.tsx` and no `Suspense` under
+`app/(app)/courses/`) and the Next docs `loading.js`, not measured: on a document load the browser keeps the previous
+document, or an empty tab, until the reads end, then shows the whole page, top bar included; on a client navigation the
+page left stays until the catalog's arrival frame, which shows its content, its course error or the not-found page
+([NV2](../../flows/ia.md#NV2)). A catalog arrival more than 1 s after the start returns this page to design by `ia.md`
+"Open follow-ups" FU34 stop 2. Whether a loading state added then keeps the hold window of lesson AC105, AC106, AC108,
+AC109 and dashboard AC108, which press on the page left during a held catalog read, is a question for that design.
 
 ## Interactions and keyboard
 
@@ -206,8 +218,7 @@ Not-found is its own page (`design/pages/not-found/`), not a catalog state.
   R2 applies. Prototype: limit 7.
 - `F6` cycle (R3): "Верхняя панель" ("Академия"), "Уведомления" ("Войти снова", only when non-empty), `main`:
   the first module link ("00. Введение в разработку с ИИ" in course 1, "00. Пробный модуль" in course 2),
-  "Повторить" in the error state, `main` itself while loading (nothing focusable). "Другие курсы" changes
-  no landing (A218-14).
+  "Повторить" in the error state. "Другие курсы" changes no landing (A218-14).
 - "Войти снова": `/sign-in?next=<current path, URL-encoded>`, e.g. `/sign-in?next=%2Fcourses%2Fai-for-developers`
   (F2.2). The prototype links `../sign-in/prototype.html?next=%2Fcourses%2Fai-for-developers#state-with-next`;
   sign-in then returns to the catalog prototype.
@@ -352,8 +363,8 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   link, a lesson row, Back from the lesson row's entry to the module link's: the catalog shows, sampled and passed as
   AC20, with `location.href` the module link's URL. Expected to fail until FU34 (known defect (i)).
 - AC23 (#335, [NV9](../../flows/ia.md#NV9)): a held Back from the catalog to a lesson (history: a lesson opened by the
-  document load that opened the check, its course crumb); during the hold (the hold window, the lesson having no loading
-  state) a module link, then the skip link. After each press: `history.length`, `location.href` and
+  document load that opened the check, its course crumb); during the hold (the hold window, the lesson having no
+  page-level loading state) a module link, then the skip link. After each press: `history.length`, `location.href` and
   `document.activeElement`; after the arrival, Forward to the course crumb's entry. Passes when NV9 holds: neither press
   changes `history.length` or `location.href`, focus is on the module heading, then on `main`, and the Forward shows the
   catalog.

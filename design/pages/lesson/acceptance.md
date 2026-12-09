@@ -2494,16 +2494,15 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   with `?tab=theory` and `history.length` unchanged by the tab selection before the arrival, the catalog arrives, and
   after the Back `location.href` is the lesson's with `?tab=theory` (the lesson's entry kept the `?tab=` written during
   the hold; the tab that Back shows is AC111's, known defect (iii)). The case presses on the lesson during the hold,
-  which holds while the app builds no catalog loading state (drawn, not built, #336): if #336 gives the catalog one
-  shown at once, the case is replaced by a check of that state.
+  which the lesson stays shown for because the catalog has no loading state (catalog acceptance, "No loading state
+  (#336)").
 - AC106, presses during a held Back (#335, [NV9](../../flows/ia.md#NV9)): a lesson opened by a lesson row of the catalog
   (the catalog opened by the document load that opened the check), on "Задание" (`?tab=task`), whose text load fails
   (`#state-text-error`, a fixture); Back to the catalog held, and during the hold (the hold window) a click on "Теория",
   then the text error's "Повторить", which the Теория panel holds. After each press: the panel shown, `location.href`,
   `history.length`, requests to the app, `document.activeElement` and the text of the page's live containers. Passes
-  when NV9 holds over these samples. The case presses on the lesson during the hold, which holds while the app builds no
-  catalog loading state (drawn, not built, #336): if #336 gives the catalog one shown at once, the case is replaced by a
-  check of that state.
+  when NV9 holds over these samples. The case presses on the lesson during the hold, which the lesson stays shown for
+  because the catalog has no loading state (catalog acceptance, "No loading state (#336)").
 - AC107, an in-page traversal across `?tab=` (#335, [NV5](../../flows/ia.md#NV5)): a lesson on "Задание" (`?tab=task`),
   opened by the document load that opened the check, the skip link, "Теория" (which rewrites the skip link's entry),
   Back to the lesson's entry. From `popstate` until 2 s later: requests, the `main` element, the tab shown,
@@ -2520,8 +2519,8 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   "Войти снова" (an ended session in the fixture) carries `?tab=theory` in `next`. The same with a second Back instead
   of the Forward (history: the lesson `?tab=task` opened by the document load that opened the check, its course crumb,
   its catalog row, "Задание", the held Back, "Теория", Back, both presses in the hold window). The case presses on the
-  lesson during the hold, which holds while the app builds no catalog loading state (drawn, not built, #336): if #336
-  gives the catalog one shown at once, the case is replaced by a check of that state.
+  lesson during the hold, which the lesson stays shown for because the catalog has no loading state (catalog
+  acceptance, "No loading state (#336)").
 - AC109, Back to the skip link's entry during a held Back (#335, [NV5](../../flows/ia.md#NV5)): history (1) a lesson
   `?tab=task` opened by the document load that opened the check, (2) the skip link, (3) the course crumb, (4) the
   catalog row back to the same lesson, then "Теория"; Back from (4) to (3) with the catalog read held, and during the
@@ -2532,8 +2531,8 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   lesson's with the shown URL's query (`?tab=theory`) and `#main`; and every step of the walk shows its entry's page.
   The walk's last step, Back from the catalog to (2), walks known defects (i) (an entry the skip link added) and (ii)
   (that entry's query rewritten after the skip link) and is expected to fail until FU34. The second Back is pressed on
-  the lesson during the hold, which holds while the app builds no catalog loading state (drawn, not built, #336): if
-  #336 gives the catalog one shown at once, the case is replaced by a check of that state.
+  the lesson during the hold, which the lesson stays shown for because the catalog has no loading state (catalog
+  acceptance, "No loading state (#336)").
 - AC110, Back to a lesson entry rewritten after the skip link (#335, [NV3](../../flows/ia.md#NV3)): a lesson by the Card
   from `/` (opened by the document load that opened the check), the skip link, "Задание", the course crumb at least 1 s
   later, Back from the course crumb's entry to the skip link's. A marker set on `window` before the Back, and the tab shown.
