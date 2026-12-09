@@ -68,7 +68,7 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, "manager">> {
   runner?: AppDeps["checks"]["runner"];
   /** The clock of the default manager and its idle tracker. */
   now?: () => number;
-  /** Registers the transcript routes over this store; without it they answer 404. */
+  /** Registers the transcript routes over these deps; without them the routes answer 404. */
   transcripts?: AppDeps["transcripts"];
 }
 

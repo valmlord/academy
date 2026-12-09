@@ -72,7 +72,10 @@ export interface Config {
   terminalShell: string;
   /** Lines the server-held screen keeps above the visible rows, replayed on reconnect (ADR-0011 item 10). */
   terminalScrollbackLines: number;
-  /** Passed to every terminal shell under the agent CLI's own name (ADR-0002 item 14); `null` when unset or empty. */
+  /**
+   * Passed to every terminal shell under the agent CLI's own name (ADR-0002 item 14) and to the transcript capture,
+   * which redacts it (ADR-0013 item 5); `null` when unset or empty.
+   */
   agentApiKey: string | null;
 }
 

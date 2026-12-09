@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { checkUid, type WorkspaceKey, workspaceId, workspaceNames } from "../../src/identity.js";
+import { REDACTION_MARKER } from "../../src/transcripts/redact.js";
 import { TEST_LABEL } from "../support/sweep-predicate.js";
 import {
   type CheckStream,
@@ -28,7 +29,7 @@ import {
   valueOrFail,
   withCap,
 } from "./check-stream.js";
-import { inspectObject, TEST_IMAGE } from "./docker-cli.js";
+import { docker, inspectObject, TEST_IMAGE } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT } from "./fixtures.js";
 import { onCleanup, useTestInstance } from "./harness.js";
 
@@ -45,7 +46,7 @@ const POLL_MS = 100;
 /** A fake value with no real key's prefix. */
 const AGENT_KEY = "t115-fake-agent-key-not-real";
 const AUTHORIZED = { authorization: `Bearer ${SECRET}` };
-/** No test but I-main-transcripts calls a transcript route, and no startup check reads the root. */
+/** No test but I-main-transcripts and I-tr-main-key call a transcript route, and no startup check reads the root. */
 const UNUSED_TRANSCRIPT_STORE_ROOT = "/transcript-store-unused";
 const CHECK_KEY: WorkspaceKey = {
   userId: "main-check-user",
@@ -55,6 +56,17 @@ const CHECK_KEY: WorkspaceKey = {
 const WORKSPACE_PATH = `/v1/users/${CHECK_KEY.userId}/courses/${CHECK_KEY.courseId}/lessons/${CHECK_KEY.lessonId}/workspace`;
 const MAIN_STOP_TEST_TIMEOUT_MS = 145_000;
 const MAIN_SIGTERM_TEST_TIMEOUT_MS = 125_000;
+/**
+ * The capped steps sum to 82 s: startup 15 s (STARTUP_TIMEOUT_MS), the PUT and the capture POST 30 s each
+ * (PUT_CAP_MS), exit 5 s (SHUTDOWN_TIMEOUT_MS) and close 2 s (CLOSE_CAP_MS). The other 8 s cover the fixture's
+ * `docker exec`, which has no cap of its own, and the file read.
+ */
+const MAIN_CAPTURE_TEST_TIMEOUT_MS = 90_000;
+const SESSION_ID = "5b2e8c1a-4d6f-4a8b-9c0d-2e4f6a8b0c13";
+const SESSION_PROJECT = "/workspace/home/.claude/projects/-workspace-home-work";
+// Docker Desktop's VM clock can differ from the host's; 10 minutes before the host's now is still before
+// the fixture's write.
+const SINCE_MARGIN_MS = 10 * 60_000;
 
 const pinoLineSchema = z.looseObject({ msg: z.string().optional() });
 
@@ -362,5 +374,68 @@ describe("main", () => {
       expect(await graderLeft(containerId, checkUid(slot ?? 0))).toEqual([]);
     },
     MAIN_SIGTERM_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-tr-main-key: captures through the built entry point and redacts the configured agent key",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "i-main-capture-"));
+      onCleanup(() => rm(root, { recursive: true, force: true }));
+      const port = await freePort();
+      const base = `http://127.0.0.1:${String(port)}`;
+      const started = startMain({
+        ...(await checksServiceEnv(port)),
+        WORKSPACE_AGENT_API_KEY: AGENT_KEY,
+        TRANSCRIPT_STORE_ROOT: root,
+      });
+      expect(await healthzOnceUp(base), "healthz").toBe(200);
+      const put = valueOrFail(
+        await withCap(
+          fetch(`${base}${WORKSPACE_PATH}`, { method: "PUT", headers: AUTHORIZED }),
+          PUT_CAP_MS,
+        ),
+        "PUT",
+      );
+      expect(put.status, "PUT status").toBe(200);
+      const name = workspaceNames(instance, workspaceId(instance, CHECK_KEY)).container;
+      // printf '%s' prints its argument as given, so the line ends in the real newline the literal holds.
+      const fixture = `mkdir -p ${SESSION_PROJECT} && printf '%s' '{"text":"printed ${AGENT_KEY}"}\n' > ${SESSION_PROJECT}/${SESSION_ID}.jsonl`;
+      await docker(["exec", "-u", "1000:1000", name, "sh", "-c", fixture]);
+      const attemptId = randomUUID();
+      const since = new Date(Date.now() - SINCE_MARGIN_MS).toISOString();
+
+      const capture = valueOrFail(
+        await withCap(
+          fetch(
+            `${base}${WORKSPACE_PATH}/transcripts/${attemptId}?since=${encodeURIComponent(since)}`,
+            { method: "POST", headers: AUTHORIZED },
+          ),
+          PUT_CAP_MS,
+        ),
+        "the capture",
+      );
+      const captureStatus = capture.status;
+      const captureBody: unknown = await capture.json();
+      started.child.kill("SIGTERM");
+      const exit = await withCap(started.exit, SHUTDOWN_TIMEOUT_MS);
+      const closed = await withCap(started.closed, CLOSE_CAP_MS);
+
+      expect(exit, "exit after SIGTERM").not.toBe("timed-out");
+      expect(closed, "closed").not.toBe("timed-out");
+      expect(captureStatus).toBe(200);
+      expect(captureBody).toEqual({
+        outcome: "captured",
+        transcriptPath: `user-main-check-user/attempt-${attemptId}`,
+      });
+      const content = await readFile(
+        join(root, "user-main-check-user", `attempt-${attemptId}`, `${SESSION_ID}.jsonl`),
+        "utf8",
+      );
+      expect(content).toContain(REDACTION_MARKER);
+      expect(content).not.toContain(AGENT_KEY);
+      expect(started.stdout()).not.toContain(AGENT_KEY);
+      expect(started.stderr()).not.toContain(AGENT_KEY);
+    },
+    MAIN_CAPTURE_TEST_TIMEOUT_MS,
   );
 });
