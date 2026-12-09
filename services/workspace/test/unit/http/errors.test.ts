@@ -13,6 +13,8 @@ import {
   LessonNotFoundError,
   StarterRefusedError,
   StarterTooLargeError,
+  TranscriptStoreError,
+  TranscriptTooLargeError,
   WorkspaceBusyError,
   WorkspaceIdentityMismatchError,
   WorkspaceNetworkNotIsolatedError,
@@ -60,6 +62,11 @@ describe("error mapping", () => {
       code: "lesson-has-no-workspace",
     },
     {
+      error: new TranscriptTooLargeError("file", 67108864),
+      status: 422,
+      code: "transcript-too-large",
+    },
+    {
       error: new StarterRefusedError("a/starter", "symlink"),
       status: 500,
       code: "starter-invalid",
@@ -85,6 +92,11 @@ describe("error mapping", () => {
       error: new WorkspaceNetworkNotIsolatedError("wks-local-internal"),
       status: 500,
       code: "workspace-identity-mismatch",
+    },
+    {
+      error: new TranscriptStoreError("capture", "root ENOENT"),
+      status: 500,
+      code: "transcript-store-failed",
     },
     { error: new DockerApiError("start container", 500), status: 502, code: "docker-error" },
     {

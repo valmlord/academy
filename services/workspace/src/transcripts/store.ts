@@ -17,14 +17,14 @@ export function storedPath(userId: string, attemptId: string): string {
   return `${USER_DIRECTORY_PREFIX}${userId}/attempt-${attemptId}`;
 }
 
-function errnoCode(error: unknown): string | null {
+export function errnoCode(error: unknown): string | null {
   if (typeof error !== "object" || error === null) return null;
   const code: unknown = Reflect.get(error, "code");
   return typeof code === "string" && ERRNO_CODE.test(code) ? code : null;
 }
 
 /** A file system failure as a `TranscriptStoreError` naming its errno code; any other error is returned as it is. */
-function storeFailure(
+export function storeFailure(
   operation: TranscriptStoreOperation,
   error: unknown,
   scope?: "root",
@@ -35,7 +35,10 @@ function storeFailure(
 }
 
 /** `stat`, not `lstat`, as for the course root: the root itself may be reached through a link (macOS `/var` is one). */
-async function requireStoreRoot(root: string, operation: TranscriptStoreOperation): Promise<void> {
+export async function requireStoreRoot(
+  root: string,
+  operation: TranscriptStoreOperation,
+): Promise<void> {
   let stats: Stats;
   try {
     stats = await stat(root);
@@ -45,7 +48,7 @@ async function requireStoreRoot(root: string, operation: TranscriptStoreOperatio
   if (!stats.isDirectory()) throw new TranscriptStoreError(operation, "root not-a-directory");
 }
 
-async function lstatOrNull(path: string): Promise<Stats | null> {
+export async function lstatOrNull(path: string): Promise<Stats | null> {
   try {
     return await lstat(path);
   } catch (error: unknown) {
@@ -60,6 +63,10 @@ export class TranscriptStore {
 
   constructor(root: string) {
     this.#root = root;
+  }
+
+  get root(): string {
+    return this.#root;
   }
 
   withUserLock<T>(userId: string, task: () => Promise<T>): Promise<T> {

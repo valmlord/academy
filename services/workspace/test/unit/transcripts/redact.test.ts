@@ -48,14 +48,32 @@ function oracle(key: string, text: Buffer): string {
   return Buffer.concat(parts).toString("latin1");
 }
 
-/** A key holding `"` or `\` (so its JSON form differs) and no `[` or `]`, a text of its pieces, and cuts. */
+/** A key holding `"` or `\` (so its JSON form differs) and no `[` or `]`. */
 const keyArbitrary = fc
   .tuple(fc.stringMatching(/^[!-Z\\^-~]{0,63}$/), fc.constantFrom('"', "\\"), fc.nat())
   .map(([base, special, at]) => {
     const index = at % (base.length + 1);
     return `${base.slice(0, index)}${special}${base.slice(index)}`;
   });
-const caseArbitrary = keyArbitrary.chain((key) => {
+/**
+ * One-form keys (no `"` or `\`, so the JSON form is the key itself) of 1 to 64 characters; the
+ * two-form keys come from keyArbitrary. Every key holding `[` or `]` is left out, because a key
+ * that re-forms across a marker's edge needs one of them; that also drops bracket keys that would
+ * not re-form. A substring of the marker is left out because it re-forms inside every marker.
+ * Neither exclusion depends on the key's length.
+ */
+const oneFormKeyArbitrary = fc
+  .stringMatching(/^[!#-Z^-~]{1,64}$/)
+  .filter((key) => !REDACTION_MARKER.includes(key));
+
+interface RedactCase {
+  key: string;
+  text: string;
+  cuts: number[];
+}
+
+/** For a key: a text of its pieces (whole, JSON form, prefixes, suffixes, filler) and cuts. */
+function caseOf(key: string): fc.Arbitrary<RedactCase> {
   const json = JSON.stringify(key).slice(1, -1);
   const piece = fc.oneof(
     fc.constant(key),
@@ -71,7 +89,11 @@ const caseArbitrary = keyArbitrary.chain((key) => {
     text: fc.array(piece, { maxLength: 12 }).map((pieces) => pieces.join("")),
     cuts: fc.array(fc.nat(), { maxLength: 10 }),
   });
-});
+}
+const caseArbitrary = keyArbitrary.chain(caseOf);
+// fc.oneof splits the draws about evenly, so twice fast-check's default of 100 runs still draws
+// about as many two-form keys as the absence property drew before it also took one-form keys.
+const ABSENCE_RUNS = 200;
 const LINEAR_PAIRS = 32_768;
 const LINEAR_BOUND_MS = 500;
 const LINEAR_TIMEOUT_MS = 30_000;
@@ -135,16 +157,20 @@ describe("agent key redactor", () => {
     );
   });
 
-  it("leaves neither form of the key in the output for any chunking", () => {
+  it("leaves no key form in the output for visible-ASCII keys free of [, ] and marker substrings", () => {
     fc.assert(
-      fc.property(caseArbitrary, ({ key, text, cuts }) => {
-        const bytes = Buffer.from(text);
-        const bounded = cuts.map((cut) => cut % (bytes.length + 1));
-        const output = Buffer.from(redactInChunks(key, bytes, bounded).text, "latin1");
+      fc.property(
+        fc.oneof(keyArbitrary, oneFormKeyArbitrary).chain(caseOf),
+        ({ key, text, cuts }) => {
+          const bytes = Buffer.from(text);
+          const bounded = cuts.map((cut) => cut % (bytes.length + 1));
+          const output = Buffer.from(redactInChunks(key, bytes, bounded).text, "latin1");
 
-        expect(output.indexOf(Buffer.from(key))).toBe(-1);
-        expect(output.indexOf(Buffer.from(JSON.stringify(key).slice(1, -1)))).toBe(-1);
-      }),
+          expect(output.indexOf(Buffer.from(key))).toBe(-1);
+          expect(output.indexOf(Buffer.from(JSON.stringify(key).slice(1, -1)))).toBe(-1);
+        },
+      ),
+      { numRuns: ABSENCE_RUNS },
     );
   });
 
