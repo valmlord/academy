@@ -391,3 +391,20 @@ export class TranscriptTooLargeError extends Error {
     this.max = max;
   }
 }
+
+/** The capture route's own parameters (ADR-0010 item 15 as amended by #327). */
+export type TranscriptRequestParameter = "attemptId" | "since";
+
+/**
+ * A transcript route's own parameter breaks its rule (HTTP 400 `invalid-transcript-request`). Names the
+ * parameter only: the value is request input.
+ */
+export class InvalidTranscriptRequestError extends Error {
+  readonly parameter: TranscriptRequestParameter;
+
+  constructor(parameter: TranscriptRequestParameter) {
+    super(`invalid transcript request: ${parameter}`);
+    this.name = "InvalidTranscriptRequestError";
+    this.parameter = parameter;
+  }
+}
