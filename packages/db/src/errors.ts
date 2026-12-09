@@ -21,6 +21,15 @@ export class InvalidLockTimeoutError extends Error {
   }
 }
 
+export class InvalidConnectionTimeoutError extends Error {
+  constructor(value: unknown, maximum: number) {
+    // typeof never throws and never echoes caller data; JSON.stringify throws for a BigInt.
+    const received = typeof value === "number" ? String(value) : `a value of type ${typeof value}`;
+    super(`connectionTimeoutMs must be an integer from 1 to ${maximum}, got ${received}`);
+    this.name = "InvalidConnectionTimeoutError";
+  }
+}
+
 export class InvalidMigrationsFolderError extends Error {
   constructor(value: unknown) {
     // A folder path is not a secret, so a string value is shown as is.
@@ -101,5 +110,43 @@ export class StatementConnectionLostError extends Error {
   constructor(cause: Error) {
     super("database connection lost during a statement", { cause });
     this.name = "StatementConnectionLostError";
+  }
+}
+
+// Not a SQLSTATE: pg-pool's queue timer ends the wait, not the server, and the wait can be on busy
+// clients or on a connection that did not open, so no class 08 code fits. Upper case and
+// underscores, the shape web's error-code check accepts (apps/web/lib/db-error.ts).
+const POOL_CLIENT_TIMEOUT_CODE = "POOL_CLIENT_TIMEOUT";
+
+/**
+ * A call that pg-pool 3.14.0 put in its queue and that had no connected client when the pool's
+ * `connectionTimeoutMs` ran out. pg-pool queues a call when all `max` clients exist or one of them
+ * is idle (index.js:200), then hands a queued call an idle client or, when none is left and the
+ * pool has room, a new connection; the call's queue timer, armed before that connection's own with
+ * the same delay, fires first. So this error comes both from every client staying busy for the
+ * whole wait and from a database that does not answer, when the call was handed a new connection
+ * that had not opened. The cause is pg-pool's code-less rejection, passed on unchanged.
+ */
+export class PoolClientTimeoutError extends Error {
+  readonly code = POOL_CLIENT_TIMEOUT_CODE;
+  constructor(timeoutMs: number, cause: Error) {
+    super(`waited ${timeoutMs} ms for a pool client and got none`, { cause });
+    this.name = "PoolClientTimeoutError";
+  }
+}
+
+// SQLSTATE 08001 sqlclient_unable_to_establish_sqlconnection (PostgreSQL Appendix A, class 08).
+const UNABLE_TO_CONNECT_SQLSTATE = "08001";
+
+/**
+ * A new pool connection that did not open within the pool's `connectionTimeoutMs`, so pg-pool
+ * destroyed its socket. 08001 is set by this package, not sent by the server; the cause is
+ * pg-pool's code-less rejection, passed on unchanged.
+ */
+export class PoolConnectTimeoutError extends Error {
+  readonly code = UNABLE_TO_CONNECT_SQLSTATE;
+  constructor(timeoutMs: number, cause: Error) {
+    super(`a new database connection did not open within ${timeoutMs} ms`, { cause });
+    this.name = "PoolConnectTimeoutError";
   }
 }

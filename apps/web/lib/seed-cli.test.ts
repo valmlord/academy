@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { Database } from "@academy/db";
+import { type Database, PoolConnectTimeoutError } from "@academy/db";
 import { describe, expect, it, vi } from "vitest";
 import { serialised } from "@/test/serialised";
 import type { SeedResult } from "./seed";
@@ -66,6 +66,22 @@ describe("runSeed", () => {
     expect(line).toContain("ECONNREFUSED");
     expect(line).toContain(connectHint);
     expect(line).not.toContain(MISSING_TABLES_HINT);
+    expectNoSecrets(deps);
+  });
+
+  it("adds the connect hint to a connection that did not open within the pool's timeout", async () => {
+    const { deps, close } = fakeDeps(async () => {
+      throw new PoolConnectTimeoutError(
+        5_000,
+        new Error("Connection terminated due to connection timeout"),
+      );
+    });
+
+    const code = await runSeed(deps);
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(code).toBe(1);
+    expect(onlyLine(deps)).toBe(`seed: PoolConnectTimeoutError (08001); ${connectHint}`);
     expectNoSecrets(deps);
   });
 

@@ -1,10 +1,15 @@
+import { connect, createServer, type Server, type Socket } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { createDb, type Database, type DbHandle } from "../../src/client.js";
-import { StatementConnectionLostError, TransactionConnectionLostError } from "../../src/errors.js";
-import { inspected } from "../assertions.js";
+import {
+  PoolClientTimeoutError,
+  StatementConnectionLostError,
+  TransactionConnectionLostError,
+} from "../../src/errors.js";
+import { causeCodes, inspected } from "../assertions.js";
 import {
   type FreshDatabase,
   failureOf,
@@ -28,9 +33,11 @@ const DEFAULT_POOL_MAX = 10;
 // More failed begins than the pool has clients: if each one kept its client, the last rounds would wait.
 const BEGIN_FAILURE_ROUNDS = DEFAULT_POOL_MAX + 2;
 const REUSE_RUNS = 3;
-// Each awaited step here settles in milliseconds on a healthy pool, while a never-released client
-// leaves it pending forever. This limit turns that into a failure in seconds that names the wait,
-// instead of the 30 s testTimeout or the 60 s hookTimeout of vitest.integration.config.ts.
+// Each awaited step here settles in milliseconds on a healthy pool. A never-released client leaves
+// handle.close() pending forever, and once every client of the pool is held, a checkout waits for
+// the pool's connection timeout (5 s unless the test passes connectionTimeoutMs) before it rejects.
+// This limit turns such a wait into a failure in seconds that names the wait, instead of the 30 s
+// testTimeout or the 60 s hookTimeout of vitest.integration.config.ts.
 const SETTLE_LIMIT_MS = 5_000;
 const DIVISION_BY_ZERO = "22012";
 const IN_FAILED_SQL_TRANSACTION = "25P02";
@@ -895,6 +902,228 @@ describe("createDb lost statements outside a transaction", () => {
 
     expect(returned).toBeUndefined();
     expect(rows).toEqual([{ alive: 1 }]);
+    await closeWithinLimit(handle);
+  });
+});
+
+// Far above the 7-24 ms a connection here took to open (measured for #393), so filling the pool
+// never meets it, and far below SETTLE_LIMIT_MS, so a waiter that it does not reject fails on
+// that limit.
+const CHECKOUT_TIMEOUT_TEST_MS = 1_000;
+// pg-pool 3.14.0's texts for a waiter it gave up on and a connect it gave up on (index.js:224,
+// :276), the texts withTimeoutCode in client.ts matches.
+const PG_POOL_QUEUE_TIMEOUT_MESSAGE = "timeout exceeded when trying to connect";
+const PG_POOL_CONNECT_TIMEOUT_MESSAGE = "Connection terminated due to connection timeout";
+const RAISED_EXCEPTION = "P0001";
+
+interface FullPoolArrangement extends CheckedOutArrangement {
+  pool: pg.Pool;
+  held: pg.PoolClient[];
+}
+
+/**
+ * A pool with the default logger and the test's short bound, whose `max` clients the test has all
+ * checked out. On a failed checkout it releases the clients it got, so the afterEach close does not
+ * wait on them.
+ */
+async function fullPoolArrangement(): Promise<FullPoolArrangement> {
+  const url = await database();
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const collector = uncaughtErrors();
+  collectors.push(collector);
+  const handle = createDb(url, { connectionTimeoutMs: CHECKOUT_TIMEOUT_TEST_MS });
+  handles.push(handle);
+  const pool = poolOf(handle);
+  const checkouts = await settleWithin(
+    Promise.allSettled(Array.from({ length: DEFAULT_POOL_MAX }, () => pool.connect())),
+    "checking out every client of the pool",
+  );
+  const held = checkouts.flatMap((checkout) =>
+    checkout.status === "fulfilled" ? [checkout.value] : [],
+  );
+  if (held.length < DEFAULT_POOL_MAX) {
+    for (const client of held) {
+      client.release();
+    }
+    throw new Error(`checked out ${held.length} of the pool's ${DEFAULT_POOL_MAX} clients`);
+  }
+  return { url, handle, consoleError, escaped: collector.escaped, pool, held };
+}
+
+describe("createDb pool client timeout on a full pool", () => {
+  it.each([
+    {
+      entry: "db.execute",
+      call: (handle: DbHandle) => handle.db.execute(sql`SELECT 1`),
+      timeoutOf: causeOf,
+    },
+    {
+      entry: "a db.select builder",
+      call: (handle: DbHandle) =>
+        handle.db.select({ alive: sql<number>`1` }).from(sql`(SELECT 1) AS one`),
+      timeoutOf: causeOf,
+    },
+    {
+      entry: "db.transaction",
+      call: (handle: DbHandle) => handle.db.transaction(async () => undefined),
+      timeoutOf: (rejection: unknown) => rejection,
+    },
+    {
+      entry: "the pool's own query",
+      call: (handle: DbHandle) => poolOf(handle).query("SELECT 1"),
+      timeoutOf: (rejection: unknown) => rejection,
+    },
+  ])(
+    "I-pool-1 rejects $entry with PoolClientTimeoutError when every client stays checked out, then serves again",
+    async (row) => {
+      const { url, handle, consoleError, escaped, pool, held } = await fullPoolArrangement();
+      let rejection: unknown;
+      try {
+        rejection = await rejectionOf(row.call(handle), `${row.entry} on a full pool`);
+      } finally {
+        for (const client of held) {
+          client.release();
+        }
+      }
+
+      // classifyFailure takes the first code in the chain, so it must be this one.
+      expect(causeCodes(rejection)[0]).toBe("POOL_CLIENT_TIMEOUT");
+      const timeout = row.timeoutOf(rejection);
+      expect(timeout).toBeInstanceOf(PoolClientTimeoutError);
+      expect(timeout).toHaveProperty("code", "POOL_CLIENT_TIMEOUT");
+      expect(timeout).toHaveProperty("cause.message", PG_POOL_QUEUE_TIMEOUT_MESSAGE);
+      expect(inspected(rejection)).not.toContain(testPassword());
+      expect(inspected(rejection)).not.toContain(url);
+      expect(pool.waitingCount).toBe(0);
+      const next = await settleWithin(
+        handle.db.execute(sql`SELECT 1 AS alive`),
+        "the next statement",
+      );
+      expect(next.rows).toEqual([{ alive: 1 }]);
+      expect(pool.totalCount).toBe(DEFAULT_POOL_MAX);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(escaped).toEqual([]);
+      await closeWithinLimit(handle);
+    },
+  );
+
+  it.each([{ text: PG_POOL_QUEUE_TIMEOUT_MESSAGE }, { text: PG_POOL_CONNECT_TIMEOUT_MESSAGE }])(
+    "I-pool-2 keeps the code of a server error whose text is pg-pool's timeout text ($text)",
+    async ({ text }) => {
+      const { handle, escaped } = await checkedOutArrangement();
+
+      // The texts are this file's own constants, with no quote in them.
+      const rejection = await rejectionOf(
+        handle.db.execute(sql.raw(`DO $$ BEGIN RAISE EXCEPTION '${text}'; END $$`)),
+        "the statement",
+      );
+
+      expect(causeCodes(rejection)[0]).toBe(RAISED_EXCEPTION);
+      expect(causeOf(rejection)).toHaveProperty("message", text);
+      expect(escaped).toEqual([]);
+      await closeWithinLimit(handle);
+    },
+  );
+});
+
+interface ForwardingProxy {
+  url: string;
+  stopForwarding(): void;
+  close(): Promise<void>;
+}
+
+let proxies: ForwardingProxy[] = [];
+
+/**
+ * A TCP proxy on 127.0.0.1 in front of the test database. It forwards each connection it accepts
+ * until stopForwarding(); a later one is accepted and never answered, as by a database that does
+ * not answer. Connections forwarded before keep working.
+ */
+async function forwardingProxy(databaseUrl: string): Promise<ForwardingProxy> {
+  const target = new URL(databaseUrl);
+  const sockets: Socket[] = [];
+  let isForwarding = true;
+  const server: Server = createServer((socket) => {
+    sockets.push(socket);
+    socket.on("error", () => undefined);
+    if (!isForwarding) {
+      return;
+    }
+    const upstream = connect(Number(target.port), target.hostname);
+    sockets.push(upstream);
+    upstream.on("error", () => undefined);
+    socket.pipe(upstream);
+    upstream.pipe(socket);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("the proxy has no TCP port");
+  }
+  const proxied = new URL(databaseUrl);
+  proxied.hostname = "127.0.0.1";
+  proxied.port = String(address.port);
+  return {
+    url: proxied.toString(),
+    stopForwarding: () => {
+      isForwarding = false;
+    },
+    close: async () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+describe("createDb pool client timeout on a warm pool", () => {
+  // Runs before the file's afterEach: a connection pg-pool still waits on keeps handle.close()
+  // pending until pg-pool's own connect timer ends it.
+  afterEach(async () => {
+    await Promise.all(proxies.map((proxy) => proxy.close()));
+    proxies = [];
+  });
+
+  // pg-pool queues a call whenever an idle client exists. The first queued call gets the idle
+  // client, the second a new connection, whose timer is armed after the call's queue timer with
+  // the same delay; so a database that does not answer surfaces as the queue timeout here.
+  it("I-pool-3 rejects the second of two statements on a warm pool with PoolClientTimeoutError when the connection opened for it does not answer", async () => {
+    const url = await database();
+    const proxy = await forwardingProxy(url);
+    proxies.push(proxy);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const collector = uncaughtErrors();
+    collectors.push(collector);
+    const handle = createDb(proxy.url, { connectionTimeoutMs: CHECKOUT_TIMEOUT_TEST_MS });
+    handles.push(handle);
+    const pool = poolOf(handle);
+    await settleWithin(handle.db.execute(sql`SELECT 1`), "warming one client");
+    expect([pool.totalCount, pool.idleCount]).toEqual([1, 1]);
+    proxy.stopForwarding();
+
+    const [first, second] = await settleWithin(
+      Promise.allSettled([
+        handle.db.execute(sql`SELECT 1 AS alive`),
+        handle.db.execute(sql`SELECT 1 AS alive`),
+      ]),
+      "two statements on a warm pool",
+    );
+
+    expect(first.status === "fulfilled" ? first.value.rows : first.reason).toEqual([{ alive: 1 }]);
+    if (second.status !== "rejected") {
+      throw new Error("the second statement was served");
+    }
+    const rejection: unknown = second.reason;
+    // classifyFailure takes the first code in the chain, so it must be this one, not 08001.
+    expect(causeCodes(rejection)[0]).toBe("POOL_CLIENT_TIMEOUT");
+    expect(causeOf(rejection)).toBeInstanceOf(PoolClientTimeoutError);
+    expect(causeOf(rejection)).toHaveProperty("cause.message", PG_POOL_QUEUE_TIMEOUT_MESSAGE);
+    expect(inspected(rejection)).not.toContain(testPassword());
+    expect(inspected(rejection)).not.toContain(proxy.url);
+    await waitUntil(() => pool.totalCount === 1, "the unanswered connection to be dropped");
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(collector.escaped).toEqual([]);
     await closeWithinLimit(handle);
   });
 });

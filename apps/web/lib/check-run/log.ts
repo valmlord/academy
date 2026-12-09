@@ -19,6 +19,7 @@ const LOG_FAILURE_CLASSES = [
   "lock-timeout",
   "raised-by-trigger",
   "connection-failure",
+  "pool-timeout",
   "other",
 ] as const;
 export type LogFailureClass = (typeof LOG_FAILURE_CLASSES)[number];
@@ -127,7 +128,8 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // (such as 25P03, or pg's code-less one for a closed socket) can make @academy/db reject with
   // TransactionConnectionLostError; a statement outside a transaction gets
   // StatementConnectionLostError under Drizzle's error only when its socket closes or fails. The
-  // class 08 rule below maps their 08006.
+  // class 08 rule below maps their 08006, and the 08001 of PoolConnectTimeoutError, a new
+  // connection that did not open within the pool's connection timeout.
   ["ECONNREFUSED", "connection-failure"],
   ["ECONNRESET", "connection-failure"],
   ["ETIMEDOUT", "connection-failure"],
@@ -136,6 +138,12 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   ["57P01", "connection-failure"],
   ["57P03", "connection-failure"],
   ["53300", "connection-failure"],
+  // @academy/db's PoolClientTimeoutError: a call the pool queued had no connected client when the
+  // pool's connection timeout ran out. Every client staying busy gives it, and so does a database
+  // that does not answer when the call was handed a new connection that had not opened. Neither
+  // connection-failure nor a class naming the holders is true of both; classifyFailure's doc says
+  // what to check first.
+  ["POOL_CLIENT_TIMEOUT", "pool-timeout"],
 ]);
 
 // SQLSTATE class 08: connection exceptions.
@@ -159,7 +167,9 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  *
  * What an operator reads during a database outage: work that starts after the database went away
  * logs connection-failure when its connect, its begin or a statement outside a transaction fails
- * with a code. A db.transaction whose connection is lost while it runs logs connection-failure too:
+ * with a connection code (class 08, or a connection-failure entry of FAILURE_BY_CODE); a wait for
+ * a pool client that times out may log pool-timeout instead, as the paragraph below says. A
+ * db.transaction whose connection is lost while it runs logs connection-failure too:
  * @academy/db rejects it with TransactionConnectionLostError, code 08006, when the pool client
  * emitted an `error` event while the transaction held it. pg emits that event when the socket
  * closes or fails or the server sends an error outside a query; a statement that fails on a live
@@ -170,6 +180,17 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * the same way: @academy/db puts StatementConnectionLostError, code 08006, under Drizzle's error
  * when the rejection is the error its pool client emitted; a terminate or a fast shutdown rejects
  * it with the server's 57P01.
+ *
+ * A wait for a connection ends at the pool's connection timeout (createDb's default, 5 s, which
+ * web keeps). A call the pool did not queue, whose new connection did not open within it, logs
+ * connection-failure, from the 08001 of @academy/db's PoolConnectTimeoutError. A call the pool
+ * queued that had no connected client by then logs pool-timeout, from PoolClientTimeoutError:
+ * every client stayed busy, or the new connection the pool opened for the call did not open. The
+ * pool queues every call while it has an idle client, which it keeps for 10 s after its last use
+ * (pg-pool's idle timeout), so a database that stops answering can log pool-timeout and no
+ * connection-failure at all. On pool-timeout, check the database first (pg_isready, or a
+ * statement from outside this process); if it answers, the clients were held by work that does
+ * not end (#376) or by more concurrent work than the pool's clients serve within the timeout.
  *
  * Logged as other: an error a caller rewraps without its code.
  */
