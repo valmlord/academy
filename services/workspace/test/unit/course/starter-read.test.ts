@@ -72,6 +72,14 @@ describe("readStarterFile", () => {
 
     expect(error.reason).toBe("changed-during-read");
   });
+
+  it("refuses a file deleted between walk and read", async () => {
+    const readme = join(starterPath, "README.md");
+
+    const error = await readReadmeAfter(() => rm(readme));
+
+    expect(error.reason).toBe("changed-during-read");
+  });
 });
 
 describe("loadStarter", () => {
