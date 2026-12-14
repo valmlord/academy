@@ -31,9 +31,9 @@ export interface AppDeps {
   /** `POST W/checks/:checkId/run`; required, so a missing runner fails the compile instead of dropping the route. */
   checks: CheckRouteDeps;
   /**
-   * The transcript routes (ADR-0010 item 15): the delete and the capture. Optional so callers that test other
-   * routes need not build a store and a source; main passes it, and I-main-transcripts and I-tr-main-key fail
-   * without it.
+   * The transcript routes (ADR-0010 item 15): the delete, the capture and the read. Optional so callers that
+   * test other routes need not build a store and a source; main passes it, and I-main-transcripts and
+   * I-tr-main-key fail without it.
    */
   transcripts?: TranscriptRouteDeps;
   /** Where pino writes; tests pass a stream they read, the service leaves it to stdout. */

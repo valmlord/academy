@@ -14,6 +14,7 @@ import {
   LessonNotFoundError,
   StarterRefusedError,
   StarterTooLargeError,
+  TranscriptNotFoundError,
   TranscriptStoreError,
   TranscriptTooLargeError,
   WorkspaceBusyError,
@@ -55,6 +56,7 @@ describe("error mapping", () => {
     { error: new LessonNotFoundError("course-a", "x"), status: 404, code: "lesson-not-found" },
     { error: new CheckNotFoundError(), status: 404, code: "check-not-found" },
     { error: new WorkspaceNotFoundError("id"), status: 404, code: "workspace-not-found" },
+    { error: new TranscriptNotFoundError(), status: 404, code: "transcript-not-found" },
     { error: new WorkspaceNotRunningError("id"), status: 409, code: "workspace-not-running" },
     { error: new WorkspaceBusyError("id"), status: 409, code: "workspace-busy" },
     {

@@ -525,6 +525,44 @@ Checked and unchanged: item 3's "Routes take no request body" and "Only `PUT` re
 no body and reads no course); item 11 (no Postgres); item 6's closing rules on bodies and logs (the capture's
 answers and log lines hold no file contents, no Docker text and no key).
 
+- #324 (Proposed), 2026-12-14. Reading a stored transcript (ADR-0013 item 9). Proposed until Stepan accepts it in the
+  #324 PR. Additive within `/v1` (item 2): one route and one error code.
+  - Item 1 as amended by #32: "except `GET W/terminal`, which sets `exposeHeadRoute: false`; a `HEAD` on it answers 404
+    `route-not-found` like any unknown route" reads "except `GET W/terminal` and
+    `GET /v1/users/:userId/transcripts/<path>`, which set `exposeHeadRoute: false`; a `HEAD` on either answers 404
+    `route-not-found` like any unknown route".
+  - Item 3, table, new row: `GET /v1/users/:userId/transcripts/<path>` | 200 `{ "files": [{ "name", "bytes" }] }` or
+    the file's bytes as `application/x-ndjson` (item 15) | 400 `invalid-workspace-key` / `invalid-transcript-request`,
+    401, 404 `transcript-not-found`, 500 `transcript-store-failed`.
+  - Item 6, new row: 404 `transcript-not-found` (no such attempt or session file under the route's user, or the path
+    names another user; message `transcript not found`, the same for each).
+  - Item 6, the `invalid-transcript-request` row added by #327: "the capture's `attemptId` or `since` breaks its rule,
+    item 15" reads "the capture's `attemptId` or `since`, or the read's `path`, breaks its rule, item 15".
+  - Item 6, the `transcript-store-failed` row added by #38 and extended by #327: for a read below the root its reasons
+    are `outside-root` (the path's real location is not below the store root), `symlink`, `not-a-directory`,
+    `not-a-regular-file`, `changed-during-read` (the opened file is not the one the reader walked to) and `unreadable
+    (<errno code>)`, in place of a bare errno code. A failure while the body of a file is read is not this code: before
+    the first byte it answers 500 `internal`, with the JSON body but the file's media type, so a client decides by the
+    status; after it the response is cut with no error body.
+  - Item 6, closing rules: "file contents" reads "file contents (a transcript file read answers that file's bytes as
+    its 200 body, item 15, and logs none of them)". After "An unlisted error is logged by constructor name and `code`
+    only." add "One exception: a read error of a transcript's body that can no longer be answered (the response has
+    started, or the client has gone) is Fastify's to log, at `warn` and with the whole error, its message and stack
+    included; an error from reading an open file names no path." Which request lines hold a read's URL is ADR-0013
+    item 8.
+  - Item 15 gains: "`GET /v1/users/:userId/transcripts/<path>` reads the store. `<path>` is a `transcriptPath` exactly
+    as a capture returned it, or that path, `/` and a `name` from its list. Checked in this order: `userId` (400
+    `invalid-workspace-key`), the shape of `<path>` (400 `invalid-transcript-request`), the user it names against
+    `userId` (404), the store root (500), then the files. A `transcriptPath` answers `{ "files": [{ "name":
+    "<uuid>.jsonl", "bytes": number }] }`, sorted by name; an entry of another name, or that is no regular file, is
+    left out. With a name it answers that file's stored bytes, streamed as `application/x-ndjson`; there is no range
+    and no paging. The service sets no caching or content-sniffing header: a route of web that passes these bytes to a
+    browser sets its own. The service does not know attempts, so web first checks the attempt against the session user
+    (ADR-0007 item 8)."
+
+Checked and unchanged: item 3's "Routes take no request body" and the sentence on which routes read course files (the
+read reads no course); item 8 (a read takes no lock and makes no Docker call); item 11 (no Postgres).
+
 - #344 (Proposed), 2026-12-14. Web calls the capture of item 15. Proposed until Stepan accepts it in the #344 PR. No
   route, field or code changes.
   - Item 7 gains: "`POST W/transcripts/:attemptId` may be repeated. The call runs after the user's earlier captures

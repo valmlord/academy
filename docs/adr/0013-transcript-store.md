@@ -17,7 +17,7 @@ This ADR is shipped in several PRs. An item or residual marked "implemented by #
 whose code is not on main until the PR of #<n> merges; that PR removes its mark. A mark that names two issues waits
 for both: the first of them to merge removes its own number, the second removes the mark. The store and its delete
 shipped with #38; the capture (#327) shipped as its archive read and redactor (#366), the capture itself (#438, for
-#367), its route (#432) and web's call after an attempt's finish (#344); reading is #324.
+#367), its route (#432) and web's call after an attempt's finish (#344); reading shipped with #324.
 
 ## Decision
 1. **Owner and place.** The workspace service owns the store: the compose named volume `transcripts`, mounted
@@ -61,20 +61,39 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    spans two files. Residual 1 lists what it does not catch.
 6. **Delete** (`DELETE /v1/users/:userId/transcripts`, ADR-0010 item 15): removes the user's directory with
    everything in it, staging included, and answers 204 also when nothing existed, so a caller retries until 204.
-7. **Concurrency.** Store operations of one user run one after another under a lock of the store, keyed by user id;
-   no holder of that lock waits for the workspace lock of ADR-0010 item 8. A capture holds that lock and runs to its
-   end when its caller goes away.
+7. **Concurrency.** The delete and the captures of one user run one after another under a lock of the store, keyed
+   by user id; a read takes no lock (item 9); no holder of that lock waits for the workspace lock of ADR-0010 item 8.
+   A capture holds that lock and runs to its end when its caller goes away.
 8. **Logging.** A delete logs its outcome (the user directory removed or absent). A capture that answers 200 logs
    its outcome with its counts, the bytes it wrote, the workspace id and the attempt id. A capture that fails
    while it reads the archive, for a reason other than a bound or a store call, logs a warning with the workspace
    id, the attempt id and an error code or the error's kind; so does a capture that cannot remove its staging. No
-   line holds a name or byte read from an archive, a store path or the key.
-9. **Reading** (implemented by #324; `GET /v1/users/:userId/transcripts/<path>`). The obligation of ADR-0007 item 7
-   (resolve `realpath(root + path)` and refuse anything outside the root) is met by #324. The path is a stored path,
-   which answers the attempt's list of session files, or a stored path and one `<uuid>.jsonl` name, which answers
-   that file's bytes. The reader refuses a path of any other shape before any file system call and answers a path of
-   another user as not found; it refuses a symbolic link on any segment below the root and opens the file without
-   following a link, refusing it unless it is the regular file it walked to.
+   line the store's operations write holds a name or byte read from an archive, a store path or the key. Fastify's
+   own request lines hold the URL of the request at `info`, and a read's URL is a store path, so the read route logs
+   at `warn`: a `GET` that reaches it leaves no line with its URL. Such a read writes a line only when it fails with
+   a 500, or when a read error of its body can no longer be answered (ADR-0010 item 6). A request for such a URL that
+   does not reach the route is still logged with it at `info`: another method, `HEAD` included, or a URL the router
+   refuses (a bad escape, a user id over 100 characters). For the URL of a stored file that line holds the user id
+   and the UUIDs of the attempt and the session, and no byte of the file. Web, the route's one client, is to send
+   only `GET` (#37).
+9. **Reading** (`GET /v1/users/:userId/transcripts/<path>`, ADR-0010 item 15). This route meets the obligation of
+   ADR-0007 item 7 (resolve `realpath(root + path)` and refuse anything outside the root). The path is a stored path,
+   which answers the attempt's list of session files, or a stored path and one `<uuid>.jsonl` name, which answers that
+   file's bytes. The reader refuses a path of any other shape before any file system call and answers a path of another
+   user as not found. A symbolic link it meets on a segment below the root is not read through. The request answers not
+   found when a name is missing behind the link (a dangling link, a directory without the rest of the path), and
+   `transcript-store-failed` otherwise: a link to a place below the root, to a place that is not, to a file where the
+   path needs a directory, or in a loop. A link among an attempt's entries is left out of the list. The file is opened
+   without following a link in its last segment and refused unless it is the regular file the reader walked to. Until
+   the body starts, a path that does not exist is the only file system failure that answers not found, and only when
+   the root, checked again, is there (item 1). A read takes no lock: during a delete of the user it can list fewer files
+   than the attempt had, or none, or answer not found, and a file it opened before the delete is sent to its end, also
+   after the delete answered 204. The service sets no timeout on a read: a client that stops reading can keep the file
+   open, memory of the service in use and a shutdown of the service waiting until it disconnects or the process is
+   killed. The reader's checks are separate calls on path names, so whoever can write in the store could swap a
+   directory between them; that is the service, which changes a stored attempt only by renaming it into place and by
+   deleting it, and the holders of the Docker socket or the volume (residual 9), who can read the store without this
+   route.
 
 ## Alternatives considered
 - Web owns the store: web has no Docker access, so the bytes travel through the service anyway, and the store gets
@@ -125,7 +144,7 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    (apps/web/lib/check-run/transcript-capture.ts).
 8. A change of the CLI's file layout makes captures keep nothing, without an alert.
 9. Readers: the service; every holder of the Docker socket; anyone with the Docker VM's volume directory or a copy;
-   and web and every holder of the service secret through the read route (implemented by #324).
+   and web and every holder of the service secret through the read route.
 10. Staging left by a killed service holds redacted bytes until that attempt's next capture or
     the user's delete.
 11. The learner can replace `~/.claude` or `~/.claude/projects` with a symbolic link. For `~/.claude/projects`

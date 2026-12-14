@@ -1,5 +1,5 @@
 import { constants, type Stats } from "node:fs";
-import { lstat, open, stat } from "node:fs/promises";
+import { type FileHandle, lstat, open, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { CourseFileError } from "../errors.js";
 
@@ -51,10 +51,10 @@ async function requireRootDirectory(root: string): Promise<void> {
 }
 
 /**
- * `lstat` of every segment of `rel` below the course root, refusing a symlink anywhere on the way
- * (ADR-0009 item 2: the real path equals the logical path). A segment that is not followed means a link
- * cannot redirect the read, whatever it points to. A symlink or non-directory refusal names the offending
- * segment; a missing or unreadable one names `rel`.
+ * `lstat` of every segment of `rel` below `root` (the course root or the transcript store), refusing a symlink
+ * anywhere on the way (ADR-0009 item 2: the real path equals the logical path). A segment that is not followed
+ * means a link cannot redirect the read, whatever it points to. A symlink or non-directory refusal names the
+ * offending segment; a missing or unreadable one names `rel`.
  */
 export async function lstatBelowRoot(root: string, rel: string): Promise<Stats> {
   const segments = rel.split("/");
@@ -111,30 +111,28 @@ export interface WalkedFileIdentity {
   size: number;
 }
 
-/** A gone path or a link where the walk saw a regular file: the tree changed after the walk. */
-function readFailureReason(error: unknown): string | undefined {
+/** Gives `refuse` the closed reason of a file-system error; an error that is not a file state is rethrown. */
+function refuseFailure(error: unknown, refuse: (reason: string) => never): never {
   const reason = fsFailureReason(error);
-  if (reason === MISSING || reason === SYMLINK) return CHANGED_DURING_READ;
-  return reason;
+  if (reason === undefined) throw error;
+  return refuse(reason);
 }
 
 /**
- * The bytes of one walked file. It is opened without following a link, and the open file must be the regular
- * file the walk saw (same `(dev, ino)` and size), so a file swapped between the walk and the read is refused
- * instead of copying whatever the new name points to. The read never exceeds the walked size. `refuse` turns
- * a closed reason into the caller's own error; an error that is not a file state is rethrown as it is.
+ * Opens a file the walk saw, without following a link in its last segment and without waiting for a FIFO's
+ * writer, and refuses it unless it is still that regular file (same device, inode and size); the caller closes
+ * the returned handle. `refuse` gets the state as found: `missing` for a gone path, `symlink` for a link.
  */
-export async function readWalkedFile(
+export async function openWalkedFile(
   path: string,
   expected: WalkedFileIdentity,
   refuse: (reason: string) => never,
-): Promise<Buffer> {
-  const fail = (error: unknown): never => {
-    const reason = readFailureReason(error);
-    if (reason === undefined) throw error;
-    return refuse(reason);
-  };
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(fail);
+): Promise<FileHandle> {
+  const fail = (error: unknown): never => refuseFailure(error, refuse);
+  const handle = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  ).catch(fail);
   try {
     const opened = await handle.stat({ bigint: true }).catch(fail);
     const isWalkedFile =
@@ -143,12 +141,34 @@ export async function readWalkedFile(
       opened.ino === expected.ino &&
       Number(opened.size) === expected.size;
     if (!isWalkedFile) return refuse(CHANGED_DURING_READ);
+    return handle;
+  } catch (error: unknown) {
+    await handle.close();
+    throw error;
+  }
+}
+
+/**
+ * The bytes of one walked file. `openWalkedFile` opens it and refuses a file swapped between the walk and the
+ * read; the read never exceeds the walked size. A gone path and a link are both `changed-during-read` here: the
+ * walk saw a regular file. `refuse` turns a closed reason into the caller's own error; an error that is not a
+ * file state is rethrown as it is.
+ */
+export async function readWalkedFile(
+  path: string,
+  expected: WalkedFileIdentity,
+  refuse: (reason: string) => never,
+): Promise<Buffer> {
+  const refuseRead = (reason: string): never =>
+    refuse(reason === MISSING || reason === SYMLINK ? CHANGED_DURING_READ : reason);
+  const handle = await openWalkedFile(path, expected, refuseRead);
+  try {
     const buffer = Buffer.alloc(expected.size);
     let offset = 0;
     while (offset < expected.size) {
       const { bytesRead } = await handle
         .read(buffer, offset, expected.size - offset, offset)
-        .catch(fail);
+        .catch((error: unknown) => refuseFailure(error, refuseRead));
       if (bytesRead === 0) return refuse(CHANGED_DURING_READ);
       offset += bytesRead;
     }
