@@ -21,7 +21,6 @@ import {
   lessonTabsLabel,
   m0LessonNote,
   noCountedCheckNote,
-  paneSwitchLabel,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
@@ -38,6 +37,7 @@ import {
 import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
+import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -599,13 +599,6 @@ function pane(page: Page, which: "lesson" | "environment"): Locator {
   return page.locator(`#${which}-pane`);
 }
 
-/** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
-function switchTab(page: Page, name: string): Locator {
-  return page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name, exact: true });
-}
-
 interface FrameSizes {
   frameWidth: number;
   contentWidth: number;
@@ -1065,48 +1058,17 @@ test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", asyn
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 });
 
-function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
-  return runChecksButton(page).evaluate((button) => {
-    const box = button.getBoundingClientRect();
-    const centre = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return {
-      isAtCentre: centre !== null && button.contains(centre),
-      isInViewport:
-        box.top >= 0 &&
-        box.left >= 0 &&
-        box.bottom <= window.innerHeight &&
-        box.right <= window.innerWidth,
-    };
-  });
-}
-
-async function expectRunButtonInView(page: Page, message: string): Promise<void> {
-  await expect
-    .poll(() => runButtonHit(page), { message })
-    .toEqual({ isAtCentre: true, isInViewport: true });
-}
-
-// AC13 on load: the states the course reaches here are the load states of the first lesson with the
-// environment as it comes up; the run states need runnable checks (#420).
+// AC13 on load: the load states of the first lesson with the environment as it comes up. The states of
+// a run are in check-run.spec.ts (#420): a run going, its result lost, and after a failing run.
 test("E-ac13: a focused run button is the element at its centre, in view, at every size", async ({
   page,
 }) => {
-  for (const { width, height } of [
-    { width: 375, height: 667 },
-    { width: 320, height: 500 },
-    { width: 320, height: 200 },
-    { width: 1280, height: 800 },
-  ]) {
-    await page.setViewportSize({ width, height });
+  for (const size of AC13_SIZES) {
+    await page.setViewportSize(size);
     await page.goto(pathOf(firstLesson));
-    await waitForHydration(runChecksButton(page), `hydrated at ${width}x${height}`);
-    const panes = width < 1024 ? [lessonPaneTabLabel, environmentPaneTabLabel] : [null];
-    for (const paneTab of panes) {
-      if (paneTab !== null) await switchTab(page, paneTab).click();
-      await runChecksButton(page).focus();
+    await waitForHydration(runChecksButton(page), `hydrated at ${size.width}x${size.height}`);
 
-      await expectRunButtonInView(page, `${width}x${height}, ${paneTab ?? "two panes"}`);
-    }
+    await expectRunButtonHit(page, size, "on load");
   }
 });
 
@@ -1275,8 +1237,9 @@ test("E-live-reset: the live containers stay announced under the reset dialog (A
   await expect(page.getByRole("menu")).toBeVisible();
   const item = page.getByRole("menuitem", { name: resetWorkspaceLabel, exact: true });
   await expect(item).toBeVisible();
-  // Enabled exactly while the environment runs (actionsDisabledReason), a taken-over session included; another
-  // spec's page on this lesson can take the session over, so the running status text may never show.
+  // Enabled while the environment runs and no check run is shown (actionsDisabledReason), a taken-over session
+  // included; another spec's page on this lesson can take the session over, so the running status text may never
+  // show.
   await expect(item).not.toHaveAttribute("aria-disabled", "true", {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });

@@ -75,10 +75,11 @@ isSwitchOn("E2E_FIXTURE_COURSE_ROOT");
 isSwitchOn("E2E_VOLUME_RECREATED");
 isSwitchOn("E2E_HANDOVER");
 
-// #106 design 2.8: e2e/environment-actions.spec.ts resets a working folder, so it runs only on a disposable stack
-// (isolated-stack.sh --e2e, CI) and skips with this decision's reason anywhere else. The root .env's names are
-// read in every Playwright process alike, so a switch from the file never counts as one from the shell. Where CI
-// runs the terminal suite, a skip would hide a lost wiring: the config fails at load instead.
+// #106 design 2.8: e2e/environment-actions.spec.ts resets a working folder and e2e/check-run.spec.ts passes a
+// lesson, so they run only on a disposable stack (isolated-stack.sh --e2e, CI) and skip with this decision's
+// reason anywhere else. The root .env's names are read in every Playwright process alike, so a switch from the
+// file never counts as one from the shell. Where CI runs the terminal suite, a skip would hide a lost wiring: the
+// config fails at load instead.
 const rootEnvKeys = readRootEnvKeys({ env: process.env, file: rootEnvFile });
 export const DESTRUCTIVE_E2E = destructiveE2eDecision({ env: process.env, rootEnvKeys, baseURL });
 // e2e/course-unreadable.spec.ts and e2e/course-states.spec.ts change only a container of this compose project,
@@ -95,6 +96,7 @@ const TERMINAL_SPECS = [
   /terminal\.spec\.ts/,
   /region-keys\.spec\.ts/,
   /environment-actions\.spec\.ts/,
+  /check-run\.spec\.ts/,
 ];
 const REGION_KEYS_SPEC = /region-keys\.spec\.ts/;
 
@@ -108,7 +110,10 @@ export default defineConfig({
   testDir: "./e2e",
   forbidOnly: isCi,
   retries: 0,
-  reporter: isCi ? [["github"], ["html", { open: "never" }]] : "list",
+  // The github reporter names no passed test; ci.yml reads the JSON report to show that the passing check run ran.
+  reporter: isCi
+    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: "test-results/e2e.json" }]]
+    : "list",
   use: {
     baseURL,
     trace: "retain-on-failure",

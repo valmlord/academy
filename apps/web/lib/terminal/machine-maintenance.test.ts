@@ -176,10 +176,12 @@ describe("restart and reset", () => {
     },
     { name: "reset", act: (h: Harness) => h.machine.reset(), calls: (h: Harness) => h.resets },
   ])(
-    "M1 $name opens the terminal again when the server refuses because a check runs",
+    "M1 $name opens the terminal again, then names the run, when the server refuses because a check runs",
     async ({ act, calls }) => {
       const h = harness();
       await toRunning(h);
+      const statusAtReport: string[] = [];
+      h.checkRunning.mockImplementation(() => statusAtReport.push(h.status().kind));
 
       act(h);
       calls(h)[0]?.resolve({ kind: "check-running", runningAttemptId: "attempt-1" });
@@ -189,6 +191,8 @@ describe("restart and reset", () => {
       await settle();
       h.lastSocket().attached(false);
 
+      expect(h.checkRunning.mock.calls).toEqual([["attempt-1"]]);
+      expect(statusAtReport).toEqual(["connecting"]);
       expect(statusAfterRefusal).toEqual({ kind: "connecting" });
       expect(h.status()).toEqual({ kind: "running" });
       expect(h.statuses.map((status) => status.kind)).not.toContain("failed");

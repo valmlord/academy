@@ -1,0 +1,341 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { expect, type Locator, type Page, type ViewportSize } from "@playwright/test";
+import {
+  checkRegionHeading,
+  checksPassedStatus,
+  environmentPaneTabLabel,
+  lessonPaneTabLabel,
+  paneSwitchLabel,
+  runChecksLabel,
+} from "../lib/copy";
+import { findLesson } from "../lib/course/view";
+import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
+import {
+  ENVIRONMENT_START_TIMEOUT_MS,
+  expectOutputRow,
+  pathOf,
+  runInTerminal,
+  terminalRows,
+} from "./terminal-page";
+
+// Check bar helpers: check-run.spec.ts presses "run the checks" on the check-run lesson (#420), lesson.spec.ts shares
+// the AC13 check. Not a spec file itself.
+
+/** The lesson's check may take its 30 s `timeoutSec`; the rest is the run's setup and clean-up around it. */
+export const CHECK_RUN_TIMEOUT_MS = 60_000;
+/** Next runs a page's server actions one at a time, so a read can wait for the ones ahead of it. */
+export const ACTION_TIMEOUT_MS = 15_000;
+/**
+ * The end text of a failing run. The same for a format error, which the untouched starter gives where python3 exists,
+ * and for a counted failure, which every run gives where it does not; the ninth counted failure adds a note to it.
+ * The total is a literal because the lesson was chosen for its single counted check, which the run budget and the
+ * reference answers also rely on: a second one has to turn these specs red.
+ */
+export const FAILED_RUN_TEXT = checksPassedStatus(0, 1);
+
+export function checkRegion(page: Page): Locator {
+  return page.getByRole("region", { name: checkRegionHeading, exact: true });
+}
+
+export function statusLine(page: Page): Locator {
+  return checkRegion(page).getByRole("status");
+}
+
+export function runButton(page: Page): Locator {
+  return checkRegion(page).getByRole("button", { name: runChecksLabel, exact: true });
+}
+
+/**
+ * Waits until a press would start a run. The server render has the button disabled, so this also waits for hydration
+ * and for the environment; a run another test left going is waited out.
+ */
+export async function waitUntilRunnable(page: Page): Promise<void> {
+  await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", {
+    timeout: ENVIRONMENT_START_TIMEOUT_MS,
+  });
+}
+
+export async function openCheckLesson(page: Page, lesson: RepoLesson): Promise<void> {
+  await page.goto(pathOf(lesson));
+  await waitUntilRunnable(page);
+}
+
+/**
+ * Presses "run the checks" and waits for the failing run's end. The press disables the button and the end enables it
+ * again, so the same text left on the line by an earlier run does not count as this run's end.
+ */
+export async function failRun(page: Page): Promise<void> {
+  await runButton(page).click();
+  await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", {
+    timeout: CHECK_RUN_TIMEOUT_MS,
+  });
+  await expect(statusLine(page)).toHaveText(FAILED_RUN_TEXT);
+}
+
+/** The four sizes of design/pages/lesson/acceptance.md AC13. */
+export const AC13_SIZES: readonly ViewportSize[] = [
+  { width: 375, height: 667 },
+  { width: 320, height: 500 },
+  { width: 320, height: 200 },
+  { width: 1280, height: 800 },
+];
+/** 64rem: below it the lesson page shows one pane at a time (globals.css). */
+const TWO_PANES_MIN_WIDTH = 1024;
+
+/** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
+export function switchTab(page: Page, name: string): Locator {
+  return page
+    .getByRole("tablist", { name: paneSwitchLabel })
+    .getByRole("tab", { name, exact: true });
+}
+
+function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
+  return runButton(page).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const centre = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return {
+      isAtCentre: centre !== null && button.contains(centre),
+      isInViewport:
+        box.top >= 0 &&
+        box.left >= 0 &&
+        box.bottom <= window.innerHeight &&
+        box.right <= window.innerWidth,
+    };
+  });
+}
+
+/** Polls, because a status above the bar, such as the agent key note, can grow between the focus and a read (#442). */
+export async function expectRunButtonInView(page: Page, message: string): Promise<void> {
+  await expect
+    .poll(() => runButtonHit(page), { message })
+    .toEqual({ isAtCentre: true, isInViewport: true });
+}
+
+/**
+ * AC13 on a page whose viewport already has `size`: the focused run button is the element at its own centre and inside
+ * the viewport, with each pane shown in one-pane mode. Leaves focus on the run button.
+ */
+export async function expectRunButtonHit(
+  page: Page,
+  size: ViewportSize,
+  state: string,
+): Promise<void> {
+  const isOnePane = size.width < TWO_PANES_MIN_WIDTH;
+  const paneTabs = isOnePane ? [lessonPaneTabLabel, environmentPaneTabLabel] : [null];
+  for (const paneTab of paneTabs) {
+    if (paneTab !== null) await switchTab(page, paneTab).click();
+    await runButton(page).focus();
+
+    await expectRunButtonInView(
+      page,
+      `${state}, ${size.width}x${size.height}, ${paneTab ?? "two panes"}`,
+    );
+  }
+}
+
+/**
+ * AC13 in the page's present state, without a reload. Puts the viewport back; leaves focus on the run button and, in
+ * one-pane mode, the environment pane selected.
+ */
+export async function expectRunButtonHitAtEverySize(page: Page, state: string): Promise<void> {
+  const sizeBefore = page.viewportSize();
+  for (const size of AC13_SIZES) {
+    await page.setViewportSize(size);
+    await expectRunButtonHit(page, size, state);
+  }
+  if (sizeBefore !== null) await page.setViewportSize(sizeBefore);
+}
+
+/**
+ * `true` overrides `document.hidden`, `false` removes the override; each call then dispatches `visibilitychange`. No
+ * way tried in Playwright 1.64.1's Chromium made `document.hidden` true, so this proves the page's listener and not
+ * that a browser fires the event.
+ */
+export async function setTabHidden(page: Page, isHidden: boolean): Promise<void> {
+  await page.evaluate((isTabHidden) => {
+    if (isTabHidden) {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    } else {
+      Reflect.deleteProperty(document, "hidden");
+    }
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, isHidden);
+}
+
+const SHOWN_TEXTS_KEY = "__e2eCheckStatusTexts";
+
+export interface ShownText {
+  text: string;
+  /** `performance.now()` of the page when the text was rendered. */
+  at: number;
+}
+
+function isShownText(value: unknown): value is ShownText {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof Reflect.get(value, "text") === "string" &&
+    typeof Reflect.get(value, "at") === "number"
+  );
+}
+
+/** Records every text the check status line changes to from now on; a second call starts over. */
+export async function recordStatusLine(page: Page): Promise<void> {
+  await statusLine(page).evaluate((line, key) => {
+    const shown: { text: string; at: number }[] = [];
+    Reflect.set(window, key, shown);
+    let last = line.textContent ?? "";
+    new MutationObserver(() => {
+      const text = line.textContent ?? "";
+      if (text === last) return;
+      last = text;
+      shown.push({ text, at: performance.now() });
+    }).observe(line, { childList: true, characterData: true, subtree: true });
+  }, SHOWN_TEXTS_KEY);
+}
+
+export async function shownTexts(page: Page): Promise<ShownText[]> {
+  const shown = await page.evaluate((key): unknown => Reflect.get(window, key), SHOWN_TEXTS_KEY);
+  if (!Array.isArray(shown) || !shown.every(isShownText)) {
+    throw new Error("the check status line was not recorded");
+  }
+  return shown;
+}
+
+export async function shownTextValues(page: Page): Promise<string[]> {
+  return (await shownTexts(page)).map(({ text }) => text);
+}
+
+export interface CheckStateReads {
+  /** Check-state reads answered to the page so far. */
+  count: number;
+}
+
+// Only the check state carries this key among the lesson page's server action answers.
+const CHECK_STATE_KEY = "latestFinishedAttempt";
+
+/**
+ * Counts the check-state reads the page gets. Chromium keeps no body for a server action's answer, so the calls
+ * (header `next-action`, posted to the page's own URL) go through a route that passes them on.
+ */
+export async function countCheckStateReads(
+  page: Page,
+  lesson: RepoLesson,
+): Promise<CheckStateReads> {
+  const reads: CheckStateReads = { count: 0 };
+  await page.route(
+    (url) => url.pathname === pathOf(lesson),
+    async (route) => {
+      if (route.request().headers()["next-action"] === undefined) {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      const body = await response.text();
+      await route.fulfill({ response, body });
+      if (body.includes(CHECK_STATE_KEY)) reads.count += 1;
+    },
+  );
+  return reads;
+}
+
+/**
+ * Shows the tab until two more check-state reads were answered. The page issues no visibility read while one is
+ * pending, so the second answer proves that the first one was applied.
+ */
+export async function showUntilReadApplied(page: Page, reads: CheckStateReads): Promise<void> {
+  const before = reads.count;
+  await expect
+    .poll(
+      async () => {
+        await setTabHidden(page, true);
+        await setTabHidden(page, false);
+        return reads.count - before;
+      },
+      { message: "check-state reads after the tab was shown", timeout: ACTION_TIMEOUT_MS },
+    )
+    .toBeGreaterThanOrEqual(2);
+}
+
+export interface HeldStreams {
+  /** The events URLs the page asked for. */
+  urls: string[];
+  /** Answers the held streams, and every later one, with 404. */
+  refuse(): void;
+  stop(): Promise<void>;
+}
+
+/** Leaves every result stream of the page without an answer until `refuse()`; none reaches the server. */
+export async function holdCheckStreams(page: Page): Promise<HeldStreams> {
+  const streamUrl = /\/attempts\/[^/]+\/events$/;
+  const urls: string[] = [];
+  let refuse: () => void = () => undefined;
+  const isRefused = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  await page.route(streamUrl, async (route) => {
+    urls.push(route.request().url());
+    await isRefused;
+    await route.fulfill({ status: 404 });
+  });
+  return { urls, refuse, stop: () => page.unroute(streamUrl) };
+}
+
+/** Waits for a run's end on its events URL, past the page's own routes. */
+export async function waitForRunEnd(page: Page, streamUrl: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(streamUrl, { timeout: CHECK_RUN_TIMEOUT_MS });
+        return (await response.text()).includes('"type":"end"');
+      },
+      { message: "the run's end on its stream", timeout: CHECK_RUN_TIMEOUT_MS },
+    )
+    .toBe(true);
+}
+
+/** Asks the workspace's own shell; the typed line holds no row the pattern matches. */
+export async function hasWorkspacePython3(page: Page): Promise<boolean> {
+  const pattern = /^python3-(\d+)$/;
+  await runInTerminal(page, 'echo "python3-$(command -v python3 >/dev/null; echo $?)"');
+  let exitCode: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        exitCode = (await terminalRows(page))
+          .map((row) => pattern.exec(row)?.[1])
+          .find((code) => code !== undefined);
+        return exitCode;
+      },
+      { message: "the shell said whether python3 exists", timeout: ACTION_TIMEOUT_MS },
+    )
+    .toBeDefined();
+  return exitCode === "0";
+}
+
+/** The lesson's reference answers on one line, read from the repository so that no answer is written into a spec. */
+async function referenceAnswers(lesson: RepoLesson): Promise<string> {
+  const found = findLesson(await repoCourse(), lesson.view.id);
+  if (found === undefined) throw new Error(`lesson ${lesson.view.id} is not visible`);
+  const file = path.join(REPO_COURSE_ROOT, found.node.dir, "checks/reference/answers.json");
+  const answers: unknown = JSON.parse(await readFile(file, "utf8"));
+  return JSON.stringify(answers);
+}
+
+/**
+ * Types the reference answers into answers.json and waits until the file has their size. A failed test's trace, which
+ * CI uploads, holds the typed answers: fine only while the reference file itself is public.
+ */
+export async function writeReferenceAnswers(page: Page, lesson: RepoLesson): Promise<void> {
+  const answers = await referenceAnswers(lesson);
+  if (answers.includes("'")) throw new Error("the reference answers hold a single quote");
+  const sizeWithNewline = Buffer.byteLength(answers) + 1;
+  await runInTerminal(page, `printf '%s\\n' '${answers}' > answers.json`);
+  await expectOutputRow(
+    page,
+    'echo "size-$(($(wc -c < answers.json)))"',
+    `size-${sizeWithNewline}`,
+  );
+}

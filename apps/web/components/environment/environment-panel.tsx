@@ -8,7 +8,7 @@ import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { regionStep } from "@/components/region-cycle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { checkBarEnvironment } from "@/lib/check-bar/status-line";
+import { actionsDisabledReason, checkBarEnvironment } from "@/lib/check-bar/status-line";
 import {
   environmentRegionHeading,
   environmentTabsLabel,
@@ -137,6 +137,9 @@ export function EnvironmentPanel({
   const isMac = useIsMac();
   const hintId = useId();
   const headingId = useId();
+  const layout = useLessonLayout();
+  // A dependency of the terminal effect below: the layout keeps its identity.
+  const attachCheckRun = layout?.attachCheckRun;
 
   // The next three effects run in this order on mount (#106 design 2.5): the stored mode is read first, the toggle
   // apply finds no terminal yet, and the terminal effect applies the mode once at creation, so a remembered "on"
@@ -186,6 +189,7 @@ export function EnvironmentPanel({
       clock: browserClock,
       onSessionExpired: () => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)),
       onStatus: setStatus,
+      onCheckRunning: (attemptId) => attachCheckRun?.(attemptId),
       reconnectAttempts,
       startSlowSeconds,
     });
@@ -215,7 +219,7 @@ export function EnvironmentPanel({
       // Disposes the terminal too (row 38).
       machine.unmount();
     };
-  }, [actions, createTerminal, hintId, reconnectAttempts, startSlowSeconds]);
+  }, [actions, attachCheckRun, createTerminal, hintId, reconnectAttempts, startSlowSeconds]);
 
   const isRunning = status !== null && isEnvironmentRunning(status);
 
@@ -258,7 +262,6 @@ export function EnvironmentPanel({
   const view = status === null ? null : statusView(status);
   const attention = view?.attention ?? null;
   const checkEnvironment = checkBarEnvironment(status);
-  const layout = useLessonLayout();
   const setEnvironmentAttention = layout?.setEnvironmentAttention;
   const setCheckEnvironment = layout?.setCheckEnvironment;
 
@@ -306,7 +309,7 @@ export function EnvironmentPanel({
         onAct={act}
         actionsMenu={
           <ActionsMenu
-            isEnvironmentRunning={isRunning}
+            disabledReason={actionsDisabledReason(layout?.checkView ?? null, checkEnvironment)}
             isScreenReaderMode={isScreenReaderMode}
             onRestart={() => machineRef.current?.restart()}
             onReset={() => machineRef.current?.reset()}

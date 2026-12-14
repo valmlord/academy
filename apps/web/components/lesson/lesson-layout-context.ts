@@ -9,7 +9,8 @@ import type { LessonPane } from "./lesson-panels";
 // What the two-pane lesson layout shares with the panes and the check bar inside it (#106 design
 // 2.2): which pane the one-pane mode shows, whether the environment needs attention, which the
 // environment switch tab names, the environment as the check bar's R1 reasons read it, what the
-// check bar's results button does, and the check bar's view, which the checks tab reads.
+// check bar's results button does, the check bar's view, which the checks tab and the actions menu
+// read, and the way the environment panel hands the check bar a run to follow.
 
 export interface ShowPaneOptions {
   /** Focus the same-valued tab in the newly shown pane's switch (proto.js: the twin tab). */
@@ -36,6 +37,12 @@ export interface LessonLayoutContextValue {
    */
   checkView: CheckBarView | null;
   setCheckView(view: CheckBarView | null): void;
+  /**
+   * Makes the check bar follow a run the server named when it refused a restart or a reset (F11,
+   * B7). Keeps one identity for the layout's life; does nothing while no check bar is mounted.
+   */
+  attachCheckRun(attemptId: string): void;
+  setAttachCheckRun(attach: (attemptId: string) => void): void;
 }
 
 export function isLessonPane(value: unknown): value is LessonPane {
