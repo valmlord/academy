@@ -371,9 +371,21 @@ describe("a transcript capture whose path is not stored", () => {
   it.each([
     { cause: "the port rejects", makePort: () => captureDuring(broken, STORED), refused: [] },
     {
-      cause: "the log sink throws on the capture's record",
+      cause: "the log sink throws on the record of a refused capture",
       makePort: () => scriptedCapture([{ kind: "refused", httpStatus: 400 }]),
       refused: [{ event: "capture-refused", ...IDS, httpStatus: 400 }],
+    },
+    {
+      cause: "the log sink throws on the record of a path the database refused",
+      makePort: () => scriptedCapture([{ kind: "answered", transcriptPath: "../x" }]),
+      refused: [
+        {
+          event: "capture-store-failed",
+          ...IDS,
+          failure: "check-violation",
+          constraint: "other",
+        },
+      ],
     },
   ])("I-cap-8 settles captured with no path and no further record when $cause", async (row) => {
     const refused: CheckRunLogRecord[] = [];
