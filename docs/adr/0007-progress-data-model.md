@@ -695,7 +695,7 @@ The ADR's status stays Accepted. The store is ADR-0013.
   ("resolves `realpath(root + path)` and refuses anything outside the root") is unchanged and is met by #324
   (ADR-0013 item 9).
 - Item 8, "Requirement on the workspace API (#31): it returns ... the transcript path to `apps/web`": the capture
-  answer is that return (implemented by #327).
+  answer is that return.
 
 Checked and unchanged: the Consequences bullet "Transcripts survive the database cascade; the account-deletion flow
 (#78) deletes them." (ADR-0013 residual 7), item 6 of the #101 amendment (the cascade covers Postgres rows only), item 8 "Every route or

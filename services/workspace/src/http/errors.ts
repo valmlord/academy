@@ -9,6 +9,7 @@ import {
   DockerResponseShapeError,
   DockerUnavailableError,
   ImageMissingError,
+  InvalidTranscriptRequestError,
   InvalidWorkspaceKeyError,
   LessonHasNoWorkspaceError,
   LessonNotFoundError,
@@ -43,6 +44,7 @@ type ErrorClass = abstract new (...args: never[]) => Error;
 /** Our classes, in the order checked; each answer's status and code are ADR-0010's. */
 const CLASS_MAP: ReadonlyArray<readonly [ErrorClass, number, string]> = [
   [InvalidWorkspaceKeyError, 400, "invalid-workspace-key"],
+  [InvalidTranscriptRequestError, 400, "invalid-transcript-request"],
   [LessonNotFoundError, 404, "lesson-not-found"],
   [CheckNotFoundError, 404, "check-not-found"],
   [WorkspaceNotFoundError, 404, "workspace-not-found"],

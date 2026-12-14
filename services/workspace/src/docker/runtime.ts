@@ -66,7 +66,9 @@ export interface DockerRuntimeOptions {
   limits: WorkspaceLimits;
   /**
    * The agent key every terminal shell gets (ADR-0002 item 14), `null` for none. Required, so the service's wiring
-   * cannot drop it by omission; only this adapter holds it, never the registry or the sessions.
+   * cannot drop it by omission. This adapter puts it into a terminal shell's exec `Env` and nowhere else; the
+   * transcript capture gets the same key from the wiring, to redact it (ADR-0013 item 5). The registry and the
+   * sessions never get it.
    */
   agentApiKey: string | null;
   /** The starter tar's mtime; injected so the archive stays a pure function of its inputs. */

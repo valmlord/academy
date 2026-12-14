@@ -33,7 +33,8 @@
     result as `Promise<unknown>`, and zod validates each response before use, because the community types put
     `any` in dozens of places. Only `src/docker/engine.ts` imports dockerode (a unit test walks `src/` for it).
   - `tar-stream@3.2.2` builds the starter archive in memory, because the service sets owner, group and mode per
-    entry and refuses symlinks before packing.
+    entry and refuses symlinks before packing; the transcript capture (ADR-0013 item 3) reads Docker's archive of
+    the agent CLI's session tree with its `extract`.
   - zod at the HTTP boundary (path parameters parsed in each handler), without a Fastify type provider.
   - `fast-check@4.10.2` (dev) for property-based unit tests.
   - Integration tests run against the real Docker daemon; their helpers create, inspect and remove test objects

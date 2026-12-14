@@ -896,7 +896,7 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     service's whole grant over workspaces; the store holds nothing the service executes, and from #327 on it holds
     copies of session files.
   - Item 14, "Where copies can go", gains after "(the agent CLI's transcripts and its record of the approval)": "; the
-    transcript store (ADR-0013) when a capture copies a session file (implemented by #327), in every form but the
+    transcript store (ADR-0013) when a capture copies a session file, in every form but the
     occurrences the capture replaces (ADR-0013 item 5, residual 1)".
 - #330 (Proposed), 2026-12-05. The egress proxy's own error answers half-close toward the client like its refusals,
   so a client that keeps sending, but sends no further request other than a `CONNECT`, and reads before the drain

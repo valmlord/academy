@@ -21,7 +21,8 @@
   the terminal (#32), running checks (#34), mentor (the agent SDK) and transcripts. The only service with
   access to Docker (the socket is bind-mounted, ADR-0002 item 1). Reads `course/` read-only at `/course`, to copy
   a lesson's starter into the workspace volume. Writes the transcript store, the named volume `transcripts` at
-  `/transcripts` (ADR-0013). Its HTTP API is ADR-0010, reachable only from web (client in #32).
+  `/transcripts`: copies of the learner's agent CLI sessions, read from the workspace's archive (ADR-0013).
+  Its HTTP API is ADR-0010, reachable only from web (client in #32).
 - **packages/lesson-schema**: the lesson contract (ADR-0001) and its validator.
 - **packages/db**: schema and migrations (Drizzle).
 - **images/workspace**: the workspace image (Ubuntu 24.04, the agent CLI, the lesson toolchains; ADR-0002 item 10),

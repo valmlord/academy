@@ -31,7 +31,8 @@ export interface WorkspaceBody {
   limits: WorkspaceLimits;
 }
 
-// Anything that is not a map of strings is no key at all; parseWorkspaceKey then names the first field.
+// Anything that is not a map of strings is no key at all: keyOf then names the first broken key field and userIdOf
+// `userId`. Other parameters (a capture's `attemptId`, a check's `checkId`) pass through for their route to check.
 const pathParams = z.record(z.string(), z.string()).catch({});
 
 /** The checked key of a lesson route; the first broken part throws `InvalidWorkspaceKeyError` (400). */

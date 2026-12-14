@@ -126,7 +126,12 @@ async function main(): Promise<void> {
     limits: config.limits,
     terminals,
     checks: { runner: checks, readCourse },
-    transcripts: new TranscriptStore(config.transcriptStoreRoot),
+    transcripts: {
+      store: new TranscriptStore(config.transcriptStoreRoot),
+      source: runtime,
+      agentApiKey: config.agentApiKey,
+      instance: config.instance,
+    },
   });
   logTarget.current = app.log;
 
