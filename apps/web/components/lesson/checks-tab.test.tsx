@@ -28,11 +28,12 @@ import { LESSON_PANE_IDS, type LessonTab } from "./lesson-panels";
 import { LessonTabs } from "./lesson-tabs";
 
 // CT (#409): the checks tab in the real lesson layout beside a real check bar (CheckBarPanel over a
-// real machine, with fake server actions and streams). The tab's name follows the bar's view, and
-// the bar's results button opens the tab.
+// real machine, with fake server actions and streams). The tab's name and its running icon follow
+// the bar's view, and the bar's results button opens the tab.
 
 const LESSON_URL = "/courses/c/lessons/l?tab=theory#part-one";
 const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
+const RUNNING_ICON = 'svg[data-status="running"]';
 // Not the default (5), so the give-up row counts its own tries.
 const RECONNECT_ATTEMPTS = 2;
 // machine.ts RECONNECT_DELAY_MS: the wait before each retry of a reconnect cycle.
@@ -213,7 +214,7 @@ describe("the checks tab's name (AC6)", () => {
     },
     {
       id: "CT-name-4",
-      behaviour: "drops the hidden words once the end read answers",
+      behaviour: "drops the icon and the hidden words once the end read answers",
       initial: stateResult(runningState("a1")),
       arrange: async (page) => {
         endRun(page);
@@ -223,7 +224,7 @@ describe("the checks tab's name (AC6)", () => {
     },
     {
       id: "CT-name-5",
-      behaviour: "drops the hidden words when the stream gives up",
+      behaviour: "drops the icon and the hidden words when the stream gives up",
       initial: stateResult(runningState("a1")),
       arrange: (page) => {
         act(() => lastStream(page).open());
@@ -237,7 +238,7 @@ describe("the checks tab's name (AC6)", () => {
     },
     {
       id: "CT-name-6",
-      behaviour: "drops the hidden words when the session ends during the run",
+      behaviour: "drops the icon and the hidden words when the session ends during the run",
       initial: stateResult(runningState("a1")),
       arrange: (page) => {
         act(() => lastStream(page).refuse(401));
@@ -246,7 +247,7 @@ describe("the checks tab's name (AC6)", () => {
     },
     {
       id: "CT-name-7",
-      behaviour: "has no hidden words with no run",
+      behaviour: "has no icon and no hidden words with no run",
       initial: stateResult(idleState()),
       arrange: () => undefined,
       name: checksTabLabel,
@@ -256,17 +257,28 @@ describe("the checks tab's name (AC6)", () => {
 
     await arrange(page);
 
-    expect(screen.getByRole("tab", { name })).toHaveAttribute("id", "tab-checks");
+    const tab = screen.getByRole("tab", { name });
+    expect(tab).toHaveAttribute("id", "tab-checks");
+    expect(tab.querySelectorAll(RUNNING_ICON), "running icons in the tab").toHaveLength(
+      name === RUNNING_NAME ? 1 : 0,
+    );
   });
 
-  it("CT-name-8 adds only hidden words while a run is going, no icon", () => {
+  it("CT-name-8 adds a running icon, then hidden words, after the label while a run goes", () => {
     renderPage({ initial: stateResult(runningState("a1")) });
 
-    // jsdom applies no CSS: in a browser the `sr-only` class is what keeps the words unseen.
     const tab = screen.getByRole("tab", { name: RUNNING_NAME });
-    expect(tab.firstChild?.textContent, "the visible text").toBe(checksTabLabel);
-    expect(tab.children, "the hidden words are the trigger's only element").toHaveLength(1);
-    expect(tab.lastElementChild).toHaveClass("sr-only");
+
+    // Nodes, not elements: the label is a text node, so `children` cannot see an icon before it.
+    expect(tab.childNodes, "the label, the icon and the hidden words only").toHaveLength(3);
+    const [label, icon, hiddenWords] = tab.childNodes;
+    expect(label?.nodeType, "the label is a text node").toBe(Node.TEXT_NODE);
+    expect(label?.textContent).toBe(checksTabLabel);
+    expect(icon).toBe(tab.querySelector(RUNNING_ICON));
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    // jsdom applies no CSS: in a browser the `sr-only` class is what keeps the words unseen.
+    expect(hiddenWords).toHaveClass("sr-only");
+    expect(hiddenWords?.textContent).toBe(checksRunningTabSuffix);
   });
 });
 

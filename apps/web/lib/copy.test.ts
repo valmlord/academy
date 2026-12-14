@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  checksEmptyText,
   checksHeading,
   checksPassedStatus,
   checksRunningTabSuffix,
@@ -105,6 +106,12 @@ describe("lesson checks tab copy", () => {
       constant: "noCountedCheckNote",
       text: noCountedCheckNote,
       row: "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса",
+    },
+    {
+      id: "U-copy-2e",
+      constant: "checksEmptyText",
+      text: checksEmptyText,
+      row: 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.',
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);

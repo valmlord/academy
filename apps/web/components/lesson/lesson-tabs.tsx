@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
 import {
@@ -36,8 +37,8 @@ export function LessonTabs({
   const showPane = layout?.showPane;
   const setOpenCheckResults = layout?.setOpenCheckResults;
   const checkView = layout?.checkView ?? null;
-  // AC6: exactly while the check bar shows the run going, the name gains words that are read, not
-  // shown. The trigger draws no running icon yet (#424).
+  // AC6: exactly while the check bar shows the run going, the trigger gains the running icon and
+  // words that are read, not shown; the icon is `aria-hidden`, so only the words join the name.
   const isRunGoing = checkView !== null && isRunShown(checkView);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const isHeadingFocusPendingRef = useRef(false);
@@ -85,7 +86,12 @@ export function LessonTabs({
         {hasChecksTab ? (
           <TabTrigger value="checks">
             {checksTabLabel}
-            {isRunGoing ? <span className="sr-only">{checksRunningTabSuffix}</span> : null}
+            {isRunGoing ? (
+              <>
+                <StatusIcon kind="running" />
+                <span className="sr-only">{checksRunningTabSuffix}</span>
+              </>
+            ) : null}
           </TabTrigger>
         ) : null}
       </TabsList>
