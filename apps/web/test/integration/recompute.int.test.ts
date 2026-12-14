@@ -212,7 +212,8 @@ describe("I-recompute recomputeOutcomesOnStartup", () => {
     for (const lessonId of ["l1", "l2"]) {
       await finishedAttempt(db.db, key(lessonId), [{ checkId: "a", status: "passed" }]);
     }
-    const holder = createDb(db.url);
+    // Longer than the release timer, so the server never ends the hold first.
+    const holder = createDb(db.url, { idleInTransactionTimeoutMs: 2 * LOCKED_CALL_BOUND_MS });
     let release: () => void = () => undefined;
     const released = new Promise<void>((resolve) => {
       release = resolve;

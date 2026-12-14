@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
-import { createDb, type Database, type DbHandle } from "../../src/client.js";
+import { type CreateDbOptions, createDb, type Database, type DbHandle } from "../../src/client.js";
 import {
   PoolClientTimeoutError,
   StatementConnectionLostError,
@@ -225,16 +225,14 @@ interface CheckedOutArrangement {
 }
 
 /** A pool with the default logger whose one client is idle after a warm-up query. */
-async function checkedOutArrangement(sessionOptions?: string): Promise<CheckedOutArrangement> {
+async function checkedOutArrangement(
+  options: CreateDbOptions = {},
+): Promise<CheckedOutArrangement> {
   const url = await database();
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const collector = uncaughtErrors();
   collectors.push(collector);
-  const handleUrl = new URL(url);
-  if (sessionOptions !== undefined) {
-    handleUrl.searchParams.set("options", sessionOptions);
-  }
-  const handle = createDb(handleUrl.toString());
+  const handle = createDb(url, options);
   handles.push(handle);
   await handle.db.execute(sql`SELECT 1`);
   return { url, handle, consoleError, escaped: collector.escaped };
@@ -491,8 +489,10 @@ describe("createDb transactions", () => {
   });
 });
 
-// The server ends a session idle inside a transaction this long with 25P03.
-const IDLE_IN_TRANSACTION_SESSION_OPTION = "-c idle_in_transaction_session_timeout=500";
+// The server ends a session idle inside a transaction this long with 25P03. Far above the gap
+// between two statements here (POLL_MS at most, plus a round trip), and far below SETTLE_LIMIT_MS,
+// so a holder the server does not end fails the test on that limit.
+const IDLE_IN_TRANSACTION_TEST_MS = 1_000;
 
 function capturedClient(pool: pg.Pool): () => pg.PoolClient {
   let last: pg.PoolClient | undefined;
@@ -530,6 +530,13 @@ function rejectionOf(transaction: Promise<unknown>, what: string): Promise<unkno
   );
 }
 
+interface LostConnectionRow {
+  case: string;
+  options: CreateDbOptions;
+  trigger: (url: string, client: pg.PoolClient) => Promise<void>;
+  line: RegExp;
+}
+
 describe("createDb lost connections", () => {
   it("I-lost-1 rejects with TransactionConnectionLostError when the backend is terminated during an active statement", async () => {
     const { url, handle, escaped } = await checkedOutArrangement();
@@ -556,22 +563,22 @@ describe("createDb lost connections", () => {
     await closeWithinLimit(handle);
   });
 
-  it.each([
+  it.each<LostConnectionRow>([
     {
       case: "terminated",
-      sessionOptions: undefined,
+      options: {},
       trigger: (url: string, _client: pg.PoolClient) => terminateOtherSessions(url),
       line: /\(57P01\): /,
     },
     {
       case: "idle-in-transaction timeout",
-      sessionOptions: IDLE_IN_TRANSACTION_SESSION_OPTION,
+      options: { idleInTransactionTimeoutMs: IDLE_IN_TRANSACTION_TEST_MS },
       trigger: async (_url: string, _client: pg.PoolClient) => undefined,
       line: /\(25P03\): /,
     },
     {
       case: "socket destroyed",
-      sessionOptions: undefined,
+      options: {},
       trigger: async (_url: string, client: pg.PoolClient) => {
         client.connection.stream.destroy();
       },
@@ -580,9 +587,7 @@ describe("createDb lost connections", () => {
   ])(
     "I-lost-2 rejects with TransactionConnectionLostError when the connection is lost between two statements ($case)",
     async (row) => {
-      const { url, handle, consoleError, escaped } = await checkedOutArrangement(
-        row.sessionOptions,
-      );
+      const { url, handle, consoleError, escaped } = await checkedOutArrangement(row.options);
       const acquired = capturedClient(poolOf(handle));
 
       const rejection = await rejectionOf(
@@ -743,6 +748,121 @@ describe("createDb lost connections", () => {
       /^@academy\/db: checked-out pool client error \(unknown\): /,
     );
     expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+});
+
+/**
+ * Waits, inside the transaction `tx`, until another session waits for a lock it holds. Each poll is
+ * a statement of `tx`, so its idle time starts again after the last one.
+ */
+async function waitForBlockedSession(tx: Pick<Database, "execute">): Promise<void> {
+  const deadline = Date.now() + SETTLE_LIMIT_MS;
+  while (Date.now() < deadline) {
+    // Not pg_stat_activity: Postgres keeps one snapshot of it for the whole transaction.
+    const { rows } = await tx.execute(
+      sql`SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))`,
+    );
+    if (rows.length > 0) {
+      return;
+    }
+    await sleep(POLL_MS);
+  }
+  throw new Error(`no session waited for this transaction within ${SETTLE_LIMIT_MS} ms`);
+}
+
+describe("createDb idle-in-transaction timeout", () => {
+  it("I-idle-1 opens sessions with a 10 s bound when no option is given", async () => {
+    const handle = await openHandle();
+
+    const shown = await handle.db.execute(sql`SHOW idle_in_transaction_session_timeout`);
+
+    expect(shown.rows).toEqual([{ idle_in_transaction_session_timeout: "10s" }]);
+  });
+
+  it("I-idle-2 ends a transaction that holds a row lock and stalls, so the writer waiting for the row gets it", async () => {
+    const { url, handle, consoleError, escaped } = await checkedOutArrangement({
+      idleInTransactionTimeoutMs: IDLE_IN_TRANSACTION_TEST_MS,
+    });
+    const writer = createDb(url);
+    handles.push(writer);
+    await writer.db.execute(sql`CREATE TABLE probe_rows (id integer PRIMARY KEY, n integer)`);
+    await writer.db.execute(sql`INSERT INTO probe_rows (id, n) VALUES (1, 0)`);
+    let signalLocked: () => void = () => undefined;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    let endStall: () => void = () => undefined;
+    const stall = new Promise<void>((resolve) => {
+      endStall = resolve;
+    });
+    let hasSeenWriterWait = false;
+
+    const holderOutcome = handle.db
+      .transaction(async (tx) => {
+        await tx.execute(sql`UPDATE probe_rows SET n = n + 1 WHERE id = 1`);
+        signalLocked();
+        await waitForBlockedSession(tx);
+        hasSeenWriterWait = true;
+        await stall;
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    try {
+      await settleWithin(Promise.race([locked, holderOutcome]), "the holder taking the row lock");
+      const written = await settleWithin(
+        writer.db.execute(sql`UPDATE probe_rows SET n = n + 10 WHERE id = 1 RETURNING n`),
+        "the writer behind the stalled holder",
+      );
+      // The FATAL is read before the callback goes on, so its COMMIT always meets a lost
+      // connection.
+      await waitUntil(() => consoleError.mock.calls.length > 0, "the checked-out client error");
+      endStall();
+      const rejection = await settleWithin(holderOutcome, "the stalled transaction");
+
+      expect(hasSeenWriterWait).toBe(true);
+      // 11 would mean the ended holder's own write was applied.
+      expect(written.rows).toEqual([{ n: 10 }]);
+      expectConnectionLost(rejection, url);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(consoleError.mock.calls[0]?.[0]).toMatch(/\(25P03\): /);
+      expect(escaped).toEqual([]);
+      await closeWithinLimit(handle);
+    } finally {
+      // Lets the callback settle when a step above failed; a checked-out client would block
+      // close().
+      endStall();
+      await holderOutcome;
+    }
+  });
+
+  it("I-idle-3 does not end a transaction whose statement waits for a lock longer than the bound", async () => {
+    const { url, handle } = await checkedOutArrangement({
+      idleInTransactionTimeoutMs: IDLE_IN_TRANSACTION_TEST_MS,
+    });
+    await handle.db.execute(sql`CREATE TABLE probe_rows (id integer PRIMARY KEY, n integer)`);
+    await handle.db.execute(sql`INSERT INTO probe_rows (id, n) VALUES (1, 0)`);
+    const holder = await openClient(url);
+    try {
+      await holder.query("BEGIN");
+      await holder.query("UPDATE probe_rows SET n = n + 1 WHERE id = 1");
+      const outcome = handle.db
+        .transaction(
+          async (tx) =>
+            (await tx.execute(sql`UPDATE probe_rows SET n = n + 10 WHERE id = 1 RETURNING n`)).rows,
+        )
+        .catch((error: unknown) => error);
+      await waitForLockWait(url);
+
+      await sleep(2 * IDLE_IN_TRANSACTION_TEST_MS);
+      await holder.query("COMMIT");
+
+      expect(await settleWithin(outcome, "the waiting transaction")).toEqual([{ n: 11 }]);
+    } finally {
+      await holder.end();
+    }
     await closeWithinLimit(handle);
   });
 });
