@@ -1,6 +1,7 @@
-// Whether the destructive e2e spec may run (#106 design 2.8, D8): e2e/environment-actions.spec.ts restarts and
-// resets a working folder of the signed-in user, so it runs only on a disposable stack, never on the owner's,
-// whatever the root .env holds. And where it must run, CI's terminal suite, a skip fails the run.
+// Whether the destructive e2e specs may run (#106 design 2.8, D8): e2e/environment-actions.spec.ts restarts and
+// resets a working folder of the signed-in user, and e2e/check-run.spec.ts (#420) writes into one and passes a
+// lesson, so they run only on a disposable stack, never on the owner's, whatever the root .env holds. And where
+// they must run, CI's terminal suite, a skip fails the run.
 // Erasable syntax only (no enum, namespace or parameter property): playwright.config.ts imports this file by its
 // .ts path, as it does lib/root-env.ts.
 
@@ -86,7 +87,8 @@ export function destructiveE2eDecision({
 export class DestructiveE2eSkippedInCiError extends Error {
   constructor(reason: string) {
     super(
-      `CI runs the terminal suite (E2E_TERMINAL=1), but e2e/environment-actions.spec.ts would skip: ${reason}. ` +
+      "CI runs the terminal suite (E2E_TERMINAL=1), but e2e/environment-actions.spec.ts and " +
+        `e2e/check-run.spec.ts would skip: ${reason}. ` +
         "Check that the ci.yml e2e step sets E2E_DISPOSABLE_STACK and E2E_BASE_URL, that turbo.json test:e2e " +
         "passThroughEnv lists both, and that the root .env (.env.example without its WEB_PORT line in CI) defines neither.",
     );

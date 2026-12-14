@@ -161,7 +161,10 @@ Plain `pnpm test:e2e` against your own stack skips the specs that type into a te
 opens lesson pages, which starts those lessons' workspaces and can take over a terminal you have open on one of
 them. `E2E_TERMINAL=1` runs the terminal specs; only CI and `isolated-stack.sh --e2e` set it, so do not set it
 against your own stack. `E2E_DISPOSABLE_STACK=1` is set only by CI and `isolated-stack.sh --e2e`; it allows
-`environment-actions.spec.ts`, which resets a working folder, and is ignored when it comes from `.env`.
+`environment-actions.spec.ts`, which resets a working folder, and `check-run.spec.ts`, which passes a lesson, and is
+ignored when it comes from `.env`. Run the suite once per stack: `check-run.spec.ts` expects the lesson's untouched
+files, and its passing run leaves the answers in them. That run needs python3 in the workspace: it is skipped with that
+reason on `isolated-stack.sh` and must run in CI.
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`, which makes
 `course.yaml` unreadable inside that stack's web container.
