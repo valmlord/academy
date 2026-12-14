@@ -101,13 +101,21 @@ const START_SLOW_SECONDS_RANGE = { min: 1, max: 120 };
 const SHELL_PATH_PATTERN = /^\/[A-Za-z0-9/_.-]+$/;
 /** ADR-0011 item 10; about 2-3 MB of headless memory per session at 1000 lines and 200 columns (design 3.2). */
 const SCROLLBACK_LINES_RANGE = { min: 100, max: 10_000 };
+/**
+ * Redaction replaces the key with a 24-byte marker (ADR-0013 item 5), so with a 1-byte key the stored copy of a
+ * session file could be 24 times the file's size; from 16 bytes on it is at most 1.5 times. The memory of parallel
+ * captures still adds up (ADR-0013 residual 15). scripts/vps/academyvps/config.py repeats this number.
+ */
+const AGENT_API_KEY_MIN_LENGTH = 16;
 /** A typo guard against a pasted file, not a format check: the agent CLI's documentation gives no key length. */
 const AGENT_API_KEY_MAX_LENGTH = 1024;
 /**
  * Printable ASCII without space (0x21-0x7E), because the key goes into an HTTP header and a pasted space or newline
- * is the common error. No vendor prefix is checked, so a gateway's or another provider's key passes.
+ * is the common error. No vendor prefix is checked, so a gateway's or another provider's key passes if its length does.
  */
-const AGENT_API_KEY_PATTERN = new RegExp(`^[\\x21-\\x7E]{1,${AGENT_API_KEY_MAX_LENGTH}}$`);
+const AGENT_API_KEY_PATTERN = new RegExp(
+  `^[\\x21-\\x7E]{${AGENT_API_KEY_MIN_LENGTH},${AGENT_API_KEY_MAX_LENGTH}}$`,
+);
 
 function integerText(min: number, max: number): z.ZodType<number> {
   return z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(min).max(max));
@@ -229,7 +237,7 @@ export function loadConfig(env: Env): Config {
           env,
           "WORKSPACE_AGENT_API_KEY",
           z.string().regex(AGENT_API_KEY_PATTERN),
-          `printable ASCII without space, 1 to ${AGENT_API_KEY_MAX_LENGTH} characters`,
+          `printable ASCII without space, ${AGENT_API_KEY_MIN_LENGTH} to ${AGENT_API_KEY_MAX_LENGTH} characters`,
         );
   return {
     secret,
