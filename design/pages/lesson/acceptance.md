@@ -975,12 +975,12 @@ of `#state-session-expired`.
   | B26 | a quiz send is answered (from #36) | emptied silently by P7 or P8, otherwise unchanged; nothing set | "Проверить" (from "К окружению" or "Переподключиться", P8); the quiz row's own button (from "Пройти квиз" after a pass or close) | drawn as end states: `#state-quiz-passed-after-run` (P7), `#state-quiz-closed-finished`, `#state-quiz-notice-env` (P8); the transition is tested in the app (AC40) |
   | B28 | load, the check state cannot be read | empty | page start; the deep link: the error h3 | not drawn (AC113) |
   | B29 | after B28 a check-state read succeeds | as B8 (summary 1, nothing set when the line holds it), B10 (summary 6 or 5), or, in summary 3 for a followed run, B9 (that run's end text); else nothing set | the Проверки heading, from "Повторить" or the error h3; "Проверить" from a removed "Переподключиться" (as B8, B9, B10), "Открыть результаты" (as B8) or "К окружению" (as B8, B9, B10) | not drawn (AC113) |
-  | B30 | a re-read fails (visibility, after a 409 or a held reconnect) | nothing set | - | not drawn (AC113) |
+  | B30 | a re-read fails (visibility, after a 409 or a held reconnect); a 401 in summary 3 is B35 | nothing set | - | not drawn (AC113) |
   | B31 | "Проверить" refused, nothing left to run; re-read | summary 6 or 5, or 1; else summary 4; announced also when equal to the line | stays on "Проверить"; the row's button in an open row whose result changed (nothing to run) or whose check the run includes (a run going, as B8); "Проверить" from a removed "Открыть результаты", "К окружению" or "Переподключиться" (a run going, as B8) | not drawn (AC114) |
   | B32 | "Проверить" answered: a restart or reset under way | "Проверка не началась: окружение перезапускается" | stays on "Проверить" | not drawn (AC114) |
   | B33 | "Проверить" cannot start otherwise | "Сбой проверки, попытка не засчитана" | stays on "Проверить" | not drawn (AC114) |
   | B34 | the run's end arrives, its read fails | "Не удалось получить результат проверки" | the row's button in an open row whose result changed | not drawn (AC115) |
-  | B35 | the stream answers 401 | "Не удалось получить результат проверки", F2 alert, no "Переподключиться" | - | not drawn (AC115) |
+  | B35 | the stream answers 401, or a re-read does in summary 3 | "Не удалось получить результат проверки" (after the re-read already there, nothing set), F2 alert, no "Переподключиться" | "Проверить" (from "Переподключиться", removed by the re-read's 401) | not drawn (AC115) |
 
 - **Квиз (from #36; `quiz.md` F15).** Before #36 none of this exists (R6).
   - **Keyboard path in the panel:** the result block, the error summary and the send error are not Tab
@@ -2568,7 +2568,7 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   was in the Alert, and to "Проверить" when focus was on a control the read removes: "Переподключиться" (as B8,
   B9, B10), "Открыть результаты" (as B8; shown after a press answered B32 or B33) or "К окружению" (as B8, B9,
   B10); otherwise focus is not moved. Any check-state re-read that fails (visibility, after a 409, after a held reconnect)
-  changes nothing on screen and announces nothing; a tab in summary 3 stays in it; a failed read after a
+  changes nothing on screen and announces nothing; a tab in summary 3 stays in it (a 401 there: AC115 (f)); a failed read after a
   refused press sets summary 4 (AC114) and one after a run's end summary 3 (AC115), and a press answered
   `environment-maintenance` or otherwise failed reads nothing; in each the Alert stays. Walk through a run: from
   this state "Проверить" starts a run (B4); during it the Alert stays and no row is drawn; the stream then
@@ -2604,7 +2604,7 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   on "Подробности" in an open row whose result changed moves to that row's button; (d) 429 and
   503 count as failed tries, and a later try that holds succeeds; (e) a 404 on any connection gives summary 3
   with "Переподключиться" at once, with no further try; (f) a 401 gives summary 3 with no "Переподключиться"
-  and F2's alert; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
+  and F2's alert, and a check-state re-read answered 401 in summary 3 removes "Переподключиться" (focus on it moves to "Проверить"; otherwise focus is not moved), shows F2's alert and leaves the status line as it is; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
   gives summary 2 and the automatic cycle; (h) a try with no answer is a failed try 10 s after it started; (i)
   the automatic cycle's first try starts 2 s after the drop, the manual cycle's at once; every two consecutive
   texts are at least the text gap apart.
