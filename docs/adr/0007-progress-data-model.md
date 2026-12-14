@@ -968,3 +968,44 @@ Checked and unchanged: the #382 "only while" list ("a write of the run's driver 
 transaction never settles") and the R34-3 residual ("a hung database call outlasting the deadline's retries"): a row
 lock wait or a statement on a connection whose server does not answer still has no bound (#376); ADR-0008 item 11
 ("Pool errors log the code only"): this change adds no pool log line.
+
+### Amended by #376 (Proposed), 2026-12-14
+
+Item 10: changes what a writer's wait for a row lock can last (R34-15 as amended by #382 and #393). Proposed until
+Stepan accepts it in the #376 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays
+above and this text wins.
+
+- New: every session `@academy/db` createDb opens sets Postgres's `idle_in_transaction_session_timeout`, 10 s by
+  default. The server ends a session that waits that long inside a transaction for its client's next statement: the
+  transaction is rolled back and its locks are freed, whether the client is paused, unreachable or never sends its
+  COMMIT. In web the transaction rejects with TransactionConnectionLostError (08006), like any lost connection, once web
+  has learned of the loss and the transaction's callback has settled; its caller then does what it does for any failed
+  transaction. A result whose first try rejects this way is retried with no grader message (R34-3).
+- The #393 checked list, "a row lock wait or a statement on a connection whose server does not answer still has no bound
+  (#376)" reads: "a wait for a row lock held by a createDb transaction that is idle ends when the server ends that
+  transaction, after at most 10 s for each such holder. A wait of a write of the run's driver for any other holder, and
+  a statement on a connection whose server does not answer, still have no bound set by this project; a try of the
+  deadline's transaction waits at most 2 s for each lock."
+
+Residuals, not bounded by this:
+- a holder whose statement is running, a lock wait included, or that keeps sending short statements: the server counts
+  only the idle time between two statements;
+- a server blocked on sending a result to a client that does not read it;
+- the web side of a half-open connection: the server frees the lock, but web's statement stays pending and keeps its
+  pool client. If it was never acknowledged, it rejects at the latest when web's TCP gives up (about 15 minutes with
+  Linux defaults, not measured), and the run's driver and the deadline go on as #382 describes, its give-up included. If
+  it was acknowledged and its answer was lost, nothing bounds it. The attempt stays `running` while a write of the run's
+  driver or a try of the deadline's transaction is pending this way; if that one never settles, until the next web start
+  (R34-15 as amended by #382);
+- a transaction callback that never settles: its lock is freed, but its call does not reject and its pool client is not
+  released. No transaction of web awaits anything but SQL;
+- sessions createDb does not open, for example migrations (`migrateDatabase`) and a hand-run psql. A connection URL that
+  sets the same parameter also wins over createDb's value.
+
+A call that waits for a pool client gives up after 5 s (#393), so when stalled holders and the writers behind them keep
+every client, such calls fail before the server ends the holders. After that the writers behind them get the lock and
+release their clients.
+
+Checked and unchanged: the #382 "only while" list and the R34-3 residual ("a hung database call outlasting the
+deadline's retries"), because of the residuals above; the #382 sentence that the deadline waits for the driver "with no
+bound of its own"; ADR-0008 item 11 ("Pool errors log the code only"): this change adds no log line.
