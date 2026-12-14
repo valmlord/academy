@@ -815,9 +815,13 @@ named in each. AC3 is scoped by release in its text. AC105-AC110 (#335): the par
   only end its handover may reach is the content, and every `main` that is not the previous page's element is the
   dashboard's. 10 repetitions per case, each one activation and no other press; the cases: "Главная" and
   "Академия", each by click and by Enter, from the catalog, a lesson page and the not-found page, once with the
-  prefetch of `/` ended before the activation and once with it held past the activation (the #270 spike method), and
-  each once with the previous page reached by a document load and once by a client navigation from `/` where a link
-  on `/` leads to it (at least the Card to a lesson page, and a block's heading link to the catalog). The press
+  page prefetch of `/` ended before the activation and once with it held until the activation's own request for `/`
+  goes out (a longer hold is not checked: `ia.md` FU30), and each once with the previous page reached by a document
+  load and once by a client navigation from `/` where a link on `/` leads to it (at least the Card to a lesson page,
+  and a block's heading link to the catalog). The page prefetch is the request for `/` with the headers `rsc: 1` and
+  `next-router-prefetch: 1` and without `next-router-segment-prefetch`; the route tree request
+  (`next-router-segment-prefetch: /_tree`) is not held. A page reached by a client navigation from `/` may send no
+  page prefetch; its cases then run without one, under the same checks. The press
   comes after the top bar link has hydrated (a press before it is a document load of `/`, not an activation). On
   arrival at the previous page, before the activation, the test records the announcer's text and `document.title`.
   An init script adds a capture-phase `click` listener on `document`; it ignores a `click` that is a press left to

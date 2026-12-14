@@ -938,7 +938,7 @@ ones.
   Skeletons over the learner's own dashboard) is a choice that needs the measurement. "Повторить" is a refresh,
   not an activation.
 
-FU30 builds what the app does not meet yet.
+FU30 (#334) built what AC68 checks, and names a handover outside it in which the app can still miss [LD3](#LD3).
 
 | Id | Rule | Why |
 |----|------|-----|
@@ -1475,6 +1475,16 @@ filed and linked here, or when it is done.
   Skeletons (a page with no `main` has none) and never only for hydration of the top bar (#314), so neither a
   second boundary nor the frame-only page can make it pass before the content; #314 stays its own issue, and
   neither waits for the other.
+  **Settled by #334:** an in-page Suspense boundary in the dashboard page, `loading.tsx` removed because two boundaries
+  replace the Skeletons ([LD4](#LD4)). Stop 1 came back as #350, for a known limit that AC68 does not check: the page
+  prefetch of `/` (AC68 defines it) is in flight at the activation of "Главная" or "Академия" and still in flight 1 s
+  after it. Until it ends the previous page can stay, even after the dashboard has answered, with nothing announced. So
+  [LD3](#LD3)'s 1 s, and with it [LD1](#LD1) and [LD5](#LD5)'s announcement bound, can be missed; none of the three is
+  relaxed. Measured by #334: with the page prefetch released 1 s after the click, the first frame of the dashboard's
+  `main` came at 1013 to 1060 ms, on the build before its change and on two trial builds; with it never released, on
+  the build before its change only, the previous page stayed after the dashboard had answered. Expected, not measured:
+  the build that shipped, not timed with either hold, waits the same way, and on every build the announcement waits
+  too. `prefetch={false}` on the two links was not tried with such a hold.
 - **FU31. design: what every page shows between a navigation and its response** (design, from #302).
   [LD1](#LD1)-[LD5](#LD5) bind only the handovers of [Loading on arrival (#302)](#loading-302). The catalog and the
   lesson page have no page-level loading state that a client navigation shows (the lesson by design, the catalog drawn
