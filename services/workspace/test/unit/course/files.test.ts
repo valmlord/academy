@@ -1,10 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, mkdir, mkdtemp, open, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readCourseFile } from "../../../src/course/files.js";
+import {
+  openWalkedFile,
+  readCourseFile,
+  type WalkedFileIdentity,
+} from "../../../src/course/files.js";
 import { parseYamlFile } from "../../../src/course/yaml.js";
 import { CourseFileError } from "../../../src/errors.js";
 
@@ -109,6 +115,74 @@ describe("readCourseFile", () => {
       expect((await refusal(rel)).reason).toBe("invalid-path");
     },
   );
+});
+
+/** Far longer than an open that does not wait, far shorter than the test's own limit. */
+const OPEN_LIMIT_MS = 1_000;
+
+/** The reason `openWalkedFile` refuses `path` with, or `opened` after closing the handle it returned. */
+async function openOutcome(path: string, identity: WalkedFileIdentity): Promise<string> {
+  try {
+    const handle = await openWalkedFile(path, identity, (reason) => {
+      throw new CourseFileError("walked", reason);
+    });
+    await handle.close();
+    return "opened";
+  } catch (error: unknown) {
+    if (error instanceof CourseFileError) return error.reason;
+    throw error;
+  }
+}
+
+describe("openWalkedFile", () => {
+  let path = "";
+  let identity: WalkedFileIdentity;
+
+  beforeEach(async () => {
+    path = join(root, "real", "lesson", "lesson.yaml");
+    const { dev, ino, size } = await lstat(path, { bigint: true });
+    identity = { dev, ino, size: Number(size) };
+  });
+
+  it("U-open-swap: refuses a file replaced by another of the same size", async () => {
+    const other = join(root, "other.yaml");
+    await writeFile(other, "id: two\n");
+    await rename(other, path);
+
+    expect(await openOutcome(path, identity)).toBe("changed-during-read");
+  });
+
+  it("U-open-gone: names a deleted file missing", async () => {
+    await rm(path);
+
+    expect(await openOutcome(path, identity)).toBe("missing");
+  });
+
+  it("U-open-link: names a link symlink", async () => {
+    const target = join(root, "target.yaml");
+    await rename(path, target);
+    await symlink(target, path);
+
+    expect(await openOutcome(path, identity)).toBe("symlink");
+  });
+
+  it("U-open-fifo: refuses a FIFO swapped in without waiting for a writer", async () => {
+    await rm(path);
+    execFileSync("mkfifo", [path]);
+
+    try {
+      const outcome = await Promise.race([
+        openOutcome(path, identity),
+        sleep(OPEN_LIMIT_MS, "still waiting"),
+      ]);
+
+      expect(outcome).toBe("changed-during-read");
+    } finally {
+      // Opening the write side frees an open that does wait; left blocked, it would keep the worker alive.
+      const writer = await open(path, constants.O_RDWR | constants.O_NONBLOCK);
+      await writer.close();
+    }
+  });
 });
 
 describe("parseYamlFile", () => {
