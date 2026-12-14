@@ -10,12 +10,13 @@ import { resetEnvironment, restartEnvironment, startLessonCheck } from "./action
 
 // W1: the wiring of the guard, the decideMaintenance dep in actions.ts: it must pass the app database
 // and the process markers.
-// W-start: the check start's wiring: the app database, the production start deps, the service client
-// and the driver; W-start-log: its line log.
+// W-start: the check start's wiring: the app database, the production start deps, the check run
+// client, the transcript capture client and the driver; W-start-log: its line log.
 
 const mocked = vi.hoisted(() => ({
   appDb: { name: "the app database" },
-  port: { name: "the service client" },
+  port: { name: "the check run client" },
+  capturePort: { name: "the transcript capture client" },
   decideMaintenance: vi.fn(async (_db: unknown, _markers: unknown, _key: unknown) => ({
     kind: "check-running",
     runningAttemptId: "attempt-1",
@@ -25,11 +26,14 @@ const mocked = vi.hoisted(() => ({
     kind: "started",
     run: FAKE_RUN,
   })),
-  launchCheckRun: vi.fn((_db: unknown, run: CheckRun, _deps: unknown, _port: unknown) => ({
-    attemptId: run.attemptId,
-    abort() {},
-    done: Promise.resolve({ kind: "finished" }),
-  })),
+  launchCheckRun: vi.fn(
+    (_db: unknown, run: CheckRun, _deps: unknown, _port: unknown, _capturePort: unknown) => ({
+      attemptId: run.attemptId,
+      abort() {},
+      done: Promise.resolve({ kind: "finished" }),
+      captured: Promise.resolve(),
+    }),
+  ),
   getSession: vi.fn(async () => ({
     user: { id: "user_a", email: "learner@example.com" },
     session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
@@ -38,8 +42,11 @@ const mocked = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getDb: () => mocked.appDb }));
 vi.mock("@/lib/session", () => ({ getSession: mocked.getSession }));
-// The real client module starts with `import "server-only"`, which throws outside Next's bundler.
+// The real client modules start with `import "server-only"`, which throws outside Next's bundler.
 vi.mock("@/lib/workspace/check-run-client", () => ({ workspaceCheckRunPort: mocked.port }));
+vi.mock("@/lib/workspace/transcript-client", () => ({
+  workspaceTranscriptCapturePort: mocked.capturePort,
+}));
 vi.mock("@/lib/check-run/start", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/check-run/start")>()),
   startCheckRun: mocked.startCheckRun,
@@ -68,6 +75,7 @@ const FAKE_RUN: CheckRun = {
   lesson: lessonWith([]),
   includedChecks: [],
   startedAt: new Date(0),
+  previousStartedAt: null,
 };
 
 let fixture: CourseFixture;
@@ -107,7 +115,7 @@ describe("lesson environment actions", () => {
 });
 
 describe("lesson check start action", () => {
-  it("W-start startLessonCheck starts over the app database with the production deps and launches on the service client", async () => {
+  it("W-start startLessonCheck starts over the app database with the production deps and launches on the check run and transcript capture clients", async () => {
     mocked.startCheckRun.mockClear();
     mocked.launchCheckRun.mockClear();
 
@@ -126,11 +134,13 @@ describe("lesson check start action", () => {
     expect(deps?.log).toBe(consoleCheckRunLog);
     expect(deps?.maintenance).toBe(getMaintenanceMarkers());
     expect(mocked.launchCheckRun).toHaveBeenCalledTimes(1);
-    const [launchDb, run, launchDeps, port] = mocked.launchCheckRun.mock.calls[0] ?? [];
+    const [launchDb, run, launchDeps, port, capturePort] =
+      mocked.launchCheckRun.mock.calls[0] ?? [];
     expect(launchDb).toBe(mocked.appDb);
     expect(run).toBe(FAKE_RUN);
     expect(launchDeps).toBe(deps);
     expect(port).toBe(mocked.port);
+    expect(capturePort).toBe(mocked.capturePort);
   });
 
   it("W-start-log startLessonCheck logs a failed start through console.error", async () => {

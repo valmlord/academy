@@ -562,3 +562,23 @@ answers and log lines hold no file contents, no Docker text and no key).
 
 Checked and unchanged: item 3's "Routes take no request body" and the sentence on which routes read course files (the
 read reads no course); item 8 (a read takes no lock and makes no Docker call); item 11 (no Postgres).
+
+- #344 (Proposed), 2026-12-14. Web calls the capture of item 15. Proposed until Stepan accepts it in the #344 PR. No
+  route, field or code changes.
+  - Item 7 gains: "`POST W/transcripts/:attemptId` may be repeated. The call runs after the user's earlier captures
+    that have not ended (the user lock); it answers `existing` when the attempt's directory exists and otherwise starts
+    a new capture. Web repeats it once, at once, after a 5xx or when its request ended without a complete answer, at
+    the latest after 120 s."
+  - Item 8 as amended by #327, after "idle stop and reconcile, which have no route, fail and log." gains: "A check (item
+    14) ends by its own bounds instead. A decision that waits past them ends `no-result` or `timeout-kill`, which web
+    counts (ADR-0007 rule 3). A start ends `not-started` when one call waits 30 s or when its 60 s run out. When a call
+    of a cleanup, or the exec start of a check, waits 30 s, the service stops the container as item 14 says. An archive
+    can stream while a check of that container decides or is cleaned up; #462 tracks this."
+  - Item 10 as amended by #32, "Web calls the service only on demand (the environment actions and the terminal relay)
+    and shows an unreachable service as the Terminal tab's 'start failed' state" reads "Web calls the service for the
+    environment actions, the terminal relay, a lesson's check run (item 14) and the transcript capture after a run's
+    finish (item 15). An environment start that cannot reach it shows the Terminal tab's 'start failed' state; a check
+    that cannot reach it ends as ADR-0007 says; a capture whose last try cannot reach it leaves the attempt's path NULL
+    (ADR-0007 item 7)."
+
+Checked and unchanged: items 3, 6, 11, 14 and 15.

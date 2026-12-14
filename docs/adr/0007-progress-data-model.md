@@ -690,8 +690,9 @@ The ADR's status stays Accepted. The store is ADR-0013.
   user id, so no path is collected first. ADR-0013 residual 7 states what this does not cover."
 - Item 7: the transcript store root is the workspace service's store (ADR-0013 item 1). A stored path is
   `user-<userId>/attempt-<attemptId>`, a directory of session files (ADR-0013 item 2). Web writes exactly the
-  `transcriptPath` of a capture answer for the attempt it captured, and leaves the column NULL for every other
-  answer and for every capture that failed or was not made (implemented by #165). The reader obligation
+  `transcriptPath` of a capture answer for the attempt it captured. The column stays NULL when the answer holds
+  none, when no capture was made, when web got no answer it could accept, and when its write did not apply. So NULL
+  does not prove that the store holds nothing for the attempt. The reader obligation
   ("resolves `realpath(root + path)` and refuses anything outside the root") is unchanged and is met by #324
   (ADR-0013 item 9).
 - Item 8, "Requirement on the workspace API (#31): it returns ... the transcript path to `apps/web`": the capture
@@ -1009,3 +1010,49 @@ release their clients.
 Checked and unchanged: the #382 "only while" list and the R34-3 residual ("a hung database call outlasting the
 deadline's retries"), because of the residuals above; the #382 sentence that the deadline waits for the driver "with no
 bound of its own"; ADR-0008 item 11 ("Pool errors log the code only"): this change adds no log line.
+
+### Amended by #344 (Proposed), 2026-12-14
+
+Item 10: adds to item 7 (as amended by #38) when web captures. Proposed until Stepan accepts it in the #344 PR; the
+ADR's status stays Accepted.
+
+- Item 7 gains: "Web asks the workspace service for a capture of an attempt it ran once the finish of the run driver
+  (R34-3) or of the run deadline (R34-15) has answered that the attempt is finished, by that finish or before it. It
+  asks for none without such an answer: when the deadline found the attempt deleted or unfinishable, gave up, or ended
+  because the log output failed; while a write of the driver or a try of the deadline has not settled (R34-15 as
+  amended by #382), also when its commit applied; and when web stopped first. The startup sweep (R34-14) asks for none.
+  The column then stays NULL. `since` is the latest `started_at` among the attempts of the same user, course and lesson
+  that the start's transaction read under the lesson lock, whatever their status, or 1970-01-01T00:00:00Z when there is
+  none. Web gives a try up after 120 s. It tries a second time, at once, after a 5xx or when a request it sent ended
+  without a complete answer. Any other end of a try is final, for example another status, a 200 that breaks the
+  contract or is longer than 16 KiB, and a missing or invalid service configuration. Web writes the path with one
+  UPDATE by attempt id and user id, outside a transaction, and does not repeat it. The attempt's `end` event, the answer
+  of the check start, the transaction of a next start and the run deadline do not wait for the capture or the UPDATE.
+  When the last try or the UPDATE fails, web logs one record with the course and lesson id, unless its log output
+  fails; when the UPDATE had applied and only its answer was lost, the path is stored although the record says it
+  failed."
+- Residual: a capture after the deadline's finish can also hold sessions the learner worked on after the run, because
+  the route has no upper bound.
+- Residual (#462): while Docker streams a capture's archive it holds the container's lock, and most of the service's
+  other Docker calls on that container wait for it (ADR-0010 item 8 as amended by #327). Two limits can run out:
+  - 5 s: a correct solution can be stored as a counted failure. After the grader's output ended, the service has 5 s, or
+    what is left of the check's `timeoutSec` if that is less, to read the exit code and the container's state (ADR-0010
+    item 14). Past it the check ends `no-result` or `timeout-kill`, which rule 3 counts. It takes an archive that starts
+    to stream while a later check of the same lesson runs, for example because the capture waited behind another capture
+    of the user, or because it is web's second try.
+  - 30 s: the container stops and the terminal closes. Web sends the capture while the service may still clean up after
+    a check, because the end line does not wait for the cleanup (ADR-0010 item 14). When a cleanup call, or the exec
+    start of a later check, waits 30 s, the service stops the container (ADR-0002 item 12, Slot trust), at once or, when
+    that stop fails, at the next check request. Every process in the container, what it had not saved and `/tmp` are
+    lost; the workspace volume and the stored results stay. A check that holds a slot then ends `service-stop` and later
+    checks end `not-started container-not-running`, uncounted, until the environment is started again.
+  - Measured on Docker Desktop, the wait of an exec create in two runs: 1 MB of sessions 0.01 and 0.02 s, 10 MB 0.06 and
+    0.04 s, 120 MB 0.75 and 0.87 s, 500 MB 7.7 and 3.5 s, 1060 MB 7.4 and 12.4 s, 19,000 small files 2.9 and 2.7 s. The
+    container inspect of the 5 s case, on a less loaded host: 10 MB 0.34 and 0.10 s, 510 MB 2.57 and 2.53 s, 1010 MB 4.91
+    and 4.46 s; an exec inspect did not wait. After a tree past the capture's 1 GiB bound Docker can hold the lock up to
+    11 s longer (#327). The VPS disk was not measured.
+
+Checked and unchanged: rule 3 (its mapping; the residual names one more cause of two of its ends), R34-3, R34-14 and
+R34-15 (what finishes an attempt and when), R34-8 (what `end` carries), the #376 sentence "No transaction of web awaits
+anything but SQL" (the capture runs outside a transaction), S2, item 8 (apps/web stays the writer), and the #38
+amendment's checked list.

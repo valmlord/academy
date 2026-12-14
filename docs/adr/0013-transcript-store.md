@@ -17,7 +17,7 @@ This ADR is shipped in several PRs. An item or residual marked "implemented by #
 whose code is not on main until the PR of #<n> merges; that PR removes its mark. A mark that names two issues waits
 for both: the first of them to merge removes its own number, the second removes the mark. The store and its delete
 shipped with #38; the capture (#327) shipped as its archive read and redactor (#366), the capture itself (#438, for
-#367) and its route (#432); reading shipped with #324.
+#367), its route (#432) and web's call after an attempt's finish (#344); reading shipped with #324.
 
 ## Decision
 1. **Owner and place.** The workspace service owns the store: the compose named volume `transcripts`, mounted
@@ -121,7 +121,9 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    an escape sequence, truncated by the CLI's display, or overlapping an occurrence already replaced, a key
    configured before the current one, and a key that re-forms from the marker's bytes: one found inside
    `[redacted:agent-api-key]`, or one holding `[` or `]` that meets a marker's edge.
-2. `since` compares an mtime that uid 1000 can set, and the Docker VM's clock with web's.
+2. `since` compares an mtime that uid 1000 can set, and the Docker VM's clock with the database server's: web sends
+   the `started_at` of an earlier attempt of the lesson, which the database set, or 1970-01-01T00:00:00Z when there is
+   none.
 3. A resumed session is copied whole into each attempt whose `since` it passes.
 4. Sessions removed before a capture (a reset, the CLI's retention sweep, the learner) are not
    captured.
@@ -130,13 +132,16 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    There is no free-space floor: a check before the write would be advisory while captures of different users run
    in parallel under their own user locks, a capture that meets ENOSPC tries to remove what it staged (item 4), and
    one capture writes at most 128 MiB of session files (item 3).
-7. (implemented by #165) Account deletion leaves a gap that this store does not close. A capture that
-   obtains the workspace's archive creates the user's directory, also after that user's store delete: web sends it
-   after an attempt's finish, it runs to its end when its caller goes away, and its caller retries. If such a
-   capture lands after the last store delete of the account-deletion flow (#78), or if that flow stops after the
-   database delete and before a store delete answered 204, the user's directory and any files the capture kept
-   remain and no row names their user. Nothing in the store or in this ADR records
-   that a delete is still owed; that record is #78's design.
+7. Account deletion leaves a gap that this store does not close. A capture that obtains the workspace's archive
+   creates the user's directory, also after that user's store delete: web sends it after an attempt's finish, it runs
+   to its end when its caller goes away, and web sends a second one after a 5xx or when the first request ended
+   without a complete answer (ADR-0007 item 7 says exactly when). If such a capture lands after the last store delete
+   of the account-deletion flow (#78), or if that flow stops after the database delete and before a store delete
+   answered 204, the user's directory and any files the capture kept remain and no row names their user. Nothing in
+   the store or in this ADR records that a delete is still owed; that record is #78's design. Web must send no
+   capture, neither the first nor the second, for a user whose account deletion has started. No such start is recorded
+   yet, so web makes no such check; it is #78's, and its place is where web sends captures
+   (apps/web/lib/check-run/transcript-capture.ts).
 8. A change of the CLI's file layout makes captures keep nothing, without an alert.
 9. Readers: the service; every holder of the Docker socket; anyone with the Docker VM's volume directory or a copy;
    and web and every holder of the service secret through the read route.

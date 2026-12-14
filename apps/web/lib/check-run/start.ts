@@ -23,6 +23,11 @@ export interface CheckRun {
   lesson: Lesson;
   includedChecks: readonly IncludedCheck[];
   startedAt: Date;
+  /**
+   * The latest `started_at` among the lesson's earlier attempts, whatever their status, read under
+   * the lesson lock: the `since` of the run's transcript capture. Null for the first attempt.
+   */
+  previousStartedAt: Date | null;
 }
 
 export type StartOutcome =
@@ -151,6 +156,8 @@ async function decideInTransaction(
       lesson: target.lesson,
       includedChecks,
       startedAt: row.startedAt,
+      // loadLessonFacts orders the attempts by started_at, and ran before this run's insert.
+      previousStartedAt: facts.attempts.at(-1)?.startedAt ?? null,
     },
   };
 }

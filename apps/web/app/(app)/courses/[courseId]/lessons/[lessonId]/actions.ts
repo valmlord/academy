@@ -35,6 +35,7 @@ import {
   type OpenTerminalResult,
 } from "@/lib/workspace/environment";
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
+import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
 // The lesson page's environment actions (#32 design 3.3 layer 1), check reads and check start. Each
 // passes the data access layer's session read in, which the logic calls first; the arguments are
@@ -67,6 +68,7 @@ const checkStart = createCheckStartAction({
   db: getDb,
   startDeps: productionCheckStartDeps,
   port: workspaceCheckRunPort,
+  capturePort: workspaceTranscriptCapturePort,
   launch: launchCheckRun,
   log: (line) => console.error(line),
 });

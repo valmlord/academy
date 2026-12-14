@@ -1,19 +1,20 @@
 import type { Database } from "@academy/db";
 import type { CourseLookup } from "../course/courses";
-// The client module starts with `import "server-only"`, which throws outside Next's bundler; only
-// its type comes in.
+// Both client modules start with `import "server-only"`, which throws outside Next's bundler; only
+// their types come in.
 import type { CheckRunPort } from "../workspace/check-run-client";
 import { lookupWorkspaceKey, type ReadSession } from "../workspace/environment";
 import { getMaintenanceMarkers } from "../workspace/maintenance";
+import type { TranscriptCapturePort } from "../workspace/transcript-client";
 import type { launchCheckRun } from "./driver";
 import { consoleCheckRunLog, getCheckRunRegistry } from "./process-registry";
 import { checkFailureFields, lookupCheckTarget } from "./reads";
 import { type StartOutcome, startCheckRun } from "./start";
 
-// The logic of the check start action. The server action module wires in the database, the service
-// client, the course read and the line log, because they load `server-only` modules or need
-// `console`, which this directory may not touch. It also wires in the driver, which needs neither,
-// so a test can keep each run's handle and see which deps object reached it.
+// The logic of the check start action. The server action module wires in the database, the two
+// service clients, the course read and the line log, because they load `server-only` modules or
+// need `console`, which this directory may not touch. It also wires in the driver, which needs
+// neither, so a test can keep each run's handle and see which deps object reached it.
 
 export type EntryStartDeps = Parameters<typeof startCheckRun>[2];
 
@@ -32,6 +33,7 @@ export interface CheckStartActionDeps {
   db: () => Database;
   startDeps: () => EntryStartDeps;
   port: CheckRunPort;
+  capturePort: TranscriptCapturePort;
   launch: typeof launchCheckRun;
   log: (line: string) => void;
 }
@@ -74,7 +76,7 @@ export function createCheckStartAction(deps: CheckStartActionDeps): StartCheck {
       const outcome = await startCheckRun(db, target, startDeps);
       if (outcome.kind !== "started") return outcome;
       // The handle is dropped; nothing here aborts the run.
-      deps.launch(db, outcome.run, startDeps, deps.port);
+      deps.launch(db, outcome.run, startDeps, deps.port, deps.capturePort);
       return { kind: "started", attemptId: outcome.run.attemptId };
     } catch (error: unknown) {
       // A session or database error ends here rather than in Next's error log, which would print it
