@@ -173,6 +173,13 @@ export function CheckBarPanel({
     setCheckView?.(view);
   }, [view, setCheckView]);
 
+  // F11 (B7): the environment panel hands over the run that refused a restart or a reset. The ref
+  // is read at the call, so the call reaches the machine mounted then, and none after an unmount.
+  const setAttachCheckRun = layout?.setAttachCheckRun;
+  useEffect(() => {
+    setAttachCheckRun?.((attemptId) => machineRef.current?.attach(attemptId));
+  }, [setAttachCheckRun]);
+
   const display = checkBarDisplay({
     view,
     line,

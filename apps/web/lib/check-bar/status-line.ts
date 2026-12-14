@@ -265,10 +265,16 @@ function runChecksReason(input: CheckBarInput): string | null {
   return null;
 }
 
-/** ia.md R1, the restart and reset items of the actions menu. */
-function actionsReason(input: CheckBarInput): string | null {
-  if (RUN_SHOWN_PHASES.has(input.view.phase)) return waitForCheckReason;
-  return input.environment === "running" ? null : environmentNotRunningReason;
+/**
+ * ia.md R1, the restart and reset items of the actions menu. `view` is null until the check bar
+ * publishes one, and on a page without a check bar.
+ */
+export function actionsDisabledReason(
+  view: CheckBarView | null,
+  environment: CheckBarEnvironment,
+): string | null {
+  if (view !== null && RUN_SHOWN_PHASES.has(view.phase)) return waitForCheckReason;
+  return environment === "running" ? null : environmentNotRunningReason;
 }
 
 /**
@@ -286,7 +292,7 @@ export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
   const isShown = isRunShown(input.view);
   return {
     runChecksReason: reason,
-    actionsReason: actionsReason(input),
+    actionsReason: actionsDisabledReason(input.view, input.environment),
     isToEnvironmentShown: reason === startEnvironmentFirstReason,
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
     isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),

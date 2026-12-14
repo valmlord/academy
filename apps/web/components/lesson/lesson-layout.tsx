@@ -71,6 +71,15 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
   const setOpenCheckResults = useCallback((open: (() => void) | null): void => {
     setOpenCheckResultsState(() => open);
   }, []);
+  // A ref, not state: attachCheckRun is a dependency of the effect that creates the terminal, so a
+  // new identity would recreate the terminal.
+  const attachCheckRunRef = useRef<((attemptId: string) => void) | null>(null);
+  const setAttachCheckRun = useCallback((attach: (attemptId: string) => void): void => {
+    attachCheckRunRef.current = attach;
+  }, []);
+  const attachCheckRun = useCallback((attemptId: string): void => {
+    attachCheckRunRef.current?.(attemptId);
+  }, []);
   return useMemo(
     () => ({
       activePane,
@@ -83,6 +92,8 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
       setOpenCheckResults,
       checkView,
       setCheckView,
+      attachCheckRun,
+      setAttachCheckRun,
     }),
     [
       activePane,
@@ -92,6 +103,8 @@ export function useLessonLayoutState(): LessonLayoutContextValue {
       openCheckResults,
       setOpenCheckResults,
       checkView,
+      attachCheckRun,
+      setAttachCheckRun,
     ],
   );
 }

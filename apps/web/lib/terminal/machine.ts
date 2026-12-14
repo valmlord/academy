@@ -84,6 +84,8 @@ export interface MachineOptions {
   /** Dispatches `academy:session-expired` (state.ts `SESSION_EXPIRED_EVENT`). */
   onSessionExpired: () => void;
   onStatus: (status: TerminalStatus) => void;
+  /** The check run that made the server refuse a restart or a reset (F11, checks.md B7). */
+  onCheckRunning: (attemptId: string) => void;
   /** `TERMINAL_RECONNECT_ATTEMPTS` (N). */
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS` (Delta 2 section 2.1). */
@@ -565,9 +567,11 @@ export class TerminalMachine {
       call,
       (result) => {
         // Refused because a check runs (R34-18): nothing was restarted, and the connection was dropped
-        // before the call, so it opens again. What the page says about the running check is #166's.
+        // before the call, so it opens again. The callback goes last: no step of the machine
+        // runs after it.
         if (result.kind === "check-running") {
           this.#openTerminal();
+          this.#options.onCheckRunning(result.runningAttemptId);
           return;
         }
         if (result.kind !== "running") {

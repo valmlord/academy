@@ -61,6 +61,8 @@ const layout: LessonLayoutContextValue = {
   setOpenCheckResults: () => undefined,
   checkView: null,
   setCheckView: () => undefined,
+  attachCheckRun: () => undefined,
+  setAttachCheckRun: () => undefined,
 };
 
 function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): ReactElement {
