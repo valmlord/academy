@@ -12,6 +12,7 @@ import { StoredFactError } from "../progress/facts";
 import { LessonProgressMissingError, OutcomeIsolationError } from "../progress/outcome-writer";
 import { FinishedAttemptWithoutEndError } from "../progress/rules";
 import type { StreamFault } from "../workspace/check-run-client";
+import type { CaptureFault } from "../workspace/transcript-client";
 import {
   type CheckRunLogRecord,
   checkRunLogLevel,
@@ -434,5 +435,45 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     expect(line).toBe(
       `web: check run service-fault course=c lesson=l check=a fault=${fault} started=false`,
     );
+  });
+
+  it.each<CaptureFault>(["unconfigured", "network", "timeout", "invalid-answer"])(
+    "U-log-10 prints the capture fault %s by name, at error",
+    (fault) => {
+      const line = formatCheckRunLogLine({
+        event: "capture-fault",
+        courseId: "c",
+        lessonId: "l",
+        fault,
+      });
+
+      expect(line).toBe(`web: check run capture-fault course=c lesson=l fault=${fault}`);
+      expect(checkRunLogLevel("capture-fault")).toBe("error");
+    },
+  );
+
+  it("U-log-10 logs a refused capture and a path that was not stored at error, with no error text", () => {
+    const lesson = { courseId: "c", lessonId: "l" };
+    const refusedPath = Object.assign(new Error(MARKER), {
+      code: "23514",
+      constraint: "attempts_transcript_path_check",
+      detail: MARKER,
+    });
+
+    const lines = [
+      formatCheckRunLogLine({ event: "capture-refused", ...lesson, httpStatus: 422 }),
+      formatCheckRunLogLine({
+        event: "capture-store-failed",
+        ...lesson,
+        ...classifyFailure(failedQuery(refusedPath)),
+      }),
+    ];
+
+    expect(lines).toEqual([
+      "web: check run capture-refused course=c lesson=l status=422",
+      "web: check run capture-store-failed course=c lesson=l failure=check-violation constraint=other",
+    ]);
+    expect(checkRunLogLevel("capture-refused")).toBe("error");
+    expect(checkRunLogLevel("capture-store-failed")).toBe("error");
   });
 });

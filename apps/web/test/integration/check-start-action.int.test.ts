@@ -17,6 +17,7 @@ import type { SessionData } from "@/lib/session-reader";
 import type { CheckRunPort } from "@/lib/workspace/check-run-client";
 import type { ReadSession } from "@/lib/workspace/environment";
 import { getMaintenanceMarkers } from "@/lib/workspace/maintenance";
+import type { TranscriptCapturePort } from "@/lib/workspace/transcript-client";
 import {
   type CollectingLog,
   collectingLog,
@@ -27,6 +28,7 @@ import { commandCheck, quizCheck } from "@/test/progress-facts";
 import {
   type ScriptedPort,
   type Step,
+  scriptedCapture,
   scriptedPort,
   settleWithin,
   startDepsFor,
@@ -134,11 +136,13 @@ interface Launch {
   run: CheckRun;
   deps: StartDeps;
   port: CheckRunPort;
+  capturePort: TranscriptCapturePort;
 }
 
 interface Harness {
   collected: CollectingLog;
   port: ScriptedPort;
+  capturePort: TranscriptCapturePort;
   /** Every object the action's startDeps returned. */
   made: EntryStartDeps[];
   launches: Launch[];
@@ -155,6 +159,7 @@ function harness(
   const collected = collectingLog();
   const registry = new CheckRunRegistry(collected.log);
   const port = scriptedPort(db, script);
+  const capturePort = scriptedCapture();
   const made: EntryStartDeps[] = [];
   const launches: Launch[] = [];
   const lines: string[] = [];
@@ -167,16 +172,17 @@ function harness(
       return deps;
     },
     port,
-    launch: (runDb, run, deps, runPort) => {
-      const handle = launchCheckRun(runDb, run, deps, runPort);
+    capturePort,
+    launch: (runDb, run, deps, runPort, runCapturePort) => {
+      const handle = launchCheckRun(runDb, run, deps, runPort, runCapturePort);
       launched.push(handle);
-      launches.push({ db: runDb, run, deps, port: runPort });
+      launches.push({ db: runDb, run, deps, port: runPort, capturePort: runCapturePort });
       return handle;
     },
     log: (line) => lines.push(line),
     ...overrides,
   });
-  return { collected, port, made, launches, lines, startCheck };
+  return { collected, port, capturePort, made, launches, lines, startCheck };
 }
 
 function firstLaunched(): RunHandle {
@@ -221,7 +227,7 @@ describe("createCheckStartAction: a start that reaches startCheckRun", () => {
     expectNoSecret(h, [String(attempt?.id)]);
   });
 
-  it("I-act-one-deps builds the start deps once and launches with that object, the database and the port", async () => {
+  it("I-act-one-deps builds the start deps once and launches with that object, the database and both service ports", async () => {
     const db = await fresh();
     await seedUser(db.db, USER_ID);
     const h = harness(db, { a: PASS, b: PASS });
@@ -235,6 +241,7 @@ describe("createCheckStartAction: a start that reaches startCheckRun", () => {
     expect(launch?.deps).toBe(h.made[0]);
     expect(launch?.db).toBe(db.db);
     expect(launch?.port).toBe(h.port);
+    expect(launch?.capturePort).toBe(h.capturePort);
     if (answer.kind !== "started") throw new Error(`expected started, got ${answer.kind}`);
     expect(launch?.run.attemptId).toBe(answer.attemptId);
     expect(outcome).toEqual(FINISHED);

@@ -12,6 +12,11 @@ import type {
 } from "@/lib/workspace/check-run-client";
 import type { WorkspaceKey } from "@/lib/workspace/client";
 import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
+import type {
+  CaptureAnswer,
+  CaptureRequest,
+  TranscriptCapturePort,
+} from "@/lib/workspace/transcript-client";
 import type { TestDatabase } from "./db";
 
 // A scripted stand-in for the workspace service's check run client, for the run driver's and the
@@ -19,6 +24,9 @@ import type { TestDatabase } from "./db";
 // client. Like the real client the scripted port answers `aborted` when the signal aborted and not
 // otherwise, and calls `onStarted` at most once and never after it answered. It rejects only on a
 // setup fault: a check with no step, or a failed row read or `before`.
+//
+// scriptedCapture stands in for the transcript capture client. Its default answer holds no path, so
+// a capture no test awaits touches no database and logs nothing after its test ended.
 
 export interface Step {
   started?: boolean;
@@ -131,6 +139,29 @@ export function scriptedPort(db: TestDatabase, script: Record<string, Step>): Sc
           if (early === undefined) step.afterAnswer?.();
         }, reject);
       });
+    },
+  };
+}
+
+export interface ScriptedCapture extends TranscriptCapturePort {
+  readonly requests: CaptureRequest[];
+}
+
+/**
+ * Answers in order and rejects a call past the last answer; with no argument it answers every call
+ * without a path.
+ */
+export function scriptedCapture(answers?: readonly CaptureAnswer[]): ScriptedCapture {
+  const requests: CaptureRequest[] = [];
+  return {
+    requests,
+    capture: async (request) => {
+      requests.push(request);
+      if (answers === undefined) return { kind: "answered", transcriptPath: null };
+      const answer = answers[requests.length - 1];
+      if (answer === undefined)
+        throw new Error(`no scripted answer for capture ${requests.length}`);
+      return answer;
     },
   };
 }

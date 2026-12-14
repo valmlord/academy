@@ -70,6 +70,7 @@ function runOf(checks: Check[], includedIds?: string[]): CheckRun {
     lesson,
     includedChecks: ids.map((id) => ({ checkId: id, checkKind: kindOf.get(id) ?? "command" })),
     startedAt: new Date("2026-12-07T08:00:00Z"),
+    previousStartedAt: null,
   };
 }
 

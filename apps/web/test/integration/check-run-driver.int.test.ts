@@ -46,6 +46,7 @@ import {
   loopbackService,
   type ScriptedPort,
   type Step,
+  scriptedCapture,
   scriptedPort,
   settleWithin,
   startDepsFor,
@@ -71,7 +72,8 @@ const { createCheckRunClient } = await import("@/lib/workspace/check-run-client"
 // against a loopback service. Every test compares the whole records the run logged and ends with
 // the log absence check over their lines. Every wait is bounded, so a driver that hangs shows as
 // "timed-out", not as the test timeout. Each run is launched with a run deadline whose timers never
-// fire (inertRunDeadline), so the driver's own ends are what the tests see.
+// fire (inertRunDeadline), so the driver's own ends are what the tests see, and with a capture port
+// that answers no path.
 
 let database: TestDatabase | undefined;
 // Every handle launch() returned, in launch order; afterEach empties it.
@@ -168,7 +170,14 @@ async function startRun(checkIds: string[], options: StartOptions = {}): Promise
 }
 
 function launch(s: Started, port: CheckRunPort): RunHandle {
-  const handle = launchCheckRun(s.db.db, s.run, s.deps, port, inertRunDeadline());
+  const handle = launchCheckRun(
+    s.db.db,
+    s.run,
+    s.deps,
+    port,
+    scriptedCapture(),
+    inertRunDeadline(),
+  );
   launched.push(handle);
   return handle;
 }
@@ -486,7 +495,7 @@ describe("driveCheckRun: the writers' answers", () => {
     const lossy = commitAnswerLostOnce(s.db.db, s.run.attemptId);
 
     const outcome = await settled(
-      launchCheckRun(lossy, s.run, s.deps, port, inertRunDeadline()).done,
+      launchCheckRun(lossy, s.run, s.deps, port, scriptedCapture(), inertRunDeadline()).done,
     );
 
     expect(outcome).toEqual(FINISHED);

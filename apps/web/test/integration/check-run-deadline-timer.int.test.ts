@@ -20,6 +20,7 @@ import {
   commitAnswerLostOnce,
   type ScriptedPort,
   type Step,
+  scriptedCapture,
   scriptedPort,
   settleWithin,
   startDepsFor,
@@ -28,9 +29,10 @@ import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, type SeededLesson, seedUser } from "./progress-seed";
 
 // I-rd: the run deadline armed by launchCheckRun, against a migrated database, one fresh database
-// per test, with manual timers the test fires and three tries. Every wait is bounded well under the
-// integration test timeout, so a hang shows as "timed-out" or as the pending list. Every test ends
-// with expectSettled: no timer left, the whole records compared, the log absence check.
+// per test, with manual timers the test fires, three tries and a capture port that answers no path.
+// Every wait is bounded well under the integration test timeout, so a hang shows as "timed-out" or
+// as the pending list. Every test ends with expectSettled: no timer left, the whole records
+// compared, the log absence check.
 
 let database: TestDatabase | undefined;
 
@@ -90,7 +92,7 @@ async function startRun(checkIds: string[]) {
 type Started = Awaited<ReturnType<typeof startRun>>;
 
 function launch(s: Started, port: ScriptedPort, db: Database = s.db.db): RunHandle {
-  return launchCheckRun(db, s.run, s.deps, port, s.settings);
+  return launchCheckRun(db, s.run, s.deps, port, scriptedCapture(), s.settings);
 }
 
 /** Resolves on the attempt's first event of this type; subscribed at the call. */

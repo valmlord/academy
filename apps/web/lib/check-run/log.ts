@@ -1,15 +1,17 @@
 import { dbErrorConstraint } from "../db-error";
-// The client module is server-only and loads node:http; only its type may come in, and the inline
-// `import { type ... }` form would keep a runtime import of the module under verbatimModuleSyntax.
+// Both client modules are server-only and load node:http; only their types may come in, and the
+// inline `import { type ... }` form would keep a runtime import of them under verbatimModuleSyntax.
 import type { StreamFault } from "../workspace/check-run-client";
+import type { CaptureFault } from "../workspace/transcript-client";
 import type { UnfinishableReason } from "./stale-finish";
 
-// What the check run writers, the run driver and the run deadline may print, closed by
-// construction. A failing statement's error carries its params in the message (Drizzle's "Failed
-// query: ... params: ...") and the row in the pg cause's detail, which can hold the grader's
-// stdout, the attempt id, the user id or the lock hash. So no record field holds text taken from an
-// error: every field is a closed string union, a boolean, an id or a number (a count or an HTTP
-// status), and an error reaches a record only as the class and constraint classifyFailure picks.
+// What the check run writers, the run driver, the run deadline and the transcript capture may
+// print, closed by construction. A failing statement's error carries its params in the message
+// (Drizzle's "Failed query: ... params: ...") and the row in the pg cause's detail, which can hold
+// the grader's stdout, the attempt id, the user id or the lock hash. So no record field holds text
+// taken from an error: every field is a closed string union, a boolean, an id or a number (a count
+// or an HTTP status), and an error reaches a record only as the class and constraint
+// classifyFailure picks.
 
 const LOG_FAILURE_CLASSES = [
   "unique-violation",
@@ -47,6 +49,16 @@ const STREAM_FAULTS = [
 ] as const satisfies readonly StreamFault[];
 type RequireNever<T extends never> = T;
 type UnlistedStreamFault = RequireNever<Exclude<StreamFault, (typeof STREAM_FAULTS)[number]>>;
+
+// The capture client's faults; `satisfies` and UnlistedCaptureFault keep this list and CaptureFault
+// in step, as for STREAM_FAULTS.
+const CAPTURE_FAULTS = [
+  "unconfigured",
+  "network",
+  "timeout",
+  "invalid-answer",
+] as const satisfies readonly CaptureFault[];
+type UnlistedCaptureFault = RequireNever<Exclude<CaptureFault, (typeof CAPTURE_FAULTS)[number]>>;
 
 // stale-finish.ts exports UnfinishableReason only as a type, and the formatter needs a runtime set;
 // `satisfies` and UnlistedUnfinishableReason keep the two in step, as for STREAM_FAULTS.
@@ -96,7 +108,10 @@ export type CheckRunLogRecord =
       readonly hasStarted: boolean;
     } & CheckIds)
   | ({ readonly event: "service-refused"; readonly httpStatus: number } & CheckIds)
-  | ({ readonly event: "driver-failed" } & LessonIds & ClassifiedFailure);
+  | ({ readonly event: "driver-failed" } & LessonIds & ClassifiedFailure)
+  | ({ readonly event: "capture-fault"; readonly fault: CaptureFault } & LessonIds)
+  | ({ readonly event: "capture-refused"; readonly httpStatus: number } & LessonIds)
+  | ({ readonly event: "capture-store-failed" } & LessonIds & ClassifiedFailure);
 
 export type CheckRunLogEvent = CheckRunLogRecord["event"];
 
@@ -236,12 +251,15 @@ const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
   "service-fault": true,
   "service-refused": true,
   "driver-failed": true,
+  "capture-fault": true,
+  "capture-refused": true,
+  "capture-store-failed": true,
 };
 const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);
 const CONSTRAINT_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_CONSTRAINTS);
-const STREAM_FAULT_SET: ReadonlySet<unknown> = new Set<unknown>(STREAM_FAULTS);
+const FAULT_SET: ReadonlySet<unknown> = new Set<unknown>([...STREAM_FAULTS, ...CAPTURE_FAULTS]);
 const UNFINISHABLE_REASON_SET: ReadonlySet<unknown> = new Set<unknown>(UNFINISHABLE_REASONS);
-// The RFC 9110 status range. The client passes `statusCode ?? 0` for an answer with no code, which
+// The RFC 9110 status range. Both clients pass `statusCode ?? 0` for an answer with no code, which
 // therefore prints "?".
 const HTTP_STATUS_MIN = 100;
 const HTTP_STATUS_MAX = 599;
@@ -257,7 +275,7 @@ const isCount = (value: unknown): boolean =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isFailureClass = (value: unknown): boolean => FAILURE_CLASS_SET.has(value);
 const isConstraint = (value: unknown): boolean => CONSTRAINT_SET.has(value);
-const isStreamFault = (value: unknown): boolean => STREAM_FAULT_SET.has(value);
+const isFault = (value: unknown): boolean => FAULT_SET.has(value);
 const isUnfinishableReason = (value: unknown): boolean => UNFINISHABLE_REASON_SET.has(value);
 const isBoolean = (value: unknown): boolean => typeof value === "boolean";
 const isHttpStatus = (value: unknown): boolean =>
@@ -271,7 +289,7 @@ const FIELDS = [
   ["lessonId", "lesson", isSlug],
   ["checkId", "check", isSlug],
   ["missingCount", "missing", isCount],
-  ["fault", "fault", isStreamFault],
+  ["fault", "fault", isFault],
   ["hasStarted", "started", isBoolean],
   ["httpStatus", "status", isHttpStatus],
   ["failure", "failure", isFailureClass],

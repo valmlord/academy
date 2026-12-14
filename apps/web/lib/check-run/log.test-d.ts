@@ -22,7 +22,7 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   } as const;
 
   // Controls: the two forms the writers use compile, and so does one record of each event the run
-  // driver (#383) and the run deadline (#382) log.
+  // driver (#383) and the transcript capture (#344) log, and of three the run deadline (#382) logs.
   log({ event: "result-lost", ...check, failure: "other", constraint: "none" });
   log({ event: "start-failed", ...lesson, ...classifyFailure(caught) });
   log({ event: "service-fault", ...check, fault: "inactivity", hasStarted: true });
@@ -31,6 +31,9 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log({ event: "deadline-attempt-unfinishable", ...lesson, reason: "unknown-stored-kind" });
   log({ event: "deadline-given-up", ...lesson });
   log({ event: "deadline-waiting", ...lesson });
+  log({ event: "capture-fault", ...lesson, fault: "timeout" });
+  log({ event: "capture-refused", ...lesson, httpStatus: 422 });
+  log({ event: "capture-store-failed", ...lesson, ...classifyFailure(caught) });
 
   // @ts-expect-error A (closed `failure` union): free text
   log({ event: "result-lost", ...check, failure: text, constraint: "none" });
@@ -58,4 +61,8 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log({ event: "deadline-attempt-unfinishable", ...lesson, reason: text });
   // @ts-expect-error M (reason is required): an unfinishable record without one
   log({ event: "deadline-attempt-unfinishable", ...lesson });
+  // @ts-expect-error N (closed `fault` union): free text
+  log({ event: "capture-fault", ...lesson, fault: text });
+  // @ts-expect-error O (a capture's own `fault` union): a fault only the check stream has
+  log({ event: "capture-fault", ...lesson, fault: "inactivity" });
 }
