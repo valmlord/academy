@@ -1065,6 +1065,27 @@ test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", asyn
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 });
 
+function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
+  return runChecksButton(page).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    const centre = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return {
+      isAtCentre: centre !== null && button.contains(centre),
+      isInViewport:
+        box.top >= 0 &&
+        box.left >= 0 &&
+        box.bottom <= window.innerHeight &&
+        box.right <= window.innerWidth,
+    };
+  });
+}
+
+async function expectRunButtonInView(page: Page, message: string): Promise<void> {
+  await expect
+    .poll(() => runButtonHit(page), { message })
+    .toEqual({ isAtCentre: true, isInViewport: true });
+}
+
 // AC13 on load: the states the course reaches here are the load states of the first lesson with the
 // environment as it comes up; the run states need runnable checks (#420).
 test("E-ac13: a focused run button is the element at its centre, in view, at every size", async ({
@@ -1084,24 +1105,36 @@ test("E-ac13: a focused run button is the element at its centre, in view, at eve
       if (paneTab !== null) await switchTab(page, paneTab).click();
       await runChecksButton(page).focus();
 
-      const hit = await runChecksButton(page).evaluate((button) => {
-        const box = button.getBoundingClientRect();
-        const centre = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return {
-          isAtCentre: centre !== null && button.contains(centre),
-          isInViewport:
-            box.top >= 0 &&
-            box.left >= 0 &&
-            box.bottom <= window.innerHeight &&
-            box.right <= window.innerWidth,
-        };
-      });
-      expect(hit, `${width}x${height}, ${paneTab ?? "two panes"}`).toEqual({
-        isAtCentre: true,
-        isInViewport: true,
-      });
+      await expectRunButtonInView(page, `${width}x${height}, ${paneTab ?? "two panes"}`);
     }
   }
+});
+
+test("E-ac13-growth: the focused run button stays in view when the environment status above it grows", async ({
+  page,
+}) => {
+  const addedText = "e2e status growth";
+  await page.setViewportSize({ width: 320, height: 200 });
+  await page.goto(pathOf(firstLesson));
+  await waitForHydration(runChecksButton(page), "hydrated before the switch at 320x200");
+  await switchTab(page, environmentPaneTabLabel).click();
+  await runChecksButton(page).focus();
+  await expectRunButtonInView(page, "after focus");
+
+  // The block is as tall as the viewport, so no starting position keeps the button in view unless
+  // the page scrolls.
+  await page.evaluate((text) => {
+    const status = document.querySelector('#environment-pane [role="status"]');
+    if (status === null) throw new Error("the environment pane has no status to grow");
+    const block = document.createElement("span");
+    block.textContent = text;
+    block.style.display = "block";
+    block.style.height = `${window.innerHeight}px`;
+    status.append(block);
+  }, addedText);
+
+  await expect(page.getByText(addedText)).toBeVisible();
+  await expectRunButtonInView(page, "after the status grew");
 });
 
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.
