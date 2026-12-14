@@ -335,13 +335,13 @@
 
 /* Follows the .lesson-layout, .pane and .terminal-frame rules of design/system/proto.css. Unlayered on purpose:
    an unlayered rule beats every @layer, so no utility on these elements can override it, and the elements it
-   targets carry no utility for the properties it sets (#106 design 2.2.3). Three rules differ from proto.css: in
-   one-pane mode the inactive pane is laid out invisible instead of display:none (design deviation D-6); below
-   30rem of viewport height the terminal frame is 12rem high instead of stretching to its row; and the frame takes
-   min-width:0 where proto.css has overflow:auto, which removes the same automatic minimum without making the
-   frame a second scroll box around xterm's own viewport. The frame is an item of a row flex container: flex sizes
-   its width, and min-width:0 keeps xterm's own width out of that size; its height is the row's stretch, or the
-   12rem. */
+   targets carry no utility for the properties it sets (#106 design 2.2.3). Four rules differ from proto.css: in
+   one-pane mode the inactive pane is laid out invisible instead of display:none (design deviation D-6), and the
+   hidden lesson pane is left out of scroll anchoring; below 30rem of viewport height the terminal frame is 12rem
+   high instead of stretching to its row; and the frame takes min-width:0 where proto.css has overflow:auto, which
+   removes the same automatic minimum without making the frame a second scroll box around xterm's own viewport.
+   The frame is an item of a row flex container: flex sizes its width, and min-width:0 keeps xterm's own width out
+   of that size; its height is the row's stretch, or the 12rem. */
 .lesson-layout {
   display: grid;
   flex: 1;
@@ -419,6 +419,11 @@
     position: absolute;
     inset: 0;
     visibility: hidden;
+  }
+  /* Without this, at 320x200 a status that grows in the shown environment pane can push the focused run button
+     below the viewport, and the page does not scroll after it (#442). */
+  .lesson-layout[data-active-pane="environment"] > .pane[data-pane="lesson"] {
+    overflow-anchor: none;
   }
   /* A descendant with visibility:visible would show through its hidden pane; xterm toggles the class names
      visible and invisible on its scrollbar nodes, which a Tailwind utility of that name would match. */
