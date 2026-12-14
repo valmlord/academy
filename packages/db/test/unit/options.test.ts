@@ -1,11 +1,11 @@
 import pg from "pg";
 import { describe, expect, it } from "vitest";
-import { type CreateDbOptions, createDb, validateConnectionTimeoutMs } from "../../src/client.js";
+import { type CreateDbOptions, createDb, validateTimeoutMs } from "../../src/client.js";
 import {
   InvalidConnectionStringError,
-  InvalidConnectionTimeoutError,
   InvalidLockTimeoutError,
   InvalidMigrationsFolderError,
+  InvalidTimeoutError,
   MigrationError,
 } from "../../src/errors.js";
 import {
@@ -131,10 +131,10 @@ describe("U8 connectionTimeoutMs", () => {
   const rejectedNumbers = [Number.NaN, Number.POSITIVE_INFINITY, -1, 0, 1.5, 2_147_483_648];
 
   for (const value of rejectedNumbers) {
-    it(`createDb rejects ${String(value)} with InvalidConnectionTimeoutError before making a pool`, () => {
+    it(`createDb rejects ${String(value)} with InvalidTimeoutError before making a pool`, () => {
       const error = thrownBy(
         () => createDb(REFUSING_URL_U8, { connectionTimeoutMs: value }),
-        InvalidConnectionTimeoutError,
+        InvalidTimeoutError,
       );
 
       expect(error.message).toContain(`got ${String(value)}`);
@@ -146,14 +146,14 @@ describe("U8 connectionTimeoutMs", () => {
     // @ts-expect-error the validator must reject non-numbers from untyped callers
     const options: CreateDbOptions = { connectionTimeoutMs: "500" };
 
-    const error = thrownBy(() => createDb(REFUSING_URL_U8, options), InvalidConnectionTimeoutError);
+    const error = thrownBy(() => createDb(REFUSING_URL_U8, options), InvalidTimeoutError);
 
     expect(error.message).toContain("got a value of type string");
   });
 
   for (const value of [1, 5_000, 2_147_483_647]) {
     it(`accepts ${value} unchanged`, () => {
-      expect(validateConnectionTimeoutMs(value)).toBe(value);
+      expect(validateTimeoutMs("connectionTimeoutMs", value)).toBe(value);
     });
   }
 

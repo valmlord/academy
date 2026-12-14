@@ -2,7 +2,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { assertPostgresUrl } from "./connection-string.js";
 import {
-  InvalidConnectionTimeoutError,
+  InvalidTimeoutError,
   PoolClientDiscardedError,
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
@@ -17,7 +17,7 @@ export interface CreateDbOptions {
   onPoolError?: (error: Error) => void;
   /**
    * How long a pool call waits for a client, and a new connection may take to open, in ms: 1 to
-   * MAX_CONNECTION_TIMEOUT_MS, CONNECTION_TIMEOUT_MS when left out. Tests pass a shorter one.
+   * MAX_TIMEOUT_MS, CONNECTION_TIMEOUT_MS when left out. Tests pass a shorter one.
    */
   connectionTimeoutMs?: number;
 }
@@ -33,20 +33,20 @@ const CONNECTION_TIMEOUT_MS = 5_000;
 
 // Node runs a longer setTimeout delay after 1 ms (TimeoutOverflowWarning), and pg-pool arms both
 // of its timers with setTimeout.
-const MAX_CONNECTION_TIMEOUT_MS = 2_147_483_647;
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
- * Returns the value if it is a safe integer from 1 to MAX_CONNECTION_TIMEOUT_MS; pg-pool would read
- * 0 as no bound.
+ * Returns the value if it is a safe integer from 1 to MAX_TIMEOUT_MS; pg-pool would read 0 as no
+ * bound.
  */
-export function validateConnectionTimeoutMs(value: unknown): number {
+export function validateTimeoutMs(optionName: "connectionTimeoutMs", value: unknown): number {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
     value < 1 ||
-    value > MAX_CONNECTION_TIMEOUT_MS
+    value > MAX_TIMEOUT_MS
   ) {
-    throw new InvalidConnectionTimeoutError(value, MAX_CONNECTION_TIMEOUT_MS);
+    throw new InvalidTimeoutError(optionName, value, MAX_TIMEOUT_MS);
   }
   return value;
 }
@@ -76,7 +76,7 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
   const timeoutMs =
     options.connectionTimeoutMs === undefined
       ? CONNECTION_TIMEOUT_MS
-      : validateConnectionTimeoutMs(options.connectionTimeoutMs);
+      : validateTimeoutMs("connectionTimeoutMs", options.connectionTimeoutMs);
   const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: timeoutMs });
   pool.on("error", options.onPoolError ?? logIdlePoolError);
   logCheckedOutClientErrors(pool);
