@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
-import { CheckBarSlot } from "@/components/check-bar/check-bar-slot";
+import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { FocusOnMount } from "@/components/focus-on-mount";
@@ -138,6 +138,11 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
       </main>
     );
   }
+  const initialCheckState = await readFirstCheckState({
+    lesson: found.node.lesson,
+    courseId: lesson.courseId,
+    lessonId: lesson.id,
+  });
   return (
     <LessonLayout
       lesson={
@@ -155,7 +160,13 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
         </section>
       }
       checks={
-        <CheckBarSlot lesson={found.node.lesson} courseId={lesson.courseId} lessonId={lesson.id} />
+        initialCheckState === null ? null : (
+          <CheckBarSlot
+            courseId={lesson.courseId}
+            lessonId={lesson.id}
+            initial={initialCheckState}
+          />
+        )
       }
       environment={
         <EnvironmentRegion
@@ -173,6 +184,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
           )}
         />
       }
+      initialCheckState={initialCheckState}
     />
   );
 }

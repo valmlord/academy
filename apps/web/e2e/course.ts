@@ -13,6 +13,7 @@ import {
   toDashboardView,
   toLessonView,
 } from "../lib/course/view";
+import { SHIPPED_CHECK_KINDS } from "../lib/progress/shipped-kinds";
 
 // Expectations come from the repository's own course/, read by the same loader and views as the app,
 // so no count or title is written into a spec. Deliberately not COURSE_ROOT: the image under test was
@@ -94,6 +95,15 @@ export async function repoCatalog(): Promise<CatalogView> {
 
 export async function repoDashboard(): Promise<DashboardView> {
   return toDashboardView(await repoCourse());
+}
+
+/** The titles of the lesson's check rows in order; none when the lesson has no checks tab. */
+export function checkRowTitles(course: CourseTree, lessonId: string): string[] {
+  const lesson = findLesson(course, lessonId)?.node.lesson;
+  if (lesson?.workspace === undefined) return [];
+  return lesson.checks
+    .filter((check) => SHIPPED_CHECK_KINDS.has(check.kind))
+    .map((check) => check.title);
 }
 
 export interface RepoLesson {

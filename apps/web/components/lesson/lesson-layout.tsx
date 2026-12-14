@@ -13,8 +13,10 @@ import { flushSync } from "react-dom";
 import type { EnvironmentAttention } from "@/components/environment/status-view";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import { ResizableHandle } from "@/components/ui/resizable";
+import { viewBeforeMount } from "@/lib/check-bar/initial-view";
 import type { CheckBarView } from "@/lib/check-bar/machine";
 import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
+import type { CheckStateResult } from "@/lib/check-run/reads";
 import { splitHandleLabel, splitHandleTooltip } from "@/lib/copy";
 import {
   isLessonPane,
@@ -35,6 +37,12 @@ export interface LessonLayoutProps {
   /** The check bar region, after the lesson pane and before the handle (acceptance.md Layout). */
   checks?: ReactNode;
   environment: ReactNode;
+  /**
+   * The check-state read the check bar is rendered with, the same object: the rows it holds are in
+   * the HTML of a page opened on the checks tab. Only the first one counts; after it the bar's
+   * views do.
+   */
+  initialCheckState?: CheckStateResult | null;
 }
 
 // lesson-environment.md F9.3: the split starts even and is not remembered.
@@ -55,14 +63,18 @@ function twinTab(pane: LessonPane): HTMLElement | null {
  * The layout's shared state. Shown panes change synchronously (`flushSync`), so a focus that follows in the same
  * event handler lands in the pane that is now laid out; callers run outside React's commit (event handlers).
  */
-export function useLessonLayoutState(): LessonLayoutContextValue {
+export function useLessonLayoutState(
+  initialCheckState: CheckStateResult | null = null,
+): LessonLayoutContextValue {
   const [activePane, setActivePane] = useState<LessonPane>("lesson");
   const [environmentAttention, setEnvironmentAttention] = useState<EnvironmentAttention | null>(
     null,
   );
   const [checkEnvironment, setCheckEnvironment] = useState<CheckBarEnvironment>("starting");
   const [openCheckResults, setOpenCheckResultsState] = useState<(() => void) | null>(null);
-  const [checkView, setCheckView] = useState<CheckBarView | null>(null);
+  const [checkView, setCheckView] = useState<CheckBarView | null>(() =>
+    initialCheckState === null ? null : viewBeforeMount(initialCheckState),
+  );
   const showPane = useCallback((pane: LessonPane, options?: ShowPaneOptions): void => {
     flushSync(() => setActivePane(pane));
     if (options?.focusTwin === true) twinTab(pane)?.focus();
@@ -129,8 +141,13 @@ function shownPaneOf(event: Event): LessonPane | null {
   return isLessonPane(pane) ? pane : null;
 }
 
-export function LessonLayout({ lesson, checks, environment }: LessonLayoutProps): ReactElement {
-  const context = useLessonLayoutState();
+export function LessonLayout({
+  lesson,
+  checks,
+  environment,
+  initialCheckState = null,
+}: LessonLayoutProps): ReactElement {
+  const context = useLessonLayoutState(initialCheckState);
   const { activePane, showPane } = context;
   const mainRef = useRef<HTMLElement>(null);
   const [split, setSplit] = useState(DEFAULT_SPLIT_PERCENT);
