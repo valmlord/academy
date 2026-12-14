@@ -331,6 +331,7 @@ export function lessonNotPassedStatus(passed: number, counted: number): string {
 export function closedChecksNote(count: number): string {
   return `Закрытых проверок: ${count}`;
 }
+// Also a check row's meta item (checks.md "Attempt limits"): one string for one fact.
 export const lastAttemptNote = "Осталась 1 попытка";
 export function lastAttemptChecksNote(count: number): string {
   return `Проверок на последней попытке: ${count}`;
@@ -338,6 +339,46 @@ export function lastAttemptChecksNote(count: number): string {
 export function runnerErrorChecksNote(count: number): string {
   return `Проверок со сбоем: ${count}`;
 }
+
+// design/flows/ia.md, closed set "check status"; design/pages/lesson/acceptance.md, Copy "check
+// statuses". `runnerError` has the words of checkRunnerErrorStatus but is an entry of its own,
+// because the register keeps two sets: this one is about one check, that one about a whole run.
+export const checkStatusWords = {
+  notRun: "Не запускалась",
+  queued: "В очереди",
+  running: "Идёт",
+  passed: "Пройдено",
+  failed: "Не пройдено",
+  timedOut: "Время вышло",
+  timedOutNotCounted: "Время вышло, попытка не засчитана",
+  formatError: "Ошибка формата, попытка не засчитана",
+  runnerError: "Сбой проверки, попытка не засчитана",
+  closed: "Закрыта: не пройдено",
+} as const;
+
+// design/pages/lesson/acceptance.md, Copy "row meta": both times are M:SS. The row's third meta
+// item is lastAttemptNote above.
+export function checkRunningTime(elapsed: string, limit: string): string {
+  return `${elapsed} из ${limit}`;
+}
+export function checkTimeoutLimit(limit: string): string {
+  return `лимит ${limit}`;
+}
+
+// design/pages/lesson/acceptance.md, Copy "row notes". Every number follows a colon or "из", so no
+// plural form is needed.
+export const checkClosedNote =
+  "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.";
+export const passedThenFailedNote = "Проверка уже засчитана. Последний результат: не пройдено";
+export const passedThenRunnerErrorNote =
+  "Проверка уже засчитана. Последний результат: сбой проверки";
+export function failedAttemptsCounter(failedCount: number, attemptLimit: number | null): string {
+  const counter = `Неудачных попыток: ${failedCount}`;
+  return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
+}
+
+// design/pages/lesson/acceptance.md, Copy "checks empty".
+export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).
