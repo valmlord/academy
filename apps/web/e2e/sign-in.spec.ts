@@ -92,6 +92,7 @@ test("AC1, AC10, AC8: focus starts in the email field, paste works, sign-in land
     "sign-in form hydrated before input",
   );
 
+  await expect(page).toHaveTitle(signInTitle);
   await expect(page.getByLabel(emailLabel, { exact: true })).toBeFocused();
   await page.evaluate((text) => navigator.clipboard.writeText(text), email);
   await page.keyboard.press("ControlOrMeta+V");

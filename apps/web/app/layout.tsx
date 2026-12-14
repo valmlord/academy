@@ -1,13 +1,12 @@
-import type { Metadata } from "next";
 import type { ReactElement } from "react";
 import { SystemTheme } from "@/components/system-theme";
-import { brandName, skipLinkLabel } from "@/lib/copy";
+import { skipLinkLabel } from "@/lib/copy";
 import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: { default: brandName, template: "%s" },
-};
+// No metadata title here, not even a default: it can win over a page's own <title>. Pages render their own because
+// Next (seen in 16.4.5) can drop a metadata title for good when the prefetch a click picked up fails:
+// https://github.com/vercel/next.js/issues/103027 (#426).
 
 export default function RootLayout({ children }: LayoutProps<"/">): ReactElement {
   return (

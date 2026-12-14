@@ -122,6 +122,13 @@ describe("NotFound", () => {
     );
   });
 
+  it("titles the document with the text of its h1", async () => {
+    render(await NotFound());
+
+    expect(document.title).toBe(notFoundTitle);
+    expect(document.querySelector("h1")?.textContent).toBe(document.title);
+  });
+
   // The page cannot tell the proxy's header from a client's, so each row is also a spoofed header on a path
   // the proxy skips.
   it.each<[string, string | undefined, string[]]>([

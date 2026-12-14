@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
@@ -28,7 +27,6 @@ import {
   lessonRegionHeading,
   m0LessonNote,
   noCountedCheckNote,
-  notFoundTitle,
 } from "@/lib/copy";
 import { getCourseById } from "@/lib/course/server";
 import { findLesson, toLessonView } from "@/lib/course/view";
@@ -53,17 +51,6 @@ function lessonNoteOf(hasEnvironment: boolean, hasCountedCheck: boolean): string
   return hasCountedCheck ? null : noCountedCheckNote;
 }
 
-export async function generateMetadata(props: LessonPageProps): Promise<Metadata> {
-  await requireSession(await returnPath(props));
-  const { courseId, lessonId } = await props.params;
-  const course = await getCourseById(courseId);
-  if (course.kind === "not-found") return { title: notFoundTitle };
-  if (course.kind !== "course") return { title: courseErrorTitle };
-  const found = findLesson(course.tree, lessonId);
-  if (found === undefined) return { title: notFoundTitle };
-  return { title: found.node.lesson.title };
-}
-
 // The lesson region: breadcrumb, header, the prerequisite Alert, the lesson tabs. A lesson with a
 // `workspace` gets the two-pane lesson layout with the environment region (#106 design 2.2: two
 // panes and the split handle from 64rem, one pane with the switch below), plus the check bar and
@@ -80,6 +67,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   if (course.kind !== "course") {
     return (
       <main id="main" tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
+        <title>{courseErrorTitle}</title>
         <div className="flex max-w-3xl flex-col gap-8">
           <CourseError successTargetId={LESSON_TITLE_ID} />
         </div>
@@ -123,6 +111,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
+      <title>{lesson.title}</title>
       <LessonHeader lesson={lesson} />
       <FocusOnMount id={LESSON_TITLE_ID} />
       {note === null ? null : <p className="mb-4 text-sm text-muted-foreground">{note}</p>}

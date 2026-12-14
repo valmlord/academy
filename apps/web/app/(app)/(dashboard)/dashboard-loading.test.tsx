@@ -47,6 +47,12 @@ describe("dashboard loading state", () => {
     expect(status?.textContent).toBe("");
   });
 
+  it("titles the document while the data part is held (#426)", async () => {
+    await renderLoading();
+
+    expect(document.title).toBe(homeTitle);
+  });
+
   it("hides the seven loading Skeletons, three in a Card, in one aria-hidden stack (AC68)", async () => {
     const main = await renderLoading();
 

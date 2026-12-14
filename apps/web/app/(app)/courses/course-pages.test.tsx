@@ -12,7 +12,6 @@ import {
   lessonTabsLabel,
   m0LessonNote,
   noCountedCheckNote,
-  notFoundTitle,
   otherCoursesHeading,
   retryLabel,
   taskTabLabel,
@@ -32,12 +31,10 @@ import {
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import AppLayout from "../layout";
-import LessonPage, {
-  generateMetadata as lessonMetadata,
-} from "./[courseId]/lessons/[lessonId]/page";
-import CatalogPage, { generateMetadata as catalogMetadata } from "./[courseId]/page";
+import LessonPage from "./[courseId]/lessons/[lessonId]/page";
+import CatalogPage from "./[courseId]/page";
 
-// The catalog and lesson pages and their metadata over a two-course fixture root, through the real per-course
+// The catalog and lesson pages over a two-course fixture root, through the real per-course
 // read (ADR-0009 item 8): an id that names no course is not found and opens no course file, a failing course
 // shows the course error, the readable course beside it renders. Then the layout's top bar, which reads no course.
 
@@ -120,16 +117,14 @@ describe.each([
   {
     page: "catalog",
     render: (courseId: string): Promise<ReactElement> => CatalogPage(catalogProps(courseId)),
-    title: (courseId: string) => catalogMetadata(catalogProps(courseId)),
     heading: "Fixture course",
   },
   {
     page: "lesson",
     render: (courseId: string): Promise<ReactElement> => LessonPage(lessonProps(courseId)),
-    title: (courseId: string) => lessonMetadata(lessonProps(courseId)),
     heading: "First lesson",
   },
-])("the $page page", ({ render: renderPage, title, heading }) => {
+])("the $page page", ({ render: renderPage, heading }) => {
   it.each(UNKNOWN_IDS)("is not found for %s and opens only %o", async (courseId, files) => {
     const error = await thrownBy(() => renderPage(courseId));
 
@@ -137,37 +132,30 @@ describe.each([
     expect(fsCalls).toEqual(files);
   });
 
-  it.each(UNKNOWN_IDS)("titles %s as not found, opening only %o", async (courseId, files) => {
-    const metadata = await title(courseId);
-
-    expect(metadata.title).toBe(notFoundTitle);
-    expect(fsCalls).toEqual(files);
-  });
-
   it("shows the course error for the failing course", async () => {
     render(await renderPage(BROKEN_COURSE_ID));
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(courseErrorTitle);
-    expect((await title(BROKEN_COURSE_ID)).title).toBe(courseErrorTitle);
+    expect(document.title).toBe(courseErrorTitle);
   });
 
   it("renders the readable course beside the failing one", async () => {
     render(await renderPage(FIXTURE_COURSE_ID));
 
     expect(screen.getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
-    expect((await title(FIXTURE_COURSE_ID)).title).toBe(heading);
+    expect(document.title).toBe(heading);
   });
 
-  // #337: a client navigation can commit the page before its streamed <title>. Next's route
-  // announcer then finds document.title empty and speaks the document's first h1 instead, so
-  // the first h1 under the layout holds the exact title text (not the normalised name).
+  // #337: Next's route announcer speaks document.title, or the document's first h1 when the title is
+  // empty, so the first h1 under the layout holds the exact title text (not the normalised name) and
+  // both say the same.
   it.each([FIXTURE_COURSE_ID, BROKEN_COURSE_ID])(
     "gives the first h1 under the layout the text of its title for %s (#337)",
     async (courseId) => {
       const page = await renderPage(courseId);
       render(await AppLayout({ children: page, params: Promise.resolve({}) }));
 
-      expect(document.querySelector("h1")?.textContent).toBe((await title(courseId)).title);
+      expect(document.querySelector("h1")?.textContent).toBe(document.title);
     },
   );
 });

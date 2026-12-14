@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { type ReactElement, Suspense } from "react";
 import { CourseBlock } from "@/components/dashboard/course-block";
 import { DashboardFrame, DashboardStatus } from "@/components/dashboard/frame";
@@ -14,10 +13,6 @@ import type { RetryFocusLayout } from "@/lib/dashboard-retry-focus";
 import { holdDashboardReadForE2e } from "@/lib/e2e-read-hold-request";
 import { requireSession } from "@/lib/session";
 
-export const metadata: Metadata = {
-  title: homeTitle,
-};
-
 const ROOT_ERROR_TITLE_ID = "root-error-title";
 
 // design/pages/dashboard: the shell (h1, the ES6 status container) streams in the first chunk of a document load and
@@ -28,6 +23,7 @@ export default async function DashboardPage(): Promise<ReactElement> {
   await requireSession("/");
   return (
     <DashboardFrame>
+      <title>{homeTitle}</title>
       <DashboardStatus />
       <Suspense fallback={<DashboardLoadingBody />}>
         <DashboardData />

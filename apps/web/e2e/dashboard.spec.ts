@@ -1,4 +1,4 @@
-import { expect, type Response, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   brandName,
   durationLabel,
@@ -23,6 +23,7 @@ import { repoCourse, repoDashboard } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import {
   boundaryPrefetchOfRootEnded,
+  failFullPrefetchAtNavigation,
   HELD_TEST_TIMEOUT_MS,
   HOLD_RELEASE_MARGIN_MS,
   holdDashboardRead,
@@ -315,10 +316,10 @@ test("the first load shows seven aria-hidden Skeletons after the h1 and the empt
   expect(record).toEqual({ added: 7, exposed: 0, isEmptyStatusAfterH1: true });
 });
 
-// #337: a client navigation can commit the page before its streamed <title>. Next's route
-// announcer then finds document.title empty and speaks the first h1. The init script samples
-// the announcer once per frame and appends each non-empty text unlike the last one appended,
-// so a wrong text it samples before the last check passes still fails the walk.
+// #337: Next's route announcer speaks document.title, or the first h1 when the title is empty,
+// and both hold the page's title. The init script samples the announcer once per frame and
+// appends each non-empty text unlike the last one appended, so a wrong text it samples before
+// the last check passes still fails the walk.
 const ANNOUNCEMENTS_KEY = "__routeAnnouncements";
 
 // Runs in the page, so it uses nothing from this module's scope.
@@ -365,3 +366,55 @@ test("the Card and top bar walk announces the lesson title, then the home title 
 
   await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
 });
+
+interface Walk {
+  from: string;
+  path: string;
+  link: Locator;
+  title: string;
+}
+
+const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }[] = [
+  {
+    name: "from the dashboard to the next lesson",
+    walkOn: async (page) => {
+      const { courseId, next } = await repoDashboard();
+      if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+      const card = page.getByRole("region", { name: nextLessonHeading });
+      return {
+        from: "/",
+        path: lessonPath(courseId, next.id),
+        link: card.getByRole("link", { name: startLessonLabel }),
+        title: next.title,
+      };
+    },
+  },
+  {
+    // From a document load of the catalog: a page reached from / sends no prefetch of / (#350).
+    name: "from the catalog to the dashboard",
+    walkOn: async (page) => ({
+      from: catalogPath((await repoCourse()).id),
+      path: "/",
+      link: page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }),
+      title: homeTitle,
+    }),
+  },
+];
+
+for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
+  test(`the page has its title when its prefetch fails during the navigation ${name} (#426)`, async ({
+    page,
+  }) => {
+    const { from, path, link, title } = await walkOn(page);
+    const prefetch = await failFullPrefetchAtNavigation(page, path);
+    await page.goto(from);
+    await expect
+      .poll(() => prefetch.isHeld(), { message: `the full prefetch of ${path} is held` })
+      .toBe(true);
+
+    await link.click();
+
+    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(title);
+  });
+}
