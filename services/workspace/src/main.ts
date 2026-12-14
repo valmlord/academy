@@ -17,8 +17,10 @@ import { TranscriptStore } from "./transcripts/store.js";
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
 // (#125). SIGTERM and SIGINT clear the timers, close the check runner, end terminal sessions with 1001, then close
-// the server. Every check response is ended before the server closes, though a client that stops reading can
-// still hold the close.
+// the server. Every check response is ended before the server closes; nothing ends a transcript read. The close
+// waits for the connections that were in use when it began, not only for their responses: a client that stops
+// reading can hold it, and so can one that has its whole response and keeps the connection alive. Past the stop
+// timeout the process is killed.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;

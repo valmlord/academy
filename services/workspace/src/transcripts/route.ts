@@ -3,13 +3,16 @@ import { z } from "zod";
 import { InvalidTranscriptRequestError } from "../errors.js";
 import { keyOf, userIdOf, WORKSPACE_ROUTE } from "../http/routes.js";
 import { type CaptureRequest, TranscriptCapture } from "./capture.js";
+import { readTranscript } from "./read.js";
 import type { TranscriptSource } from "./source.js";
 import type { TranscriptStore } from "./store.js";
 
-// The transcript routes of ADR-0010 item 15. Fastify logs each request's URL, which holds the user id
-// (and for a capture the attempt id and `since`), so the routes' own lines never name a store path.
+// The transcript routes of ADR-0010 item 15. Fastify logs a request's URL at info. The delete's and the
+// capture's hold the user id (and for a capture the attempt id and `since`); the read's holds a store
+// path, so the read route logs at warn. The routes' own lines never name a store path.
 
 export const TRANSCRIPTS_ROUTE = "/v1/users/:userId/transcripts";
+export const READ_ROUTE = `${TRANSCRIPTS_ROUTE}/*`;
 export const CAPTURE_ROUTE = `${WORKSPACE_ROUTE}/transcripts/:attemptId`;
 
 export interface TranscriptRouteDeps {
@@ -34,6 +37,9 @@ const sinceQuery = z.object({ since: z.string() });
 const SINCE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 // `YYYY-MM-DDTHH:MM:SS.sss`: a toISOString result without its `Z`.
 const ISO_LENGTH_WITHOUT_ZONE = 23;
+
+// A missing or malformed path reads as "", which the reader refuses like any other path of no known shape.
+const readParam = z.object({ "*": z.string() }).catch({ "*": "" });
 
 function attemptIdOf(params: unknown): string {
   const parsed = attemptParams.safeParse(params);
@@ -91,4 +97,24 @@ export function registerTranscriptRoutes(app: FastifyInstance, deps: TranscriptR
     const captureRequest = captureRequestOf(request.params, request.query);
     return capture.capture(captureRequest, request.log);
   });
+  app.get(
+    READ_ROUTE,
+    {
+      // Fastify's HEAD route runs the GET handler and reads its payload to the end (head-route.js resumes
+      // it), so a HEAD would read a whole transcript for nothing; without the route HEAD answers 404
+      // (ADR-0010 item 1).
+      exposeHeadRoute: false,
+      // The URL holds a store path and a session file name; Fastify logs a request's URL at info. This
+      // covers the requests that reach this route, not another method (HEAD included) or a URL the router
+      // refuses (ADR-0013 item 8).
+      logLevel: "warn",
+    },
+    async (request, reply) => {
+      const userId = userIdOf(request.params);
+      const { "*": rest } = readParam.parse(request.params);
+      const read = await readTranscript(store.root, userId, rest);
+      if (read.kind === "list") return { files: read.files };
+      return reply.type("application/x-ndjson").send(read.body);
+    },
+  );
 }

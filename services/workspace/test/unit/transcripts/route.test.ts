@@ -9,16 +9,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WorkspaceNotFoundError } from "../../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
 import { REDACTION_MARKER } from "../../../src/transcripts/redact.js";
+import { READ_ROUTE } from "../../../src/transcripts/route.js";
 import {
   type ProjectsArchive,
   type TranscriptSource,
   watchArchive,
 } from "../../../src/transcripts/source.js";
-import { TranscriptStore } from "../../../src/transcripts/store.js";
+import { storedPath, TranscriptStore } from "../../../src/transcripts/store.js";
 import { AUTHORIZED, INSTANCE, type TestApp, testApp } from "../../support/http.js";
 import { type FixtureEntry, tarOf } from "../../support/tar-fixture.js";
 
-// The delete and capture routes over a store under the test's own mkdtemp parent. Fixtures are
+// The transcript routes over a store under the test's own mkdtemp parent. Fixtures are
 // synthetic; the sources stand in for Docker.
 
 const SYNTHETIC_LINE = '{"type":"user","text":"synthetic line 1"}\n';
@@ -40,7 +41,7 @@ afterEach(async () => {
 });
 
 const unusedSource: TranscriptSource = {
-  openProjectsArchive: () => Promise.reject(new Error("the delete route reads no archive")),
+  openProjectsArchive: () => Promise.reject(new Error("this test reads no archive")),
 };
 
 function openApp(storeRoot: string, source: TranscriptSource = unusedSource): TestApp {
@@ -530,5 +531,171 @@ describe("POST W/transcripts/:attemptId", () => {
     ]);
     expect(deleted.statusCode).toBe(204);
     expect(await exists(join(root, "user-u"))).toBe(false);
+  });
+});
+
+const A = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const B = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+const PATH_REFUSED = {
+  code: "invalid-transcript-request",
+  message: "invalid transcript request: path",
+};
+
+describe("GET /v1/users/:userId/transcripts/*", () => {
+  /** Stores one session file of `userId`'s attempt `A` and returns the attempt's stored path. */
+  async function storeSession(userId: string): Promise<string> {
+    const attempt = storedPath(userId, A);
+    await mkdir(join(root, attempt), { recursive: true });
+    await writeFile(join(root, attempt, `${S1}.jsonl`), SYNTHETIC_LINE);
+    return attempt;
+  }
+
+  function get(app: TestApp["app"], rest: string, userId = "u"): Promise<LightMyRequestResponse> {
+    const url = `/v1/users/${userId}/transcripts/${rest}`;
+    return app.inject({ method: "GET", url, headers: AUTHORIZED });
+  }
+
+  it("U-route-read: lists and serves what a capture stored, by the path the capture returned", async () => {
+    const { app } = openApp(root, await oneSessionSource());
+    const captured = await post(app, `${capturePath(A)}?since=${SINCE}`);
+    const { transcriptPath } = captured.json<{ transcriptPath: string }>();
+
+    const list = await get(app, transcriptPath);
+    const [listed] = list.json<{ files: { name: string }[] }>().files;
+    const file = await get(app, `${transcriptPath}/${listed?.name ?? ""}`);
+
+    expect([list.statusCode, list.headers["content-type"], list.json()]).toEqual([
+      200,
+      "application/json; charset=utf-8",
+      { files: [{ name: `${S1}.jsonl`, bytes: 2 }] },
+    ]);
+    expect([file.statusCode, file.headers["content-type"], file.body]).toEqual([
+      200,
+      "application/x-ndjson",
+      "x\n",
+    ]);
+  });
+
+  it("U-route-read-encoded: answers a path with an encoded slash as the plain path", async () => {
+    const attempt = await storeSession("u");
+    const { app } = openApp(root);
+
+    const plain = await get(app, attempt);
+    const encoded = await get(app, `user-u%2Fattempt-${A}`);
+
+    expect(plain.statusCode).toBe(200);
+    expect([encoded.statusCode, encoded.body]).toEqual([plain.statusCode, plain.body]);
+  });
+
+  it.each([
+    { case: "q1 an encoded parent segment", rest: `%2e%2e%2Fattempt-${A}`, ...PATH_REFUSED },
+    { case: "q2 a parent segment, its slash encoded", rest: `..%2Fattempt-${A}`, ...PATH_REFUSED },
+    {
+      case: "q3 an encoded climb to another user",
+      rest: `user-u%2Fattempt-${A}%2F..%2F..%2Fuser-v%2Fattempt-${B}`,
+      ...PATH_REFUSED,
+    },
+    { case: "q4 an empty path", rest: "", ...PATH_REFUSED },
+    {
+      case: "q5 a bad user id before a bad path",
+      rest: "x",
+      userId: "bad.id",
+      code: "invalid-workspace-key",
+      message: "invalid workspace key: userId",
+    },
+    { case: "q6 an encoded NUL at the end", rest: `user-u/attempt-${A}%00`, ...PATH_REFUSED },
+  ])("U-route-read-400: answers $code for $case", async ({ rest, userId, code, message }) => {
+    // A file system call under a missing root would answer its 500 instead.
+    const { app } = openApp(join(parent, "absent"));
+
+    const response = await get(app, rest, userId);
+
+    expect([response.statusCode, response.json()]).toEqual([400, { error: { code, message } }]);
+  });
+
+  it("U-route-read-404: answers another user's attempt exactly as a missing one", async () => {
+    const othersAttempt = await storeSession("v");
+    const { app } = openApp(root);
+
+    const others = await get(app, othersAttempt);
+    const missing = await get(app, storedPath("u", A));
+
+    const notFound = [
+      404,
+      { error: { code: "transcript-not-found", message: "transcript not found" } },
+    ];
+    expect([others.statusCode, others.json()]).toEqual(notFound);
+    expect([missing.statusCode, missing.json()]).toEqual(notFound);
+  });
+
+  it("U-route-read-500: answers transcript-store-failed for a missing root, with no path in the body or the log", async () => {
+    const { app, logs } = openApp(join(parent, "absent"));
+
+    const response = await get(app, storedPath("u", A));
+
+    const message = "transcript store failed: read (root ENOENT)";
+    expect([response.statusCode, response.json()]).toEqual([
+      500,
+      { error: { code: "transcript-store-failed", message } },
+    ]);
+    expect(logs()).toContain(message);
+    expect(response.body).not.toContain(parent);
+    expect(logs()).not.toContain(parent);
+  });
+
+  it("U-route-read-401: answers 401 without the secret", async () => {
+    const attempt = await storeSession("u");
+    const { app } = openApp(root);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/v1/users/u/transcripts/${attempt}/${S1}.jsonl`,
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ error: { code: "unauthorized" } });
+    expect(response.body).not.toContain(SYNTHETIC_LINE.trim());
+  });
+
+  it("U-route-read-head: answers HEAD 404", async () => {
+    const attempt = await storeSession("u");
+    const { app } = openApp(root);
+
+    const response = await app.inject({
+      method: "HEAD",
+      url: `/v1/users/u/transcripts/${attempt}/${S1}.jsonl`,
+      headers: AUTHORIZED,
+    });
+
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("U-route-read-timeout: declares no handlerTimeout, which could drop an open file unsent", () => {
+    const { routes } = openApp(root);
+
+    const read = routes.find(({ method, url }) => method === "GET" && url === READ_ROUTE);
+
+    expect(read).toEqual({ method: "GET", url: READ_ROUTE, hasHandlerTimeout: false });
+  });
+
+  it("U-route-read-log: logs no attempt id and no session name for a GET that reaches the route", async () => {
+    const attempt = await storeSession("u");
+    const { app, logs } = openApp(root);
+
+    const statuses: number[] = [];
+    for (const rest of [
+      attempt,
+      `${attempt}/${S1}.jsonl`,
+      `${attempt}/${S2}.jsonl`,
+      `%2e%2e%2F${S1}.jsonl`,
+    ]) {
+      statuses.push((await get(app, rest)).statusCode);
+    }
+    await app.inject({ method: "GET", url: "/v1/settings", headers: AUTHORIZED });
+
+    expect(statuses).toEqual([200, 200, 404, 400]);
+    // Another route's line shows that the sink works, so the absences below mean something.
+    expect(logs()).toContain("/v1/settings");
+    for (const name of [A, S1, S2]) expect(logs()).not.toContain(name);
   });
 });
