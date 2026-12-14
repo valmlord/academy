@@ -25,10 +25,13 @@ export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 // The driver's write path after the stop is at most two short transactions, and the other writers
 // of those rows wait at most 2 s per lock (lock.ts, stale-finish.ts, recompute.ts), so this
-// project's own writers end such a wait within seconds. The result and finish writers set no
-// lock_timeout, and a wait for a pool client or a new connection ends after 5 s (createDb's
-// connection timeout, packages/db/src/client.ts), so a longer wait is a lock held by another
-// session or a connection whose server does not answer.
+// project's own writers end such a wait within seconds; one that stalls between two statements is
+// ended by the server after 10 s (createDb's idle-in-transaction timeout,
+// packages/db/src/client.ts). The result and finish writers set no lock_timeout, and a wait for a
+// pool client or a new connection ends after 5 s (createDb's connection timeout), so a wait this
+// long points, for example, at several stalled holders in a row, at a lock held by a statement that
+// does not end or by a session createDb did not open, or at a connection whose server does not
+// answer.
 export const WAIT_RECORD_DELAY_MS = 60_000;
 
 // 70 s per included check: the workspace service ends a check with no `started` 60 s after it took

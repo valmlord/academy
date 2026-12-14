@@ -21,12 +21,12 @@ export class InvalidLockTimeoutError extends Error {
   }
 }
 
-export class InvalidConnectionTimeoutError extends Error {
-  constructor(value: unknown, maximum: number) {
+export class InvalidTimeoutError extends Error {
+  constructor(optionName: string, value: unknown, maximum: number) {
     // typeof never throws and never echoes caller data; JSON.stringify throws for a BigInt.
     const received = typeof value === "number" ? String(value) : `a value of type ${typeof value}`;
-    super(`connectionTimeoutMs must be an integer from 1 to ${maximum}, got ${received}`);
-    this.name = "InvalidConnectionTimeoutError";
+    super(`${optionName} must be an integer from 1 to ${maximum}, got ${received}`);
+    this.name = "InvalidTimeoutError";
   }
 }
 

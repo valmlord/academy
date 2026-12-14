@@ -123,9 +123,11 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // 57P01: the server ended the session (fast shutdown, pg_terminate_backend); 57P03: it refuses
   // sessions while it starts, stops or recovers; 53300: no connection slot is left. Left out: 57014
   // and the rest of classes 53 and 58 fail one statement on a live connection; 57P02 is sent only as a
-  // warning notice; 57P05 and 25P03 end an idle session, so pg reports them as a client error event,
-  // not as the rejection of a query. A client error event while a db.transaction holds the client
-  // (such as 25P03, or pg's code-less one for a closed socket) can make @academy/db reject with
+  // warning notice; 57P05 and 25P03 end an idle session, so pg reports them as a client error event
+  // while no query is active; a statement sent before web read the 25P03 gets that code itself, and
+  // its transaction still rejects with 08006 once the callback settles. A client error event while
+  // a db.transaction holds the client (such as 25P03, from createDb's idle-in-transaction timeout,
+  // or pg's code-less one for a closed socket) can make @academy/db reject with
   // TransactionConnectionLostError; a statement outside a transaction gets
   // StatementConnectionLostError under Drizzle's error only when its socket closes or fails. The
   // class 08 rule below maps their 08006, and the 08001 of PoolConnectTimeoutError, a new
@@ -179,7 +181,9 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * crash restart, an immediate shutdown, a killed backend, a lost socket) logs connection-failure
  * the same way: @academy/db puts StatementConnectionLostError, code 08006, under Drizzle's error
  * when the rejection is the error its pool client emitted; a terminate or a fast shutdown rejects
- * it with the server's 57P01.
+ * it with the server's 57P01. A connection-failure of a transaction the server ended for idling
+ * (createDb's idle-in-transaction timeout) may come with no 25P03 in web's log; the db container's
+ * log names the timeout.
  *
  * A wait for a connection ends at the pool's connection timeout (createDb's default, 5 s, which
  * web keeps). A call the pool did not queue, whose new connection did not open within it, logs
@@ -189,8 +193,11 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * pool queues every call while it has an idle client, which it keeps for 10 s after its last use
  * (pg-pool's idle timeout), so a database that stops answering can log pool-timeout and no
  * connection-failure at all. On pool-timeout, check the database first (pg_isready, or a
- * statement from outside this process); if it answers, the clients were held by work that does
- * not end (#376) or by more concurrent work than the pool's clients serve within the timeout.
+ * statement from outside this process); if it answers, the clients were held by a stalled
+ * transaction (the server ends one after 10 s, createDb's idle-in-transaction timeout, so later
+ * than this wait), by statements waiting for its locks, by a statement that does not end, by a
+ * connection that died without web noticing, or by more concurrent work than the pool's clients
+ * serve within the timeout.
  *
  * Logged as other: an error a caller rewraps without its code.
  */

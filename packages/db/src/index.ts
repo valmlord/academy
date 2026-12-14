@@ -1,9 +1,9 @@
 export { type CreateDbOptions, createDb, type Database, type DbHandle } from "./client.js";
 export {
   InvalidConnectionStringError,
-  InvalidConnectionTimeoutError,
   InvalidLockTimeoutError,
   InvalidMigrationsFolderError,
+  InvalidTimeoutError,
   InvalidVocabularyValueError,
   MigrationError,
   type MigrationStage,

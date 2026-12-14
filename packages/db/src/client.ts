@@ -2,7 +2,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { assertPostgresUrl } from "./connection-string.js";
 import {
-  InvalidConnectionTimeoutError,
+  InvalidTimeoutError,
   PoolClientDiscardedError,
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
@@ -17,36 +17,55 @@ export interface CreateDbOptions {
   onPoolError?: (error: Error) => void;
   /**
    * How long a pool call waits for a client, and a new connection may take to open, in ms: 1 to
-   * MAX_CONNECTION_TIMEOUT_MS, CONNECTION_TIMEOUT_MS when left out. Tests pass a shorter one.
+   * MAX_TIMEOUT_MS, CONNECTION_TIMEOUT_MS when left out. Tests pass a shorter one.
    */
   connectionTimeoutMs?: number;
+  /**
+   * How long the server lets a transaction wait for its next statement before it ends the session,
+   * in ms: 1 to MAX_TIMEOUT_MS, IDLE_IN_TRANSACTION_TIMEOUT_MS when left out. Tests pass their own.
+   */
+  idleInTransactionTimeoutMs?: number;
 }
 
 /**
  * pg-pool's `connectionTimeoutMillis` for every pool createDb makes; left unset, pg-pool waits for
  * a client and for a new connection with no bound. 5 s leaves room for a holder's 2 s lock_timeout
  * wait (the lesson lock, the stale sweep, recompute) and is far above the 7-24 ms a connection to a
- * local Postgres 17.6 took to open (measured for #393); a wait that reaches it points at a holder
- * that does not end (#376) or at a database that does not answer.
+ * local Postgres 17.6 took to open (measured for #393); a wait that reaches it points at work that
+ * keeps every client (a stalled transaction can, because the server ends it only after
+ * IDLE_IN_TRANSACTION_TIMEOUT_MS, which is longer) or at a database that does not answer.
  */
 const CONNECTION_TIMEOUT_MS = 5_000;
 
+/**
+ * Postgres's `idle_in_transaction_session_timeout` for every session createDb opens; the server's
+ * own default is no bound. A transaction whose client stops between two statements otherwise keeps
+ * its row locks for as long as its connection lasts (#376). 10 s: web's transactions run only
+ * synchronous code between two statements, web's integration tests hold one idle for about 3 s on
+ * purpose, and the run deadline tries again after 30 s, when such a holder is gone. A statement
+ * that runs or waits for a lock is not idle, so this does not end it.
+ */
+const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
+
 // Node runs a longer setTimeout delay after 1 ms (TimeoutOverflowWarning), and pg-pool arms both
-// of its timers with setTimeout.
-const MAX_CONNECTION_TIMEOUT_MS = 2_147_483_647;
+// of its timers with setTimeout. It is also the largest value of a Postgres integer setting.
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
- * Returns the value if it is a safe integer from 1 to MAX_CONNECTION_TIMEOUT_MS; pg-pool would read
- * 0 as no bound.
+ * Returns the value if it is a safe integer from 1 to MAX_TIMEOUT_MS. 0 would mean no bound:
+ * pg-pool reads it so, and pg leaves a 0 out of what it sends to the server.
  */
-export function validateConnectionTimeoutMs(value: unknown): number {
+export function validateTimeoutMs(
+  optionName: "connectionTimeoutMs" | "idleInTransactionTimeoutMs",
+  value: unknown,
+): number {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
     value < 1 ||
-    value > MAX_CONNECTION_TIMEOUT_MS
+    value > MAX_TIMEOUT_MS
   ) {
-    throw new InvalidConnectionTimeoutError(value, MAX_CONNECTION_TIMEOUT_MS);
+    throw new InvalidTimeoutError(optionName, value, MAX_TIMEOUT_MS);
   }
   return value;
 }
@@ -68,16 +87,27 @@ export interface DbHandle {
  * no connected client after `connectionTimeoutMs` rejects: with PoolConnectTimeoutError (08001)
  * when pg-pool opened a new connection for it at once and that connection did not open, with
  * PoolClientTimeoutError when pg-pool queued it, which its doc shows can also mean a database that
- * does not answer. A statement on a connection that is open is not bounded by it. Every other
- * rejection is passed on as is.
+ * does not answer. A statement on a connection that is open is not bounded by it. The server ends
+ * the session of a transaction that waits `idleInTransactionTimeoutMs` for its next statement and
+ * frees its locks; the call rejects as for any lost connection once the client has learned of the
+ * loss and the callback has settled. An `idle_in_transaction_session_timeout` parameter in the URL
+ * wins over the option. Every other rejection is passed on as is.
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
   assertPostgresUrl(connectionString);
   const timeoutMs =
     options.connectionTimeoutMs === undefined
       ? CONNECTION_TIMEOUT_MS
-      : validateConnectionTimeoutMs(options.connectionTimeoutMs);
-  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: timeoutMs });
+      : validateTimeoutMs("connectionTimeoutMs", options.connectionTimeoutMs);
+  const idleInTransactionTimeoutMs =
+    options.idleInTransactionTimeoutMs === undefined
+      ? IDLE_IN_TRANSACTION_TIMEOUT_MS
+      : validateTimeoutMs("idleInTransactionTimeoutMs", options.idleInTransactionTimeoutMs);
+  const pool = new pg.Pool({
+    connectionString,
+    connectionTimeoutMillis: timeoutMs,
+    idle_in_transaction_session_timeout: idleInTransactionTimeoutMs,
+  });
   pool.on("error", options.onPoolError ?? logIdlePoolError);
   logCheckedOutClientErrors(pool);
   wrapStatementRejections(pool, timeoutMs);
