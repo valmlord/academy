@@ -134,7 +134,7 @@ export function Notifications(): ReactElement {
     if (isFocusLost(wrapperRef.current)) {
       const entry = entryRef.current;
       if (entry?.target != null && isFocusable(entry.target)) entry.target.focus();
-      else if (entry?.target != null) returnTargetForPlace(entry.place);
+      else if (entry?.target != null) returnTargetForPlace(entry);
       else shownPaneLanding();
     }
     entryRef.current = null;
@@ -198,6 +198,11 @@ interface Entry {
   target: HTMLElement | null;
   /** The `[data-region]` the target was in at that moment, `null` outside every region. */
   place: HTMLElement | null;
+  /**
+   * The selector the target's place names for its stand-in (`data-focus-fallback`), read at that
+   * moment: a removed target no longer says where it was.
+   */
+  fallback: string | null;
 }
 
 /** The one writer of an entry (#106 design R8-1): only an element outside the wrapper becomes a target. */
@@ -207,8 +212,12 @@ function entryFrom(wrapper: HTMLElement, source: EventTarget | null): Entry {
     source !== document.body &&
     source !== document.documentElement &&
     !wrapper.contains(source);
-  if (!isOutsideElement) return { target: null, place: null };
-  return { target: source, place: source.closest<HTMLElement>("[data-region]") };
+  if (!isOutsideElement) return { target: null, place: null, fallback: null };
+  return {
+    target: source,
+    place: source.closest<HTMLElement>("[data-region]"),
+    fallback: source.closest("[data-focus-fallback]")?.getAttribute("data-focus-fallback") ?? null,
+  };
 }
 
 /** Focus is on nothing, on the page itself, or inside the wrapper, which is about to lose the warning. */
@@ -241,11 +250,16 @@ function shownPaneLanding(): void {
 }
 
 /**
- * A gone return target goes by the place it was in (ia.md R2 items 1-4): a drawn pane region gets its landing,
- * anything else the shown pane's. #34 and #36 add their places (a check row panel, the checks region, the quiz
- * panel).
+ * A gone return target goes by the place it was in (ia.md R2 items 1-4): the stand-in that place names (an open
+ * check row its button, the check bar its run button), then a drawn pane region's landing, then the shown pane's.
+ * #36 adds the quiz panel.
  */
-function returnTargetForPlace(place: HTMLElement | null): void {
+function returnTargetForPlace({ place, fallback }: Entry): void {
+  const standIn = fallback === null ? null : document.querySelector<HTMLElement>(fallback);
+  if (standIn !== null && isFocusable(standIn)) {
+    standIn.focus();
+    return;
+  }
   if (place?.hasAttribute("data-pane") === true && isRendered(place)) {
     focusInto(place);
     return;
