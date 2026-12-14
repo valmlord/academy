@@ -2,7 +2,7 @@ import type { BrowserContext, Page, Request } from "@playwright/test";
 import { READ_HOLD_COOKIE } from "../lib/e2e-read-hold";
 import { baseURL } from "../playwright.config";
 
-// Holds of a navigation to / for the specs: the boundary prefetch of / in the browser, and the dashboard read on the
+// Holds of a navigation for the specs: the full prefetch of its target in the browser, and the dashboard read on the
 // server (ADR-0008 item 9 as amended by #359, compose.e2e-hold.yaml). "Boundary prefetch" is #270's name for the full prefetch of / (it carried loading.tsx's
 // boundary then; #334 removed that file). A module, not part of a spec: a spec that imports another spec runs that
 // spec's tests too.
@@ -24,16 +24,19 @@ export const HELD_TEST_TIMEOUT_MS = 60_000;
 // AC68: the dashboard read is held 3 s after the request reaches it.
 export const HANDOVER_READ_HOLD_MS = 3_000;
 
-function isBoundaryPrefetchOfRoot(request: Request): boolean {
+// The full prefetch of a page, not the segment prefetch (next-router-segment-prefetch: /_tree).
+function isFullPrefetch(request: Request): boolean {
   const headers = request.headers();
-  // The full prefetch of /, not the segment prefetch (next-router-segment-prefetch: /_tree): the request #270 S1
-  // timed its race against, and the one AC68's cases end or hold (#334).
   return (
-    new URL(request.url()).pathname === "/" &&
     headers.rsc === "1" &&
     headers["next-router-prefetch"] === "1" &&
     headers["next-router-segment-prefetch"] === undefined
   );
+}
+
+// The request #270 S1 timed its race against, and the one AC68's cases end or hold (#334).
+function isBoundaryPrefetchOfRoot(request: Request): boolean {
+  return new URL(request.url()).pathname === "/" && isFullPrefetch(request);
 }
 
 // Resolves when the boundary prefetch of / has ended, finished or failed: in #270's spike it most often ended as
@@ -93,4 +96,38 @@ export async function holdBoundaryPrefetchOfRootUntilNavigation(
     },
   );
   return { release };
+}
+
+export interface HeldPrefetch {
+  isHeld(): boolean;
+}
+
+// #426: holds the full prefetch of `path` and fails it when the navigation's own request for `path` goes out, so a
+// click made while it is held meets a prefetch in flight that then fails. Register it before goto.
+export async function failFullPrefetchAtNavigation(
+  page: Page,
+  path: string,
+): Promise<HeldPrefetch> {
+  let isHeld = false;
+  let navigate = (): void => {};
+  const navigated = new Promise<void>((resolve) => {
+    navigate = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      const request = route.request();
+      if (isFullPrefetch(request)) {
+        isHeld = true;
+        await navigated;
+        isHeld = false;
+        await route.abort("connectionreset");
+        return;
+      }
+      const headers = request.headers();
+      if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined) navigate();
+      await route.continue();
+    },
+  );
+  return { isHeld: () => isHeld };
 }
