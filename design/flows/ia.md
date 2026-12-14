@@ -90,7 +90,7 @@ one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A7
 | check row meta (collapsed row, after the status word) | running timer "M:SS из M:SS"; "лимит M:SS"; "Осталась 1 попытка" | collapsed check row (F13.3, F14.1) | v1 the timer and "лимит M:SS"; "Осталась 1 попытка" only with a known limit (R7, from #68). Each item only next to the status words of `checks.md` "Row meta by status word": the timer only with "Идёт", "лимит M:SS" only with the two "Время вышло" words, "Осталась 1 попытка" never with "Пройдено" or "Закрыта: не пройдено" |
 | check row note (open row panel, in this order) | "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.", "Проверка уже засчитана. Последний результат: не пройдено", "Проверка уже засчитана. Последний результат: сбой проверки", "Стоимость попытки: $N", "Неудачных попыток: N", "Неудачных попыток: N из M" | open check row (F13.5, F14.3), "Где трудно" rows (F18.4), "Неудачных попыток: N" and "Неудачных попыток: N из M" only | v1 except "Стоимость попытки: $N" (from #37 / #39) and "из M" (R7, from #68). Which note shows with which status word: `checks.md` "Open panel by status word". In the sticky-pass note "не пройдено" is a group word for every latest result that is not a pass and not a runner error (failed, budget spent, timeout counted or not, format error); "сбой проверки" is the runner error |
 | check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M", "Проверка не началась: окружение перезапускается" (summary 8: a press of "Проверить" answered that a restart or reset of the environment is under way, #406); notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
-| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
+| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Повторить" of the check-state error (F13), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37); "Сначала войдите снова" (#444) is not in the app until FU38. "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
 | check kind (hidden in v1; registered for later) | "команда", "квиз", "оценка ментора", "скрытая задача", "поиск багов" (`command`, `quiz`, `rubric`, `hidden-task`, `bug-hunt`) | check row, after the title | not shown in any release designed so far; showing it is its own DESIGN task once a lesson lists a second kind (#36 or #37), `checks.md` "Check kind" |
 | environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит памяти. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению.", "Не удалось запустить окружение."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." (from #170, `lesson-environment.md` [A108-4](lesson-environment.md#A108-4)) | environment status bar (F8, F10, F11) | v1 |
 | terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Терминал открыт в другой вкладке.", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
@@ -182,19 +182,19 @@ are the "disabled reason" set above. Every disabled control in v1:
 | "Проверить" (F13) | the environment is being created or started (F8.1) | "Окружение запускается, проверка станет доступна после запуска" | - |
 | "Проверить" (F13) | the environment is stopped or failed to start (F8 errors, F10.3) | "Сначала запустите окружение" | "К окружению", right after it in the Tab order; then "Открыть результаты" if a run ended on this page (F13.4) |
 | "Проверить" (F13) | a run of this lesson is going, started in this tab, another tab or before a reload, or its result stream is reconnecting, automatically or after "Переподключиться" (F13.2, F13 error states) | "Дождитесь окончания проверки" | "Открыть результаты" only after the run |
-| "Проверить" (F13) | the run's result could not be received: reconnecting the result stream failed, the stream was answered 404 or 401, or the check-state read after the run's end failed (F13 error states; `checks.md` B15, B34, B35) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order; none after a 401 (B35), where F2's "Войти снова" is the way on |
+| "Проверить" (F13) | the run's result could not be received: reconnecting the result stream failed, the stream was answered 404, the check-state read after the run's end failed, or a request of the bar was answered 401 while it followed the run (F13 error states; `checks.md` B15, B34, B35) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order; none after a 401 (B35), where F2's "Войти снова" is the way on |
 | "Проверить" (F13, F14) | nothing to run (`checks.md` "Run composition"), only on a lesson with a counted check: the server reports the lesson "Не пройден", no counted check open and at least one closed (S3, F14.4; a "Пройден" lesson whose added check closed is not S3, #147); or, from #37 / #39, the lesson is passed and a run would include no check (S12, following from S11 and S2) | "Проверки завершены" | "Открыть результаты", from page load |
+| "Проверить" (F13) with no run followed; "Повторить" of the check-state error (F13, #406) | a request of the check bar was answered 401 (`checks.md` B35; FU38) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления"; after "Проверить", "Открыть результаты" if it was shown |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | a run is going, once this page knows of it (its own run, or attached after a refusal, F11 error states) | "Дождитесь окончания проверки" | - |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the environment is not running (creating, starting, stopped, an F8 error) | "Доступно, когда окружение работает" | the status bar's own action ("Повторить", "Запустить снова") |
 | "Войти" (F1.3) | the form is being sent | none: the busy label "Входим..." replaces the label and is the reason | - |
 
 One reason at a time, in this order: "Дождитесь окончания проверки", "Результат проверки ещё не получен",
-"Проверки завершены", then the environment reasons. While a run is going, "Дождитесь окончания проверки"
+"Проверки завершены", "Сначала войдите снова", then the environment reasons. While a run is going, "Дождитесь окончания проверки"
 wins over every environment reason, on "Проверить" and on the "Действия" items, because the run is the next
 thing to end and the learner can do nothing until it does; when it ends (with a result, or a runner error
-if the environment stopped under it), the next row that holds applies. "Проверки завершены" wins over the
-environment reasons, and "К окружению" is not offered with it, because starting the environment would not
-enable "Проверить".
+if the environment stopped under it), the next row that holds applies. "Проверки завершены" wins over "Сначала войдите снова" and the
+environment reasons, and "К окружению" is not offered with it, because neither signing in nor starting the environment would enable "Проверить". "Сначала войдите снова" wins over the environment reasons, also without "К окружению", and from #37 over "Дождитесь ответа ментора", because nothing else would enable the control before the learner signs in.
 
 "Проверки завершены" is the one R1 case that never acts later while the lesson's checks and the shipped
 kinds stay as they are: a closed check never reopens (S2) and a passed check that spends tokens is not re-run
@@ -360,7 +360,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   | catalog course error | the course h1; `<title>` the course title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson course error | the lesson h1; `<title>` the lesson title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson text load error | the reloaded tab panel; `<title>` unchanged | the error heading "Не удалось загрузить текст урока" (h2, `tabindex="-1"`, the Alert title, in the tab panel); `<title>` unchanged | - (the course was read) |
-  | lesson check state (Проверки tab, from #34; #406) | the Проверки panel heading "Проверки" (h2, `tabindex="-1"`, B25's target); `<title>` unchanged | the error heading "Не удалось загрузить результаты проверок" (h3, `tabindex="-1"`, the Alert title, under the panel heading); `<title>` unchanged | - (the course was read) |
+  | lesson check state (Проверки tab, from #34; #406) | the Проверки panel heading "Проверки" (h2, `tabindex="-1"`, B25's target); `<title>` unchanged | the error heading "Не удалось загрузить результаты проверок" (h3, `tabindex="-1"`, the Alert title, under the panel heading); `<title>` unchanged; a 401 is not a failure here: `checks.md` B35 | - (the course was read) |
   | lesson attempt history (F19, from #35; #72) | the history heading "История попыток" (h3, `tabindex="-1"`); `<title>` unchanged | the error heading "История попыток недоступна" (h3, `tabindex="-1"`) | - (the course was read) |
   | quiz load error (from #36) | the quiz panel heading (the check title); `<title>` unchanged | the error heading "Не удалось загрузить квиз" (h3, `tabindex="-1"`, the Alert title, under the panel heading); when the guard keeps focus where it is and the Квиз panel is shown, the quiz load status container says "Не удалось загрузить квиз" (list above, `quiz.md` "Loading"); `<title>` unchanged | - (the course was read) |
 
@@ -737,7 +737,7 @@ depends on the course, so "Several courses (#218)" is unchanged.
   "Повторить" and the ladder's controls. During a run that includes the check, none of its mentor controls,
   block or ladder is rendered, as its grader message is not (`checks.md` "Open panel by status word"); when
   one of them held focus: R2 "Focus after a background change". A call and a run never overlap: while a
-  call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа ментора" (after "Результат проверки ещё не получен" in R1's order,
+  call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа ментора" (after "Результат проверки ещё не получен" and "Сначала войдите снова" in R1's order,
   and winning over the environment reasons as "Дождитесь окончания проверки" does; it never meets that
   reason or "Проверки завершены", which leave no such check), and the server refuses a run then, and such a
   call during a run (A71-13 item 3). So the result a call answers stays its check's latest until the call
@@ -1574,9 +1574,9 @@ filed and linked here, or when it is done.
   server will not finish (its record stays `running`, for example dropped by its run deadline) gives summaries
   1, 2 and 3 on every return to the tab (B8, then B12 and B15), each announced. Should B8 set summary 1 only once
   the first connection holds ("Result stream connections")? Q3 (#408, #409, #410): which of them builds B28-B35,
-  the check-state error and the connection rule. Q4 (#408): what the check bar shows when F2 starts from a
-  trigger other than its own stream (a request or the terminal); `checks.md` does not say, and the environment
-  status bar keeps its text without its action (`lesson-environment.md` A108-7).
+  the check-state error and the connection rule. Q4 (#408), what the check bar shows when F2 starts from a
+  trigger other than its own stream: closed by #444. A 401 to any of the bar's own requests is `checks.md` B35;
+  an expiry that the terminal or another part of the page finds first changes nothing in the bar ("Which tabs re-read").
 - **FU37. feat(web): module row caption for lessons the platform does not check yet** (dev, #351, from #308;
   blocked by #34). Builds `progress.md` "Module row caption (#308)" (#308 D1-D7) and dashboard AC100-AC104:
   per module the number D of its visible lessons with no counted check, from the course tree
@@ -1584,6 +1584,14 @@ filed and linked here, or when it is done.
   after the count and the bar, only on a row in the count form with D at least 1; copy from page copy
   "dashboard (F4, F18, F20, F21)" into `apps/web/lib/copy.ts`. Kept here with its number, as FU20 and FU21,
   until #351 is done, because `progress.md` F18.2 and "Module row caption (#308)" cite it.
+- **FU38. fix(web): answer a press of "Проверить" after the session ended** (dev, #458, from #444). Builds `checks.md` "The
+  401 rule" for "Проверить": F2's alert set again for a press answered 401 when it already showed at the press (today it is not set again,
+  `apps/web/components/notifications.tsx:66`, so nothing is announced), and the R1 row "Сначала войдите снова" for
+  "Проверить" (B35, no run followed). Today the app gives no reason there: while the
+  environment runs and there is something to run, "Проверить" looks enabled and a press does nothing
+  (`apps/web/lib/check-bar/status-line.ts:254-266`, `machine.ts:258`); otherwise it shows "Проверки завершены" or an
+  environment reason. The same reason and re-set for "Повторить" of the check-state error come with that error, which the app
+  does not draw yet (#424, #425).
 
 Decided, no follow-up: the ring on the first mouse click on a tab (#30 test report F3) is accepted (R4,
 "Focus ring after a mouse click on a tab").
