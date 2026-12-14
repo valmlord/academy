@@ -142,8 +142,12 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
     answering `existing` does not prove it either.
 14. An archive that Docker ends without an error on an entry boundary, short of the whole tree, is read as
     complete: the capture keeps what it got, and that capture is final (item 3).
-15. With a 1-byte agent key, redaction makes a session file of that key 24 times larger, and a capture's memory
-    peaks before the output bound of item 3 refuses it: measured with 64 KiB chunks, one chunk of the key
-    allocated about 10 MiB that the garbage collector freed late, and resident memory grew by 99-123 MiB (#367's
-    measurement). Captures of different users run in parallel, so such captures add up against the service's
-    memory limit (384 MiB on the VPS, `compose.vps.yaml`). A minimum key length is #439.
+15. Redaction can make a session file larger: the marker is 24 bytes and the shortest agent key the service accepts is
+    16 (ADR-0002 item 14), so a file's output is at most 1.5 times its input. A capture redacts one chunk, then
+    refuses or writes that chunk's output, so the output bounds of item 3 limit what is written, not what redacting a
+    chunk allocates. Peak resident memory, measured for #439 on session files that repeat a 16-byte key, read in
+    64 KiB chunks, grew for one capture by 15-17 MiB on macOS (4 runs) and by 11-12 MiB in a linux/arm64 container
+    limited to 384 MiB (4 runs), and for four at once in that container by 30-43 MiB (3 runs). The container runs were
+    noisy: read them as an order of magnitude. Captures of different users run in parallel and the service does not
+    limit how many, so their memory adds up against its limit (384 MiB on the VPS, `compose.vps.yaml`), with or
+    without a key. Not measured: the VPS itself, and the chunk sizes of a real Docker archive.

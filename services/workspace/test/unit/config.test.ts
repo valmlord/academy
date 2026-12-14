@@ -157,6 +157,14 @@ describe("loadConfig", () => {
     expect(config.agentApiKey).toBe(AGENT_KEY);
   });
 
+  it("accepts a WORKSPACE_AGENT_API_KEY of 16 characters, the shortest allowed", () => {
+    const shortestKey = "canary-".padEnd(16, "x");
+
+    const config = loadConfig({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: shortestKey });
+
+    expect(config.agentApiKey).toBe(shortestKey);
+  });
+
   it("reads an empty WORKSPACE_AGENT_API_KEY as no key", () => {
     const config = loadConfig({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: "" });
 
@@ -164,15 +172,22 @@ describe("loadConfig", () => {
   });
 
   it.each([
+    ["15 characters", "canary-".padEnd(15, "x")],
     ["a space", "t115-fake-canary key"],
     ["a newline", "t115-fake-canary\n"],
     ["1025 characters", `t115-fake-canary-${"x".repeat(1008)}`],
-  ])("refuses a WORKSPACE_AGENT_API_KEY with %s and never prints its value", (_case, value) => {
-    const error = configError({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: value });
+  ])(
+    "refuses a WORKSPACE_AGENT_API_KEY with %s, naming the bounds and never its value",
+    (_case, value) => {
+      const error = configError({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: value });
 
-    expect(error.variable).toBe("WORKSPACE_AGENT_API_KEY");
-    expect(inspect(error, { depth: Number.POSITIVE_INFINITY })).not.toContain("canary");
-  });
+      expect(error.variable).toBe("WORKSPACE_AGENT_API_KEY");
+      expect(error.message).toBe(
+        "WORKSPACE_AGENT_API_KEY: printable ASCII without space, 16 to 1024 characters",
+      );
+      expect(inspect(error, { depth: Number.POSITIVE_INFINITY })).not.toContain("canary");
+    },
+  );
 
   it("lists a default only for variables it reads", () => {
     for (const variable of Object.keys(CONFIG_DEFAULTS)) {

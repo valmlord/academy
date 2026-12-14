@@ -58,14 +58,21 @@ class ConfigTest(ToolTestCase):
         port_ends = {"privileged": "1023", "above the TCP range": "65536", "with a leading zero": "03080"}
         origins = ("http://academy.example.com", "https://academy.example.com:443", "https://a.example.com:65536")
         rows: dict[str, tuple[dict[str, str | None], str]] = {
-            **{f"{character!r} in a value": ({"WORKSPACE_AGENT_API_KEY": f"key{character}value"}, VALUE_RULE_TEXT)
-               for character in ("$", '"', "'", "#", "\\", " ")},
+            **{
+                f"{character!r} in a value": (
+                    {"WORKSPACE_AGENT_API_KEY": f"agent-key{character}long-value"}, VALUE_RULE_TEXT
+                )
+                for character in ("$", '"', "'", "#", "\\", " ")
+            },
             # Split on \v, the second half would replace the WEB_PORT line left out here and pass.
             "vertical tab in a value": (
-                {"WEB_PORT": None, "WORKSPACE_AGENT_API_KEY": "key\vWEB_PORT=3080"}, VALUE_RULE_TEXT
+                {"WEB_PORT": None, "WORKSPACE_AGENT_API_KEY": "agent-key-long-value\vWEB_PORT=3080"}, VALUE_RULE_TEXT
             ),
             "short secret": ({"BETTER_AUTH_SECRET": "s" * 31}, ""),
             "short password": ({"POSTGRES_PASSWORD": "P" * 31}, ""),
+            "agent key of 15 characters": (
+                {"WORKSPACE_AGENT_API_KEY": "canary-".ljust(15, "x")}, "must be at least 16 characters"
+            ),
             "empty required value": ({"ACADEMY_PROXY_CONTAINER": ""}, ""),
             "option-like proxy container": ({"ACADEMY_PROXY_CONTAINER": "-x"}, ""),
             **{f"origin {origin}": ({"ACADEMY_PUBLIC_ORIGIN": origin}, "") for origin in origins},
@@ -252,6 +259,7 @@ class ConfigTest(ToolTestCase):
             "database named user": ({"POSTGRES_DB": "user"}, "\n", nullcontext()),
             "empty web port": ({"WEB_PORT": ""}, "\n", nullcontext()),
             "empty project": ({"ACADEMY_PROJECT": ""}, "\n", nullcontext()),
+            "agent key of 16 characters": ({"WORKSPACE_AGENT_API_KEY": "canary-".ljust(16, "x")}, "\n", nullcontext()),
             "lines ending in CRLF": ({}, "\r\n", nullcontext()),
             "config dir owned by root": ({}, "\n", self.lstat_reporting(self.cfg_dir, st_uid=ROOT_UID)),
         }

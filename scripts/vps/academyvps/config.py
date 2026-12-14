@@ -21,6 +21,9 @@ HTTPS_DEFAULT_PORT = 443
 MAX_TCP_PORT = 65535
 FIRST_UNPRIVILEGED_PORT = 1024
 SECRET_MIN_LENGTH = 32
+# The same number as AGENT_API_KEY_MIN_LENGTH in services/workspace/src/config.ts, which says why. Without this rule a
+# deploy would stop web before the service refused a shorter key.
+AGENT_API_KEY_MIN_LENGTH = 16
 ORIGIN_CASE_FILE = "apps/web/server/public-origin.cases.json"
 RESERVED_DATABASES = frozenset({"postgres", "template0", "template1"})
 # The restore's working names beside <db> (backup.replace_database); no configured database may end with them.
@@ -135,7 +138,11 @@ def is_valid_origin(value: str) -> bool:
     return not host.endswith(".localhost")
 
 
-_SECRET_RULE = Rule(lambda v: len(v) >= SECRET_MIN_LENGTH, f"must be at least {SECRET_MIN_LENGTH} characters")
+def _min_length_rule(minimum: int) -> Rule:
+    return Rule(lambda value: len(value) >= minimum, f"must be at least {minimum} characters")
+
+
+_SECRET_RULE = _min_length_rule(SECRET_MIN_LENGTH)
 _PATH_RULE = Rule(_normalized_absolute, "must be an absolute path with no . or .. segment, no // and no trailing /")
 _INTEGER_RULE = _pattern_rule(r"[0-9]{1,6}")
 _NOT_RESERVED_DATABASE = Rule(
@@ -162,7 +169,7 @@ RULES: dict[str, Rule] = {
     "WEB_PORT": Rule(_web_port, f"must be a port from {FIRST_UNPRIVILEGED_PORT} to {MAX_TCP_PORT}"),
     "POSTGRES_USER": _pattern_rule(r"[a-z_][a-z0-9_]{0,62}"),
     "POSTGRES_DB": _pattern_rule(DATABASE_NAME_PATTERN, _NOT_RESERVED_DATABASE),
-    "WORKSPACE_AGENT_API_KEY": Rule(lambda v: True, "has no rule beyond the value characters"),
+    "WORKSPACE_AGENT_API_KEY": _min_length_rule(AGENT_API_KEY_MIN_LENGTH),
     "WORKSPACE_CPU_LIMIT": Rule(_within_cpu_count, "must be a number no larger than this host's CPU count"),
     "WORKSPACE_MEMORY_LIMIT": _pattern_rule(r"[0-9]+[mg]"),
     "TERMINAL_SHELL": _pattern_rule(r"/[A-Za-z0-9/_.-]+"),
