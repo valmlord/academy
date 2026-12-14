@@ -12,8 +12,9 @@ vi.mock("server-only", () => ({}));
 const { createTranscriptCaptureClient } = await import("./transcript-client");
 
 // U-tc: the transcript capture client against a real HTTP server on an ephemeral loopback port,
-// with raw sockets where a row breaks the connection. A row compares the whole answer, so a field
-// that carried an error or a secret would show, and ends with expectSilent.
+// with the raw socket where a row breaks the connection or writes a 101. Every test but U-tc-2,
+// which checks the request, compares the whole answer, so a field that carried an error or a secret
+// would show. Each ends with expectSilent.
 
 const SECRET = "canary-capture-secret-e".padEnd(40, "x");
 const ATTEMPT_ID = "6a1f0c2e-93b4-4d57-8e21-0f5d7c3a9b64";
@@ -204,7 +205,7 @@ describe("transcript capture client (U-tc)", () => {
   ])("U-tc-7 reports network for $cause inside the body of a 200", async ({ end }) => {
     const served = await serve((response, socket) => {
       response.writeHead(200, { "content-length": "100" }).write('{"outcome"');
-      // A reset drops bytes the client has not read yet, so it comes after they arrived.
+      // A reset drops bytes the client has not read yet, so it leaves them some time to arrive.
       setTimeout(() => end(socket), 50);
     });
 

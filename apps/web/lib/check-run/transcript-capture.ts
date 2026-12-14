@@ -30,7 +30,10 @@ const IS_CAPTURED: Readonly<Record<RunDeadlineEnd, boolean>> = {
 const CAPTURE_TRIES = 2;
 const HTTP_SERVER_ERROR_MIN = 500;
 
-/** A 5xx, or a request that was sent and got no complete answer. */
+/**
+ * A 5xx, or a sent request whose exchange failed or timed out. An answer that breaks the contract
+ * or the body cap is final.
+ */
 function isWorthSecondTry(answer: CaptureAnswer): boolean {
   switch (answer.kind) {
     case "answered":
@@ -100,7 +103,7 @@ export async function captureAfterRun(
   });
   switch (answer.kind) {
     case "answered":
-      // Null: the workspace holds no session to keep, which is an ordinary answer.
+      // Null: no-sessions or no-container, both ordinary answers, so no record.
       if (answer.transcriptPath !== null) await storePath(db, run, log, answer.transcriptPath);
       return;
     case "refused":

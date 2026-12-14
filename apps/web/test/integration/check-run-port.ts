@@ -19,14 +19,16 @@ import type {
 } from "@/lib/workspace/transcript-client";
 import type { TestDatabase } from "./db";
 
-// A scripted stand-in for the workspace service's check run client, for the run driver's and the
-// check start action's tests, and a loopback HTTP service for the driver's wire test with the real
-// client. Like the real client the scripted port answers `aborted` when the signal aborted and not
+// Scripted stand-ins for the check run client and the transcript capture client of the workspace
+// service, and a loopback HTTP service for the wire tests that run a check run with one of the real
+// clients (I-drv-wire, I-cap-9).
+//
+// Like the real check run client scriptedPort answers `aborted` when the signal aborted and not
 // otherwise, and calls `onStarted` at most once and never after it answered. It rejects only on a
 // setup fault: a check with no step, or a failed row read or `before`.
 //
-// scriptedCapture stands in for the transcript capture client. Its default answer holds no path, so
-// a capture no test awaits touches no database and logs nothing after its test ended.
+// scriptedCapture's default answer holds no path, so a capture no test awaits touches no database
+// and logs nothing after its test ended.
 
 export interface Step {
   started?: boolean;

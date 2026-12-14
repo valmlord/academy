@@ -16,10 +16,10 @@ import { captureAfterRun } from "./transcript-capture";
 // order, each end committed by commitCheckResult, then finishCheckRun (ADR-0007 R34-3 and R34-15 as
 // amended by #383). The driver writes only through those writers and reads nothing from the
 // database; launchCheckRun also arms the run's deadline (run-deadline.ts), which writes through
-// finishRunAtDeadline, and starts the transcript capture (transcript-capture.ts) after the
-// deadline's promise resolved. The driver's own calls on `deps` are registry.checkStarted and log;
-// `deps` reaches both writers and the deadline unchanged, so registry, log and shippedKinds stay
-// the start's.
+// finishRunAtDeadline, and hands the deadline's end to transcript-capture.ts, which decides whether
+// to send a capture. The driver's own calls on `deps` are registry.checkStarted and log; `deps`
+// reaches both writers and the deadline unchanged, so registry, log and shippedKinds stay the
+// start's.
 //
 // An abort is honoured between calls, never by racing one: a signal check precedes every port and
 // writer call with no await between them, so after abort() the driver starts no writer call, and a
@@ -38,8 +38,8 @@ export interface RunHandle {
   readonly done: Promise<DriverOutcome>;
   /**
    * Never rejects; settles when the run's transcript capture ended, or when the run ended without
-   * one. Pending while the deadline is armed, and for good when a write the deadline waits for does
-   * not settle.
+   * one. Pending while the deadline is armed, and for good when a database write of the driver, of
+   * the deadline or of the capture does not settle.
    */
   readonly captured: Promise<void>;
 }

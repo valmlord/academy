@@ -41,9 +41,10 @@ vi.mock("server-only", () => ({}));
 const { createTranscriptCaptureClient } = await import("@/lib/workspace/transcript-client");
 
 // I-cap: the transcript capture after a run's end, against a migrated database, one fresh database
-// per test: a real start, the real driver on a scripted check port and a run deadline whose timers
-// the test fires. `captured` never rejects, so a capture port called too often would not fail a
-// test by itself: every test that launches a run also asserts the number of calls.
+// per test: a real start, then the real driver on a scripted check port and a run deadline whose
+// timers fire only when the test says; I-cap-7 calls captureAfterRun itself. `captured` never
+// rejects, so a capture port called too often would not fail a test by itself: every test also
+// asserts the number of calls.
 
 // Uuid-like and found in no course, lesson or check id, so the absence check can look for it.
 const USER_ID = "2f7b9c4d-1e6a-4b83-9d05-c8a3f1e7b642";
@@ -58,7 +59,9 @@ const EPOCH = new Date("1970-01-01T00:00:00Z");
 // No path web could have built from the run's ids.
 const STORED_PATH = "store-x/kept-y";
 const STORED: CaptureAnswer = { kind: "answered", transcriptPath: STORED_PATH };
-// The service's bearer secret and the text of a rejecting port, canaries for the absence check.
+// The canary of expectLogged's absence check: the bearer secret of I-cap-9 and the text of the lost
+// commit answer in I-cap-5. I-cap-8 puts it into a rejection too, but compares every record
+// instead.
 const SECRET = "canary-capture-wire-secret".padEnd(40, "x");
 const WAIT_MS = 5_000;
 const RETRY_MS = RUN_DEADLINE_SETTINGS.retryIntervalMs;
@@ -121,7 +124,7 @@ interface LaunchOptions {
   launchDb?: Database;
 }
 
-/** Launches the run and resolves once its check is at the service. */
+/** Launches the run and resolves once the scripted service reported its check started. */
 async function launch(
   s: Started,
   capturePort: TranscriptCapturePort,
