@@ -1,7 +1,9 @@
-import { type BrowserContext, expect, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   checkRunningStatus,
+  checkStatusWords,
   checkStreamFailedStatus,
+  failedAttemptsCounter,
   lessonPassedStatus,
   openResultsLabel,
   reconnectLabel,
@@ -75,6 +77,29 @@ async function failRunInAnotherTab(context: BrowserContext): Promise<void> {
   }
 }
 
+// The words of a failed run on the row: a format error where the workspace has python3, a counted failure where the
+// grader cannot start. The counter's number differs the same way; the limit is the lesson's.
+const FAILED_ROW_WORD = new RegExp(`${checkStatusWords.failed}|${checkStatusWords.formatError}`);
+const COUNTER = new RegExp(`^${failedAttemptsCounter(0, 10).replace("0", "\\d+")}$`);
+
+interface OpenRow {
+  row: Locator;
+  panel: Locator;
+}
+
+/** Opens the checks tab with the results button, then the lesson's one check row. */
+async function openCheckRow(page: Page): Promise<OpenRow> {
+  await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
+  const row = page.locator("[data-check-row]");
+  const panel = page.locator("[data-check-row] + div");
+  // First: a missing panel counts as hidden, and the click would wait for the row until the test's timeout.
+  await expect(row).toBeVisible();
+  await expect(panel).toBeHidden();
+  await row.click();
+  await expect(panel).toBeVisible();
+  return { row, panel };
+}
+
 test("E-check-fail: a failing run ends with its count, the results button and a next run (AC7, AC13)", async ({
   page,
 }) => {
@@ -87,6 +112,16 @@ test("E-check-fail: a failing run ends with its count, the results button and a 
   await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
   await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
   await expectRunButtonHitAtEverySize(page, "after a failing run");
+
+  await page.setViewportSize({ width: 320, height: 500 });
+  const { row, panel } = await openCheckRow(page);
+  await expect(row).toContainText(FAILED_ROW_WORD);
+  await expect(panel.locator("> :last-child")).toHaveText(COUNTER);
+  const overflow = await page.locator("ul:has(> li > [data-check-row])").evaluate((list) => ({
+    inside: list.scrollWidth - list.clientWidth,
+    isPastTheWindow: list.getBoundingClientRect().right > window.innerWidth,
+  }));
+  expect(overflow, "the open row at 320 px (AC1)").toEqual({ inside: 0, isPastTheWindow: false });
 });
 
 test("E-check-unchanged: a tab shown again with no new run says nothing (B11)", async ({
@@ -195,4 +230,9 @@ test("E-check-pass: the reference answers pass the lesson", async ({ page }) => 
 
   await expect(statusLine(page)).toHaveText(lessonPassedStatus, { timeout: CHECK_RUN_TIMEOUT_MS });
   expect(await shownTextValues(page)).toEqual([checkRunningStatus, lessonPassedStatus]);
+  // Only here is a grader message certain: this test runs where python3 runs the grader.
+  const { row, panel } = await openCheckRow(page);
+  await expect(row).toContainText(checkStatusWords.passed);
+  await expect(panel.locator("pre")).toHaveText(/\S/);
+  await expect(panel.locator("> :last-child")).toHaveText(COUNTER);
 });

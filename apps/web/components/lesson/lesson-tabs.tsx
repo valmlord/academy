@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
 import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
@@ -40,6 +41,7 @@ export function LessonTabs({
   // AC6: exactly while the check bar shows the run going, the trigger gains the running icon and
   // words that are read, not shown; the icon is `aria-hidden`, so only the words join the name.
   const isRunGoing = checkView !== null && isRunShown(checkView);
+  const checkRows = useCheckRowsState(checkView);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const isHeadingFocusPendingRef = useRef(false);
 
@@ -115,7 +117,7 @@ export function LessonTabs({
           id={LESSON_PANEL_IDS.checks}
           aria-labelledby={LESSON_TRIGGER_IDS.checks}
         >
-          <ChecksPanel headingRef={attachHeading} />
+          <ChecksPanel headingRef={attachHeading} view={checkView} rows={checkRows} />
         </TabsContent>
       ) : null}
     </Tabs>

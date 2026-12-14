@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import {
   brandName,
   breadcrumbLabel,
@@ -14,12 +15,15 @@ import {
   noCountedCheckNote,
   otherCoursesHeading,
   retryLabel,
+  runChecksLabel,
   taskTabLabel,
   theoryTabLabel,
 } from "@/lib/copy";
 import { CourseRootReadError } from "@/lib/course/errors";
+import type { CheckView } from "@/lib/progress/check-state";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
+import { idleState, stateResult } from "@/test/check-bar-machine";
 import {
   BROKEN_COURSE_ID,
   type CourseFixture,
@@ -27,6 +31,7 @@ import {
   FIXTURE_COURSE_ID,
   makeBrokenCourseReadable,
   makeSecondLessonUncounted,
+  VISIBLE_CHECK_TITLE,
 } from "@/test/course-fixture";
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
@@ -58,11 +63,36 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 // An async server component, which a client render cannot run; the lesson text has its own tests.
-vi.mock("@/components/lesson/lesson-text", () => ({ LessonText: () => null }));
+vi.mock("@/components/lesson/lesson-text", () => ({
+  LessonText: ({ kind }: { kind: string }) => <p>{`${kind} text`}</p>,
+}));
 // Its server actions reach the auth and workspace clients; the fixture's lesson under test has no workspace.
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
 // The same for the check bar, whose server part reads the check state through those actions.
-vi.mock("@/components/check-bar/check-bar-slot", () => ({ CheckBarSlot: () => null }));
+vi.mock("@/components/check-bar/check-bar-slot", () => ({
+  CheckBarSlot: vi.fn(() => null),
+  readFirstCheckState: vi.fn(async () => null),
+}));
+// PG5 runs the real server part. Its marker throws outside Next's bundler, and its reads are the
+// real ones over a database query that fails.
+vi.mock("server-only", () => ({}));
+const failingQuery = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("no database"))));
+vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () => {
+  const { createCheckReads, lookupCheckTarget } = await import("@/lib/check-run/reads");
+  const { getCourseById } = await import("@/lib/course/server");
+  const { getSession } = await import("@/lib/session");
+  const reads = createCheckReads({
+    lookupTarget: (...ids) => lookupCheckTarget(getCourseById, ...ids),
+    readState: failingQuery,
+    readAttempt: failingQuery,
+    log: () => undefined,
+  });
+  return {
+    readLessonCheckState: (courseId: unknown, lessonId: unknown) =>
+      reads.readCheckState(getSession, courseId, lessonId),
+    startLessonCheck: vi.fn(),
+  };
+});
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
 
 const FIRST_LESSON_ID = "first-lesson";
@@ -360,6 +390,56 @@ describe("the lesson page's tabs and line", () => {
     });
     expect(screen.getByText(noCountedCheckNote)).toBeInTheDocument();
     expect(screen.queryByText(m0LessonNote)).toBeNull();
+  });
+
+  it("PG4 draws the check rows from the one read it also hands to the check bar (#445)", async () => {
+    const check: CheckView = {
+      checkId: "run-check",
+      kind: "command",
+      title: VISIBLE_CHECK_TITLE,
+      timeoutSec: 60,
+      isCounted: true,
+      spendsTokens: false,
+      maxSpendUsd: null,
+      failedCount: 0,
+      attemptLimit: null,
+      mentorAfter: null,
+      hasPassed: false,
+      isClosed: false,
+      isInNextRun: true,
+      latestResult: null,
+    };
+    const initial = stateResult({ ...idleState(), checks: [check] });
+    vi.mocked(readFirstCheckState).mockClear();
+    vi.mocked(readFirstCheckState).mockResolvedValueOnce(initial);
+
+    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
+
+    expect(document.querySelector("[data-check-row='run-check']")).toHaveTextContent(
+      VISIBLE_CHECK_TITLE,
+    );
+    expect(vi.mocked(CheckBarSlot).mock.lastCall?.[0].initial).toBe(initial);
+    expect(readFirstCheckState).toHaveBeenCalledTimes(1);
+    expect(readFirstCheckState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        courseId: FIXTURE_COURSE_ID,
+        lessonId: SECOND_LESSON_ID,
+      }),
+    );
+  });
+
+  it("PG5 keeps the lesson text and the run button when the check-state query throws (B28)", async () => {
+    const slot = await vi.importActual<typeof import("@/components/check-bar/check-bar-slot")>(
+      "@/components/check-bar/check-bar-slot",
+    );
+    vi.mocked(readFirstCheckState).mockImplementationOnce(slot.readFirstCheckState);
+    vi.mocked(CheckBarSlot).mockImplementationOnce(slot.CheckBarSlot);
+
+    render(await LessonPage(tabProps(SECOND_LESSON_ID, "theory")));
+
+    expect(failingQuery).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("theory text")).toBeVisible();
+    expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
   });
 });
 

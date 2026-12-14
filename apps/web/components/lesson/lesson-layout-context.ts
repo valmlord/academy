@@ -32,8 +32,9 @@ export interface LessonLayoutContextValue {
   openCheckResults: (() => void) | null;
   setOpenCheckResults(open: (() => void) | null): void;
   /**
-   * The check bar's latest view, null until the bar publishes its first. The checks tab reads the
-   * run from it, so the tab and the bar share one check-state read and one machine (#409).
+   * The check bar's latest view; until the bar publishes one, the view of the page's own read, and
+   * null on a page without a check bar. The checks tab reads the rows and the run from it, so the
+   * tab and the bar share one check-state read and one machine (#409).
    */
   checkView: CheckBarView | null;
   setCheckView(view: CheckBarView | null): void;

@@ -266,8 +266,8 @@ function runChecksReason(input: CheckBarInput): string | null {
 }
 
 /**
- * ia.md R1, the restart and reset items of the actions menu. `view` is null until the check bar
- * publishes one, and on a page without a check bar.
+ * ia.md R1, the restart and reset items of the actions menu. `view` is null on a page without a
+ * check bar.
  */
 export function actionsDisabledReason(
   view: CheckBarView | null,

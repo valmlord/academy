@@ -24,8 +24,8 @@ export interface CheckRowInput {
    * The check's entry in the run; undefined when the run does not include it or there is no run.
    */
   attemptCheck: AttemptCheckView | undefined;
-  /** Epoch milliseconds; read only for a running row. */
-  now: number;
+  /** Epoch milliseconds; read only for a running row, which shows no time while it is null. */
+  now: number | null;
 }
 
 export interface RowMetaItem {
@@ -81,7 +81,7 @@ export function checkRowView(input: CheckRowInput): CheckRowView {
  * The later of the run's result and the read's: a read can already hold a newer run's result while
  * the page still has the entries of the run it follows.
  */
-function latestKnownResult(
+export function latestKnownResult(
   check: CheckView,
   attemptCheck: AttemptCheckView | undefined,
 ): ResultView | null {
@@ -139,7 +139,7 @@ function metaItems(
   if (check.timeoutSec !== null) {
     const limit = minutesAndSeconds(check.timeoutSec);
     const startedAt = attemptCheck?.runningStartedAt ?? null;
-    if (status === "running" && startedAt !== null) {
+    if (status === "running" && startedAt !== null && now !== null) {
       const elapsed = minutesAndSeconds(elapsedSeconds(startedAt, now));
       items.push({ kind: "running-time", text: checkRunningTime(elapsed, limit) });
     }

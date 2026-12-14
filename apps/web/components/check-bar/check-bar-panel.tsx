@@ -5,7 +5,8 @@ import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { type CheckBarActions, CheckBarMachine, type CheckBarView } from "@/lib/check-bar/machine";
+import { viewBeforeMount } from "@/lib/check-bar/initial-view";
+import { type CheckBarActions, CheckBarMachine } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { StatusTextGap } from "@/lib/check-bar/status-gap";
 import {
@@ -49,18 +50,6 @@ export interface CheckBarPanelProps {
   gapMs: number;
   /** `CHECK_STREAM_RECONNECT_ATTEMPTS`, read on the server. */
   reconnectAttempts: number;
-}
-
-/** What the page shows before the machine mounts: the server render and the first client render. */
-function viewBeforeMount(initial: CheckStateResult): CheckBarView {
-  return {
-    phase: "idle",
-    attemptId: null,
-    runStartedAt: null,
-    state: initial.kind === "state" ? initial.state : null,
-    attemptChecks: [],
-    isStateUnreadable: initial.kind === "failed",
-  };
 }
 
 export function CheckBarPanel({
@@ -210,6 +199,8 @@ export function CheckBarPanel({
   return (
     <section
       data-region
+      // The notifications read it to find the run button when a focused control of the bar is gone.
+      data-focus-fallback="[data-run-checks]"
       aria-labelledby={headingId}
       // Only `check-bar` and the text size: the layout's unlayered rule sets the box (globals.css).
       className="check-bar text-sm"
@@ -221,6 +212,7 @@ export function CheckBarPanel({
         <Button
           ref={runButtonRef}
           type="button"
+          data-run-checks
           aria-disabled={reason === null ? undefined : true}
           aria-describedby={reason === null ? undefined : reasonId}
           onClick={runChecks}
