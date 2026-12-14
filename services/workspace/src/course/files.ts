@@ -51,10 +51,10 @@ async function requireRootDirectory(root: string): Promise<void> {
 }
 
 /**
- * `lstat` of every segment of `rel` below the course root, refusing a symlink anywhere on the way
- * (ADR-0009 item 2: the real path equals the logical path). A segment that is not followed means a link
- * cannot redirect the read, whatever it points to. A symlink or non-directory refusal names the offending
- * segment; a missing or unreadable one names `rel`.
+ * `lstat` of every segment of `rel` below `root` (the course root or the transcript store), refusing a symlink
+ * anywhere on the way (ADR-0009 item 2: the real path equals the logical path). A segment that is not followed
+ * means a link cannot redirect the read, whatever it points to. A symlink or non-directory refusal names the
+ * offending segment; a missing or unreadable one names `rel`.
  */
 export async function lstatBelowRoot(root: string, rel: string): Promise<Stats> {
   const segments = rel.split("/");

@@ -31,7 +31,8 @@ export class InvalidWorkspaceKeyError extends Error {
 /**
  * A course file the file layer refused or could not read. `file` is relative to the course root (`.` for the
  * root itself) and `reason` is a reason, a schema issue's path and code, or a duplicated lesson id, so
- * the message never carries a system error's text, which would hold the absolute path.
+ * the message never carries a system error's text, which would hold the absolute path. The transcript reader
+ * gets one for a store path too and converts it; it never leaves that module.
  */
 export class CourseFileError extends Error {
   readonly file: string;
@@ -351,13 +352,14 @@ export class CheckNotStartedError extends Error {
 }
 
 /** The store operation a `TranscriptStoreError` names. */
-export type TranscriptStoreOperation = "delete" | "capture";
+export type TranscriptStoreOperation = "delete" | "capture" | "read";
 
 /**
- * The transcript store root is missing or not a directory, or a store file system call failed (HTTP 500
- * `transcript-store-failed`). `reason` is `root not-a-directory`, `root <errno code>`,
- * `not-a-directory` (a store path that must be a directory is a link or a file) or an errno code,
- * so the message never holds a path.
+ * The transcript store root is missing or not a directory, a file system call on a store path failed, or a
+ * store path is not what it must be (HTTP 500 `transcript-store-failed`). `reason` is one of the closed list of
+ * ADR-0010 item 6: `root not-a-directory` or `root <errno code>`, a state of a store path (such as
+ * `not-a-directory`, `symlink` or `outside-root`), or an errno code, bare or as `unreadable (<code>)`. The
+ * message never holds a path.
  */
 export class TranscriptStoreError extends Error {
   readonly operation: TranscriptStoreOperation;
@@ -368,6 +370,17 @@ export class TranscriptStoreError extends Error {
     this.name = "TranscriptStoreError";
     this.operation = operation;
     this.reason = reason;
+  }
+}
+
+/**
+ * No such attempt or session file under the route's user, or the path names another user (HTTP 404
+ * `transcript-not-found`). It takes no argument, so no caller can put the requested path into the message.
+ */
+export class TranscriptNotFoundError extends Error {
+  constructor() {
+    super("transcript not found");
+    this.name = "TranscriptNotFoundError";
   }
 }
 
@@ -392,8 +405,11 @@ export class TranscriptTooLargeError extends Error {
   }
 }
 
-/** The capture route's own parameters (ADR-0010 item 15 as amended by #327). */
-export type TranscriptRequestParameter = "attemptId" | "since";
+/**
+ * The transcript routes' own parameters (ADR-0010 item 15): the capture's `attemptId` and `since`, the read's
+ * `path`.
+ */
+export type TranscriptRequestParameter = "attemptId" | "since" | "path";
 
 /**
  * A transcript route's own parameter breaks its rule (HTTP 400 `invalid-transcript-request`). Names the
