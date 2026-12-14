@@ -290,7 +290,7 @@ export class TranscriptCapture {
     };
 
     // The length is added and refused before the write, so the disk bound holds even when the
-    // redactor grows a chunk 24 times (a 1-byte key replaced by the 24-byte marker).
+    // redactor grows a chunk, as it can with a key shorter than the 24-byte marker.
     const writeCounted = async (kept: KeptFile, chunk: Buffer): Promise<void> => {
       if (chunk.length === 0) return;
       kept.writtenBytes += chunk.length;

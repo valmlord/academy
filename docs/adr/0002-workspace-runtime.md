@@ -251,8 +251,9 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       environment refers to it or reads an `env_file`). The name is not the agent CLI's, so a host process that loads
       the root `.env` (`apps/web/lib/root-env.ts` without `ACADEMY_SKIP_ROOT_ENV=1`) never switches a host agent CLI
       to it. The value is in the service container's `Config.Env`, like `WORKSPACE_SERVICE_SECRET`. The service
-      refuses a non-empty value that is not 1-1024 printable ASCII characters without space, naming the variable and
-      the rule, never the value.
+      refuses a non-empty value that is not 16-1024 printable ASCII characters without space, naming the variable and
+      the rule, never the value (the minimum of 16 is #439, Proposed until Stepan accepts the #439 PR; ADR-0013 item 5
+      says what replaces the key, residual 15 how much that can enlarge a session file).
     - **Entry.** Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body (item 13).
       Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill and sweep execs, any `Cmd`
       element or the image. A key change reaches every shell opened after the service restarted with it, in existing

@@ -341,6 +341,10 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    line first, so there is never more than one. The leading `\n` is there because `.env` may not end with a newline:
    without it the key would be glued onto the value of the previous line, and nothing would fail.
 
+   The key must be 16 to 1024 printable ASCII characters without a space. If the workspace service receives a non-empty
+   value that breaks this rule, it exits at every start, and `docker compose logs workspace` names the rule, never the
+   key.
+
    Every terminal opened after that has the key; the agent CLI asks once per workspace whether to use it, and then
    uses it instead of `/login`. To check it without printing it, in a lesson terminal:
    ```bash
