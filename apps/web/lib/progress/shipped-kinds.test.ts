@@ -6,7 +6,7 @@ import { type CheckKind, SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 // P307-4, proposed in PR #360 for #307, rules that a kind once shipped is never removed; this list
 // is every kind ever shipped, so the first test below fails when one is removed. A runner PR adds
 // its kind here and to SHIPPED_CHECK_KINDS.
-const EVER_SHIPPED_CHECK_KINDS: readonly CheckKind[] = ["command", "bug-hunt"];
+const EVER_SHIPPED_CHECK_KINDS: readonly CheckKind[] = ["command", "bug-hunt", "rubric"];
 
 describe("SHIPPED_CHECK_KINDS", () => {
   it("keeps every check kind that was ever shipped", () => {
