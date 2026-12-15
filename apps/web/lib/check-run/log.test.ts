@@ -3,6 +3,7 @@
 import {
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
+  QueryTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "@academy/db";
@@ -266,6 +267,46 @@ describe("classifyFailure on database outages", () => {
     { message: "Connection terminated due to connection timeout", error: poolConnectTimeout() },
   ])(
     "U-pool-2 reads no message: pg-pool's code-less timeout on its own logs other ($message)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+
+      expect(failure).toEqual({ failure: "other", constraint: "none" });
+    },
+  );
+
+  it.each([
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new QueryTimeoutError(20_000, new Error("Query read timeout"))),
+    },
+    {
+      path: "a transaction",
+      error: new QueryTimeoutError(20_000, rollbackFailure("Query read timeout")),
+    },
+  ])(
+    "U-qt-1 logs a statement with no answer within the pool's query timeout as query-timeout ($path)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+      const line = formatCheckRunLogLine({
+        event: "start-failed",
+        courseId: "c",
+        lessonId: "l",
+        ...failure,
+      });
+
+      expect(failure).toEqual({ failure: "query-timeout", constraint: "none" });
+      expect(line).toBe("web: check run start-failed course=c lesson=l failure=query-timeout");
+    },
+  );
+
+  it.each([
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new Error("Query read timeout")),
+    },
+    { path: "a transaction", error: rollbackFailure("Query read timeout") },
+  ])(
+    "U-qt-2 reads no message: pg's code-less query timeout on its own logs other ($path)",
     ({ error }) => {
       const failure = classifyFailure(error);
 

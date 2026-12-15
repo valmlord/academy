@@ -22,6 +22,7 @@ const LOG_FAILURE_CLASSES = [
   "raised-by-trigger",
   "connection-failure",
   "pool-timeout",
+  "query-timeout",
   "other",
 ] as const;
 export type LogFailureClass = (typeof LOG_FAILURE_CLASSES)[number];
@@ -161,6 +162,10 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // connection-failure nor a class naming the holders is true of both; classifyFailure's doc says
   // what to check first.
   ["POOL_CLIENT_TIMEOUT", "pool-timeout"],
+  // @academy/db's QueryTimeoutError: no answer to a statement within the pool's query timeout
+  // (20 s, createDb's default, which web keeps). A connection that died without a word and a
+  // statement that waited too long for a lock both give it, so it is not connection-failure.
+  ["QUERY_TIMEOUT", "query-timeout"],
 ]);
 
 // SQLSTATE class 08: connection exceptions.
@@ -210,9 +215,23 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * connection-failure at all. On pool-timeout, check the database first (pg_isready, or a
  * statement from outside this process); if it answers, the clients were held by a stalled
  * transaction (the server ends one after 10 s, createDb's idle-in-transaction timeout, so later
- * than this wait), by statements waiting for its locks, by a statement that does not end, by a
- * connection that died without web noticing, or by more concurrent work than the pool's clients
- * serve within the timeout.
+ * than this wait), by statements waiting for its locks, by statements that wait for the query
+ * timeout, such as on a connection that died without web noticing, or by more concurrent work than
+ * the pool's clients serve within the timeout.
+ *
+ * A statement with no answer 20 s after it was issued (the pool's query timeout, createDb's
+ * default, which web keeps) logs query-timeout; a db.transaction logs it when the rollback queued
+ * behind such a statement gives up too, up to 20 s later, or when its COMMIT gave up and then
+ * applied. It is a connection that died without web noticing (the db container's log then has
+ * nothing at that time for a statement outside a transaction, and the idle-in-transaction timeout's
+ * FATAL line for a transaction) or a statement that waited for a lock that long (pg_stat_activity
+ * shows it still waiting; an autocommit write can still apply). The pool closes that connection,
+ * except after a COMMIT that answered within its rollback's 20 s, but the server keeps the session
+ * until the lock comes or its TCP gives up, outside every pool, so after query-timeout records
+ * count the sessions in pg_stat_activity: they add up toward the server's max_connections. A
+ * statement of the transaction callback that ends after its 20 s, and whose rollback then answers
+ * within its own 20 s, rejects with its own error and no code and logs other; a COMMIT that ends
+ * after its 20 s but within its rollback's 20 s rejects with QueryTimeoutError although it applied.
  *
  * Logged as other: an error a caller rewraps without its code.
  */
