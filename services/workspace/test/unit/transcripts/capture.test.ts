@@ -27,6 +27,7 @@ import {
   WorkspaceNotFoundError,
 } from "../../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../../src/identity.js";
+import { errorKind } from "../../../src/log-fields.js";
 import type { ServiceLog } from "../../../src/manager.js";
 import {
   CAPTURE_CAPS,
@@ -43,6 +44,7 @@ import {
   watchArchive,
 } from "../../../src/transcripts/source.js";
 import { TranscriptStore } from "../../../src/transcripts/store.js";
+import { deferred } from "../../support/fake-check.js";
 import { type FixtureEntry, tarOf } from "../../support/tar-fixture.js";
 
 // Every test builds its store under its own mkdtemp parent and asserts only below it. Archives are
@@ -57,6 +59,10 @@ const TAR_BLOCK = 512;
 /** Long enough that a delete not waiting for the lock would have settled by then. */
 const LOCK_WAIT_MS = 500;
 const MIB = 1024 * 1024;
+/** How long a capture must stay pending while its awaited helper removal is held. */
+const CLOSE_PENDING_MS = 50;
+/** An answer that does not wait for a held removal arrives well within this. */
+const EARLY_ANSWER_CAP_MS = 1000;
 const isRoot = process.getuid?.() === 0;
 
 let parent = "";
@@ -124,14 +130,21 @@ interface CountingSource extends TranscriptSource {
   calls: number;
 }
 
-/** Hands over `stream` as Docker's archive; `afterOpen` runs once the archive was returned. */
-function archiveSource(stream: Readable, afterOpen?: () => void): CountingSource {
+/**
+ * Hands over `stream` as Docker's archive; `afterOpen` runs once the archive was returned, and `close` stands in for
+ * the helper's removal.
+ */
+function archiveSource(
+  stream: Readable,
+  afterOpen?: () => void,
+  close: () => Promise<void> = async () => {},
+): CountingSource {
   const source: CountingSource = {
     calls: 0,
     openProjectsArchive: async (): Promise<ProjectsArchive> => {
       source.calls += 1;
       if (afterOpen !== undefined) setImmediate(afterOpen);
-      return { kind: "archive", ...watchArchive(stream) };
+      return { kind: "archive", ...watchArchive(stream), close };
     },
   };
   return source;
@@ -331,6 +344,22 @@ function blockingWrite(): {
     await writeAll(handle, chunk);
   };
   return { write, started, release: () => release() };
+}
+
+interface CloseRow {
+  row: string;
+  arrange: () => Promise<{ stream: PassThrough; deps?: Partial<CaptureDeps> }>;
+  /** The outcome, or the class of the error the capture rejects with. */
+  answer: string;
+}
+
+/** Two session files that a cap of one entry refuses while the stream has not ended. */
+async function refusedSource(close: () => Promise<void>): Promise<CountingSource> {
+  const sessions = [
+    fileRow(sessionName(randomUUID()), "a\n"),
+    fileRow(sessionName(randomUUID()), "b\n"),
+  ];
+  return archiveSource(await tarSource(sessions, { end: false }), undefined, close);
 }
 
 function errnoError(message: string, code: string): Error {
@@ -1189,5 +1218,158 @@ describe("TranscriptCapture", () => {
     expect(await readFile(join(attemptPath(), `${u2}.jsonl`), "utf8")).toBe("second\n");
     expect(lines).toEqual([]);
     expect(retry).toEqual({ outcome: "existing", transcriptPath: `user-u/attempt-${attemptId}` });
+  });
+  it.each<CloseRow>([
+    {
+      row: "captured",
+      arrange: async () => ({
+        stream: await tarSource([fileRow(sessionName(randomUUID()), "c\n")]),
+      }),
+      answer: "captured",
+    },
+    {
+      row: "read to the end, nothing kept",
+      arrange: async () => ({ stream: await tarSource([fileRow("projects/notes.txt", "n\n")]) }),
+      answer: "no-sessions",
+    },
+    {
+      row: "cap refusal",
+      arrange: async () => ({
+        stream: await tarSource(
+          [fileRow(sessionName(randomUUID()), "a\n"), fileRow(sessionName(randomUUID()), "b\n")],
+          { end: false },
+        ),
+        deps: { caps: { ...CAPTURE_CAPS, maxEntries: 1 } },
+      }),
+      answer: "TranscriptTooLargeError",
+    },
+    {
+      row: "write failure",
+      arrange: async () => ({
+        stream: await tarSource([fileRow(sessionName(randomUUID()), "w\n")]),
+        deps: { write: failingWrite("ENOSPC") },
+      }),
+      answer: "TranscriptStoreError",
+    },
+    {
+      row: "commit failure",
+      arrange: async () => ({
+        stream: await tarSource([fileRow(sessionName(randomUUID()), "s\n")]),
+        deps: { syncPath: failingSync(".jsonl", "EIO") },
+      }),
+      answer: "TranscriptStoreError",
+    },
+    {
+      row: "staging setup failure, stream unread",
+      arrange: async () => {
+        await mkdir(join(parent, "elsewhere"));
+        await symlink(join(parent, "elsewhere"), join(root, "user-u"));
+        return { stream: await tarSource([fileRow(sessionName(randomUUID()), "u\n")]) };
+      },
+      answer: "TranscriptStoreError",
+    },
+    {
+      row: "stream error after the first chunk",
+      arrange: async () => {
+        const tar = await tarOf([fileRow(sessionName(randomUUID()), "e".repeat(1000))]);
+        const stream = streamOf(tar.subarray(0, TAR_BLOCK + 500), { end: false });
+        const write = async (handle: FileHandle, chunk: Buffer): Promise<void> => {
+          stream.destroy(errnoError("fixture reset", "ECONNRESET"));
+          await writeAll(handle, chunk);
+        };
+        return { stream, deps: { write } };
+      },
+      answer: "DockerUnavailableError",
+    },
+  ])(
+    "U-cap-close: removes the helper exactly once, after the stream is destroyed ($row)",
+    async ({ arrange, answer }) => {
+      const { stream, deps } = await arrange();
+      const events: string[] = [];
+      const destroy = stream.destroy.bind(stream);
+      stream.destroy = (error?: Error): PassThrough => {
+        events.push("destroy");
+        return destroy(error);
+      };
+      const source = archiveSource(stream, undefined, async () => {
+        events.push("close");
+      });
+
+      const [settled] = await Promise.allSettled([
+        captureWith(source, deps).capture(requestOf(), logs().log),
+      ]);
+
+      const answered =
+        settled.status === "fulfilled" ? settled.value.outcome : errorKind(settled.reason);
+      expect(answered).toBe(answer);
+      expect(events.filter((event) => event === "close")).toHaveLength(1);
+      expect(events.slice(-2)).toEqual(["destroy", "close"]);
+    },
+  );
+
+  it("U-cap-close-await: a capture that read to the end answers only after the helper removal settled", async () => {
+    const stream = await tarSource([fileRow(sessionName(randomUUID()), "k\n")]);
+    const [called, released] = [deferred(), deferred()];
+    const close = async (): Promise<void> => {
+      called.resolve();
+      await released.promise;
+    };
+    let isSettled = false;
+
+    const capturing = captureWith(archiveSource(stream, undefined, close)).capture(
+      requestOf(),
+      logs().log,
+    );
+    void capturing.finally(() => {
+      isSettled = true;
+    });
+    await called.promise;
+    await sleep(CLOSE_PENDING_MS);
+    const settledWhileHeld = isSettled;
+    released.resolve();
+
+    expect(settledWhileHeld).toBe(false);
+    expect((await capturing).outcome).toBe("captured");
+  });
+
+  it("U-cap-close-await: a cap refusal answers without waiting for the helper removal", async () => {
+    const released = deferred();
+    let isCalled = false;
+    const close = async (): Promise<void> => {
+      isCalled = true;
+      await released.promise;
+    };
+    const caps = { ...CAPTURE_CAPS, maxEntries: 1 };
+
+    const capturing = captureWith(await refusedSource(close), { caps }).capture(
+      requestOf(),
+      logs().log,
+    );
+    const answered = await Promise.race([rejectionOf(capturing), sleep(EARLY_ANSWER_CAP_MS)]);
+    const closeCalled = isCalled;
+    released.resolve();
+
+    expect(answered).toBeInstanceOf(TranscriptTooLargeError);
+    expect(closeCalled).toBe(true);
+  });
+
+  it("U-cap-close-fails: keeps the cap refusal and logs a failed helper removal without its message", async () => {
+    const sentinel = "sentinel-462 docker text that must not be logged";
+    const close = async (): Promise<void> => {
+      throw errnoError(sentinel, "ECONNREFUSED");
+    };
+    const { log, lines } = logs();
+    const caps = { ...CAPTURE_CAPS, maxEntries: 1 };
+
+    const error = await rejectionOf(
+      captureWith(await refusedSource(close), { caps }).capture(requestOf(), log),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(error).toBeInstanceOf(TranscriptTooLargeError);
+    expect(lines).toEqual([
+      ["warn", `transcript helper removal failed: ${subjectOf()} kind Error code ECONNREFUSED`],
+    ]);
+    expect(lines.some(([, line]) => line.includes("sentinel-462"))).toBe(false);
   });
 });

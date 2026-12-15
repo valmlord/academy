@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildContainerSpec, type ContainerSpecInput } from "../../../src/docker/spec.js";
+import {
+  buildCaptureHelperSpec,
+  buildContainerSpec,
+  type ContainerSpecInput,
+} from "../../../src/docker/spec.js";
 import { type WorkspaceKey, workspaceId, workspaceNames } from "../../../src/identity.js";
 
 const INSTANCE = "local";
@@ -113,6 +117,63 @@ describe("buildContainerSpec", () => {
       Memory: 134_217_728,
       MemorySwap: 134_217_728,
       PidsLimit: 64,
+    });
+  });
+});
+
+describe("buildCaptureHelperSpec", () => {
+  it("U-helper-spec: is exactly the allowlisted body, from the given image Id and the workspace's limits", () => {
+    const imageId = "sha256:0123456789abcdef";
+
+    const spec = buildCaptureHelperSpec({ ...INPUT, image: imageId });
+
+    expect(spec).toEqual({
+      Image: imageId,
+      Entrypoint: [],
+      Cmd: ["true"],
+      User: "1000:1000",
+      Env: [],
+      NetworkDisabled: true,
+      Labels: {
+        "academy.workspace.managed": "true",
+        "academy.workspace.schema": "1",
+        "academy.workspace.instance": INSTANCE,
+        "academy.workspace.role": "capture",
+        "academy.workspace.id": ID,
+      },
+      HostConfig: {
+        NanoCpus: 2_000_000_000,
+        Memory: 2 * 1024 ** 3,
+        MemorySwap: 2 * 1024 ** 3,
+        PidsLimit: 512,
+        OomScoreAdj: 500,
+        CapDrop: ["ALL"],
+        SecurityOpt: ["no-new-privileges:true"],
+        ReadonlyRootfs: true,
+        RestartPolicy: { Name: "no" },
+        NetworkMode: "none",
+        Mounts: [
+          {
+            Type: "volume",
+            Source: NAMES.volume,
+            Target: "/workspace",
+            ReadOnly: true,
+            VolumeOptions: {
+              NoCopy: true,
+              Labels: {
+                "academy.workspace.managed": "true",
+                "academy.workspace.schema": "1",
+                "academy.workspace.instance": INSTANCE,
+                "academy.workspace.role": "volume",
+                "academy.workspace.id": ID,
+                "academy.workspace.user": "user-1",
+                "academy.workspace.course": "sample-course",
+                "academy.workspace.lesson": "with-workspace",
+              },
+            },
+          },
+        ],
+      },
     });
   });
 });

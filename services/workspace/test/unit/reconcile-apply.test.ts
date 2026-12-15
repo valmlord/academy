@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type EveryCourse, readEveryCourse } from "../../src/course/lessons.js";
 import { WorkspaceIdentityMismatchError } from "../../src/errors.js";
 import {
+  captureHelperLabels,
+  captureHelperName,
   LABEL,
   type WorkspaceKey,
   workspaceId,
@@ -81,6 +83,16 @@ function invalidContainer(suffix: string, state: string): ManagedContainer {
 function otherSchemaContainer(state: string): ManagedContainer {
   const base = workspaceContainer(OTHER_USER_KEY, state);
   return { ...base, labels: { ...base.labels, [LABEL.schema]: "2" } };
+}
+
+/** Records the key of every task, so a test can see which lock an action took. */
+class RecordingMutex extends KeyedMutex {
+  readonly keys: string[] = [];
+
+  override run<T>(key: string, task: () => Promise<T> | T): Promise<T> {
+    this.keys.push(key);
+    return super.run(key, task);
+  }
 }
 
 interface Setup {
@@ -364,5 +376,33 @@ describe("Reconciler.runPass with a hostile error (#121)", () => {
 
     expect(logged).toContain(`reconcile: ${container.containerId}: Error`);
     expect(logged.join("\n")).not.toContain("INJECT");
+  });
+
+  it("U-apply-helper: removes a capture helper under its name's lock and logs the result", async () => {
+    const name = captureHelperName(workspaceNames(INSTANCE, workspaceId(INSTANCE, KEY)).container);
+    const helper: ManagedContainer = {
+      containerId: "docker-helper",
+      name,
+      labels: captureHelperLabels(INSTANCE, KEY),
+      state: "created",
+    };
+    const runtime = new FakeRuntime(INSTANCE);
+    runtime.setManaged([helper]);
+    const mutex = new RecordingMutex();
+    const logged: string[] = [];
+    const reconciler = new Reconciler({
+      runtime,
+      readCourses: () => readEveryCourse(FIXTURE_ROOT),
+      instance: INSTANCE,
+      tracker: new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now: () => 0 }),
+      mutex,
+      log: { info: (line) => logged.push(line), warn: (line) => logged.push(line) },
+    });
+
+    await reconciler.runPass();
+
+    expect(actions(runtime)).toEqual(["removeCaptureHelper docker-helper"]);
+    expect(mutex.keys).toEqual([name]);
+    expect(logged).toContain(`reconcile: remove ${name} (capture helper): done`);
   });
 });

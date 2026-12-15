@@ -173,7 +173,7 @@ async function removeLeftoverStaging(userDirectory: string, attemptId: string): 
 }
 
 // Runs while the archive stream is open but not yet read, so a disk stall here is a reading-side
-// stall for the log and for Docker's container lock.
+// stall for the log and for the capture helper's lock in Docker.
 async function prepareStaging(userDirectory: string, attemptId: string): Promise<string> {
   try {
     await mkdir(userDirectory, { mode: DIRECTORY_MODE });
@@ -195,6 +195,24 @@ async function discardStaging(staging: string, log: ServiceLog, subject: string)
   } catch (error: unknown) {
     // Not our error, so its code reaches the line only through log-fields.
     log.warn(`transcript staging removal failed: ${subject} code ${errorCode(error) ?? "-"}`);
+  }
+}
+
+/**
+ * Never rejects: a helper left by a failed removal is collected later (ADR-0013 item 10), and the
+ * capture's own answer stands. The message is not printed, since it is Docker's text.
+ */
+async function closeArchive(
+  archive: { readonly close: () => Promise<void> },
+  log: ServiceLog,
+  subject: string,
+): Promise<void> {
+  try {
+    await archive.close();
+  } catch (error: unknown) {
+    log.warn(
+      `transcript helper removal failed: ${subject} kind ${errorKind(error)} code ${errorCode(error) ?? "-"}`,
+    );
   }
 }
 
@@ -430,7 +448,7 @@ export class TranscriptCapture {
           if (read.status === "rejected") throw read.reason;
           if (piped.status === "rejected") throw piped.reason;
           // The extract finishes only after its source ended, so a destroy before the syncs could
-          // not change when Docker releases the container's lock.
+          // not change when Docker releases the helper's lock.
           if (keptFiles.length === 0) {
             await storeStep(() => rm(staging, STAGING_REMOVAL));
             logOutcome("no-sessions");
@@ -446,9 +464,17 @@ export class TranscriptCapture {
       await discardStaging(staging, log, subject);
       throw answerOf(failure, failedWhile ?? "reading", log, subject);
     } finally {
+      // Read before the destroy: only a stream that emitted `end` proves Docker sent everything.
+      const hasEnded = archive.stream.readableEnded;
       // On a staging setup failure nothing else destroys the stream: the pipeline destroys it when
-      // the extract fails, and on success it has ended.
+      // the extract fails, and on success it has ended. Destroyed first, because a removal sent while
+      // the stream is open and unread would wait for a read nobody makes.
       archive.stream.destroy();
+      const closing = closeArchive(archive, log, subject);
+      // After a read to the end Docker answers the removal at once, so the answer leaves no helper.
+      // After an early end it answers only once it stopped sending, seconds later: the answer does
+      // not wait, and the next holder of the helper lock does.
+      if (hasEnded) await closing;
     }
   }
 
