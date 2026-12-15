@@ -926,3 +926,11 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     of #320, whose helper it uses): the proxy again closes the connection as soon as a `400`, `405`, `408` or `431` is
     written, so a client that keeps sending may lose the status to a reset, and a request without `Host` or with an
     unknown `Expect` gets Node's own `400` or `417` again; no state is involved.
+- #75 (Proposed), 2026-12-15. Bug-hunt checks. Proposed until Stepan accepts it in the #75 PR; the text above stays,
+  and the text here wins once accepted.
+  - Item 12 as amended by #199, "A lesson's `command` check runs in the lesson's own container, never as the
+    learner.", reads: "A lesson's `command` check, and its `bug-hunt` check run as a platform command check (#75),
+    runs in the lesson's own container, never as the learner. For a `bug-hunt` check the checks tar holds only the
+    platform grader `bug_hunt.py` and `key.json`, the lesson's answer key reduced to the fields grading reads."
+    In a lesson with no `command` check, that reduced key is the first grader material to reach the slot directory;
+    it gets there through the same path, owner, mode and cleanup as a command check's `checks/`.

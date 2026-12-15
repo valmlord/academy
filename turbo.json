@@ -49,6 +49,7 @@
     },
     "@academy/workspace#test": {
       "dependsOn": ["^build"],
+      "env": ["ACADEMY_TEST_PYTHON"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/course/**",
