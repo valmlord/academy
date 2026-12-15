@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  checkStateErrorTitle,
   checksEmptyText,
   checksHeading,
   checksPassedStatus,
@@ -17,6 +18,7 @@ import {
   regionKeyHintMacParts,
   regionKeyHintParts,
   runnerErrorChecksNote,
+  signInAgainFirstReason,
 } from "./copy";
 
 // The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
@@ -112,6 +114,18 @@ describe("lesson checks tab copy", () => {
       constant: "checksEmptyText",
       text: checksEmptyText,
       row: 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.',
+    },
+    {
+      id: "U-copy-2f",
+      constant: "checkStateErrorTitle",
+      text: checkStateErrorTitle,
+      row: "Не удалось загрузить результаты проверок",
+    },
+    {
+      id: "U-copy-2g",
+      constant: "signInAgainFirstReason",
+      text: signInAgainFirstReason,
+      row: "Сначала войдите снова",
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);

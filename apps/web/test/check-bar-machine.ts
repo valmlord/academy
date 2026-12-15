@@ -5,6 +5,7 @@ import {
   type CheckBarStatus,
   type CheckBarView,
   RECONNECT_DELAY_MS,
+  type RetryReadOutcome,
   STREAM_CONFIRM_MS,
 } from "@/lib/check-bar/machine";
 import type {
@@ -84,6 +85,7 @@ export interface Harness {
   sessionExpired: ReturnType<typeof vi.fn>;
   /** The states the machine passed to `isNothingToRun`, in order. */
   nothingToRunCalls: CheckStateView[];
+  retryOutcomes: RetryReadOutcome[];
   hooks: CallbackHooks;
   view(): CheckBarView;
   lastStream(): FakeStream;
@@ -98,6 +100,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
   const statusPhases: CheckBarPhase[] = [];
   const sessionExpired = vi.fn();
   const nothingToRunCalls: CheckStateView[] = [];
+  const retryOutcomes: RetryReadOutcome[] = [];
   const hooks: CallbackHooks = { onStatus: null, onView: null, isNothingToRun: null };
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
@@ -130,6 +133,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
       nothingToRunCalls.push(state);
       return hooks.isNothingToRun?.(state) ?? false;
     },
+    onRetryOutcome: (outcome) => retryOutcomes.push(outcome),
   });
   return {
     machine,
@@ -141,6 +145,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     statusPhases,
     sessionExpired,
     nothingToRunCalls,
+    retryOutcomes,
     hooks,
     view: () => machine.view,
     lastStream: () => {

@@ -139,6 +139,10 @@ export const checksTabLabel = "Проверки";
 export const checksRunningTabSuffix = ", идёт проверка";
 export const checksHeading = "Проверки";
 
+// design/pages/lesson/acceptance.md, Copy "check-state error (Проверки; #406)": the title of the
+// checks panel's Alert after a load that could not read the check state (B28).
+export const checkStateErrorTitle = "Не удалось загрузить результаты проверок";
+
 // design/pages/lesson/acceptance.md, Copy "one-pane switch label", "one-pane switch tabs" and "switch suffix
 // (hidden)": the switch shown in each pane below 64rem, and the hidden word after "Окружение".
 export const paneSwitchLabel = "Область";
@@ -298,13 +302,14 @@ export const openResultsLabel = "Открыть результаты";
 export const toEnvironmentLabel = "К окружению";
 
 // design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
-// "disabled reasons" (the sixth is environmentNotRunningReason above).
+// "disabled reasons" (the seventh is environmentNotRunningReason above).
 export const environmentStartingReason =
   "Окружение запускается, проверка станет доступна после запуска";
 export const startEnvironmentFirstReason = "Сначала запустите окружение";
 export const waitForCheckReason = "Дождитесь окончания проверки";
 export const checkResultPendingReason = "Результат проверки ещё не получен";
 export const checksFinishedReason = "Проверки завершены";
+export const signInAgainFirstReason = "Сначала войдите снова";
 
 // design/flows/ia.md, closed set "check bar status line", summaries;
 // design/pages/lesson/acceptance.md, Copy "check bar status (summaries)". Every number follows a

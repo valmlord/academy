@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
@@ -81,6 +82,8 @@ function layoutValue(overrides: Partial<LessonLayoutContextValue> = {}): LessonL
     setCheckView: () => undefined,
     attachCheckRun: () => undefined,
     setAttachCheckRun: () => undefined,
+    retryCheckStateRead: () => undefined,
+    setRetryCheckStateRead: () => undefined,
     ...overrides,
   };
 }
@@ -429,6 +432,7 @@ describe("CheckBarPanel", () => {
     expect(built[0]?.isNothingToRun).toBe(isNothingToRun);
     expect(built[0]?.clock).toBe(browserClock);
     expect(built[0]?.reconnectAttempts).toBe(RECONNECT_ATTEMPTS);
+    expect(built[0]?.onRetryOutcome).toBe(focusAfterCheckStateRetry);
   });
 
   it("CB14 keeps its machine and line when a refresh renders a new check-state read", () => {
@@ -875,5 +879,33 @@ describe("CheckBarPanel", () => {
     const bar = renderBar({ initial: stateResult(finishedState("a0")) });
 
     expect(bar.reads).toHaveLength(0);
+  });
+
+  it("CB42 hands the layout a retry that reads through the mounted machine, and none after", () => {
+    const retries: (() => void)[] = [];
+    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const bar = renderBar({ initial: { kind: "failed" }, layout });
+    const retry = retries.at(-1);
+    if (retry === undefined) throw new Error("no retry handed over");
+
+    act(retry);
+    expect(bar.reads).toHaveLength(1);
+    bar.unmount();
+    act(retry);
+
+    expect(bar.reads).toHaveLength(1);
+  });
+
+  it("CB43 sets the nothing-to-run text once from a retry, the first read after B28", async () => {
+    const retries: (() => void)[] = [];
+    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const bar = renderBar({ initial: { kind: "failed" }, layout });
+
+    act(() => retries.at(-1)?.());
+    await answer(bar.reads, stateResult(closedState()));
+
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+    advance(GAP_MS);
+    expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
   });
 });

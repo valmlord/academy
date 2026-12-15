@@ -92,6 +92,14 @@ export function useLessonLayoutState(
   const attachCheckRun = useCallback((attemptId: string): void => {
     attachCheckRunRef.current?.(attemptId);
   }, []);
+  // A ref for the same reason: one identity, read at the call.
+  const retryCheckStateReadRef = useRef<(() => void) | null>(null);
+  const setRetryCheckStateRead = useCallback((retry: () => void): void => {
+    retryCheckStateReadRef.current = retry;
+  }, []);
+  const retryCheckStateRead = useCallback((): void => {
+    retryCheckStateReadRef.current?.();
+  }, []);
   return useMemo(
     () => ({
       activePane,
@@ -106,6 +114,8 @@ export function useLessonLayoutState(
       setCheckView,
       attachCheckRun,
       setAttachCheckRun,
+      retryCheckStateRead,
+      setRetryCheckStateRead,
     }),
     [
       activePane,
@@ -117,6 +127,8 @@ export function useLessonLayoutState(
       checkView,
       attachCheckRun,
       setAttachCheckRun,
+      retryCheckStateRead,
+      setRetryCheckStateRead,
     ],
   );
 }

@@ -22,9 +22,12 @@ import {
   toGaveUp,
   toNotFound,
 } from "@/test/check-bar-machine";
+import type { Deferred } from "@/test/terminal-machine";
+import type { CheckStateResult } from "../check-run/reads";
 import { STREAM_RETRY_MS } from "../check-run/stream";
-import type { CheckStateView } from "../progress/check-state";
+import type { AttemptCheckView, CheckStateView } from "../progress/check-state";
 import {
+  type CheckBarPhase,
   type CheckBarStatus,
   RECONNECT_DELAY_MS,
   type RefusalReread,
@@ -48,6 +51,116 @@ function visibilityEnded(attemptId: string, state: CheckStateView): CheckBarStat
 function refused(reread: RefusalReread): CheckBarStatus {
   return { kind: "start-refused", reason: "no-check-in-next-run", reread };
 }
+
+const UNAUTHENTICATED: CheckStateResult = { kind: "unauthenticated" };
+
+/** A retry press: one read, and nothing published or reported at the press. */
+function pressRetry(h: Harness): Deferred<CheckStateResult> {
+  const readCount = h.reads.length;
+  const statusCount = h.statuses.length;
+  const viewBeforePress = h.view();
+  h.machine.retryRead();
+  expect(h.reads).toHaveLength(readCount + 1);
+  expect(h.view()).toBe(viewBeforePress);
+  expect(h.statuses).toHaveLength(statusCount);
+  return lastRead(h);
+}
+
+/** B28, then a start of a1 whose attach read fails: following, with no read pending. */
+async function toB28Following(h: Harness): Promise<void> {
+  h.machine.mount({ kind: "failed" });
+  h.machine.start();
+  nth(h.starts, 0).resolve({ kind: "started", attemptId: "a1" });
+  await settle();
+  lastRead(h).resolve({ kind: "failed" });
+  await settle();
+}
+
+function endA1(h: Harness): void {
+  h.lastStream().open();
+  h.lastStream().event({ type: "end", status: "passed", finishedAt: T2 });
+}
+
+interface RetryPhase {
+  phase: CheckBarPhase;
+  /**
+   * B28 in `phase` with the retry's read pending, every read dispatched before it answered (Next
+   * answers in dispatch order).
+   */
+  arrange(h: Harness): Promise<Deferred<CheckStateResult>>;
+}
+
+// The phases a retry read can be answered in while the state is unread; session-expired drops it.
+const RETRY_PHASES: Record<Exclude<CheckBarPhase, "session-expired">, RetryPhase> = {
+  idle: {
+    phase: "idle",
+    arrange: async (h) => {
+      h.machine.mount({ kind: "failed" });
+      return pressRetry(h);
+    },
+  },
+  starting: {
+    phase: "starting",
+    arrange: async (h) => {
+      h.machine.mount({ kind: "failed" });
+      const retry = pressRetry(h);
+      h.machine.start();
+      return retry;
+    },
+  },
+  following: {
+    phase: "following",
+    arrange: async (h) => {
+      await toB28Following(h);
+      return pressRetry(h);
+    },
+  },
+  reconnecting: {
+    phase: "reconnecting",
+    arrange: async (h) => {
+      await toB28Following(h);
+      h.lastStream().fail();
+      return pressRetry(h);
+    },
+  },
+  ending: {
+    phase: "ending",
+    arrange: async (h) => {
+      await toB28Following(h);
+      const retry = pressRetry(h);
+      endA1(h);
+      return retry;
+    },
+  },
+  "stream-failed": {
+    phase: "stream-failed",
+    arrange: async (h) => {
+      await toB28Following(h);
+      confirm(h);
+      drop(h);
+      for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+      return pressRetry(h);
+    },
+  },
+  "stream-not-found": {
+    phase: "stream-not-found",
+    arrange: async (h) => {
+      await toB28Following(h);
+      h.lastStream().refuse(404);
+      return pressRetry(h);
+    },
+  },
+  "end-unreadable": {
+    phase: "end-unreadable",
+    arrange: async (h) => {
+      await toB28Following(h);
+      endA1(h);
+      lastRead(h).resolve({ kind: "failed" });
+      await settle();
+      return pressRetry(h);
+    },
+  },
+};
 
 function mountIdle(h: Harness): void {
   h.machine.mount(stateResult(idleState()));
@@ -1215,6 +1328,34 @@ describe("CheckBarMachine dispose", () => {
   );
 });
 
+describe("CheckBarMachine dispose and the retry read", () => {
+  it("U-cb-X1q a retry answered after dispose reports nothing and leaves the view", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    const retry = pressRetry(h);
+    h.machine.dispose();
+    const viewBeforeAnswer = h.view();
+
+    retry.resolve(stateResult(runningState("a2")));
+    await settle();
+
+    expect(h.retryOutcomes).toEqual([]);
+    expect(h.view()).toBe(viewBeforeAnswer);
+    expect(h.streams).toHaveLength(0);
+    expect(h.statuses).toEqual([]);
+  });
+
+  it("U-cb-X1r a retry press after dispose reads nothing", () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.dispose();
+
+    h.machine.retryRead();
+
+    expect(h.reads).toHaveLength(0);
+  });
+});
+
 // These tests dispose from inside a callback, which the page must not do with any other method:
 // they show that a synchronous unmount stops the step that called back.
 describe("CheckBarMachine dispose inside a callback", () => {
@@ -1324,6 +1465,58 @@ describe("CheckBarMachine dispose inside a callback", () => {
 
     expect(h.view()).toBe(viewBeforeAnswer);
     expect(h.statuses).toEqual([]);
+  });
+});
+
+describe("CheckBarMachine dispose inside a retry read's callback", () => {
+  it.each<{
+    id: string;
+    callback: string;
+    answer: CheckStateResult;
+    hook(h: Harness): void;
+    streams: number;
+  }>([
+    {
+      id: "U-cb-X2g",
+      callback: "the view of a read that finds no run",
+      answer: stateResult(idleState()),
+      hook: (h: Harness) => {
+        h.hooks.onView = () => h.machine.dispose();
+      },
+      streams: 0,
+    },
+    {
+      id: "U-cb-X2h",
+      callback: "the running status of a read that finds a run",
+      answer: stateResult(runningState("a2")),
+      hook: (h: Harness) => {
+        h.hooks.onStatus = () => h.machine.dispose();
+      },
+      streams: 1,
+    },
+    {
+      id: "U-cb-X2i",
+      callback: "the expiry's view of a 401",
+      answer: UNAUTHENTICATED,
+      hook: (h: Harness) => {
+        h.hooks.onView = () => h.machine.dispose();
+      },
+      streams: 0,
+    },
+  ])("$id a dispose inside $callback reports no outcome", async ({ answer, hook, streams }) => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    const retry = pressRetry(h);
+    hook(h);
+
+    retry.resolve(answer);
+    await settle();
+
+    expect(h.retryOutcomes).toEqual([]);
+    expect(h.sessionExpired).not.toHaveBeenCalled();
+    expect(h.streams).toHaveLength(streams);
+    expect(h.streams.every((stream) => stream.closeCalls === 1)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
@@ -2180,5 +2373,586 @@ describe("CheckBarMachine refusal re-read", () => {
     expect(h.streams).toHaveLength(0);
     expect(h.nothingToRunCalls).toEqual([answerState]);
     expect(h.statuses).toEqual([refused({ kind: "nothing-to-run", state: answerState })]);
+  });
+});
+
+describe("CheckBarMachine retry read", () => {
+  it.each(Object.values(RETRY_PHASES))(
+    "U-cb-RT1 in $phase a failed answer changes nothing, reports failed, and frees the next press",
+    async ({ phase, arrange }) => {
+      const h = harness();
+      const retry = await arrange(h);
+      const viewBeforeAnswer = h.view();
+      const statuses = [...h.statuses];
+
+      retry.resolve({ kind: "failed" });
+      await settle();
+
+      expect(h.retryOutcomes).toEqual(["failed"]);
+      expect(h.view()).toBe(viewBeforeAnswer);
+      expect(h.view().phase).toBe(phase);
+      expect(h.statuses).toEqual(statuses);
+      pressRetry(h);
+    },
+  );
+
+  it("U-cb-RT2 a rejected answer is a failed read", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.idle.arrange(h);
+    const viewBeforeAnswer = h.view();
+
+    retry.reject(new Error("network"));
+    await settle();
+
+    expect(h.retryOutcomes).toEqual(["failed"]);
+    expect(h.view()).toBe(viewBeforeAnswer);
+    pressRetry(h);
+  });
+
+  it.each<{
+    id: string;
+    from: RetryPhase;
+    answer: CheckStateView;
+    statuses: CheckBarStatus[];
+    phase: CheckBarPhase;
+    attemptId: string | null;
+    newStreams: number;
+    rows: AttemptCheckView[];
+  }>([
+    {
+      id: "U-cb-RT3a",
+      from: RETRY_PHASES.idle,
+      answer: idleState(),
+      statuses: [],
+      phase: "idle",
+      attemptId: null,
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3b",
+      from: RETRY_PHASES.idle,
+      answer: runningState("a2", { checks: [queuedRow("c2")] }),
+      statuses: [RUNNING],
+      phase: "following",
+      attemptId: "a2",
+      newStreams: 1,
+      rows: [queuedRow("c2")],
+    },
+    {
+      id: "U-cb-RT3c",
+      from: RETRY_PHASES.idle,
+      answer: finishedState("a1"),
+      statuses: [],
+      phase: "idle",
+      attemptId: null,
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3d",
+      from: RETRY_PHASES.starting,
+      answer: runningState("a2", { checks: [queuedRow("c2")] }),
+      statuses: [],
+      phase: "starting",
+      attemptId: null,
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3e",
+      from: RETRY_PHASES.following,
+      answer: runningState("a1", { checks: [queuedRow("c1")] }),
+      statuses: [],
+      phase: "following",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [queuedRow("c1")],
+    },
+    {
+      id: "U-cb-RT3f",
+      from: RETRY_PHASES.following,
+      answer: runningState("a2", { checks: [queuedRow("c2")] }),
+      statuses: [],
+      phase: "following",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3g",
+      from: RETRY_PHASES.following,
+      answer: finishedState("a1"),
+      statuses: [],
+      phase: "following",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3h",
+      from: RETRY_PHASES.reconnecting,
+      answer: runningState("a1", { checks: [queuedRow("c1")] }),
+      statuses: [],
+      phase: "reconnecting",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [queuedRow("c1")],
+    },
+    {
+      id: "U-cb-RT3i",
+      from: RETRY_PHASES.ending,
+      answer: finishedState("a1"),
+      statuses: [],
+      phase: "ending",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3j",
+      from: RETRY_PHASES["stream-failed"],
+      answer: finishedState("a1"),
+      statuses: [visibilityEnded("a1", finishedState("a1"))],
+      phase: "idle",
+      attemptId: null,
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3k",
+      from: RETRY_PHASES["stream-failed"],
+      answer: runningState("a1", { checks: [queuedRow("c1")] }),
+      statuses: [RUNNING],
+      phase: "following",
+      attemptId: "a1",
+      newStreams: 1,
+      rows: [queuedRow("c1")],
+    },
+    {
+      id: "U-cb-RT3l",
+      from: RETRY_PHASES["stream-failed"],
+      answer: runningState("a2"),
+      statuses: [RUNNING],
+      phase: "following",
+      attemptId: "a2",
+      newStreams: 1,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3m",
+      from: RETRY_PHASES["stream-not-found"],
+      answer: idleState(),
+      statuses: [],
+      phase: "stream-not-found",
+      attemptId: "a1",
+      newStreams: 0,
+      rows: [],
+    },
+    {
+      id: "U-cb-RT3n",
+      from: RETRY_PHASES["end-unreadable"],
+      answer: finishedState("a2"),
+      statuses: [visibilityEnded("a2", finishedState("a2"))],
+      phase: "idle",
+      attemptId: null,
+      newStreams: 0,
+      rows: [],
+    },
+  ])(
+    "$id in $from.phase a loaded answer takes the state and reports loaded",
+    async ({ from, answer, statuses, phase, attemptId, newStreams, rows }) => {
+      const h = harness();
+      const retry = await from.arrange(h);
+      const statusCount = h.statuses.length;
+      const streamCount = h.streams.length;
+
+      retry.resolve(stateResult(answer));
+      await settle();
+
+      expect(h.retryOutcomes).toEqual(["loaded"]);
+      expect(h.view().state).toBe(answer);
+      expect(h.view().isStateUnreadable).toBe(false);
+      expect(h.statuses.slice(statusCount)).toEqual(statuses);
+      expect(h.view().phase).toBe(phase);
+      expect(h.view().attemptId).toBe(attemptId);
+      expect(h.streams).toHaveLength(streamCount + newStreams);
+      expect(h.view().attemptChecks).toEqual(rows);
+    },
+  );
+
+  it.each([RETRY_PHASES.idle, RETRY_PHASES.following, RETRY_PHASES.ending])(
+    "U-cb-RT4 in $phase a 401 expires the session once and reports unauthenticated after it",
+    async ({ arrange }) => {
+      const h = harness();
+      const retry = await arrange(h);
+      const outcomesAtExpiry: number[] = [];
+      h.sessionExpired.mockImplementation(() => outcomesAtExpiry.push(h.retryOutcomes.length));
+
+      retry.resolve(UNAUTHENTICATED);
+      await settle();
+
+      expect(h.retryOutcomes).toEqual(["unauthenticated"]);
+      expect(outcomesAtExpiry).toEqual([0]);
+      expect(h.view().phase).toBe("session-expired");
+      expectInertAfterExpiry(h);
+    },
+  );
+
+  it.each<{ id: string; answer: CheckStateResult; outcome: string; expiries: number }>([
+    { id: "U-cb-RT5a", answer: stateResult(runningState("a2")), outcome: "dropped", expiries: 0 },
+    { id: "U-cb-RT5b", answer: { kind: "failed" }, outcome: "dropped", expiries: 0 },
+    { id: "U-cb-RT5c", answer: UNAUTHENTICATED, outcome: "unauthenticated", expiries: 1 },
+  ])(
+    "$id after a visibility read sent before it left B28, a $answer.kind answer adds only a 401",
+    async ({ answer, outcome, expiries }) => {
+      const h = harness();
+      h.machine.mount({ kind: "failed" });
+      h.machine.becameVisible();
+      const retry = pressRetry(h);
+      nth(h.reads, 0).resolve(stateResult(finishedState("a0")));
+      await settle();
+      const shown = h.view().state;
+
+      retry.resolve(answer);
+      await settle();
+
+      expect(h.retryOutcomes).toEqual([outcome]);
+      expect(h.sessionExpired).toHaveBeenCalledTimes(expiries);
+      expect(h.view().state).toBe(shown);
+      expect(h.view().isStateUnreadable).toBe(false);
+      expect(h.streams).toHaveLength(0);
+      expect(h.statuses).toEqual([]);
+    },
+  );
+
+  it("U-cb-RT14 a restore read sent before the press answers first; the retry drops", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.restore();
+    const retry = pressRetry(h);
+    nth(h.reads, 0).resolve(stateResult(finishedState("a0")));
+    await settle();
+    const shown = h.view().state;
+
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.retryOutcomes).toEqual(["dropped"]);
+    expect(h.view().state).toBe(shown);
+  });
+
+  it.each<{ id: string; answer: CheckStateResult; outcome: string }>([
+    { id: "U-cb-RT6a", answer: stateResult(runningState("a2")), outcome: "dropped" },
+    { id: "U-cb-RT6b", answer: UNAUTHENTICATED, outcome: "unauthenticated" },
+    { id: "U-cb-RT6c", answer: { kind: "failed" }, outcome: "dropped" },
+  ])(
+    "$id an answer of $answer.kind after the stream's 401 is $outcome, one expiry",
+    async ({ answer, outcome }) => {
+      const h = harness();
+      await toB28Following(h);
+      const retry = pressRetry(h);
+      h.lastStream().refuse(401);
+
+      retry.resolve(answer);
+      await settle();
+
+      expect(h.retryOutcomes).toEqual([outcome]);
+      expect(h.view().state).toBeNull();
+      expectInertAfterExpiry(h);
+    },
+  );
+
+  it("U-cb-RT7 an end read answered first reports the end once; the retry is dropped", async () => {
+    const h = harness();
+    await toB28Following(h);
+    endA1(h);
+    const endRead = lastRead(h);
+    const retry = pressRetry(h);
+    endRead.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.retryOutcomes).toEqual(["dropped"]);
+    expect(h.statuses).toEqual([RUNNING, endedA1()]);
+  });
+
+  it("U-cb-RT8 the end read sent after the retry still reports the run's end", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.ending.arrange(h);
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([RUNNING, endedA1()]);
+  });
+
+  it("U-cb-RT9 the refusal read sent after the retry still answers the press", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.start();
+    const retry = pressRetry(h);
+    nth(h.starts, 0).resolve({ kind: "refused", reason: "no-check-in-next-run" });
+    await settle();
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+    expect(h.view().phase).toBe("starting");
+    h.hooks.isNothingToRun = () => true;
+
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([refused({ kind: "nothing-to-run", state: finishedState("a1") })]);
+  });
+
+  it("U-cb-RT10 a loaded answer sets the baseline a later visibility read compares", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.idle.arrange(h);
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a2")));
+    await settle();
+
+    expect(h.statuses).toEqual([visibilityEnded("a2", finishedState("a2"))]);
+  });
+
+  it("U-cb-RT11 a later visibility read does not announce the end the retry found", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES["end-unreadable"].arrange(h);
+    h.machine.becameVisible();
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses.filter((status) => status.kind === "ended")).toEqual([
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+
+  it("U-cb-RT12 reports the outcome after the view and the status its answer caused", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.idle.arrange(h);
+    const outcomesSeen: number[] = [];
+    h.hooks.onView = () => outcomesSeen.push(h.retryOutcomes.length);
+    h.hooks.onStatus = () => outcomesSeen.push(h.retryOutcomes.length);
+
+    retry.resolve(stateResult(runningState("a2")));
+    await settle();
+
+    expect(outcomesSeen).toEqual([0, 0]);
+    expect(h.retryOutcomes).toEqual(["loaded"]);
+  });
+
+  it.each<{ id: string; when: string; arrange(h: Harness): Promise<void> | void }>([
+    {
+      id: "U-cb-RT13a",
+      when: "after a load answered 401",
+      arrange: (h) => h.machine.mount(UNAUTHENTICATED),
+    },
+    {
+      id: "U-cb-RT13b",
+      when: "after a 401 that came after B28",
+      arrange: async (h) => {
+        await toB28Following(h);
+        h.lastStream().refuse(401);
+      },
+    },
+    {
+      id: "U-cb-RT13c",
+      when: "after a load that read the state",
+      arrange: (h) => mountIdle(h),
+    },
+    {
+      id: "U-cb-RT13d",
+      when: "after a read succeeded after B28",
+      arrange: async (h) => {
+        h.machine.mount({ kind: "failed" });
+        h.machine.becameVisible();
+        lastRead(h).resolve(stateResult(idleState()));
+        await settle();
+      },
+    },
+    {
+      id: "U-cb-RT13e",
+      when: "while its read is pending",
+      arrange: async (h) => {
+        await RETRY_PHASES.idle.arrange(h);
+      },
+    },
+  ])("$id a press $when reads nothing and changes nothing", async ({ arrange }) => {
+    const h = harness();
+    await arrange(h);
+    const readCount = h.reads.length;
+    const viewBeforePress = h.view();
+
+    h.machine.retryRead();
+    await settle();
+
+    expect(h.reads).toHaveLength(readCount);
+    expect(h.view()).toBe(viewBeforePress);
+    expect(h.retryOutcomes).toEqual([]);
+  });
+});
+
+describe("CheckBarMachine retry read after another request's 401 (ia.md R2)", () => {
+  it("U-cb-RT6d a 401 after a visibility read's 401 is unauthenticated, one expiry", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.becameVisible();
+    const retry = pressRetry(h);
+    nth(h.reads, 0).resolve(UNAUTHENTICATED);
+    await settle();
+    const outcomesAtExpiry = h.retryOutcomes.length;
+
+    retry.resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(outcomesAtExpiry).toBe(0);
+    expect(h.retryOutcomes).toEqual(["unauthenticated"]);
+    expectInertAfterExpiry(h);
+  });
+});
+
+describe("CheckBarMachine baseline while a followed run's end is owed (B29, B34)", () => {
+  const ENDED_UNREADABLE = { kind: "end-unreadable", attemptId: "a1" } as const;
+
+  it("U-cb-RT15a a retry in ending, then an unreadable end: a later read shows it", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.ending.arrange(h);
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+    lastRead(h).resolve({ kind: "failed" });
+    await settle();
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      ENDED_UNREADABLE,
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+
+  it.each([
+    { id: "U-cb-RT15b", latest: "a1" },
+    { id: "U-cb-RT15c", latest: "a2" },
+  ])(
+    "$id a retry in reconnecting finds $latest ended, the cycle gives up: shown",
+    async ({ latest }) => {
+      const h = harness();
+      const retry = await RETRY_PHASES.reconnecting.arrange(h);
+      retry.resolve(stateResult(finishedState(latest)));
+      await settle();
+      for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+
+      h.machine.becameVisible();
+      lastRead(h).resolve(stateResult(finishedState(latest)));
+      await settle();
+
+      expect(h.view().phase).toBe("idle");
+      expect(h.statuses).toEqual([
+        RUNNING,
+        RECONNECTING,
+        UNREACHABLE,
+        visibilityEnded(latest, finishedState(latest)),
+      ]);
+    },
+  );
+
+  it("U-cb-RT15d a retry that finds the followed run going sets the baseline", async () => {
+    const h = harness();
+    const retry = await RETRY_PHASES.reconnecting.arrange(h);
+    retry.resolve(stateResult(finishedState("a0", { runningAttemptId: "a1" })));
+    await settle();
+    for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a0")));
+    await settle();
+
+    expect(h.view().phase).toBe("stream-failed");
+    expect(h.statuses).toEqual([RUNNING, RECONNECTING, UNREACHABLE]);
+  });
+
+  it("U-cb-BL8a an attach read finds a1 ended, then an unreadable end: shown", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+    endA1(h);
+    lastRead(h).resolve({ kind: "failed" });
+    await settle();
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      ENDED_UNREADABLE,
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+
+  it.each([
+    { id: "U-cb-BL8b", latest: "a1" },
+    { id: "U-cb-BL8c", latest: "a2" },
+  ])("$id an attach read finds $latest ended, the cycle gives up: shown", async ({ latest }) => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    nth(h.reads, 0).resolve(stateResult(finishedState(latest)));
+    await settle();
+    h.lastStream().fail();
+    for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState(latest)));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      visibilityEnded(latest, finishedState(latest)),
+    ]);
+  });
+
+  it("U-cb-BL8d an attach read answered after the give-up: a later read shows it", async () => {
+    const h = harness();
+    h.machine.mount({ kind: "failed" });
+    h.machine.attach("a1");
+    h.lastStream().fail();
+    for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    h.machine.becameVisible();
+    lastRead(h).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
   });
 });
