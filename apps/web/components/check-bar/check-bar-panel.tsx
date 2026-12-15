@@ -95,6 +95,7 @@ export function CheckBarPanel({
       clock: browserClock,
       reconnectAttempts,
       isNothingToRun,
+      onRetryOutcome: () => undefined,
       onView: (next) => {
         const firstLine = firstReadLine(latestView, next);
         latestView = next;
