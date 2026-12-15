@@ -34,6 +34,12 @@ function isFullPrefetch(request: Request): boolean {
   );
 }
 
+// A navigation's own RSC request: not a prefetch, full or segment (both carry next-router-prefetch).
+export function isNavigationRequest(request: Request): boolean {
+  const headers = request.headers();
+  return headers.rsc === "1" && headers["next-router-prefetch"] === undefined;
+}
+
 // The request #270 S1 timed its race against, and the one AC68's cases end or hold (#334).
 function isBoundaryPrefetchOfRoot(request: Request): boolean {
   return new URL(request.url()).pathname === "/" && isFullPrefetch(request);
@@ -89,9 +95,8 @@ export async function holdBoundaryPrefetchOfRootUntilNavigation(
     (url) => url.pathname === "/",
     async (route) => {
       const request = route.request();
-      const headers = request.headers();
       if (isBoundaryPrefetchOfRoot(request)) await released;
-      else if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined) release();
+      else if (isNavigationRequest(request)) release();
       await route.continue();
     },
   );
@@ -124,8 +129,7 @@ export async function failFullPrefetchAtNavigation(
         await route.abort("connectionreset");
         return;
       }
-      const headers = request.headers();
-      if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined) navigate();
+      if (isNavigationRequest(request)) navigate();
       await route.continue();
     },
   );
