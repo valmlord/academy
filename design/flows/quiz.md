@@ -377,7 +377,10 @@ state, or a 401):
   reason is tied to each group: the busy label on the focused button is the reason, and the lock lasts only
   the send.
 - When the server answers the lock and the busy state end together, before focus moves to the result block
-  or the send error; in the review the inputs are replaced by the static list.
+  or the send error; in the review the inputs are replaced by the static list. A 401 moves no focus: the
+  button reads "Отправить ответы" again, `aria-disabled` with the R1 reason "Сначала войдите снова" until the
+  page is loaded again, focus stays on it, and F2's alert answers the press (`ia.md` R2 "A press answered
+  401", B36); the options are unlocked, and the answers stay kept for the round trip (Error states).
 - Leaving the panel is not locked: the left tab list, the one-pane switch, `F6` and "К окружению" stay live,
   because in one-pane mode `F6` and "К окружению" show the other pane (R3), so no lock could keep the panel
   shown, and the send may last until a network timeout. What happens when the answer arrives while the
@@ -688,6 +691,7 @@ these differences, because a quiz is answered, not run:
 | "Отправить ответы" pressed, every question answered | the button (busy, `aria-busy` plus `aria-disabled`, label "Отправляем...", R1 "Войти" pattern): kept there after a key press, moved there by script after a pointer press the browser did not focus (Safari); answers locked ("Sending") | the busy label is the reason |
 | a result arrives (failed, passed, closed, refused), the learner not away: everything the "Away" definition does not name, for example, with the Квиз panel shown, focus in the panel, in the left-pane tab list (the Квиз tab), on the breadcrumbs, the lesson header, the prerequisite alert links, the one-pane switch tab "Урок", in the check bar, in the top bar with no menu open, or on `body` | the result block, scrolled into view | a focus move needs no live region (WCAG 4.1.3 covers messages that do not take focus) |
 | the send fails, the learner not away | the send error, scrolled into view | as above; the next Tab reaches "Отправить ответы", the retry |
+| the send is answered 401 | none: focus stays on "Отправить ответы", now `aria-disabled` "Сначала войдите снова" (away: where it is) | F2's alert answers the press, set again when it already showed (`ia.md` R2 "A press answered 401", B36); the reason is read on the focused button, so no move is needed |
 | any answer to a send while the learner is away (the Квиз panel is not shown, or focus is in the region "Окружение" (R3), in a menu or dialog opened from it, on the split handle, in the region "Уведомления", or in an open menu or modal dialog anywhere on the page) | none: focus stays where it is, unless the answer removes the focused element (next row); a send's outcome is announced by the quiz notice (P9) and waits in the panel for its next showing ("Answer while the learner is away from the Квиз panel"); a quiz load and its "Повторить" follow the load rows below, never the notice | never a jump out of the environment, a page alert, a menu or dialog, or another tab |
 | any background change (an away answer, a run end, a re-read, an idle stop) removes, hides or makes unfocusable the element that holds focus or that "Продолжить работу" returns to: "К окружению" or "Переподключиться" in S3 (P8), "Пройти квиз" after a pass or close, the busy button or an option replaced by the review, the idle warning removed by an idle stop | the first that applies of `ia.md` R2 "Focus after a background change": in the Квиз panel the result block or send error; in an open check row panel that row's disclosure button; in "Проверка" "Проверить"; in "Окружение" its R3 landing; in "Уведомления" the idle warning's "Продолжить работу" to "Запустить снова" (or the switch tab "Окружение" in one-pane mode with "Урок" shown, F10.3), the quiz notice by its own removal rule, and a replaced notice text keeps focus on "Открыть квиз"; else the R3 landing of the shown pane | one rule for the page, one target per place; never `body` |
 | "Открыть квиз" in the quiz notice | the result block, or the send error after a failed send | the outcome the button names; next Tab reaches the retry |
@@ -747,7 +751,10 @@ would score nothing (course rule "answers open after a pass"); this also matches
   the heading (the plain destructive Alert of "Loading" above); focus per the table above; a failure that no focus move
   announces, with the Квиз panel shown, is said by the quiz load status container ("Loading").
 - Session expired while answering (F2): a 401 on send or load shows the F2.1 session alert in "Уведомления",
-  never the send error. Selected answers are kept in `sessionStorage` under the lesson id, the check id and the
+  never the send error. A 401 on send makes "Отправить ответы" `aria-disabled` "Сначала войдите снова" with
+  focus on it, and sets the alert again when it already showed at the press (`ia.md` R2 "A press answered
+  401", B36). A 401 on a load "Повторить" is answered by the same re-set; what the load error shows after it
+  is that press's own row in R2, added when #36 builds the load. Selected answers are kept in `sessionStorage` under the lesson id, the check id and the
   attempt number (from #220: `courses.md` "Requirements for #220" item 9) on every change, so the same-tab round trip through sign-in (F2.2-F2.4, back to
   `?tab=quiz`) restores them, with no message (the learner sees the answers where they left them, and a
   message would need focus or a live container). They are dropped when the server's attempt number differs
@@ -814,7 +821,9 @@ the issue named.
 7. The last submitted answers of the latest attempt are returned on load (stored server-side, for example
    in `check_results.details`, ADR-0007), so "answers stay selected" holds after a reload, and the review
    can mark "Ваш ответ".
-8. A 401 on send or load leads to F2, never to the send error.
+8. A 401 on send or load leads to F2, never to the send error; a 401 on send leaves "Отправить ответы"
+   `aria-disabled` "Сначала войдите снова" with focus on it, and sets F2's alert again when it showed at the
+   press (`ia.md` R2 "A press answered 401", B36).
 9. Tests the app must pass: following a summary link focuses without selecting; Enter on an option sends
    nothing; switching tabs keeps unsent answers; no `role="alert"` and no live container in the quiz panel
    other than the quiz load status container; while sending, a click, Space or an arrow key on an option changes nothing and the options stay
@@ -855,7 +864,9 @@ the issue named.
    notice Alert renders with no role); the check bar status line gets no text, and no second announcement follows: opening Квиз by
    its tab empties the container and moves no focus; "Открыть квиз" shows "Урок" in one-pane mode, selects
    Квиз, empties the container and focuses the result block or the send error; no notice is set for a 401 or a
-   load; the quiz load status container (`role="status" aria-live="polite"`, visually hidden, inside the Квиз
+   load; a send answered 401 leaves focus on "Отправить ответы", `aria-disabled` "Сначала войдите снова", and a
+   press on it then sends nothing; with F2's alert shown before the press, that 401 empties the alert's title and
+   sets the same text again at least one rendered frame later, "Войти снова" staying the same element; the quiz load status container (`role="status" aria-live="polite"`, visually hidden, inside the Квиз
    panel) is present and empty from the start of every load and holds no `[role="alert"]` or `[role="status"]`
    descendant; a quiz load "Повторить" that fails again with focus still on the panel heading (or on `body`)
    moves focus to the h3 "Не удалось загрузить квиз" (`tabindex="-1"`, the load error's title), never to
