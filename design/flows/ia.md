@@ -111,7 +111,8 @@ text only from this list or from the two tables above and below. Quotes of cours
 
 | Page | Copy (Russian, exact) |
 |------|----------------------|
-| sign-in (F1, F3) | "Вход" (`<title>` and h1), field labels "Почта" and "Пароль", "Входим..." (busy label of "Войти"), "Неверная почта или пароль", "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.", "Введите почту", "Введите пароль", "Слишком много попыток входа. Подождите и попробуйте снова.", "Пользователя создаёт скрипт seed, см. README", "Вы вышли" |
+| sign-in (F1, F3) | "Вход" (`<title>` and h1), field labels "Почта" and "Пароль", "Входим..." (busy label of "Войти"), "Неверная почта или пароль", "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.", "Введите почту", "Введите пароль", "Слишком много попыток входа. Подождите и попробуйте снова.", "Пользователя создаёт скрипт seed, см. README" (until the accounts build, #223), "Вы вышли"; from #223 the links "Забыли пароль?", "Зарегистрироваться" and the sign-in strings of `accounts.md` F24, F25, F29 |
+| sign-up, reset-password, account (F23-F29, #223) | every string `accounts.md` quotes; it is their list |
 | dashboard (F4, F18, F20, F21) | "Следующий урок", "около N мин", "Не удалось загрузить курс" (the course error's title: until #220 an h2 in the Card's place, R2 page-level retry table; from #220 [ES1](#ES1)), "Прогресс недоступен, показан первый урок", "Все доступные уроки пройдены" and "Новые модули появятся в каталоге" (until #220), "В курсе пока нет готовых уроков" (no visible lesson), "Пройдено уроков: N из M", "N из M уроков", "N из M", "Пока нет пройденных уроков", "Прогресс недоступен" (until #220 the progress section's; from #220 [ES3](#ES3)); from #220 (#218): "Не удалось загрузить курсы", "Следующий урок: <lesson title>", the course name (data); from #220 (#218, #147) the end Card titles ([A218-2](#A218-2)) "Все уроки, которые проверяет платформа, пройдены" and "Все уроки, которые проверяет платформа, завершены", and "Платформа пока не проверяет ни один урок курса" (a block in the empty form whose course has visible lessons and no counted lesson, "Rules (#218)" row "course block"); from #34 (#308) the module row caption (a module row in the count form whose module has visible lessons with no counted check, `progress.md` "Module row caption (#308)"; the noun by the CLDR plural category of N, the pronoun and verb singular only for N = 1): "Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля" (N = 1), "Платформа пока не проверяет N урок, поэтому они не входят в прогресс модуля" (N in CLDR category one, N not 1: 21, 31, 101), "Платформа пока не проверяет N урока, поэтому они не входят в прогресс модуля" (category few), "Платформа пока не проверяет N уроков, поэтому они не входят в прогресс модуля" (category many); from #220 (#222) the dashboard status container texts ([AN1](#AN1)), among them "Не удалось загрузить курс: <course name>"; F18.3-F18.5: the row "dashboard, progress (#72)" |
 | dashboard, progress (#72) | F18.3 (from #35): section h2 "Последние попытки" (also the name of its `ul`, `aria-labelledby`), the empty text "Попыток пока нет"; each row one link whose name is its fields joined by ". " (`progress.md` A72-19): lesson title (data), date and time (data, format below), the attempt summary (set "attempt summary"), from #37 the attempt cost (set "cost"), for example "Закрытый контур. 3 ноября, 18:40. Пройдено проверок: 1 из 1". F18.4 (from #35): section h2 "Где трудно" (also the name of its `ul`), the empty text "Пока нет проверок, которые не удаются"; each row one link whose name is its fields joined by ". ": check title (data), lesson title (data), and "Закрыта: не пройдено" (set "check status") or "Неудачных попыток: N" / "Неудачных попыток: N из M" (set "check row note", one check's results). An empty section holds its empty text in place of the `ul`. F18.5 (from #37): h2 the total (set "cost"), the note "Расход агента в терминале сюда не входит"; its `section` has no accessible name (`progress.md` F18 keyboard path). Date and time format (both pages): day, month name in the genitive, hours and minutes in the learner's local time, "4 ноября, 14:05"; the year after the month when it is not the current year, "4 ноября 2025, 14:05"; in `<time datetime="<ISO 8601>">`. The #50 strings "Слабые темы" and "Слабых тем пока нет" are dropped (vocabulary, "checks where the learner struggles") |
 | lesson, attempt history (F19; #72) | from #35, below the check list of the Проверки tab: section h3 "История попыток" (also the name of its `ul`); in the error state the h3 reads "История попыток недоступна" with "Повторить", and when the re-read started by the first attempt record (the first run's end, the first answered quiz send, or a visibility re-read that finds a record this page has not shown: sent in another browser tab, or this page's own timed-out send the server recorded) fails the same text is written once into the visually hidden history status container (R2, `progress.md` F19 error states); the empty text "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (in place of the `ul`), and "Попыток пока нет" alone from the moment the first run disables "Проверить" ("Дождитесь окончания проверки", "Результат проверки ещё не получен") until the history re-read after that run returns, and in place of the long text on a lesson whose check bar has no "Проверить" (a quiz-only lesson, from #36, not drawn) (`progress.md` F19 empty states); each attempt row a disclosure button whose name is its fields joined by ". " (`progress.md` A72-19): "№ N" (vocabulary, "attempt number"), date and time (format in the row above), the attempt summary, from #37 the attempt cost, for example "№ 3. 4 ноября, 14:05. Пройдено проверок: 1 из 2. Проверок с незасчитанной попыткой: 1"; an attempt with no check result a plain list item (`li`, `tabindex="-1"`, not a button) whose text holds the same fields, joins and order and the summary "Сбой проверки, попытка не засчитана", for example "№ 2. 4 ноября, 13:50. Сбой проверки, попытка не засчитана"; in an open panel per result: check title (data) or check id (data) with "Этой проверки больше нет в уроке", the result's status word (set "check status", result words only, `progress.md` F19.2), the grader message (data), for a quiz result "Верно C из Q." (set "quiz") in its place, "Подробности" with the raw error (data), from #37 / #39 "Стоимость попытки: $N" (set "check row note", #69), from #37 the review block (set "mentor"). The panel's list has no name of its own; the section has none either (no `region` landmark inside "Урок", `progress.md` F19 keyboard path). The three strings "История попыток", "Попыток пока нет. ..." and "История попыток недоступна" are also in the row "lesson (F6-F13, F19)" below, marked "(from #35, F19)" there |
@@ -137,10 +138,21 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | open a course's next lesson (course block) | "Следующий урок: <lesson title>" | F20 | from #220 ([A218-4](#A218-4)) |
 | sign in | "Войти" | F1 | yes |
 | sign in again after expiry | "Войти снова" | F2 | yes |
-| sign out | "Выйти" | F3 | yes |
+| sign out | "Выйти" | F3; account page F26 | yes |
+| sign up (sign-in link, sign-up submit) | "Зарегистрироваться" | F23 | from #223 |
+| open the reset page | "Забыли пароль?" | F25 | from #223 |
+| back to sign-in (sign-up, reset-password) | "Ко входу" | F23, F25 | from #223 |
+| send the confirmation mail again | "Отправить письмо снова" | F23, F24 | from #223 |
+| request a reset link | "Отправить ссылку" | F25 | from #223 |
+| set the new password after a reset | "Сохранить пароль" | F25 | from #223 |
+| open the account page (user menu) | "Аккаунт" | F26 | from #223 |
+| save the name | "Сохранить" | F27 | from #223 |
+| change the email | "Изменить почту" | F27 | from #223 |
+| change the password | "Сменить пароль" | F28 | from #223 |
+| delete the account | "Удалить аккаунт"; dialog buttons "Удалить" / "Отмена" | F29 | from #223 |
 | open the next lesson | "Начать" (lesson not started, R5) / "Продолжить" (started) | F4 | yes |
 | open its course's catalog | "Открыть курс" | F4, F5, F7, F8; from #220 F20, F22 | yes, from #30 (R6, "Before the catalog ships"); on the not-found page not while the course id is unknown (R6, "Course id unknown"); from #220 [A218-12](#A218-12) |
-| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F13, F15, F16, F18, F19, F21 | yes where its flow is v1 (F1, F4, F5, F7, F8, F13, F18); F15 D2; F16 D3; F19 from #35; F21 from #220. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states); F13's "Повторить" re-reads the check state only (the check-state error, `checks.md` B28; #406) |
+| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F13, F15, F16, F18, F19, F21; from #223 F23-F29 (server unreachable, as F1) | yes where its flow is v1 (F1, F4, F5, F7, F8, F13, F18); F15 D2; F16 D3; F19 from #35; F21 from #220. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states); F13's "Повторить" re-reads the check state only (the check-state error, `checks.md` B28; #406) |
 | expand / collapse the outcomes | "Показать все" / "Свернуть" | F7 | yes |
 | copy a code block | "Копировать" | F7 | yes |
 | start a stopped environment | "Запустить снова" | F8, F10 | yes |
@@ -283,7 +295,9 @@ A menu item in "Действия" carries its reason as a second line inside the
   "Уведомления" containers only; from #220 the dashboard also holds [ES6](#ES6).
   Sign-in has no live container: every error after "Войти" moves focus to its message, and a submit with
   an empty field moves focus to the first empty field (`auth.md` F1, keyboard path), so a screen reader
-  reads the error at the focus point.
+  reads the error at the focus point. From #223 the forms of sign-up, reset-password and the account page
+  do the same with every error and result (`accounts.md`); the account page keeps the "Уведомления"
+  containers for F2.
 - Every elapsed-time display is outside every live container and is not announced: a standalone one
   (the check bar timer) is `role="timer"`; one inside a button (a check row's running time) is part of the
   button's name, because a button's children are presentational and a role there is dropped (`checks.md`
@@ -530,7 +544,7 @@ below) is no stop.
   "Открыть курс", until #220; from #220 the "Rules (#218)" row "Tab order in `main`, `F6`"; catalog: the first module link or "Повторить"; not-found: "Открыть курс"); with nothing
   focusable in `main` ("В курсе пока нет готовых уроков"; not-found while the course id is unknown), on
   `main` itself (`tabindex="-1"`). The lesson page whose course cannot be read follows this bullet too:
-  its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in has no top bar and no
+  its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in, sign-up and reset-password have no top bar and no
   cycle; `F6` keeps its browser meaning there. Tab order alone also reaches everything on these pages.
 
 ### R4: landmarks, skip link and Tab order
@@ -653,6 +667,7 @@ The one exception is a course state, not a page: "Course id unknown" below.
 | before #30 (as #29 shipped) | dashboard | "Академия", "Главная", user menu | "Верхняя панель" ("Академия"); "Уведомления" ("Войти снова", only with the alert); `main` (`main` itself, nothing focusable) |
 | from #30 until #220 | dashboard, catalog, lesson, not-found | "Академия", "Главная", "Курс" (left out on all four while the course id is unknown), user menu | R3: lesson page regions; other pages "Верхняя панель" ("Академия"), "Уведомления", `main` |
 | from #220 (#218) | dashboard, catalog, lesson, not-found | [A218-3](#A218-3) | as from #30 |
+| from #223 | the above and account | [A218-3](#A218-3); the user menu also holds "Аккаунт" | as from #30; account `main` lands on the "Имя" field |
 
 "Главная" carries `aria-current="page"` on the dashboard, "Курс" on the catalog; the lesson page and
 not-found put `aria-current` on neither top-bar link. `F6` lands on "Академия" in "Верхняя панель" in
@@ -865,7 +880,8 @@ ones.
 ### Decisions
 
 - <a id="A218-1"></a>**A218-1. The dashboard is the course list.** `/` shows one course block per course
-  of the root; no other page or route lists courses, except "Другие курсы" ([A218-14](#A218-14)). Because
+  of the root; no other page or route lists courses, except "Другие курсы" ([A218-14](#A218-14)) and,
+  from #223, "Мои курсы" on the account page (`accounts.md` F26.3), which Stepan asked for. Because
   for few courses the dashboard already answers "what next", as on Coursera and Open edX (#218 research
   §5).
 - <a id="A218-2"></a>**A218-2. The Card course.** At most one "Следующий урок" Card: the next lesson of the
@@ -889,7 +905,7 @@ ones.
   course keeps one layout (FU21).
 - <a id="A218-7"></a>**A218-7. The course name.** `course.yaml` `title`, as is, wherever one course is
   named: the Card, the block heading, the course crumb, the catalog h1 and `<title>`, the "Другие курсы"
-  links, the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
+  links, the "Мои курсы" lines (from #223), the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
   [ES10](#ES10).
 - <a id="A218-8"></a>**A218-8. The course crumb.** The breadcrumb reads course name / module title / lesson
   title, with no "Главная" crumb, because the top bar already links home (NN/g, #218 research §5).
@@ -920,7 +936,7 @@ ones.
 | Tab order in `main`, `F6` | the Card's button ("Начать" / "Продолжить", or "Открыть курс" in the end Card); per block in list order (readable and empty forms) its heading link, next-lesson link, module rows; from #35 the "Последние попытки" rows, then the "Где трудно" rows; error states: [ES12](#ES12). `F6` to `main` lands on the first of these; a block is no `F6` stop |
 | course of each control | dashboard: the Card's controls the Card course, a block's controls its course, an F18.3 or F18.4 row its lesson's course; catalog, lesson and not-found (the environment-rejected "Открыть курс" included): the URL's course, except the "Другие курсы" links |
 | course crumb landing | the R3 table's "the breadcrumb "Курс"" is the course crumb ([A218-8](#A218-8)): `F6` to "Урок" lands on it in two panes or full width; in one-pane mode `F6` lands on the switch tab "Урок" and the course crumb is the next Tab |
-| ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
+| ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); from #223 also its "Мои курсы" line; one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
 | URLs | routes unchanged (`/courses/[courseId]`, `/courses/[courseId]/lessons/[lessonId]`); the course id is the directory name (`courses.md` Q1); no `/courses` route (not-found way (1), `courses.md` Q8); the not-found ways: page inventory |
 
 ### Loading on arrival (#302)
@@ -1193,9 +1209,14 @@ flowchart TD
   lesson --> catalog
   lesson --> dash
   catalog --> dash
+  signin --> signup["/sign-up  Регистрация"]
+  signin --> reset["/reset-password  Восстановление пароля"]
+  dash --> account["/account  Аккаунт"]
 ```
 
-The sitemap is the one from #30; from #220 also [A218-14](#A218-14). Before #30 only sign-in and the dashboard exist, and no link leads to a
+The sitemap is the one from #30; from #220 also [A218-14](#A218-14); from #223 sign-up, reset-password and
+account (the account page is reached from the user menu on every page with the top bar, drawn from the
+dashboard only). Before #30 only sign-in and the dashboard exist, and no link leads to a
 `/courses/...` route (R6, "Before the catalog ships").
 
 Module pages are sections of their course's catalog (`/courses/[courseId]#[moduleId]`), not routes
@@ -1207,10 +1228,10 @@ and `mentor.md`).
 
 ## Navigation model
 
-- **Top bar on every page except sign-in** (the not-found page included): product name "Академия"
+- **Top bar on every page except sign-in, sign-up and reset-password** (the not-found page included): product name "Академия"
   (link to the dashboard), "Главная", "Курс" (from #30; the bar by release: R6, "Before the catalog
   ships"; not while the course id is unknown: R6, "Course id unknown"), and a user menu (shows the email)
-  with "Выйти" (F3). No
+  with "Аккаунт" (F26, from #223) and "Выйти" (F3). No
   sidebar anywhere, because the app has four pages, a sidebar costs the lesson page the width its two
   panes need, and shadcn's sidebar toggle Ctrl+B is the key Claude Code uses for background tasks inside
   the terminal (research §8; decision A3).
@@ -1276,14 +1297,18 @@ Flows column: every flow whose Entry line or steps happen on the page.
 
 | Slug | Route | Russian title (`<title>` / h1) | Purpose | Flows | Prototype in #50 |
 |------|-------|-------------------------------|---------|-------|------------------|
-| sign-in | `/sign-in` | "Вход" | email and password for the single local user | F1, F2 (F2.2-F2.3), F3 (F3.3) | yes |
-| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21 | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
-| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)) | F2, F3, F5, F6, F20, F22 | yes |
-| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22 | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
-| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains. From #220 (#218): (2) a catalog URL and (3) a lesson URL whose course id names no course of the root; (4) a lesson URL of a readable course whose lesson id names no `ready` lesson of it; (2) and (3) need the root read and (4) also that course; while they cannot be read: [ES7](#ES7), [ES8](#ES8), [ES9](#ES9) (HTTP 200) | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown"); from #220 [A218-12](#A218-12) | F2, F3, F5, F7, F22 | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
+| sign-in | `/sign-in` | "Вход" | email and password; from #223 the links to sign-up and reset-password and the notices and link errors of F24, F25, F29 | F1, F2 (F2.2-F2.3), F3 (F3.3), F23 (entry), F24, F25 (entry, F25.6), F29 (F29.4) | yes |
+| sign-up | `/sign-up`, public | "Регистрация" | a new account; states form and sent (F23.4) | F23 | no, #223 |
+| reset-password | `/reset-password`, public; Better Auth's mail link returns here with `?token=` or `?error=INVALID_TOKEN` | "Восстановление пароля" | one page for the request (F25.1-F25.3) and, with a token, the new password (F25.4-F25.5) | F25 | no, #223 |
+| account | `/account` | "Аккаунт" | name, email, password, "Мои курсы", sign out, delete the account | F2, F3, F26-F29 | no, #223 |
+| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21, F26 (F26.1) | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
+| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)) | F2, F3, F5, F6, F20, F22, F26 (F26.1) | yes |
+| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22, F26 (F26.1) | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
+| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains. From #220 (#218): (2) a catalog URL and (3) a lesson URL whose course id names no course of the root; (4) a lesson URL of a readable course whose lesson id names no `ready` lesson of it; (2) and (3) need the root read and (4) also that course; while they cannot be read: [ES7](#ES7), [ES8](#ES8), [ES9](#ES9) (HTTP 200) | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown"); from #220 [A218-12](#A218-12) | F2, F3, F5, F7, F22, F26 (F26.1) | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
 
 Every page is reachable from a catalog: each catalog links to every `ready` lesson of its course and through the top bar to the dashboard; sign-in is the entry before any page and is reached by sign-out (F3) or an
-expired session (F2). Release: sign-in and the dashboard from #29; catalog, lesson and not-found from #30.
+expired session (F2); sign-up and reset-password are reached from sign-in, the account page from the user
+menu (#223). Release: sign-in and the dashboard from #29; catalog, lesson and not-found from #30.
 Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog ships").
 
 ## Flow registry
@@ -1312,8 +1337,15 @@ Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog s
 | F20 | `courses.md` | Choose a course on the dashboard | 4 |
 | F21 | `courses.md` | Retry a course that cannot be read | 3 |
 | F22 | `courses.md` | Tell which course a lesson belongs to and go back to it | 2 |
+| F23 | `accounts.md` | Sign up | 4 |
+| F24 | `accounts.md` | Confirm the email | 3 |
+| F25 | `accounts.md` | Reset a forgotten password | 6 |
+| F26 | `accounts.md` | Open the account page | 3 |
+| F27 | `accounts.md` | Change the name or the email | 5 |
+| F28 | `accounts.md` | Change the password | 3 |
+| F29 | `accounts.md` | Delete the account | 4 |
 
-A new flow takes the next free number (F23). An existing flow keeps its id even if it moves to another
+A new flow takes the next free number (F30). An existing flow keeps its id even if it moves to another
 file.
 
 ## Open follow-ups
