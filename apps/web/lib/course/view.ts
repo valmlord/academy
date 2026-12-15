@@ -1,5 +1,5 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
-import { countedCheckCount, storedOutcome } from "../progress/rules";
+import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import type { ListedCourseRead } from "./courses";
@@ -7,8 +7,8 @@ import type { CourseTree, LessonNode, ModuleNode } from "./read";
 
 // View models are built field by field from the parsed tree (ADR-0009 item 3): they never carry checks,
 // workspace, file names or directory paths, because everything a page renders can reach the browser.
-// The dashboard reads the learner's stored progress; the catalog reads none yet, so its lessons are not
-// started and every prerequisite counts as not passed.
+// The dashboard and the catalog read the learner's stored progress; when that read fails the
+// catalog shows no lesson status and no prerequisite note (catalog AC9).
 // The dashboard counts only visible lessons with at least one counted check, and only such a lesson can be
 // next (ADR-0007 rule 8 as amended by #101, D6): a lesson with nothing to check can never be finished, so
 // it would hold the course bar below 100% for ever. The catalog still lists those lessons.
@@ -31,7 +31,12 @@ export interface CatalogLessonView {
   title: string;
   type: LessonType;
   estimatedMinutes: number;
-  /** Visible prerequisites in `lesson.yaml` order; the catalog reads no progress, so none is shown passed. */
+  /** The stored outcome (ADR-0007 rule 8); null when progress cannot be read (catalog AC9). */
+  status: LessonOutcome | null;
+  /**
+   * Visible prerequisites in `lesson.yaml` order that are not stored as completed (catalog AC5);
+   * empty when progress cannot be read (AC9).
+   */
   prerequisites: LessonLink[];
 }
 
@@ -51,6 +56,7 @@ export interface CatalogView {
   title: string;
   description: string;
   modules: CatalogModuleView[];
+  isProgressUnavailable: boolean;
 }
 
 export interface NextLessonView {
@@ -183,12 +189,17 @@ export function courseIdentity(tree: CourseTree): CourseIdentity {
   return { id: tree.id, title: tree.title };
 }
 
-export function toCatalogView(tree: CourseTree): CatalogView {
+export function toCatalogView(tree: CourseTree, progress: ProgressRead): CatalogView {
   const titles = visibleLessonTitles(tree);
+  const statuses =
+    progress.kind === "read" ? (progress.progress.get(tree.id) ?? NO_LESSON_STATUSES) : null;
+  const outcomeOf = (read: LessonStatuses, id: string): LessonOutcome =>
+    storedOutcome(read.get(id) ?? null);
   return {
     id: tree.id,
     title: tree.title,
     description: tree.description,
+    isProgressUnavailable: statuses === null,
     modules: tree.modules.map((module) => {
       const lessons = visibleLessons(module).map(
         (node): CatalogLessonView => ({
@@ -197,7 +208,13 @@ export function toCatalogView(tree: CourseTree): CatalogView {
           title: node.lesson.title,
           type: node.lesson.type,
           estimatedMinutes: node.lesson.estimatedMinutes,
-          prerequisites: prerequisiteLinks(node.lesson, titles),
+          status: statuses === null ? null : outcomeOf(statuses, node.lesson.id),
+          prerequisites:
+            statuses === null
+              ? []
+              : prerequisiteLinks(node.lesson, titles).filter(
+                  (link) => outcomeOf(statuses, link.id) !== "passed",
+                ),
         }),
       );
       return {

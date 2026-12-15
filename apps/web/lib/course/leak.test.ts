@@ -61,7 +61,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     }
     const { tree } = course;
     trees.push(tree);
-    views.push(toCatalogView(tree), toDashboardView(tree, NO_LESSON_STATUSES));
+    views.push(toCatalogView(tree, FIRST_RUN_PROGRESS), toDashboardView(tree, NO_LESSON_STATUSES));
     for (const module of tree.modules) {
       for (const node of module.lessons) {
         const found = findLesson(tree, node.lesson.id);

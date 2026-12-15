@@ -22,6 +22,8 @@ import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { readEveryCourse } from "./courses";
 import type { CourseTree } from "./read";
 import {
+  type CatalogLessonView,
+  type CatalogView,
   type DashboardPageView,
   type DashboardView,
   FIRST_RUN_PROGRESS,
@@ -52,7 +54,7 @@ function breakFixtureModule(): void {
 
 describe("toCatalogView", () => {
   it("shows only ready lessons of ready modules, and a module without one as not available", async () => {
-    const view = toCatalogView(await read());
+    const view = toCatalogView(await read(), FIRST_RUN_PROGRESS);
 
     expect(view.modules.map((m) => [m.id, m.isAvailable, m.lessons.map((l) => l.id)])).toEqual([
       ["basics", true, ["first-lesson", "second-lesson"]],
@@ -66,17 +68,94 @@ describe("toCatalogView", () => {
       "id: basics\ntitle: Basics\nsummary: S.\nstatus: ready\nlessons:\n  - 03-draft\n",
     );
 
-    const view = toCatalogView(await read());
+    const view = toCatalogView(await read(), FIRST_RUN_PROGRESS);
 
     expect(view.modules[0]).toMatchObject({ isAvailable: false, lessons: [] });
   });
 
   it("lists only visible prerequisites, in lesson.yaml order", async () => {
-    const view = toCatalogView(await read());
+    const view = toCatalogView(await read(), FIRST_RUN_PROGRESS);
 
     const second = view.modules[0]?.lessons[1];
 
     expect(second?.prerequisites).toEqual([{ id: "first-lesson", title: "First lesson" }]);
+  });
+
+  const catalogReadOf = (
+    courseId: string,
+    rows: [string, LessonProgressStatus][],
+  ): ProgressRead => ({
+    kind: "read",
+    progress: new Map([[courseId, new Map(rows)]]),
+  });
+  const lessonsOf = async (progress: ProgressRead): Promise<CatalogLessonView[]> =>
+    toCatalogView(await read(), progress).modules.flatMap((module) => module.lessons);
+
+  it("gives each visible lesson its stored outcome, and a lesson without a row not started", async () => {
+    const stored = catalogReadOf(FIXTURE_COURSE_ID, [
+      ["first-lesson", "completed"],
+      ["second-lesson", "not-passed"],
+    ]);
+
+    const view = toCatalogView(await read(), stored);
+    const firstRun = await lessonsOf(FIRST_RUN_PROGRESS);
+
+    expect(view.isProgressUnavailable).toBe(false);
+    expect(view.modules.flatMap((m) => m.lessons.map((l) => l.status))).toEqual([
+      "passed",
+      "not-passed",
+    ]);
+    expect(firstRun.map((l) => l.status)).toEqual(["not-started", "not-started"]);
+  });
+
+  it.each<[string, LessonProgressStatus | null]>([
+    ["no row", null],
+    ["in-progress", "in-progress"],
+    ["not-passed", "not-passed"],
+  ])("lists a prerequisite stored as %s (AC5)", async (_name, status) => {
+    const rows: [string, LessonProgressStatus][] =
+      status === null ? [] : [["first-lesson", status]];
+
+    const lessons = await lessonsOf(catalogReadOf(FIXTURE_COURSE_ID, rows));
+
+    expect(lessons[1]?.prerequisites).toEqual([{ id: "first-lesson", title: "First lesson" }]);
+  });
+
+  it("hides a prerequisite stored as completed (AC5)", async () => {
+    const stored = catalogReadOf(FIXTURE_COURSE_ID, [["first-lesson", "completed"]]);
+
+    const lessons = await lessonsOf(stored);
+
+    expect(lessons[1]?.prerequisites).toEqual([]);
+  });
+
+  it("takes the statuses of its own course only", async () => {
+    const otherCourse = catalogReadOf(BROKEN_COURSE_ID, [["first-lesson", "completed"]]);
+
+    const lessons = await lessonsOf(otherCourse);
+
+    expect(lessons.map((l) => l.status)).toEqual(["not-started", "not-started"]);
+    expect(lessons[1]?.prerequisites).toEqual([{ id: "first-lesson", title: "First lesson" }]);
+  });
+
+  it("shows no status and no prerequisite when progress cannot be read (AC9)", async () => {
+    const tree = await read();
+
+    const failed = toCatalogView(tree, { kind: "failed" });
+    const readView = toCatalogView(tree, FIRST_RUN_PROGRESS);
+
+    expect(failed.isProgressUnavailable).toBe(true);
+    const lessons = failed.modules.flatMap((module) => module.lessons);
+    expect(lessons.map((l) => [l.status, l.prerequisites])).toEqual([
+      [null, []],
+      [null, []],
+    ]);
+    const withoutProgress = (view: CatalogView): unknown =>
+      view.modules.map((m) => ({
+        ...m,
+        lessons: m.lessons.map(({ status: _s, prerequisites: _p, ...lesson }) => lesson),
+      }));
+    expect(withoutProgress(failed)).toEqual(withoutProgress(readView));
   });
 });
 
