@@ -64,6 +64,12 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
 7. **Concurrency.** The delete and the captures of one user run one after another under a lock of the store, keyed
    by user id; a read takes no lock (item 9); no holder of that lock waits for the workspace lock of ADR-0010 item 8.
    A capture holds that lock and runs to its end when its caller goes away.
+   A capture also takes its workspace's capture helper lock (item 10): from its label-checked inspect until Docker
+   has begun to send the archive, and again while it removes the helper. It reads the archive outside that lock,
+   and Docker then holds the helper's own lock, not the workspace container's, so no Docker call on the workspace's
+   container waits for a capture's read. The capture's label-checked inspect of that container still takes the
+   container's lock briefly and can wait behind a call that holds it, such as a stop with its 10 s grace, as before
+   #462; in the helper lock it can wait for another holder's Docker calls (item 10). (Proposed, #462.)
 8. **Logging.** A delete logs its outcome (the user directory removed or absent). A capture that answers 200 logs
    its outcome with its counts, the bytes it wrote, the workspace id and the attempt id. A capture that fails
    while it reads the archive, for a reason other than a bound or a store call, logs a warning with the workspace
@@ -100,6 +106,52 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    could swap a directory between them; that is the service, which changes a stored attempt only by renaming it into
    place and by deleting it, and the holders of the Docker socket or the volume (residual 9), who can read the store
    without this route.
+
+10. **Capture helper.** A capture reads the archive of item 3 from a helper container,
+    `wks-<instance>-<id>-capture`, instead of from the workspace's container. The helper is created from the
+    workspace container's image Id and never started by the service: `Entrypoint` empty, `Cmd` `true`, user
+    `1000:1000`, no environment of the service's own, networking disabled, the workspace's CPU, memory, swap and
+    process limits and OOM score, a read-only root file system, no capability, `no-new-privileges`, and the
+    workspace volume mounted read-only at `/workspace` with no copy. It carries the labels `managed`, `schema`,
+    `instance`, `role=capture` and `id`. Because the archive comes from the same image and the same volume, item 3's
+    rules see the same entries (measured: every header identical; links into `/proc`, `/sys`, `/dev`, `/etc`, `/tmp`
+    and back into the volume answered alike) and residual 11 applies unchanged. Residual 12 no longer applies: the
+    helper mounts the volume by name, and nothing of the service can remove it between its create and the start of
+    its read.
+    One lock per helper name orders every create and removal of a helper by this process. A capture holds it from
+    its label-checked inspect until Docker has begun to send the archive, and again while it removes the helper;
+    `DELETE W` holds it from its first inspect until its volume is removed (ADR-0010 item 14, Lock protocol (c), as
+    amended by #462); reconcile holds it while it removes a helper. Its holders make only Docker calls and wait for
+    no other lock. So a capture that takes the lock after a `DELETE W` of its workspace finds neither object and
+    answers 404 `workspace-not-found`, as after a reset before #462. A `DELETE W` that finds the helper's archive
+    streaming waits until that read has ended, because Docker answers its inspect of the helper only then, and
+    removes nothing before; a read that stalls 30 s makes that inspect answer 503 and the reset removes nothing.
+    Reconcile's inspect of a helper, made outside the lock, waits for the read the same way; when that inspect
+    answered before the read began, reconcile's forced removal is sent during the read and waits inside the lock
+    until the read has ended, so a `DELETE W` then waits in the lock instead. If that removal fails after 30 s
+    without a byte, Docker may still perform it when the read ends, and a `DELETE W` that meets it then can answer
+    an error after it removed the container; web's retry completes the reset. No removal cuts a read.
+    Every removal of a helper is forced and also removes the anonymous volumes Docker made for the image's `VOLUME`
+    paths (Docker's `v`), never a named volume: without it an image with a `VOLUME` would leave one set per capture.
+    A capture removes its helper, or tries to, before it answers when Docker sent the whole archive or none of it
+    (the read answered 404 or its request failed). When the capture ends the read earlier (a bound refuses it, a
+    store call fails, the stream breaks), it answers without waiting, and the removal goes on: Docker answers it only
+    when it has stopped sending (ADR-0010 item 8 as amended by #462: up to 19.0 s measured), and the next capture,
+    the `DELETE W` and reconcile's removal of that workspace's helper wait for it. A helper left behind (a removal
+    that failed, a killed service) is removed by the next capture or `DELETE W` of its workspace after a label check
+    of a fresh inspect, or by reconcile, running or not, unless its pass could not read the course root. The label
+    schema stays 1; a service before #462 parses a helper as invalid and removes it when it is not running. In the two
+    runs measured, Docker finished a removal whose client had exited.
+    Known limit, accepted: a shutdown waits for work that still talks to Docker (the header of the service's
+    main.ts, #466), so a helper removal still running in the background at SIGTERM, a capture queued in the helper
+    lock behind it, or a reconcile pass whose inspect or removal waits for a helper's read can keep the process past
+    Docker's 10 s stop timeout; SIGKILL then ends it with exit 137 instead of 0. The queued capture is lost, as before #462, when its inspect
+    of the container waited for the same release of the container's lock. A capture that reads to the end also
+    spends the helper's inspect, create and removal inside the shutdown's wait (the create and removal under 0.7 s
+    measured; the inspect, of a name that usually does not exist, not measured), so one that ends within that much
+    of the kill is lost where it was answered before. No other request is lost, and a helper left behind is
+    collected as above.
+    Cost per capture: a create (0.02-0.7 s measured) and a removal.
 
 ## Alternatives considered
 - Web owns the store: web has no Docker access, so the bytes travel through the service anyway, and the store gets
