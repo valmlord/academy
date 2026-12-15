@@ -1,22 +1,31 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import type { LessonProgressStatus } from "@academy/db";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { cookies } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
+  allLessonsFinishedTitle,
+  allLessonsPassedTitle,
+  continueLessonLabel,
   courseErrorTitle,
   modulePreparingLabel,
   nextLessonHeading,
   nextLessonLinkLabel,
   noPassedLessonsMessage,
   noReadyLessonsMessage,
+  openCourseLabel,
+  progressUnavailableCardNote,
+  progressUnavailableTitle,
   retryLabel,
   rootErrorTitle,
   startLessonLabel,
 } from "@/lib/copy";
+import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import { READ_HOLD_COOKIE } from "@/lib/e2e-read-hold";
+import type { ProgressRead } from "@/lib/progress/stored-progress";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import {
@@ -29,6 +38,7 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import { useStoredProgress } from "@/test/progress-server-fake";
 import { holdServerTree, resolveServerTree } from "@/test/server-tree";
 import DashboardLayout from "./layout";
 import DashboardPage from "./page";
@@ -45,6 +55,10 @@ const SESSION: SessionData = {
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -84,6 +98,7 @@ afterEach(() => {
   fixture.remove();
   takeAnyRetryFocus();
   vi.unstubAllEnvs();
+  useStoredProgress(FIRST_RUN_PROGRESS);
 });
 
 /** List order: the theory-only course, then both fixture courses, each read. */
@@ -533,6 +548,116 @@ describe("the dashboard page", () => {
       ).toEqual(["dashboard-status"]);
     },
   );
+});
+
+/** A read holding one row of fixture-course's only counted lesson. */
+function secondLessonRead(status: LessonProgressStatus): ProgressRead {
+  return {
+    kind: "read",
+    progress: new Map([[FIXTURE_COURSE_ID, new Map([["second-lesson", status]])]]),
+  };
+}
+
+const SECOND_LESSON_TASK_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson?tab=task`;
+
+describe("the dashboard page over stored progress", () => {
+  it("names the Card's button continue and links the task tab when the lesson is started (AC2)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("in-progress"));
+
+    await renderDashboard();
+
+    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
+    expect(card.getByRole("link", { name: continueLessonLabel })).toHaveAttribute(
+      "href",
+      SECOND_LESSON_TASK_PATH,
+    );
+  });
+
+  it("links a block's started next lesson on its task tab (AC2)", async () => {
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("in-progress"));
+
+    const main = await renderDashboard();
+
+    const block = within(blockOf(main, FIXTURE_COURSE_ID));
+    expect(block.getByRole("link", { name: nextLessonLinkLabel("Second lesson") })).toHaveAttribute(
+      "href",
+      SECOND_LESSON_TASK_PATH,
+    );
+  });
+
+  it("shows the end Card as passed and the course counts when every counted lesson is completed (AC4, AC64, AC72)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("completed"));
+
+    const main = await renderDashboard();
+
+    const card = screen.getByRole("region", { name: allLessonsPassedTitle });
+    expect(within(card).getByRole("heading", { level: 2 })).toHaveAttribute("tabindex", "-1");
+    expect(within(card).getByRole("link", { name: openCourseLabel })).toHaveAttribute(
+      "href",
+      `/courses/${FIXTURE_COURSE_ID}`,
+    );
+    const block = within(blockOf(main, FIXTURE_COURSE_ID));
+    const bar = block.getByRole("progressbar", { name: "Пройдено уроков: 1 из 1" });
+    expect(bar).toHaveAttribute("aria-valuetext", "1 из 1");
+    expect(block.getByRole("link", { name: /Basics/ })).toHaveTextContent("1 из 1 уроков");
+    expect(within(main).queryByRole("link", { name: /^Следующий урок: / })).toBeNull();
+  });
+
+  it("shows the end Card as finished when the only counted lesson is not passed (AC4, AC64)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("not-passed"));
+
+    const main = await renderDashboard();
+
+    expect(screen.getByRole("region", { name: allLessonsFinishedTitle })).toBeInTheDocument();
+    const bar = within(blockOf(main, FIXTURE_COURSE_ID)).getByRole("progressbar", {
+      name: noPassedLessonsMessage,
+    });
+    expect(bar).toHaveAttribute("aria-valuetext", "0 из 1");
+  });
+
+  it("shows the first lesson with a note, the progress error and heading-only blocks when progress cannot be read (AC76, AC79, ES3)", async () => {
+    useThreeCourses();
+    useStoredProgress({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
+    expect(card.getByRole("link", { name: startLessonLabel })).toBeInTheDocument();
+    expect(card.getByText(progressUnavailableCardNote)).toBeInTheDocument();
+    expect(
+      within(main).getByRole("heading", { level: 2, name: progressUnavailableTitle }),
+    ).toHaveAttribute("tabindex", "-1");
+    for (const block of blocks(main)) {
+      expect(within(block).queryByRole("progressbar")).toBeNull();
+      expect(within(block).queryByRole("link", { name: /^Следующий урок: / })).toBeNull();
+    }
+    expect(tabOrder(main)).toEqual([
+      startLessonLabel,
+      retryLabel,
+      THEORY_COURSE_TITLE,
+      "Broken course",
+      "Fixture course",
+    ]);
+  });
+
+  it("shows no progress error when progress cannot be read and no Card is shown (AC77, ES4)", async () => {
+    // Only the theory course: fixture-course counts a lesson and would bring a Card.
+    writeTheoryOnlyCourse(fixture, THEORY_COURSE_ID);
+    rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    useCourseRoot(fixture.root);
+    useStoredProgress({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    expect(screen.queryByRole("region", { name: nextLessonHeading })).toBeNull();
+    expect(main).not.toHaveTextContent(progressUnavailableTitle);
+  });
 });
 
 describe("the dashboard layout around the page's loading state and content (#309, #334)", () => {

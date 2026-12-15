@@ -16,7 +16,15 @@ import { learnerFiles } from "./files";
 import type { CourseFs } from "./node-fs";
 import type { CourseTree } from "./read";
 import { readLessonText } from "./text";
-import { findLesson, toCatalogView, toDashboardPage, toDashboardView, toLessonView } from "./view";
+import {
+  FIRST_RUN_PROGRESS,
+  findLesson,
+  NO_LESSON_STATUSES,
+  toCatalogView,
+  toDashboardPage,
+  toDashboardView,
+  toLessonView,
+} from "./view";
 
 // Layer 1 of the leak defence (design 7): grader material in the fixture carries "CANARY-"; nothing built
 // for a page may hold it, and the loader may request no file outside the learner listing. The root holds two
@@ -53,7 +61,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     }
     const { tree } = course;
     trees.push(tree);
-    views.push(toCatalogView(tree), toDashboardView(tree));
+    views.push(toCatalogView(tree), toDashboardView(tree, NO_LESSON_STATUSES));
     for (const module of tree.modules) {
       for (const node of module.lessons) {
         const found = findLesson(tree, node.lesson.id);
@@ -64,7 +72,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
       }
     }
   }
-  views.push(toDashboardPage(every.courses));
+  views.push(toDashboardPage(every.courses, FIRST_RUN_PROGRESS));
   return {
     rendered: inspect(views, { depth: Infinity }) + texts.join("\n"),
     trees,
