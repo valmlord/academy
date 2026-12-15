@@ -1,8 +1,7 @@
-// design/flows/ia.md RO1-RO5, RG1 and FB1, FB2, FB5-FB7 on the dashboard as one function of plain data, and AN1's
-// newly shown errors, so the rules are tested without a DOM. FB3, FB4 and the progress error's part of FB5 come with
-// #35.
+// design/flows/ia.md RO1-RO7, RG1 and FB1, FB2, FB5-FB7 on the dashboard as one function of plain data, and AN1's
+// newly shown errors, so the rules are tested without a DOM. FB3 and FB4 come with F18.3 and F18.4.
 
-import { courseErrorStatus, rootErrorTitle } from "@/lib/copy";
+import { courseErrorStatus, progressUnavailableTitle, rootErrorTitle } from "@/lib/copy";
 
 export interface RetryFocusBlock {
   courseId: string;
@@ -18,6 +17,8 @@ export interface RetryFocusLayout {
   blocks: readonly RetryFocusBlock[];
   cardHeadingId: string | null;
   rootErrorTitleId: string | null;
+  /** The progress error's h2 (ES3), shown only beside a Card. */
+  progressErrorTitleId: string | null;
 }
 
 export type FocusPlace =
@@ -47,6 +48,7 @@ function shownIds(layout: RetryFocusLayout): Set<string> {
   }
   if (layout.cardHeadingId !== null) ids.add(layout.cardHeadingId);
   if (layout.rootErrorTitleId !== null) ids.add(layout.rootErrorTitleId);
+  if (layout.progressErrorTitleId !== null) ids.add(layout.progressErrorTitleId);
   return ids;
 }
 
@@ -96,11 +98,13 @@ function hasErrorBlock(layout: RetryFocusLayout, courseId: string): boolean {
 /** AN1 (ia.md): the errors `after` shows that `before` did not, in DOM order. */
 export function newlyShownErrors(before: RetryFocusLayout, after: RetryFocusLayout): ShownError[] {
   const shown: ShownError[] = [];
-  // The root error comes first: page.tsx's retryFocusLayoutOf never builds a layout with both the root error and
-  // blocks, so this is DOM order. #35's progress error, which sits between the Card and the blocks, is not in this
-  // order yet.
+  // DOM order: the root error, the progress error between the Card and the blocks, then the blocks.
+  // page.tsx's retryFocusLayoutOf never builds a layout with the root error and anything else.
   if (after.rootErrorTitleId !== null && before.rootErrorTitleId === null) {
     shown.push({ titleId: after.rootErrorTitleId, text: rootErrorTitle });
+  }
+  if (after.progressErrorTitleId !== null && before.progressErrorTitleId === null) {
+    shown.push({ titleId: after.progressErrorTitleId, text: progressUnavailableTitle });
   }
   for (const block of after.blocks) {
     if (block.errorTitleId === null || hasErrorBlock(before, block.courseId)) continue;

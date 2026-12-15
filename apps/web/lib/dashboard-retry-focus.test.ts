@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { courseErrorTitle, rootErrorTitle } from "@/lib/copy";
+import { courseErrorTitle, progressUnavailableTitle, rootErrorTitle } from "@/lib/copy";
 import {
   type FocusPlace,
   newlyShownErrors,
@@ -20,12 +20,23 @@ function failing(courseId: string, courseName = `${courseId} name`): RetryFocusB
   return { courseId, headingId: `${courseId}-h2`, errorTitleId: `${courseId}-error`, courseName };
 }
 
-function layout(blocks: RetryFocusBlock[], card: boolean, rootError = false): RetryFocusLayout {
+function layout(
+  blocks: RetryFocusBlock[],
+  card: boolean,
+  rootError = false,
+  progressError = false,
+): RetryFocusLayout {
   return {
     blocks,
     cardHeadingId: card ? "card-h2" : null,
     rootErrorTitleId: rootError ? "root-error" : null,
+    progressErrorTitleId: progressError ? "progress-error" : null,
   };
+}
+
+/** A Card with the progress error under it (ES3). */
+function withProgressError(blocks: RetryFocusBlock[]): RetryFocusLayout {
+  return layout(blocks, true, false, true);
 }
 
 const ROOT_ONLY = layout([], false, true);
@@ -45,6 +56,13 @@ function blockRetry(courseId: string, index: number, isGuardPassed: boolean): Ta
     buttonPlace: inBlock(courseId, index),
   };
 }
+
+const PROGRESS_RETRY: TakenRetry = {
+  successTargetId: "card-h2",
+  errorTargetId: "progress-error",
+  isGuardPassed: true,
+  buttonPlace: CARD,
+};
 
 const ROOT_RETRY: TakenRetry = {
   successTargetId: "card-h2",
@@ -209,6 +227,24 @@ describe("resolveRetryFocus", () => {
       },
       "card-h2",
     ],
+    [
+      "V19 RO6 the progress retry loads progress",
+      {
+        retry: PROGRESS_RETRY,
+        focus: { place: CARD, isRemoved: true },
+        after: layout([readable("a")], true),
+      },
+      "card-h2",
+    ],
+    [
+      "V20 RO7 the progress retry fails again",
+      {
+        retry: PROGRESS_RETRY,
+        focus: { place: CARD, isRemoved: false },
+        after: withProgressError([readable("a")]),
+      },
+      "progress-error",
+    ],
   ])("%s", (_row, input, expected) => {
     expect(resolveRetryFocus(input)).toBe(expected);
   });
@@ -223,11 +259,15 @@ const layoutArb: fc.Arbitrary<RetryFocusLayout> = fc.oneof(
       ids: fc.uniqueArray(courseIdArb, { minLength: 1, maxLength: 4 }),
       failing: fc.array(fc.boolean(), { minLength: 4, maxLength: 4 }),
       card: fc.boolean(),
+      progressError: fc.boolean(),
     })
-    .map(({ ids, failing: isFailing, card }) =>
+    .map(({ ids, failing: isFailing, card, progressError }) =>
       layout(
         ids.map((id, index) => (isFailing[index] === true ? failing(id) : readable(id))),
         card,
+        false,
+        // The progress error is shown only under a Card (ES4).
+        card && progressError,
       ),
     ),
 );
@@ -246,7 +286,7 @@ const placeArb: fc.Arbitrary<FocusPlace> = fc.oneof(
 const targetArb = fc.oneof(
   courseIdArb.map((id) => `${id}-h2`),
   courseIdArb.map((id) => `${id}-error`),
-  fc.constantFrom("card-h2", "root-error", "missing"),
+  fc.constantFrom("card-h2", "root-error", "progress-error", "missing"),
 );
 
 const retryArb: fc.Arbitrary<TakenRetry | null> = fc.option(
@@ -274,6 +314,7 @@ describe("resolveRetryFocus over drawn layouts", () => {
           ...after.blocks.flatMap((block) => [block.headingId, block.errorTitleId]),
           after.cardHeadingId,
           after.rootErrorTitleId,
+          after.progressErrorTitleId,
         ].filter((id): id is string => id !== null);
         if (result !== null) expect(shown).toContain(result);
         const mustMove = retry?.isGuardPassed === true || (isRemoved && place.kind !== "outside");
@@ -382,6 +423,20 @@ describe("retryAnnouncement", () => {
       "a-h2",
       `${courseText("v1.")}. ${courseText("b name")}`,
     ],
+    [
+      "U14 a newly shown progress error is said when focus landed on a block",
+      layout([readable("a"), failing("b")], true),
+      withProgressError([readable("a"), failing("b")]),
+      "b-error",
+      progressUnavailableTitle,
+    ],
+    [
+      "U15 the progress error focus landed on is not said",
+      layout([readable("a")], true),
+      withProgressError([readable("a")]),
+      "progress-error",
+      null,
+    ],
   ])("%s (AN1)", (_row, before, after, landed, expected) => {
     expect(retryAnnouncement(before, after, landed)).toBe(expected);
   });
@@ -402,6 +457,7 @@ describe("retryAnnouncement over drawn layouts", () => {
         const titleIds = newlyShownErrors(before, after).map((error) => error.titleId);
         const order = [
           after.rootErrorTitleId,
+          after.progressErrorTitleId,
           ...after.blocks.map((block) => block.errorTitleId),
         ].filter((id): id is string => id !== null);
         let next = 0;
@@ -413,6 +469,10 @@ describe("retryAnnouncement over drawn layouts", () => {
         for (const titleId of titleIds) {
           if (titleId === after.rootErrorTitleId) {
             expect(before.rootErrorTitleId).toBeNull();
+            continue;
+          }
+          if (titleId === after.progressErrorTitleId) {
+            expect(before.progressErrorTitleId).toBeNull();
             continue;
           }
           const block = after.blocks.find((shown) => shown.errorTitleId === titleId);

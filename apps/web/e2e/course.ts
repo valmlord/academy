@@ -9,6 +9,7 @@ import {
   type DashboardView,
   findLesson,
   type LessonView,
+  NO_LESSON_STATUSES,
   toCatalogView,
   toDashboardView,
   toLessonView,
@@ -94,7 +95,8 @@ export async function repoCatalog(): Promise<CatalogView> {
 }
 
 export async function repoDashboard(): Promise<DashboardView> {
-  return toDashboardView(await repoCourse());
+  // The chromium project runs on a fresh database before any spec writes progress: the first run.
+  return toDashboardView(await repoCourse(), NO_LESSON_STATUSES);
 }
 
 /** The titles of the lesson's check rows in order; none when the lesson has no checks tab. */

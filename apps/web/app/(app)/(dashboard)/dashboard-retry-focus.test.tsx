@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import { courseErrorTitle, nextLessonHeading, retryLabel, rootErrorTitle } from "@/lib/copy";
+import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -16,6 +17,7 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { useCourseRoot } from "@/test/course-server-fake";
+import { useStoredProgress } from "@/test/progress-server-fake";
 import {
   queueRetryAnswer,
   RetriedPage,
@@ -37,6 +39,10 @@ const SESSION: SessionData = {
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -64,6 +70,7 @@ afterEach(() => {
   takeAnyRetryFocus();
   fixture.remove();
   vi.unstubAllEnvs();
+  useStoredProgress(FIRST_RUN_PROGRESS);
 });
 
 /** Breaks `rel` and returns the step that writes its original text back. */
@@ -366,6 +373,37 @@ describe("the dashboard retry focus judged before the result renders", () => {
     await releaseRetryAnswer();
 
     expect(document.activeElement).toBe(byId("root-error-title"));
+  });
+});
+
+describe("the dashboard progress retry", () => {
+  /** broken-course's Card and the progress error (ES3): progress cannot be read. */
+  async function renderProgressFailed(): Promise<void> {
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    useStoredProgress({ kind: "failed" });
+    await renderDashboard();
+  }
+
+  it("focuses the Card heading when the progress retry loads progress (AC89, RO6)", async () => {
+    await renderProgressFailed();
+    useStoredProgress(FIRST_RUN_PROGRESS);
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("next-lesson-heading"));
+  });
+
+  it("focuses the progress error's h2 when the progress retry fails again (AC90, RO7)", async () => {
+    await renderProgressFailed();
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("progress-unavailable-heading"));
   });
 });
 

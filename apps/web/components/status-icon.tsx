@@ -21,7 +21,7 @@ import type * as React from "react";
 // `running` stops and keeps its open ring, as `ui/spinner.tsx` does, instead of turning into a
 // dotted ring.
 // Not mirrored: `chosen` (the quiz review mark, #36), `running-still` (a run in a snapshot that is
-// not updated, #35) and proto.css's forced-colours rule, which repaints CSS-drawn rings; a lucide
+// not updated, F18.3) and proto.css's forced-colours rule, which repaints CSS-drawn rings; a lucide
 // SVG is stroked in currentColor, which forced colours already map to the system text colour.
 
 export type StatusIconKind =

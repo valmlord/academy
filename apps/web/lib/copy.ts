@@ -115,7 +115,8 @@ export function lessonRowMeta(typeLabel: string, minutes: number): string {
   return `${typeLabel}, ${durationLabel(minutes)}`;
 }
 
-// design/flows/ia.md, closed set "lesson status": every lesson is "not started" until #35 reads progress.
+// design/flows/ia.md, closed set "lesson status": the catalog reads no progress yet, so every lesson is
+// "not started".
 export const lessonNotStartedLabel = "Не начат";
 
 // design/pages/catalog/acceptance.md, Copy "prerequisite note": the prefix before the lesson links.
@@ -191,6 +192,18 @@ export function moduleProgressLabel(passed: number, total: number): string {
 export function progressValueText(passed: number, total: number): string {
   return `${passed} из ${total}`;
 }
+// design/pages/dashboard/acceptance.md, Copy "continue" (F4.3, R5): the Card's button for a started lesson.
+export const continueLessonLabel = "Продолжить";
+// Copy "course line": N completed counted lessons of M (ADR-0007 rule 8); N >= 1, else noPassedLessonsMessage.
+export function passedLessonsLine(passed: number, total: number): string {
+  return `Пройдено уроков: ${passed} из ${total}`;
+}
+// Copy "progress unavailable, card" and "progress error h2" (ES3); the h2's text is also AN1's status text.
+export const progressUnavailableCardNote = "Прогресс недоступен, показан первый урок";
+export const progressUnavailableTitle = "Прогресс недоступен";
+// Copy "end Card" (#147, A218-2): every counted lesson completed, or every one finished with one not passed.
+export const allLessonsPassedTitle = "Все уроки, которые проверяет платформа, пройдены";
+export const allLessonsFinishedTitle = "Все уроки, которые проверяет платформа, завершены";
 
 // design/pages/lesson/acceptance.md, Copy: the environment region's hidden heading, its tab list label, the
 // tab and the terminal's accessible name.
