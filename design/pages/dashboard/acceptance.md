@@ -16,6 +16,7 @@ bottom and its "Dark theme" button are prototype chrome, not product UI.
 | F2.1 | the session Alert inside the `role="alert"` container of "Уведомления" |
 | F3.1 | the user menu button in the top bar (shows the email) |
 | F3.2 | the menu item "Выйти" |
+| F26.1 | the menu item "Аккаунт" (from #223) |
 | F4.1 | the "Следующий урок" Card (from #220 with the Card course's name under its heading, `ia.md` A218-7) |
 | F4.2 | the Card footer holding the one button |
 | F4.3 | the button link: "Начать" opens the lesson on Теория (Задание when it has no theory), "Продолжить" on Задание (`?tab=task`) |
@@ -115,7 +116,7 @@ above it (`space-8` in all).
 | Progress | course bar (`role="progressbar"`, labelled by the course line, `aria-valuetext` "N из M"): from #220 one per readable block that shows its course line (not under [ES3](../../flows/ia.md#ES3)), labelled by that block's `p` (`#course-<courseId>-line`); until #220 labelled by the h2 `#progress-heading`. Module bars inside the row links are `aria-hidden` (the row text already says "N из M уроков") |
 | Item | module rows, each one link to the catalog section (from #220 in each readable block, not under [ES3](../../flows/ia.md#ES3)); a module row in the count form may end its content with the module row caption (`span.item-description`, the last child of `.item-content`, inside the link; #308 D4); from #35 the "Последние попытки" rows and the "Где трудно" rows, each one link (`a.item`) in an `ul.item-group` |
 | Alert | until #220 the course load error (destructive, static; its title is an h2, `tabindex="-1"`); from #220 the block error form ([ES1](../../flows/ia.md#ES1): destructive, static, its title an h3 `.alert-title.text-sm`) and the root error ([ES2](../../flows/ia.md#ES2): the same Alert, its title an h2); session expired in "Уведомления" (destructive). No Alert in `main` carries a live role |
-| DropdownMenu | user menu: label with the email and "Выйти" (link item) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
+| DropdownMenu | user menu: label with the email, "Аккаунт" (from #223) and "Выйти" (link items) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
 | Empty | "В курсе пока нет готовых уроков": from #220 inside a block in the empty form (`.empty-description` only), before #30 in `main` (`.empty-title`); "Платформа пока не проверяет ни один урок курса" (from #220, a block in the empty form whose course has visible lessons and no counted lesson; `.empty-description` only); from #35 the empty texts "Попыток пока нет" and "Пока нет проверок, которые не удаются" (`.empty-description` only, no title), each in place of its `ul` |
 | Skeleton | loading; from #35 also over F18.3-F18.5 |
 
@@ -409,7 +410,7 @@ separate target.
   back to Теория (`progress.md` A72-2, `ia.md` "Deep links"). Its name and fields are those of any row. No
   sample quiz check qualifies in the drawn states, so the prototype draws no such row (AC60).
 - User menu: Enter or Space opens it, focus on the first item; arrows, Home, End; Esc closes and returns
-  focus to the button; "Выйти" goes to sign-in with "Вы вышли" (F3.3).
+  focus to the button; "Аккаунт" opens `/account` (F26.1, from #223); "Выйти" goes to sign-in with "Вы вышли" (F3.3).
 - "Войти снова": `/sign-in?next=%2F` (the current path `/`, URL-encoded; F2.2). The prototype links
   `../sign-in/prototype.html?next=%2F#state-with-next`; sign-in then returns to the dashboard.
 
@@ -421,6 +422,7 @@ separate target.
 | skip link | К содержимому |
 | top bar brand | Академия |
 | top bar nav | from #220: Главная (A218-3). Until #220: Главная; Курс (from #30, ia.md R6, "Before the catalog ships"; before #30: Главная; not while the course id is unknown, ia.md R6, "Course id unknown") |
+| user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (visually hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |
