@@ -204,9 +204,11 @@ async function decideStart(
 
 /**
  * Starts a run in one READ COMMITTED transaction under the lesson lock. Every failure ends in one
- * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress row.
- * A lesson under restart or reset answers start-failed with reason environment-maintenance and writes
- * no record.
+ * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress
+ * row, unless the COMMIT applied although the transaction rejected: the attempt is then `running`
+ * with no run driver and no run deadline until the startup sweep of a later web start at which its
+ * lesson is visible, or until it is finished by hand (ADR-0007, #454 residual). A lesson under
+ * restart or reset answers start-failed with reason environment-maintenance and writes no record.
  */
 export async function startCheckRun(
   db: Database,
