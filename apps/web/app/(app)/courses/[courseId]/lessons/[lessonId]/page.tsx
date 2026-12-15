@@ -97,16 +97,16 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
               <Link href={catalogPath(lesson.courseId)}>{lesson.courseTitle}</Link>
             </BreadcrumbLink>
           </BreadcrumbItem>
-          <BreadcrumbSeparator />
           <BreadcrumbItem>
+            <BreadcrumbSeparator />
             <BreadcrumbLink asChild>
               <Link href={moduleAnchorPath(lesson.courseId, lesson.module.id)}>
                 {lesson.module.title}
               </Link>
             </BreadcrumbLink>
           </BreadcrumbItem>
-          <BreadcrumbSeparator />
           <BreadcrumbItem>
+            <BreadcrumbSeparator />
             <BreadcrumbPage>{lesson.title}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
