@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { type CreateDbOptions, createDb, type Database, type DbHandle } from "../../src/client.js";
 import {
   PoolClientTimeoutError,
+  QueryTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "../../src/errors.js";
@@ -1034,6 +1035,8 @@ const CHECKOUT_TIMEOUT_TEST_MS = 1_000;
 // :276), the texts withTimeoutCode in client.ts matches.
 const PG_POOL_QUEUE_TIMEOUT_MESSAGE = "timeout exceeded when trying to connect";
 const PG_POOL_CONNECT_TIMEOUT_MESSAGE = "Connection terminated due to connection timeout";
+// pg 8.23.1's text for a statement it gave up on (client.js:707), the text client.ts matches.
+const PG_QUERY_READ_TIMEOUT_MESSAGE = "Query read timeout";
 const RAISED_EXCEPTION = "P0001";
 
 interface FullPoolArrangement extends CheckedOutArrangement {
@@ -1127,7 +1130,11 @@ describe("createDb pool client timeout on a full pool", () => {
     },
   );
 
-  it.each([{ text: PG_POOL_QUEUE_TIMEOUT_MESSAGE }, { text: PG_POOL_CONNECT_TIMEOUT_MESSAGE }])(
+  it.each([
+    { text: PG_POOL_QUEUE_TIMEOUT_MESSAGE },
+    { text: PG_POOL_CONNECT_TIMEOUT_MESSAGE },
+    { text: PG_QUERY_READ_TIMEOUT_MESSAGE },
+  ])(
     "I-pool-2 keeps the code of a server error whose text is pg-pool's timeout text ($text)",
     async ({ text }) => {
       const { handle, escaped } = await checkedOutArrangement();
@@ -1149,7 +1156,13 @@ describe("createDb pool client timeout on a full pool", () => {
 interface ForwardingProxy {
   url: string;
   stopForwarding(): void;
+  freezeOpenConnections(): void;
   close(): Promise<void>;
+}
+
+interface ForwardedPair {
+  downstream: Socket;
+  upstream: Socket;
 }
 
 let proxies: ForwardingProxy[] = [];
@@ -1157,11 +1170,15 @@ let proxies: ForwardingProxy[] = [];
 /**
  * A TCP proxy on 127.0.0.1 in front of the test database. It forwards each connection it accepts
  * until stopForwarding(); a later one is accepted and never answered, as by a database that does
- * not answer. Connections forwarded before keep working.
+ * not answer. Connections forwarded before keep working. freezeOpenConnections() makes every
+ * connection forwarded so far drop what it reads in both directions while both kernels keep
+ * acknowledging, as a half-open connection or a frozen server does; later connections are
+ * forwarded as before.
  */
 async function forwardingProxy(databaseUrl: string): Promise<ForwardingProxy> {
   const target = new URL(databaseUrl);
   const sockets: Socket[] = [];
+  const pairs: ForwardedPair[] = [];
   let isForwarding = true;
   const server: Server = createServer((socket) => {
     sockets.push(socket);
@@ -1171,6 +1188,7 @@ async function forwardingProxy(databaseUrl: string): Promise<ForwardingProxy> {
     }
     const upstream = connect(Number(target.port), target.hostname);
     sockets.push(upstream);
+    pairs.push({ downstream: socket, upstream });
     upstream.on("error", () => undefined);
     socket.pipe(upstream);
     upstream.pipe(socket);
@@ -1188,6 +1206,21 @@ async function forwardingProxy(databaseUrl: string): Promise<ForwardingProxy> {
     stopForwarding: () => {
       isForwarding = false;
     },
+    freezeOpenConnections: () => {
+      for (const { downstream, upstream } of pairs) {
+        if (downstream.destroyed || upstream.destroyed) {
+          continue;
+        }
+        downstream.unpipe(upstream);
+        upstream.unpipe(downstream);
+        // A reader keeps each socket flowing, so the kernel keeps acknowledging what arrives and
+        // every byte is dropped here.
+        for (const socket of [downstream, upstream]) {
+          socket.on("data", () => undefined);
+          socket.resume();
+        }
+      }
+    },
     close: async () => {
       for (const socket of sockets) {
         socket.destroy();
@@ -1197,13 +1230,16 @@ async function forwardingProxy(databaseUrl: string): Promise<ForwardingProxy> {
   };
 }
 
+// Registered by each describe that uses a proxy, so it runs before the file's afterEach: a
+// connection pg-pool still waits on, or a frozen one, keeps handle.close() pending until the
+// proxy destroys its sockets.
+async function closeProxies(): Promise<void> {
+  await Promise.all(proxies.map((proxy) => proxy.close()));
+  proxies = [];
+}
+
 describe("createDb pool client timeout on a warm pool", () => {
-  // Runs before the file's afterEach: a connection pg-pool still waits on keeps handle.close()
-  // pending until pg-pool's own connect timer ends it.
-  afterEach(async () => {
-    await Promise.all(proxies.map((proxy) => proxy.close()));
-    proxies = [];
-  });
+  afterEach(closeProxies);
 
   // pg-pool queues a call whenever an idle client exists. The first queued call gets the idle
   // client, the second a new connection, whose timer is armed after the call's queue timer with
@@ -1244,6 +1280,229 @@ describe("createDb pool client timeout on a warm pool", () => {
     await waitUntil(() => pool.totalCount === 1, "the unanswered connection to be dropped");
     expect(consoleError).not.toHaveBeenCalled();
     expect(collector.escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+});
+
+// The test's query bound: far above a statement's round trip to the test container, and twice it
+// plus a margin stays below SETTLE_LIMIT_MS, so a transaction the bound does not end fails on that
+// limit.
+const QUERY_TIMEOUT_TEST_MS = 1_000;
+// Node may run a timer a few ms off the requested delay against performance.now().
+const TIMER_SLACK_MS = 10;
+// Between the bound and twice the bound, 0.5 s from each.
+const SLOW_STATEMENT_SECONDS = 1.5;
+// QueryTimeoutError's message for the test bound, written out so a change of the message or of the
+// bound it prints turns the tests red.
+const QUERY_TIMEOUT_TEST_MESSAGE = "no answer to a statement within 1000 ms";
+
+interface FrozenArrangement extends CheckedOutArrangement {
+  proxy: ForwardingProxy;
+  pool: pg.Pool;
+}
+
+/** A pool with the test's query bound behind a proxy, whose one client is idle after a warm-up. */
+async function frozenArrangement(): Promise<FrozenArrangement> {
+  const url = await database();
+  const proxy = await forwardingProxy(url);
+  proxies.push(proxy);
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const collector = uncaughtErrors();
+  collectors.push(collector);
+  const handle = createDb(proxy.url, { queryTimeoutMs: QUERY_TIMEOUT_TEST_MS });
+  handles.push(handle);
+  const pool = poolOf(handle);
+  await settleWithin(handle.db.execute(sql`SELECT 1`), "warming one client");
+  expect([pool.totalCount, pool.idleCount]).toEqual([1, 1]);
+  return { url, proxy, handle, pool, consoleError, escaped: collector.escaped };
+}
+
+async function waitForStoredCount(url: string, expected: number): Promise<void> {
+  const deadline = Date.now() + POOL_ERROR_WAIT_MS;
+  while (Date.now() <= deadline) {
+    const rows = await queryRows(url, "SELECT n FROM probe_rows WHERE id = 1");
+    if (rows[0]?.n === expected) {
+      return;
+    }
+    await sleep(POLL_MS);
+  }
+  throw new Error(`probe_rows.n did not reach ${expected} within ${POOL_ERROR_WAIT_MS} ms`);
+}
+
+function expectNoConnectionSecret(rejection: unknown, url: string): void {
+  const text = inspected(rejection);
+  expect(text).not.toContain(testPassword());
+  expect(text).not.toContain(url);
+}
+
+describe("createDb query timeout", () => {
+  afterEach(closeProxies);
+
+  it("I-qt-1 rejects a statement on a frozen connection with QueryTimeoutError under drizzle's error after the bound, removes its client and serves the next statement", async () => {
+    const { proxy, handle, pool, consoleError, escaped } = await frozenArrangement();
+
+    proxy.freezeOpenConnections();
+    const startedAt = performance.now();
+    const rejection = await rejectionOf(
+      handle.db.execute(sql`SELECT 2 AS two`),
+      "the statement on a frozen connection",
+    );
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(elapsedMs).toBeGreaterThanOrEqual(QUERY_TIMEOUT_TEST_MS - TIMER_SLACK_MS);
+    expect(rejection).toHaveProperty("query", "SELECT 2 AS two");
+    // classifyFailure takes the first code in the chain, so drizzle's level must carry none.
+    expect(rejection).not.toHaveProperty("code");
+    const timeout = causeOf(rejection);
+    expect(timeout).toBeInstanceOf(QueryTimeoutError);
+    expect(timeout).toHaveProperty("code", "QUERY_TIMEOUT");
+    expect(timeout).toHaveProperty("message", QUERY_TIMEOUT_TEST_MESSAGE);
+    expect(timeout).toHaveProperty("cause.message", PG_QUERY_READ_TIMEOUT_MESSAGE);
+    expect(causeCodes(rejection)[0]).toBe("QUERY_TIMEOUT");
+    await waitUntil(() => pool.totalCount === 0, "the timed-out client to be removed");
+    expect([pool.idleCount, pool.waitingCount]).toEqual([0, 0]);
+    const next = await settleWithin(
+      handle.db.execute(sql`SELECT 1 AS alive`),
+      "the next statement",
+    );
+    expect(next.rows).toEqual([{ alive: 1 }]);
+    expect(pool.totalCount).toBe(1);
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(escaped).toEqual([]);
+    expectNoConnectionSecret(rejection, proxy.url);
+    await closeWithinLimit(handle);
+  });
+
+  it.each([
+    {
+      case: "before begin",
+      run: (db: Database, freeze: () => void) => {
+        freeze();
+        return db.transaction(async (tx) => (await tx.execute(sql`SELECT 2 AS two`)).rows);
+      },
+      minElapsedMs: QUERY_TIMEOUT_TEST_MS - TIMER_SLACK_MS,
+      maxElapsedMs: 2 * QUERY_TIMEOUT_TEST_MS,
+      failedQuery: expect.stringMatching(/^begin/),
+    },
+    {
+      case: "between statements",
+      run: (db: Database, freeze: () => void) =>
+        db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT 1`);
+          freeze();
+          return (await tx.execute(sql`SELECT 2 AS two`)).rows;
+        }),
+      // The statement gives up after the bound, then the rollback queued behind it after the same.
+      minElapsedMs: 2 * QUERY_TIMEOUT_TEST_MS - TIMER_SLACK_MS,
+      maxElapsedMs: undefined,
+      failedQuery: "rollback",
+    },
+  ])(
+    "I-qt-2 rejects a transaction frozen $case with QueryTimeoutError, removes its client and serves the next transaction",
+    async (row) => {
+      const { proxy, handle, pool, consoleError, escaped } = await frozenArrangement();
+      let frozenAt = 0;
+      const freeze = (): void => {
+        proxy.freezeOpenConnections();
+        frozenAt = performance.now();
+      };
+
+      const rejection = await rejectionOf(
+        row.run(handle.db, freeze),
+        `the transaction frozen ${row.case}`,
+      );
+      const elapsedMs = performance.now() - frozenAt;
+
+      expect(elapsedMs).toBeGreaterThanOrEqual(row.minElapsedMs);
+      if (row.maxElapsedMs !== undefined) {
+        expect(elapsedMs).toBeLessThan(row.maxElapsedMs);
+      }
+      expect(rejection).toBeInstanceOf(QueryTimeoutError);
+      expect(rejection).toHaveProperty("code", "QUERY_TIMEOUT");
+      expect(rejection).toHaveProperty("message", QUERY_TIMEOUT_TEST_MESSAGE);
+      expect(rejection).toHaveProperty("cause.query", row.failedQuery);
+      expect(rejection).toHaveProperty("cause.cause.message", PG_QUERY_READ_TIMEOUT_MESSAGE);
+      expect(causeCodes(rejection)[0]).toBe("QUERY_TIMEOUT");
+      await waitUntil(() => pool.totalCount === 0, "the timed-out client to be removed");
+      const next = await settleWithin(
+        handle.db.transaction(async (tx) => (await tx.execute(sql`SELECT 1 AS alive`)).rows),
+        "the next transaction",
+      );
+      expect(next).toEqual([{ alive: 1 }]);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(escaped).toEqual([]);
+      expectNoConnectionSecret(rejection, proxy.url);
+      await closeWithinLimit(handle);
+    },
+  );
+
+  it("I-qt-3 rejects an autocommit write that waits for a row lock past the bound and removes its client, while the server still applies the write once the lock is free", async () => {
+    const { url, handle, escaped } = await checkedOutArrangement({
+      queryTimeoutMs: QUERY_TIMEOUT_TEST_MS,
+    });
+    const pool = poolOf(handle);
+    await handle.db.execute(sql`CREATE TABLE probe_rows (id integer PRIMARY KEY, n integer)`);
+    await handle.db.execute(sql`INSERT INTO probe_rows (id, n) VALUES (1, 0)`);
+    const holder = await openClient(url);
+    try {
+      await holder.query("BEGIN");
+      await holder.query("UPDATE probe_rows SET n = n + 1 WHERE id = 1");
+
+      const write = rejectionOf(
+        handle.db.execute(sql`UPDATE probe_rows SET n = n + 10 WHERE id = 1 RETURNING n`),
+        "the write waiting for the row lock",
+      );
+      await waitForLockWait(url);
+      const rejection = await write;
+
+      expect(rejection).toHaveProperty(
+        "query",
+        "UPDATE probe_rows SET n = n + 10 WHERE id = 1 RETURNING n",
+      );
+      expect(rejection).not.toHaveProperty("code");
+      const timeout = causeOf(rejection);
+      expect(timeout).toBeInstanceOf(QueryTimeoutError);
+      expect(timeout).toHaveProperty("code", "QUERY_TIMEOUT");
+      expect(timeout).toHaveProperty("message", QUERY_TIMEOUT_TEST_MESSAGE);
+      expect(timeout).toHaveProperty("cause.message", PG_QUERY_READ_TIMEOUT_MESSAGE);
+      expect(causeCodes(rejection)[0]).toBe("QUERY_TIMEOUT");
+      await waitUntil(() => pool.totalCount === 0, "the timed-out client to be removed");
+      // pg told the server nothing, so the waiter's backend is still in the lock queue.
+      await waitForLockWait(url);
+      await holder.query("COMMIT");
+      await waitForStoredCount(url, 11);
+    } finally {
+      // Rolls back a COMMIT not reached, so the waiter's backend ends and the drop does not wait.
+      await holder.end();
+    }
+    expect(escaped).toEqual([]);
+    await closeWithinLimit(handle);
+  });
+
+  it("I-qt-4 keeps the callback's own timeout error when the statement ends before its rollback's bound, and reuses the client", async () => {
+    const { handle } = await checkedOutArrangement({ queryTimeoutMs: QUERY_TIMEOUT_TEST_MS });
+    const pool = poolOf(handle);
+    const firstPid = await handle.db.transaction((tx) => backendPid(tx));
+
+    const rejection = await rejectionOf(
+      handle.db.transaction((tx) =>
+        tx.execute(sql.raw(`SELECT pg_sleep(${SLOW_STATEMENT_SECONDS})`)),
+      ),
+      "the transaction with a slow statement",
+    );
+
+    // First, so a transaction that resolved fails here: rejectionOf returns undefined for it, and
+    // the next two assertions would pass on undefined.
+    expect(rejection).toHaveProperty("query", "SELECT pg_sleep(1.5)");
+    expect(rejection).not.toBeInstanceOf(QueryTimeoutError);
+    expect(causeCodes(rejection)).toEqual([]);
+    expect(causeOf(rejection)).toHaveProperty("message", PG_QUERY_READ_TIMEOUT_MESSAGE);
+    expect(pool.totalCount).toBe(1);
+    const nextPid = await settleWithin(
+      handle.db.transaction((tx) => backendPid(tx)),
+      "the next transaction",
+    );
+    expect(nextPid).toBe(firstPid);
     await closeWithinLimit(handle);
   });
 });

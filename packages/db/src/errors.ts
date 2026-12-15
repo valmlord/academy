@@ -99,11 +99,13 @@ export class TransactionConnectionLostError extends Error {
  * The rejection of pool.query for a statement outside db.transaction when that rejection is the
  * error its pool client emitted as an `error` event: the client became unusable under the
  * statement because its socket closed or failed (a crash restart, an immediate shutdown, a killed
- * backend, a lost network). An error the server sends while the statement runs, 57P01 included,
- * goes to the statement instead and is not wrapped. drizzle wraps this error in DrizzleQueryError,
- * so the 08006 sits one level down the cause chain. 08006 is set by this package, not sent by the
- * server (for a closed socket pg's error has no code); the cause is the emitted error, passed on
- * unchanged.
+ * backend, a network loss the kernel reports to the socket). A connection that goes silent with no
+ * word from the kernel gives no such event; its statement gives up after the pool's query timeout,
+ * with QueryTimeoutError in the rejection's chain, instead. An error the server sends while the
+ * statement runs, 57P01 included, goes to the statement instead and is not wrapped. drizzle wraps
+ * this error in DrizzleQueryError, so the 08006 sits one level down the cause chain. 08006 is set
+ * by this package, not sent by the server (for a closed socket pg's error has no code); the cause
+ * is the emitted error, passed on unchanged.
  */
 export class StatementConnectionLostError extends Error {
   readonly code = CONNECTION_FAILURE_SQLSTATE;
@@ -148,5 +150,29 @@ export class PoolConnectTimeoutError extends Error {
   constructor(timeoutMs: number, cause: Error) {
     super(`a new database connection did not open within ${timeoutMs} ms`, { cause });
     this.name = "PoolConnectTimeoutError";
+  }
+}
+
+// Not a SQLSTATE: pg's own timer ends the wait, and the server may still run the statement or may
+// never have seen it, so neither class 08 nor 57014 is true of every case. Upper case and
+// underscores, the shape web's error-code check accepts (apps/web/lib/db-error.ts).
+const QUERY_TIMEOUT_CODE = "QUERY_TIMEOUT";
+
+/**
+ * A statement that pg 8.23.1 gave up on because no answer came back within the pool's
+ * `queryTimeoutMs` (pg's `query_timeout`, which pg starts when the statement is issued), outside
+ * db.transaction; or a db.transaction whose begin gave up, whose rollback, queued behind a
+ * statement that gave up, gave up too, or whose commit gave up. pg tells the server nothing, so the
+ * statement may have run, may still run, or may never have arrived; an autocommit write can apply
+ * after this rejection. On a statement outside db.transaction the cause is pg's code-less error
+ * and drizzle wraps this one in DrizzleQueryError; on db.transaction the cause is drizzle's
+ * rejection of the begin, the commit or the rollback; after a commit that gave up, the commit may
+ * have applied.
+ */
+export class QueryTimeoutError extends Error {
+  readonly code = QUERY_TIMEOUT_CODE;
+  constructor(timeoutMs: number, cause: unknown) {
+    super(`no answer to a statement within ${timeoutMs} ms`, { cause });
+    this.name = "QueryTimeoutError";
   }
 }
