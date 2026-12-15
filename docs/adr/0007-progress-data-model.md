@@ -1056,3 +1056,99 @@ Checked and unchanged: rule 3 (its mapping; the residual names one more cause of
 R34-15 (what finishes an attempt and when), R34-8 (what `end` carries), the #376 sentence "No transaction of web awaits
 anything but SQL" (the capture runs outside a transaction), S2, item 8 (apps/web stays the writer), and the #38
 amendment's checked list.
+
+### Amended by #454 (Proposed), 2026-12-15
+
+Item 10: bounds a statement whose answer does not come back (the #376 half-open residual) and changes what the #382
+"only while" list and R34-15 say about a write that never settles. Proposed until Stepan accepts it in the #454 PR;
+the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- New: every pool `@academy/db` createDb makes sets pg's `query_timeout` (the `queryTimeoutMs` option, 20 s by
+  default, which web keeps). pg starts it for each statement when the statement is issued, time spent queued behind
+  another statement on the same connection included. A statement outside a transaction whose answer has not come
+  back 20 s after it was issued rejects with QueryTimeoutError (code QUERY_TIMEOUT) in its cause chain, and the pool
+  closes that connection and opens a new one for the next call. In a db.transaction the rollback is queued behind
+  the statement that gave up and gives up 20 s after it was issued, so the transaction rejects with QueryTimeoutError
+  up to 40 s
+  after its last statement was issued, on top of the time its earlier statements took, and the pool closes its
+  connection, unless its COMMIT answered before the rollback gave up (the next call on that connection then waits
+  behind the rollback); a transaction whose begin got no answer rejects 20 s after the begin. A statement of the
+  transaction callback that ends after its 20 s, and whose rollback then answers within its own 20 s, rejects with
+  its own error and no code; a COMMIT that ends after its 20 s but within its rollback's 20 s rejects with
+  QueryTimeoutError although it applied. In both the connection is kept. Web logs
+  query-timeout for a rejection with QueryTimeoutError in its chain. A result whose first try rejects this way is
+  retried with no grader message (R34-3); a finish is tried a second time.
+- New: the server is not told. It may still run the statement, keep its place in a lock queue and apply an
+  autocommit write after the call rejected; a write inside a transaction is rolled back when the server finds the
+  connection closed, or after 10 s idle in that transaction (#376). A COMMIT that rejected with QueryTimeoutError may
+  have applied, whether its answer was lost or came after 20 s.
+- New: the bound also cuts a statement that waits for a lock longer than 20 s on a live connection. A writer with no
+  `lock_timeout` behind one createDb transaction that stalls gets the row after at most 10 s (#376); behind two such
+  holders in a row, or behind a statement or session createDb does not bound, it is cut 20 s after it was issued and
+  fails like any failed write.
+- The #376 point "In web the transaction rejects with TransactionConnectionLostError (08006), like any lost
+  connection, once web has learned of the loss and the transaction's callback has settled" gains: "When web does not
+  learn of it, as on a half-open connection, its next statement gets no answer and the transaction rejects with
+  QueryTimeoutError instead (#454)."
+- The #376 point on the #393 checked list, "A wait of a write of the run's driver for any other holder, and a
+  statement on a connection whose server does not answer, still have no bound set by this project; a try of the
+  deadline's transaction waits at most 2 s for each lock." reads: "Every statement of a write of the run's driver,
+  its wait for any other holder included, and a statement on a connection whose server does not answer, settle
+  within the pool's query timeout of 20 s after they were issued, and a rollback queued behind one that gave up within
+  20 s more (#454); a try of the deadline's transaction waits at most 2 s for each lock."
+- The #376 residual "the web side of a half-open connection: ... If it was acknowledged and its answer was lost,
+  nothing bounds it. The attempt stays `running` while a write of the run's driver or a try of the deadline's
+  transaction is pending this way; if that one never settles, until the next web start" reads: "the web side of a
+  half-open connection: the server frees the lock; web's statement rejects 20 s after it was issued, acknowledged or
+  not, a transaction's rollback queued behind it 20 s later, and the pool closes the connection. The run's driver and
+  the deadline then go on as #382 describes."
+- R34-15 as amended by #382, "A write that never settles keeps the attempt `running` until the next web start." reads:
+  "Every statement of a write settles within the pool's query timeout of being issued (#454), the rollback after one
+  that gave up within the same again, and a wait for a connection within 5 s (#393), so a write settles unless its
+  transaction callback never settles. A write whose transaction callback never settles, or a start whose COMMIT
+  applied while the start rejected (its answer lost or later than the query timeout), keeps the attempt `running`
+  until the startup sweep of a later web start at which its lesson is visible finishes it (R34-14 as amended by
+  #342)."
+- The #382 "only while" list, "a write of the run's driver or a try of the deadline's transaction never settles" reads
+  "a write of the run's driver or a try of the deadline's transaction never settles, which needs a transaction
+  callback that never settles (#376 residual); a start whose COMMIT applied while the start rejected (its answer lost
+  or later than the query timeout), so the attempt has no run driver and no deadline (#454)". Its "The first three
+  are logged" reads "The first three are logged, and so is the start's case, as a start-failed record
+  (query-timeout, or connection-failure when the loss reached the socket), which does not say the COMMIT applied".
+- Where this ADR says a write's COMMIT applied "with its answer lost" or "but whose answer was lost" (R34-3 as amended
+  by #382, the #382 R34-15 point on the deadline's tries) or that an UPDATE applied and "only its answer was lost"
+  (the #344 transcript point), read: it applied although the call rejected. With #454 a COMMIT also does so when its
+  answer comes after the query timeout, and an autocommit UPDATE when the server applies it after the call gave up
+  (the second New point above).
+
+Residuals, not bounded by this:
+- the session on the server of a statement web gave up on, when the pool closed its connection, stays there outside
+  every pool's 10 connections: in a lock queue until the lock comes, and on a half-open connection until the
+  server's TCP gives up (not measured; such sessions were still there 2 min 43 s later). Such sessions add up, across
+  events and writes, toward the server's `max_connections` ("typically 100" by default per the Postgres 17
+  documentation; `docker-compose.yml` sets none). When none is left, web's new connections and the migrations of the
+  next start fail with 53300, and restarting web frees none of them. Before #454 a statement that
+  waited kept its pool connection, so web's sessions stayed within its pools;
+- the statement web gave up on keeps running on the server and can still apply an autocommit write (above);
+- a start whose COMMIT applied while the start rejected (its answer lost or later than the query timeout): the start
+  answers start-failed, the attempt is `running` with no run driver and no deadline, and the next start, restart and
+  reset answer check-running until the startup sweep of a later web start at which its lesson is visible finishes it
+  (R34-14 as amended by #342), or it is finished or deleted by hand. Before #454 a start whose COMMIT answer was
+  lost on a half-open connection never settled, and one whose loss the kernel reported rejected with
+  TransactionConnectionLostError (08006, logged connection-failure) and left the same attempt, as it still does;
+  the late-answer case is new, since before #454 such a start succeeded. Follow-up: #485;
+- migrations (`migrateDatabase`) use their own connection with no such bound; a statement of theirs on a half-open
+  connection holds web's start until the kernel gives up (951.95 s measured with Linux's default `tcp_retries2` in a
+  Docker Desktop VM; the VPS value was not read);
+- a transaction callback that never settles (#376 residual, unchanged);
+- a `query_timeout` parameter in the connection URL wins over createDb's value.
+
+Checked and unchanged: R34-3's residual "a hung database call outlasting the deadline's retries" (a call that gives
+up is a failed try; a database fault can still outlast 20 tries); the R34-3 point "a wait never settled" (still
+possible through a transaction callback that never settles); the #382 sentence that the deadline waits for the
+driver "with no bound of its own" (the wait itself has none; the statements it waits for now have one each); the #382
+60 s wait record (a log line); the #393 point (the 5 s connection timeout runs before a statement is issued, so the
+two add up); the #393 checked list "still has no bound (#376)" (already replaced by the #376 point above, which this
+amendment replaces in turn); the #376 setting, its other residuals and its checked list; the #344 item 7 point "while
+a write of the driver or a try of the deadline has not settled" (it names no bound); ADR-0008 item 11 ("Pool errors
+log the code only"): this change adds no log line, only the class query-timeout of existing records.
