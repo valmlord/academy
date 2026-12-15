@@ -13,6 +13,7 @@ import type {
   ContainerStart,
 } from "../runtime.js";
 import type { StartTrust } from "../start-records.js";
+import { bugHuntChecksItems } from "./bug-hunt.js";
 import {
   type CheckEndLine,
   type CheckLine,
@@ -59,7 +60,7 @@ export interface CheckRunnerOptions {
   mutex: KeyedMutex;
   lockKey: (key: WorkspaceKey) => string;
   touch: (key: WorkspaceKey) => void;
-  readChecksTar: (lessonDir: string) => Promise<Buffer>;
+  readChecksTar: (lessonDir: string, check: CommandCheck) => Promise<Buffer>;
   instance: string;
   trust: SlotTrust;
 }
@@ -347,7 +348,7 @@ export class CheckRunner {
 
     // Not raced against the end: the slot stays held until the read settles.
     run.phase = "reading";
-    const checksTar = await settle(readChecksTar(lessonDir));
+    const checksTar = await settle(readChecksTar(lessonDir, check));
     if (!checksTar.ok) {
       this.#finish(run, checksMissing(checksTar.error));
       return;
@@ -666,7 +667,18 @@ function checksMissing(error: unknown): EndOutcome {
   };
 }
 
-/** The lesson's `checks/` as the tar the setup unpacks into the slot's checks dir. */
-export function checksTarReader(courseRoot: string): (lessonDir: string) => Promise<Buffer> {
-  return async (lessonDir) => buildChecksTar(await loadChecks(courseRoot, lessonDir), new Date());
+/**
+ * The tar the setup unpacks into the slot's checks dir: the lesson's `checks/` for a command check, the platform
+ * grader and its key for a bug-hunt check.
+ */
+export function checksTarReader(
+  courseRoot: string,
+): (lessonDir: string, check: CommandCheck) => Promise<Buffer> {
+  return async (lessonDir, check) => {
+    const items =
+      check.bugHunt === undefined
+        ? await loadChecks(courseRoot, lessonDir)
+        : await bugHuntChecksItems(courseRoot, lessonDir, check.bugHunt);
+    return buildChecksTar(items, new Date());
+  };
 }

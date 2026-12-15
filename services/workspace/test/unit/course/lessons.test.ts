@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { BUG_HUNT_RUN } from "../../../src/checks/bug-hunt.js";
 import {
   type CourseLessons,
   type EveryCourse,
@@ -90,7 +91,7 @@ describe("readCourseById on the fixture root", () => {
     expect(course.lesson("sample-course", "theory-only").commandChecks).toEqual([]);
   });
 
-  it("keeps only the command checks of a lesson, in lesson order", async () => {
+  it("keeps the command and bug-hunt checks of a lesson, in lesson order, and drops the rest", async () => {
     const lesson = [
       "id: with-workspace",
       "title: Mixed checks",
@@ -102,6 +103,7 @@ describe("readCourseById on the fixture root", () => {
       "checks:",
       "  - { id: second, title: b, kind: command, run: 'sh b.sh', timeoutSec: 5 }",
       "  - { id: quiz, title: q, kind: quiz, file: quiz.yaml, passScore: 1 }",
+      "  - { id: hunt, title: h, kind: bug-hunt, answers: checks/bugs.yaml, minFound: 2 }",
       "  - { id: first, title: a, kind: command, run: 'sh a.sh', timeoutSec: 1800 }",
       "",
     ].join("\n");
@@ -111,6 +113,12 @@ describe("readCourseById on the fixture root", () => {
 
     expect(course.lesson("sample-course", "with-workspace").commandChecks).toEqual([
       { id: "second", run: "sh b.sh", timeoutSec: 5 },
+      {
+        id: "hunt",
+        run: BUG_HUNT_RUN,
+        timeoutSec: 30,
+        bugHunt: { answers: "checks/bugs.yaml", minFound: 2 },
+      },
       { id: "first", run: "sh a.sh", timeoutSec: 1800 },
     ]);
   });

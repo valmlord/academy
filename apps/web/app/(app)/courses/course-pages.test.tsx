@@ -421,7 +421,12 @@ describe("the lesson page's tabs and line", () => {
       names: [theoryTabLabel, taskTabLabel],
       selected: theoryTabLabel,
     });
-    expect(screen.getByText(noCountedCheckNote)).toBeInTheDocument();
+    const note = screen.getByText(noCountedCheckNote);
+    expect(note.tabIndex, "not focusable").toBe(-1);
+    expect(
+      note.closest('[aria-live], [role="status"], [role="alert"]'),
+      "not inside a live region",
+    ).toBeNull();
     expect(screen.queryByText(m0LessonNote)).toBeNull();
   });
 

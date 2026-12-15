@@ -39,15 +39,13 @@ progress, so nothing is finished and the Card shows the first counted lesson (`a
 `toDashboardView`). Prerequisites do not change the order, because the catalog order already respects
 them in module 00 (`course/ai-for-developers/00-introduction/*/lesson.yaml`).
 
-Counted lessons of `ai-for-developers`: 34 of the 37 visible lessons count in v1, while only `command` is
-shipped; the three that do not are 01/06 `sdd-pipeline-bug-hunt` and 02/05 `patterns-anti-patterns`
-(`bug-hunt` only, lessons with no counted check until the bug-hunt runner ships) and 05/01 `legacy-analysis` (`bug-hunt` and
-`quiz`, counted once #36 ships `quiz`, then 35 of 37). Per module in v1: 00 6 of 6, 01 6 of 7, 02 4 of 5,
-03 6 of 6, 04 8 of 8, 05 4 of 5 (`plans/147-uncounted-lessons-research.md` §6). The module rows count the
-first number (F18.2), and from #34 the rows of 01, 02 and 05 carry the module row caption (dashboard
-acceptance Copy row "module row caption (#34, #308)") for the one lesson each that does not count; from #36
-only 01 and 02 (`progress.md` "Module row caption (#308)"). The
-set changes only with a new web process (ADR-0007 rule 7), so no state below changes while a page is open.
+Counted lessons of `ai-for-developers`: since #75 shipped `bug-hunt`, all 37 visible lessons count (before it
+34: 01/06 `sdd-pipeline-bug-hunt`, 02/05 `patterns-anti-patterns` and 05/01 `legacy-analysis` had no shipped
+kind, `plans/147-uncounted-lessons-research.md` §6). Per module: 00 6 of 6, 01 7 of 7, 02 5 of 5, 03 6 of 6,
+04 8 of 8, 05 5 of 5. The module rows count the first number (F18.2); with no uncounted lesson in today's
+course, no module row carries the module row caption (dashboard acceptance Copy row "module row caption (#34,
+#308)"). The set changes only with a new web process (ADR-0007 rule 7), so no state below changes while a page
+is open.
 
 Why Задание for "Продолжить" (assumption A18 in the #50 design notes): the button reads "Продолжить" only for
 a started lesson (R5: an attempt or terminal input), so the learner has practised, not only opened the

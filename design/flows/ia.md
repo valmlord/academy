@@ -637,8 +637,8 @@ attempts, weak topics and attempt history (#35; every member by release: "Progre
 no shipped runner is not listed, not run and not counted in "Пройдено: N из M" or in the lesson status
 (assumption A19, now ADR-0007 "Amended by #101", rule 1: such a check is "reported as not counted, never run
 and part of no count"; the check-state read lists it with `isCounted: false`, and the UI leaves it out): v1
-runs `command` checks only (#34); `quiz` arrives with #36, `rubric` with #37, `hidden-task` with #39,
-`bug-hunt` with an issue not yet filed (P3 in the #50 design notes). A lesson with no check the platform
+runs `command` checks (#34) and `bug-hunt` checks (#75); `quiz` arrives with #36, `rubric` with #37,
+`hidden-task` with #39. A lesson with no check the platform
 runs (no counted check) renders as a lesson with no checks: no check bar, no Проверки tab; from #34 it shows
 the line "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" under the header
 (`checks.md` "A lesson with no counted check"). The dashboard skips it (#101 D6, `dashboard.md` "Rule for "next
