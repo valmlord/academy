@@ -19,8 +19,10 @@ export const CHECK_RUN_LOCK_CLASS = 0x63686b72;
 /**
  * Every holder of the lock is a short DB-only transaction. One that hangs would otherwise park
  * every start of the lesson on a pool connection: for up to 10 s when it is idle (createDb's
- * idle-in-transaction timeout), without bound when its statement does not end. The same 2 s bound
- * as the startup recompute's row lock (STARTUP_ROW_LOCK_TIMEOUT_MS), for the same kind of holder.
+ * idle-in-transaction timeout), and, when its statement does not end, until the waiting statement
+ * gives up after createDb's query timeout (20 s) and its rollback after the same again. The same
+ * 2 s bound as the startup recompute's row lock (STARTUP_ROW_LOCK_TIMEOUT_MS), for the same kind
+ * of holder.
  */
 export const START_LOCK_TIMEOUT_MS = 2000;
 

@@ -44,8 +44,9 @@ export interface RunHandle {
   readonly captured: Promise<void>;
 }
 
-// The first try and one immediate retry: a finish whose COMMIT applied with its answer lost answers
-// already-finished on the next call, and a delayed retry would need a timer the driver does not hold.
+// The first try and one immediate retry: a finish whose COMMIT applied although the call rejected
+// answers already-finished on the next call, and a delayed retry would need a timer the driver does
+// not hold.
 const FINISH_TRIES = 2;
 
 const STOPPED: DriverOutcome = { kind: "stopped" };
@@ -129,8 +130,9 @@ async function finishRun(
 /**
  * Runs every included check, also after one ended not-started or service-stop, so each row records
  * what the service said for that check. A discarded result goes on with the next check: the writer
- * also discards when its own first COMMIT applied with the answer lost, and the attempt is then still
- * running. A lost result leaves the run to the deadline with no later check and no finish.
+ * also discards when its own first COMMIT applied although the try rejected, and the attempt is
+ * then still running. A lost result leaves the run to the deadline with no later check and no
+ * finish.
  */
 export async function driveCheckRun(
   db: Database,

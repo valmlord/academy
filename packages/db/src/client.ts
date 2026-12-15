@@ -6,6 +6,7 @@ import {
   PoolClientDiscardedError,
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
+  QueryTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "./errors.js";
@@ -25,6 +26,13 @@ export interface CreateDbOptions {
    * in ms: 1 to MAX_TIMEOUT_MS, IDLE_IN_TRANSACTION_TIMEOUT_MS when left out. Tests pass their own.
    */
   idleInTransactionTimeoutMs?: number;
+  /**
+   * How long pg waits for a statement's answer, from when the statement is issued, in ms: 1 to
+   * MAX_TIMEOUT_MS, QUERY_TIMEOUT_MS when left out. A statement outside db.transaction with no
+   * answer by then rejects with drizzle's error over QueryTimeoutError, and its client is removed
+   * from the pool; createDb's doc says what a db.transaction does. Tests pass a shorter one.
+   */
+  queryTimeoutMs?: number;
 }
 
 /**
@@ -47,16 +55,39 @@ const CONNECTION_TIMEOUT_MS = 5_000;
  */
 const IDLE_IN_TRANSACTION_TIMEOUT_MS = 10_000;
 
+/**
+ * pg's `query_timeout` for every pool createDb makes, in ms; pg's own default is no bound. pg
+ * starts it for each statement when the statement is issued, so a statement outside a transaction
+ * whose answer has not come back within it rejects, and pg-pool removes its client: a statement on
+ * a half-open connection no longer keeps its client checked out (#454). In a db.transaction
+ * drizzle's rollback waits behind the statement that gave up and gets its own bound, so the
+ * transaction rejects up to twice this after that statement was issued. Its client is kept only
+ * when pg reports it outside a transaction as the call settles and its connection has not failed:
+ * that statement ended and the rollback succeeded within the second bound, or that statement was
+ * the COMMIT and it ended within the second bound, when the rollback may still be running and the
+ * next call on that client waits behind it. Otherwise the client is discarded. 20 s: a statement
+ * that waits for a row lock behind one createDb transaction that stalls gets the lock when the
+ * server ends that holder after IDLE_IN_TRANSACTION_TIMEOUT_MS; the other 10 s are margin, the
+ * longest wait web's integration tests hold on purpose is 5 s, and it stays above the 2 s
+ * lock_timeout of the lesson lock, the stale finish and the recompute, which would otherwise log
+ * query-timeout instead of lock-timeout. A wait behind two such holders in a row is cut. pg tells
+ * the server nothing: the server may still run the statement and apply an autocommit write after
+ * the rejection, and the session of a removed client stays open outside the pool, in a lock queue
+ * until the lock comes, on a half-open connection until the server's TCP gives up.
+ */
+const QUERY_TIMEOUT_MS = 20_000;
+
 // Node runs a longer setTimeout delay after 1 ms (TimeoutOverflowWarning), and pg-pool arms both
-// of its timers with setTimeout. It is also the largest value of a Postgres integer setting.
+// of its timers with setTimeout, and pg its query timer. It is also the largest value of a Postgres
+// integer setting.
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * Returns the value if it is a safe integer from 1 to MAX_TIMEOUT_MS. 0 would mean no bound:
- * pg-pool reads it so, and pg leaves a 0 out of what it sends to the server.
+ * pg-pool and pg's query timer read it so, and pg leaves a 0 out of what it sends to the server.
  */
 export function validateTimeoutMs(
-  optionName: "connectionTimeoutMs" | "idleInTransactionTimeoutMs",
+  optionName: "connectionTimeoutMs" | "idleInTransactionTimeoutMs" | "queryTimeoutMs",
   value: unknown,
 ): number {
   if (
@@ -68,6 +99,12 @@ export function validateTimeoutMs(
     throw new InvalidTimeoutError(optionName, value, MAX_TIMEOUT_MS);
   }
   return value;
+}
+
+// Passed as one object, so the two numbers cannot be swapped at a call site.
+interface Timeouts {
+  connectionTimeoutMs: number;
+  queryTimeoutMs: number;
 }
 
 export interface DbHandle {
@@ -87,11 +124,21 @@ export interface DbHandle {
  * no connected client after `connectionTimeoutMs` rejects: with PoolConnectTimeoutError (08001)
  * when pg-pool opened a new connection for it at once and that connection did not open, with
  * PoolClientTimeoutError when pg-pool queued it, which its doc shows can also mean a database that
- * does not answer. A statement on a connection that is open is not bounded by it. The server ends
- * the session of a transaction that waits `idleInTransactionTimeoutMs` for its next statement and
- * frees its locks; the call rejects as for any lost connection once the client has learned of the
- * loss and the callback has settled. An `idle_in_transaction_session_timeout` parameter in the URL
- * wins over the option. Every other rejection is passed on as is.
+ * does not answer. A statement outside db.transaction whose answer has not come back
+ * `queryTimeoutMs` after it was issued rejects with drizzle's error over QueryTimeoutError, and
+ * pg-pool removes its client. Inside db.transaction such a statement rejects with drizzle's error
+ * over pg's code-less timeout error; the rollback waits behind it and gets the same bound, so the
+ * call rejects with QueryTimeoutError up to twice that after the statement was issued and its
+ * client is discarded. When the statement ends and the rollback succeeds within that second bound,
+ * or a COMMIT ends within it, and the connection does not fail, the client is reused, and the call
+ * rejects with the callback's own error, or for a COMMIT with QueryTimeoutError; after a COMMIT the
+ * rollback may still be running, and the next call on that client waits behind it. The server is
+ * not told, so it may still run the statement. The server ends the session of a transaction that
+ * waits `idleInTransactionTimeoutMs` for its next statement and frees its locks; the call rejects
+ * as for any lost connection once the client has learned of the loss and the callback has settled;
+ * on a connection that went silent the client never learns of it, and the transaction rejects with
+ * QueryTimeoutError instead. An `idle_in_transaction_session_timeout` parameter in the URL wins
+ * over the option. So does a `query_timeout` parameter. Every other rejection is passed on as is.
  */
 export function createDb(connectionString: string, options: CreateDbOptions = {}): DbHandle {
   assertPostgresUrl(connectionString);
@@ -103,16 +150,22 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
     options.idleInTransactionTimeoutMs === undefined
       ? IDLE_IN_TRANSACTION_TIMEOUT_MS
       : validateTimeoutMs("idleInTransactionTimeoutMs", options.idleInTransactionTimeoutMs);
+  const queryTimeoutMs =
+    options.queryTimeoutMs === undefined
+      ? QUERY_TIMEOUT_MS
+      : validateTimeoutMs("queryTimeoutMs", options.queryTimeoutMs);
   const pool = new pg.Pool({
     connectionString,
     connectionTimeoutMillis: timeoutMs,
     idle_in_transaction_session_timeout: idleInTransactionTimeoutMs,
+    query_timeout: queryTimeoutMs,
   });
   pool.on("error", options.onPoolError ?? logIdlePoolError);
   logCheckedOutClientErrors(pool);
-  wrapStatementRejections(pool, timeoutMs);
+  const timeouts = { connectionTimeoutMs: timeoutMs, queryTimeoutMs };
+  wrapStatementRejections(pool, timeouts);
   const db = drizzle(pool);
-  db.transaction = releasingTransaction(pool, timeoutMs);
+  db.transaction = releasingTransaction(pool, timeouts);
   return { db, close: () => pool.end() };
 }
 
@@ -121,22 +174,26 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
  * begin keeps the client checked out forever; after `max` such failures every checkout waits. The
  * upstream fix for the begin leak ships only in the 1.0 release candidates; the begin-leak handling
  * can go with that upgrade, the lost-connection and timeout handling below is not part of that fix.
- * A client goes back to the pool only when its transaction began and it is idle afterwards: a failed
- * begin can leave a dead client that still reports idle, and a failed rollback leaves a live one
- * inside the transaction. A checkout that one of pg-pool's two timeouts rejects becomes
- * PoolClientTimeoutError or PoolConnectTimeoutError (withTimeoutCode). Any other rejection
- * reaches the caller as is (pg-pool's from the checkout, drizzle's after it) unless the client
- * emitted an `error` event while this call held it and the rejection is not the callback's own
- * error. pg emits that event, and refuses every later query on the client, when the socket closes
- * or fails or the server sends an error outside a query; drizzle's rollback on that client then
- * rejects with no code and replaces the original error, so the call rejects with
- * TransactionConnectionLostError (08006) over drizzle's error instead. A callback error that
- * drizzle rethrows means its rollback succeeded, so it is passed on as is.
+ * A client goes back to the pool only when its transaction began and it is idle afterwards: a
+ * failed begin can leave a dead client that still reports idle, and a failed rollback can leave a
+ * live one inside the transaction. A checkout that one of pg-pool's two timeouts rejects becomes
+ * PoolClientTimeoutError or PoolConnectTimeoutError (withTimeoutCode). Any other rejection reaches
+ * the caller as is (pg-pool's from the checkout, drizzle's after it) unless the client emitted an
+ * `error` event while this call held it and the rejection is not the callback's own error. pg emits
+ * that event, and refuses every later query on the client, when the socket closes or fails or the
+ * server sends an error outside a query; drizzle's rollback on that client then rejects with no
+ * code and replaces the original error, so the call rejects with TransactionConnectionLostError
+ * (08006) over drizzle's error instead. A callback error that drizzle rethrows means its rollback
+ * succeeded, so it is passed on as is. A rejection that is not the callback's own error and is
+ * drizzle's error over pg's query timeout, of the begin, the commit or the rollback, becomes
+ * QueryTimeoutError; after the commit's, the transaction may have committed. "Idle" above is pg's
+ * transaction status: after a commit that answered within its rollback's bound the client is idle
+ * while that rollback may still be running, and the next call on the client waits behind it.
  */
-function releasingTransaction(pool: pg.Pool, timeoutMs: number): Database["transaction"] {
+function releasingTransaction(pool: pg.Pool, timeouts: Timeouts): Database["transaction"] {
   return async (run, config) => {
     const client = await pool.connect().catch((error: unknown) => {
-      throw withTimeoutCode(error, timeoutMs);
+      throw withTimeoutCode(error, timeouts.connectionTimeoutMs);
     });
     let hasBegun = false;
     let hasLostConnection = false;
@@ -163,8 +220,18 @@ function releasingTransaction(pool: pg.Pool, timeoutMs: number): Database["trans
         }
       }, config);
     } catch (error: unknown) {
-      const isLostConnectionError = hasLostConnection && !callbackRejections.includes(error);
-      throw isLostConnectionError ? new TransactionConnectionLostError(error) : error;
+      const isCallbackError = callbackRejections.includes(error);
+      // The lost connection is checked first: a loss the client learned of wins over the query
+      // timeout, also when it came after the timer fired.
+      if (hasLostConnection && !isCallbackError) {
+        throw new TransactionConnectionLostError(error);
+      }
+      // drizzle wraps every rejection of the begin, the commit and the rollback, so pg's timeout
+      // is the cause, never the caught value itself.
+      if (!isCallbackError && isQueryReadTimeout(causeOf(error))) {
+        throw new QueryTimeoutError(timeouts.queryTimeoutMs, error);
+      }
+      throw error;
     } finally {
       client.off("error", markConnectionLost);
       const isReusable = hasBegun && client.getTransactionStatus() === "I";
@@ -249,9 +316,10 @@ function logCheckedOutClientErrors(pool: pg.Pool): void {
  * becomes StatementConnectionLostError (08006) over the emitted error, which drizzle then wraps in
  * DrizzleQueryError like any query error. A rejection from one of pg-pool's two timeouts becomes
  * PoolClientTimeoutError or PoolConnectTimeoutError (withTimeoutCode), which drizzle wraps the
- * same way. Every other rejection is passed on as is.
+ * same way. A rejection that is pg's query timeout becomes QueryTimeoutError, which drizzle wraps
+ * the same way. Every other rejection is passed on as is.
  */
-function wrapStatementRejections(pool: pg.Pool, timeoutMs: number): void {
+function wrapStatementRejections(pool: pg.Pool, timeouts: Timeouts): void {
   const emittedErrors = new WeakSet<Error>();
   // From a client's pool `connect` on, idle or checked out: pg-pool removes an idle client on its
   // first `error`, so an idle client's error never becomes a statement's rejection and recording it
@@ -275,7 +343,10 @@ function wrapStatementRejections(pool: pg.Pool, timeoutMs: number): void {
       if (error instanceof Error && emittedErrors.has(error)) {
         throw new StatementConnectionLostError(error);
       }
-      throw withTimeoutCode(error, timeoutMs);
+      if (isQueryReadTimeout(error)) {
+        throw new QueryTimeoutError(timeouts.queryTimeoutMs, error);
+      }
+      throw withTimeoutCode(error, timeouts.connectionTimeoutMs);
     });
   };
   // TypeScript cannot check one function against the seven `query` overloads of @types/pg. The
@@ -291,6 +362,23 @@ function wrapStatementRejections(pool: pg.Pool, timeoutMs: number): void {
 // that expect the coded errors red; such a rejection would then be passed on as is, uncoded.
 const QUEUE_TIMEOUT_MESSAGE = "timeout exceeded when trying to connect";
 const CONNECT_TIMEOUT_MESSAGE = "Connection terminated due to connection timeout";
+
+// pg 8.23.1's fixed text for its query timeout (lib/client.js:707). It has no code, so the exact
+// text is matched; a pg upgrade that changes it turns the query timeout tests red, and such a
+// rejection would then be passed on uncoded.
+const QUERY_READ_TIMEOUT_MESSAGE = "Query read timeout";
+
+// The same "no code" rule as withTimeoutCode's: a server error with this text keeps its SQLSTATE.
+function isQueryReadTimeout(value: unknown): value is Error {
+  return (
+    value instanceof Error && !("code" in value) && value.message === QUERY_READ_TIMEOUT_MESSAGE
+  );
+}
+
+// One level only: drizzle wraps pg's error once.
+function causeOf(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "cause" in error ? error.cause : undefined;
+}
 
 /**
  * Replaces pg-pool's two timeout rejections with coded errors over them: the rejection of its queue

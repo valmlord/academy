@@ -75,8 +75,9 @@ async function tryCommit(
     return { kind: "committed", finishedAt };
   } catch (error: unknown) {
     const failure = classifyFailure(error);
-    // The check's row is already stored, by another writer or, on the retry, by this call's first try
-    // whose COMMIT applied but whose answer was lost. The stored row stands, so nothing is retried.
+    // The check's row is already stored, by another writer or, on the retry, by this call's first
+    // try whose COMMIT applied although the try rejected. The stored row stands, so nothing is
+    // retried.
     if (failure.failure === "unique-violation" && failure.constraint === "check_results_pkey") {
       return { kind: "duplicate" };
     }

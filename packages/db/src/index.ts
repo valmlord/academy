@@ -9,6 +9,7 @@ export {
   type MigrationStage,
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
+  QueryTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "./errors.js";

@@ -31,7 +31,8 @@ export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 // pool client or a new connection ends after 5 s (createDb's connection timeout), so a wait this
 // long points, for example, at several stalled holders in a row, at a lock held by a statement that
 // does not end or by a session createDb did not open, or at a connection whose server does not
-// answer.
+// answer, on which each statement gives up 20 s after it was issued (createDb's query timeout) and
+// a transaction's rollback 20 s after that, so at several such statements in a row.
 export const WAIT_RECORD_DELAY_MS = 60_000;
 
 // 70 s per included check: the workspace service ends a check with no `started` 60 s after it took
@@ -167,8 +168,12 @@ async function finishAfterStop(
 ): Promise<RunDeadlineEnd> {
   try {
     // No bound: the deadline's transaction runs after the driver's write in flight (ADR-0007 R34-15
-    // as amended by #383 and #382). A write that never settles keeps the attempt running until the
-    // next web start; the wait record names the lesson after a minute.
+    // as amended by #383 and #382). Every statement of a write settles within createDb's query
+    // timeout of being issued, the rollback after one that gave up within the same again, and a
+    // wait for a connection within 5 s, so a write settles unless its transaction callback never
+    // settles; one that never settles keeps the attempt running until the startup sweep of a later
+    // web start at which its lesson is visible finishes it. The wait record names the lesson after
+    // a minute.
     const outcome = await ended;
     if (outcome.kind === "finished") return "run-finished";
     return await finishWithRetries(chain);
