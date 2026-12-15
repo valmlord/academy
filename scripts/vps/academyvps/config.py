@@ -127,6 +127,11 @@ def _web_port(value: str) -> bool:
     return re.fullmatch(r"[1-9][0-9]{3,4}", value) is not None and FIRST_UNPRIVILEGED_PORT <= int(value) <= MAX_TCP_PORT
 
 
+def _smtp_port(value: str) -> bool:
+    # No leading zero and no sign. An SMTP port may be below 1024 (25, 465, 587), unlike WEB_PORT.
+    return re.fullmatch(r"[1-9][0-9]{0,4}", value) is not None and int(value) <= MAX_TCP_PORT
+
+
 def is_valid_origin(value: str) -> bool:
     match = ORIGIN_PATTERN.fullmatch(value)
     if match is None:
@@ -173,6 +178,12 @@ RULES: dict[str, Rule] = {
     "WORKSPACE_CPU_LIMIT": Rule(_within_cpu_count, "must be a number no larger than this host's CPU count"),
     "WORKSPACE_MEMORY_LIMIT": _pattern_rule(r"[0-9]+[mg]"),
     "TERMINAL_SHELL": _pattern_rule(r"/[A-Za-z0-9/_.-]+"),
+    # Optional (ADR-0008 as amended by #223); web itself refuses a partial set at startup.
+    "SMTP_HOST": _pattern_rule(r"[A-Za-z0-9.-]{1,253}"),
+    "SMTP_PORT": Rule(_smtp_port, f"must be a port from 1 to {MAX_TCP_PORT}"),
+    "SMTP_USER": _min_length_rule(1),
+    "SMTP_PASSWORD": _min_length_rule(1),
+    "SMTP_FROM": _pattern_rule(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+"),
     **{key: _INTEGER_RULE for key in INTEGER_KEYS},
 }
 

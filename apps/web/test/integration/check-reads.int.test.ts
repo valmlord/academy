@@ -27,7 +27,7 @@ const STARTED_AT = new Date("2026-12-01T09:00:00Z");
 
 function sessionOf(userId: string): () => Promise<SessionData> {
   return async () => ({
-    user: { id: userId, email: `${userId}@example.com` },
+    user: { id: userId, email: `${userId}@example.com`, name: "Learner" },
     session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
   });
 }

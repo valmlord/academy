@@ -1,6 +1,7 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
 
-// Every Russian UI string of apps/web lives here; nowhere else.
+// Every Russian UI string of apps/web lives here, except the two mail texts in lib/mail/texts.ts (#223
+// decision a); nowhere else.
 // The copy is closed: each string is quoted from design/flows/ia.md or from the Copy table of a ready
 // page's acceptance notes, never invented. Tests import these constants instead of repeating the text.
 
@@ -21,11 +22,86 @@ export const signInBusyLabel = "Входим...";
 export const emptyEmailError = "Введите почту";
 export const emptyPasswordError = "Введите пароль";
 export const wrongCredentialsMessage = "Неверная почта или пароль";
-export const noUserHint = "Пользователя создаёт скрипт seed, см. README";
 export const serverUnreachableMessage =
   "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.";
+// Sign-in only (AC7), its resend included; the other account forms use accountTooManyAttemptsMessage.
 export const tooManyAttemptsMessage = "Слишком много попыток входа. Подождите и попробуйте снова.";
 export const signedOutNote = "Вы вышли";
+
+// design/pages/sign-in/acceptance.md, Copy (#223): the links under the form, the arrival notices, the
+// not-confirmed message and the resend. The link errors are design/flows/accounts.md F24.
+export const forgotPasswordLabel = "Забыли пароль?";
+export const verifiedNotice = "Почта подтверждена. Войдите.";
+export const passwordResetNotice = "Пароль изменён. Войдите с новым паролем.";
+export const accountDeletedNotice = "Аккаунт удалён";
+export const notConfirmedMessage =
+  "Почта не подтверждена. Откройте ссылку из письма или отправьте письмо снова.";
+export const resendLabel = "Отправить письмо снова";
+export const resentMessage = "Письмо отправлено снова";
+export const linkExpiredMessage = "Ссылка устарела.";
+export const linkInvalidMessage = "Ссылка недействительна.";
+export const linkResendHint = "Введите почту и отправьте письмо снова.";
+
+// design/flows/accounts.md "Common to every form" and F23: the account forms' rate-limit message, the
+// password length errors and the malformed address.
+export const accountTooManyAttemptsMessage = "Слишком много попыток. Подождите и попробуйте снова.";
+export const passwordTooShortError = "Пароль короче 8 символов";
+export const passwordTooLongError = "Пароль длиннее 128 символов";
+export const malformedEmailError = "Введите почту в виде name@example.com";
+
+// design/pages/sign-up/acceptance.md, Copy (F23). signUpLabel is also sign-in's link to this page.
+export const signUpTitle = "Регистрация";
+export const nameLabel = "Имя";
+export const signUpLabel = "Зарегистрироваться";
+export const signUpBusyLabel = "Регистрируем...";
+export const emptyNameError = "Введите имя";
+export const checkEmailTitle = "Проверьте почту";
+export function signUpSentText(email: string): string {
+  return `Откройте ссылку из письма, отправленного на ${email}. Ссылка действует 1 час. Если письма нет, а адрес уже зарегистрирован, войдите или восстановите пароль.`;
+}
+export const toSignInLabel = "Ко входу";
+
+// design/pages/reset-password/acceptance.md, Copy (F25). sendingBusyLabel and savingBusyLabel are also the
+// account page's busy labels.
+export const resetPasswordTitle = "Восстановление пароля";
+export const sendLinkLabel = "Отправить ссылку";
+export const sendingBusyLabel = "Отправляем...";
+export function resetSentText(email: string): string {
+  return `Если адрес ${email} зарегистрирован, мы отправили на него ссылку. Она действует 1 час.`;
+}
+export const newPasswordLabel = "Новый пароль";
+export const savePasswordLabel = "Сохранить пароль";
+export const savingBusyLabel = "Сохраняем...";
+export const resetLinkInvalidMessage = "Ссылка устарела или недействительна. Запросите новую.";
+
+// design/pages/account/acceptance.md, Copy (F26-F29), and its "Not drawn" strings from accounts.md.
+// accountTitle is also the user menu item.
+export const accountTitle = "Аккаунт";
+export const profileHeading = "Профиль";
+export const myCoursesHeading = "Мои курсы";
+export const passwordSectionHeading = "Пароль";
+export const exitSectionHeading = "Выход и удаление";
+export const newEmailLabel = "Новая почта";
+export const currentPasswordLabel = "Текущий пароль";
+export const saveLabel = "Сохранить";
+export const changeEmailLabel = "Изменить почту";
+export const changePasswordLabel = "Сменить пароль";
+export const deleteAccountLabel = "Удалить аккаунт";
+export const deleteLabel = "Удалить";
+export const deleteBusyLabel = "Удаляем...";
+export const nameSavedMessage = "Имя сохранено";
+export function emailChangeSentMessage(newEmail: string): string {
+  return `Мы отправили ссылку на ${newEmail}. Почта сменится, когда вы её откроете. Ссылка действует 1 час.`;
+}
+export const passwordChangedMessage = "Пароль изменён. На других устройствах выполнен выход.";
+export const emailChangedMessage = "Почта изменена";
+export const emailLinkInvalidMessage = "Ссылка устарела или недействительна. Измените почту снова.";
+export const sameEmailError = "Это ваша текущая почта";
+export const wrongCurrentPasswordError = "Неверный текущий пароль";
+export const wrongPasswordError = "Неверный пароль";
+export const deleteDialogTitle = "Удалить аккаунт?";
+export const deleteDialogDescription =
+  "Удалятся прогресс, попытки, рабочие папки и разборы ментора. Восстановить их нельзя.";
 
 // design/flows/ia.md, table "Action labels": "sign in", "retry a failed load or start".
 export const signInLabel = "Войти";

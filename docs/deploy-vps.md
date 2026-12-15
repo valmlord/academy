@@ -46,6 +46,12 @@ reaches it, `<public-ip>` the host's public address.
    and each key's rule live in `scripts/vps/academyvps/config.py`. No value may hold whitespace, a quote, `$`, `#` or
    a backslash.
 
+   The confirmation and reset mails go out through SMTP when the five optional keys `SMTP_HOST`, `SMTP_PORT`,
+   `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` are set (host, port and from together, user and password together;
+   web refuses a partial set at startup). The SMTP password must pass the same value rule: no whitespace, quote, `$`,
+   `#` or backslash. Without these keys no mail is sent, and each confirmation or reset link is written to
+   `docker compose logs web`, where it works for an hour.
+
 5. Check the file:
 
    ```sh

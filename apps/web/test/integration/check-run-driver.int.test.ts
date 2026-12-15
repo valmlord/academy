@@ -184,7 +184,7 @@ function launch(s: Started, port: CheckRunPort): RunHandle {
 
 function sessionOf(userId: string): () => Promise<SessionData> {
   return async () => ({
-    user: { id: userId, email: `${userId}@example.com` },
+    user: { id: userId, email: `${userId}@example.com`, name: "Learner" },
     session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
   });
 }

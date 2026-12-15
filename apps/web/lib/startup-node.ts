@@ -41,6 +41,13 @@ export async function runStartup(): Promise<void> {
       CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS,
     },
     publicOriginEnv: { ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN },
+    smtpEnv: {
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    },
     readHoldEnv: { ACADEMY_E2E_READ_HOLD: process.env.ACADEMY_E2E_READ_HOLD },
     migrate: (url) => migrateDatabase(url),
     exit: (code) => process.exit(code),

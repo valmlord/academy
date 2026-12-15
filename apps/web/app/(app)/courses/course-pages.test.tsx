@@ -44,7 +44,7 @@ import CatalogPage from "./[courseId]/page";
 // shows the course error, the readable course beside it renders. Then the layout's top bar, which reads no course.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 

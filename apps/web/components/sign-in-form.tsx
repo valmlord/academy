@@ -1,52 +1,99 @@
 "use client";
 
-import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
 import {
   type FormEvent,
   type ReactElement,
+  type ReactNode,
   type RefObject,
-  useEffect,
   useRef,
   useState,
 } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  BusySubmitButton,
+  emailErrorOf,
+  FieldErrorText,
+  fieldErrorText,
+  invalidProps,
+  MessageAlert,
+  RetryAction,
+  useMessagePlace,
+  useSingleFlight,
+} from "@/components/auth-form-parts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
+import { postAuth } from "@/lib/auth-form";
+import { outcomeFor } from "@/lib/auth-outcome";
 import {
+  accountDeletedNotice,
   emailLabel,
   emptyEmailError,
   emptyPasswordError,
-  noUserHint,
+  forgotPasswordLabel,
+  linkExpiredMessage,
+  linkInvalidMessage,
+  linkResendHint,
+  notConfirmedMessage,
   passwordLabel,
-  retryLabel,
+  passwordResetNotice,
+  resendLabel,
+  resentMessage,
   serverUnreachableMessage,
   signedOutNote,
   signInBusyLabel,
   signInLabel,
   signInTitle,
+  signUpLabel,
   tooManyAttemptsMessage,
+  verifiedNotice,
   wrongCredentialsMessage,
 } from "@/lib/copy";
+import { RESET_PASSWORD_PATH, SIGN_UP_PATH, VERIFIED_CALLBACK_PATH } from "@/lib/next-path";
 
 // design/pages/sign-in: one message place above the form, focus moved to it when its text is set
-// (no role="alert": sign-in has no live container, ia.md R2).
+// (no role="alert": sign-in has no live container, ia.md R2). From #223 the place also holds the arrival
+// notices (shown, never focused) and the not-confirmed and link errors with their resend.
 
-const SIGN_IN_ENDPOINT = "/api/auth/sign-in/email";
-const STATUS_TOO_MANY_REQUESTS = 429;
-// Better Auth answers 401 to wrong credentials and 400 to a malformed body; both read as AC4.
-const CREDENTIAL_STATUSES = new Set([400, 401]);
+export type SignInArrival = "verified" | "reset" | "deleted";
+export type SignInLinkError = "expired" | "invalid";
 
-type Message = "wrong-credentials" | "no-user" | "server-unreachable" | "too-many-attempts";
+type ResendableMessage =
+  | { kind: "not-confirmed"; isResent: boolean }
+  | { kind: "link-error"; link: SignInLinkError; isResent: boolean };
+
+type Message =
+  | ResendableMessage
+  | { kind: "wrong-credentials" }
+  | { kind: "too-many" }
+  | {
+      kind: "server";
+      retry: { action: "sign-in" } | { action: "resend"; base: ResendableMessage };
+    };
+
+interface FieldErrors {
+  email: string | null;
+  password: string | null;
+}
+
+const NO_FIELD_ERRORS: FieldErrors = { email: null, password: null };
+
+const ARRIVAL_NOTICE: Record<SignInArrival, string> = {
+  verified: verifiedNotice,
+  reset: passwordResetNotice,
+  deleted: accountDeletedNotice,
+};
 
 export interface SignInFormProps {
   /** Already validated on the server (safeNextPath). */
   next: string;
   signedOut: boolean;
-  /** Whether no user exists at all (AC5); a server action. */
-  needsSeedHint: () => Promise<boolean>;
+  /** The notice of `?verified=1`, `?reset=1` or `?deleted=1`; null when a link error is shown instead. */
+  arrival: SignInArrival | null;
+  /** The verify-email link's `?error=`, already reduced to the two drawn texts on the server. */
+  linkError: SignInLinkError | null;
   fetchImpl?: typeof fetch;
   navigate?: (path: string) => void;
 }
@@ -54,91 +101,104 @@ export interface SignInFormProps {
 export function SignInForm({
   next,
   signedOut,
-  needsSeedHint,
+  arrival,
+  linkError,
   fetchImpl = (input, init) => fetch(input, init),
   navigate = (path) => window.location.assign(path),
 }: SignInFormProps): ReactElement {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState({ email: false, password: false });
-  const [message, setMessage] = useState<{ kind: Message; shown: number } | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-  // A ref, not state: a second Enter in the same tick must already see the request in flight.
-  const inFlight = useRef(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(NO_FIELD_ERRORS);
+  const [isNoticeShown, setIsNoticeShown] = useState(arrival !== null);
+  const messages = useMessagePlace<Message>(
+    linkError === null ? null : { kind: "link-error", link: linkError, isResent: false },
+    true,
+  );
+  const signInFlight = useSingleFlight();
+  const resendFlight = useSingleFlight();
   const emailInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
-  const messageBox = useRef<HTMLDivElement>(null);
 
-  // `shown` changes on every outcome, so the same message twice still takes focus.
-  useEffect(() => {
-    if (message !== null) messageBox.current?.focus();
-  }, [message]);
-
-  function show(kind: Message): void {
-    setMessage((previous) => ({ kind, shown: (previous?.shown ?? 0) + 1 }));
-  }
-
-  async function credentialMessage(): Promise<Message> {
-    try {
-      return (await needsSeedHint()) ? "no-user" : "wrong-credentials";
-    } catch {
-      // The hint is optional help; without it the wrong-credentials message is still right.
-      return "wrong-credentials";
-    }
-  }
-
-  async function send(): Promise<void> {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setIsBusy(true);
-    setMessage(null);
-    let outcome: Message;
-    try {
-      const response = await fetchImpl(SIGN_IN_ENDPOINT, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      if (response.ok) {
-        navigate(next);
-        return;
+  function send(): void {
+    signInFlight.run(async () => {
+      messages.clear();
+      setIsNoticeShown(false);
+      const answer = await postAuth(fetchImpl, "/sign-in/email", { email, password });
+      const outcome = outcomeFor("sign-in", answer);
+      switch (outcome.kind) {
+        case "done":
+          navigate(next);
+          return "leaving";
+        case "not-confirmed":
+          setPassword("");
+          messages.show({ kind: "not-confirmed", isResent: false });
+          return undefined;
+        case "wrong-credentials":
+        case "too-many":
+          setPassword("");
+          messages.show({ kind: outcome.kind });
+          return undefined;
+        default:
+          messages.show({ kind: "server", retry: { action: "sign-in" } });
+          return undefined;
       }
-      if (CREDENTIAL_STATUSES.has(response.status)) outcome = await credentialMessage();
-      else if (response.status === STATUS_TOO_MANY_REQUESTS) outcome = "too-many-attempts";
-      else outcome = "server-unreachable";
-    } catch {
-      outcome = "server-unreachable";
+    });
+  }
+
+  function resend(base: ResendableMessage): void {
+    const emailError = emailErrorOf(emailInput.current, email);
+    setFieldErrors((previous) => ({ ...previous, email: emailError }));
+    if (emailError !== null) {
+      emailInput.current?.focus();
+      return;
     }
-    if (outcome !== "server-unreachable") setPassword("");
-    inFlight.current = false;
-    setIsBusy(false);
-    show(outcome);
+    resendFlight.run(async () => {
+      const answer = await postAuth(fetchImpl, "/send-verification-email", {
+        email,
+        callbackURL: VERIFIED_CALLBACK_PATH,
+      });
+      const outcome = outcomeFor("resend", answer);
+      if (outcome.kind === "done") messages.show({ ...base, isResent: true });
+      else if (outcome.kind === "too-many") messages.show({ kind: "too-many" });
+      else if (outcome.kind === "field-error") {
+        setFieldErrors((previous) => ({ ...previous, email: fieldErrorText(outcome.error) }));
+        emailInput.current?.focus();
+      } else messages.show({ kind: "server", retry: { action: "resend", base } });
+      return undefined;
+    });
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (inFlight.current) return;
-    const isEmailEmpty = email.trim() === "";
-    const isPasswordEmpty = password === "";
-    setFieldErrors({ email: isEmailEmpty, password: isPasswordEmpty });
-    if (isEmailEmpty) {
+    if (signInFlight.isBusy) return;
+    const errors: FieldErrors = {
+      email: email.trim() === "" ? emptyEmailError : null,
+      password: password === "" ? emptyPasswordError : null,
+    };
+    setFieldErrors(errors);
+    if (errors.email !== null) {
       emailInput.current?.focus();
       return;
     }
-    if (isPasswordEmpty) {
+    if (errors.password !== null) {
       passwordInput.current?.focus();
       return;
     }
-    void send();
+    send();
   }
 
-  function retry(): void {
+  function retry(message: Extract<Message, { kind: "server" }>): void {
+    if (message.retry.action === "resend") {
+      resend(message.retry.base);
+      return;
+    }
     // The retry button removes itself with the message; focus goes to the submit button (ia.md R2).
     submitButton.current?.focus();
-    void send();
+    send();
   }
 
+  const message = messages.message;
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
@@ -146,9 +206,21 @@ export function SignInForm({
         {signedOut ? <CardDescription>{signedOutNote}</CardDescription> : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {message === null ? null : (
-          <MessageBox kind={message.kind} boxRef={messageBox} onRetry={retry} />
-        )}
+        {message !== null ? (
+          <SignInMessage
+            message={message}
+            boxRef={messages.boxRef}
+            onRetry={retry}
+            onResend={resend}
+          />
+        ) : arrival !== null && isNoticeShown ? (
+          <MessageAlert
+            idPrefix="sign-in-notice"
+            tone="success"
+            title={ARRIVAL_NOTICE[arrival]}
+            isFocusable={false}
+          />
+        ) : null}
         {/* POST keeps the fields out of the URL if Enter submits the server-rendered form before
             hydration attaches onSubmit; a GET would put the password into history and Referer. */}
         <form method="post" noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
@@ -164,12 +236,9 @@ export function SignInForm({
                 autoFocus
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                aria-invalid={fieldErrors.email ? true : undefined}
-                aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                {...invalidProps("email-error", fieldErrors.email)}
               />
-              {fieldErrors.email ? (
-                <FieldErrorText id="email-error" text={emptyEmailError} />
-              ) : null}
+              <FieldErrorText id="email-error" text={fieldErrors.email} />
             </Field>
             <Field>
               <FieldLabel htmlFor="password">{passwordLabel}</FieldLabel>
@@ -181,74 +250,93 @@ export function SignInForm({
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={fieldErrors.password ? true : undefined}
-                aria-describedby={fieldErrors.password ? "password-error" : undefined}
+                {...invalidProps("password-error", fieldErrors.password)}
               />
-              {fieldErrors.password ? (
-                <FieldErrorText id="password-error" text={emptyPasswordError} />
-              ) : null}
+              <FieldErrorText id="password-error" text={fieldErrors.password} />
             </Field>
           </div>
-          <Button
-            ref={submitButton}
-            type="submit"
+          <BusySubmitButton
+            buttonRef={submitButton}
+            isBusy={signInFlight.isBusy}
+            label={signInLabel}
+            busyLabel={signInBusyLabel}
             className="w-full"
-            aria-disabled={isBusy ? true : undefined}
-            aria-busy={isBusy ? true : undefined}
-          >
-            {isBusy ? <Spinner role="presentation" aria-hidden aria-label={undefined} /> : null}
-            {isBusy ? signInBusyLabel : signInLabel}
-          </Button>
+          />
         </form>
+        <p className="flex flex-wrap justify-between gap-2 text-sm">
+          <Link href={RESET_PASSWORD_PATH} className={inlineLinkClassName}>
+            {forgotPasswordLabel}
+          </Link>
+          <Link href={SIGN_UP_PATH} className={inlineLinkClassName}>
+            {signUpLabel}
+          </Link>
+        </p>
       </CardContent>
     </Card>
   );
 }
 
-// Not shadcn's FieldError: it renders role="alert", and sign-in has no live container (ia.md R2).
-function FieldErrorText({ id, text }: { id: string; text: string }): ReactElement {
-  return (
-    <p id={id} className="text-sm text-destructive">
-      {text}
-    </p>
-  );
-}
-
-interface MessageBoxProps {
-  kind: Message;
+interface SignInMessageProps {
+  message: Message;
   boxRef: RefObject<HTMLDivElement | null>;
-  onRetry: () => void;
+  onRetry: (message: Extract<Message, { kind: "server" }>) => void;
+  onResend: (base: ResendableMessage) => void;
 }
 
-function MessageBox({ kind, boxRef, onRetry }: MessageBoxProps): ReactElement {
-  const isWarning = kind === "server-unreachable" || kind === "too-many-attempts";
-  const title = {
-    "wrong-credentials": wrongCredentialsMessage,
-    "no-user": wrongCredentialsMessage,
-    "server-unreachable": serverUnreachableMessage,
-    "too-many-attempts": tooManyAttemptsMessage,
-  }[kind];
-  return (
-    <Alert
-      ref={boxRef}
-      variant={isWarning ? "warning" : "destructive"}
-      role="group"
-      tabIndex={-1}
-      aria-labelledby="sign-in-message-title"
-      aria-describedby={kind === "no-user" ? "sign-in-message-description" : undefined}
-    >
-      {isWarning ? <TriangleAlertIcon aria-hidden /> : <CircleXIcon aria-hidden />}
-      <AlertTitle id="sign-in-message-title">{title}</AlertTitle>
-      {kind === "no-user" ? (
-        <AlertDescription id="sign-in-message-description">{noUserHint}</AlertDescription>
-      ) : null}
-      {kind === "server-unreachable" ? (
-        <div className="col-start-2 mt-2">
-          <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-            {retryLabel}
-          </Button>
-        </div>
-      ) : null}
-    </Alert>
-  );
+function SignInMessage({ message, boxRef, onRetry, onResend }: SignInMessageProps): ReactElement {
+  const idPrefix = "sign-in-message";
+  switch (message.kind) {
+    case "wrong-credentials":
+      return (
+        <MessageAlert
+          idPrefix={idPrefix}
+          tone="destructive"
+          title={wrongCredentialsMessage}
+          boxRef={boxRef}
+        />
+      );
+    case "too-many":
+      return (
+        <MessageAlert
+          idPrefix={idPrefix}
+          tone="warning"
+          title={tooManyAttemptsMessage}
+          boxRef={boxRef}
+        />
+      );
+    case "server":
+      return (
+        <MessageAlert
+          idPrefix={idPrefix}
+          tone="warning"
+          title={serverUnreachableMessage}
+          action={<RetryAction onRetry={() => onRetry(message)} />}
+          boxRef={boxRef}
+        />
+      );
+    default: {
+      const isLinkError = message.kind === "link-error";
+      const descriptions: ReactNode[] = isLinkError ? [linkResendHint] : [];
+      if (message.isResent) descriptions.push(resentMessage);
+      const title = !isLinkError
+        ? notConfirmedMessage
+        : message.link === "expired"
+          ? linkExpiredMessage
+          : linkInvalidMessage;
+      return (
+        <MessageAlert
+          idPrefix={idPrefix}
+          tone="destructive"
+          title={title}
+          descriptions={descriptions}
+          action={
+            <Button type="button" variant="secondary" size="sm" onClick={() => onResend(message)}>
+              {resendLabel}
+            </Button>
+          }
+          boxRef={boxRef}
+        />
+      );
+    }
+  }
 }

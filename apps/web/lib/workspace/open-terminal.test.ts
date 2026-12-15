@@ -38,7 +38,7 @@ afterAll(() => {
 
 function session(userId: string, expiresAt: Date | string = new Date(NOW + DAY_MS)) {
   const data: SessionData = {
-    user: { id: userId, email: "learner@example.com" },
+    user: { id: userId, email: "learner@example.com", name: "Learner" },
     session: { expiresAt: new Date(NOW + DAY_MS) },
   };
   // A string stands for what a cache may hand back at runtime despite the declared Date.
