@@ -2,7 +2,7 @@
 
 - Status: Proposed (Stepan accepts it in the #38 A1 PR)
 - Date: 2026-12-04
-- Issue: #38 (store and delete); #327 (capture); #324 (reading)
+- Issue: #38 (store and delete); #327 (capture); #324 (reading); #466 (a stopped reader during a shutdown)
 
 ## Context
 The mentor (#37) and the transcript panel (#74) read how the learner drove the agent CLI in a workspace. The CLI
@@ -90,10 +90,16 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    than the attempt had, or none, or answer not found, and a file it opened before the delete is sent to its end, also
    after the delete answered 204. The service sets no timeout on a read: a client that stops reading can keep the file
    open, memory of the service in use and a shutdown of the service waiting until it disconnects or the process is
-   killed. The reader's checks are separate calls on path names, so whoever can write in the store could swap a
-   directory between them; that is the service, which changes a stored attempt only by renaming it into place and by
-   deleting it, and the holders of the Docker socket or the volume (residual 9), who can read the store without this
-   route.
+   killed. A shutdown sets no bound of its own on such a client (#466): a bound would have to tell it from a client that
+   reads slowly and from a request whose handler still works, and the container's stop timeout ends it in any case.
+   After the last byte of a body a shutdown also waits, again without a bound of its own, until the client has closed
+   its side of the connection or, if the client sends nothing more on it, Node's keep-alive timeout closes the
+   connection, because what the client has not received is lost when the container stops. A client that asked for
+   `Connection: close`, or whose body was already handed to the system when the shutdown began, gets no such wait and
+   can lose the end of the body. The reader's checks are separate calls on path names, so whoever can write in the store
+   could swap a directory between them; that is the service, which changes a stored attempt only by renaming it into
+   place and by deleting it, and the holders of the Docker socket or the volume (residual 9), who can read the store
+   without this route.
 
 ## Alternatives considered
 - Web owns the store: web has no Docker access, so the bytes travel through the service anyway, and the store gets
