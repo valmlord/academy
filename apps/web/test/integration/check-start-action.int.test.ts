@@ -100,7 +100,7 @@ async function courseById(courseId: unknown): Promise<CourseLookup> {
 
 function sessionData(userId: string): SessionData {
   return {
-    user: { id: userId, email: `${userId}@example.com` },
+    user: { id: userId, email: `${userId}@example.com`, name: "Learner" },
     session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
   };
 }

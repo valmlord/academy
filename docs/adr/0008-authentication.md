@@ -242,3 +242,37 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     owner's local stack or a dev server, runs it once its operator puts the variable in its environment by any of the
     paths above; it then exposes the hold to that web's own signed-in clients, under the single-user model of the
     Context.
+- Amended by #223 (Accepted, Stepan 2026-12-15): accounts for more than one learner. The text above stays; the
+  text here wins.
+  - Item 1: sign-up, required email confirmation and password reset are on; `disableSignUp` is gone. A user with
+    an unconfirmed address cannot sign in (403 `EMAIL_NOT_VERIFIED`); the confirmation link does not sign in.
+    Password reset ends every session of the user. Change of name, email (confirmed through a link to the new
+    address) and password (ends other sessions) and account deletion are enabled.
+  - Mail: plain SMTP through nodemailer, configured by `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+    `SMTP_FROM`. All empty: no mail is sent and web logs one line per mail with its link. A partial configuration
+    stops web at startup. The send is never awaited and never fails the request; a failure is logged with an error
+    code only.
+  - Item 7: Better Auth's limiter stays the only one. Its built-in limits cover the new endpoints (3 per 10 s on
+    `/sign-up*`, `/change-password`, `/change-email`; 3 per 60 s on `/request-password-reset`,
+    `/send-verification-email`), and one custom rule adds 3 per 10 s on `/delete-user`, which checks a password.
+  - Item 8: public pages are `/sign-in`, `/sign-up` and `/reset-password`; everything else needs a session.
+    `needsSeedHint` is removed with its allowlist entry, so no database read outside the DAL remains.
+  - Item 10: the seed creates, repairs or re-keys the owner, the `SEED_EMAIL` user, always with a confirmed
+    address, and leaves other users alone. Migration `0004_verify_existing_users` marks existing users confirmed.
+    The owner has no rights in the app beyond their own account; there is no admin UI.
+  - Item 12: deletion requires the password, checked on the server (a before-hook refuses `/delete-user` without
+    one). Before any row is deleted, web removes the user's working folders (every lesson of the course content)
+    and transcripts through the workspace service; if that fails or the service is down, nothing is deleted and the
+    request fails. The FK cascade then removes progress, attempts, check results, closures, mentor reviews,
+    sessions and accounts; the transcripts are deleted once more afterwards.
+  - Consequences, "Multi-user features (#50 excludes them) would need sign-up or an admin path and a review of
+    items 7, 9 and 10." reads "Several learners sign up since #223; items 7, 8, 10 and 12 were reviewed for it."
+    Context's "one learner, who is also its operator" now describes the owner only.
+  - Residuals: endpoints the pages do not use (`/list-sessions`, `/revoke-session*`, `/delete-user/callback`,
+    `/update-user` fields other than `name`, ...) stay reachable and authenticate themselves. Without a proxy that
+    sets `X-Forwarded-For`, every client of a production-mode web shares one limiter bucket per path. The
+    email-change link signs in the browser it is opened in when that browser has no session (Better Auth 1.7.14).
+    Without SMTP the web log holds working confirmation and reset links for an hour, readable by whoever reads that
+    log. Working folders of lessons no longer in the course content are not removed on deletion. ADR-0013 residual
+    7 stays: web records no deletion start and checks none before a capture.
+  - Out of scope: public hosting, billing, who pays for a learner's agent tokens, an active-sessions list.

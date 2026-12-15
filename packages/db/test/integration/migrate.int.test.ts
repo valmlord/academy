@@ -84,6 +84,7 @@ async function waitForLockWaiter(url: string): Promise<void> {
 
 const PRE_101_MIGRATIONS = ["0000_init", "0001_auth"];
 const PRE_162_MIGRATIONS = [...PRE_101_MIGRATIONS, "0002_check_limits"];
+const PRE_223_MIGRATIONS = [...PRE_162_MIGRATIONS, "0003_attempt_arrays"];
 const CONSTRAINTS_OF_162 = [
   "attempts_included_check_ids_dims_check",
   "attempts_included_check_ids_empty_check",
@@ -99,6 +100,8 @@ const COLUMNS_OF_101 = [
   "message",
   "raw_error",
 ];
+// Left out of the same comparison: 0004_verify_existing_users sets it on every existing user (#223).
+const COLUMNS_OF_223 = ["email_verified"];
 const SEEDED_TABLES = ["users", "enrollments", "lesson_progress", "attempts", "check_results"];
 
 /**
@@ -146,7 +149,7 @@ async function slowMigrationsFolder(): Promise<string> {
   return folder;
 }
 
-/** Every row of the seeded tables as jsonb text (timestamps as text), without the #101 columns. */
+/** Every row of the seeded tables as jsonb text (timestamps as text), without the #101 and #223 columns. */
 async function seededRows(url: string): Promise<Record<string, unknown>[]> {
   const rows: Record<string, unknown>[] = [];
   for (const table of SEEDED_TABLES) {
@@ -155,7 +158,7 @@ async function seededRows(url: string): Promise<Record<string, unknown>[]> {
       ...(await queryRows(
         url,
         `SELECT '${table}' AS source, (to_jsonb(t) - $1::text[])::text AS row FROM ${table} t ORDER BY 2`,
-        [COLUMNS_OF_101],
+        [[...COLUMNS_OF_101, ...COLUMNS_OF_223]],
       )),
     );
   }
@@ -324,6 +327,29 @@ describe("migrateDatabase", () => {
         "SELECT included_check_ids::text AS ids, included_check_kinds::text AS kinds FROM attempts",
       ),
     ).toEqual([{ ids: "{}", kinds: "{}" }]);
+    expect(await journalRows(url)).toHaveLength(journalEntryCount());
+  });
+
+  it("I-upgrade-223 marks every existing user confirmed across 0004", async () => {
+    const url = await database();
+    const folder = await migrationsFolderWith(PRE_223_MIGRATIONS);
+    try {
+      await migrateDatabase(url, { migrationsFolder: folder });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+    await queryRows(
+      url,
+      `INSERT INTO users (id, name, email, email_verified)
+       VALUES ('u-unconfirmed', 'A', 'a@example.invalid', false), ('u-confirmed', 'B', 'b@example.invalid', true)`,
+    );
+
+    await migrateDatabase(url);
+
+    expect(await queryRows(url, "SELECT id, email_verified FROM users ORDER BY id")).toEqual([
+      { id: "u-confirmed", email_verified: true },
+      { id: "u-unconfirmed", email_verified: true },
+    ]);
     expect(await journalRows(url)).toHaveLength(journalEntryCount());
   });
 

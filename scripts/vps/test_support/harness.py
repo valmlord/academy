@@ -54,6 +54,11 @@ FULL_CONFIG = {
     "TERMINAL_RECONNECT_ATTEMPTS": "5",
     "TERMINAL_RELAY_MAX_SECONDS": "900",
     "TERMINAL_SHELL": "/bin/bash",
+    "SMTP_HOST": "smtp.example.com",
+    "SMTP_PORT": "587",
+    "SMTP_USER": "academy",
+    "SMTP_PASSWORD": "smtp-test-password",
+    "SMTP_FROM": "academy@example.com",
 }
 # Every argv a phase-B row may log; the shim logs argv without the leading "docker".
 READ_ONLY_PREFIXES = (

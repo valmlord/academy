@@ -22,6 +22,13 @@ import type { CourseProgressView } from "@/lib/course/view";
 import { moduleAnchorPath } from "@/lib/routes";
 import { ModuleBar } from "./module-bar";
 
+/** Copy "course line": "N of M" once a counted lesson is completed, else the no-passed text. */
+export function courseLineText({ passedLessons, totalLessons }: CourseProgressView): string {
+  return passedLessons >= 1
+    ? passedLessonsLine(passedLessons, totalLessons)
+    : noPassedLessonsMessage;
+}
+
 export interface CourseProgressProps {
   courseId: string;
   progress: CourseProgressView;
@@ -37,11 +44,7 @@ export function CourseProgress({ courseId, progress }: CourseProgressProps): Rea
   return (
     <>
       <div className="flex flex-col gap-2">
-        <p id={lineId}>
-          {passedLessons >= 1
-            ? passedLessonsLine(passedLessons, totalLessons)
-            : noPassedLessonsMessage}
-        </p>
+        <p id={lineId}>{courseLineText(progress)}</p>
         <Progress
           value={passedLessons}
           max={totalLessons}

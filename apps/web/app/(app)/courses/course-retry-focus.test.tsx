@@ -31,7 +31,7 @@ import CatalogPage from "./[courseId]/page";
 // The top bar is outside `main`, the retry's block on both pages.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 

@@ -14,7 +14,7 @@ import DashboardPage from "./page";
 const SKELETON = '[data-slot="skeleton"]';
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 

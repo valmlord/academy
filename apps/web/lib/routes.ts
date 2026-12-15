@@ -29,3 +29,8 @@ export function lessonPathCourseId(pathname: string | null): string | undefined 
   if (pathname === null) return undefined;
   return LESSON_PATH.exec(pathname)?.[1];
 }
+
+/** The account page (design/pages/account, #223). */
+export const ACCOUNT_PATH = "/account";
+/** Where the email-change link lands (F27.5); relative, as Better Auth's callback check requires. */
+export const EMAIL_CHANGED_CALLBACK_PATH = `${ACCOUNT_PATH}?email=changed`;

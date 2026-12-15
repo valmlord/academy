@@ -16,7 +16,7 @@ REFUSED_ROW_FIELDS = frozenset({CASE_INPUT_FIELD, CASE_ACCEPTED_FIELD, CASE_RULE
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFUSED_TEXT = "is refused (set by the tool or never kept at rest)"
 UNSHOWN_KEY_TEXT = "(not shown: not an upper-case name before =)"
-HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD")
+HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD", "SMTP_PASSWORD")
 # The positional fields of os.stat_result, in order.
 STAT_FIELDS = (
     "st_mode", "st_ino", "st_dev", "st_nlink", "st_uid", "st_gid", "st_size", "st_atime", "st_mtime", "st_ctime"
@@ -83,6 +83,7 @@ class ConfigTest(ToolTestCase):
             "instance local": ({"WORKSPACE_INSTANCE": "local"}, ""),
             "proxy address off loopback": ({"ACADEMY_PROXY_LOCAL_ADDRESS": "0.0.0.0:8443"}, ""),
             **{f"web port {title}": ({"WEB_PORT": port}, "") for title, port in port_ends.items()},
+            **{f"smtp port {port}": ({"SMTP_PORT": port}, "") for port in ("0", "65536", "0587", "x")},
             "upper-case database user": ({"POSTGRES_USER": "Academy"}, ""),
             "database name of 55 characters": ({"POSTGRES_DB": "d" * 55}, ""),
             **{f"database {name}": ({"POSTGRES_DB": name}, "") for name in ("postgres", "template0", "template1")},

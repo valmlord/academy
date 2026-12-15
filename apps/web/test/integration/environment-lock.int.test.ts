@@ -77,7 +77,7 @@ async function fresh(): Promise<TestDatabase> {
 
 async function readSession(): Promise<SessionData> {
   return {
-    user: { id: USER_ID, email: "learner@example.com" },
+    user: { id: USER_ID, email: "learner@example.com", name: "Learner" },
     session: { expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
   };
 }

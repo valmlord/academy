@@ -1,7 +1,7 @@
 import type { Database } from "@academy/db";
 import { InvalidAuthSecretError, readAuthSecret } from "./auth/env";
 import { dbErrorCode, describeDbError } from "./db-error";
-import { InvalidSeedInputError, SeedConflictError, type SeedInput, type SeedResult } from "./seed";
+import { InvalidSeedInputError, type SeedInput, type SeedResult } from "./seed";
 import { connectHint } from "./startup";
 
 // The `pnpm seed` command (ADR-0008 item 10): reads the environment, runs the seed, prints exactly one
@@ -63,11 +63,7 @@ export async function runSeed(deps: SeedCliDeps): Promise<number> {
 
 function failureLine(error: unknown): string {
   // Their messages name variables and rules only, never values.
-  if (
-    error instanceof InvalidAuthSecretError ||
-    error instanceof InvalidSeedInputError ||
-    error instanceof SeedConflictError
-  ) {
+  if (error instanceof InvalidAuthSecretError || error instanceof InvalidSeedInputError) {
     return `${error.name}: ${error.message}`;
   }
   return `${describeDbError(error)}${hintFor(dbErrorCode(error))}`;

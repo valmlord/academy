@@ -1,4 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { createDb, type Database, users } from "@academy/db";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { baseURL } from "../playwright.config";
 
 export const SESSION_COOKIE = "better-auth.session_token";
 
@@ -26,9 +30,9 @@ let bucket = 0;
  * Gives this test its own Better Auth rate-limit bucket (always on): the sign-in limit (3 attempts per
  * 10 s per address) and the get-session read every page load makes are both counted per address. Every
  * request to /api/auth/ carries an X-Forwarded-For unique to the test, which Better Auth trusts when it
- * is the only value (ADR-0008 residual risks).
+ * is the only value (ADR-0008 residual risks). Returns the address, for the test's own API requests.
  */
-export async function useOwnBucket(page: Page): Promise<void> {
+export async function useOwnBucket(page: Page): Promise<string> {
   bucket += 1;
   const address = `10.29.${process.pid % 200}.${bucket % 250}`;
   await page.route("**/api/auth/**", async (route) => {
@@ -36,6 +40,78 @@ export async function useOwnBucket(page: Page): Promise<void> {
       headers: { ...route.request().headers(), "x-forwarded-for": address },
     });
   });
+  return address;
+}
+
+export class MissingDatabaseUrlError extends Error {
+  constructor() {
+    super("DATABASE_URL is not set: the account specs read and confirm users (CI sets it)");
+    this.name = "MissingDatabaseUrlError";
+  }
+}
+
+/** Runs `use` with a connection to the stack's database (DATABASE_URL), closed afterwards. */
+export async function withDatabase<T>(use: (db: Database) => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (url === undefined || url === "") throw new MissingDatabaseUrlError();
+  const handle = createDb(url);
+  try {
+    return await use(handle.db);
+  } finally {
+    await handle.close();
+  }
+}
+
+export interface TestUser {
+  name: string;
+  email: string;
+  password: string;
+}
+
+/** A fresh address of the reserved example.com domain, so specs never meet another run's user. */
+export function newTestUser(): TestUser {
+  const id = randomUUID();
+  return { name: "Anna", email: `e2e-${id}@example.com`, password: `e2e-password-${id}` };
+}
+
+function authHeaders(address: string): Record<string, string> {
+  return { origin: new URL(baseURL).origin, "x-forwarded-for": address };
+}
+
+/** Marks the user's address confirmed by SQL, as the mailed link would (#223 design 8.3). */
+export async function confirmEmail(email: string): Promise<void> {
+  await withDatabase((db) =>
+    db.update(users).set({ emailVerified: true }).where(eq(users.email, email)),
+  );
+}
+
+/** Signs `user` in through the API; the session cookie lands in the page's context. */
+export async function signInByApi(page: Page, address: string, user: TestUser): Promise<void> {
+  const response = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: user.email, password: user.password },
+    headers: authHeaders(address),
+  });
+  expect(response.status(), `sign-in status of ${user.email}`).toBe(200);
+}
+
+/**
+ * Signs a new user up through the API, confirms the address by SQL and, unless `isSignedIn` is false, signs it in
+ * into the page's context. Only on a disposable stack: it writes a user into the stack's database.
+ */
+export async function createConfirmedUser(
+  page: Page,
+  address: string,
+  { isSignedIn = true }: { isSignedIn?: boolean } = {},
+): Promise<TestUser> {
+  const user = newTestUser();
+  const response = await page.request.post("/api/auth/sign-up/email", {
+    data: { ...user, callbackURL: "/sign-in?verified=1" },
+    headers: authHeaders(address),
+  });
+  expect(response.status(), `sign-up status of ${user.email}`).toBe(200);
+  await confirmEmail(user.email);
+  if (isSignedIn) await signInByApi(page, address, user);
+  return user;
 }
 
 type LoadFailures = { scripts: string[]; pageErrors: string[] };

@@ -6,6 +6,8 @@ import { dbErrorCode, describeDbError } from "./db-error";
 export interface SessionUser {
   id: string;
   email: string;
+  /** The profile name the account page edits (#223). */
+  name: string;
 }
 
 export interface SessionData {
