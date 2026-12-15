@@ -83,7 +83,10 @@ export function trackBoundaryPrefetchesOfRoot(page: Page): BoundaryPrefetches {
 
 // AC68's early case as #334 read it (#350): the boundary prefetch of / has not ended at the activation and ends when
 // the activation's own request goes out. Released 1 s after the click instead, Next 16.4.5 waits for it before
-// committing (render-tree.js:671-690), so no app change can meet LD3 (measured for #334).
+// committing (render-tree.js:671-690): on main at 283d6e6 the first dashboard frame came after 1 s, past LD3, in
+// 18 of 18 runs (#449). With prefetch={false} on both top bar links no prefetch of / was sent, so nothing was held,
+// and that frame came by 102 ms in 18 of 18 runs (#449). The links keep their prefetch: AC68's cases by a document
+// load need one to end or hold.
 export async function holdBoundaryPrefetchOfRootUntilNavigation(
   page: Page,
 ): Promise<{ release(): void }> {
