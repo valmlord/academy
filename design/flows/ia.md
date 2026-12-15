@@ -90,7 +90,7 @@ one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A7
 | check row meta (collapsed row, after the status word) | running timer "M:SS из M:SS"; "лимит M:SS"; "Осталась 1 попытка" | collapsed check row (F13.3, F14.1) | v1 the timer and "лимит M:SS"; "Осталась 1 попытка" only with a known limit (R7, from #68). Each item only next to the status words of `checks.md` "Row meta by status word": the timer only with "Идёт", "лимит M:SS" only with the two "Время вышло" words, "Осталась 1 попытка" never with "Пройдено" or "Закрыта: не пройдено" |
 | check row note (open row panel, in this order) | "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.", "Проверка уже засчитана. Последний результат: не пройдено", "Проверка уже засчитана. Последний результат: сбой проверки", "Стоимость попытки: $N", "Неудачных попыток: N", "Неудачных попыток: N из M" | open check row (F13.5, F14.3), "Где трудно" rows (F18.4), "Неудачных попыток: N" and "Неудачных попыток: N из M" only | v1 except "Стоимость попытки: $N" (from #37 / #39) and "из M" (R7, from #68). Which note shows with which status word: `checks.md` "Open panel by status word". In the sticky-pass note "не пройдено" is a group word for every latest result that is not a pass and not a runner error (failed, budget spent, timeout counted or not, format error); "сбой проверки" is the runner error |
 | check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M", "Проверка не началась: окружение перезапускается" (summary 8: a press of "Проверить" answered that a restart or reset of the environment is under way, #406); notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
-| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Повторить" of the check-state error (F13), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37); "Сначала войдите снова" (#444) is not in the app until FU38. "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
+| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Повторить" of the check-state error (F13), "Действия" items (F11), "Отправить ответы" (F15, from #36; only "Сначала войдите снова", #456), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37); "Сначала войдите снова" (#444, #456) is not in the app until FU38 ("Проверить"), FU39 (the "Действия" items) and #36 ("Отправить ответы"). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
 | check kind (hidden in v1; registered for later) | "команда", "квиз", "оценка ментора", "скрытая задача", "поиск багов" (`command`, `quiz`, `rubric`, `hidden-task`, `bug-hunt`) | check row, after the title | not shown in any release designed so far; showing it is its own DESIGN task once a lesson lists a second kind (#36 or #37), `checks.md` "Check kind" |
 | environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит памяти. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению.", "Не удалось запустить окружение."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." (from #170, `lesson-environment.md` [A108-4](lesson-environment.md#A108-4)) | environment status bar (F8, F10, F11) | v1 |
 | terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Терминал открыт в другой вкладке.", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
@@ -185,6 +185,8 @@ are the "disabled reason" set above. Every disabled control in v1:
 | "Проверить" (F13) | the run's result could not be received: reconnecting the result stream failed, the stream was answered 404, the check-state read after the run's end failed, or a request of the bar was answered 401 while it followed the run (F13 error states; `checks.md` B15, B34, B35) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order; none after a 401 (B35), where F2's "Войти снова" is the way on |
 | "Проверить" (F13, F14) | nothing to run (`checks.md` "Run composition"), only on a lesson with a counted check: the server reports the lesson "Не пройден", no counted check open and at least one closed (S3, F14.4; a "Пройден" lesson whose added check closed is not S3, #147); or, from #37 / #39, the lesson is passed and a run would include no check (S12, following from S11 and S2) | "Проверки завершены" | "Открыть результаты", from page load |
 | "Проверить" (F13) with no run followed; "Повторить" of the check-state error (F13, #406) | a request of the check bar was answered 401 (`checks.md` B35; FU38) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления"; after "Проверить", "Открыть результаты" if it was shown |
+| "Отправить ответы" (F15, from #36) | its send was answered 401 (R2 "A press answered 401", [B36](#B36)) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления" |
+| "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the request of either item was answered 401 (R2 "A press answered 401", [B37](#B37); FU39) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления" |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | a run is going, once this page knows of it (its own run, or attached after a refusal, F11 error states) | "Дождитесь окончания проверки" | - |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the environment is not running (creating, starting, stopped, an F8 error) | "Доступно, когда окружение работает" | the status bar's own action ("Повторить", "Запустить снова") |
 | "Войти" (F1.3) | the form is being sent | none: the busy label "Входим..." replaces the label and is the reason | - |
@@ -194,7 +196,7 @@ One reason at a time, in this order: "Дождитесь окончания пр
 wins over every environment reason, on "Проверить" and on the "Действия" items, because the run is the next
 thing to end and the learner can do nothing until it does; when it ends (with a result, or a runner error
 if the environment stopped under it), the next row that holds applies. "Проверки завершены" wins over "Сначала войдите снова" and the
-environment reasons, and "К окружению" is not offered with it, because neither signing in nor starting the environment would enable "Проверить". "Сначала войдите снова" wins over the environment reasons, also without "К окружению", and from #37 over "Дождитесь ответа ментора", because nothing else would enable the control before the learner signs in.
+environment reasons, and "К окружению" is not offered with it, because neither signing in nor starting the environment would enable "Проверить". "Сначала войдите снова" wins over the environment reasons, on "Проверить" (also without "К окружению") and on the "Действия" items, and from #37 over "Дождитесь ответа ментора", because nothing else would enable the control before the learner signs in.
 
 "Проверки завершены" is the one R1 case that never acts later while the lesson's checks and the shipped
 kinds stay as they are: a closed check never reopens (S2) and a passed check that spends tokens is not re-run
@@ -289,6 +291,54 @@ A menu item in "Действия" carries its reason as a second line inside the
 - "Уведомления" is a wrapper that always holds all its containers. It becomes a `region` landmark with a
   visually hidden heading "Уведомления" only while a container holds text, and drops both when they are
   empty; the containers themselves are never removed. An empty wrapper is no landmark and no `F6` stop.
+- <a id="press-401"></a>**A press answered 401** (#444, #456; the one rule, every flow points here). A press
+  on the lesson page whose own request is answered 401 (the session ended, `auth.md` F2): the request the press
+  sent, or a later request whose answer the press still waits for (the read after a refused start, `checks.md`
+  B31). F2.1 is the answer. When F2.1 did not show at the press, it shows now, announced by its own `role="alert"`
+  container, set once, also when another request brought it while the press was pending. When F2.1 already
+  showed at the press (read at the press, not at the answer), its Alert title is emptied and its text set
+  again at least one rendered frame later, so it is announced again; the Alert and "Войти снова" stay the
+  same elements and focus does not move for it (as the quiz notice's equal text, `quiz.md` "Announced once,
+  never twice"). A re-set asked for while an earlier one still waits for its frame is that same re-set. The
+  one exception is row B35: a new text of the check bar status line (summary 3, a run followed) answers the
+  press instead of the re-set. Every other row sets F2.1 again when it showed at the press, B37 and B38 too:
+  their status bar change says nothing of the session ([A456-2](lesson-environment.md#A456-2)).
+  <a id="press-401-order"></a>**Two live texts from one 401** (B37, B38, when the status bar changes from the
+  press's starting or connecting text to the text of the current state at the answer): the alert first, the
+  status bar second. The status text, the current state's text when it is set, is set no sooner than
+  `CHECK_STATUS_TEXT_GAP_MS` after the alert's text was set (its first show at this 401, or the set one
+  rendered frame after the emptied title), and until then the bar keeps the press's starting text. Because an
+  assertive message set after a polite one can cut it (VoiceOver, JAWS), while a polite message set after an
+  assertive one waits behind it, so in this order both are heard. The text that may still be lost is the
+  status text, on a screen reader that drops a polite message queued behind assertive speech; that is
+  accepted, because the alert is the answer to the press and the status text is the text of the current
+  state, still readable in the status bar (`F6` to "Окружение"). The alert is never the text that
+  may be lost. The acceptance notes carry this as a screen-reader check (VoiceOver with Safari, NVDA with
+  Firefox): B37 and B38 with F2.1 already shown at the press, and with F2.1 first shown at that 401; both
+  texts heard, the alert first (author phase). A 401 that answers no press never sets F2.1 again. Such a
+  401 is named by what sent its request, not by the endpoint, because a press uses the same endpoints: the
+  terminal's connect when the page opens or when the environment becomes running with no press on this page,
+  the renewal timer's ticket, the tries of a reconnect cycle that a dropped connection started (F9; the cycle
+  "Переподключиться" starts is that press's, B38), the idle watcher's scheduled read, and the check bar's
+  stream connections and visibility re-reads. The notifications mount read is not in this list because it
+  acts on no 401: it shows F2.1 only on a 200 with a `null` session (`apps/web/components/notifications.tsx`
+  `readSessionIsGone`), which answers no press either and so never sets F2.1 again. The reason "Сначала
+  войдите снова" is never the answer: R1 reasons are not live. Each control learns of the ended session only
+  from its own requests: while F2.1 shows because another part of the page found it, a control acts as
+  before and its press sends its request (`checks.md` "Which tabs re-read"); after its own 401 it stays as its
+  row says until the page is loaded again, because F2.1 stays until then. The rows:
+
+  | Row | Control | Its request | The control after the 401 | The rest of the page | Focus | In the app |
+  |-----|---------|-------------|---------------------------|----------------------|-------|------------|
+  | B35 | "Проверить", "Повторить" of the check-state error (F13); from #37 / #39 "Запустить" of the budget confirmation | the start, the read after a refused start, the check-state read | `checks.md` B35 and "The 401 rule" | `checks.md` B35; a new status line text (summary 3, a run followed) answers the press instead of the re-set | `checks.md` B35 | FU38 (#458) |
+  | <a id="B36"></a>B36 | "Отправить ответы" (F15) | the send | the busy state and the lock end as at every answer; the button is `aria-disabled` "Сначала войдите снова" (R1) | answers kept for the round trip (`quiz.md` F15 error states, "Session expired while answering"); no send error, no quiz notice | stays on the button; a learner away (`quiz.md` "Away") keeps focus where it is | from #36 |
+  | <a id="B37"></a>B37 | "Перезапустить окружение", "Сбросить" in the dialog of "Сбросить рабочую папку" (F11) | the restart or the reset; after a call that succeeded, the ticket that opens the new session | both "Действия" items `aria-disabled` "Сначала войдите снова" (R1), whichever was pressed | the call answered 401: nothing is restarted or reset; the status bar, which showed "Запускаем окружение" or "Создаём окружение" from the press (F11.2, F11.4), shows the text of the terminal connection's current state at the answer (not a copy taken at the press: the connection is kept through the call and may attach, drop, reconnect or be taken over meanwhile) without its status action, by the notes rule of [A456-2](lesson-environment.md#A456-2) (a note shown until the next status change does not come back), announced after the alert ("Two live texts from one 401" above); the Терминал panel was never made busy for the call and follows that connection ([A456-3](lesson-environment.md#A456-3)); "Проверить" has the reason of that current state. The ticket after a call that succeeded answered 401: the environment was restarted or reset, so the bar keeps the text it shows ([A108-7](lesson-environment.md#A108-7)). In both F2.1 is set again when it showed at the press | stays on "Действия", where the menu or the dialog returned it at the press | FU39 |
+  | <a id="B38"></a>B38 | the status bar actions "Повторить", "Запустить снова" (F8, F10), "Переподключиться", "Открыть здесь", "Открыть новый сеанс" (F9) | "Повторить", "Запустить снова": the start, and after a start that succeeded the ticket; "Переподключиться": the ticket and the tries of the reconnect cycle it starts; "Открыть здесь", "Открыть новый сеанс": the ticket | stays removed: it went at the press with the state it started, and A108-7 shows none in the session-expired state | the start, or the ticket of "Переподключиться", "Открыть здесь" or "Открыть новый сеанс", answered 401: the status bar shows the text of the current state at the answer, "Подробности" included, without its status action, by the notes rule of [A456-2](lesson-environment.md#A456-2), announced after the alert ("Two live texts from one 401" above); nothing was started or connected, so that is the state whose action was pressed (failed, stopped, reconnect-failed, taken-over, shell-exited), unless another request changed it while the press was pending; "Проверить" has the reason of that state; after "Повторить" or "Запустить снова" "К окружению" comes back after "Проверить" when the environment does not run at the answer, because B22 removed it at the press (`checks.md` "Background changes and focus", B38). The ticket after a start that succeeded answered 401: the environment runs, so the bar keeps "Окружение работает" ([A108-7](lesson-environment.md#A108-7)) and "К окружению" does not come back. In both F2.1 is set again when it showed at the press | where "Focus when an activated control removes itself" (below) put it at the press; not moved by the 401 | FU39 |
+
+  Pointing here with no row yet: "Продолжить работу" (F10.2; the warning goes at the press, so the re-set is
+  the whole answer, and FU39 builds it), the quiz load's "Повторить" (#36), the mentor controls (#37,
+  [A71-7](#A71-7)) and "Повторить" of the attempt history (F19, #35): the re-set above binds each now; what
+  the control shows after its 401 is its row, added when that flow is built.
 - **Focus after a background change** (the one rule; every flow points here). When a change the learner did not
   make on the focused element (a quiz send's answer, a run's end or a check's result, a re-read when the
   browser tab becomes visible, attaching to a running run, a stream drop or reconnect, the environment
@@ -458,7 +508,7 @@ below) is no stop.
 | Окружение | two panes: taken over | "Открыть здесь" |
 | Окружение | two panes: reconnect failed | "Переподключиться" |
 | Окружение | two panes: shell exited | "Открыть новый сеанс" |
-| Окружение | two panes: session expired (F2.1) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
+| Окружение | two panes: session expired (F2.1 after a 401 to a request of this region: F9 error states, R2 [B37](#B37), [B38](#B38)) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
 | Окружение | the M0 lesson; a lesson without the `workspace` field | no stop: the region does not exist |
 
   In the status bar the order is status action, "Подробности", "Действия", then the tab list Терминал /
@@ -1586,14 +1636,57 @@ filed and linked here, or when it is done.
   after the count and the bar, only on a row in the count form with D at least 1; copy from page copy
   "dashboard (F4, F18, F20, F21)" into `apps/web/lib/copy.ts`. Kept here with its number, as FU20 and FU21,
   until #351 is done, because `progress.md` F18.2 and "Module row caption (#308)" cite it.
-- **FU38. fix(web): answer a press of "Проверить" after the session ended** (dev, #458, from #444). Builds `checks.md` "The
-  401 rule" for "Проверить": F2's alert set again for a press answered 401 when it already showed at the press (today it is not set again,
+- **FU38. fix(web): answer a press of "Проверить" after the session ended** (dev, #458, from #444). Builds R2 "A press answered 401"
+  (row B35, with `checks.md` "The 401 rule" for the bar's data) for "Проверить": F2's alert set again for a press answered 401 when it already showed at the press (today it is not set again,
   `apps/web/components/notifications.tsx:66`, so nothing is announced), and the R1 row "Сначала войдите снова" for
   "Проверить" (B35, no run followed). Today the app gives no reason there: while the
   environment runs and there is something to run, "Проверить" looks enabled and a press does nothing
   (`apps/web/lib/check-bar/status-line.ts:254-266`, `machine.ts:258`); otherwise it shows "Проверки завершены" or an
   environment reason. The same reason and re-set for "Повторить" of the check-state error come with that error, which the app
-  does not draw yet (#424, #425).
+  does not draw yet (#424, #425). From #456 the re-set is R2 "A press answered 401", one rule for every press
+  that rule lists, so the re-set in `notifications.tsx` is not the check bar's alone: the expiry report says
+  whether it answers a press and whether F2.1 showed at that press (read at the press), and only such a report
+  sets F2.1 again; a report without it (a request no press sent or waits for, named by its trigger in R2: the
+  terminal's connect at page open or when the environment runs with no press here, the renewal timer's ticket,
+  the tries of a reconnect cycle a dropped connection started, the idle watcher's scheduled read, the check
+  bar's stream connections and visibility re-reads) never does; the notifications mount read sends no report,
+  because it acts only on a `null` session, never on a 401. #458 builds the report and the re-set and
+  sends it from the check bar (B35); FU39 sends it from the terminal machine (B37, B38) and the idle watcher
+  ("Продолжить работу"); #36 from the quiz (B36, its load "Повторить"); #37 and #35 from the mentor controls
+  and the history "Повторить".
+- **FU39. fix(web): answer a press of "Действия" or a status bar action after the session ended** (dev, #486,
+  from #456; the re-set itself comes with FU38). Builds R2 "A press answered 401" rows
+  [B37](#B37) and [B38](#B38) and its press "Продолжить работу":
+  1. after a 401 to a restart, a reset or a status action the status bar shows the text of the current state
+     at the answer (for a restart or reset the kept terminal connection's state, item 2), not a copy taken at
+     the press. Today `#enterSessionExpired` keeps `#baseStatus()` of the state the press started
+     (`apps/web/lib/terminal/machine.ts:396-401`, `:545-549`, `:556-587`, `:614-621`, `:623-648`), so the bar
+     stays on "Запускаем окружение", "Создаём окружение" or the connecting text until a reload, and "Проверить"
+     shows the false "Окружение запускается, проверка станет доступна после запуска"
+     (`apps/web/lib/check-bar/status-line.ts:246-251`). A note shown until the next status change (the
+     reset note, the recreated note) does not come back with that text; the key note does while its condition
+     holds ([A456-2](lesson-environment.md#A456-2)). The change back is set no sooner than
+     `CHECK_STATUS_TEXT_GAP_MS` after the alert's text (R2 "Two live texts from one 401"); after "Повторить" or
+     "Запустить снова" the check bar shows "К окружению" again (B38);
+  2. restart and reset no longer drop the terminal connection before the call (today `#releaseConnection` at
+     `machine.ts:562`, defined at `:589-595`), so a 401 or a 409 leaves a working terminal working. The reason
+     the code drops it first (the service's stop closes the socket with 4002, which must not show "stopped" in
+     between, G2) is kept by another means while the call is pending. The Терминал panel
+     ([A456-3](lesson-environment.md#A456-3)) gets no busy state for the call: while it is pending the
+     status bar shows the press's starting text as today (`apps/web/components/environment/status-view.ts:81-88`),
+     and the panel's `aria-busy`, cursor and frame (`apps/web/components/environment/environment-panel.tsx:332-346`)
+     follow the kept connection, not that text, so keys reach the shell while it is attached. On success: F8.2
+     until the new session attaches, as today. On a 401 or a 409 (today the 409 opens the connection again,
+     `machine.ts:572-576`): the status bar and the panel show the connection's current state at the answer,
+     by the notes rule of A456-2, focus not moved. On a start failure: F8 error states, as today
+     (`machine.ts:577-579`, `:585`);
+  3. both "Действия" items `aria-disabled` "Сначала войдите снова" after a 401 of either, until a reload
+     (today enabled whenever the shown status runs, `status-line.ts:272-278`, `apps/web/lib/terminal/state.ts:54-55`);
+  4. the terminal machine (restart, reset, the status actions) and the idle watcher ("Продолжить работу",
+     `apps/web/lib/environment/idle.ts:111-121`, the read after the activity call, `:176-179`) send the expiry report of FU38 with the press and "F2.1 showed
+     at the press".
+  Back to design, not a silent trade, when no way to keep the connection through the call can tell the
+  service's 4002 close from a real stop.
 
 Decided, no follow-up: the ring on the first mouse click on a tab (#30 test report F3) is accepted (R4,
 "Focus ring after a mouse click on a tab").

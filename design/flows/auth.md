@@ -80,6 +80,9 @@ while the learner is on a protected page.
   (#34); on return the Проверки tab shows it. If the server could not save it, the attempt list does not
   show it and nothing pretends otherwise.
 - Sign-in fails: F1 error states.
+- A press on the lesson page whose request is answered 401: `ia.md` R2
+  ["A press answered 401"](ia.md#press-401), which holds every case, its one exception and every 401 that
+  does not set the alert again.
 
 **Empty states:** none.
 
@@ -87,7 +90,8 @@ while the learner is on a protected page.
 
 **Keyboard path:** the alert text is inserted into the always-present `role="alert"` container of
 "Уведомления" (R2), so it is announced wherever focus is; it never takes focus by itself, because focus
-may be in the terminal or in a half-typed quiz answer. It is reached with `F6` (region "Уведомления",
+may be in the terminal or in a half-typed quiz answer. A press answered 401: `ia.md` R2
+["A press answered 401"](ia.md#press-401). The alert is reached with `F6` (region "Уведомления",
 second in the cycle, R3) or with Tab after the top bar; focus lands on "Войти снова", Enter. Quiz answers survive the round trip (`quiz.md`).
 
 **Time limits:** session lifetime 7 days rolling (research §5). No countdown warning: a 7-day rolling

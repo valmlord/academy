@@ -335,7 +335,7 @@ summary 5 again, S12) and a press of "Проверить"
 answered with the text the line holds (any text B31-B33 set: summary 4 or 8 again, or summary 5 when B31's
 re-read finds S12 while the line holds the same form of "Урок пройден" from a run's end), because every press
 must be answered; then the page empties the container and sets the text again after the gap below, so it is
-still announced. A press of "Проверить" answered 401 while no run is followed sets no text in this line: F2's alert answers it, its text set again when it already showed (B35, "The 401 rule"). A press never meets summary 1, 2, 3 or 6 on the line, because "Проверить" is `aria-disabled`
+still announced. A press of "Проверить" answered 401 while no run is followed sets no text in this line: F2's alert answers it, its text set again when it already showed (B35, "The 401 rule"; `ia.md` R2 "A press answered 401"). A press never meets summary 1, 2, 3 or 6 on the line, because "Проверить" is `aria-disabled`
 with each of them (R1; summary 6 is S3, "Проверки завершены"), so B31 cannot answer with summary 6 or 1 equal
 to the line. In every other case a text equal to the one the line holds is not set again and nothing is announced (B29
 finding a run going after a 409 attach or a held reconnect has set summary 1), and a re-read that finds
@@ -454,17 +454,22 @@ note, author phase).
 | B33 | "Проверить" cannot start for another reason (`start-failed` with no reason, `failed`; a 401: B35) | summary 4; the baseline unchanged | - ("Открыть результаты" is shown, kept if it was there) | focus is on "Проверить", stays |
 | B34 | The run's end arrives (B19, or a try that delivers it, B14, B17) and the check-state read after it fails (a 401: B35) | summary 3; the baseline unchanged, so a later check-state read that succeeds shows the end text (B9; after B28, with no baseline, B29) | the timer, the spinner and the tab badge go; "Проверить" `aria-disabled` "Результат проверки ещё не получен" ("Переподключиться" is added after it); "Подробности" in an open row whose result changed (the rows are as the stream left them; after B28 there are none) | that row's button (open row); otherwise focus stays |
 | B35 | Any request of the check bar is answered 401 (the session ended): a connection to the result stream (the first one or a try), any check-state read ("Повторить" of the check-state error included), or the start answer to "Проверить"; also a read that a later press or a newer read has overtaken. Its scope, "follows a run" and the answer to a press: "The 401 rule" below the table | a run followed: summary 3 (the line already holds it: nothing set, nothing announced); no run followed: unchanged, nothing set. In both F2's alert shows (`auth.md` F2.1), announced by its own container. The baseline unchanged | in both, until the page is loaded again ("Which tabs re-read"): the bar makes no new request, later presses of "Проверить" and "Повторить" do nothing, and late answers change nothing; "Повторить" of the check-state error stays, `aria-disabled` "Сначала войдите снова". A run followed: "Проверить" `aria-disabled` "Результат проверки ещё не получен" with no "Переподключиться" (removed if shown); the timer, the spinner and the tab badge go; the rows as B34 leaves them. No run followed: "Проверить" `aria-disabled` "Сначала войдите снова", unless "Проверки завершены" holds (R1 order; `ia.md` FU38: not in the app yet), so "К окружению" goes; "Открыть результаты" stays if shown | "Проверить" (from "Переподключиться" or "К окружению"); that row's button (from "Подробности" in an open row, as B34); otherwise focus stays, also on a pressed "Проверить" or "Повторить" |
+| B38 | A status bar action "Повторить" or "Запустить снова" (`lesson-environment.md` F8, F10) is answered 401 at its start (the session ended; `ia.md` R2 "A press answered 401", row B38) | unchanged, nothing set (F2's alert answers the press) | "К окружению" comes back after "Проверить" when the environment does not run at the answer (B22 removed it at the press; nothing was started); "Проверить" has the reason of the current state at the answer (`lesson-environment.md` A456-2). Not when the start succeeded and the ticket after it was answered 401: the environment runs | - (nothing with focus is removed) |
+
+B36-B38 are rows of `ia.md` R2 "A press answered 401", which holds every press answered 401; B38 is repeated
+above because it adds a check-bar control. The next free check-bar id is B39.
 
 **The 401 rule (B35).** Every row and sentence of this file that says what happens when a connection, a check-state
 read or a start fails, cannot be read or cannot start is about any outcome but a 401; a 401 to any of them is
 B35. The page **follows a run** from the moment a start answer, a refusal or a check-state read names it (B3-B8, B31)
 until the page shows its end text, so the line then holds summary 1, 2 or 3; a press of "Проверить" whose start is not
-answered yet follows none. **A press answered 401:** F2's alert answers a press of "Проверить" (from #37 / #39 also of "Запустить" in the budget confirmation, B6) or of "Повторить" of the
-check-state error, whichever pending request brings the 401. When the alert already showed at the press and the status
-line gets no new text, the alert's title is emptied and its text set again at least one rendered frame later, so it is
-announced again; the Alert and "Войти снова" stay and focus does not move (as the quiz notice's equal text, `quiz.md`
-"Announced once, never twice"). A 401 that answers no such press never sets it again. Because the reason "Сначала
-войдите снова" is not live (R1), it is not the answer to a press. The reason and this re-set are not in the app yet (`ia.md` FU38).
+answered yet follows none. **A press answered 401:** the rule is `ia.md` R2 "A press answered 401" (row B35); this bar adds its data. The presses:
+"Проверить" (from #37 / #39 also "Запустить" in the budget confirmation, B6) and "Повторить" of the check-state error,
+whichever pending request of the press brings the 401 (the start answer, the read after a refusal, B31). The other live
+text that answers such a press instead of the alert's re-set: a new text of the status line (summary 3, a run followed);
+when the line gets no new text and the alert already showed at the press, R2 sets the alert again. A 401 that answers
+no such press never sets it again. Because the reason "Сначала войдите снова" is not live (R1), it is not the answer to
+a press. The reason and this re-set are not in the app yet (`ia.md` FU38).
 
 A change that removes nothing the learner has focus on never moves focus: the page moves focus only when the
 focused element is removed or the dialog holding it closes.
