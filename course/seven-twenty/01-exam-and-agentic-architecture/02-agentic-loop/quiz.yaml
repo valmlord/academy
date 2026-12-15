@@ -1,0 +1,153 @@
+version: 1
+questions:
+  - id: cca-loop-stops-on-text
+    type: single
+    prompt: |
+      Scenario: Customer Support Resolution Agent.
+
+      A customer asks about a late order. The agent replies "Let me look up the order" and the
+      conversation ends; `lookup_order` never runs. The log shows that the last response had
+      `stop_reason: "tool_use"` and its `content` held a text block followed by a `tool_use`
+      block for `lookup_order`. The loop code is:
+
+      ```python
+      while True:
+          response = client.messages.create(model=MODEL, messages=messages, tools=tools)
+          if any(block.type == "text" for block in response.content):
+              return response
+          messages += run_tools(response)
+      ```
+
+      What is the cause, and what is the fix?
+    options:
+      - { id: a, text: "The model is reluctant to use tools; add \"Always call a tool before you reply\" to the system prompt." }
+      - { id: b, text: "The response was cut off by the output limit; raise max_tokens." }
+      - { id: c, text: "Retry the request whenever a response contains no tool_use block." }
+      - { id: d, text: "The loop ends on any text; branch on stop_reason: continue on tool_use, finish on end_turn." }
+    correct: [d]
+    explanation: |
+      Claude часто пишет текст перед блоком `tool_use`, поэтому наличие текста ничего не говорит
+      о конце работы. Гайд называет проверку текста ассистента как признака завершения
+      антипаттерном; цикл продолжается при `stop_reason == "tool_use"` и завершается при
+      `"end_turn"`. Обрезки по лимиту не было: `stop_reason` был `tool_use`, а не `max_tokens`.
+      Модель инструмент вызвала, так что правило в промпте ничего не меняет. Повтор "если нет
+      tool_use" не срабатывает: блок `tool_use` в ответе был, цикл просто вышел раньше.
+      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Exam Guide v1.0, раздел 6 (1.1)
+
+  - id: cca-loop-stop-design
+    type: multiple
+    prompt: |
+      Scenario: Developer Productivity with Claude.
+
+      You are writing the control flow of an agent that refactors code with several tools. The
+      team wants the loop to end for the right reason and never run without bound.
+
+      Which design choices are correct? Select TWO.
+    options:
+      - { id: a, text: "End the run when the assistant text contains the word DONE." }
+      - { id: b, text: "End the run after 5 iterations; that is the normal way the task finishes, and the result counts as complete." }
+      - { id: c, text: "Keep an iteration or budget cap as a safety limit that ends the run and reports it as incomplete." }
+      - { id: d, text: "Continue while stop_reason is \"tool_use\" and finish when it is \"end_turn\"." }
+    correct: [c, d]
+    explanation: |
+      Гайд (1.1) требует цикл по `stop_reason`: продолжать на `tool_use`, завершать на
+      `end_turn`. Лимит итераций как основной способ остановки и разбор текста на сигнальные
+      слова он прямо называет антипаттернами. Лимит при этом остаётся страховкой: в Agent SDK
+      это `max_turns` и `max_budget_usd`, и прогон, упёршийся в них, заканчивается результатом с
+      ошибкой (`error_max_turns`, `error_max_budget_usd`), а не успехом.
+      Источник: Claude Agent SDK, How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop; Exam Guide v1.0, раздел 6 (1.1)
+
+  - id: cca-parallel-tool-results
+    type: single
+    prompt: |
+      Scenario: Customer Support Resolution Agent.
+
+      A response arrives with `stop_reason: "tool_use"` and three `tool_use` blocks:
+      `get_customer`, `lookup_order` and `lookup_order` again for a second order. Your code ran
+      all three tools and appended the response `content` as an `assistant` message.
+
+      What should the next request add after that `assistant` message?
+    options:
+      - { id: a, text: "One user message with a single text block that joins the three results." }
+      - { id: b, text: "One user message with three tool_result blocks, each carrying the tool_use_id of its tool_use block." }
+      - { id: c, text: "Three user messages, one tool_result block in each." }
+      - { id: d, text: "Only the tool_result of the first tool_use; the model will request the other two again." }
+    correct: [b]
+    explanation: |
+      На `tool_use` в историю добавляют ответ без изменений как `assistant`, затем одно
+      сообщение `user`, в котором только блоки `tool_result`, по одному на каждый `tool_use`, с
+      тем же `tool_use_id`. Три отдельных сообщения `user` ломают эту структуру, пропущенные
+      результаты оставляют вызовы без ответа, а текстовый блок вместо `tool_result` не
+      связывает результат с вызовом.
+      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+
+  - id: cca-empty-after-results
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      After each tool round your loop sends the `tool_result` blocks followed by a text block
+      "Here are the results, please continue." Sometimes the next response is an empty
+      `end_turn` with no content, and the research stops halfway.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Send the tool_result blocks alone, with no text added after them." }
+      - { id: b, text: "Raise max_tokens so the model has room to answer." }
+      - { id: c, text: "When the response is empty, send it back unchanged and request again." }
+      - { id: d, text: "Make the added text longer and tell the model explicitly not to stop." }
+    correct: [a]
+    explanation: |
+      Документация объясняет пустой `end_turn` именно так: текст сразу после блоков
+      `tool_result` приучает Claude ожидать, что ход пользователя кончается текстом, и модель
+      завершает свой ход. Исправление - отправлять `tool_result` без добавленного текста.
+      Повторная отправка пустого ответа не помогает, ещё больше текста усиливает причину, а
+      `max_tokens` тут ни при чём: `stop_reason` равен `end_turn`.
+      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+
+  - id: cca-refund-guarantee
+    type: multiple
+    prompt: |
+      Scenario: Customer Support Resolution Agent.
+
+      Policy: a refund above $500 must never run without a human's approval. The system prompt
+      states this rule, yet logs show `process_refund` called with amounts above 500 in about 2%
+      of conversations.
+
+      Which changes make the rule hold on every run? Select TWO.
+    options:
+      - { id: a, text: "A PreToolUse hook that denies process_refund when the amount is above 500 and returns the reason." }
+      - { id: b, text: "An instruction to double-check the amount before every process_refund call." }
+      - { id: c, text: "Few-shot examples in the system prompt showing the agent refusing refunds above 500 and offering escalation to a human instead." }
+      - { id: d, text: "A check in the loop code that refuses calls above 500 before the handler runs and sends the refusal back as a tool_result with is_error: true." }
+    correct: [a, d]
+    explanation: |
+      Правило, которое должно выполняться всегда, исполняет код до вызова инструмента: хук
+      PreToolUse с `permissionDecision: "deny"` или такая же проверка в собственном цикле. Оба
+      варианта срабатывают при любом ответе модели. Примеры и просьба перепроверить остаются
+      инструкциями в промпте, а у них ненулевая доля нарушений, что и показывают 2% в логах.
+      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks; Exam Guide v1.0, раздел 6 (1.4, 1.5)
+
+  - id: cca-normalize-dates
+    type: single
+    prompt: |
+      Scenario: Customer Support Resolution Agent.
+
+      Three MCP tools return dates in different forms: Unix seconds, ISO 8601 and "MM/DD/YYYY".
+      The agent often decides wrongly whether an order is still inside the 30-day return window.
+      The MCP servers belong to other teams and their output cannot be changed.
+
+      What is the most reliable fix?
+    options:
+      - { id: a, text: "Ask the model to write every date in its replies to the customer in ISO 8601." }
+      - { id: b, text: "A PostToolUse hook that converts all tool-result dates to one format first." }
+      - { id: c, text: "A system prompt rule telling the model to convert all dates to ISO 8601 before it compares them with the 30-day window." }
+      - { id: d, text: "Switch the agent to a larger model that handles date formats better." }
+    correct: [b]
+    explanation: |
+      Гайд (1.5) решает именно эту задачу хуком PostToolUse: он перехватывает результат
+      инструмента и нормализует разнородные форматы (Unix timestamps, ISO 8601, числовые коды)
+      до того, как их обработает модель. Правило в промпте и более крупная модель оставляют
+      преобразование модели, то есть вероятностным. Формат дат в ответах клиенту не меняет
+      того, что модель читает на входе.
+      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks; Exam Guide v1.0, раздел 6 (1.5)

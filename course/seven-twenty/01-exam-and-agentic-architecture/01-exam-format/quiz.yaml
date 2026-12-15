@@ -1,0 +1,125 @@
+version: 1
+questions:
+  - id: cca-domain-of-item
+    type: single
+    prompt: |
+      Scenario: Code Generation with Claude Code.
+
+      A practice item asks where to put a convention for test structure so that Claude Code
+      applies it only when it edits files matching `**/*.test.ts`, wherever they sit in the
+      repository. The keyed answer is a file in `.claude/rules/` with a `paths` glob in its
+      YAML frontmatter.
+
+      Which exam domain is this item written against?
+    options:
+      - { id: a, text: "Domain 2: Tool Design & MCP Integration" }
+      - { id: b, text: "Domain 4: Prompt Engineering & Structured Output" }
+      - { id: c, text: "Domain 1: Agentic Architecture & Orchestration" }
+      - { id: d, text: "Domain 3: Claude Code Configuration & Workflows" }
+    correct: [d]
+    explanation: |
+      Правила в `.claude/rules/` с полем `paths` во frontmatter - это task statement 3.3 "Apply
+      path-specific rules for conditional convention loading", домен 3 (20%). Домен 1 - циклы,
+      субагенты, хуки и сессии; домен 2 - описания инструментов и MCP; домен 4 - промпты и
+      структурированный вывод. Сценарий Code Generation with Claude Code в гайде относится к
+      доменам 3 и 5.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, разделы 4, 5 и 6 (3.3)
+
+  - id: cca-score-rule
+    type: multiple
+    prompt: |
+      A colleague's score report shows a scaled score of 741. The per-domain lines range from
+      58% correct in one domain to 90% in another.
+
+      Which statements about how the result is decided are correct? Select TWO.
+    options:
+      - { id: a, text: "The per-domain percentages are reported to show strengths and weaknesses and do not decide pass or fail." }
+      - { id: b, text: "Pass or fail is decided by the total scaled score; the cut score is 720 on a 100-1,000 scale." }
+      - { id: c, text: "A scaled score of 720 means that 72% of the 60 items were answered correctly, about 43 items in total." }
+      - { id: d, text: "Every domain must reach at least 72% correct on its own, so the 58% domain means a fail despite the 741 total." }
+    correct: [a, b]
+    explanation: |
+      Итог - pass/fail по суммарному масштабированному баллу, порог 720 на шкале 100-1000.
+      Проценты по доменам гайд прямо называет справочными: они "are not used to determine your
+      pass or fail result". Порога по каждому домену нет. 720 - не 72% пунктов: балл
+      масштабированный (шкала выравнивает разные формы экзамена), а порог установлен
+      исследованием standard-setting, экзамен criterion-referenced. Коллега с 741 сдал.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, разделы 3 и 10
+
+  - id: cca-pace-check
+    type: single
+    prompt: |
+      You are 45 minutes into the exam and have just answered item 16. You plan to keep an even
+      pace across the whole exam.
+
+      Where do you stand?
+    options:
+      - { id: a, text: "Ahead of pace by about 4 items." }
+      - { id: b, text: "About 14 items behind: at 1.5 minutes per item you would be near item 30." }
+      - { id: c, text: "On pace: 16 items in 45 minutes fits the time budget." }
+      - { id: d, text: "About 6-7 items behind: at an even pace you would be near item 22." }
+    correct: [d]
+    explanation: |
+      60 пунктов за 120 минут - это 2 минуты на пункт. За 45 минут ровный темп даёт 22-23
+      пункта, а сделано 16, то есть отставание 6-7 пунктов. 1,5 минуты на пункт дали бы 80
+      пунктов за 120 минут, а их 60. Контрольная точка из теории: пункт 20 к 40-й минуте.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, раздел 3
+
+  - id: cca-which-scenarios
+    type: single
+    prompt: |
+      You are planning your preparation and want to know which of the exam scenarios you will
+      face.
+
+      Which statement is correct?
+    options:
+      - { id: a, text: "4 of the 6 scenarios are drawn at random; prepare all six of them." }
+      - { id: b, text: "You choose 4 of the 6 scenarios during registration, so prepare only those four." }
+      - { id: c, text: "4 fixed scenarios are assigned by the job role you state at registration." }
+      - { id: d, text: "All 6 scenarios appear in every exam form, with 10 items each." }
+    correct: [a]
+    explanation: |
+      Гайд: "4 scenarios are presented and picked at random from the full set of the 6
+      scenarios". Выбирать сценарии нельзя, все шесть не выпадают, привязки к роли нет. Раз
+      выбор случайный, готовиться нужно ко всем шести.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, разделы 3 и 5
+
+  - id: cca-study-priority
+    type: single
+    prompt: |
+      One study day is left. Your practice results are equally weak in Domain 1 (Agentic
+      Architecture & Orchestration) and Domain 5 (Context Management & Reliability), and you
+      can cover only one of them properly.
+
+      Judging by the blueprint weights, which do you study first?
+    options:
+      - { id: a, text: "Domain 5: it is the smaller domain, so its weight is easier to cover in one day." }
+      - { id: b, text: "Domain 1: it carries 27% of the scored items, Domain 5 carries 15%." }
+      - { id: c, text: "Domain 3: at 20% it sits between the two." }
+      - { id: d, text: "Split the day evenly: domain percentages do not decide the result, so weights do not matter." }
+    correct: [b]
+    explanation: |
+      Вес домена - примерная доля оцениваемых пунктов из него: домен 1 даёт 27%, домен 5 - 15%.
+      При одинаковой слабости домен 1 приносит больше пунктов. Проценты по доменам в отчёте
+      действительно не решают итог, но итог - общий балл, а его набирают пункты, и их больше
+      там, где больше вес. Домен 3 в условии не слабый.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, разделы 4 и 10
+
+  - id: cca-out-of-scope
+    type: multiple
+    prompt: |
+      You are trimming your study list to what the exam guide says can appear on the exam.
+
+      Which topics does the guide list as out of scope? Select TWO.
+    options:
+      - { id: a, text: "Message Batches API: when it fits, custom_id, polling for completion" }
+      - { id: b, text: "Embedding models or vector database implementation details" }
+      - { id: c, text: "stop_reason handling in an agentic loop" }
+      - { id: d, text: "Fine-tuning Claude models or training custom models" }
+    correct: [b, d]
+    explanation: |
+      В списке Out-of-Scope Topics раздела 17 есть fine-tuning и "Embedding models or vector
+      database implementation details". Message Batches API (экономия 50%, окно до 24 часов,
+      custom_id, polling) и stop_reason в агентном цикле перечислены в том же разделе как темы,
+      которые могут быть на экзамене.
+      Источник: Claude Certified Architect - Foundations Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, раздел 17

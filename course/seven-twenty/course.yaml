@@ -1,0 +1,7 @@
+id: seven-twenty
+title: "Claude Certified Architect - Foundations: подготовка к экзамену"
+description: >
+  Подготовка к экзамену CCAR-F (Claude Certified Architect - Foundations). Пять доменов по
+  официальному гайду v1.0, квизы-сценарии в формате экзамена, проходной масштабированный балл 720.
+modules:
+  - 01-exam-and-agentic-architecture

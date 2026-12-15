@@ -1,0 +1,34 @@
+id: cca-multi-agent
+title: "Coordinator и subagents: передача контекста, определение, декомпозиция"
+type: quiz
+outcomes:
+  - "Выбирает для сценария архитектуру (один агент, prompt chaining, динамическая декомпозиция через coordinator-subagent) и находит, чего не хватает в передаче контекста субагенту и в его определении."
+estimatedMinutes: 40
+status: ready
+prerequisites:
+  - cca-agentic-loop
+sources:
+  - title: "Claude Certified Architect - Foundations, Exam Guide v1.0 (July 2026): task statements 1.2, 1.3, 1.6, 5.3"
+    url: https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf
+    checkedAt: "2026-12-15"
+  - title: "Claude Agent SDK: Subagents in the SDK (AgentDefinition, что наследует субагент, Agent и Task, SendMessage, fork, вложенность)"
+    url: https://code.claude.com/docs/en/agent-sdk/subagents
+    checkedAt: "2026-12-15"
+  - title: "Claude Agent SDK: Configure permissions (allowedTools только одобряет, Agent не спрашивает разрешения)"
+    url: https://code.claude.com/docs/en/agent-sdk/permissions
+    checkedAt: "2026-12-15"
+  - title: "Anthropic: How we built our multi-agent research system (2025-06-13)"
+    url: https://www.anthropic.com/engineering/multi-agent-research-system
+    checkedAt: "2026-12-15"
+  - title: "Anthropic: Building effective agents (2024-12-19)"
+    url: https://www.anthropic.com/engineering/building-effective-agents
+    checkedAt: "2026-12-15"
+checks:
+  - id: multi-agent-quiz
+    title: "Квиз: архитектура, передача контекста, AgentDefinition, параллельный запуск, декомпозиция"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

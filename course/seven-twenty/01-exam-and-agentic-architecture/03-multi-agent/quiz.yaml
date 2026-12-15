@@ -1,0 +1,207 @@
+version: 1
+questions:
+  - id: cca-synthesis-missing-urls
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      Three search subagents each return findings with source URLs to the coordinator. The
+      coordinator then spawns the synthesis subagent with the prompt "Write the final report on
+      battery recycling using the research gathered so far." The report reads well but cites no
+      URLs at all.
+
+      What is the most likely cause?
+    options:
+      - { id: a, text: "The synthesis subagent ran out of turns before reading the search transcripts; raise maxTurns." }
+      - { id: b, text: "The coordinator left the findings and URLs out of the synthesis prompt; subagents do not see each other's results." }
+      - { id: c, text: "The synthesis subagent's model is too small to keep URLs; switch it to a larger model." }
+      - { id: d, text: "All subagents share one context window, and later results pushed the URLs out of it." }
+    correct: [b]
+    explanation: |
+      Контекст субагента начинается с нуля: он получает свой системный промпт, строку prompt
+      вызова Task (сейчас Agent), project CLAUDE.md и определения инструментов, но не историю и
+      не результаты инструментов родителя. Поэтому находки и URL координатор обязан передать
+      прямо в prompt, лучше структурированно, отделив содержание от метаданных источника.
+      Транскрипты других субагентов синтезатору недоступны вообще, так что maxTurns и размер
+      модели ничего не меняют, а общего контекстного окна у субагентов нет.
+      Источник: Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, раздел What subagents inherit; Exam Guide v1.0, раздел 6 (1.3)
+
+  - id: cca-parallel-spawn
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      For a literature review the coordinator must run three independent searches (clinical
+      trials, regulatory filings, news coverage) and wants them to finish as soon as possible.
+
+      How should the coordinator spawn them?
+    options:
+      - { id: a, text: "Run three separate coordinator sessions, one query each, and merge their reports by hand afterwards." }
+      - { id: b, text: "Emit three Task calls in one coordinator response." }
+      - { id: c, text: "Emit one Task tool call per coordinator turn, three turns in a row." }
+      - { id: d, text: "Spawn one subagent and give it all three queries to run one after another." }
+    correct: [b]
+    explanation: |
+      Гайд (1.3): параллельные субагенты запускаются несколькими вызовами Task в одном ответе
+      координатора, а не по одному за ход. Тогда независимые подзадачи заканчиваются за время
+      самой медленной из них, а не за сумму. Один субагент с тремя запросами подряд работает
+      последовательно. Три отдельные сессии теряют координатора, который по гайду (1.2)
+      собирает результаты, проверяет пробелы и решает, кого вызвать ещё.
+      Сейчас в документации: инструмент называется Agent, и запущенный субагент по умолчанию
+      работает в фоне (`status: "async_launched"`).
+      Источник: Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, раздел 6 (1.2, 1.3); Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents
+
+  - id: cca-coordinator-never-delegates
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      The coordinator is configured like this, and it answers every question itself without
+      ever invoking a subagent:
+
+      ```python
+      options = ClaudeAgentOptions(
+          allowed_tools=["Read", "Grep", "WebSearch"],
+          agents={
+              "web-searcher": AgentDefinition(description="...", prompt="..."),
+              "synthesizer": AgentDefinition(description="...", prompt="..."),
+          },
+      )
+      ```
+
+      Answering as the exam guide does, what is missing?
+    options:
+      - { id: a, text: "The subagents must also be listed in the project CLAUDE.md." }
+      - { id: b, text: "Each AgentDefinition must set model: \"inherit\" before the coordinator can call it." }
+      - { id: c, text: "Task calls run only in the bypassPermissions permission mode." }
+      - { id: d, text: "allowedTools lacks \"Task\", which a coordinator needs to invoke subagents." }
+    correct: [d]
+    explanation: |
+      По гайду (1.3) механизм запуска субагентов - инструмент Task, и `allowedTools` координатора
+      должен включать "Task". Поле `model` в AgentDefinition необязательное, отдельный режим
+      bypassPermissions для субагентов не нужен, а программные агенты задаются параметром
+      `agents`, CLAUDE.md для этого не нужен.
+      Сейчас в документации: инструмент называется Agent в блоках `tool_use` начиная с Claude
+      Code v2.1.63 (в списке инструментов `system:init` он по-прежнему Task), а `allowedTools`
+      только автоматически одобряет инструменты; вызовы Agent одобрения не требуют. На
+      экзамене отвечайте словами гайда.
+      Источник: Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, раздел 6 (1.3); Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents; Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+
+  - id: cca-vague-description
+    type: single
+    prompt: |
+      Scenario: Developer Productivity with Claude.
+
+      You defined a `log-analyzer` subagent with `description="Helper agent."` and a detailed
+      300-word `prompt` about parsing stack traces. When engineers ask "why did the nightly job
+      crash?", the main agent reads the logs itself and never delegates.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Rewrite the description to say what the agent does and when to use it: failed jobs, crash logs, stack traces." }
+      - { id: b, text: "Make the prompt longer, with detailed sections on log formats, stack trace parsing and the company's logging stack." }
+      - { id: c, text: "Rename the agent to log-analysis-expert so its name matches requests about logs better." }
+      - { id: d, text: "Give the subagent more tools, such as Bash and WebFetch, so it looks more capable than the main agent." }
+    correct: [a]
+    explanation: |
+      Claude решает, кому делегировать, по задаче и по полю `description` субагента: оно
+      описывает, когда этим агентом пользоваться. "Helper agent." ничего не говорит о логах, и
+      совпадения с запросом нет. `prompt` - системный промпт самого субагента, при выборе он не
+      помогает; набор инструментов и имя не заменяют внятного описания. Раздел Troubleshooting
+      советует то же: "Write a clear description".
+      Источник: Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, разделы AgentDefinition configuration и Troubleshooting
+
+  - id: cca-duplicate-sources
+    type: multiple
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      For the topic "urban heat islands" the coordinator spawns two search subagents with the
+      same prompt: "Research urban heat islands." Both return largely the same ten sources.
+
+      Which changes address the cause? Select TWO.
+    options:
+      - { id: a, text: "State in each subagent's prompt its objective and the output format it must return." }
+      - { id: b, text: "Let the two search subagents message each other and split the work between themselves as they go." }
+      - { id: c, text: "Give each subagent an explicit scope boundary, such as a distinct subtopic or a distinct set of source types." }
+      - { id: d, text: "Add a third subagent that removes duplicate sources after both searches finish." }
+    correct: [a, c]
+    explanation: |
+      Расплывчатая постановка - причина дублирования в multi-agent research system Anthropic:
+      каждому субагенту нужны цель, формат ответа, указания по источникам и чёткие границы
+      задачи. Гайд (1.2) поручает разбиение области поиска координатору: разные подтемы или
+      типы источников каждому агенту. Дедупликация после факта лечит симптом: работа уже
+      сделана дважды. Гайд проводит всю координацию через координатора; он не утверждает, что
+      субагенты не могут общаться (в текущей документации есть инструмент SendMessage), но
+      разбиение работы в его модели остаётся за координатором.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Exam Guide v1.0, раздел 6 (1.2)
+
+  - id: cca-chaining-vs-dynamic
+    type: multiple
+    prompt: |
+      Scenario: Structured Data Extraction and Developer Productivity.
+
+      Which tasks fit a fixed prompt chain (predefined sequential steps) better than dynamic
+      decomposition? Select TWO.
+    options:
+      - { id: a, text: "For each invoice: extract the fields, then validate them against the schema, then format them for the ERP import." }
+      - { id: b, text: "Translate a product manual, then check the translation against the company terminology glossary." }
+      - { id: c, text: "Answer an open research question whose next subquestions depend on what the first round of searches finds." }
+      - { id: d, text: "Find out why a test fails intermittently in a repository nobody on the team knows." }
+    correct: [a, b]
+    explanation: |
+      Prompt chaining подходит, когда задача заранее раскладывается на фиксированные
+      последовательные шаги: извлечь, проверить, отформатировать; перевести, сверить с
+      глоссарием. Динамическая декомпозиция (orchestrator-workers) нужна, когда подзадачи нельзя
+      предсказать заранее и следующий шаг зависит от найденного: расследование плавающего
+      теста в незнакомом коде, открытый исследовательский вопрос.
+      Источник: Anthropic, Building effective agents, https://www.anthropic.com/engineering/building-effective-agents; Exam Guide v1.0, раздел 6 (1.6)
+
+  - id: cca-why-hub-and-spoke
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      In a design review someone asks why, in the architecture the exam guide describes, the
+      search, analysis and synthesis subagents all report to the coordinator instead of
+      passing results directly to each other.
+
+      Which reason matches the guide?
+    options:
+      - { id: a, text: "Peer reports would let subagents settle conflicts faster, so the coordinator would only need a log of them." }
+      - { id: b, text: "Routing through the coordinator lowers total tokens, because subagents then skip their own context." }
+      - { id: c, text: "The coordinator is one place for routing, error handling and observability of the whole system." }
+      - { id: d, text: "Subagents cannot run in parallel unless their results go through the coordinator." }
+    correct: [c]
+    explanation: |
+      Гайд (1.2) описывает hub-and-spoke: координатор управляет всей коммуникацией между
+      субагентами, обработкой ошибок и маршрутизацией информации, ради наблюдаемости,
+      единообразной обработки ошибок и контролируемого потока данных. Параллельность
+      задаётся несколькими вызовами Task в одном ответе и от маршрута отчётов не зависит.
+      Отдавать разрешение конфликтов субагентам противоречит этой роли координатора. Свой
+      изолированный контекст у каждого субагента есть всегда; multi-agent система тратит
+      примерно в 15 раз больше токенов, чем чат. Гайд не утверждает, что субагенты не могут
+      общаться напрямую (в текущей документации есть SendMessage): это выбор дизайна.
+      Источник: Exam Guide v1.0, https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf, раздел 6 (1.2, 1.3); How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system
+
+  - id: cca-simple-fact-single-agent
+    type: single
+    prompt: |
+      Scenario: Multi-Agent Research System.
+
+      A user asks: "In what year was the first stable release of the Rust language published?"
+
+      How should the system handle this query?
+    options:
+      - { id: a, text: "One agent with a few search tool calls of its own, no subagents." }
+      - { id: b, text: "The coordinator plus a dedicated citation subagent that attributes the claim." }
+      - { id: c, text: "Five search subagents in parallel." }
+      - { id: d, text: "An evaluator-optimizer loop that refines the answer until a grader approves it." }
+    correct: [a]
+    explanation: |
+      Усилия масштабируют по сложности запроса: по опыту Anthropic, простой поиск факта требует
+      одного агента и 3-10 вызовов инструментов, сравнения - 2-4 субагентов, сложное
+      исследование - больше 10. Гайд (1.2) поручает координатору выбирать субагентов по
+      сложности запроса, а не гнать всё через полный конвейер. Параллельные субагенты, отдельный
+      агент цитирования и evaluator-optimizer здесь только добавляют токены и задержку.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Exam Guide v1.0, раздел 6 (1.2)
