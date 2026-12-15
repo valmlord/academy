@@ -156,6 +156,8 @@ const SINCE = "2026-12-04T10:00:00.500Z";
 const AT_FLOOR = new Date("2026-12-04T10:00:00.000Z");
 const BEFORE_FLOOR = new Date("2026-12-04T09:59:59.000Z");
 const TAR_BLOCK = 512;
+// A tar ends with two zero blocks.
+const TAR_END = Buffer.alloc(2 * TAR_BLOCK);
 /** Long enough that a delete not waiting for the lock settles within it. */
 const LOCK_WAIT_MS = 300;
 const POLL_LIMIT_MS = 2_000;
@@ -217,6 +219,17 @@ function throwingSource(error: Error): CountingSource {
 async function endedTar(rows: readonly FixtureEntry[]): Promise<PassThrough> {
   const stream = new PassThrough();
   stream.end(await tarOf(rows));
+  return stream;
+}
+
+// Building this archive with one `pack.entry` per entry took 2.2-5.4 s of wall time under the
+// combined load and never yields to timers, so the timeout fired late. The extract in the capture
+// still parses every header.
+async function overCapArchive(): Promise<PassThrough> {
+  const row: FixtureEntry = { name: "projects/d/", type: "directory", uid: 1000, mtime: AT_FLOOR };
+  const header = (await tarOf([row])).subarray(0, TAR_BLOCK);
+  const stream = new PassThrough();
+  stream.end(Buffer.concat([...Array.from({ length: ENTRIES_OVER_CAP }, () => header), TAR_END]));
   return stream;
 }
 
@@ -399,16 +412,7 @@ describe("POST W/transcripts/:attemptId", () => {
   });
 
   it("U-route-capture-422: refuses an archive past the entry cap whole", async () => {
-    const rows = Array.from(
-      { length: ENTRIES_OVER_CAP },
-      (_, i): FixtureEntry => ({
-        name: `projects/d${i}/`,
-        type: "directory",
-        uid: 1000,
-        mtime: AT_FLOOR,
-      }),
-    );
-    const { app } = openApp(root, archiveSource(await endedTar(rows)));
+    const { app } = openApp(root, archiveSource(await overCapArchive()));
 
     const response = await post(app, `${capturePath(attemptId)}?since=${SINCE}`);
 
