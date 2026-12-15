@@ -1,6 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  captureHelperLabels,
+  captureHelperName,
+  isCaptureHelper,
   LABEL,
   networkLabels,
   networkLabelsMatch,
@@ -8,6 +11,7 @@ import {
   type WorkspaceKey,
   workspaceId,
   workspaceLabels,
+  workspaceNames,
 } from "../../src/identity.js";
 
 const KEY: WorkspaceKey = {
@@ -111,5 +115,62 @@ describe("networkLabelsMatch", () => {
     delete labels[missing];
 
     expect(networkLabelsMatch(labels, INSTANCE)).toBe(false);
+  });
+});
+
+describe("capture helper identity", () => {
+  const id = workspaceId(INSTANCE, KEY);
+  const containerName = workspaceNames(INSTANCE, id).container;
+  const helperName = captureHelperName(containerName);
+  const otherHelperName = captureHelperName(
+    workspaceNames(INSTANCE, workspaceId(INSTANCE, { ...KEY, lessonId: "other" })).container,
+  );
+
+  function helperLabelsWith(changes: Record<string, string | undefined>): Record<string, string> {
+    const labels: Record<string, string> = captureHelperLabels(INSTANCE, KEY);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === undefined) delete labels[name];
+      else labels[name] = value;
+    }
+    return labels;
+  }
+
+  it("U-helper-names: names the helper after the workspace container with -capture", () => {
+    expect(helperName).toBe(`${containerName}-capture`);
+  });
+
+  it("U-helper-names: recognises a helper by its derived name and its five labels", () => {
+    expect(isCaptureHelper(helperName, captureHelperLabels(INSTANCE, KEY), INSTANCE)).toBe(true);
+  });
+
+  it.each([
+    { row: "another instance", name: helperName, changes: { [LABEL.instance]: "t31" } },
+    { row: "another schema", name: helperName, changes: { [LABEL.schema]: "2" } },
+    { row: "role container", name: helperName, changes: { [LABEL.role]: "container" } },
+    { row: "managed missing", name: helperName, changes: { [LABEL.managed]: undefined } },
+    { row: "id missing", name: helperName, changes: { [LABEL.id]: undefined } },
+    { row: "an id of 19 hex digits", name: helperName, changes: { [LABEL.id]: id.slice(1) } },
+    {
+      row: "an id with an upper-case digit",
+      name: helperName,
+      changes: { [LABEL.id]: `A${id.slice(1)}` },
+    },
+    {
+      row: "an id with a non-hex character",
+      name: helperName,
+      changes: { [LABEL.id]: `g${id.slice(1)}` },
+    },
+    { row: "another workspace's helper name", name: otherHelperName, changes: {} },
+    { row: "the workspace container's name", name: containerName, changes: {} },
+  ])("U-helper-names: is not a helper with $row", ({ name, changes }) => {
+    const labels = helperLabelsWith(changes);
+    // The id rows also carry the name derived from their own id, so only the id rule can refuse them.
+    const labelId = labels[LABEL.id];
+    const derivedName =
+      labelId !== undefined && name === helperName
+        ? captureHelperName(workspaceNames(INSTANCE, labelId).container)
+        : name;
+
+    expect(isCaptureHelper(derivedName, labels, INSTANCE)).toBe(false);
   });
 });

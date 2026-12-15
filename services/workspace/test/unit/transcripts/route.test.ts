@@ -187,7 +187,7 @@ function archiveSource(stream: Readable): CountingSource {
     calls: 0,
     openProjectsArchive: async (): Promise<ProjectsArchive> => {
       source.calls += 1;
-      return { kind: "archive", ...watchArchive(stream) };
+      return { kind: "archive", ...watchArchive(stream), close: async () => {} };
     },
   };
   return source;

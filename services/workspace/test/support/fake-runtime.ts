@@ -222,6 +222,17 @@ export class FakeRuntime implements WorkspaceRuntime {
     return this.#gc(containerId, "not-running", null);
   }
 
+  /** Forced, so it acts in any state, unlike the two primitives above. */
+  async removeCaptureHelper(containerId: string): Promise<GcResult> {
+    this.calls.push(`removeCaptureHelper ${containerId}`);
+    const behaviour = this.#gcBehaviour.get(containerId);
+    if (behaviour instanceof Error) throw behaviour;
+    if (behaviour !== undefined) return behaviour;
+    const before = this.#managed.length;
+    this.#managed = this.#managed.filter((entry) => entry.containerId !== containerId);
+    return this.#managed.length === before ? "gone" : "done";
+  }
+
   /**
    * By default a primitive acts only in the state it applies to (`running` for stop, anything else for
    * remove), like the real GC predicate's state condition; `next` is the state after it (`null`: removed).

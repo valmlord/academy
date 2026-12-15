@@ -1,6 +1,11 @@
 import type { CourseLessons, EveryCourse } from "./course/lessons.js";
 import { CourseReadError } from "./errors.js";
-import { parseWorkspaceLabels, type WorkspaceKey, workspaceNames } from "./identity.js";
+import {
+  isCaptureHelper,
+  parseWorkspaceLabels,
+  type WorkspaceKey,
+  workspaceNames,
+} from "./identity.js";
 import type { IdleTracker } from "./idle.js";
 import type { KeyedMutex } from "./lock.js";
 import { errorKind } from "./log-fields.js";
@@ -19,6 +24,8 @@ export type Classification =
   | { kind: "remove"; why: "invalid-labels" | "lesson-gone" | "dead" }
   /** Running and ours: idle stop takes care of it, whether or not its lesson is still in its course. */
   | { kind: "adopt"; id: string; key: WorkspaceKey }
+  /** A capture helper (ADR-0013 item 10): force-removed, running or not; a read it serves is not cut. */
+  | { kind: "remove-capture-helper" }
   /** Another schema version owns it: never stopped or removed, so a rollback leaves the newer one alone. */
   | { kind: "other-schema"; schema: string }
   /**
@@ -31,16 +38,20 @@ export type Classification =
 export type CourseStates = ReadonlyMap<string, CourseLessons | CourseReadError>;
 
 /**
- * `courses` is `null` when the root failed or its read threw: nothing is removed, while running containers are
- * still adopted or stopped, because neither depends on the course. A stopped container of a failing course is
- * kept, unless its labels are invalid or name another workspace: that branch reads no course data, so a failing
- * course does not keep it. A course id the root does not list counts as a course without that lesson.
+ * `courses` is `null` when the root failed or its read threw: nothing is removed, a capture helper included, while
+ * running workspace containers are still adopted or stopped, because neither depends on the course. A stopped
+ * container of a failing course is kept, unless its labels are invalid or name another workspace: that branch reads
+ * no course data, so a failing course does not keep it. A course id the root does not list counts as a course
+ * without that lesson.
  */
 export function classifyContainer(
   container: ManagedContainer,
   instance: string,
   courses: CourseStates | null,
 ): Classification {
+  if (isCaptureHelper(container.name, container.labels, instance)) {
+    return courses === null ? { kind: "keep" } : { kind: "remove-capture-helper" };
+  }
   const isRunning = container.state === "running";
   const parsed = parseWorkspaceLabels(container.labels, instance);
   if (parsed.kind === "other-schema") return { kind: "other-schema", schema: parsed.schema };
@@ -164,6 +175,11 @@ export class Reconciler {
       case "remove": {
         const result = await mutex.run(name, () => runtime.removeContainer(containerId));
         log.info(`reconcile: remove ${name} (${classification.why}), volume kept: ${result}`);
+        return;
+      }
+      case "remove-capture-helper": {
+        const result = await mutex.run(name, () => runtime.removeCaptureHelper(containerId));
+        log.info(`reconcile: remove ${name} (capture helper): ${result}`);
         return;
       }
     }

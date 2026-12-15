@@ -207,6 +207,47 @@ export function parseWorkspaceLabels(labels: Labels, instance: string): LabelPar
   return { kind: "valid", key, id, role };
 }
 
+/**
+ * The role label of a capture helper (ADR-0013 item 10). A helper carries no key labels, so `parseWorkspaceLabels`
+ * never reads one as a workspace.
+ */
+const CAPTURE_ROLE = "capture";
+const WORKSPACE_ID_PATTERN = new RegExp(`^[0-9a-f]{${ID_HEX_LENGTH}}$`);
+
+/** The container a capture reads a workspace's session tree from; `-capture` never ends a volume's `-files` name. */
+export function captureHelperName(containerName: string): string {
+  return `${containerName}-${CAPTURE_ROLE}`;
+}
+
+export function captureHelperLabels(instance: string, key: WorkspaceKey): Record<string, string> {
+  return {
+    [LABEL.managed]: "true",
+    [LABEL.schema]: LABEL_SCHEMA,
+    [LABEL.instance]: instance,
+    [LABEL.role]: CAPTURE_ROLE,
+    [LABEL.id]: workspaceId(instance, key),
+  };
+}
+
+/**
+ * A helper of this instance and label schema, whose `id` has the `workspaceId` form and whose name is the one derived
+ * from that `id`: a container that fails any of these is classified as any other malformed object.
+ */
+export function isCaptureHelper(name: string, labels: Labels, instance: string): boolean {
+  const id = labels[LABEL.id];
+  if (
+    labels[LABEL.managed] !== "true" ||
+    labels[LABEL.schema] !== LABEL_SCHEMA ||
+    labels[LABEL.instance] !== instance ||
+    labels[LABEL.role] !== CAPTURE_ROLE ||
+    id === undefined ||
+    !WORKSPACE_ID_PATTERN.test(id)
+  ) {
+    return false;
+  }
+  return name === captureHelperName(workspaceNames(instance, id).container);
+}
+
 /** A Docker list `filters` value; label filters are ANDed by the engine. */
 export interface ListFilter {
   label: string[];

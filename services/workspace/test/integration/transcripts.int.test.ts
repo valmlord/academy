@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { type FileHandle, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LightMyRequestResponse } from "fastify";
@@ -7,19 +7,27 @@ import { describe, expect, it } from "vitest";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { ensureVolume } from "../../src/docker/objects.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
-import { WorkspaceIdentityMismatchError, WorkspaceNotFoundError } from "../../src/errors.js";
 import {
+  TranscriptTooLargeError,
+  WorkspaceIdentityMismatchError,
+  WorkspaceNotFoundError,
+} from "../../src/errors.js";
+import {
+  captureHelperName,
   type WorkspaceKey,
   workspaceId,
   workspaceLabels,
   workspaceNames,
 } from "../../src/identity.js";
+import { CAPTURE_CAPS, TranscriptCapture } from "../../src/transcripts/capture.js";
 import { REDACTION_MARKER } from "../../src/transcripts/redact.js";
 import type { TranscriptSource } from "../../src/transcripts/source.js";
 import { TranscriptStore } from "../../src/transcripts/store.js";
+import { heldFirstWrite } from "../support/held-write.js";
 import { AUTHORIZED, type TestApp, testApp } from "../support/http.js";
 import { bytesOf, tarEntries } from "../support/tar-fixture.js";
-import { createIdleContainer, docker, dockerResult } from "./docker-cli.js";
+import { pollUntil, valueOrFail, withCap } from "./check-stream.js";
+import { createIdleContainer, docker, dockerResult, inspectObject } from "./docker-cli.js";
 import { FIXTURE_COURSE_ROOT, fixtureSpec, TEST_LIMITS } from "./fixtures.js";
 import { onCleanup, runLabels, useTestInstance } from "./harness.js";
 
@@ -136,6 +144,7 @@ describe("DockerRuntime.openProjectsArchive", () => {
     expect(byName.get(`${dir}/${U1}.jsonl`)?.content.toString()).toBe(LINES);
     expect(byName.get(`${dir}/${U2}.jsonl`)?.header.mtime.toISOString()).toBe(OLD_MTIME);
     expect(archive.error()).toBeUndefined();
+    await archive.close();
   });
 
   it("answers no-projects for a workspace without the session tree", async () => {
@@ -340,5 +349,165 @@ describe("POST W/transcripts/:attemptId against a real daemon", () => {
     expect(logs()).toContain(
       `transcript capture no-sessions: workspace ${workspaceId(instance, key)} attempt ${attemptId} files=0 bytes=0 skipped=1 refused=0 old=0 redactions=0`,
     );
+  });
+});
+
+/** Every awaited Docker step of the helper rows; a hang fails as `<step> timed out`. */
+const STEP_CAP_MS = 20_000;
+/** After an early end, Docker answers the helper's removal only once it stopped sending. */
+const EARLY_END_REMOVAL_CAP_MS = 30_000;
+const HELPER_POLL_MS = 200;
+/** How long a reset must still be pending while a capture's read is held. */
+const HELD_RESET_MS = 2_000;
+/** Behind a held write, more than the socket and the daemon buffer, so the read holds Docker's lock. */
+const BULK_MIB = 64;
+const HELD_LINE = '{"type":"fixture","text":"kept before the bulk"}';
+const BULK_FIXTURE = [
+  `mkdir -p ${PROJECTS}/a-proj ${PROJECTS}/z-bulk`,
+  `printf '%s\\n' '${HELD_LINE}' > ${PROJECTS}/a-proj/${U1}.jsonl`,
+  `dd if=/dev/zero of=${PROJECTS}/z-bulk/big bs=1M count=${BULK_MIB} 2>/dev/null`,
+].join(" && ");
+
+const silentLog = { info: () => undefined, warn: () => undefined };
+
+function helperName(): string {
+  return captureHelperName(workspaceNames(instance, workspaceId(instance, key)).container);
+}
+
+async function helperExists(): Promise<boolean> {
+  return (await inspectObject("container", helperName())) !== null;
+}
+
+async function captureThrough(
+  runtime: DockerRuntime,
+  options: {
+    maxEntries?: number;
+    write?: (handle: FileHandle, chunk: Buffer) => Promise<void>;
+  } = {},
+): Promise<{ answer: Promise<unknown>; root: string; attemptId: string }> {
+  const root = await storeRoot();
+  const capture = new TranscriptCapture({
+    store: new TranscriptStore(root),
+    source: runtime,
+    agentApiKey: null,
+    instance,
+    caps: { ...CAPTURE_CAPS, maxEntries: options.maxEntries ?? CAPTURE_CAPS.maxEntries },
+    ...(options.write === undefined ? {} : { write: options.write }),
+  });
+  const attemptId = randomUUID();
+  const answer = capture.capture({ key, attemptId, since: new Date(0) }, silentLog);
+  return { answer, root, attemptId };
+}
+
+/** Opens an archive through another runtime of the instance, then destroys it without `close()`. */
+async function leaveHelper(): Promise<string> {
+  const other = newRuntime(new DockerEngine());
+  const archive = valueOrFail(
+    await withCap(other.openProjectsArchive(key), STEP_CAP_MS),
+    "leftover open",
+  );
+  if (archive.kind !== "archive")
+    return expect.unreachable(`expected an archive, got ${archive.kind}`);
+  archive.stream.destroy();
+  const helper = await inspectObject("container", helperName());
+  if (helper === null) return expect.unreachable("the leftover helper is missing");
+  return helper.id;
+}
+
+describe("the capture helper on a real daemon", () => {
+  it("I-tr-helper-gone: no helper is left after a capture that read to the end, one refused by a cap, or a missing tree", async () => {
+    const runtime = newRuntime(new DockerEngine());
+    const id = await runningContainer(runtime);
+    await docker(["exec", "-u", "1000:1000", id, "sh", "-c", LEARNER_FIXTURE]);
+
+    const captured = await captureThrough(runtime);
+    const capturedAnswer = valueOrFail(await withCap(captured.answer, STEP_CAP_MS), "captured");
+    const leftAfterCaptured = await helperExists();
+    const refused = await captureThrough(runtime, { maxEntries: 1 });
+    const refusal = await withCap(refused.answer, STEP_CAP_MS);
+    const leftAfterRefusal = await pollUntil(
+      helperExists,
+      (exists) => !exists,
+      HELPER_POLL_MS,
+      EARLY_END_REMOVAL_CAP_MS,
+    );
+    await docker(["exec", "-u", "1000:1000", id, "rm", "-rf", PROJECTS]);
+    const missing = await captureThrough(runtime);
+    const missingAnswer = valueOrFail(await withCap(missing.answer, STEP_CAP_MS), "no-sessions");
+    const leftAfterMissing = await helperExists();
+
+    expect(capturedAnswer).toMatchObject({ outcome: "captured" });
+    expect(leftAfterCaptured).toBe(false);
+    expect(refusal !== "timed-out" && !refusal.ok && refusal.error).toBeInstanceOf(
+      TranscriptTooLargeError,
+    );
+    expect(leftAfterRefusal).toBe(false);
+    expect(missingAnswer).toEqual({ outcome: "no-sessions", transcriptPath: null });
+    expect(leftAfterMissing).toBe(false);
+  });
+
+  it("I-tr-delete-during: a reset waits for a capture's held read without cutting it, then removes the container, the helper and the volume", async () => {
+    const runtime = newRuntime(new DockerEngine());
+    const id = await runningContainer(runtime);
+    await docker(["exec", "-u", "1000:1000", id, "sh", "-c", BULK_FIXTURE]);
+    const { write, entered, release } = heldFirstWrite();
+    const capture = await captureThrough(runtime, { write });
+    let resetting: Promise<void> | null = null;
+    try {
+      valueOrFail(await withCap(entered, STEP_CAP_MS), "capture streaming");
+
+      resetting = runtime.remove(key);
+      const whileHeld = await withCap(resetting, HELD_RESET_MS);
+      release();
+      valueOrFail(await withCap(resetting, STEP_CAP_MS), "reset after the release");
+      const answer = valueOrFail(await withCap(capture.answer, STEP_CAP_MS), "capture");
+
+      const names = workspaceNames(instance, workspaceId(instance, key));
+      const attempt = join(capture.root, `user-${key.userId}`, `attempt-${capture.attemptId}`);
+      expect(whileHeld).toBe("timed-out");
+      expect(answer).toMatchObject({ outcome: "captured" });
+      expect(await readFile(join(attempt, `${U1}.jsonl`), "utf8")).toBe(`${HELD_LINE}\n`);
+      expect(await inspectObject("container", names.container)).toBeNull();
+      expect(await helperExists()).toBe(false);
+      expect(await inspectObject("volume", names.volume)).toBeNull();
+    } finally {
+      release();
+      await withCap(Promise.allSettled([capture.answer, resetting]), STEP_CAP_MS);
+    }
+  });
+
+  it("I-tr-leftover: a helper left behind is removed by the next capture, by a reset and by reconcile's primitive", async () => {
+    const runtime = newRuntime(new DockerEngine());
+    const id = await runningContainer(runtime);
+    await docker(["exec", "-u", "1000:1000", id, "sh", "-c", LEARNER_FIXTURE]);
+
+    await leaveHelper();
+    const capture = await captureThrough(runtime);
+    const captured = valueOrFail(
+      await withCap(capture.answer, STEP_CAP_MS),
+      "capture over a leftover",
+    );
+    const leftAfterCapture = await helperExists();
+    await leaveHelper();
+    valueOrFail(await withCap(runtime.remove(key), STEP_CAP_MS), "reset over a leftover");
+    const names = workspaceNames(instance, workspaceId(instance, key));
+    const afterReset = [
+      await inspectObject("container", names.container),
+      await helperExists(),
+      await inspectObject("volume", names.volume),
+    ];
+    const again = await runningContainer(runtime);
+    await docker(["exec", "-u", "1000:1000", again, "sh", "-c", LEARNER_FIXTURE]);
+    const leftoverId = await leaveHelper();
+    const collected = valueOrFail(
+      await withCap(runtime.removeCaptureHelper(leftoverId), STEP_CAP_MS),
+      "reconcile's removal",
+    );
+
+    expect(captured).toMatchObject({ outcome: "captured" });
+    expect(leftAfterCapture).toBe(false);
+    expect(afterReset).toEqual([null, false, null]);
+    expect(collected).toBe("done");
+    expect(await helperExists()).toBe(false);
   });
 });
