@@ -1167,3 +1167,54 @@ and this text wins.
 - Item 4 additions, `message`: "for a command check its stdout" reads "for a command or bug-hunt check its stdout".
 - R34-5: "The jsonb `details` of a `command` result is NULL" reads "The jsonb `details` of a
   `command` or `bug-hunt` result is NULL".
+
+### Amended by #37 (Proposed), 2026-12-15
+
+Item 5 and item 11: ships the `rubric` kind and says how web stores the end of a rubric check, which the workspace
+service runs as the mentor (ADR-0010 item 14 and ADR-0002 item 12, both as amended by #37). Proposed until Stepan
+accepts it in the #37 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays
+above and this text wins once accepted. No schema change: `score` and `cost_usd` exist.
+
+- Rule 1, "(`apps/web/lib/progress/shipped-kinds.ts`; v1: `command`)", as amended by #75, reads
+  "(`apps/web/lib/progress/shipped-kinds.ts`: `command`, `bug-hunt` from #75, and `rubric` from #37)".
+- R34-4, "Every grader end is mapped with `classifyResult` (rule 3); #34 never builds a status or `raw_error` itself."
+  reads: "Every grader end of a `command` or `bug-hunt` check, and every end of a `rubric` check other than `exit`, is
+  mapped with
+  `classifyResult` (rule 3). The `exit` end of a `rubric` check is mapped by `mentorEnd`
+  (`apps/web/lib/check-run/mentor-end.ts`), through the one per-kind seam `endOfKind`
+  (`apps/web/lib/check-run/kind-ends.ts`). An `exit` end whose check id is not in the run's lesson, or whose kind has
+  no mapping there, is stored as `error` with `raw_error` `mentor: no-verdict`, never classified by its exit code. No
+  other code builds a status or `raw_error`." S199-9's "after it, `exit` goes by its `exitCode`" holds for a `command`
+  or `bug-hunt` check only.
+- Rule 3 gains a bullet: "A `rubric` check's `exit` end is read from the CLI's result JSON in its `stdout`, never from
+  its exit code (the CLI exits 1 with the whole JSON on stdout on an API error). In this order: a stdout that is not
+  that result (empty, cut at 64 KiB, not JSON) is `error` `mentor: no-verdict`; the subtype `error_max_budget_usd` is
+  `error` `mentor: budget-exceeded`; `is_error` with `terminal_reason` `api_error` or an integer `api_error_status` is
+  `error` `mentor: api-error`; `stop_reason` `refusal` is `error` `mentor: no-verdict`; any other `is_error`, a subtype
+  other than `success`, or a `structured_output` that is missing or not the verdict (ADR-0010 item 14 as amended by
+  #37) is `error` `mentor: no-verdict`; a verdict with `passed` true and `score >= passScore` is `passed`; any other
+  verdict is `failed`. These three `error` labels are uncounted although the run started, which departs from the last
+  bullet above (D11): that rule exists because learner code runs inside the grader after the start, and the mentor
+  runs none (its tools only read, and learner configuration in the work dir starts no process under its run line,
+  ADR-0002 item 12 as amended by #37), so a provider outage, the platform's budget cap or a CLI fault is not the
+  learner's doing, and an uncounted result shows no score or message, so a retry probes nothing. A `timeout-kill` of
+  a rubric check stays a counted `timeout`."
+- Item 4 additions, `raw_error`: "exactly the `rawError` that `classifyResult` returns (`pre-start: <stage>` or
+  `platform-stop: <reason>`, closed sets in rule 3)" reads "exactly the `rawError` that `classifyResult` or, for a
+  `rubric` check's `exit` end, `mentorEnd` returns (`pre-start: <stage>`, `platform-stop: <reason>`, closed sets in
+  rule 3, or `mentor: budget-exceeded`, `mentor: api-error`, `mentor: no-verdict`)".
+- Item 4 additions, `message`: "(for a command check its stdout as #34 captures and normalises it, R34-5)", as
+  amended by #75, reads "(for a command or bug-hunt check its stdout as #34 captures and normalises it, R34-5; for a
+  rubric check the verdict's `feedback`, normalised by the same function)".
+- New: a `rubric` result writes `score` (the verdict's score, on `passed` and `failed` only) and `cost_usd` (the
+  result's `total_cost_usd` as `numeric(12,6)` when the result JSON was read and holds it, on `error` rows too; NULL
+  otherwise).
+  The cost can exceed the configured cap, because the CLI may pass it by its last response. Neither is part of the
+  committed result the registry, the stream or a browser view carries (ADR-0009 as amended by #101).
+- Item 11, "The reader that ships them is #37 (with #35's queries), because no writer stores a cost before #37." reads:
+  "#37 writes `check_results.cost_usd`; the readers are not shipped by #37 (Stepan's scope, 2026-12-15) and stay
+  unassigned."
+
+Checked and unchanged: rule 2 (an `error` is never counted, a `timeout` is), rule 5 (inclusion), R34-3 (the commit
+and its retry), R34-15 (the deadline treats a started rubric check like a command check), and S199-10 (the mentor's
+`checks/` copy holds only the rubric file, ADR-0002 item 12 as amended by #37).
