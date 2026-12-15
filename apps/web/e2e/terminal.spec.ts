@@ -1,8 +1,10 @@
 import { createDb, lessonProgress, users } from "@academy/db";
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, type Route, test, type WebSocketRoute } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import {
   actionsMenuLabel,
+  breadcrumbLabel,
+  environmentStartingStatus,
   openHereLabel,
   openNewSessionLabel,
   regionKeyHint,
@@ -12,7 +14,10 @@ import {
   terminalName,
   terminalTabLabel,
 } from "../lib/copy";
-import { credentials, useOwnBucket } from "./fixtures";
+import { catalogPath } from "../lib/routes";
+import { credentials, useOwnBucket, waitForHydration } from "./fixtures";
+import { isNavigationRequest } from "./held-navigation";
+import { runningStatusPattern } from "./running-status";
 import {
   attachCount,
   countRows,
@@ -298,4 +303,118 @@ test("E-theme: the terminal background is the --terminal token", async ({ page }
   });
 
   expect(colours.terminal).toEqual(colours.token);
+});
+
+// The release of the navigation's request is the only wait: the commit after it took 40-80 ms in #451's research, and
+// 15 s covers a loaded host. Without the fix the commit cannot happen at all while the action the old page sent after
+// the click is held, so this bound is not a race margin.
+const NAVIGATION_AFTER_RELEASE_MS = 15_000;
+// The peek goes out from the panel's mount effect, after hydration; generous for a loaded host.
+const PEEK_HELD_TIMEOUT_MS = 30_000;
+// The navigation's own request goes out in the click's handler; anything slower means the click was not a router one.
+const NAVIGATION_REQUEST_TIMEOUT_MS = 10_000;
+
+function startsWithPattern(text: string): RegExp {
+  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+}
+
+// #451 design 5.2. Holds, in the browser, the old page's peek and the navigation's own request (never a prefetch: Next
+// waits for a prefetch in flight before committing, so holding one would hold the fixed build too), releases the peek
+// after the click so the old terminal machine calls openTerminal while the navigation is pending, and holds every
+// action sent after that. Without the gate that call is entangled with the navigation, which then never commits.
+// Last in the file and it types nothing, so E-echo's "no lesson_progress row before any input" still holds.
+test("E-nav: a link opens the next page while an action the old page sent after the click is still pending (#451)", async ({
+  page,
+}) => {
+  const coursePath = catalogPath(lesson.view.courseId);
+  const beforeRelease: Route[] = [];
+  const afterRelease: Route[] = [];
+  const navigation: Route[] = [];
+  let isPeekReleased = false;
+  let isNavigationHoldArmed = false;
+  const courseLink = page
+    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("link", { name: lesson.view.courseTitle, exact: true });
+
+  try {
+    await test.step("step 1: the lesson's environment is running", async () => {
+      await openTerminalLesson(page);
+    });
+
+    await test.step("step 2: hold server actions and the navigation's own request", async () => {
+      await page.route("**/*", async (route) => {
+        const request = route.request();
+        // Matched by the header, not the URL: an action queued behind the navigation posts to the new page's URL.
+        if (request.method() === "POST" && request.headers()["next-action"] !== undefined) {
+          (isPeekReleased ? afterRelease : beforeRelease).push(route);
+          return;
+        }
+        if (
+          isNavigationHoldArmed &&
+          request.method() === "GET" &&
+          new URL(request.url()).pathname === coursePath &&
+          isNavigationRequest(request)
+        ) {
+          navigation.push(route);
+          return;
+        }
+        await route.fallback();
+      });
+    });
+
+    await test.step("step 3: the new document's peek is held and the course link hydrated", async () => {
+      await page.goto(path);
+      await expect
+        .poll(() => beforeRelease.length, {
+          message: "step 3: the peek is held",
+          timeout: PEEK_HELD_TIMEOUT_MS,
+        })
+        .toBeGreaterThan(0);
+      await expect(environmentStatus(page)).toHaveText(
+        startsWithPattern(environmentStartingStatus),
+      );
+      await waitForHydration(courseLink, "breadcrumb course link");
+    });
+
+    await test.step("step 4: click the course link", async () => {
+      // Armed right before the click, so no earlier request is taken for the navigation's; a hover prefetch falls
+      // through.
+      isNavigationHoldArmed = true;
+      await courseLink.click();
+    });
+
+    await test.step("step 5: the navigation's own request is held", async () => {
+      await expect
+        .poll(() => navigation.length, {
+          message: "step 5: the navigation's own request is held",
+          timeout: NAVIGATION_REQUEST_TIMEOUT_MS,
+        })
+        .toBeGreaterThan(0);
+    });
+
+    await test.step("step 6: release the peek; the old machine calls openTerminal", async () => {
+      isPeekReleased = true;
+      for (const route of beforeRelease.splice(0)) await route.continue();
+      await expect(environmentStatus(page)).toHaveText(runningStatusPattern());
+    });
+
+    await test.step("step 7: release the navigation's request", async () => {
+      // Disarmed first, so a later GET (a retry, a refresh) falls through instead of being held until the finally.
+      isNavigationHoldArmed = false;
+      for (const route of navigation.splice(0)) await route.continue();
+    });
+
+    await test.step("step 8: the course page commits", async () => {
+      await expect(
+        page.getByRole("heading", { level: 1, name: lesson.view.courseTitle }),
+      ).toBeVisible({ timeout: NAVIGATION_AFTER_RELEASE_MS });
+      expect(new URL(page.url()).pathname).toBe(coursePath);
+    });
+  } finally {
+    isNavigationHoldArmed = false;
+    const stillHeld = [...beforeRelease, ...afterRelease, ...navigation];
+    // A request whose page is gone can no longer be continued; that is not this test's failure.
+    await Promise.allSettled(stillHeld.map((route) => route.continue()));
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });
