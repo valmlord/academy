@@ -15,7 +15,11 @@ import { CHECK_MARKER } from "../../../src/docker/demux.js";
 import { DockerEngine } from "../../../src/docker/engine.js";
 import { DockerRuntime } from "../../../src/docker/runtime.js";
 import type { ExecInspect } from "../../../src/docker/schemas.js";
-import { checkCleanupExecCreateBody, slotObserveExecCreateBody } from "../../../src/docker/spec.js";
+import {
+  checkCleanupExecCreateBody,
+  checkExecCreateBody,
+  slotObserveExecCreateBody,
+} from "../../../src/docker/spec.js";
 import {
   CheckNotStartedError,
   DockerApiError,
@@ -82,6 +86,7 @@ const SPEC: CheckStartSpec = {
   key: KEY,
   checksTar: CHECKS_TAR,
   run: "true",
+  withAgentKey: false,
   slot: 0,
   admit: () => true,
 };
@@ -526,6 +531,19 @@ describe("startCheck stages and the exec it sends (U-runtime-check)", () => {
 
     expect(Object.keys(JSON.parse(raw))).not.toContain("Env");
     expect(raw).not.toContain(FAKE_KEY);
+  });
+
+  it("a mentor start sends the mentor exec body, the key only in Env", async () => {
+    const daemon = await startDaemon();
+    const runtime = runtimeOn(new DockerEngine({ socketPath: daemon.socketPath }));
+
+    await runtime.startCheck({ ...SPEC, withAgentKey: true });
+    const raw = daemon.bodies.get("exec-create")?.[0] ?? "";
+
+    expect(JSON.parse(raw)).toStrictEqual({
+      ...checkExecCreateBody(2000, "true"),
+      Env: [`ANTHROPIC_API_KEY=${FAKE_KEY}`],
+    });
   });
 
   it("beforeExecStart runs once, after the exec create answered and before the attached start is sent", async () => {

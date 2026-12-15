@@ -59,6 +59,8 @@ FULL_CONFIG = {
     "SMTP_USER": "academy",
     "SMTP_PASSWORD": "smtp-test-password",
     "SMTP_FROM": "academy@example.com",
+    "WORKSPACE_MENTOR_MODEL": "claude-sonnet-5-5",
+    "WORKSPACE_MENTOR_BUDGET_USD": "1.00",
 }
 # Every argv a phase-B row may log; the shim logs argv without the leading "docker".
 READ_ONLY_PREFIXES = (

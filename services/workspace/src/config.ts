@@ -24,6 +24,8 @@ export const CONFIG_VARIABLES = [
   "TERMINAL_SHELL",
   "TERMINAL_SCROLLBACK_LINES",
   "WORKSPACE_AGENT_API_KEY",
+  "WORKSPACE_MENTOR_MODEL",
+  "WORKSPACE_MENTOR_BUDGET_USD",
 ] as const;
 
 export type ConfigVariable = (typeof CONFIG_VARIABLES)[number];
@@ -46,6 +48,8 @@ export const CONFIG_DEFAULTS: Readonly<Partial<Record<ConfigVariable, string>>> 
   TERMINAL_SHELL: "/bin/bash",
   TERMINAL_SCROLLBACK_LINES: "1000",
   WORKSPACE_AGENT_API_KEY: "",
+  WORKSPACE_MENTOR_MODEL: "claude-sonnet-5-5",
+  WORKSPACE_MENTOR_BUDGET_USD: "1.00",
 };
 
 /** The three limits a workspace container gets, in the units the Docker Engine API takes. */
@@ -73,10 +77,14 @@ export interface Config {
   /** Lines the server-held screen keeps above the visible rows, replayed on reconnect (ADR-0011 item 10). */
   terminalScrollbackLines: number;
   /**
-   * Passed to every terminal shell under the agent CLI's own name (ADR-0002 item 14) and to the transcript capture,
-   * which redacts it (ADR-0013 item 5); `null` when unset or empty.
+   * Passed to every terminal shell and every mentor run under the agent CLI's own name (ADR-0002 item 14), and to the
+   * transcript capture and the check route, which redact it (ADR-0013 item 5, #37); `null` when unset or empty.
    */
   agentApiKey: string | null;
+  /** The model id the mentor's CLI gets with `--model` (#37). */
+  mentorModel: string;
+  /** The mentor's `--max-budget-usd`, as the variable spells it (`1.00`), validated as 0.01 to 20 USD. */
+  mentorBudgetUsd: string;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -116,6 +124,30 @@ const AGENT_API_KEY_MAX_LENGTH = 1024;
 const AGENT_API_KEY_PATTERN = new RegExp(
   `^[\\x21-\\x7E]{${AGENT_API_KEY_MIN_LENGTH},${AGENT_API_KEY_MAX_LENGTH}}$`,
 );
+
+// The two mentor rules (#37). scripts/vps/academyvps/config.py repeats both with the same grammar and range: a value
+// the VPS tool accepted and this service refused would stop the service at deploy.
+/** 1 to 64 characters, lower-case, as the provider's model ids are spelled. */
+const MENTOR_MODEL_PATTERN = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+/** USD with at most two decimals and no leading zero; the range is checked in whole cents, never as a float. */
+const MENTOR_BUDGET_PATTERN = /^(0|[1-9][0-9]?)(\.[0-9]{1,2})?$/;
+/** 0.01 to 20 USD; 20 is the lesson schema's cap on a hidden task's budget. */
+const MENTOR_BUDGET_CENTS_RANGE = { min: 1, max: 2000 };
+const CENTS_PER_DOLLAR = 100;
+
+/** The budget in whole cents: the whole part times 100 plus the fraction right-padded to two digits. */
+function budgetCents(text: string): number {
+  const [whole = "", fraction = ""] = text.split(".");
+  return Number(whole) * CENTS_PER_DOLLAR + Number(fraction.padEnd(2, "0"));
+}
+
+const mentorBudget = z
+  .string()
+  .regex(MENTOR_BUDGET_PATTERN)
+  .refine((text) => {
+    const cents = budgetCents(text);
+    return cents >= MENTOR_BUDGET_CENTS_RANGE.min && cents <= MENTOR_BUDGET_CENTS_RANGE.max;
+  });
 
 function integerText(min: number, max: number): z.ZodType<number> {
   return z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(min).max(max));
@@ -239,6 +271,18 @@ export function loadConfig(env: Env): Config {
           z.string().regex(AGENT_API_KEY_PATTERN),
           `printable ASCII without space, ${AGENT_API_KEY_MIN_LENGTH} to ${AGENT_API_KEY_MAX_LENGTH} characters`,
         );
+  const mentorModel = read(
+    env,
+    "WORKSPACE_MENTOR_MODEL",
+    z.string().regex(MENTOR_MODEL_PATTERN),
+    `matches ${MENTOR_MODEL_PATTERN.source}`,
+  );
+  const mentorBudgetUsd = read(
+    env,
+    "WORKSPACE_MENTOR_BUDGET_USD",
+    mentorBudget,
+    `matches ${MENTOR_BUDGET_PATTERN.source}, from 0.01 to 20`,
+  );
   return {
     secret,
     instance,
@@ -254,5 +298,7 @@ export function loadConfig(env: Env): Config {
     terminalShell,
     terminalScrollbackLines,
     agentApiKey,
+    mentorModel,
+    mentorBudgetUsd,
   };
 }

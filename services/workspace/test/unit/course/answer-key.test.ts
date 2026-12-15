@@ -200,8 +200,8 @@ describe("checksTarReader for a bug-hunt check", () => {
   it("K3 ships only the grader and key.json, mode 0644, never the lesson's checks/", async () => {
     const read = checksTarReader(REAL_COURSE);
 
-    const bugHunt = await tarEntries(await read(REFERENCE_LESSON_DIR, bugHuntCheck));
-    const command = await tarEntries(await read(REFERENCE_LESSON_DIR, commandCheck));
+    const bugHunt = await tarEntries(await read(REFERENCE_LESSON_DIR, bugHuntCheck, null));
+    const command = await tarEntries(await read(REFERENCE_LESSON_DIR, commandCheck, null));
 
     expect(bugHunt.map(({ header }) => [header.name, header.type, header.mode])).toEqual([
       ["bug_hunt.py", "file", 0o644],

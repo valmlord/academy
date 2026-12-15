@@ -76,6 +76,7 @@ describe("readCourseById on the fixture root", () => {
       lessonDir: `${MODULE_DIR}/01-with-workspace`,
       workspace: { image: "academy-workspace:dev", starter: "starter" },
       commandChecks: [{ id: "verify", run: 'sh "$ACADEMY_CHECKS_DIR/verify.sh"', timeoutSec: 30 }],
+      rubricChecks: [],
     });
   });
 

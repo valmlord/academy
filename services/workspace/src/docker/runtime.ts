@@ -55,6 +55,7 @@ import {
   containerSpecDigest,
   execCreateBody,
   killExecCreateBody,
+  mentorExecCreateBody,
   STOP_TIMEOUT_SECONDS,
 } from "./spec.js";
 import { buildScratchTar, buildStarterTar } from "./tar.js";
@@ -66,9 +67,9 @@ export interface DockerRuntimeOptions {
   limits: WorkspaceLimits;
   /**
    * The agent key every terminal shell gets (ADR-0002 item 14), `null` for none. Required, so the service's wiring
-   * cannot drop it by omission. This adapter puts it into a terminal shell's exec `Env` and nowhere else; the
-   * transcript capture gets the same key from the wiring, to redact it (ADR-0013 item 5). The registry and the
-   * sessions never get it.
+   * cannot drop it by omission. This adapter puts it into the `Env` of a terminal shell's exec and of a mentor exec
+   * (a check start with `withAgentKey`, #37) and nowhere else; the transcript capture gets the same key from the
+   * wiring, to redact it (ADR-0013 item 5). The registry and the sessions never get it.
    */
   agentApiKey: string | null;
   /** The starter tar's mtime; injected so the archive stays a pure function of its inputs. */
@@ -375,7 +376,8 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
 
   /**
    * The label-checked inspect, the slot's scratch dirs, then the check exec's create and attached start, each by the
-   * Id inspected here, like `openShell`. Never reads the agent key: a check runs learner code.
+   * Id inspected here, like `openShell`. Reads the agent key only for a mentor run (`withAgentKey`): a command check
+   * runs learner code.
    */
   async startCheck(spec: CheckStartSpec): Promise<CheckProcess> {
     const uid = checkUid(spec.slot);
@@ -415,7 +417,10 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
     }
     let execId: string;
     try {
-      execId = await this.#engine.createExec(container.Id, checkExecCreateBody(uid, spec.run));
+      const body = spec.withAgentKey
+        ? mentorExecCreateBody(uid, spec.run, this.#agentApiKey)
+        : checkExecCreateBody(uid, spec.run);
+      execId = await this.#engine.createExec(container.Id, body);
     } catch (error: unknown) {
       throw new CheckNotStartedError(stageOfExecCreateFailure(error), "exec-create", error);
     }

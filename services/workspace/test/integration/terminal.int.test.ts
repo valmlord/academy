@@ -129,7 +129,12 @@ async function startService(): Promise<Service> {
     },
     limits: TEST_LIMITS,
     terminals,
-    checks: { runner, readCourse },
+    checks: {
+      runner,
+      readCourse,
+      agentApiKey: null,
+      mentor: { model: "claude-sonnet-5-5", budgetUsd: "1.00" },
+    },
     // The request log is not under test here.
     logStream: new Writable({ write: (_chunk, _encoding, callback) => callback() }),
   });
