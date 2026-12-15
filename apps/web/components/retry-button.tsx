@@ -117,7 +117,11 @@ export interface RetryButtonProps {
   successTargetId: string;
   /** The error target id the flag names; who moves focus: this file's header. */
   errorTargetId: string;
-  /** The button's own id, for a composition whose error target is the button itself. */
+  /**
+   * A stable id that addresses the button itself, e.g. as a locator. Do not pass it as the error target: a retry that
+   * fails again with focus still on the button would move focus onto itself and announce nothing, so the error
+   * target is a separate element.
+   */
   id?: string;
   /** The id of the element whose text describes the button, as its `aria-describedby`. */
   describedById?: string;
