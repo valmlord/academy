@@ -242,3 +242,8 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     owner's local stack or a dev server, runs it once its operator puts the variable in its environment by any of the
     paths above; it then exposes the hold to that web's own signed-in clients, under the single-user model of the
     Context.
+- Amended by #362 (Proposed), 2026-12-08: item 12 follows ADR-0007 item 6 as amended by #38. Proposed until Stepan
+  accepts it in the #362 PR; the text above stays, and the text here wins once accepted. Item 12, "ADR-0007 item 6:
+  collect `attempts.transcript_path`, delete the user, then the transcript files" reads "ADR-0007 item 6 as amended
+  by #38: the store's delete (`DELETE /v1/users/:userId/transcripts`, ADR-0010 item 15, ADR-0013 item 6) finds every
+  transcript by the user id, so no path is collected first".
