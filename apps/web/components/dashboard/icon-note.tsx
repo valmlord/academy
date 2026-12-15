@@ -9,8 +9,9 @@ export interface IconNoteProps {
 
 const ICON_NOTE_CLASS_NAME = "flex items-start gap-2 text-sm font-normal text-muted-foreground";
 
-// design/system/proto.css `.icon-note`: one muted text-sm line led by the info icon. design/pages/dashboard
-// acceptance.md uses the one composition for the Card's ES3 note and the progress error's h2.
+// design/system/proto.css `.icon-note`: one muted text-sm line led by the info icon. The dashboard
+// uses it for the Card's ES3 note and the progress error's h2, the account course list and the
+// catalog for their "progress unavailable" line.
 export function IconNote({ text, heading }: IconNoteProps): ReactElement {
   const children = (
     <>

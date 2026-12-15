@@ -39,6 +39,11 @@ vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
 );
+// The catalog reads stored progress, and the real module's server-only import throws outside Next.
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
+);
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),

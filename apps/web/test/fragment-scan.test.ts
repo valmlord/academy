@@ -5,7 +5,7 @@ import { createElement, memo } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { nextLessonLinkLabel } from "@/lib/copy";
 import type { CourseTree } from "@/lib/course/read";
-import { findLesson, toCatalogView } from "@/lib/course/view";
+import { FIRST_RUN_PROGRESS, findLesson, toCatalogView } from "@/lib/course/view";
 import {
   BROKEN_COURSE_ID,
   type CourseFixture,
@@ -364,7 +364,7 @@ describe("the repository course", () => {
     () => {
       const started = performance.now();
       const lessons = trees.flatMap((tree) =>
-        toCatalogView(tree)
+        toCatalogView(tree, FIRST_RUN_PROGRESS)
           .modules.flatMap((module) => module.lessons)
           .map((lesson) => ({ courseId: tree.id, lessonId: lesson.id })),
       );

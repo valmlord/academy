@@ -269,7 +269,7 @@ export async function servedLearnerTexts(
 ): Promise<LearnerText[]> {
   const texts: LearnerText[] = [];
   for (const tree of trees) {
-    const view = toCatalogView(tree);
+    const view = toCatalogView(tree, FIRST_RUN_PROGRESS);
     const at = { courseId: tree.id, lessonId: null };
     texts.push({ ...at, source: "catalog view", strings: servedStrings(view) });
     texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(view) });

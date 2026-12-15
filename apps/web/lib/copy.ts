@@ -191,9 +191,12 @@ export function lessonRowMeta(typeLabel: string, minutes: number): string {
   return `${typeLabel}, ${durationLabel(minutes)}`;
 }
 
-// design/flows/ia.md, closed set "lesson status": the catalog reads no progress yet, so every lesson is
-// "not started".
+// design/flows/ia.md, closed set "lesson status" (masculine, agrees with "урок"); catalog Copy
+// "lesson status".
 export const lessonNotStartedLabel = "Не начат";
+export const lessonInProgressLabel = "В процессе";
+export const lessonPassedLabel = "Пройден";
+export const lessonNotPassedLabel = "Не пройден";
 
 // design/pages/catalog/acceptance.md, Copy "prerequisite note": the prefix before the lesson links.
 export const prerequisiteNotePrefix = "Сначала пройдите: ";
@@ -275,6 +278,7 @@ export function passedLessonsLine(passed: number, total: number): string {
   return `Пройдено уроков: ${passed} из ${total}`;
 }
 // Copy "progress unavailable, card" and "progress error h2" (ES3); the h2's text is also AN1's status text.
+// The title is also catalog Copy "progress unavailable" (catalog AC9).
 export const progressUnavailableCardNote = "Прогресс недоступен, показан первый урок";
 export const progressUnavailableTitle = "Прогресс недоступен";
 // Copy "end Card" (#147, A218-2): every counted lesson completed, or every one finished with one not passed.
