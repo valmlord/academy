@@ -240,8 +240,8 @@ test("E5 a course without ready lessons opens from the other courses and lists t
 
 /**
  * How many line boxes the link's text occupies: one client rect of a Range over its Text node per line.
- * The link box itself is no measure: the crumb's `a` is a flex item of an inline-flex `li`, so it is
- * blockified and reports one rect however many lines it takes.
+ * The link box is no measure: its one bounding box covers every line, and a Range over the Text node counts
+ * the line boxes the same way whether the link is inline or a blockified flex item.
  */
 async function textLinesOf(link: Locator): Promise<{ isOneTextNode: boolean; lines: number }> {
   return link.evaluate((element) => {
@@ -253,6 +253,54 @@ async function textLinesOf(link: Locator): Promise<{ isOneTextNode: boolean; lin
     range.selectNodeContents(text);
     return { isOneTextNode: true, lines: range.getClientRects().length };
   });
+}
+
+type MarkRect = [left: number, top: number, right: number, bottom: number];
+
+interface BreadcrumbMark {
+  kind: "link" | "page" | "separator";
+  color: string;
+  rects: MarkRect[];
+}
+
+interface BreadcrumbMarks {
+  olHeight: number;
+  marks: BreadcrumbMark[];
+}
+
+/**
+ * Runs in the page. The breadcrumb's links, current page and "/" in document order, each with its colour and
+ * the client rects of a Range over its contents, relative to the `ol` and rounded to 0.1 px. A Range measures a
+ * separator `li` and a separator span alike, one rect per line box, where an element box would not.
+ */
+function breadcrumbMarksOf(nav: Element): BreadcrumbMarks {
+  const list = nav.querySelector("ol");
+  if (list === null) throw new Error("the breadcrumb nav has no ol");
+  const origin = list.getBoundingClientRect();
+  const round = (value: number): number => Math.round(value * 10) / 10;
+  const kindOf = (element: Element): BreadcrumbMark["kind"] => {
+    if (element.getAttribute("data-slot") === "breadcrumb-separator") return "separator";
+    return element.hasAttribute("aria-current") ? "page" : "link";
+  };
+  // Not data-slot="breadcrumb-link": that slot reaches the anchor only through Slot merging into Link.
+  const elements = nav.querySelectorAll(
+    'a, [aria-current="page"], [data-slot="breadcrumb-separator"]',
+  );
+  const marks = Array.from(elements, (element): BreadcrumbMark => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = Array.from(
+      range.getClientRects(),
+      (rect): MarkRect => [
+        round(rect.left - origin.left),
+        round(rect.top - origin.top),
+        round(rect.right - origin.left),
+        round(rect.bottom - origin.top),
+      ],
+    );
+    return { kind: kindOf(element), color: getComputedStyle(element).color, rects };
+  });
+  return { olHeight: round(origin.height), marks };
 }
 
 async function overflowOf(target: Locator): Promise<number> {
@@ -426,6 +474,113 @@ for (const colorScheme of COLOR_SCHEMES) {
       outlineWidth: "2px",
       outlineOffset: "2px",
     });
+  });
+}
+
+// Every width from lesson AC76's narrowest, 320, to the 375 px phone of the design shots: which of them shows a
+// "/" left at a line end depends on the font, which differs between macOS and the CI runner (#474).
+const CRUMB_SWEEP_FROM = 320;
+const CRUMB_SWEEP_TO = 375;
+const CRUMB_SWEEP_WIDTHS = Array.from(
+  { length: CRUMB_SWEEP_TO - CRUMB_SWEEP_FROM + 1 },
+  (_, offset) => CRUMB_SWEEP_FROM + offset,
+);
+// The desktop width of the design shots, where the crumbs fit one line: recorded, not swept.
+const CRUMB_DESKTOP_WIDTH = 1280;
+const CRUMB_RECORD_WIDTHS: readonly number[] = [
+  CRUMB_SWEEP_FROM,
+  CRUMB_SWEEP_TO,
+  CRUMB_DESKTOP_WIDTH,
+];
+const CRUMB_VIEWPORT_HEIGHT = 800;
+// The lesson page has two separators: before the module crumb and before the current lesson.
+const CRUMB_SEPARATOR_COUNT = 2;
+// Rects are rounded to 0.1 px, so a "/" that ends where the next crumb begins may read up to half a
+// pixel past it.
+const LEFT_OF_NEXT_TOLERANCE_PX = 0.5;
+// Line boxes of adjacent lines may overlap a little, so a crumb whose top is within a pixel of the
+// previous crumb's bottom is on a line below it.
+const NEW_LINE_TOLERANCE_PX = 1;
+
+interface SeparatorPlacement {
+  /** 1 for the first "/" of the breadcrumb. */
+  ordinal: number;
+  isOnNextFirstLine: boolean;
+  isLeftOfNext: boolean;
+  /** Whether the crumb after the "/" starts below the last line of the crumb before it. */
+  startsNewLine: boolean;
+}
+
+function separatorPlacementsOf(marks: readonly BreadcrumbMark[]): SeparatorPlacement[] {
+  const placements: SeparatorPlacement[] = [];
+  for (const [index, mark] of marks.entries()) {
+    if (mark.kind !== "separator") continue;
+    const ordinal = placements.length + 1;
+    const separator = mark.rects[0];
+    const next = marks[index + 1]?.rects[0];
+    const previous = marks[index - 1]?.rects.at(-1);
+    if (separator === undefined || next === undefined || previous === undefined) {
+      throw new Error(`breadcrumb separator ${ordinal} or a crumb beside it has no client rect`);
+    }
+    const [, separatorTop, separatorRight, separatorBottom] = separator;
+    const [nextLeft, nextTop, , nextBottom] = next;
+    const [, , , previousBottom] = previous;
+    placements.push({
+      ordinal,
+      isOnNextFirstLine: separatorBottom > nextTop && separatorTop < nextBottom,
+      isLeftOfNext: separatorRight <= nextLeft + LEFT_OF_NEXT_TOLERANCE_PX,
+      startsNewLine: nextTop > previousBottom - NEW_LINE_TOLERANCE_PX,
+    });
+  }
+  return placements;
+}
+
+for (const colorScheme of COLOR_SCHEMES) {
+  test(`E9 every breadcrumb "/" starts the line of the crumb after it, at each width from ${CRUMB_SWEEP_FROM} to ${CRUMB_SWEEP_TO}, ${colorScheme} (#474)`, async ({
+    page,
+  }, testInfo) => {
+    await page.emulateMedia({ colorScheme });
+    const record: Record<string, BreadcrumbMarks> = {};
+    const failures: string[] = [];
+    let newLineStarts = 0;
+
+    for (const course of [stub, longName]) {
+      await page.goto(lessonPath(course.id, firstLessonOf(course).id));
+      await expect(crumbs(page)).toBeVisible();
+      expect(await isDarkThemeOn(page), "html has the dark class").toBe(colorScheme === "dark");
+      for (const width of [...CRUMB_SWEEP_WIDTHS, CRUMB_DESKTOP_WIDTH]) {
+        await page.setViewportSize({ width, height: CRUMB_VIEWPORT_HEIGHT });
+        const measured = await crumbs(page).evaluate(breadcrumbMarksOf);
+        const separators = measured.marks.filter((mark) => mark.kind === "separator");
+        expect(separators, `breadcrumb separators at ${course.id} ${width}px`).toHaveLength(
+          CRUMB_SEPARATOR_COUNT,
+        );
+        if (CRUMB_RECORD_WIDTHS.includes(width)) record[`${course.id} ${width}`] = measured;
+        if (width === CRUMB_DESKTOP_WIDTH) continue;
+        for (const placement of separatorPlacementsOf(measured.marks)) {
+          if (!placement.isOnNextFirstLine || !placement.isLeftOfNext) {
+            failures.push(`${course.id} ${width}px separator ${placement.ordinal}`);
+          }
+          if (placement.startsNewLine) newLineStarts += 1;
+        }
+      }
+    }
+    // Before the assertions, so the red run records its numbers too.
+    await testInfo.attach(`e9-${colorScheme}`, {
+      body: JSON.stringify(record),
+      contentType: "application/json",
+    });
+
+    expect(failures, "separators that end a line instead of opening the next crumb").toEqual([]);
+    expect(newLineStarts, "separators that open a wrapped line across the sweep").toBeGreaterThan(
+      0,
+    );
+    for (const [key, measured] of Object.entries(record)) {
+      const linkColor = measured.marks.find((mark) => mark.kind === "link")?.color;
+      for (const mark of measured.marks.filter((each) => each.kind === "separator")) {
+        expect(mark.color, `the "/" colour at ${key}px`).toBe(linkColor);
+      }
+    }
   });
 }
 
