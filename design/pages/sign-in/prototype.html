@@ -13,6 +13,7 @@
     .signin-card form { display: flex; flex-direction: column; gap: var(--space-6); }
     .signin-fields { display: flex; flex-direction: column; gap: var(--space-4); }
     .signin-card .card-footer > .button[type="submit"] { width: 100%; }
+    .signin-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); }
     @media (max-width: 30rem) { .signin { padding-top: var(--space-6); } }
   </style>
 </head>
@@ -25,6 +26,15 @@
       <div class="card-header">
         <h1 class="card-title" id="signin-title">Вход</h1>
         <p class="card-description" data-step="F3.3" data-state="signed-out">Вы вышли</p>
+      </div>
+
+      <!-- Arrival notice (auth.md F1 empty states): in the message place, not focused. One state; the
+           query picks the text as the app does: ?verified=1, ?reset=1, ?deleted=1. -->
+      <div class="alert" data-state="notice">
+        <span class="status-icon" data-status="success" aria-hidden="true"></span>
+        <p class="alert-title" data-step="F24.2" data-notice="verified">Почта подтверждена. Войдите.</p>
+        <p class="alert-title" data-step="F25.6" data-notice="reset" hidden>Пароль изменён. Войдите с новым паролем.</p>
+        <p class="alert-title" data-step="F29.4" data-notice="deleted" hidden>Аккаунт удалён</p>
       </div>
 
       <!-- One message place above the form (F1.3 errors). No role="alert": focus moves here when the
@@ -42,6 +52,13 @@
         <span class="status-icon" data-status="warning" aria-hidden="true"></span>
         <p class="alert-title" id="msg-server-title">Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.</p>
         <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" data-retry>Повторить</button></div>
+      </div>
+      <!-- F24: the resend uses the "Почта" field; the link errors use this place too (acceptance notes). -->
+      <div class="alert" data-variant="destructive" role="group" tabindex="-1" aria-labelledby="msg-unconfirmed-title" data-state="not-confirmed" data-message>
+        <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+        <p class="alert-title" id="msg-unconfirmed-title">Почта не подтверждена. Откройте ссылку из письма или отправьте письмо снова.</p>
+        <p class="alert-description" id="msg-resent" hidden>Письмо отправлено снова</p>
+        <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" id="resend">Отправить письмо снова</button></div>
       </div>
       <div class="alert" data-variant="warning" role="group" tabindex="-1" aria-labelledby="msg-limit-title" data-state="too-many-attempts" data-message>
         <span class="status-icon" data-status="warning" aria-hidden="true"></span>
@@ -66,6 +83,11 @@
           <button class="button" type="submit" id="submit" data-step="F1.3"><span class="spinner" aria-hidden="true" data-state="submitting"></span><span id="submit-label">Войти</span></button>
         </div>
       </form>
+
+      <p class="signin-links">
+        <a href="../reset-password/prototype.html">Забыли пароль?</a>
+        <a href="../sign-up/prototype.html">Зарегистрироваться</a>
+      </p>
     </section>
   </main>
 
@@ -82,8 +104,10 @@
     <span hidden data-state="wrong-credentials" data-state-label="wrong credentials"></span>
     <span hidden data-state="server-unreachable" data-state-label="server unreachable"></span>
     <span hidden data-state="too-many-attempts" data-state-label="too many attempts"></span>
-    <span hidden data-state="no-user" data-state-label="no user (seed)"></span>
+    <span hidden data-state="no-user" data-state-label="no user (seed, until #223)"></span>
     <span hidden data-state="signed-out" data-state-label="signed out (F3.3)"></span>
+    <span hidden data-state="notice" data-state-label="arrival notice (F24.2, F25.6, F29.4)"></span>
+    <span hidden data-state="not-confirmed" data-state-label="email not confirmed (F24)"></span>
   </div>
 </div>
 
@@ -122,8 +146,16 @@
       "wrong-credentials": [SAMPLE_EMAIL, ""],
       "no-user": [SAMPLE_EMAIL, ""],
       "server-unreachable": [SAMPLE_EMAIL, SAMPLE_PASSWORD],
-      "too-many-attempts": [SAMPLE_EMAIL, ""]
+      "too-many-attempts": [SAMPLE_EMAIL, ""],
+      "not-confirmed": [SAMPLE_EMAIL, ""]
     };
+    var resent = document.getElementById("msg-resent");
+    var unconfirmed = resent.closest("[data-message]");
+    var query = new URLSearchParams(window.location.search);
+    var noticeKey = ["reset", "deleted"].filter(function (key) { return query.get(key) === "1"; })[0] || "verified";
+    document.querySelectorAll("[data-notice]").forEach(function (line) {
+      line.hidden = line.getAttribute("data-notice") !== noticeKey;
+    });
 
     function setInvalid(input, errorId, isInvalid) {
       if (isInvalid) {
@@ -157,6 +189,8 @@
       nextUrl.hidden = !nextPath;
       nextUrl.textContent = nextPath ? "URL: /sign-in?next=" + encodeURIComponent(nextPath) : "";
 
+      resent.hidden = true;
+      unconfirmed.removeAttribute("aria-describedby");
       var message = document.querySelector("[data-message]:not([hidden])");
       if (message) message.focus();
       else if (state === "empty-password") password.focus();
@@ -196,6 +230,15 @@
     });
 
     document.querySelector("[data-retry]").addEventListener("click", send);
+
+    // F24: the resend answers alike for any address; the result joins the focused Alert, which is
+    // left and refocused so it is read again (R2).
+    document.getElementById("resend").addEventListener("click", function () {
+      resent.hidden = false;
+      unconfirmed.setAttribute("aria-describedby", resent.id);
+      unconfirmed.blur();
+      unconfirmed.focus();
+    });
   })();
 </script>
 </body>

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru" data-default-state="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Регистрация</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/proto.css">
+  <style>
+    /* The sign-in page layout, unchanged. */
+    .auth { display: flex; flex: 1; align-items: flex-start; justify-content: center; padding: var(--space-12) var(--space-4); }
+    .auth-card { width: 100%; max-width: 24rem; }
+    .auth-card form { display: flex; flex-direction: column; gap: var(--space-6); }
+    .auth-fields { display: flex; flex-direction: column; gap: var(--space-4); }
+    .auth-card .card-footer > .button[type="submit"] { width: 100%; }
+    .auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+    @media (max-width: 30rem) { .auth { padding-top: var(--space-6); } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <main id="main" class="auth" tabindex="-1">
+    <section class="card auth-card" aria-labelledby="signup-title" data-step="F23.1">
+      <div class="card-header">
+        <h1 class="card-title" id="signup-title">Регистрация</h1>
+      </div>
+
+      <!-- One message place above the form, focused when set (ia.md R2, as sign-in). -->
+      <!-- Too many attempts uses this place with its own text (acceptance notes, States). -->
+      <div class="alert" data-variant="warning" role="group" tabindex="-1" aria-labelledby="msg-server-title" data-state="server-error" data-message>
+        <span class="status-icon" data-status="warning" aria-hidden="true"></span>
+        <p class="alert-title" id="msg-server-title">Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.</p>
+        <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" data-retry>Повторить</button></div>
+      </div>
+      <div class="alert" role="group" tabindex="-1" aria-labelledby="sent-title" aria-describedby="sent-description" data-state="sent" data-message data-step="F23.4">
+        <span class="status-icon" data-status="success" aria-hidden="true"></span>
+        <p class="alert-title" id="sent-title">Проверьте почту</p>
+        <p class="alert-description" id="sent-description">Откройте ссылку из письма, отправленного на <span id="sent-email">learner@example.com</span>. Ссылка действует 1 час. Если письма нет, а адрес уже зарегистрирован, войдите или восстановите пароль.</p>
+        <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" id="resend">Отправить письмо снова</button></div>
+      </div>
+
+      <form action="../sign-in/prototype.html" method="get" novalidate id="signup-form" data-state="default field-error submitting server-error">
+        <div class="auth-fields" data-step="F23.2">
+          <div class="field">
+            <label class="label" for="name">Имя</label>
+            <input class="input" id="name" name="name" type="text" autocomplete="name" autofocus>
+            <p class="field-error" id="name-error" hidden></p>
+          </div>
+          <div class="field">
+            <label class="label" for="email">Почта</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email">
+            <p class="field-error" id="email-error" hidden></p>
+          </div>
+          <div class="field">
+            <label class="label" for="password">Пароль</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="new-password">
+            <p class="field-error" id="password-error" hidden></p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="button" type="submit" id="submit" data-step="F23.3"><span class="spinner" aria-hidden="true" data-state="submitting"></span><span id="submit-label">Зарегистрироваться</span></button>
+        </div>
+      </form>
+
+      <p class="auth-links"><a href="../sign-in/prototype.html">Ко входу</a></p>
+    </section>
+  </main>
+
+  <div class="proto-chrome" lang="en">
+    <span>Prototype states:</span>
+    <nav data-state-index aria-label="Prototype states" class="row"></nav>
+    <button class="button" type="button" data-variant="outline" data-size="sm" data-theme-toggle aria-pressed="false">Dark theme</button>
+    <span hidden data-state="default" data-state-label="default"></span>
+    <span hidden data-state="field-error" data-state-label="field error"></span>
+    <span hidden data-state="submitting" data-state-label="submitting"></span>
+    <span hidden data-state="server-error" data-state-label="server error"></span>
+    <span hidden data-state="sent" data-state-label="sent (F23.4)"></span>
+  </div>
+</div>
+
+<script src="../../system/proto.js"></script>
+<script>
+  /* Page-only behaviour: field checks, error wiring, focus and a fake submit. The app replaces all of it. */
+  (function () {
+    "use strict";
+    var root = document.documentElement;
+    var form = document.getElementById("signup-form");
+    var submit = document.getElementById("submit");
+    var submitLabel = document.getElementById("submit-label");
+    var sentTitle = document.getElementById("sent-title");
+    var sentEmail = document.getElementById("sent-email");
+    var fields = ["name", "email", "password"].map(function (id) {
+      return { input: document.getElementById(id), error: document.getElementById(id + "-error") };
+    });
+    var nameInput = fields[0].input;
+    var emailInput = fields[1].input;
+    var passwordInput = fields[2].input;
+    var MIN_PASSWORD = 8; // apps/web/lib/auth/options.ts
+    var MAX_PASSWORD = 128;
+    var FAKE_REQUEST_MS = 1200; // long enough to see "Регистрируем..."
+    var SAMPLE_NAME = "Анна";
+    var SAMPLE_EMAIL = "learner@example.com";
+    var SAMPLE_PASSWORD = "sample-password";
+    // Values a state shows when opened from the state bar; a submit keeps what was typed. The field-error
+    // sample shows the three kinds of field error at once: empty, malformed, too short.
+    var SAMPLES = {
+      "field-error": ["", "learner.example.com", "1234567"],
+      "submitting": [SAMPLE_NAME, SAMPLE_EMAIL, SAMPLE_PASSWORD],
+      "server-error": [SAMPLE_NAME, SAMPLE_EMAIL, SAMPLE_PASSWORD]
+    };
+    var isFromSubmit = false;
+
+    function fieldErrors() {
+      var password = passwordInput.value;
+      var email = emailInput.value.trim();
+      var errors = ["", "", ""];
+      if (nameInput.value.trim() === "") errors[0] = "Введите имя";
+      if (email === "") errors[1] = "Введите почту";
+      else if (!emailInput.checkValidity()) errors[1] = "Введите почту в виде name@example.com";
+      if (password === "") errors[2] = "Введите пароль";
+      else if (password.length < MIN_PASSWORD) errors[2] = "Пароль короче 8 символов";
+      else if (password.length > MAX_PASSWORD) errors[2] = "Пароль длиннее 128 символов";
+      return errors;
+    }
+
+    function showErrors(errors) {
+      var firstInvalid = null;
+      fields.forEach(function (field, i) {
+        field.error.textContent = errors[i];
+        field.error.hidden = !errors[i];
+        if (errors[i]) {
+          field.input.setAttribute("aria-invalid", "true");
+          field.input.setAttribute("aria-describedby", field.error.id);
+          if (!firstInvalid) firstInvalid = field.input;
+        } else {
+          field.input.removeAttribute("aria-invalid");
+          field.input.removeAttribute("aria-describedby");
+        }
+      });
+      return firstInvalid;
+    }
+
+    function applyState(state) {
+      var sample = SAMPLES[state];
+      if (sample && !isFromSubmit) {
+        fields.forEach(function (field, i) { field.input.value = sample[i]; });
+      }
+      isFromSubmit = false;
+      var firstInvalid = showErrors(state === "field-error" ? fieldErrors() : ["", "", ""]);
+      var isBusy = state === "submitting";
+      if (isBusy) {
+        submit.setAttribute("aria-disabled", "true");
+        submit.setAttribute("aria-busy", "true");
+      } else {
+        submit.removeAttribute("aria-disabled");
+        submit.removeAttribute("aria-busy");
+      }
+      submitLabel.textContent = isBusy ? "Регистрируем..." : "Зарегистрироваться";
+      sentTitle.textContent = "Проверьте почту";
+      sentEmail.textContent = emailInput.value.trim() || SAMPLE_EMAIL;
+
+      var message = document.querySelector("[data-message]:not([hidden])");
+      if (firstInvalid) firstInvalid.focus();
+      else if (message) message.focus();
+      else if (isBusy) submit.focus();
+      else nameInput.focus();
+    }
+
+    new MutationObserver(function () {
+      applyState(root.getAttribute("data-active-state"));
+    }).observe(root, { attributes: true, attributeFilter: ["data-active-state"] });
+
+    // replaceState: the app's form never changes the URL, so Back leaves the page (as sign-in).
+    function goTo(state, isSubmitOutcome) {
+      isFromSubmit = Boolean(isSubmitOutcome);
+      history.replaceState(null, "", "#state-" + state);
+      window.proto.setState(state);
+    }
+
+    function send() {
+      goTo("submitting", true);
+      window.setTimeout(function () { goTo("sent", true); }, FAKE_REQUEST_MS);
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (submit.getAttribute("aria-disabled") === "true") return;
+      var errors = fieldErrors();
+      if (errors.join("") === "") { send(); return; }
+      goTo("field-error", true);
+    });
+
+    document.querySelector("[data-retry]").addEventListener("click", send);
+    // Any address gets the same answer (accounts.md F23 error states).
+    document.getElementById("resend").addEventListener("click", function () {
+      // The title of the focused Alert changes: leave and refocus it so it is read again (R2).
+      var sent = sentTitle.closest("[data-message]");
+      sentTitle.textContent = "Письмо отправлено снова";
+      sent.blur();
+      sent.focus();
+    });
+  })();
+</script>
+</body>
+</html>

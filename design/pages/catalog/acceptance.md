@@ -99,6 +99,7 @@ Top-bar links per state (each a `data-state` variant, one renders per state; app
 | F2.1 | the session Alert inside the `role="alert"` container of "Уведомления" |
 | F3.1 | the user menu button |
 | F3.2 | the menu item "Выйти" |
+| F26.1 | the menu item "Аккаунт" (from #223) |
 | F5.1 | the module list of course 1 (number, title, module status) |
 | F5.2 | the section of module 00 of course 1 (summary, "Чему научитесь", lessons) |
 | F5.3 | the lesson rows list of module 00 of course 1 |
@@ -141,7 +142,7 @@ Content column `max-width: 48rem`, gap `space-8`.
 | Empty | "Уроки модуля готовятся" |
 | Alert | course load error (destructive, static); session expired in "Уведомления" |
 | Button | "Повторить" (secondary, sm); "Войти снова" (sm, link) |
-| DropdownMenu | user menu: label with the email and "Выйти" (link item) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
+| DropdownMenu | user menu: label with the email, "Аккаунт" (from #223) and "Выйти" (link items) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
 
 Compositions: top bar, "Уведомления" (R2), the "Прогресс недоступен" line (`.icon-note`, same as the
 dashboard), the prerequisite note (`.item-note`, a `p` after the row link in the same `li`: "Сначала
@@ -231,6 +232,7 @@ AC109 and dashboard AC108, which press on the page left during a held catalog re
 | skip link | К содержимому |
 | top bar brand | Академия |
 | top bar nav | Главная (A218-3); until #220 also "Курс" (`ia.md` R6 "Top bar by release" and "Course id unknown"; replaced by A218-3) |
+| user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (visually hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |

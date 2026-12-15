@@ -245,6 +245,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F2.4 | the left-pane tab list (the restored tab comes from `?tab=`, which each selection rewrites) | every state |
 | F3.1 | the user menu button (shows the email) | every state; open in `#state-user-menu` |
 | F3.2 | the menu item "Выйти" (link to sign-in, which shows "Вы вышли", F3.3) | `#state-user-menu` |
+| F26.1 | the menu item "Аккаунт" (from #223, link to `/account`) | `#state-user-menu` |
 | F6.2 | the prerequisite Alert above the tabs | `#state-prerequisite` |
 | F6.3 | the lesson link inside it | `#state-prerequisite` |
 | F7.1 | the lesson header: h1, type Badge, "около N мин", "Чему научитесь" | every state |
@@ -1292,6 +1293,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | Control | App destination | Prototype link |
   |---------|-----------------|----------------|
   | "Войти снова" (F2.1) | `/sign-in?next=<current path with the current ?tab=, URL-encoded>` | `../sign-in/prototype.html?next=<encoded app path with the current ?tab=>#state-with-next`, rewritten on every tab selection |
+  | "Аккаунт" (F26.1, from #223) | `/account` | `../account/prototype.html` |
   | "Выйти" (F3.2) | sign out, then `/sign-in`, which shows "Вы вышли" (F3.3) | `../sign-in/prototype.html#state-signed-out` |
   | course crumb `#crumb-course` (from #220, F22.2), "Открыть курс" (environment rejected) | `/courses/[courseId]`, the URL's course (`ia.md` "Rules (#218)" row "course of each control"); neither is rendered while the course cannot be read | `../catalog/prototype.html` (course crumb: Prototype limitations item 6) |
   | until #220 (`#state-m0`): breadcrumb "Курс", top bar "Курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); replaced from #220 by the course crumb (A218-8) and no top-bar "Курс" (A218-3) | `../catalog/prototype.html#state-default-until-220` (item 6) |
@@ -1308,6 +1310,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | brand | Академия |
 | nav | Главная |
 | nav | Курс: until #220 only (`#state-m0`; not while the course id is unknown, ia.md R6 "Course id unknown"); from #220 no "Курс" (A218-3) |
+| user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |
@@ -1559,7 +1562,7 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
 - **Names of the top bar parts.** The nav carries no label (the only `navigation` landmark in the banner);
   the user menu is named by its trigger (`aria-labelledby="user-menu-trigger"`, the email); its email label
   is `p.dropdown-label` with `role="presentation"` and an `id` naming a `role="group"` around the
-  separator and "Выйти", as in `design/system/components.html`.
+  separator, "Аккаунт" (from #223) and "Выйти", as in `design/system/components.html`.
 - **Check row (F13.3, F14) without the kind.** Collapsed, in order: the status icon, the title, the status
   word, then the meta when `checks.md` "Row meta by status word" allows it: the running time "M:SS из M:SS"
   only with "Идёт" (and only for a check with `timeoutSec`; a rubric check shows none), "лимит M:SS" only

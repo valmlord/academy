@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru" data-default-state="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Восстановление пароля</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/proto.css">
+  <style>
+    /* The sign-in page layout, unchanged. */
+    .auth { display: flex; flex: 1; align-items: flex-start; justify-content: center; padding: var(--space-12) var(--space-4); }
+    .auth-card { width: 100%; max-width: 24rem; }
+    .auth-card form { display: flex; flex-direction: column; gap: var(--space-6); }
+    .auth-fields { display: flex; flex-direction: column; gap: var(--space-4); }
+    .auth-card .card-footer > .button[type="submit"] { width: 100%; }
+    .auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+    .auth-subtitle { font-size: var(--text-base); line-height: var(--text-base-line); font-weight: 600; }
+    @media (max-width: 30rem) { .auth { padding-top: var(--space-6); } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <main id="main" class="auth" tabindex="-1">
+    <section class="card auth-card" aria-labelledby="reset-title">
+      <div class="card-header">
+        <h1 class="card-title" id="reset-title">Восстановление пароля</h1>
+      </div>
+
+      <!-- One message place above the forms, focused when set (ia.md R2, as sign-in). The server-error
+           example is the expired link; server unreachable and too many attempts use the same place. -->
+      <div class="alert" data-variant="destructive" role="group" tabindex="-1" aria-labelledby="msg-link-title" data-state="server-error" data-message>
+        <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+        <p class="alert-title" id="msg-link-title">Ссылка устарела или недействительна. Запросите новую.</p>
+      </div>
+      <div class="alert" role="group" tabindex="-1" aria-labelledby="sent-title" data-state="sent" data-message data-step="F25.3">
+        <span class="status-icon" data-status="success" aria-hidden="true"></span>
+        <p class="alert-title" id="sent-title">Если адрес <span id="sent-email">learner@example.com</span> зарегистрирован, мы отправили на него ссылку. Она действует 1 час.</p>
+      </div>
+
+      <!-- F25.1-F25.2: the request form, /reset-password without a token. -->
+      <form novalidate id="request-form" data-step="F25.1" data-state="default field-error requesting server-error">
+        <div class="auth-fields">
+          <div class="field">
+            <label class="label" for="email">Почта</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="username" autofocus>
+            <p class="field-error" id="email-error" hidden></p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="button" type="submit" id="request-submit" data-step="F25.2"><span class="spinner" aria-hidden="true" data-state="requesting"></span><span id="request-label">Отправить ссылку</span></button>
+        </div>
+      </form>
+
+      <!-- F25.4-F25.5: the new-password form, /reset-password?token=<token>. -->
+      <form novalidate id="password-form" data-step="F25.4" data-state="new-password">
+        <h2 class="auth-subtitle" id="new-password-title">Новый пароль</h2>
+        <!-- Lets a password manager save the new password under an account (WCAG 3.3.8 helper). -->
+        <input type="text" name="username" autocomplete="username" value="learner@example.com" hidden>
+        <div class="auth-fields">
+          <div class="field">
+            <label class="label" for="new-password">Новый пароль</label>
+            <input class="input" id="new-password" name="newPassword" type="password" autocomplete="new-password">
+            <p class="field-error" id="new-password-error" hidden></p>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="button" type="submit" id="password-submit" data-step="F25.5"><span class="spinner" aria-hidden="true" id="password-spinner" hidden></span><span id="password-label">Сохранить пароль</span></button>
+        </div>
+      </form>
+
+      <p class="auth-links"><a href="../sign-in/prototype.html">Ко входу</a></p>
+    </section>
+  </main>
+
+  <div class="proto-chrome" lang="en">
+    <span>Prototype states:</span>
+    <nav data-state-index aria-label="Prototype states" class="row"></nav>
+    <button class="button" type="button" data-variant="outline" data-size="sm" data-theme-toggle aria-pressed="false">Dark theme</button>
+    <span hidden data-state="default" data-state-label="request"></span>
+    <span hidden data-state="field-error" data-state-label="field error"></span>
+    <span hidden data-state="requesting" data-state-label="requesting"></span>
+    <span hidden data-state="sent" data-state-label="sent (F25.3)"></span>
+    <span hidden data-state="server-error" data-state-label="server error (link expired)"></span>
+    <span hidden data-state="new-password" data-state-label="new password (F25.4)"></span>
+  </div>
+</div>
+
+<script src="../../system/proto.js"></script>
+<script>
+  /* Page-only behaviour: field checks, error wiring, focus and fake requests. The app replaces all of it. */
+  (function () {
+    "use strict";
+    var root = document.documentElement;
+    var email = document.getElementById("email");
+    var emailError = document.getElementById("email-error");
+    var password = document.getElementById("new-password");
+    var passwordError = document.getElementById("new-password-error");
+    var requestSubmit = document.getElementById("request-submit");
+    var requestLabel = document.getElementById("request-label");
+    var passwordSubmit = document.getElementById("password-submit");
+    var passwordLabel = document.getElementById("password-label");
+    var passwordSpinner = document.getElementById("password-spinner");
+    var sentEmail = document.getElementById("sent-email");
+    var MIN_PASSWORD = 8; // apps/web/lib/auth/options.ts
+    var MAX_PASSWORD = 128;
+    var FAKE_REQUEST_MS = 1200; // long enough to see the busy label
+    var SAMPLE_EMAIL = "learner@example.com";
+    // Values a state shows when opened from the state bar; a submit keeps what was typed.
+    var SAMPLES = { "field-error": "learner.example.com", "requesting": SAMPLE_EMAIL };
+    var isFromSubmit = false;
+
+    function emailErrorText() {
+      if (email.value.trim() === "") return "Введите почту";
+      return email.checkValidity() ? "" : "Введите почту в виде name@example.com";
+    }
+
+    function passwordErrorText() {
+      if (password.value === "") return "Введите пароль";
+      if (password.value.length < MIN_PASSWORD) return "Пароль короче 8 символов";
+      return password.value.length > MAX_PASSWORD ? "Пароль длиннее 128 символов" : "";
+    }
+
+    function showError(input, error, text) {
+      error.textContent = text;
+      error.hidden = !text;
+      if (text) {
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", error.id);
+      } else {
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+      }
+      return Boolean(text);
+    }
+
+    function setBusy(button, label, isBusy, busyText, idleText) {
+      if (isBusy) {
+        button.setAttribute("aria-disabled", "true");
+        button.setAttribute("aria-busy", "true");
+      } else {
+        button.removeAttribute("aria-disabled");
+        button.removeAttribute("aria-busy");
+      }
+      label.textContent = isBusy ? busyText : idleText;
+    }
+
+    function applyState(state) {
+      if (SAMPLES[state] && !isFromSubmit) email.value = SAMPLES[state];
+      isFromSubmit = false;
+      var isEmailInvalid = showError(email, emailError, state === "field-error" ? emailErrorText() : "");
+      showError(password, passwordError, "");
+      password.value = "";
+      passwordSpinner.hidden = true;
+      setBusy(requestSubmit, requestLabel, state === "requesting", "Отправляем...", "Отправить ссылку");
+      setBusy(passwordSubmit, passwordLabel, false, "Сохраняем...", "Сохранить пароль");
+      sentEmail.textContent = email.value.trim() || SAMPLE_EMAIL;
+
+      var message = document.querySelector("[data-message]:not([hidden])");
+      if (isEmailInvalid) email.focus();
+      else if (message) message.focus();
+      else if (state === "requesting") requestSubmit.focus();
+      else if (state === "new-password") password.focus();
+      else email.focus();
+    }
+
+    new MutationObserver(function () {
+      applyState(root.getAttribute("data-active-state"));
+    }).observe(root, { attributes: true, attributeFilter: ["data-active-state"] });
+
+    // replaceState: the app's forms never change the URL, so Back leaves the page (as sign-in).
+    function goTo(state, isSubmitOutcome) {
+      isFromSubmit = Boolean(isSubmitOutcome);
+      history.replaceState(null, "", "#state-" + state);
+      window.proto.setState(state);
+    }
+
+    // The same answer for any address (accounts.md F25 error states).
+    document.getElementById("request-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (requestSubmit.getAttribute("aria-disabled") === "true") return;
+      if (emailErrorText()) { goTo("field-error", true); return; }
+      goTo("requesting", true);
+      window.setTimeout(function () { goTo("sent", true); }, FAKE_REQUEST_MS);
+    });
+
+    // The new-password form's error and busy display have no state of their own (acceptance notes).
+    document.getElementById("password-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (passwordSubmit.getAttribute("aria-disabled") === "true") return;
+      if (showError(password, passwordError, passwordErrorText())) { password.focus(); return; }
+      passwordSpinner.hidden = false;
+      setBusy(passwordSubmit, passwordLabel, true, "Сохраняем...", "Сохранить пароль");
+      window.setTimeout(function () {
+        window.location.href = "../sign-in/prototype.html?reset=1#state-notice";
+      }, FAKE_REQUEST_MS);
+    });
+  })();
+</script>
+</body>
+</html>
