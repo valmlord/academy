@@ -1,0 +1,49 @@
+id: ccd-generation-mechanics
+title: "Токены, контекстное окно, недетерминированность, thinking и effort"
+type: quiz
+outcomes:
+  - "По наблюдаемому поведению (400 на параметр запроса, обрыв ответа, выходных токенов больше видимого текста, разброс ответов, лишние вызовы инструментов) определяет причину через токены, контекстное окно, недетерминированность, adaptive thinking и effort и выбирает рычаг, который это контролирует: `max_tokens` как жёсткий потолок, effort как мягкий сигнал, промпт для длины ответа, структура и evals вместо `temperature`."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-agentic-loop
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Generation Mechanics and Model Options"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Context windows (что входит в окно, context rot, размеры окна, поведение при переполнении, кэш и окно)"
+    url: https://platform.claude.com/docs/en/build-with-claude/context-windows
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Migrating to API version 2026-10-21 (Sampling parameters are removed)"
+    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Thinking (настройка по моделям, оплата thinking, Thinking and effort, Response prefill and forced tool use)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Effort (уровни, значения по умолчанию, effort и инструменты, Recommended effort levels)"
+    url: https://platform.claude.com/docs/en/build-with-claude/effort
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Token counting (оценка, бесплатно, пересчёт под модель)"
+    url: https://platform.claude.com/docs/en/build-with-claude/token-counting
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Task budgets (beta, что считается ходом, мягкая подсказка, минимум 20,000)"
+    url: https://platform.claude.com/docs/en/build-with-claude/task-budgets
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Pricing (новый токенизатор Claude 4.7 и новее)"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Models overview (thinking по моделям, effort по умолчанию)"
+    url: https://platform.claude.com/docs/en/models/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Define tools (Forcing tool use, tool_choice)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-17"
+checks:
+  - id: generation-mechanics-quiz
+    title: "Квиз: токены, контекстное окно, сэмплирование, thinking и effort"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

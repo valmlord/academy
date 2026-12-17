@@ -1,0 +1,48 @@
+id: ccd-cost-drill
+title: "Диагностика расходов: главная статья, рычаг под неё, batch и бюджеты токенов"
+type: quiz
+outcomes:
+  - "По данным `usage` или стоимости находит главную статью расходов, выбирает оптимизацию, которая бьёт именно по ней (кэш, batch, effort, бюджеты токенов, модель), и считает ожидаемый эффект."
+  - "В смешанных пунктах домена 5 выбирает связку моделей так, чтобы большая часть токенов шла по низкой цене, и пересчитывает токены под новую модель до бюджета на переход."
+estimatedMinutes: 45
+status: ready
+prerequisites:
+  - ccd-tiers-releases
+  - ccd-prompt-caching
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Cost Diagnosis and Optimization"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Batch processing (скидка 50%, лимиты, время, порядок результатов, оплата, кэш в batch)"
+    url: https://platform.claude.com/docs/en/build-with-claude/batch-processing
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Pricing (Batch processing, Long context pricing, Fast mode pricing, How do discounts stack, Cost optimization strategies)"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Task budgets (бюджет на агентный цикл, max_tokens как жёсткий потолок запроса)"
+    url: https://platform.claude.com/docs/en/build-with-claude/task-budgets
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Effort (effort и вызовы инструментов, effort и thinking)"
+    url: https://platform.claude.com/docs/en/build-with-claude/effort
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Thinking (оплата thinking как вывода, Thinking and effort)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Choosing a model (Combine models)"
+    url: https://platform.claude.com/docs/en/about-claude/models/choosing-a-model
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Token counting (пересчёт под модель)"
+    url: https://platform.claude.com/docs/en/build-with-claude/token-counting
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Prompt caching (What invalidates the cache)"
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+    checkedAt: "2026-12-17"
+checks:
+  - id: cost-drill-quiz
+    title: "Квиз: главная статья расходов, batch, бюджеты токенов, расчёт эффекта"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3
