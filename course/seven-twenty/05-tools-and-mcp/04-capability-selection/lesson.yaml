@@ -1,0 +1,46 @@
+id: ccd-capability-selection
+title: "Встроенные инструменты, custom tools, Skills или MCP: где живёт возможность"
+type: quiz
+outcomes:
+  - "Выбирает между встроенными инструментами, custom tools, Skills и MCP-серверами по тому, где должна жить возможность, кто её поддерживает и как Claude её находит и вызывает."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-mcp-transport-auth
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Capability Selection"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Extend Claude Code (MCP против Skills, стоимость в контексте, когда подключать MCP)"
+    url: https://code.claude.com/docs/en/features-overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Agent Skills overview (три уровня загрузки, ограничения на API, Skills не синхронизируются между продуктами)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Tool use overview (client и server tools, инструменты со схемой Anthropic)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: MCP connector (удалённый MCP-сервер из Messages API)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+    checkedAt: "2026-12-17"
+  - title: "MCP Specification 2026-07-28: Tools (инструменты под управлением модели)"
+    url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Pricing (стоимость web search и web fetch)"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checkedAt: "2026-12-17"
+  - title: "MCP Specification 2025-11-25: Tools (два вида ошибок в предыдущей ревизии)"
+    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Define tools (лучшие практики определения инструментов)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-17"
+checks:
+  - id: capability-selection-quiz
+    title: "Квиз: built-in, custom tool, Skill или MCP по месту, владельцу и способу вызова"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

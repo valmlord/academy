@@ -6,3 +6,5 @@ description: >
   коде, проходной масштабированный балл 720.
 modules:
   - 01-exam-and-agents-workflows
+  - 04-model-selection-and-cost
+  - 05-tools-and-mcp

@@ -1,0 +1,49 @@
+id: ccd-tool-design
+title: "Проектирование инструмента: схема, описание, ответ, ошибки, сторона исполнения, подтверждение"
+type: quiz
+outcomes:
+  - "Проектирует инструмент для интеграции: схему, описание, по которому модель вызывает его правильно, ответ только с нужными полями, ошибки через `is_error` с подсказкой, что делать дальше, сторону исполнения (client или server tool), подтверждение человеком и состав набора инструментов."
+estimatedMinutes: 40
+status: ready
+prerequisites:
+  - ccd-agentic-loop
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Tool Design and Response Shaping"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Define tools (поля определения, лучшие практики описаний, input_examples, tool_choice и 400 на forced tool use)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Tool use overview (client и server tools, недостающие параметры)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handle tool calls (tool_result на каждый tool_use, is_error, инструктивные ошибки)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Strict tool use (что гарантирует strict: true)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Structured outputs (output_config.format, когда ответ может не совпасть со схемой)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Tool search tool (30-50 инструментов, defer_loading, когда включать)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+    checkedAt: "2026-12-17"
+  - title: "MCP Specification 2026-07-28: Tools (human in the loop, показ входов перед вызовом)"
+    url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Extend Claude Code (инструкция в CLAUDE.md это просьба, хук PreToolUse это принуждение)"
+    url: https://code.claude.com/docs/en/features-overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Thinking (prefill и принудительный tool_choice при включённом thinking)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking
+    checkedAt: "2026-12-17"
+checks:
+  - id: tool-design-quiz
+    title: "Квиз: описание и схема, strict и tool_choice, форма ответа, ошибки, сторона исполнения, подтверждение, набор инструментов"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3
