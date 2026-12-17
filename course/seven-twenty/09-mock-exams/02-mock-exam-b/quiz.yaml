@@ -1,0 +1,1005 @@
+version: 1
+questions:
+  - id: ccd-mock2-strict-tool-no-call
+    type: single
+    prompt: |
+      A business-card extractor on Claude Opus 5.5 defines a `save_contact` tool with
+      `strict: true` and sends `tool_choice: {"type": "auto"}`. Most responses call the tool, but a
+      few hold only a text block, and the code then crashes on `response.content[-1].input`. The
+      team wants the crash gone without losing the schema guarantee on the tool input.
+
+      Which change most directly fixes the crash?
+    options:
+      - id: a
+        text: 'Read the tool input from `content[0]` instead of from the last block'
+      - id: b
+        text: 'Remove `strict: true` from `save_contact` to make the model call it more often'
+      - id: c
+        text: 'Treat a text-only response as a server error and retry it with backoff'
+      - id: d
+        text: 'Branch on `stop_reason` and read the tool input only when it is `tool_use`'
+    correct: [d]
+    explanation: |
+      Домен 2 (Messages API Mechanics). Со `strict: true` и `tool_choice: auto` гарантия касается
+      `input` вызова, если модель инструмент вызвала; ответить без вызова она может. Поэтому код
+      сначала смотрит `stop_reason`: при `tool_use` вызов есть и вход соответствует схеме, иначе это
+      обычный текстовый ответ, и его обрабатывают отдельной веткой. Заставить вызов принудительным
+      `tool_choice` на Opus 5.5 нельзя: `any` и `tool` там возвращают 400. Первый блок вместо
+      последнего не помогает: в ответе без вызова блока `tool_use` нет вовсе. Без `strict` пропадает
+      гарантия схемы, а вызов обязательным не становится: при `auto` модель сама решает, вызывать ли
+      инструмент. Текстовый ответ приходит со статусом 200 и своим `stop_reason`, это не ошибка 4xx
+      или 5xx, и повтор с backoff не чинит код, который читает `input` без проверки.
+      Источник: урок курса 02/01 Механика Messages API и 05/01 Проектирование инструмента; Claude API: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API: Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+
+  - id: ccd-mock2-migration-agent-choice
+    type: single
+    prompt: |
+      A platform team wants Claude to draft a migration plan for 34 services. About a third follow
+      one template; for the rest, what the plan needs depends on what Claude finds in each
+      service's repository and configs, so the number of steps is not known in advance. The plan is
+      a document: engineers review it, and nothing runs automatically, so a wrong step is caught
+      before it costs anything.
+
+      Which architecture fits these requirements?
+    options:
+      - id: a
+        text: 'An agent that writes the plan, limited to read-only tools and a turn cap'
+      - id: b
+        text: 'A fixed workflow that runs the same coded steps for each service in one order'
+      - id: c
+        text: 'A prompt chain with code checks between steps, each step fixed before the run'
+      - id: d
+        text: 'One model call that receives the list of service names and writes the plan'
+    correct: [a]
+    explanation: |
+      Домен 1 (Architecture and Runtime Selection). Агент подходит открытой задаче, где число
+      шагов нельзя предсказать и следующий шаг зависит от того, что вернула среда: здесь план для
+      большинства сервисов зависит от найденного в репозитории. Ошибка терпима: план читают люди,
+      и ничего не выполняется само, поэтому критерий "ошибка дорогая или необратима", который
+      указывал бы на workflow, тут не срабатывает. Ограничители (лимит ходов, ревью) остаются.
+      Фиксированный workflow и prompt chain задают путь заранее, а он известен только для трети
+      сервисов. Один вызов со списком имён не получает обратной связи от среды: он не видит ни
+      репозиториев, ни конфигов, и пишет план вслепую.
+      Источник: урок курса 01/03 Workflow или агент, orchestrator и subagents, среда исполнения; Anthropic: Building effective agents, https://www.anthropic.com/engineering/building-effective-agents
+
+  - id: ccd-mock2-haiku45-window
+    type: single
+    prompt: |
+      A log summarizer ran on Claude Sonnet 5.5 with inputs of about 350k tokens. To cut cost, the
+      team changed the model id to `claude-haiku-4-5-20251001` and nothing else. Every request now
+      fails with 400 `invalid_request_error`, "prompt is too long".
+
+      What explains the failure?
+    options:
+      - id: a
+        text: 'Haiku 4.5 counts about 30% more tokens than Sonnet 5.5 for the same text'
+      - id: b
+        text: 'Input plus `max_tokens` passes the window, which Haiku 4.5 then rejects with 400'
+      - id: c
+        text: 'Haiku 4.5 has a 200k-token context window, while the current models have 1M'
+      - id: d
+        text: 'Haiku 4.5 rejects inputs over 100,000 tokens unless the long-context price tier is on'
+    correct: [c]
+    explanation: |
+      Домен 5 (Generation Mechanics and Model Options). Окно 1M токенов есть у текущих моделей
+      (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 и ряда предыдущих), "Other Claude models have a
+      200k-token context window". Haiku 4.5 в списке 1M нет, и вход в 350k сам по себе больше её
+      окна: это 400 "prompt is too long" на любой модели. Решение: отбирать или сокращать вход либо
+      остаться на модели с окном 1M. Новый токенизатор с примерно 30% больше токенов у моделей 4.7
+      и новее, а не у Haiku 4.5. Вход плюс `max_tokens` больше окна на Claude 4.5 и новее запрос не
+      отклоняет: генерация останавливается со `stop_reason: "model_context_window_exceeded"`. Порог
+      100,000 токенов это ценовой порог Haiku 5.5 (урок 04/04), а не ограничение входа.
+      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
+
+  - id: ccd-mock2-meeting-tags
+    type: multiple
+    prompt: |
+      A meeting summarizer on Claude Sonnet 5.5 sends one block of text: the instructions, then the
+      raw transcript. In one transcript a participant asks "Can someone list the open risks for Q3?",
+      and the regression eval shows the output answers that question instead of summarizing the
+      meeting.
+
+      Which TWO revisions address the cause? Select TWO.
+    options:
+      - id: a
+        text: 'Put the instructions and the transcript in separate XML tags'
+      - id: b
+        text: 'Rewrite the instructions in capital letters and mark them as the top-priority rules of the prompt'
+      - id: c
+        text: 'Say in the instructions which part of the prompt is the material to summarize'
+      - id: d
+        text: 'Prefill the assistant turn with "Summary:" to force the reply to start as a summary'
+    correct: [a, c]
+    explanation: |
+      Домен 6 (Prompt Revision). Причина в отсутствии границ: модель не видит, где кончаются
+      инструкции и начинается текст, который надо обработать, и отвечает на вопрос из стенограммы.
+      Prompting best practices: разнести части по своим XML-тегам, а в инструкции сказать, на какой
+      текст работать (в уроке: "Answer only the question the customer asks" для текста в `<input>`).
+      Заглавные буквы границы не создают: документация советует ясные инструкции с причиной и
+      описание нужного результата, а не громкость. Prefill на Claude 4.6 и новее, в том числе на
+      Sonnet 5.5, не поддерживается и возвращает 400.
+      Источник: урок курса 03/02 Правка промпта по регрессионному eval; Claude API: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices; Claude API: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+
+  - id: ccd-mock2-ci-permission-denials
+    type: single
+    prompt: |
+      A weekly job runs `claude -p "bump lodash and run npm install" --permission-mode dontAsk
+      --allowedTools "Edit"`. It exits 0 and prints "Updated lodash and reinstalled packages", but
+      `package-lock.json` is unchanged: `npm install` never ran. The team wants the job to fail
+      whenever a run ends like this.
+
+      What should they change?
+    options:
+      - id: a
+        text: 'Keep the text output and treat a non-zero exit code of `claude -p` as the failure signal'
+      - id: b
+        text: 'Add `--output-format json` and fail when the `result` lists `permission_denials`'
+      - id: c
+        text: 'Switch to `--permission-mode acceptEdits`, which lets the run approve `npm install`'
+      - id: d
+        text: 'Raise `--max-turns` to give the run enough turns to reach the install step'
+    correct: [b]
+    explanation: |
+      Домен 3 (Claude Code Operation). `dontAsk` отклоняет всё, что потребовало бы вопроса;
+      `--allowedTools "Edit"` одобрил правки, а Bash-команде `npm install` одобрить было нечему.
+      Запуск при этом кончается без ошибки, а текст описывает несделанное. Итоговое сообщение
+      `result` в выводе `json` содержит список `permission_denials`, "the authoritative record"
+      отказов: скрипт проверяет, что он пуст. Код выхода здесь 0, так что проверка кода выхода
+      отказ не увидит. `acceptEdits` без вопроса выполняет чтение, правки и файловые команды вроде
+      `mkdir`, `mv` и `cp` (урок 08/02); `npm install` в этот список не входит. `--max-turns`
+      ограничивает число ходов, а сбой был в разрешении, а не в нехватке ходов.
+      Источник: урок курса 08/03 Сессии, headless-режим и CI; урок курса 08/02 Режимы разрешений и правила permissions; Claude Code: Run Claude Code programmatically, https://code.claude.com/docs/en/headless; Claude Agent SDK: справочник TypeScript, https://code.claude.com/docs/en/agent-sdk/typescript; Claude Code: Choose a permission mode, https://code.claude.com/docs/en/permission-modes
+
+  - id: ccd-mock2-direct-injection-measures
+    type: multiple
+    prompt: |
+      A public recipe chatbot lets signed-in users save recipes and notes. Some users type messages
+      meant to make it reveal other users' saved recipes and notes. The bot reads no third-party
+      content: its only input is what users type.
+
+      Which TWO measures match this threat? Select TWO.
+    options:
+      - id: a
+        text: 'Treat user messages as trusted and screen tool results instead, where injections hide'
+      - id: b
+        text: 'Check user input for known injection patterns before it reaches Claude'
+      - id: c
+        text: 'Remove free-text input and offer a fixed set of buttons for recipe requests'
+      - id: d
+        text: 'Give the system prompt clear limits for the bot and say how to refuse'
+    correct: [b, d]
+    explanation: |
+      Домен 7 (Prompt Injection and Jailbreak Defense). Противник здесь сам пользователь: это
+      direct prompt injection и jailbreak. Против них документация Mitigate jailbreaks называет
+      проверку ввода на известные шаблоны injection, system prompt, который задаёт границы и
+      говорит, как отказывать, предварительный экран и реакцию на повторяющихся нарушителей. Экран
+      результатов инструментов это мера против indirect injection, где пользователь доверенный, а
+      противник автор стороннего контента; здесь стороннего контента нет, а пользователь как раз
+      недоверенный. Убрать свободный ввод значит сломать функцию чат-бота, а гайд требует мер
+      "without breaking the agent's function".
+      Источник: урок курса 07/01 Prompt injection и jailbreak: модели угрозы и слоистая защита; Claude API: Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+
+  - id: ccd-mock2-action-consolidation
+    type: multiple
+    prompt: |
+      An operations agent loads 38 tools from three services: a ticket tracker, a CI system and a
+      pager. Several names clash across services (`list`, `get_status`, `create`), and traces show
+      the agent calling the CI system's `get_status` when the user asked about a ticket.
+
+      Which TWO changes address the wrong picks? Select TWO.
+    options:
+      - id: a
+        text: 'Give each tool a service prefix in its name, such as `tracker_get_status`'
+      - id: b
+        text: 'Copy the full description of every service''s tools into the system prompt, too'
+      - id: c
+        text: 'Mark all 38 tools `defer_loading: true` and add tool search to find them'
+      - id: d
+        text: 'Merge related operations of a service into one tool with an `action` parameter'
+    correct: [a, d]
+    explanation: |
+      Домен 8 (Tool Design and Response Shaping). Define tools советует объединять родственные
+      операции в один инструмент с параметром `action` и давать имена с префиксом сервиса
+      (`github_list_prs`): инструментов становится меньше, и одинаковых имён больше нет. Описание
+      в system prompt оторвано от инструмента, а решает описание самого инструмента; второй
+      экземпляр текста не убирает совпадающие имена. Пометить все инструменты `defer_loading:
+      true` нельзя: хотя бы один должен остаться не отложенным, иначе 400. Tool search включают с
+      3-5 самыми частыми инструментами, оставленными загруженными, и имена от этого не перестают
+      совпадать.
+      Источник: урок курса 05/01 Проектирование инструмента; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API: Tool search tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+
+  - id: ccd-mock2-grade-outcome
+    type: multiple
+    prompt: |
+      A coding-agent eval grades each task by comparing the agent's tool calls with one recorded
+      sequence. Two results look wrong: a run that fixed the bug by a different but valid series of
+      edits failed, and a run that completed 4 of 5 required subtasks scored 0.
+
+      Which TWO changes fix the grader? Select TWO.
+    options:
+      - id: a
+        text: 'Record several reference sequences per task, and pass a run that matches one of them'
+      - id: b
+        text: 'Check the final repository state and run its tests, whatever path the agent took'
+      - id: c
+        text: 'Score each subtask on its own and give credit for the parts that are done'
+      - id: d
+        text: 'Replace the sequence check with an LLM judge that rates the tool calls from 1 to 5'
+    correct: [b, c]
+    explanation: |
+      Домен 4 (Evaluation Design). Статья Demystifying evals for AI agents: оценивать то, что агент
+      сделал, а не путь, которым он шёл, потому что проверка точной последовательности вызовов
+      слишком хрупкая, и закладывать частичный балл: четыре подзадачи из пяти лучше, чем ни одной.
+      Больше эталонных последовательностей это та же проверка пути с длинным списком, и следующий
+      верный путь снова провалится. LLM-судья по вызовам инструментов тоже оценивает путь, а
+      состояние репозитория и тесты проверяются детерминированно; правило статьи: детерминированные
+      грейдеры там, где возможно, LLM там, где нужно.
+      Источник: урок курса 06/01 Дизайн eval; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+
+  - id: ccd-mock2-brief-tools-sources
+    type: single
+    prompt: |
+      An orchestrator sends research subagents to compare the company's three internal pricing
+      models. The figures live in the internal wiki, which each subagent can reach through a
+      `wiki_search` tool, but traces show every subagent searching the public web and returning
+      outdated numbers. The subagents' instructions already state the objective, the boundaries and
+      the output table.
+
+      What should change?
+    options:
+      - id: a
+        text: "Name `wiki_search` and the wiki as the source in the orchestrator's system prompt"
+      - id: b
+        text: "Name `wiki_search` and the wiki as the source in the subagents' `description`"
+      - id: c
+        text: "Name `wiki_search` and the wiki as the source in each subagent's task brief"
+      - id: d
+        text: "Pass the orchestrator's history, where the wiki is discussed, to each subagent"
+    correct: [c]
+    explanation: |
+      Домен 1 (Architecture and Runtime Selection). Опыт исследовательской системы Anthropic:
+      каждому субагенту нужны цель, формат вывода, указание на инструменты и источники и чёткие
+      границы задачи. Цель, границы и формат здесь есть, не хватает инструмента и источника,
+      поэтому субагенты идут в веб. Указание должно попасть туда, что субагент получает: обычный
+      субагент начинает в новом контексте, и единственное, что родитель ему передаёт, это промпт
+      вызова, то есть бриф. System prompt родителя субагент не получает, и строка там до него не
+      дойдёт. `description` в AgentDefinition говорит, когда звать агента: по нему Claude решает,
+      делегировать ли задачу, а правилом работы субагента он не становится. Историю разговора и
+      результаты инструментов родителя субагент тоже не получает, поэтому всё нужное кладут в бриф.
+      Источник: урок курса 01/03 Workflow или агент, orchestrator и subagents, среда исполнения; урок курса 01/04 Agent SDK: определения агентов, хуки и prerequisite gates; Anthropic: How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Claude Agent SDK: Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents
+
+  - id: ccd-mock2-vision-order
+    type: single
+    prompt: |
+      A receipt app sends one `user` message: a text block "What are the total and the VAT on this
+      receipt?", followed by the receipt photo in an `image` block. The answers are usable but
+      weaker than in the team's tests, where the photo came first.
+
+      Which change follows the documented guidance?
+    options:
+      - id: a
+        text: 'Put the `image` block ahead of the text block in the same message'
+      - id: b
+        text: 'Send the photo in a `document` block with the `image/jpeg` media type'
+      - id: c
+        text: 'Keep the order and raise `max_tokens` to give the model room for the photo'
+      - id: d
+        text: 'Send the photo as a separate `user` message after the question message'
+    correct: [a]
+    explanation: |
+      Домен 2 (Messages API Mechanics). Документация Vision: "Claude works best when images come
+      before text", поэтому изображение ставят перед вопросом. JPEG, PNG, GIF и WebP идут в блоке
+      `image`, а блок `document` для PDF и простого текста; изображение в `document` даёт 400
+      "Invalid file type" (урок 02/04). `max_tokens` это предел вывода одного запроса, на чтение
+      изображения он не влияет (урок 04/01). Отдельное сообщение после вопроса оставляет тот же
+      порядок: текст снова идёт раньше изображения.
+      Источник: урок курса 02/01 Механика Messages API; урок курса 02/04 Ошибки API, повторы и приём файлов; урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API: Vision, https://platform.claude.com/docs/en/build-with-claude/vision; Claude API: Files API, https://platform.claude.com/docs/en/build-with-claude/files
+
+  - id: ccd-mock2-compaction-instructions-scope
+    type: single
+    prompt: |
+      A support agent uses server-side compaction at a token threshold with
+      `instructions: "Preserve the open ticket ids."` After each compaction the ticket ids survive,
+      but the agent forgets the decisions it already made and the file paths it was working on.
+
+      What should the team change?
+    options:
+      - id: a
+        text: 'Keep the instructions; the default summary prompt still covers decisions and paths'
+      - id: b
+        text: 'Raise the compaction `trigger` to make compaction happen later in the conversation'
+      - id: c
+        text: 'Repeat the decisions and paths in a mid-conversation `system` message, sent before compaction'
+      - id: d
+        text: 'List the ids, decisions and file paths in `instructions` for the summary to keep'
+    correct: [d]
+    explanation: |
+      Домен 6 (Context Management for Long-Running Sessions). Параметр `instructions` "Completely
+      replaces the default prompt when provided": сводка сохраняет то, что в нём перечислено, и
+      стандартного пересказа рядом нет. Поэтому в `instructions` перечисляют всё, что нужно
+      следующим ходам. Вариант "стандартный промпт всё равно работает" противоречит этому правилу.
+      Поздний `trigger` только сдвигает момент сжатия: сводка будет по тому же узкому промпту.
+      Системные инструкции посреди разговора не переживают compaction: это частая ошибка урока
+      03/01, они попадают в сжатый диапазон.
+      Источник: урок курса 03/04 Ответы с опорой на документы, citations; урок курса 03/01 Контекст в долгой сессии; Claude API: Compaction at a token threshold, https://platform.claude.com/docs/en/build-with-claude/compaction-threshold; Claude API: Compaction on demand, https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
+
+  - id: ccd-mock2-tier-binding-constraint
+    type: single
+    prompt: |
+      A team ran an effort sweep for each model on its own eval of 300 support tickets. Best scores
+      across all effort levels: Opus 5.5 96%, Sonnet 5.5 94%, Haiku 5.5 87%. The release bar is
+      92%, and the product's margin depends on what each handled ticket costs.
+
+      Which model should ship?
+    options:
+      - id: a
+        text: 'Opus 5.5, the documented starting point for most workloads'
+      - id: b
+        text: 'Sonnet 5.5, at the effort that yielded its top result'
+      - id: c
+        text: 'Haiku 5.5 at `max` effort: tuning effort beats switching'
+      - id: d
+        text: 'Haiku 5.5, escalating hard tickets to Opus 5.5 as an advisor'
+    correct: [b]
+    explanation: |
+      Домен 5 (Model Tier Selection and Release Planning). Решение принимают по своему eval и
+      после подбора effort, и он уже сделан: в данных лучший результат каждой модели по всем
+      уровням effort. Порог 92% проходят Opus 5.5 и Sonnet 5.5, маржа зависит от стоимости
+      выполненной задачи, и Sonnet 5.5 дешевле Opus 5.5 ($2 / $10 против $4 / $20 за миллион).
+      Совет "start with Claude Opus 5.5 for most workloads" для случая, когда неясно, какую модель
+      брать; здесь eval уже ответил, а баллы Opus сверх порога продукту не нужны. "Tuning effort is
+      often a better lever than switching models", но sweep уже включал `max`, и 87% это лучший
+      результат Haiku 5.5: доказанный разрыв возможностей. Связку Haiku 5.5 с Opus 5.5 в роли
+      советника этот eval не проверял, а смену модели делают после того, как eval прошёл; цифр за
+      связку у команды нет.
+      Источник: урок курса 04/02 Выбор модели по качеству, задержке и цене, переход между релизами; Claude API Docs: Choosing a model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
+
+  - id: ccd-mock2-bedrock-unavailable
+    type: multiple
+    prompt: |
+      An app moves from the Claude API to Amazon Bedrock. It streams chat replies, defines client
+      tools that its own code executes, sends a nightly job through Message Batches, and uses the
+      `web_search` tool for news questions.
+
+      Which TWO of these features are not available on Bedrock? Select TWO.
+    options:
+      - id: a
+        text: 'Streaming of chat replies'
+      - id: b
+        text: 'Client tools that the app executes'
+      - id: c
+        text: 'Nightly jobs that go through Message Batches'
+      - id: d
+        text: 'Web search for news questions'
+    correct: [c, d]
+    explanation: |
+      Домен 2 (Application Boundary and Surface Behavior). На Amazon Bedrock нет Files API,
+      URL-источников, серверных инструментов, Skills, MCP connector, Message Batches, Models API и
+      серверного fallback. Message Batches в этом списке прямо, а `web_search` это серверный
+      инструмент. Поток на Bedrock есть: `bedrock-runtime` отдаёт его в кодировке AWS event-stream,
+      а события Messages API те же (урок 02/02). Клиентских инструментов в списке нет: их выполняет
+      код приложения, Claude только возвращает `tool_use` (урок 05/01). Код, рассчитанный на Claude
+      API, при переезде проверяют по этому списку.
+      Источник: урок курса 02/03 Поверхности, граница приложения и конфигурация по окружениям; урок курса 02/02 Разбор потока событий; Claude in Amazon Bedrock, https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
+
+  - id: ccd-mock2-omit-claudemd
+    type: single
+    prompt: |
+      In an Agent SDK app, the main agent follows the naming conventions in the project CLAUDE.md,
+      but the `migration-writer` subagent ignores them. Its AgentDefinition has a clear
+      `description`, a `prompt`, `tools: ["Read", "Edit"]` and `omitClaudeMd: true`.
+
+      Which change restores the conventions in the subagent?
+    options:
+      - id: a
+        text: 'Remove `omitClaudeMd: true` from the subagent definition'
+      - id: b
+        text: 'Set `model` in the definition to a larger model that infers conventions'
+      - id: c
+        text: 'Rewrite `description` to say the subagent must follow the conventions'
+      - id: d
+        text: "Raise the subagent's `max_turns` to leave it time for reading CLAUDE.md"
+    correct: [a]
+    explanation: |
+      Домен 1 (Agent Pattern Diagnosis). Обычный субагент получает свой system prompt, промпт
+      вызова, свои инструменты и project CLAUDE.md, если в определении не стоит `omitClaudeMd`.
+      Здесь стоит, поэтому конвенций из CLAUDE.md в контексте субагента нет, а главный агент их
+      видит. Модель побольше и больше ходов это генерические ручки: файл, который не загружен, они
+      в контекст не добавляют. `description` говорит, когда звать агента, по нему Claude решает,
+      делегировать ли задачу; правила работы субагента он не загружает.
+      Источник: урок курса 01/03 Workflow или агент, orchestrator и subagents, среда исполнения; урок курса 01/05 Диагностика агента по трассе; урок курса 01/04 Agent SDK: определения агентов, хуки и prerequisite gates; Claude Agent SDK: Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents
+
+  - id: ccd-mock2-headless-limits
+    type: multiple
+    prompt: |
+      A nightly job runs `claude -p "triage the open issues" --max-budget-usd 3` with no other limit
+      flags. Before the team relies on it, the on-call engineer writes down what the job's limits
+      actually guarantee.
+
+      Which TWO statements about the limits of this job are correct? Select TWO.
+    options:
+      - id: a
+        text: '`--max-budget-usd` stops the run on an estimate of spend, and spend can pass the cap'
+      - id: b
+        text: '`--max-turns` applies in print mode, and a run without it has no turn limit'
+      - id: c
+        text: '`--max-budget-usd` checks spend before each request, and a run stops below the cap'
+      - id: d
+        text: '`--max-turns` applies in print mode, and a run without it stops at a default turn cap'
+    correct: [a, b]
+    explanation: |
+      Домен 3 (Claude Code Operation). `--max-budget-usd` останавливает запуск по оценке расходов,
+      но "Spend can pass the cap": запуск может закончиться и чуть дороже $3, проверки перед каждым
+      запросом, которая держала бы счёт ниже порога, нет. `--max-turns` ограничивает число ходов
+      агента в print mode, и по умолчанию лимита нет: пока флаг не задан, длинный цикл ничем не
+      ограничен по ходам, и значения по умолчанию, на котором запуск остановится, тоже нет. Бюджет
+      не лимит ходов: это разные флаги для разных пределов.
+      Источник: урок курса 08/03 Сессии, headless-режим и CI; Claude Code: CLI reference, https://code.claude.com/docs/en/cli-reference
+
+  - id: ccd-mock2-legacy-initialize
+    type: single
+    prompt: |
+      A team's stdio MCP server implements only protocol revision 2026-07-28. An older client
+      connects and sends `{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params":
+      {"protocolVersion": "2025-11-25", ...}}`.
+
+      How should the server respond?
+    options:
+      - id: a
+        text: 'Send no reply and treat `initialize` like the `notifications/initialized` message'
+      - id: b
+        text: 'Reply with a `server/discover` result that lists its versions and capabilities'
+      - id: c
+        text: 'Reply with an error listing the server''s supported `protocolVersion` values'
+      - id: d
+        text: 'Return error -32602 for the missing `_meta` fields, with no version list'
+    correct: [c]
+    explanation: |
+      Домен 8 (MCP Server Development and Integration). В ревизии 2026-07-28 рукопожатия нет.
+      Сервер только для modern на `initialize` отвечает ошибкой, и ему "SHOULD name the protocol
+      versions it supports in any error it returns": у legacy-клиента нет другого способа понять,
+      что не так. Сообщение с `id` это запрос, а не уведомление: уведомление отличает отсутствие
+      `id`, а не имя метода, и на запрос нужен ответ. Результат `server/discover` это ответ на
+      другой метод, а ответ на `initialize` результатом урок называет частой ошибкой. Код -32602
+      без списка версий нарушает то же SHOULD: клиент не узнает, какую версию поддерживает сервер.
+      Источник: урок курса 05/02 Свой MCP-сервер на stdio; MCP Specification 2026-07-28: Versioning and Compatibility, https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning; MCP Specification 2026-07-28: Overview, https://modelcontextprotocol.io/specification/2026-07-28/basic/index
+
+  - id: ccd-mock2-container-capabilities
+    type: single
+    prompt: |
+      A coding agent runs as root inside a container. Its outbound traffic must go through a proxy
+      that allows only listed domains. After reading a hostile README, the agent ran commands that
+      changed the container's network settings and sent traffic around the proxy.
+
+      Which measure stops this class of action?
+    options:
+      - id: a
+        text: "Bash deny rules for `ip *`, `iptables *` and `route *` in the agent's settings"
+      - id: b
+        text: "Bash sandboxing turned on and treated as the boundary around the agent's commands"
+      - id: c
+        text: 'A system prompt rule that forbids changing the network settings'
+      - id: d
+        text: "Linux capabilities dropped in the container that the agent's commands run in"
+    correct: [d]
+    explanation: |
+      Домен 7 (Deterministic Guardrails and Least Privilege). Таблица Securely deploying AI agents:
+      для системных возможностей мера одна, сбросить Linux capabilities в контейнере; root внутри
+      контейнера теряет права ядра, например менять сетевые настройки. Bash-правило сравнивается с
+      текстом команды, а не с программой: `/sbin/ip` или `sh -c '...'` его обходят, и документация
+      прямо говорит, что оно "isn't a security boundary around the program". Bash sandboxing тоже
+      "isn't a security boundary": тот, кто выбирает команды Claude, например через вредоносный
+      репозиторий, может его обойти. Правило в промпте модель взвешивает вместе с враждебным
+      текстом, и README его уже перевесил.
+      Источник: урок курса 07/02 Детерминированные ограничения и минимальные права; Claude Agent SDK: Securely deploying AI agents, https://code.claude.com/docs/en/agent-sdk/secure-deployment; Claude Code: Configure permissions, https://code.claude.com/docs/en/permissions; Claude Code: Bash sandboxing, https://code.claude.com/docs/en/sandboxing
+
+  - id: ccd-mock2-key-order-parse
+    type: single
+    prompt: |
+      An expense parser uses `output_config.format` with a schema whose properties are, in order,
+      `merchant`, an optional `note`, `date` and `total`. The code takes `list(data.values())` and
+      reads the values by position. On receipts that have a note, the date and the total land in
+      the wrong fields.
+
+      What is the cause and the fix?
+    options:
+      - id: a
+        text: 'The optional field skipped the grammar; mark `note` as required in the schema'
+      - id: b
+        text: 'Optional properties follow the required ones; read each value by its key name'
+      - id: c
+        text: "Structured outputs sort keys alphabetically; sort the schema's properties the same way"
+      - id: d
+        text: 'The optional field broke the order; add `additionalProperties: false` to the schema'
+    correct: [b]
+    explanation: |
+      Домен 6 (Structured Output and Defensive Parsing). Документация Structured outputs: "required
+      properties appear first, followed by optional properties", и код не должен зависеть от
+      порядка ключей. `note` в схеме стоит вторым, но в ответе идёт после всех обязательных полей,
+      и позиции сдвигаются. Значения читают по имени ключа. Порядок задаёт правило "сначала
+      обязательные", а не алфавит. Грамматика применяется ко всему прямому выводу модели, и
+      необязательное поле её не обходит; сделать `note` обязательным значит лечить симптом, а код
+      всё так же зависит от порядка. `additionalProperties: false` запрещает лишние ключи, но
+      порядок свойств не меняет.
+      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-mock2-stream-index
+    type: single
+    prompt: |
+      A streaming reader rebuilds the assistant `content` to send back in the history. A response
+      has three blocks: text, a `tool_use` call, then more text. The reader appends every
+      `text_delta` to one string stored as block 0, then adds the `tool_use` block, so the history
+      differs from what the model produced.
+
+      What should the reader do?
+    options:
+      - id: a
+        text: "Append the second text block's deltas to the end of the `tool_use` block's input string"
+      - id: b
+        text: 'Drop the text block that follows `tool_use` before sending the history back to the API'
+      - id: c
+        text: 'Build each block from the deltas with its `index` and return `content` unchanged'
+      - id: d
+        text: 'Rebuild `content` from the final `message_delta`, which carries the full blocks'
+    correct: [c]
+    explanation: |
+      Домен 2 (Messages API Mechanics). `index` блока совпадает с его позицией в итоговом массиве
+      `content`, и `text_delta` с данным `index` дописывается в свой блок. Собранный так `content`
+      уходит в историю без изменений, как требует урок 02/01: приложение добавляет ответ как
+      сообщение `assistant` целиком. Куски `partial_json` относятся ко входу инструмента своего
+      блока, текст туда не дописывают. Выбросить часть ответа значит отредактировать `content`
+      перед отправкой, это частая ошибка урока 02/01. `message_delta` несёт изменения верхнего
+      уровня, такие как `stop_reason` и `usage`, а не блоки контента.
+      Источник: урок курса 02/02 Разбор потока событий; урок курса 02/01 Механика Messages API; Claude API: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming; Claude API: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+
+  - id: ccd-mock2-mask-tool-output
+    type: single
+    prompt: |
+      An Agent SDK support agent calls a vendor tool, `lookup_payment`, whose results include full
+      card numbers. Policy says the model must not see a full card number, but the agent still
+      needs the rest of the result to answer the customer.
+
+      Which hook setup meets the policy?
+    options:
+      - id: a
+        text: 'A PostToolUse hook that returns `updatedToolOutput` with the card numbers masked'
+      - id: b
+        text: 'A PostToolUse hook that adds `additionalContext` telling the model to ignore card numbers'
+      - id: c
+        text: 'A PreToolUse hook that returns `deny` for each `lookup_payment` call'
+      - id: d
+        text: 'A system prompt rule that forbids repeating card numbers in a reply'
+    correct: [a]
+    explanation: |
+      Домен 1 (Agent SDK Construction and Hooks). `PostToolUse` срабатывает после выполнения
+      инструмента и до того, как модель увидит результат, и может заменить вывод целиком через
+      `updatedToolOutput`. Модель получает результат с замаскированными номерами, а остальные поля
+      на месте. `additionalContext` только добавляет текст к результату: номера остаются в
+      контексте, а просьба их не замечать выполняется на усмотрение модели. `deny` в `PreToolUse`
+      блокирует вызов, и агент теряет нужные ему данные. Правило в system prompt тоже остаётся на
+      усмотрение модели и не убирает номера из контекста.
+      Источник: урок курса 01/04 Agent SDK: определения агентов, хуки и prerequisite gates; Claude Agent SDK: Intercept and control agent behavior with hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+
+  - id: ccd-mock2-output-dominant
+    type: single
+    prompt: |
+      A report generator on Claude Sonnet 5.5 sends about 3,000 input tokens per request and gets
+      about 9,000 output tokens back. Prices: $2 per million input tokens, $10 per million output
+      tokens, cache writes at 1.25x and cache reads at 0.05x the input price. A teammate proposes
+      caching the whole input, assuming every request would read it from the cache.
+
+      What is the best-case impact on the cost per request?
+    options:
+      - id: a
+        text: 'Input $0.006, output $0.09; no saving: 3,000 tokens is under the cache minimum'
+      - id: b
+        text: 'Input $0.006, output $0.09; cost rises about 2%: each read pays the 1.25x rate'
+      - id: c
+        text: 'Input $0.03, output $0.018; caching cuts the request cost by about 59%'
+      - id: d
+        text: 'Input $0.006, output $0.09; caching cuts the request cost by about 6%'
+    correct: [d]
+    explanation: |
+      Домен 5 (Cost Diagnosis and Optimization). Вход: 3,000 x 2 / 1,000,000 = $0.006; вывод:
+      9,000 x 10 / 1,000,000 = $0.09; всего $0.096. Кэш действует только на вход: в лучшем случае
+      вход стоит 0.006 x 0.05 = $0.0003, экономия $0.0057 из $0.096, около 6%. Главная статья здесь
+      вывод, и рычаг нужен для него, например effort ниже с проверкой на eval. Минимальная длина
+      кэшируемого префикса на Sonnet 5.5 512 токенов, а 1,024, 2,048 или 4,096 бывают у более
+      старых моделей, так что 3,000 токенов кэшируются. Множитель 1.25x платят за запись в кэш, а
+      чтение стоит 0.05x; в лучшем случае каждый запрос читает, и счёт падает, а не растёт. $0.03 и
+      $0.018 получаются, если перепутать цены входа и вывода.
+      Источник: урок курса 04/04 Диагностика расходов; урок курса 04/03 Prompt caching: точки по частоте изменений, диагностика по usage, расчёт; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing; Claude API Docs: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+
+  - id: ccd-mock2-template-placeholder
+    type: single
+    prompt: |
+      After a release, a support bot answers Spanish-speaking users in English. The prompt template
+      says "Reply in {user_language}." In the request log, every system prompt since the release
+      reads `Reply in en.`, also for users whose profile language is `es`.
+
+      What is the fix?
+    options:
+      - id: a
+        text: 'Add Spanish example exchanges to the system prompt to show the expected language'
+      - id: b
+        text: "Make the placeholder fill put each user's own language in the prompt"
+      - id: c
+        text: 'Pin the model id from before the release to undo a model-side change'
+      - id: d
+        text: 'Move the language line from the system prompt to the end of the user turn'
+    correct: [b]
+    explanation: |
+      Домен 4 (Failure-Mode Diagnosis). Порядок урока: назвать симптом, посмотреть, что ушло в
+      запросе, найти слой. В запросе стоит `en` и для испанских пользователей: модель выполнила то,
+      что получила, а неверное значение подставил код, который собирает запрос. Сломан слой
+      интеграции, его и исправляют. Примеры на испанском это правка промпта при сломанной
+      интеграции, как в примере урока, где два дня переписывали промпт про аллергии: строка
+      `Reply in en.` останется в запросе. Модель под тем же id не меняется: Anthropic не обновляет
+      веса и конфигурацию существующего id, новая модель приходит только сменой id в коде (урок
+      04/02), а лог уже показывает причину в запросе. Перенос строки в конец хода пользователя
+      меняет место инструкции, но не значение: там снова будет `en`.
+      Источник: урок курса 06/02 Диагностика сбоев; урок курса 04/02 Выбор модели по качеству, задержке и цене, переход между релизами; Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07), раздел 5: Failure-Mode Diagnosis, https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf; Claude API Docs: Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+
+  - id: ccd-mock2-action-default-model
+    type: single
+    prompt: |
+      A review workflow uses `anthropics/claude-code-action@v1` with `prompt` and
+      `claude_args: --max-turns 8`. Review quality changed this week, though nobody touched the
+      repository or the workflow file. The team wants reviews to stay on one fixed model until it
+      decides to move.
+
+      What should the team change?
+    options:
+      - id: a
+        text: 'Add `--model sonnet` to `claude_args` in the review workflow step'
+      - id: b
+        text: 'Add `--model claude-sonnet-4-5` to `claude_args` in the workflow step'
+      - id: c
+        text: 'Add `--model claude-sonnet-5-5` to `claude_args` in the review workflow step'
+      - id: d
+        text: 'Add a top-level `model: claude-sonnet-5-5` input to the action in the workflow step'
+    correct: [c]
+    explanation: |
+      Домен 2 (Configuration and SDLC Integration). GitHub Action без `--model` в `claude_args`
+      "uses the Claude Code default model", поэтому модель сменилась без изменений в репозитории.
+      Закрепляет модель id: начиная с поколения 4.6 id без даты это сам снапшот, и "Anthropic does
+      not update the weights or configuration of an existing model ID", так что `claude-sonnet-5-5`
+      не уедет. Алиас `sonnet` плавает: "Aliases point to the recommended version for your provider
+      and update over time". `claude-sonnet-4-5` тоже алиас: у моделей 4.5 имя без даты указывает
+      на последний датированный снапшот, а гарантия неизменности касается id, не алиасов. При
+      переходе на v1 документация велит перенести опции CLI вроде `max_turns` и `model` в
+      `claude_args`, так что модель задают там, а не отдельным входом шага.
+      Источник: урок курса 02/03 Поверхности, граница приложения и конфигурация по окружениям; урок курса 08/03 Сессии, headless-режим и CI; урок курса 04/02 Выбор модели по качеству, задержке и цене, переход между релизами; Claude Code GitHub Actions, https://code.claude.com/docs/en/github-actions; Claude Code: Model configuration, https://code.claude.com/docs/en/model-config; Claude API Docs: Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+
+  - id: ccd-mock2-context-not-citable
+    type: single
+    prompt: |
+      A policy assistant sends each policy as a `document` block with citations enabled. The team
+      put the policy owner's name in each document's `context` field and expects answers to cite it
+      when users ask who owns a policy. The answers name the owner but carry no citation for it.
+
+      Why?
+    options:
+      - id: a
+        text: "A document's `title` and `context` reach the model but cannot be cited"
+      - id: b
+        text: 'Citations need the owner name inside a `<source>` tag in the user prompt'
+      - id: c
+        text: 'The `context` field is cited only when the document is a PDF'
+      - id: d
+        text: "The owner's name is too short to form a sentence that can be cited"
+    correct: [a]
+    explanation: |
+      Домен 6 (Grounding and Source Citation). Страница Citations: `title` и `context` документа
+      модель видит, но цитировать их нельзя, независимо от типа документа. Указатели citations
+      ведут в содержимое документов; если нужна цитата на владельца, его имя должно быть в самом
+      тексте документа. Тег `<source>` это приём разметки длинных документов в тексте промпта, а не
+      часть механизма citations. Длина имени ни при чём: поле `context` не цитируется ни в каком
+      виде.
+      Источник: урок курса 03/04 Ответы с опорой на документы, citations; Claude API: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-mock2-sessionstart-rota
+    type: single
+    prompt: |
+      A team wants each Claude Code session in its repository to start with the current on-call rota
+      in context. The command `oncall current` prints it, and the rota changes several times a week.
+      Nobody should have to paste it.
+
+      Which setup does this?
+    options:
+      - id: a
+        text: 'A `rota` skill whose description says to run `oncall current` at the start'
+      - id: b
+        text: 'A SessionStart hook that runs `oncall current` and exits 2 with the rota on stderr'
+      - id: c
+        text: 'A weekly step that pastes the output of `oncall current` into CLAUDE.md'
+      - id: d
+        text: 'A SessionStart hook in `.claude/settings.json` that prints the rota to stdout'
+    correct: [d]
+    explanation: |
+      Домен 3 (Claude Code Customization and Extension). Для `SessionStart` "Claude Code adds
+      plain-text stdout as context that Claude can see and act on"; хук срабатывает в начале или при
+      возобновлении каждой сессии, а `.claude/settings.json` коммитится, так что он есть у всей
+      команды. Exit 2 на `SessionStart` показывает stderr только пользователю: в контекст ротация не
+      попадёт. Текст навыка загружается, когда навык вызван, а не обязательно в начале сессии.
+      Вставка раз в неделю в CLAUDE.md отстаёт от ротации, которая меняется несколько раз в неделю,
+      и остаётся ручным шагом.
+      Источник: урок курса 08/04 Выбор и упаковка расширений; Claude Code: Hooks reference, https://code.claude.com/docs/en/hooks; Claude Code: Skills, https://code.claude.com/docs/en/skills
+
+  - id: ccd-mock2-raise-vs-deny
+    type: single
+    prompt: |
+      An Agent SDK assistant must never send email to external domains. Its PreToolUse callback on
+      `send_email` raises an exception when the recipient is external, yet in testing external
+      emails still go out. The team also wants the model to be able to tell the user why such an
+      email was not sent.
+
+      What should the callback do instead?
+    options:
+      - id: a
+        text: 'Return `permissionDecision: "ask"` with a reason, to let the user confirm each send'
+      - id: b
+        text: 'Return `permissionDecision: "deny"` and a `permissionDecisionReason` that names the rule'
+      - id: c
+        text: 'Return `updatedInput` with the external recipients removed from the call'
+      - id: d
+        text: 'Return `updatedToolOutput` from a PostToolUse callback saying the send was blocked'
+    correct: [b]
+    explanation: |
+      Домен 1 (Agent SDK Construction and Hooks). Хук, который упал, это non-blocking error, и
+      действие выполняется: так и уходят внешние письма (урок 07/02, fail-open). Правило "никогда"
+      урок 01/04 отдаёт хуку `PreToolUse`, который отказывает: `permissionDecision: "deny"`
+      блокирует вызов, а `permissionDecisionReason` сообщает модели, почему вызов не прошёл. `ask`
+      показывает вызов пользователю на одобрение, и одобренное письмо уйдёт, а правило не допускает
+      ни одного. `updatedInput` заменяет вход целиком и без `permissionDecision` проходит обычную
+      проверку разрешений: письмо уйдёт внутренним адресатам, а модель не узнает, что внешних
+      убрали. `PostToolUse` срабатывает после того, как инструмент выполнился: письмо к этому
+      моменту уже ушло, и замена вывода его не вернёт.
+      Источник: урок курса 01/04 Agent SDK: определения агентов, хуки и prerequisite gates; урок курса 07/02 Детерминированные ограничения и минимальные права; Claude Agent SDK: Intercept and control agent behavior with hooks, https://code.claude.com/docs/en/agent-sdk/hooks; Claude Code: Hooks reference, https://code.claude.com/docs/en/hooks
+
+  - id: ccd-mock2-key-per-purpose
+    type: single
+    prompt: |
+      One service account key, scoped to the production workspace, serves the support chatbot, the
+      nightly batch job and the CI eval runs. It leaked in a batch-job log. Disabling it also took
+      the chatbot and the CI evals down for a day, and the postmortem names that outage as the main
+      harm.
+
+      What should they set up?
+    options:
+      - id: a
+        text: 'Keep one key; at the next leak disable it briefly, then turn it back on'
+      - id: b
+        text: 'One organization-scoped key, each use sending its own `anthropic-workspace-id`'
+      - id: c
+        text: 'A separate key for each of the three uses, all in the production workspace'
+      - id: d
+        text: 'A workspace with its own key for each of development, staging and production'
+    correct: [c]
+    explanation: |
+      Домен 7 (API Key and Credential Handling). Статья поддержки API key best practices: отдельные
+      ключи под разные цели, чтобы при утечке отключить только одно применение; тогда утечка в логе
+      batch-задачи останавливает только batch-задачу. Ключ после утечки не включают обратно: его
+      удаляют, создают новый и обновляют приложения, так что общий ключ снова остановит всё, пока
+      замена не развёрнута. Ключ со scope на организацию называет workspace заголовком
+      `anthropic-workspace-id` в каждом запросе, но ключ при этом один, и его отключение опять
+      останавливает все три применения. Workspace на development, staging и production разделяют
+      окружения, а все три применения здесь работают в production и делили бы ключ этого
+      workspace.
+      Источник: урок курса 07/03 Ключи Claude API; Claude Help Center: API key best practices, https://support.claude.com/en/articles/9767949; Claude API: Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys; Claude API: Workspaces, https://platform.claude.com/docs/en/manage-claude/workspaces
+
+  - id: ccd-mock2-zdr-mcp-client
+    type: single
+    prompt: |
+      A healthcare app on the Messages API runs under a zero data retention (ZDR) arrangement. It
+      now needs tools from the company's remote MCP server, reachable over HTTPS. The whole request
+      path must stay covered by ZDR.
+
+      How should the app connect to the server?
+    options:
+      - id: a
+        text: "Use the MCP connector and pass the server's OAuth token in `authorization_token`"
+      - id: b
+        text: 'Use the MCP connector and add a ZDR beta header to each request with `mcp_servers`'
+      - id: c
+        text: 'Add the server to the project''s MCP config file and keep calling the Messages API as before'
+      - id: d
+        text: 'Run an MCP client in the app with the MCP SDK and the Anthropic SDK helpers'
+    correct: [d]
+    explanation: |
+      Домен 8 (MCP Server Development and Integration). Страница MCP connector: "The MCP connector
+      is not covered by ZDR arrangements." Токен и заголовки этого не меняют: путь через connector
+      остаётся вне ZDR. Та же страница описывает другой путь: приложение само держит соединение с
+      сервером через MCP SDK, а клиентские помощники Anthropic SDK переводят типы MCP в типы Claude
+      API; так запросы к Claude остаются обычными запросами Messages API. `.mcp.json` в корне проекта
+      это конфигурация Claude Code, приложение на Messages API её не читает.
+      Источник: урок курса 05/03 Транспорт и аутентификация MCP; Claude API: MCP connector, https://platform.claude.com/docs/en/agents-and-tools/mcp-connector; Claude Code: Connect Claude Code to tools via MCP, https://code.claude.com/docs/en/mcp
+
+  - id: ccd-mock2-files-413
+    type: single
+    prompt: |
+      A document pipeline uploads a 700 MB scanned archive to the Files API. The upload fails with
+      413 `request_too_large`, and the job's retry loop sends it again every few minutes.
+
+      What should the pipeline do?
+    options:
+      - id: a
+        text: 'Split the file or shrink it below 500 MB and stop retrying on the 413'
+      - id: b
+        text: 'Drop the custom loop and let the SDK retry the 413 with its backoff'
+      - id: c
+        text: 'Shrink the file below 1 GB, the Files API size limit, and retry once'
+      - id: d
+        text: 'Catch `ContentTooLargeError` and resend the file as a streaming request'
+    correct: [a]
+    explanation: |
+      Домен 2 (Integration Resilience). Среди ошибок Files API 413 значит файл больше 500 MB, и в
+      таблице ошибок 413 `request_too_large` не повторяют: тот же файл даст ту же ошибку. Файл
+      делят или уменьшают ниже 500 MB. Предела в 1 GB нет: файл на 900 MB снова получит 413. SDK
+      без заголовка `x-should-retry` повторяет ошибки соединения, тайм-ауты и 408, 409, 429 и 500+,
+      а 413 в этом списке нет, да и повтор того же файла не помог бы. Поток и Batches советуют для
+      долгих запросов, когда грозит тайм-аут, а не для слишком большого файла.
+      Источник: урок курса 02/04 Ошибки API, повторы и приём файлов; Claude API: Files API, https://platform.claude.com/docs/en/build-with-claude/files; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors; Claude API: Handle errors, https://platform.claude.com/docs/en/api/handle-errors
+
+  - id: ccd-mock2-judge-code-and-thinking
+    type: multiple
+    prompt: |
+      A release gate for a support-reply generator checks two things: (1) the JSON reply has the
+      `ticket_id`, `category` and `reply` fields, and (2) the tone of `reply` suits a customer.
+      Today one LLM judge call grades both, and its verdicts often differ from human reviewers'.
+
+      Which TWO changes improve the gate? Select TWO.
+    options:
+      - id: a
+        text: 'Keep one judge call for both checks and give it a longer rubric with more examples'
+      - id: b
+        text: 'Check that the three fields are present with code instead of the judge'
+      - id: c
+        text: 'Score the tone with a regex list of polite and impolite words'
+      - id: d
+        text: 'Turn on thinking for the judge model that scores the tone of `reply`'
+    correct: [b, d]
+    explanation: |
+      Домен 4 (Evaluation Design). Документация советует самый быстрый, надёжный и масштабируемый
+      грейдер: наличие полей проверяется кодом точно и дёшево. Тон это сложное суждение, для него
+      LLM-судья, и одно измерение на одного изолированного судью, а не один судья на всё; более
+      длинная рубрика для общего судьи этого не исправляет. Модель-грейдер с включённым thinking
+      рассуждает до оценки, и по документации это улучшает оценку там, где нужно сложное суждение.
+      Список слов в регулярном выражении это код без нюансов: тон он не оценит.
+      Источник: урок курса 06/01 Дизайн eval; Claude API: Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+
+  - id: ccd-mock2-haiku-disabled-effort
+    type: single
+    prompt: |
+      A high-volume tagger on Claude Haiku 5.5 sends `thinking: {"type": "disabled"}` to save output
+      tokens. After someone set `output_config.effort` to `max` for "better tags", every request
+      returns 400. The team wants to keep thinking off.
+
+      What should they change?
+    options:
+      - id: a
+        text: 'Remove the `thinking` field, which leaves Haiku 5.5 running with thinking turned off'
+      - id: b
+        text: 'Set effort to `high` or lower, which Haiku 5.5 requires for disabled thinking'
+      - id: c
+        text: 'Move the tagger to Sonnet 5.5, which takes disabled thinking at any effort'
+      - id: d
+        text: 'Keep effort at `max` and set `display: "omitted"` to turn the thinking off'
+    correct: [b]
+    explanation: |
+      Домен 5 (Generation Mechanics and Model Options). Таблица урока: на Haiku 5.5
+      `thinking: {"type": "disabled"}` работает на effort `high` и ниже, поэтому с `max` запрос
+      получает 400. Без поля `thinking` модель не выключает размышления: на Claude 5 и новее
+      "thinking is already on and needs no configuration". На Sonnet 5.5 `disabled` даёт 400 на
+      любом effort. `display: "omitted"` только скрывает текст размышлений: блок приходит пустым,
+      а сами токены thinking всё равно оплачиваются как вывод, то есть thinking не выключается.
+      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking; Claude API Docs: Effort, https://platform.claude.com/docs/en/build-with-claude/effort; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
+
+  - id: ccd-mock2-citation-locations
+    type: multiple
+    prompt: |
+      An app highlights cited passages for users. It sends a plain-text policy and several PDF
+      manuals as documents with citations enabled, and the finance team worries that the quoted text
+      inside citations inflates the bill.
+
+      Which TWO statements are correct? Select TWO.
+    options:
+      - id: a
+        text: 'In the plain-text policy, `char_location` counts characters from 0 and excludes the end index'
+      - id: b
+        text: 'In the PDFs, `page_location` numbers pages from 0, the same way as `char_location`'
+      - id: c
+        text: 'The `cited_text` in each citation does not count toward output tokens'
+      - id: d
+        text: 'A chart image placed in the same request can be cited like the PDF text'
+    correct: [a, c]
+    explanation: |
+      Домен 6 (Grounding and Source Citation). Для простого текста указатель `char_location`:
+      символы считаются с 0, конец не включается. Для PDF `page_location`: страницы с 1, конец не
+      включается, так что нумерация с 0 у PDF неверна. `cited_text` "does not count toward output
+      tokens" и не считается входом, когда его отправляют обратно, поэтому цитируемый текст счёт за
+      вывод не раздувает. Картинки не цитируются: "Claude can cite text but not images".
+      Источник: урок курса 03/04 Ответы с опорой на документы, citations; Claude API: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-mock2-memory-tool-client
+    type: single
+    prompt: |
+      A study-planner app enables the memory tool (`memory_20250818`) so Claude can remember each
+      learner's progress between conversations. Traces show Claude creating and updating files
+      under `/memories`, and the app's tool handler logs each call and returns a success message.
+      Each new conversation starts with no memory.
+
+      What is the cause?
+    options:
+      - id: a
+        text: 'Memory lives in the code execution container, and the app must reuse its `container` id'
+      - id: b
+        text: 'Claude reads its memory directory only when the user asks it to recall something'
+      - id: c
+        text: 'The tool is client-side, and the app runs the file operations and stores the directory'
+      - id: d
+        text: 'The memory tool needs a context-editing strategy turned on to keep files between sessions'
+    correct: [c]
+    explanation: |
+      Домен 1 (Agent Pattern Diagnosis). Memory tool в Claude API работает на стороне клиента:
+      Claude запрашивает операции с файлами, а приложение их выполняет и хранит каталог памяти.
+      Обработчик, который только пишет лог и отвечает успехом, значит, что файлов нет нигде: API
+      файлы памяти не хранит. Контейнер code execution здесь ни при чём: memory tool не серверный
+      инструмент, и каталог памяти держит приложение, а не песочница Anthropic. Когда инструмент
+      включён, Claude сам проверяет свой каталог памяти перед началом задачи, а не по просьбе
+      пользователя. Context editing очищает старые результаты инструментов на сервере, а хранением
+      файлов памяти не занимается.
+      Источник: урок курса 01/05 Диагностика агента по трассе; Claude API: Memory tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool; Claude API: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+
+  - id: ccd-mock2-files-blocks
+    type: multiple
+    prompt: |
+      An ingestion service on the Claude API receives four kinds of customer files and must send
+      each to Claude through the Files API or inline in the request.
+
+      Which TWO handling choices follow the documentation? Select TWO.
+    options:
+      - id: a
+        text: 'A PDF contract: upload it and reference it in a `document` block'
+      - id: b
+        text: 'A PNG scan: upload it and reference it in a `document` block'
+      - id: c
+        text: 'A .csv export: upload it with its `text/csv` type and use a `document` block'
+      - id: d
+        text: 'An .xlsx report: convert it to plain text before sending it'
+    correct: [a, d]
+    explanation: |
+      Домен 2 (Integration Resilience). Блок `document` принимает `application/pdf` и `text/plain`,
+      так что PDF идёт в нём. Для .docx и .xlsx документация говорит "convert the files to plain
+      text". PNG это `image/png`, ему нужен блок `image`; изображение в блоке `document` даёт 400
+      "Invalid file type". Файл .csv вставляют текстом в запрос или загружают "with an explicit
+      `text/plain` content type", а не со своим типом `text/csv`.
+      Источник: урок курса 02/04 Ошибки API, повторы и приём файлов; Claude API: Files API, https://platform.claude.com/docs/en/build-with-claude/files
+
+  - id: ccd-mock2-fetch-and-editor
+    type: multiple
+    prompt: |
+      An agent on the Messages API reads public web pages from URLs that users paste, then edits text
+      files in a workspace on the app's own server. The team wants the lowest cost for reading the
+      pages and, for the edits, a tool Claude already knows from training.
+
+      Which TWO tools fit? Select TWO.
+    options:
+      - id: a
+        text: 'The `web_search` server tool to read each pasted URL'
+      - id: b
+        text: 'The `web_fetch` server tool to read each pasted URL'
+      - id: c
+        text: 'The Anthropic-schema `text_editor` tool that the app runs on its server'
+      - id: d
+        text: "The `code_execution` server tool to edit the files on the app's server"
+    correct: [b, c]
+    explanation: |
+      Домен 8 (Capability Mechanism Selection). По странице Pricing поиск в вебе стоит "$10 USD per
+      1,000 searches" сверх токенов, а web fetch стоит только токены; для чтения страниц по готовым
+      адресам `web_fetch` дешевле. Инструменты со схемой Anthropic вроде `text_editor` модель знает
+      по обучению: "Anthropic publishes the schema and trains Claude on it. Your application still
+      runs each call", так что правки выполняет само приложение на своём сервере. Server tools, в
+      том числе `code_execution`, выполняются на инфраструктуре Anthropic и файлов на сервере
+      приложения не видят.
+      Источник: урок курса 05/04 Встроенные инструменты, custom tools, Skills или MCP; урок курса 05/01 Проектирование инструмента; Claude API: Pricing, https://platform.claude.com/docs/en/about-claude/pricing; Claude API: Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
