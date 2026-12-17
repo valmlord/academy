@@ -1,0 +1,195 @@
+version: 1
+questions:
+  - id: cc-claudemd-conflict
+    type: single
+    prompt: |
+      A developer's `~/.claude/CLAUDE.md` says "Use 2-space indentation". The repository's
+      `./CLAUDE.md` says "Use 4-space indentation". Edits in this repository come out with
+      either style, from session to session.
+
+      What explains this, and what fixes it?
+    options:
+      - { id: a, text: "The user file loads first and wins; move the 4-space rule to `CLAUDE.local.md`." }
+      - { id: b, text: "Both files are in context and they contradict; keep the rule in one file only." }
+      - { id: c, text: "Import the user file with `@` from the project file, so the order is fixed." }
+      - { id: d, text: "The project file overrides the user file, so check why it sometimes fails to load." }
+    correct: [b]
+    explanation: |
+      Файлы CLAUDE.md не перекрывают друг друга: "All discovered files are concatenated into
+      context rather than overriding each other". В контексте лежат обе инструкции, и для
+      противоречия документация прямо говорит: "if two instructions contradict each other,
+      Claude may pick one arbitrarily". Ни один файл не "побеждает", поэтому перенос правила
+      в `CLAUDE.local.md` оставляет то же противоречие, а `@`-импорт лишь вставляет текст
+      пользовательского файла и тоже его не снимает. Лечится только одно: правило об отступах
+      остаётся в одном файле.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-personal-repo-notes
+    type: single
+    prompt: |
+      A developer wants Claude to know his local database URL and his test account, for this
+      repository only. His teammates must not get these notes, and his other projects must not
+      get them either.
+
+      Where should he put them?
+    options:
+      - { id: a, text: "`~/.claude/CLAUDE.md`, a file that exists only on his own machine." }
+      - { id: b, text: "`./.claude/CLAUDE.md` in the repo, the project's own memory file." }
+      - { id: c, text: "`~/.claude/rules/local-env.md`, a rule file only he has." }
+      - { id: d, text: "`CLAUDE.local.md` at the repo root, listed in its `.gitignore`." }
+    correct: [d]
+    explanation: |
+      `CLAUDE.local.md` в корне проекта - личные инструкции для одного проекта, и документация
+      советует "Add `CLAUDE.local.md` to your `.gitignore` so it isn't committed". Так заметки
+      остаются только у него и только в этом репозитории. `~/.claude/CLAUDE.md` и файлы в
+      `~/.claude/rules/` хоть и лежат только на его машине, но действуют во всех его проектах.
+      `./.claude/CLAUDE.md` - общий файл проекта, его получают все, кто клонирует репозиторий.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+
+  - id: cc-path-scoped-rule
+    type: multiple
+    prompt: |
+      A repository has `.claude/rules/sql.md` with the frontmatter
+      `paths: ["db/migrations/**/*.sql"]` and one line of text: "Every migration must be
+      reversible".
+
+      Which statements about this file are true? Select TWO.
+    options:
+      - { id: a, text: "Claude Code refuses an edit to a `.sql` file that would break the rule." }
+      - { id: b, text: "Claude Code also reads a `description` field to decide when the rule is relevant." }
+      - { id: c, text: "Without `paths`, it would load at launch, like `.claude/CLAUDE.md` does." }
+      - { id: d, text: "It loads when Claude reads, writes or edits a file matching the glob." }
+    correct: [c, d]
+    explanation: |
+      Правило с `paths` подгружается, "when Claude uses the Read, Write, or Edit tool on a
+      matching file". Без `paths` правило "loaded at launch with the same priority as
+      `.claude/CLAUDE.md`". Другие поля Claude Code не смотрит: "`paths` is the only field
+      Claude Code reads from a rule", так что `description` ни на что не влияет. Файл правил -
+      это контекст для модели, а не механизм запрета: Claude Code не проверяет правку на
+      соответствие тексту правила и ничего не отклоняет.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+
+  - id: cc-scalar-precedence
+    type: single
+    prompt: |
+      The `language` setting is set in three files:
+
+      - `~/.claude/settings.json`: `"german"`
+      - the committed `.claude/settings.json`: `"french"`
+      - `.claude/settings.local.json`: `"spanish"`
+
+      No managed settings and no `--settings` flag are in use. Which value applies?
+    options:
+      - { id: a, text: "`\"spanish\"`, the value set in `.claude/settings.local.json`." }
+      - { id: b, text: "`\"french\"`, since the committed team file outranks personal files." }
+      - { id: c, text: "`\"german\"`, since personal user settings outrank project files." }
+      - { id: d, text: "None; the session reports a conflict and uses a default." }
+    correct: [a]
+    explanation: |
+      Для скалярного ключа действует порядок managed > `--settings` > локальный файл проекта >
+      общий файл проекта > пользовательский. Managed и `--settings` здесь нет, поэтому
+      значение берётся из `.claude/settings.local.json`. Ключ `language` можно задавать в любом
+      файле (Scope "Any file"), конфликта не бывает: файл с более высоким приоритетом просто
+      перекрывает остальные. Пользовательский файл стоит ниже всех, а общий файл проекта ниже
+      локального.
+      Источник: Claude Code, Settings files and precedence, https://code.claude.com/docs/en/settings; Claude Code, All settings, https://code.claude.com/docs/en/settings-reference; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-list-merge-deny
+    type: multiple
+    prompt: |
+      A trusted repository, with no hooks or plugins installed, has these permission rules:
+
+      - user settings: allow `Bash(npm test *)`
+      - committed project settings: allow `Bash(npm run lint)`, deny `Bash(git push *)`
+      - `.claude/settings.local.json`: allow `Bash(git push *)`
+
+      Which statements are true? Select TWO.
+    options:
+      - { id: a, text: "Both `npm` allow rules apply, because allow lists from all files are combined." }
+      - { id: b, text: "`git push` stays denied; an allow in another file can't lift a deny." }
+      - { id: c, text: "Only the local file's allow list applies; local has the highest precedence." }
+      - { id: d, text: "`git push` runs without a prompt, because local settings outrank project settings." }
+    correct: [a, b]
+    explanation: |
+      Списочные ключи вроде `permissions.allow` не перекрываются по приоритету файлов:
+      "Claude Code combines the lists", поэтому оба правила для `npm` действуют. Для запретов
+      правило ещё жёстче: "If a tool is denied at any level, no other level can allow it".
+      Порядок managed > local > project > user решает только скалярные значения. Применить его
+      к deny - типичная ошибка: allow из локального файла не снимает deny из общего файла
+      проекта.
+      Источник: Claude Code, Settings files and precedence, https://code.claude.com/docs/en/settings; Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: cc-org-guidance-vs-block
+    type: multiple
+    prompt: |
+      A platform team wants two things across all repositories on company laptops:
+
+      1. Sessions follow the company's commit-message style.
+      2. Claude's file tools can't read `.env` files, whatever Claude decides, and developers
+         can't turn this off.
+
+      No plugins are installed. Which two changes together do this? Select TWO.
+    options:
+      - { id: a, text: "A line \"never read .env files\" in each repo's committed CLAUDE.md." }
+      - { id: b, text: "A managed CLAUDE.md file that states the team's commit-message style." }
+      - { id: c, text: "A `permissions.deny` rule for `.env` in each user's `~/.claude/settings.json`." }
+      - { id: d, text: "A `permissions.deny` rule for reading `.env` files in managed settings." }
+    correct: [b, d]
+    explanation: |
+      CLAUDE.md - это контекст: "Claude treats CLAUDE.md files and auto memory as context.
+      They aren't enforced configuration". Для стиля коммитов этого достаточно, а managed
+      CLAUDE.md действует на всех машинах организации, и разработчик не может его исключить.
+      Запрет нужен в правилах: deny в managed settings нельзя перекрыть ни одним своим файлом.
+      Deny в `~/.claude/settings.json` разработчик правит сам, а строка в CLAUDE.md остаётся
+      просьбой. Охват запрета: "Read and Edit deny rules apply to Claude's built-in file
+      tools", а через Bash "some commands can still read or change a denied file". То есть
+      правило закрывает файловые инструменты Claude, а не любой процесс на машине.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory; Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-import-cost
+    type: single
+    prompt: |
+      The root `CLAUDE.md` imports `@docs/api-conventions.md`, a long file that only matters
+      for code under `src/api/`. The developer thinks the import keeps that file out of context
+      until it is needed.
+
+      What actually happens?
+    options:
+      - { id: a, text: "He's right: an imported file loads only when Claude decides it's relevant." }
+      - { id: b, text: "The import fails from a subdirectory, since the path resolves from the cwd." }
+      - { id: c, text: "It loads at launch with the CLAUDE.md that imports it, using up context." }
+      - { id: d, text: "Imports deeper than one hop are ignored, so nesting would hide it." }
+    correct: [c]
+    explanation: |
+      Импорт не откладывает загрузку: imports "don't reduce its context cost, because imported
+      files load together with the CLAUDE.md that imports them". Путь в импорте считается от
+      файла, в котором он написан, а не от рабочего каталога, а вложенные импорты работают до
+      "a maximum depth of four hops". Чтобы соглашения грузились только для `src/api/`, их
+      кладут в файл `.claude/rules/` с `paths: ["src/api/**"]`: такое правило подгружается,
+      когда Claude читает или правит подходящий файл.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+
+  - id: cc-cloud-settings
+    type: single
+    prompt: |
+      A developer keeps a `permissions.deny` rule for `Bash(npm publish *)` in his
+      `~/.claude/settings.json`. He will now also work on this repository in Claude Code on the
+      web, in a session with this one repository, outside any project's threads. He wants the
+      deny rule to hold there too.
+
+      What should he do?
+    options:
+      - { id: a, text: "Nothing; the web session reads the same settings files as his terminal." }
+      - { id: b, text: "Commit the deny rule to `.claude/settings.json` in the repository." }
+      - { id: c, text: "Add the deny rule to his device's `managed-settings.json` file." }
+      - { id: d, text: "Move the deny rule to `.claude/settings.local.json` in the repository." }
+    correct: [b]
+    explanation: |
+      Облачная сессия работает на другой машине и читает не все файлы настроек. Его
+      `~/.claude/settings.json` и `settings.local.json` туда не попадают, а "a
+      `managed-settings.json` file or MDM profile on your device doesn't reach a cloud
+      session". Общий файл проекта читается: `.claude/settings.json` "read in a session with
+      one repository outside a project's threads", и документация советует "Commit a setting
+      there". Условие из вопроса здесь важно: "in a cloud thread in a project, none of a
+      repository's `.claude/settings.json` permission rules, hooks, or `env` apply".
+      Источник: Claude Code, Settings files and precedence (Settings in cloud sessions), https://code.claude.com/docs/en/settings; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
