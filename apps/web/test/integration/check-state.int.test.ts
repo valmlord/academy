@@ -157,9 +157,10 @@ describe("I-read readCheckState and readAttempt", () => {
       isCounted: true,
       isInNextRun: true,
     });
+    // The quiz is counted since #36 but never joins a run.
     expect(checkOf(view.checks, "q")).toMatchObject({
       timeoutSec: null,
-      isCounted: false,
+      isCounted: true,
       isInNextRun: false,
     });
   });

@@ -7,7 +7,7 @@
   unknown check keys); 2026-11-21, #135 (Decision 6: the quiz threshold in task.md); 2026-11-24,
   #239 (Decision 2: several courses and the course id; Decision 6: id uniqueness per course);
   2026-12-01, #199 (Decision 9: command checks at run time, with a note on Decision 5; no format
-  change). Status stays Proposed until Stepan accepts.
+  change); 2026-12-17, #36 (Decision 6: quiz file shape). Status stays Proposed until Stepan accepts.
 
 ## Context
 The methodologists produce lessons; the platform displays and checks them. If the format is not
@@ -50,6 +50,8 @@ agreement must be checked by a machine, not by text.
    - A threshold statement that cannot be read is reported, not skipped, so the author rewords it.
    - A quiz file that does not parse, or has no non-empty top-level `questions` list, is reported
      on that file, and its check's threshold is not compared.
+   - In ready lessons the quiz file must match QuizFile in @academy/lesson-schema/schema. In every
+     lesson a quiz check's file is quiz.yaml and a lesson has at most one quiz check (#36).
    - What counts as a threshold statement and how it is read are defined by
      `packages/lesson-schema/src/task-threshold.ts` and the fixture table in
      `packages/lesson-schema/test/task-threshold.test.ts`. Where this text and the code seem to

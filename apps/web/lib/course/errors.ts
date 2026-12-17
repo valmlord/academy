@@ -93,6 +93,19 @@ export class LessonTextReadError extends Error {
   }
 }
 
+/** One lesson's quiz.yaml cannot be read or is not a `QuizFile`: only that lesson's quiz is unavailable. */
+export class QuizFileReadError extends Error {
+  readonly file: string;
+  readonly reason: string;
+
+  constructor(file: string, reason: string) {
+    super(`${file}: ${reason}`);
+    this.name = "QuizFileReadError";
+    this.file = file;
+    this.reason = reason;
+  }
+}
+
 /** The image build's export of the learner-visible files failed, for the root or for one course. */
 export class CourseExportError extends Error {
   constructor(failure: CourseReadError | CourseRootReadError) {

@@ -29,10 +29,11 @@ export const ACTION_TIMEOUT_MS = 15_000;
 /**
  * The end text of a failing run. The same for a format error, which the untouched starter gives where python3 exists,
  * and for a counted failure, which every run gives where it does not; the ninth counted failure adds a note to it.
- * The total is a literal because the lesson was chosen for its single counted check, which the run budget and the
- * reference answers also rely on: a second one has to turn these specs red.
+ * The total is a literal: the lesson counts its command check and, since #36, its quiz, which never joins a run, so
+ * the run budget and the reference answers still rely on one run check. Another counted check has to turn these
+ * specs red.
  */
-export const FAILED_RUN_TEXT = checksPassedStatus(0, 1);
+export const FAILED_RUN_TEXT = checksPassedStatus(0, 2);
 
 export function checkRegion(page: Page): Locator {
   return page.getByRole("region", { name: checkRegionHeading, exact: true });

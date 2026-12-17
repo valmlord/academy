@@ -1,0 +1,41 @@
+id: ccd-cc-config-precedence
+title: "CLAUDE.md, правила и settings.json: что загружается и что побеждает"
+type: quiz
+outcomes:
+  - "По набору файлов CLAUDE.md, `.claude/rules/` и settings.json разных уровней определяет, что попадает в контекст сессии и какое значение настройки действует (скалярный ключ: managed > `--settings` > local > project > user; списки объединяются; deny на любом уровне побеждает), и выбирает уровень и файл, куда положить инструкцию или настройку, включая облачные сессии."
+estimatedMinutes: 35
+status: ready
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Domain 3, Claude Code Operation"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: How Claude remembers your project (уровни CLAUDE.md, конкатенация, загрузка по требованию, импорты, .claude/rules/, managed CLAUDE.md)"
+    url: https://code.claude.com/docs/en/memory
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Settings files and precedence (уровни settings.json, порядок, объединение списков, доверие к папке, облачные сессии)"
+    url: https://code.claude.com/docs/en/settings
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Let Claude coordinate ongoing work with Projects (проект как координирующий разговор, треды проекта)"
+    url: https://code.claude.com/docs/en/claude-projects
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: All settings (область ключа language)"
+    url: https://code.claude.com/docs/en/settings-reference
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Configure permissions (deny на любом уровне, охват Read и Edit deny)"
+    url: https://code.claude.com/docs/en/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: MCP (MCP-серверы проекта в .mcp.json, личные в ~/.claude.json)"
+    url: https://code.claude.com/docs/en/mcp
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Plugins overview (плагин как устанавливаемый пакет навыков, агентов, хуков, MCP-серверов)"
+    url: https://code.claude.com/docs/en/plugins/overview
+    checkedAt: "2026-12-17"
+checks:
+  - id: config-precedence-quiz
+    title: "Квиз: что попадает в контекст, какое значение действует, куда положить настройку"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

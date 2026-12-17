@@ -17,7 +17,7 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { readyLesson } from "@/test/integration/course-tree";
-import { commandCheck, quizCheck } from "@/test/progress-facts";
+import { commandCheck, hiddenTaskCheck } from "@/test/progress-facts";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { readEveryCourse } from "./courses";
 import type { CourseTree } from "./read";
@@ -165,8 +165,8 @@ describe("toDashboardView", () => {
     if (view.totalLessons === 0) expect(view.next).toBeNull();
   };
 
-  // second-lesson keeps only its quiz check, whose kind has not shipped, so no visible lesson is counted.
-  const writeSecondLessonWithQuizOnly = (): void => {
+  // second-lesson keeps only a hidden-task check, whose kind has not shipped, so no visible lesson is counted.
+  const writeSecondLessonWithHiddenTaskOnly = (): void => {
     fixture.write(
       "fixture-course/00-basics/02-second/lesson.yaml",
       `id: second-lesson
@@ -178,14 +178,16 @@ estimatedMinutes: 20
 status: ready
 sources:
   - { title: Source one, url: "https://example.com/one", checkedAt: "2026-10-01" }
+workspace:
+  image: CANARY-CHECKS-1-image
 checks:
-  - id: quiz-check
-    kind: quiz
-    title: Quiz check
-    file: checks/CANARY-CHECKS-4-file.yaml
-    passScore: 0.5
-    attempts:
-      limit: 3
+  - id: hidden-check
+    kind: hidden-task
+    title: Hidden check
+    task: checks/CANARY-CHECKS-4-file.yaml
+    verify: checks/verify.py
+    timeoutSec: 600
+    budgetUsd: 1
 `,
     );
   };
@@ -212,7 +214,7 @@ checks:
   });
 
   it("does not count a lesson whose only check is of an unshipped kind", async () => {
-    writeSecondLessonWithQuizOnly();
+    writeSecondLessonWithHiddenTaskOnly();
 
     const view = toDashboardView(await read(), NO_LESSON_STATUSES);
 
@@ -221,7 +223,7 @@ checks:
   });
 
   it("has no next lesson and no course total when no visible lesson has a counted check", async () => {
-    writeSecondLessonWithQuizOnly();
+    writeSecondLessonWithHiddenTaskOnly();
 
     const view = toDashboardView(await read(), NO_LESSON_STATUSES);
 
@@ -356,9 +358,9 @@ function courseOf(modules: readonly (readonly Lesson[])[]): CourseTree {
 
 const counted = (id: string): Lesson => readyLesson(id, [commandCheck("a")]);
 
-// Counted a, b | c; u has only a quiz check, which this release does not count.
+// Counted a, b | c; u has only a hidden-task check, which this release does not count.
 const TWO_MODULES = courseOf([
-  [readyLesson("u", [quizCheck("q")]), counted("a"), counted("b")],
+  [readyLesson("u", [hiddenTaskCheck("t", 2)]), counted("a"), counted("b")],
   [counted("c")],
 ]);
 

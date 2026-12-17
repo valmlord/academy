@@ -1,0 +1,65 @@
+id: ccd-cc-extensions
+title: "Выбор и упаковка расширений; смешанные пункты домена 3"
+type: quiz
+outcomes:
+  - "По описанию повторяемого командного процесса выбирает механизм расширения (Skill, plugin, файл правил, хук, субагент, slash command, MCP-сервер) и выбирает, как его оформить и распространить (frontmatter навыка и субагента, событие и код выхода хука, область и файл настройки, плагин и marketplace, приоритет одноимённых определений); отвечает на смешанные пункты домена 3, включая поверхности."
+estimatedMinutes: 45
+status: ready
+prerequisites:
+  - ccd-cc-sessions-headless
+  - ccd-sdk-hooks
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Domain 3, Claude Code Customization and Extension, Claude Code Operation"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Extend Claude Code (когда что выбирать, триггеры, guardrails в хуках, приоритет одноимённых определений)"
+    url: https://code.claude.com/docs/en/features-overview
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Skills (команды слиты с навыками, места навыков, frontmatter, приоритет при совпадении имён)"
+    url: https://code.claude.com/docs/en/skills
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Subagents (файлы и frontmatter, tools и disallowedTools, приоритет областей, permissionMode, поля плагинных субагентов)"
+    url: https://code.claude.com/docs/en/sub-agents
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Hooks reference (места хуков, слияние по уровням, коды выхода, exit 2 по событиям, stdout SessionStart добавляется в контекст)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Configure permissions (exit 2 хука до проверки правил; плагины и решения о разрешениях)"
+    url: https://code.claude.com/docs/en/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Plugins overview (что такое плагин, marketplace, области установки, \"Each collaborator still installs it\")"
+    url: https://code.claude.com/docs/en/plugins/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Plugin manifest reference (name единственный обязательный ключ, стандартная раскладка, CLAUDE.md в корне плагина не загружается)"
+    url: https://code.claude.com/docs/en/plugins/manifest-reference
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Add components to a plugin (поддерживаемые и игнорируемые поля плагинных агентов, инструкции через навык)"
+    url: https://code.claude.com/docs/en/plugins/components
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Create a marketplace (.claude-plugin/marketplace.json, раздача команде)"
+    url: https://code.claude.com/docs/en/plugins/create-marketplace
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: MCP (области local, project, user; .mcp.json и ~/.claude.json; приоритет областей)"
+    url: https://code.claude.com/docs/en/mcp
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: How Claude remembers your project (CLAUDE.md и правила с paths)"
+    url: https://code.claude.com/docs/en/memory
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Overview (поверхности, один движок)"
+    url: https://code.claude.com/docs/en/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Claude Code on mobile (клиент облачных сессий и Remote Control)"
+    url: https://code.claude.com/docs/en/mobile
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Settings files and precedence (общие файлы настроек на одной машине, облачные сессии)"
+    url: https://code.claude.com/docs/en/settings
+    checkedAt: "2026-12-17"
+checks:
+  - id: extensions-quiz
+    title: "Квиз: выбор механизма, оформление и упаковка, смешанные пункты домена 3"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3

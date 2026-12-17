@@ -145,6 +145,7 @@ function renderPage({
           <LessonTabs
             initialTab={initialTab}
             hasChecksTab={isTabShown}
+            quiz={null}
             theory={<p>theory text</p>}
             task={<p>task text</p>}
           />

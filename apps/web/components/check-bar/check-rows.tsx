@@ -27,9 +27,11 @@ const MS_PER_SECOND = 1000;
 export interface CheckRowsProps {
   view: CheckBarView;
   rows: CheckRowsState;
+  /** "Пройти квиз" on the quiz row; without it the row shows no such button. */
+  onTakeQuiz?: () => void;
 }
 
-export function CheckRows({ view, rows }: CheckRowsProps): ReactElement | null {
+export function CheckRows({ view, rows, onTakeQuiz }: CheckRowsProps): ReactElement | null {
   const isGoing = isRunShown(view);
   useSecondTick(isGoing && view.attemptChecks.some(({ state }) => state === "running"));
   // Not isStateUnreadable: it is false after a session that expired on load, and true after a failed
@@ -38,7 +40,11 @@ export function CheckRows({ view, rows }: CheckRowsProps): ReactElement | null {
   // Null while no run is followed. A running row meets that only before the bar's machine mounts, so
   // the page's HTML holds no time of the server's clock.
   const now = isGoing ? Date.now() : rows.runStoppedAt;
-  const hasNoRunYet = view.attemptChecks.length === 0 && view.state.latestFinishedAttempt === null;
+  // Quiz records never become the latest finished attempt, so a result on any row also means a start.
+  const hasNoRunYet =
+    view.attemptChecks.length === 0 &&
+    view.state.latestFinishedAttempt === null &&
+    view.state.checks.every((check) => !check.isCounted || check.latestResult === null);
   return (
     <>
       <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
@@ -51,6 +57,7 @@ export function CheckRows({ view, rows }: CheckRowsProps): ReactElement | null {
               attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
               now={now}
               rows={rows}
+              onTakeQuiz={onTakeQuiz}
             />
           ))}
       </ul>
@@ -64,9 +71,10 @@ interface CheckRowProps {
   attemptCheck: AttemptCheckView | undefined;
   now: number | null;
   rows: CheckRowsState;
+  onTakeQuiz: (() => void) | undefined;
 }
 
-function CheckRow({ check, attemptCheck, now, rows }: CheckRowProps): ReactElement {
+function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps): ReactElement {
   const { checkId } = check;
   const panelId = useId();
   const rowButtonRef = useRef<HTMLButtonElement>(null);
@@ -137,6 +145,19 @@ function CheckRow({ check, attemptCheck, now, rows }: CheckRowProps): ReactEleme
                 <p key={item.kind} className="text-sm text-muted-foreground">
                   {item.text}
                 </p>
+              );
+            case "take-quiz":
+              return onTakeQuiz === undefined ? null : (
+                <Button
+                  key={item.kind}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  onClick={onTakeQuiz}
+                >
+                  {item.text}
+                </Button>
               );
             case "closed-note":
             case "sticky-pass-note":
