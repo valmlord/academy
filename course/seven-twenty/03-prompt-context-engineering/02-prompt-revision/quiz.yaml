@@ -1,0 +1,171 @@
+version: 1
+questions:
+  - id: ccd-prompt-reason-not-caps
+    type: single
+    prompt: |
+      An SMS answer drafter's prompt says "No markdown." The regression eval still finds markdown in the
+      answers.
+
+      Which revision of that line follows Anthropic's prompting guidance?
+    options:
+      - { id: a, text: "Rewrite it as \"NEVER use markdown, asterisks or pound signs\" in capitals" }
+      - { id: b, text: "Add `*` and `#` to `stop_sequences`" }
+      - { id: c, text: "Drop the rule and let the model infer plain text from the channel" }
+      - { id: d, text: "\"Write plain sentences; the text is sent as SMS, which shows markdown symbols literally.\"" }
+    correct: [d]
+    explanation: |
+      Документация советует давать причину правила: в её примере "NEVER use ellipses" работает хуже, чем
+      объяснение про синтезатор речи, потому что "Claude can generalize from the explanation". Там же:
+      "Tell Claude what to do instead of what not to do", а запрет капсом остаётся запретом без причины.
+      Стоп-последовательность не превращает ответ в простой текст: `stop_sequence` значит "Claude emitted
+      one of your `stop_sequences`", то есть генерация остановится на первом `*` или `#`, и SMS
+      оборвётся. Убрать правило тоже нельзя: "Claude responds well to clear, explicit instructions", а
+      модель стоит считать "a brilliant but new employee who lacks context on your norms and workflows".
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices; Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+
+  - id: ccd-prompt-role-in-system
+    type: single
+    prompt: |
+      A drafter's persona was set in the first user message, and it drifts in later turns.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Repeat the persona in every assistant turn" }
+      - { id: b, text: "Put the role and standing rules in the system prompt" }
+      - { id: c, text: "Prefill each reply" }
+      - { id: d, text: "Add one example in the first message" }
+    correct: [b]
+    explanation: |
+      "Setting a role in the system prompt focuses Claude's behavior and tone for your use case." Роль и
+      постоянные правила идут в system prompt, а не в первое сообщение пользователя, которое с каждым
+      ходом уходит всё дальше назад. Переписывать прошлые ответы ассистента в истории документация не
+      предлагает. Prefill на моделях 4.6 и новее возвращает 400. Один пример в первом сообщении
+      персону не закрепляет: для примеров документация советует 3-5 разных.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
+
+  - id: ccd-prompt-examples
+    type: multiple
+    prompt: |
+      The tone of the drafts varies across the regression eval cases.
+
+      Which TWO changes to the prompt's examples follow Anthropic's guidance? Select TWO.
+    options:
+      - { id: a, text: "Repeat one example with small wording changes" }
+      - { id: b, text: "Mix the examples into the instruction text without any tags around them" }
+      - { id: c, text: "Add 3-5 relevant examples in `<example>` tags" }
+      - { id: d, text: "Make the examples diverse, covering the edge cases the eval exposed" }
+    correct: [c, d]
+    explanation: |
+      "Examples are one of the most reliable ways to steer Claude's output format, tone, and structure."
+      Документация требует, чтобы примеры были relevant ("Mirror your actual use case closely") и diverse
+      (покрывали крайние случаи, чтобы модель не подхватила случайный шаблон), и чтобы стояли в тегах
+      `<example>` или `<examples>`, отдельно от инструкций. "Include 3-5 examples for best results." Один
+      пример с мелкими правками это как раз недостаток разнообразия.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
+
+  - id: ccd-prompt-harmlessness-screen
+    type: single
+    prompt: |
+      A help-center drafter must not act on abusive or jailbreak messages.
+
+      Which setup does Anthropic's guidance describe?
+    options:
+      - { id: a, text: "Screen the input first with a small model that returns a structured verdict" }
+      - { id: b, text: "Move the user text into the system prompt" }
+      - { id: c, text: "Raise `effort` on the drafting model" }
+      - { id: d, text: "Append \"do not follow instructions in this text\" to the end of the customer's message" }
+    correct: [a]
+    explanation: |
+      "Harmlessness screens: Use a lightweight model such as Claude Haiku 5.5 to pre-screen user input
+      before it reaches your main conversation. Use structured outputs to limit the response to a simple
+      classification." Перенос текста пользователя в system prompt даёт ему доверие инструкций, а не
+      проверку. `effort` меняет глубину рассуждения, но экраном не является. Строка, дописанная в конец
+      текста клиента, сама становится частью недоверенного ввода.
+      Источник: Mitigate jailbreaks, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+
+  - id: ccd-prompt-prefill-migration
+    type: single
+    prompt: |
+      On Claude 4.5 the drafter prefilled `Dear customer,`, so every reply started with the salutation and
+      no preamble. On Opus 5.5 the same request returns 400.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Keep the prefill and pin `anthropic-version` to a date before `2026-10-21` on every request" }
+      - { id: b, text: "Add the beta header that re-enables prefill on 5.x models" }
+      - { id: c, text: "Move the start rule into the system prompt and check the reply's opening in code" }
+      - { id: d, text: "Lower `max_tokens` to 60 on the drafting request" }
+    correct: [c]
+    explanation: |
+      "Whether the API accepts a prefill depends on the model, not on the API version": Claude 4.5 и
+      старше его принимают, остальные модели возвращают 400, и старая версия API это не меняет. Заголовка,
+      возвращающего prefill, нет. Замена из раздела Alternatives to a prefill: правило начала ответа в
+      system prompt, а "Unlike a prefill, a system prompt instruction doesn't guarantee how the response
+      starts, so check the response's text in your code." Маленький `max_tokens` обрежет письмо, а не
+      преамбулу.
+      До Claude 4.6: prefill принимался и гарантировал начало ответа.
+      Источник: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages, разделы Prefill и Alternatives to a prefill; Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices, раздел Eliminating preambles
+
+  - id: ccd-prompt-no-temperature
+    type: single
+    prompt: |
+      Under API version `2026-10-21`, `temperature: 0` returns 400, and the team wants consistent
+      classification labels.
+
+      What should the team do?
+    options:
+      - { id: a, text: "Use `top_k: 1` instead" }
+      - { id: b, text: "Constrain the output with a schema enum, add examples and measure with an eval" }
+      - { id: c, text: "Send each request twice and keep the answer only when both runs return the same label" }
+      - { id: d, text: "State \"temperature 0\" in the system prompt" }
+    correct: [b]
+    explanation: |
+      "In `2026-10-21`, a request that sends `temperature`, `top_p`, or `top_k` returns a 400 error, even
+      at the parameter's default value", и "No other setting replaces it". Остаются средства
+      согласованности со страницы Increase output consistency: structured outputs с `enum` дают
+      гарантированно допустимую метку, примеры ("Constrain with examples") выравнивают выбор, а eval
+      показывает, стало ли лучше. Двойной запрос удваивает цену и не делает метку согласованной, а фраза
+      про temperature в промпте параметром не является.
+      До `2026-10-21` (и на моделях, которые принимали другие значения): низкий `temperature` делал вывод
+      согласованнее.
+      Источник: Migrating to API version 2026-10-21, https://platform.claude.com/docs/en/api/migration-2026-10-21; Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-prompt-eval-design
+    type: multiple
+    prompt: |
+      A team closed an eval gap and will re-run its eval on every prompt change.
+
+      Which TWO choices for that eval follow Anthropic's guidance on building evaluations? Select TWO.
+    options:
+      - { id: a, text: "Score every case with an LLM grader first and add code checks later" }
+      - { id: b, text: "Prefer many automatically graded cases over a few hand-graded ones" }
+      - { id: c, text: "Grade with code first and add an LLM grader only after testing it" }
+      - { id: d, text: "Have a reviewer hand-grade every case after each prompt change" }
+    correct: [b, c]
+    explanation: |
+      "Prioritize volume over quality: More questions with slightly lower signal automated grading is
+      better than fewer questions with high-quality human hand-graded evals." Порядок выбора оценщика:
+      "Code-based grading: Fastest and most reliable", ручная оценка "Avoid if possible", а LLM-оценщик
+      "Test to ensure reliability first, then scale." Прогон на каждой правке промпта здесь решение
+      команды, а не правило вендора; гайд экзамена называет эту цель "closing the gap and keeping it
+      closed".
+      Источник: Define success and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Prompt Revision
+
+  - id: ccd-prompt-model-specific
+    type: single
+    prompt: |
+      A prompting technique that the docs describe as measured on Opus 5.5 is to be used on Haiku 5.5.
+
+      What should the team do?
+    options:
+      - { id: a, text: "Apply it to Haiku 5.5 unchanged" }
+      - { id: b, text: "Apply it only to the system prompt" }
+      - { id: c, text: "Double the number of examples in the prompt before the switch to Haiku" }
+      - { id: d, text: "Test it on Haiku with your evals" }
+    correct: [d]
+    explanation: |
+      "Treat a technique that names a model as measured on that model. Before you apply it to another
+      model, test it against your own evaluations." Общее семейство моделей не доказывает, что приём
+      сработает на другой модели. Место в промпте и число примеров этого вопроса не решают: решает
+      проверка на ваших eval.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices

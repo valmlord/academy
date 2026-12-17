@@ -1,0 +1,171 @@
+version: 1
+questions:
+  - id: ccd-so-sdk-constraints
+    type: single
+    prompt: |
+      A TypeScript service passes a JSON schema with `minimum: 18` on `applicant_age` to
+      `jsonSchemaOutputFormat()` with default options. Applicants aged 16 reach the database.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Pass `{ transform: false }` and keep `minimum: 18` in the schema" }
+      - { id: b, text: "Set `strict: true` on the output format" }
+      - { id: c, text: "Validate the parsed response in code against the original constraints" }
+      - { id: d, text: "State the age rule in the system prompt and add two examples of rejected applicants" }
+    correct: [c]
+    explanation: |
+      Числовые ограничения вроде `minimum` structured outputs не поддерживают. По умолчанию
+      `jsonSchemaOutputFormat()` преобразует схему: убирает `minimum` и переносит его в описание поля, но,
+      в отличие от `zodOutputFormat()`, "it doesn't validate the response, so it doesn't catch violations
+      of constraints not supported by the API, such as `minimum`." Отсюда возраст 16 в базе. С
+      `{ transform: false }` схема уйдёт как есть, а "If you use an unsupported feature, you'll receive a
+      400 error with details." `strict: true` относится к определению инструмента (strict tool use), и
+      ограничение, которое API не поддерживает, оно тоже не проверит. Правило в промпте с примерами
+      гарантии не даёт. Остаётся проверить разобранный ответ в коде.
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-so-enum-casing
+    type: single
+    prompt: |
+      A `switch` over a structured-output field expects `"APPROVED"` and sometimes gets `"Approved"`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Compare enum values case-insensitively" }
+      - { id: b, text: "Replace the enum with `const`" }
+      - { id: c, text: "Retry until the returned case matches" }
+      - { id: d, text: "Prefill the value" }
+    correct: [a]
+    explanation: |
+      "Structured outputs don't guarantee the capitalization of string `enum` and `const` values". Ответ
+      при этом "completes normally, with no error and no special `stop_reason`", и документация советует:
+      "Compare enum values case-insensitively, and avoid enum values that differ only in capitalization."
+      `const` подпадает под ту же оговорку. Повтор до совпадения регистра тратит запросы на то, что код
+      решает одним сравнением. Prefill с JSON outputs несовместим: "Prefilling is incompatible with JSON
+      outputs".
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-so-invalid-outputs
+    type: multiple
+    prompt: |
+      With `output_config.format`, which TWO responses carry a `stop_reason` that tells your code the body
+      might not match the schema? Select TWO.
+    options:
+      - { id: a, text: "A response with an enum value that differs from the schema only in letter case" }
+      - { id: b, text: "A response that declines the request on safety grounds" }
+      - { id: c, text: "A response to a prompt read from the cache" }
+      - { id: d, text: "A response cut off by the output token limit" }
+    correct: [b, d]
+    explanation: |
+      Раздел Invalid outputs называет два случая, и у каждого свой `stop_reason`. Отказ: "The response has
+      `stop_reason: "refusal"`" и "The output might not match your schema because the refusal message
+      takes precedence over schema constraints." Лимит токенов: "The response has `stop_reason:
+      "max_tokens"`" и "The output might be incomplete and not match your schema." Значение `enum` в
+      другом регистре схеме тоже не соответствует, но `stop_reason` об этом не скажет: "The response
+      completes normally, with no error and no special `stop_reason`." Такое значение ловят сравнением без
+      учёта регистра. Кэш хранит префикс промпта, а не ответ: "Prompt caching covers the full prefix:
+      `tools`, `system`, and `messages`", поэтому на `stop_reason` и на соответствие схеме он не влияет.
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-so-first-colon
+    type: single
+    prompt: |
+      Answers come back as "field: value" lines. The parser splits each line at every colon and breaks on
+      `time: 10:30`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Replace colons in values before parsing" }
+      - { id: b, text: "Ask the model to avoid colons in values" }
+      - { id: c, text: "Parse only lines with exactly one colon" }
+      - { id: d, text: "Split each line at its first colon" }
+    correct: [d]
+    explanation: |
+      Процедура со страницы Citations: "Split each remaining line at its first colon into a field name and
+      a value, and trim spaces from both." Тогда `10:30` целиком остаётся значением. Заменить двоеточия
+      "в значениях" до разбора нельзя: где кончается имя поля, известно только после разбора. Время
+      пишется с двоеточием, и просьба к модели его избегать портит данные, а разбор только строк с одним
+      двоеточием просто выбросит поле `time`.
+      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-so-parse-procedure
+    type: multiple
+    prompt: |
+      Which TWO steps follow the documented procedure for parsing "field: value" lines from a cited
+      answer? Select TWO.
+    options:
+      - { id: a, text: "Skip each line with a name that is not one of your fields" }
+      - { id: b, text: "Reject the whole response as soon as any one line lacks a colon" }
+      - { id: c, text: "Check that each field has a value and at least one citation" }
+      - { id: d, text: "Rely on the API to attach a citation to every field" }
+    correct: [a, c]
+    explanation: |
+      Шаги процедуры: "Skip lines that have no colon. Split each remaining line at its first colon ...
+      Skip lines whose name isn't one of your fields, such as a closing note." и "Check that each field
+      has a value and at least one citation. The API doesn't guarantee either." Строку без двоеточия
+      пропускают, а не бракуют весь ответ, а наличие цитаты у каждого поля проверяет ваш код, а не API.
+      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-so-strict-tool
+    type: single
+    prompt: |
+      A booking tool on Sonnet 5.5 declares `passengers` as an integer, and sometimes receives
+      `passengers: "two"`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Describe the type in the tool description" }
+      - { id: b, text: "Set `strict: true` on the tool" }
+      - { id: c, text: "Force the tool with `tool_choice` set to that tool" }
+      - { id: d, text: "Lower `effort`" }
+    correct: [b]
+    explanation: |
+      Это пример со страницы Strict tool use: "Without strict mode, Claude might provide `passengers:
+      "two"` or `passengers: "2"`. With `strict: true`, the response always contains `passengers: 2`."
+      Описание типа в тексте инструмента остаётся подсказкой, а "Without strict mode, Claude might return
+      incompatible types". `tool_choice` заставляет вызвать инструмент, но не проверяет его входные
+      данные, а `effort` меняет глубину рассуждения, а не схему.
+      Источник: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+
+  - id: ccd-so-sdk-v1-output-format
+    type: single
+    prompt: |
+      After an upgrade of the Python SDK from 0.x to v1, `output_format={...}` with a schema dictionary
+      raises `TypeError`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Pass the dict through `extra_body` under the old `output_format` name without a beta header" }
+      - { id: b, text: "Wrap the call in `try` and retry" }
+      - { id: c, text: "Pass the schema as `output_config.format` or a Pydantic model to `messages.parse`" }
+      - { id: d, text: "Move the schema into the system prompt" }
+    correct: [c]
+    explanation: |
+      "In the Python SDK (v1.0 and later), a schema dictionary passed as `output_format={...}` raises a
+      `TypeError`. Use `output_config` instead. A Pydantic model passed as `output_format=Model` to
+      `parse()` or `stream()` works with no change". Старое имя в API устарело: "To use it anyway, add the
+      `structured-outputs-2025-11-13` beta header. Without it, the API returns a 400 error." `TypeError`
+      возникает в SDK до отправки и повторяется при каждом вызове, а схема в system prompt теряет
+      гарантию соответствия.
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-so-screen-refusal
+    type: single
+    prompt: |
+      An input screen on Haiku 5.5 uses structured output. Sometimes it returns `stop_reason: "refusal"`,
+      and the code passes the input through.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Retry the screen until it returns JSON" }
+      - { id: b, text: "Parse the refusal text as the JSON verdict" }
+      - { id: c, text: "Raise `max_tokens`" }
+      - { id: d, text: "Treat a refusal from the screen as a harmful verdict" }
+    correct: [d]
+    explanation: |
+      "Claude Haiku 5.5 runs safety classifiers that can decline the screening request itself, so treat a
+      response with `stop_reason: "refusal"` as a harmful verdict." Отказ здесь сам является ответом
+      экрана, и повтор до JSON пропустит вредный ввод, как только экран ответит. Разбирать текст отказа
+      как вердикт нельзя: при `refusal` "The output might not match your schema". `max_tokens` к отказу
+      отношения не имеет.
+      Источник: Mitigate jailbreaks, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs

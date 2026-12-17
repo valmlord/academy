@@ -1,0 +1,58 @@
+id: ccd-api-mechanics
+title: "Механика Messages API: история, thinking, структурированный вывод, кэш, stop_reason, Batches"
+type: quiz
+outcomes:
+  - "По описанию запроса или кода выбирает механику Messages API, дающую нужное поведение: полная история с неизменённым `content` ответа (включая `thinking` и `tool_use`); структурированный вывод через `output_config.format` или strict-инструмент; определяет, какое изменение запроса сбрасывает кэш промпта; выбирает действие по каждому `stop_reason`; сопоставляет результаты Message Batches по `custom_id` и учитывает, что Batches не допускают и когда сообщают об ошибках."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-agentic-loop
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Messages API Mechanics"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Using the Messages API (stateless, полная история, роль system посреди разговора, prefill)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Message threads (beta, сервер хранит разговор недолго)"
+    url: https://platform.claude.com/docs/en/build-with-claude/message-threads
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Thinking (adaptive по умолчанию на 5.x, блоки thinking без изменений, prefill и forced tool use)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Claude API errors (400 на изменённые блоки thinking)"
+    url: https://platform.claude.com/docs/en/api/errors
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Structured outputs (output_config.format, output_format устарел, несовместимость с citations и prefill)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Strict tool use (strict: true)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Files API (тип файла и тип блока)"
+    url: https://platform.claude.com/docs/en/build-with-claude/files
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Vision (изображения перед текстом)"
+    url: https://platform.claude.com/docs/en/build-with-claude/vision
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Prompt caching (порядок префикса, что сбрасывает кэш, поля usage)"
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handling stop reasons (таблица значений и действий)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Compaction on demand (beta, stop_reason compaction)"
+    url: https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Batch processing (custom_id, порядок результатов, что нельзя в батче, асинхронная проверка params)"
+    url: https://platform.claude.com/docs/en/build-with-claude/batch-processing
+    checkedAt: "2026-12-17"
+checks:
+  - id: api-mechanics-quiz
+    title: "Квиз: структура запроса, thinking, structured outputs, кэш промпта, stop_reason, батчи"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

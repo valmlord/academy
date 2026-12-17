@@ -1,0 +1,174 @@
+version: 1
+questions:
+  - id: ccd-ctx-exclude-tools
+    type: single
+    prompt: |
+      A research agent makes hundreds of tool calls per run, and tool-result clearing must keep running for
+      it to stay inside the window. Clearing removes the result of `read_requirements`, a small spec read
+      once at the start, and the agent drifts.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Set `trigger` in `tool_uses`" }
+      - { id: b, text: "Set `clear_tool_inputs: true`" }
+      - { id: c, text: "Raise `keep` to 50" }
+      - { id: d, text: "Add that tool to `exclude_tools`" }
+    correct: [d]
+    explanation: |
+      `exclude_tools` это "List of tool names whose tool uses and results should never be cleared. Useful
+      for preserving important context." Остальные параметры спецификацию не спасут: "the API
+      automatically clears the oldest tool results in chronological order", а результат, прочитанный в
+      самом начале, самый старый. Единица `trigger` (входные токены или `tool_uses`) меняет только момент
+      очистки, `keep: 50` оставляет последние 50 вызовов из сотен, а `clear_tool_inputs` дополнительно
+      стирает параметры вызовов.
+      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+
+  - id: ccd-ctx-clear-at-least
+    type: single
+    prompt: |
+      Tool-result clearing frees a few hundred tokens each time it runs and breaks the prompt cache each
+      time, and costs rise.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Set `clear_at_least` to a minimum number of tokens per clearing" }
+      - { id: b, text: "Turn off prompt caching while clearing is on" }
+      - { id: c, text: "Lower `trigger`" }
+      - { id: d, text: "Exclude every tool from clearing" }
+    correct: [a]
+    explanation: |
+      Очистка результатов "Invalidates cached prompt prefixes when content is cleared", поэтому
+      документация советует "clear enough tokens to make the cache invalidation worthwhile".
+      `clear_at_least` "Ensures a minimum number of tokens is cleared each time the strategy activates ...
+      This helps determine whether context clearing is worth breaking your prompt cache." Отключённый кэш
+      делает каждый запрос полной ценой, меньший `trigger` запускает очистку ещё чаще, а исключение всех
+      инструментов выключает очистку, и окно снова заполняется.
+      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+
+  - id: ccd-ctx-two-corrections
+    type: single
+    prompt: |
+      In Claude Code, the developer has corrected the same mistake twice, and the result is still wrong.
+
+      What do the docs recommend?
+    options:
+      - { id: a, text: "A third correction with more detail and an example of the right output" }
+      - { id: b, text: "`/compact`, then correct again" }
+      - { id: c, text: "`/clear` and one new prompt that folds in what was learned" }
+      - { id: d, text: "Switch to a larger model mid-session" }
+    correct: [c]
+    explanation: |
+      "If you've corrected the same thing twice and it's still wrong, a third correction mostly adds to a
+      conversation that already contains two failed attempts for Claude to keep re-reading. `/clear` plus
+      one new prompt that folds in what you learned works better almost every time." `/compact` оставляет
+      в контексте пересказ тех же неудачных попыток, а смена модели посреди сессии не убирает их из
+      разговора.
+      Источник: Best practices for Claude Code, https://code.claude.com/docs/en/best-practices
+
+  - id: ccd-ctx-system-after-compaction
+    type: single
+    prompt: |
+      Rules sent early as a mid-conversation `role: "system"` message stop applying after on-demand
+      compaction.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Send the rules once in the first user message" }
+      - { id: b, text: "Send the rules again as a `role: \"system\"` message after the next user turn" }
+      - { id: c, text: "Add `clear_thinking` to the context editing config" }
+      - { id: d, text: "Raise `max_tokens` on every request sent after the compaction block comes back" }
+    correct: [b]
+    explanation: |
+      Сообщения `role: "system"` внутри сжатого диапазона тоже пересказываются, "so their text
+      instructions stop applying once the block replaces them". Страница прямо говорит: "state it again in
+      a `role: "system"` message. Send that message right after your next new `user` turn, and leave it
+      in your history from then on." Первое сообщение пользователя само попадёт в сжатый диапазон.
+      `clear_thinking` чистит блоки мышления, а `max_tokens` ограничивает длину ответа; ни то, ни другое
+      правила не возвращает.
+      Источник: Compaction on demand, https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
+
+  - id: ccd-ctx-shape-technique
+    type: multiple
+    prompt: |
+      Which TWO pairings of task shape and technique follow the docs? Select TWO.
+    options:
+      - { id: a, text: "A long design discussion that depends on its own back-and-forth, so compaction" }
+      - { id: b, text: "A broad research question across many sources, so compaction each time the window fills" }
+      - { id: c, text: "Hundreds of tool calls with stale old results, so `/clear` after every call" }
+      - { id: d, text: "A switch to an unrelated task in the same Claude Code session, so `/clear` first" }
+    correct: [a, d]
+    explanation: |
+      Инженерный пост Anthropic: "Compaction maintains conversational flow for tasks requiring extensive
+      back-and-forth; Note-taking excels for iterative development with clear milestones; Multi-agent
+      architectures handle complex research and analysis where parallel exploration pays dividends."
+      Широкое исследование по многим источникам поэтому идёт к субагентам, а не к сжатию. Best practices
+      Claude Code: "`/clear` between unrelated tasks". `/clear` после каждого вызова стёр бы и саму
+      задачу; устаревшие результаты инструментов убирает очистка результатов (context editing).
+      Источник: Effective context engineering for AI agents, https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents; Best practices for Claude Code, https://code.claude.com/docs/en/best-practices; Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+
+  - id: ccd-ctx-fresh-window-state
+    type: multiple
+    prompt: |
+      A coding agent will work across many fresh context windows.
+
+      Which TWO let a new window pick up the work? Select TWO.
+    options:
+      - { id: a, text: "Paste the whole previous transcript into each new window" }
+      - { id: b, text: "A structured JSON status file the agent updates" }
+      - { id: c, text: "Git commits as the log of work" }
+      - { id: d, text: "Rely on compaction summaries alone" }
+    correct: [b, c]
+    explanation: |
+      Prompting best practices для работы через несколько окон: "Use structured formats for state data"
+      (например, `tests.json`) и "Use git for state tracking: Git provides a log of what's been done and
+      checkpoints that can be restored." "When a context window is cleared, consider starting with a brand
+      new context window rather than using compaction. Claude's latest models are extremely effective at
+      discovering state from the local filesystem." Полная стенограмма снова наполняет новое окно, а
+      состояние только в пересказе сжатия не лежит на диске, откуда новое окно его прочитает.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
+
+  - id: ccd-ctx-memory-with-clearing
+    type: single
+    prompt: |
+      Tool-result clearing is on, and findings that live only in old tool results are lost when those
+      results are cleared.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Raise `clear_at_least`" }
+      - { id: b, text: "Add the memory tool" }
+      - { id: c, text: "Set `clear_tool_inputs: true`" }
+      - { id: d, text: "Raise `max_tokens`" }
+    correct: [b]
+    explanation: |
+      "When your conversation context approaches the configured clearing threshold, Claude receives an
+      automatic warning to preserve important information. This allows Claude to save tool results or
+      context to its memory files before they're cleared from the conversation history." `clear_at_least`
+      задаёт минимум, который стирается за раз: "Use the `clear_at_least` parameter to ensure a minimum
+      number of tokens is cleared each time." С большим значением стирается больше, и находки всё так же
+      пропадают. `clear_tool_inputs: true` стирает ещё и параметры вызовов, а `max_tokens` ограничивает
+      длину ответа.
+      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing, раздел Using with the memory tool; Memory tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
+
+  - id: ccd-ctx-thinking-clearing
+    type: single
+    prompt: |
+      The same context-editing config runs on Opus 5.5 and on Haiku 4.5, and thinking retention differs
+      between the two models.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Set `keep` explicitly on the tool-clearing strategy" }
+      - { id: b, text: "Drop the thinking blocks from the history yourself before each request" }
+      - { id: c, text: "Turn thinking off on both" }
+      - { id: d, text: "Include `clear_thinking_20251015` and set `keep` explicitly" }
+    correct: [d]
+    explanation: |
+      Без стратегии `clear_thinking_20251015` поведение зависит от класса модели: Opus 4.5 и новее хранят
+      всё прежнее мышление, а Haiku 4.5 и старше только мышление текущего хода. "If your code runs across
+      multiple model classes, include this strategy and set `keep` explicitly rather than relying on the
+      per-model default." `keep` у стратегии очистки результатов считает вызовы инструментов, а не ходы с
+      мышлением. Ручная чистка истории опасна: "Client-side edits to earlier turns can invalidate the
+      thinking blocks in every later assistant turn." Выключить мышление значит сменить поведение модели,
+      а не настроить, сколько мышления хранится; для этого и есть стратегия с явным `keep`.
+      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing

@@ -1,0 +1,213 @@
+version: 1
+questions:
+  - id: ccd-ground-not-found
+    type: single
+    prompt: |
+      A warranty-terms assistant answers from general knowledge when the supplied terms say nothing about
+      the question.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Set `temperature` to 0 in every request to the assistant" }
+      - { id: b, text: "Restrict answers to the documents, allow \"not found\" and require quotes" }
+      - { id: c, text: "Switch the assistant to a larger model with a longer context window" }
+      - { id: d, text: "Add more warranty documents and product guides" }
+    correct: [b]
+    explanation: |
+      Это три приёма со страницы Reduce hallucinations: "Explicitly instruct Claude to only use information
+      from provided documents and not its general knowledge", "Allow Claude to say "I don't know"" и
+      "Use direct quotes for factual grounding". `temperature` в API версии `2026-10-21` возвращает 400,
+      "even at the parameter's default value", и пробел в документах он всё равно не закрыл бы. Большее
+      окно и больше общих руководств не мешают модели отвечать из общих знаний, когда в условиях ответа
+      нет.
+      Источник: Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations; Migrating to API version 2026-10-21, https://platform.claude.com/docs/en/api/migration-2026-10-21
+
+  - id: ccd-ground-citations-vs-prompt
+    type: single
+    prompt: |
+      Answers need pointers that are guaranteed to point into the supplied documents.
+
+      What should the team use?
+    options:
+      - { id: a, text: "Ask for `[doc N]` markers in the text" }
+      - { id: b, text: "Return JSON output with a `source` field for each claim" }
+      - { id: c, text: "Put each document's title in its `context` field" }
+      - { id: d, text: "Enable citations on the documents" }
+    correct: [d]
+    explanation: |
+      "Because the API parses citations into the response formats described in the following sections and
+      extracts `cited_text` directly, citations are guaranteed to contain valid pointers to the provided
+      documents." Маркеры `[doc N]` и поле `source` в JSON пишет сама модель, и API их не проверяет. Поля
+      `title` и `context` "are passed to the model but not used toward cited content".
+      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-ground-scanned-pdf
+    type: single
+    prompt: |
+      Answers about a scanned contract, sent as a PDF with citations enabled, come back with no citations.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Convert the scanned PDF to text before sending it" }
+      - { id: b, text: "Enable citations twice" }
+      - { id: c, text: "Send each page of the scanned file as an `image` block with citations on" }
+      - { id: d, text: "Raise `max_tokens`" }
+    correct: [a]
+    explanation: |
+      "Claude can't cite images, so it can't cite a PDF that is a scan of a document and has no extractable
+      text." Цитаты строятся по извлечённому тексту, поэтому скан сначала переводят в текст. Страницы в
+      виде блоков `image` не помогут по той же причине: "Claude can cite text but not images." Повторное
+      включение и `max_tokens` текста в скане не создают.
+      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-ground-freshness
+    type: single
+    prompt: |
+      A price list of about 2 million tokens changes hourly, and answers must use the current prices.
+
+      What should the assistant do?
+    options:
+      - { id: a, text: "Put the full price list in a 1-hour cached prefix" }
+      - { id: b, text: "Send the price list in sections each hour and let the model remember them" }
+      - { id: c, text: "Retrieve the current passages with a tool or search at request time" }
+      - { id: d, text: "Put prices in the system prompt" }
+    correct: [c]
+    explanation: |
+      У текущих моделей окно 1M токенов, это "roughly 555k words", поэтому 2 миллиона токенов не
+      помещаются ни в кэшированный префикс, ни в system prompt. Части по очереди не складываются в память
+      модели: "By default, the Messages API is stateless, so you send the full conversation history with
+      each request." Подход "just in time" из инженерного поста Anthropic: агент держит "lightweight
+      identifiers" и подгружает нужные данные "into context at runtime using tools", то есть берёт
+      актуальные строки в момент запроса.
+      Источник: Models overview, https://platform.claude.com/docs/en/models/overview; Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages; Effective context engineering for AI agents, https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+
+  - id: ccd-ground-full-context
+    type: multiple
+    prompt: |
+      A stable internal SDK reference of about 60k tokens is the only source for an assistant's answers.
+
+      Which TWO setups follow Anthropic's guidance? Select TWO.
+    options:
+      - { id: a, text: "Put the whole reference in context, documents first, question last" }
+      - { id: b, text: "Build retrieval over the reference with Anthropic's embedding model" }
+      - { id: c, text: "Wrap the reference in `<document>` tags with its source" }
+      - { id: d, text: "Split it into 10 requests and merge the answers" }
+    correct: [a, c]
+    explanation: |
+      60k токенов легко помещаются в окно, поэтому справочник отдают целиком: "Place your long documents
+      and inputs near the top of your prompt, above your query", и "Queries at the end can improve response
+      quality by up to 30 percent". Для документов: "wrap each document in `<document>` tags with
+      `<document_content>` and `<source>` (and other metadata) subtags". Своей модели эмбеддингов у
+      Anthropic нет: "Anthropic does not offer its own embedding model." Если разрезать справочник на 10
+      запросов, ни один из них не увидит его целиком, а склейку ответов придётся проверять отдельно.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices; Embeddings, https://platform.claude.com/docs/en/build-with-claude/embeddings
+
+  - id: ccd-ground-compaction-instructions
+    type: single
+    prompt: |
+      After threshold compaction, the summary drops the list of open TODO ids that later turns need.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Raise `max_tokens`" }
+      - { id: b, text: "Lower the threshold `trigger` to 50,000 tokens for this conversation" }
+      - { id: c, text: "Set `pause_after_compaction: true` and resend unchanged" }
+      - { id: d, text: "Require the ids in the compaction `instructions`" }
+    correct: [d]
+    explanation: |
+      `instructions` это "Custom summarization prompt. Completely replaces the default prompt when
+      provided." Раз он заменяет стандартный промпт целиком, в нём перечисляют и всё остальное, что
+      должна хранить сводка, а не только TODO. Меньший `trigger` (минимум 50,000) запускает то же сжатие
+      раньше и чаще, и список теряется так же. `pause_after_compaction` останавливает ответ после сводки,
+      но повторная отправка без изменений сводку не меняет. `max_tokens` ограничивает ответ, а не
+      содержание сводки.
+      Источник: Compaction at a token threshold, https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
+
+  - id: ccd-ground-long-context-order
+    type: multiple
+    prompt: |
+      Extraction misses facts in 50k-token inputs. The prompt puts the question first and the documents
+      after it.
+
+      Which TWO changes follow Anthropic's guidance? Select TWO.
+    options:
+      - { id: a, text: "Split each document into sentences" }
+      - { id: b, text: "Put the documents at the top and the question at the end" }
+      - { id: c, text: "Repeat the question after every document and once more at the very start" }
+      - { id: d, text: "Ask the model to extract relevant quotes before answering" }
+    correct: [b, d]
+    explanation: |
+      "Put long-form data at the top: Place your long documents and inputs near the top of your prompt,
+      above your query, instructions, and examples." Для длинных документов: "ask Claude to quote relevant
+      parts of the documents first before carrying out its task", а Reduce hallucinations советует то же
+      для документов больше 20k токенов: "extract word-for-word quotes first". Деление на предложения
+      порядок не меняет, а повтор вопроса в начале и между документами оставляет его выше данных.
+      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices; Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+
+  - id: ccd-ground-citations-no-format
+    type: single
+    prompt: |
+      The answer needs both cited text and fields that code can read. Citations together with
+      `output_config.format` return 400.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Keep citations, ask for \"field: value\" lines, and parse them defensively in code" }
+      - { id: b, text: "Add the structured-outputs beta header" }
+      - { id: c, text: "Enable citations on only some of the documents" }
+      - { id: d, text: "Prefill `{`" }
+    correct: [a]
+    explanation: |
+      "The API returns a 400 error if citations are enabled with `output_config.format`." Страница
+      Citations описывает замену: ответ строками "field: value" и разбор в коде, где строки без двоеточия
+      и с чужими именами пропускают, а у каждого поля проверяют значение и цитату, потому что "The API
+      doesn't guarantee either." Заголовок beta конфликт не снимает. Смешать документы нельзя: "A request
+      can't mix documents that have citations enabled with documents that don't." Prefill с JSON outputs
+      несовместим: "Prefilling is incompatible with JSON outputs".
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+
+  - id: ccd-ground-citations-user-blocks
+    type: single
+    prompt: |
+      The service must stay on API version `2026-10-21`, and its answers must stay cited. A follow-up
+      request fails because a user message's text block carries the previous `citations` array.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Move the source document into the assistant message that carries the answer" }
+      - { id: b, text: "Return the answer with `output_config.format` and keep the citations in a JSON field" }
+      - { id: c, text: "Strip `citations` from user text blocks and keep them on assistant blocks" }
+      - { id: d, text: "Send the previous answer as a plain-text document with citations off, next to the cited documents" }
+    correct: [c]
+    explanation: |
+      "In `2026-10-21`, a request that sends a `text` block with a non-empty `citations` array in a `user`
+      message returns a 400 error. Remove `citations` from those blocks. Citations on `text` blocks in
+      `assistant` messages ... are still accepted". Документ в сообщении ассистента в этой версии тоже
+      возвращает 400: "Send documents in `user` messages instead." `output_config.format` вместе с
+      цитатами API отклоняет. Документ без цитат рядом с документами с цитатами API тоже отклоняет: "A
+      request can't mix documents that have citations enabled with documents that don't."
+      Источник: Migrating to API version 2026-10-21, https://platform.claude.com/docs/en/api/migration-2026-10-21; Citations, https://platform.claude.com/docs/en/build-with-claude/citations; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-ground-retrieval-cost
+    type: single
+    prompt: |
+      A support assistant grounds answers in a 600,000-token product manual on a model with a 1M-token
+      window. The manual changes once a quarter, each question needs two or three sections, and the
+      input-token bill must come down.
+
+      What should the team do?
+    options:
+      - { id: a, text: "Send the whole manual with every request" }
+      - { id: b, text: "Retrieve and send only the needed sections" }
+      - { id: c, text: "Send the manual once in the day's first request and let later requests reuse it" }
+      - { id: d, text: "Move the manual into the system prompt of every request" }
+    correct: [b]
+    explanation: |
+      "By default, the Messages API is stateless, so you send the full conversation history with each
+      request", поэтому весь мануал оплачивается как вход в каждом запросе, и system prompt тоже входные
+      токены. Message threads хранят разговор недолго: "Expect a thread to expire 5 minutes after the last
+      response that the API stored", так что "раз в день" не получится. Кэш промпта удешевляет повторное
+      чтение одинакового префикса, но все 600,000 токенов всё равно идут в каждый запрос. Нужны два-три
+      раздела, поэтому их и подгружают: "use these references to dynamically load data into context at
+      runtime".
+      Источник: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages; Message threads, https://platform.claude.com/docs/en/build-with-claude/message-threads; Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching; Effective context engineering for AI agents, https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
