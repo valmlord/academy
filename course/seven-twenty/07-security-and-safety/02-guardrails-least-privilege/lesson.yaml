@@ -1,0 +1,41 @@
+id: ccd-guardrails-privilege
+title: "Детерминированные ограничения и минимальные права: правила, хуки, изоляция"
+type: quiz
+outcomes:
+  - "Выбирает детерминированное ограничение (хук, deny-правило, изоляция) и минимальные права так, чтобы разрушительное действие не выполнилось даже при враждебной инструкции, и называет, где выбранное ограничение не держит."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-prompt-injection
+  - ccd-sdk-hooks
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Deterministic Guardrails and Least Privilege"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Configure permissions (deny, ask, allow; что Bash-правило не ловит; хуки и код 2)"
+    url: https://code.claude.com/docs/en/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Hooks reference (коды выхода, non-blocking error, onFailure)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Bash sandboxing (isn't a security boundary, контейнер или VM)"
+    url: https://code.claude.com/docs/en/sandboxing
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Configure permissions (порядок проверки, canUseTool, allowedTools и disallowedTools, dontAsk)"
+    url: https://code.claude.com/docs/en/agent-sdk/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (сбой callback, onFailure)"
+    url: https://code.claude.com/docs/en/agent-sdk/hooks
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Securely deploying AI agents (минимальные права: каталоги, сеть, учётные данные, capabilities)"
+    url: https://code.claude.com/docs/en/agent-sdk/secure-deployment
+    checkedAt: "2026-12-17"
+checks:
+  - id: guardrails-quiz
+    title: "Квиз: правила разрешений, хуки, SDK, изоляция"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

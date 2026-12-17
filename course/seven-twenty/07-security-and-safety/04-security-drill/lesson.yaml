@@ -1,0 +1,60 @@
+id: ccd-security-drill
+title: "Тренировка по домену 7: прокси для учётных данных, изоляция, red-team, смешанные пункты"
+type: quiz
+outcomes:
+  - "Для агента, обрабатывающего недоверенный контент, определяет модель угрозы и выбирает слоистые меры против prompt injection и jailbreak, которые не ломают функцию агента."
+  - "Выбирает детерминированное ограничение (хук, deny-правило, изоляция) и минимальные права так, чтобы разрушительное действие не выполнилось даже при враждебной инструкции, и называет, где выбранное ограничение не держит."
+  - "Выбирает обращение с ключами и учётными данными: вызов через свой back end, ключ разработчика на один workspace вместо admin-ключа, разделение окружений, ротация и срок действия, реакция на утечку, мониторинг по ключу."
+estimatedMinutes: 40
+status: ready
+prerequisites:
+  - ccd-api-keys
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Prompt Injection and Jailbreak Defense, Deterministic Guardrails and Least Privilege, API Key and Credential Handling"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Mitigate jailbreaks and prompt injections (tool_result, JSON-кодирование, экран, red-team)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Configure permissions (порядок правил, хук с кодом 2 до правил)"
+    url: https://code.claude.com/docs/en/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Hooks reference (коды выхода)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Bash sandboxing (isn't a security boundary)"
+    url: https://code.claude.com/docs/en/sandboxing
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Configure permissions (deny-правила в bypassPermissions)"
+    url: https://code.claude.com/docs/en/agent-sdk/permissions
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Securely deploying AI agents (прокси для учётных данных, ANTHROPIC_BASE_URL, HTTPS-трафик, минимальные права)"
+    url: https://code.claude.com/docs/en/agent-sdk/secure-deployment
+    checkedAt: "2026-12-17"
+  - title: "Anthropic: Beyond permission prompts: making Claude Code more secure and autonomous (изоляция файловой системы и сети вместе)"
+    url: https://www.anthropic.com/engineering/claude-code-sandboxing
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Authentication (вызов из своего back end, Workload Identity Federation)"
+    url: https://platform.claude.com/docs/en/manage-claude/authentication
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Developer API keys (disable и delete, ключ, который мог утечь)"
+    url: https://platform.claude.com/docs/en/manage-claude/api-keys
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Usage and Cost Analytics API (beta; группировка по API-ключу)"
+    url: https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Workspaces (лимиты на workspace)"
+    url: https://platform.claude.com/docs/en/manage-claude/workspaces
+    checkedAt: "2026-12-17"
+  - title: "Anthropic: Demystifying evals for AI agents (наборы, где поведение должно и не должно произойти; regression suite)"
+    url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+    checkedAt: "2026-12-17"
+checks:
+  - id: security-drill-quiz
+    title: "Квиз: смешанные пункты домена 7"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3
