@@ -34,6 +34,15 @@ describe("nodeCourseFs.readText", () => {
     expect(text).toContain(VISIBLE_MARKER);
   });
 
+  it("returns the text of a lesson's quiz.yaml, which the server reads since #36", async () => {
+    const text = await nodeCourseFs.readText(
+      fixture.root,
+      "fixture-course/00-basics/02-second/quiz.yaml",
+    );
+
+    expect(text).toContain("fixture-question");
+  });
+
   it("reports a missing file as missing", async () => {
     const error = await refusal("fixture-course/00-basics/03-draft/task.md");
 
@@ -72,7 +81,8 @@ describe("nodeCourseFs.readText", () => {
   });
 
   it.each([
-    "fixture-course/00-basics/02-second/quiz.yaml",
+    "fixture-course/00-basics/02-second/notes.md",
+    "fixture-course/00-basics/02-second/checks/quiz.yaml",
     "fixture-course/00-basics/02-second/checks/x.md",
     "fixture-course/00-basics/02-second/starter/task.md",
   ])("refuses %s as not a learner file", async (rel) => {

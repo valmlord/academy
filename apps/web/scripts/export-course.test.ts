@@ -66,7 +66,10 @@ describe("export-course", () => {
     expect(listed.stdout.trim().split("\n")).toEqual(expected);
     expect(exported.code).toBe(0);
     expect(filesUnder(dest)).toEqual(expected);
-    expect(filesUnder(dest).filter((rel) => /checks|starter|quiz\.yaml/.test(rel))).toEqual([]);
+    expect(filesUnder(dest).filter((rel) => /checks|starter/.test(rel))).toEqual([]);
+    expect(filesUnder(dest).filter((rel) => rel.endsWith("/quiz.yaml"))).toEqual([
+      "fixture-course/00-basics/02-second/quiz.yaml",
+    ]);
   });
 
   it("fails naming a failing course, prints no path and copies nothing", {

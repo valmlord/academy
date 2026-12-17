@@ -30,8 +30,9 @@ RUN pnpm ls -r --depth -1 --parseable > /tmp/projects.txt && sort /tmp/projects.
 ENV NEXT_TELEMETRY_DISABLED=1
 # Builds @academy/lesson-schema and @academy/db first; the export below imports the schema.
 RUN pnpm turbo run build --filter=@academy/web^...
-# ADR-0009: copy exactly the learner-visible course files, then delete course/ before next build, so
-# output tracing can ship nothing from it (checks/, quiz.yaml, starter/ never reach the runner).
+# ADR-0009: copy exactly the listed course files, then delete course/ before next build, so
+# output tracing can ship nothing from it (checks/ and starter/ never reach the runner; quiz.yaml reaches it
+# only as a listed file the server reads).
 RUN pnpm --filter @academy/web exec tsx scripts/export-course.ts export /repo/course /out/course \
   && rm -rf /repo/course
 RUN pnpm turbo run build --filter=@academy/web
