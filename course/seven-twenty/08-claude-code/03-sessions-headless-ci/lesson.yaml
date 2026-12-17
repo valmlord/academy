@@ -1,0 +1,61 @@
+id: ccd-cc-sessions-headless
+title: "Сессии, headless-режим и CI"
+type: quiz
+outcomes:
+  - "Выбирает команду или флаг для управления сессией (`--continue`, `--resume`, `--fork-session`, `/clear`, `/compact`, `/rewind`, включая то, чего `/rewind` не откатывает) и выбирает флаги вызова `claude -p` или шага claude-code-action@v1 для скрипта и CI (формат вывода и потоковый вывод, набор инструментов, режим разрешений, лимит ходов, системный промпт) с учётом того, что `-p` загружает из непроверенного проекта."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-cc-permissions-modes
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Domain 3, Claude Code Operation"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: CLI reference (--continue, --resume, --fork-session, --tools, --allowedTools, --disallowedTools, --max-turns, --max-budget-usd, флаги системного промпта)"
+    url: https://code.claude.com/docs/en/cli-reference
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Manage sessions (две сессии в одном транскрипте, флаги, которые не восстанавливаются, /branch)"
+    url: https://code.claude.com/docs/en/sessions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Commands (/clear, /compact, /context, /rewind, /config)"
+    url: https://code.claude.com/docs/en/commands
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Checkpointing (что /rewind восстанавливает и чего нет)"
+    url: https://code.claude.com/docs/en/checkpointing
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Explore the context window (что переживает сжатие)"
+    url: https://code.claude.com/docs/en/context-window
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Run Claude Code programmatically (claude -p, форматы вывода, потоковый вывод, Manual mode в -p, --bare, что -p загружает без доверия)"
+    url: https://code.claude.com/docs/en/headless
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Choose a permission mode (dontAsk для CI)"
+    url: https://code.claude.com/docs/en/permission-modes
+    checkedAt: "2026-12-17"
+  - title: "Claude Code GitHub Actions (claude-code-action@v1, prompt, claude_args, settings, переход с beta)"
+    url: https://code.claude.com/docs/en/github-actions
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Overview (поверхности, один движок)"
+    url: https://code.claude.com/docs/en/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Claude Code on mobile (клиент облачных сессий и Remote Control)"
+    url: https://code.claude.com/docs/en/mobile
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Settings files and precedence (/config только в терминале, allow ждёт доверия к папке, облачные сессии)"
+    url: https://code.claude.com/docs/en/settings
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Automate actions with hooks (хук PermissionRequest отвечает на запрос разрешения)"
+    url: https://code.claude.com/docs/en/hooks-guide
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: справочник TypeScript (permission_denials и session_id в итоговом сообщении result)"
+    url: https://code.claude.com/docs/en/agent-sdk/typescript
+    checkedAt: "2026-12-17"
+checks:
+  - id: sessions-headless-quiz
+    title: "Квиз: управление сессией, флаги claude -p и шаг GitHub Actions"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

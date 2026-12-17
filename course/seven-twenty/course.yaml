@@ -6,3 +6,4 @@ description: >
   коде, проходной масштабированный балл 720.
 modules:
   - 01-exam-and-agents-workflows
+  - 08-claude-code
