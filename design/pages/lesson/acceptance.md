@@ -61,6 +61,23 @@ quiz check `models-effort-quiz` is not listed anywhere (R6, A19), so the v1 coun
 but `#state-quiz`, the `#state-quiz-*` states, `#state-history-quiz` and `#state-history-quiz-open` draws this
 release.
 
+**Exam screen (#517).** The quiz states draw the exam screen of `quiz.md` "Views and navigation (#517)" and
+"Review list (#517)" with the markup of `design/system/README.md` "Exam screen (#517)". The page script builds
+the question blocks, navigator buttons, summary lists and review cards from its `QUIZ_SETS` data, so read them
+in the browser's DOM, not in the HTML source. The new states use mock exam A as **sample data**
+(`course/seven-twenty/09-mock-exams/01-mock-exam-a/quiz.yaml`, 35 questions, K 27, prompts and explanations
+shortened) inside this lesson's page. Its time limit (60 minutes), its domains (the eight of `theory.md`
+"Разбор по доменам", each question's from its explanation) and `selectCount` 2 on every `multiple` question
+are sample values pending the ADR (Open question 15). In the mock exam A states the other tabs show that
+lesson's own sample content: a short Теория and Задание, the Проверки tab without a run indicator, the one
+quiz check row "Квиз: пробный экзамен A", and the check bar with "Пройти квиз" (AC131). The lesson header
+is mock exam A's too: `<title>`, h1 and the current crumb its `lesson.yaml` `title`, the course and module
+crumbs the `course.yaml` and `module.yaml` titles of `seven-twenty` and `09-mock-exams`, the Badge "квиз",
+"около 85 мин" and its one outcome, shortened. Prototype only: a quiz
+state loaded by its hash starts scrolled to the Квиз panel (a question view to its header strip, or to the
+panel top where the pane cannot scroll that far; `#state-quiz-review-all` to the switch); the app keeps the
+scroll as the learner left it.
+
 **Several courses (from #220, #218).** Every state except `#state-m0` draws #220 (its States label starts
 "#220, "; its release words stay): the top bar is `ia.md` A218-3 ("Академия", "Главная", the user menu; no
 "Курс", `aria-current` on neither link), and the breadcrumb is A218-8, its first crumb the course name
@@ -307,7 +324,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #36) |
 | F19.3 | the expanded disclosure button of "№ 3" (collapses it, focus stays) | `#state-history-open` |
 | F22.1 | the breadcrumb `nav` "Навигация", its first crumb the course name (A218-8) | `#state-theory` (from #220: every state but `#state-m0`) |
-| F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0`) |
+| F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0` and the mock exam A states, whose course crumb is the sample course's, with no id) |
 
 F13.6 (mentor, D3) is drawn only in the 20 `#state-mentor-*` states, from #37 (`ia.md` A71-12; the F16
 and F17 rows above). No other state draws a mentor or hint control, a review block, a score line or a
@@ -322,6 +339,10 @@ any release designed so far (`ia.md` A71-11).
 ## Status
 
 Status: ready
+
+The #517 changes (exam screen; the reading view's line tabs and spacing) bind the follow-up dev task. The
+timer, the domain breakdown and "Выбрано P из S" render only when their field exists, so the ADR items of
+Open question 15 gate those pieces and nothing else.
 
 The #71 additions (the `#state-mentor-*` states and every row, Copy line and AC tagged "from #37")
 bind #37 only; what binds #34, #35 and #36 is unchanged. Open questions 12 and 13 are recorded with the
@@ -425,7 +446,7 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 
 | shadcn | Usage |
 |--------|-------|
-| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`). From #40: "Перезагрузить редактор" (default sm, in the Редактор panel, not the status bar) |
+| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default, secondary while the retry line shows with "К вопросу 1" as the default, AC131; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`). From #40: "Перезагрузить редактор" (default sm, in the Редактор panel, not the status bar) |
 | Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx` (its `Alert` with `role={undefined}`) do |
 | DropdownMenu | user menu; "Действия" with two items, their `aria-disabled` variants with a reason line, and the checkbox item "Режим для экранного диктора". **"Действия" is built modal**, as the user menu is: from `apps/web/components/ui/dropdown-menu.tsx` without `modal={false}` (Radix `DropdownMenu` defaults to `modal = true`: focus trap and `hideOthers`). The quiz "Away" rule rests on it (`quiz.md` "Away"); a non-modal "Действия" needs that table re-read in a DESIGN task |
 | RadioGroup, Checkbox (from #36) | the quiz groups: `role="radiogroup"` for `single`, `role="group"` of checkboxes for `multiple`, each named by its question `h3` and described by the prompt, the note and the error (`.choice-group`, `label.choice`); boundaries on `--input`, never `--border` (`design/system/README.md`); the locked look while sending |
@@ -438,7 +459,8 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 | ScrollArea | each pane |
 | AlertDialog | "Сбросить рабочую папку?" (destructive action "Сбросить"); the budget confirmation "Потратить до $N с вашего ключа API?" (from #37 / #39; default action "Запустить", the checks in `.alert-dialog-list` after the description, both named by `aria-describedby`) |
 | Spinner | creating / starting, running check; the busy "Отправляем..." (from #36); "Загружаем редактор" (from #40) |
-| Skeleton | the quiz loading state (from #36): the blocks after the panel heading and the quiz load status container, `aria-hidden="true"` (`quiz.md:257-260`, items 3-8) |
+| Skeleton | the quiz loading state (from #36): the blocks after the panel heading and the quiz load status container, `aria-hidden="true"` (`quiz.md` "Quiz panel, in DOM order" items 3-5; the navigator, item 6, is not rendered while loading) |
+| Exam screen (#517) | README "Exam screen (#517)": header strip with Progress (`aria-hidden`) and the quiz clock, `.question-card` with option cards and the footer, Toggle "Отметить вопрос", the navigator, the pre-send summary (on a `.question-card` surface), score bar, domain bars, ToggleGroup "Показать", review cards, Collapsible "Ответ и пояснение"; the lesson tab list in the line variant |
 | Kbd | the key hint |
 | Tooltip | the split handle |
 | Separator | menu separators |
@@ -645,21 +667,39 @@ empty text of F19 while no record exists (every `command` row "Не запуск
 отправлялись"), and after an answered send its quiz attempt record, which the re-read after the send lists in
 the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-history-quiz`).
 
+Since #517 each state shows one view (the rows below keep the content; where a row says "above the
+questions" or lists every question, read the view): question 1 in `#state-quiz`, `-row`; question 4 in
+`-partial`, `-restored` (question 2 flagged); question 2 of 8 in `-code`; the pre-send summary in
+`-blocked`, `-blocked-one`, every `-sending*`, `-send-error`, `-session-expired*`, `-notice-send-error`, and
+under the result block in `-failed`, `-last-attempt`, `-limit-unknown`, `-refused`, `-answered-away`,
+`-notice-two-pane`, `#state-history-quiz*`; the review on "Неверные" in `-passed`, `-closed`, `-refused-closed`,
+`-row-closed`, `-passed-after-run`, `-closed-finished`, `-notice-env`, `#state-mentor-quiz-*`. The navigator
+follows the view in every open state; every score line reads "Верно C из Q. Нужно K." over the score bar.
+
 | Anchor | What it shows |
 |--------|---------------|
-| `#state-quiz-loading` | the panel heading (the check `title`) and the quiz load status container (present and empty) stay; the header and everything after it (`quiz.md` "Quiz panel, in DOM order" items 3-8) are six Skeleton blocks (`aria-hidden`); the panel has `aria-busy="true"`; no focus move. Only when #36 loads the quiz on the client |
+| `#state-quiz-exam` | #517, sample data, a lesson with no environment (mock exam A has no `workspace`): one pane at full width, no check bar while Квиз is selected and the check bar with "Пройти квиз" on Теория, Задание and Проверки, the rail layout (navigator beside the question at 1440 px, under it at 375 px), the sticky strip; question 13 of 35 answered and flagged ("Отметить вопрос" pressed), "Отвечено 12 из 35", questions 7 and 13 flagged, question 5 unanswered, the navigator with 13 current; "Осталось 42:13" (sample 60-minute limit) |
+| `#state-quiz-select-count` | #517, sample: question 14, a Select TWO question with one box checked: "Выбрано 1 из 2" under the exact-set note; "Осталось 41:02" |
+| `#state-quiz-summary` | #517, sample: "Перед отправкой" with "Без ответа: 3" (questions 5, 21, 30) and "Отмечены: 2" (7, 13), then "Отправить ответы"; "К отправке" is the navigator's Tab stop; "Осталось 07:36" |
+| `#state-quiz-summary-ready` | #517, sample: every question answered: "Все вопросы отвечены." and "Отмечены: 3"; "Осталось 05:48" |
+| `#state-quiz-timer` | #517, sample limit: as `#state-quiz-exam`, the clock "Осталось 42:13" in the header strip (every mock exam A question and summary state shows the clock; the result and review states after a send show none) |
+| `#state-quiz-timer-warning` | #517, sample limit: question 33, "Осталось 04:51" in the warning look |
+| `#state-quiz-timer-over` | #517, sample limit: the summary with "Время вышло: +03:12" and "Ответы ещё можно отправить."; sending works as usual |
+| `#state-quiz-passed-domains` | #517, sample: result block focused, "Квиз пройден", "Верно 31 из 35. Нужно 27." with the score bar, "По доменам" (eight rows, the one below 27 / 35 in the warning tone), the switch on "Неверные: 4", the four wrong questions in full |
+| `#state-quiz-review-all` | #517, sample: as above with "Все вопросы: 35" selected and focused; correct questions collapsed under "Ответ и пояснение", question 2's open |
+| `#state-quiz-loading` | the panel heading (the check `title`) and the quiz load status container (present and empty) stay; the header and everything after it (`quiz.md` "Quiz panel, in DOM order" items 3-5; the navigator, item 6, is not rendered) are the `.quiz-skeleton` (the strip and one question card, `aria-hidden`); the panel has `aria-busy="true"`; no focus move. Only when #36 loads the quiz on the client |
 | `#state-quiz` | F15.1-F15.3 before the first attempt: header "Нужно 5 из 6", "Попытка 1 из 3"; six questions "Вопрос 1 из 6" to "Вопрос 6 из 6", nothing selected; the note "Засчитывается только точный набор ответов" under questions 5 and 6 (`multiple`); "Отправить ответы" last |
 | `#state-quiz-partial` | questions 1-3 answered, question 5 with two boxes checked, questions 4 and 6 unanswered |
 | `#state-quiz-blocked` | "Отправить ответы" pressed with questions 4 and 6 unanswered: the error summary "Ответьте на все вопросы: осталось 2" above the questions, focused, with the links "Вопрос 4 из 6: выберите ответ" and "Вопрос 6 из 6: выберите хотя бы один вариант"; "Выберите ответ" under question 4, "Выберите хотя бы один вариант" under question 6 |
-| `#state-quiz-blocked-one` | after the blocked send, question 4 answered: "Ответьте на все вопросы: осталось 1" with the one link for question 6; the message only under question 6; focus on question 4's checked radio |
+| `#state-quiz-blocked-one` | after the blocked send, question 4 answered and the summary opened again ("К отправке"): "Ответьте на все вопросы: осталось 1" with the one entry for question 6; the message only under question 6; focus on "Перед отправкой" |
 | `#state-quiz-sending` | attempt 1, every question answered: "Отправляем..." busy (Spinner, `aria-busy`, `aria-disabled`), focused; every option and every group `aria-disabled="true"`, a click, Space or an arrow key changes nothing; the rest as the state it starts from: header "Попытка 1 из 3", quiz row "Ответы не отправлялись", "Неудачных попыток: 0 из 3", no result block |
 | `#state-quiz-sending-failed` | the send of attempt 2 from `#state-quiz-failed` or `-answered-away`: busy and locked as `#state-quiz-sending`; header "Попытка 2 из 3"; the result block "Верно 4 из 6. Нужно 5." of attempt 1 stays, not focused; quiz row "Не пройдено", "Неудачных попыток: 1 из 3" |
 | `#state-quiz-sending-last` | the send of attempt 3 from `#state-quiz-last-attempt` or `-notice-two-pane`: busy and locked; header "Попытка 3 из 3" and "Осталась 1 попытка"; the result block "Верно 3 из 6. Нужно 5." stays, not focused; quiz row "Не пройдено" with the meta "Осталась 1 попытка", "Неудачных попыток: 2 из 3" |
 | `#state-quiz-sending-refused` | the send from `#state-quiz-refused`: busy and locked; header "Попытка 3 из 3" and "Осталась 1 попытка"; the refusal block stays, not focused; quiz row as `#state-quiz-sending-last` |
 | `#state-quiz-sending-limit-unknown` | the send from `#state-quiz-limit-unknown`: busy and locked; header "Попытка 2", no warning; its result block stays, not focused; quiz row "Не пройдено", "Неудачных попыток: 1" |
-| `#state-quiz-failed` | F15.4: result block focused, "Верно 4 из 6. Нужно 5." with "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки."; header "Попытка 2 из 3"; the answers kept and editable; quiz row "Не пройдено", "Неудачных попыток: 1 из 3". Also the return visit after a failed attempt (same markup; on a load focus does not move) |
+| `#state-quiz-failed` | F15.4: result block focused, "Верно 4 из 6. Нужно 5." with the muted score bar and "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки."; header "Попытка 2 из 3"; the answers kept and editable; quiz row "Не пройдено", "Неудачных попыток: 1 из 3". Also the return visit after a failed attempt (same markup; on a load focus does not move) |
 | `#state-quiz-last-attempt` | after the 2nd failure: "Верно 3 из 6. Нужно 5."; header "Попытка 3 из 3" and "Осталась 1 попытка" (warning icon); quiz row "Не пройдено" with the meta "Осталась 1 попытка", "Неудачных попыток: 2 из 3" |
-| `#state-quiz-passed` | F15.5 review: result block focused, "Квиз пройден", "Верно 5 из 6.", "Ниже верные ответы и пояснения.", "Урок пройден" (the lesson line: the `command` check had passed, so the pass made the lesson passed); header "Нужно 5 из 6" only; every `h3` with "Верно" or "Неверно" (5 and 1), each option a static row with "Ваш ответ" / "Верный ответ" where they apply, "Пояснение" under each question; no "Отправить ответы"; check bar status line empty, as before the send (P6). Also the return visit after a pass |
+| `#state-quiz-passed` | F15.5 review: result block focused, "Квиз пройден", "Верно 5 из 6. Нужно 5.", "Ниже верные ответы и пояснения.", "Урок пройден" (the lesson line: the `command` check had passed, so the pass made the lesson passed); header "Нужно 5 из 6" only; every `h3` with "Верно" or "Неверно" (5 and 1), each option a static row with "Ваш ответ" / "Верный ответ" where they apply, "Пояснение" under each question; no "Отправить ответы"; check bar status line empty, as before the send (P6). Also the return visit after a pass |
 | `#state-quiz-closed` | F15.5-F15.6 review after the 3rd failure: result block focused, "Квиз не пройден: попытки исчерпаны", "Верно 4 из 6. Нужно 5.", "Ниже верные ответы и пояснения." (no lesson line: the lesson is not finished); verdicts 4 and 2; quiz row lock "Закрыта: не пройдено", "Неудачных попыток: 3 из 3"; no mentor control (R6: the release before #37; from #37 `#state-mentor-quiz-closed`). Also the return visit after the close |
 | `#state-quiz-row` | entry from Проверки (tab Проверки): quiz row open, muted dotted ring, "Ответы не отправлялись", "Неудачных попыток: 0 из 3", then "Пройти квиз" |
 | `#state-quiz-row-closed` | F15.6 in Проверки (tab Проверки): quiz row open, lock, "Закрыта: не пройдено", "Неудачных попыток: 3 из 3", no closed note, no action, no "Попыток пока нет" text under the rows; the Квиз tab holds the review of `#state-quiz-closed` |
@@ -670,7 +710,7 @@ the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-
 | `#state-quiz-session-expired-send` | the send of attempt 1 answered 401 (`ia.md` R2 B36): F2.1 in "Уведомления"; "Отправить ответы" in place, `aria-disabled`, with "Сначала войдите снова" as a `p.disabled-reason` right after it (`aria-describedby`), focused; the answers of `#state-quiz-send-error` kept, unlocked; header "Попытка 1 из 3"; quiz row "Ответы не отправлялись", "Неудачных попыток: 0 из 3"; no send error, no quiz notice, no result block; "Войти снова" `next` carries `?tab=quiz`. The re-set of an alert shown at the press is timing and not drawn: AC116 |
 | `#state-quiz-restored` | after sign-in, arrival with `?tab=quiz`: the answers of `#state-quiz-partial` back, no alert, no message, no focus move |
 | `#state-quiz-limit-unknown` | after one failure with no limit reported (R7): header "Попытка 2", no warning; "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения."; quiz row "Неудачных попыток: 1" (no "из M") |
-| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane, in both setups (`pre` `scrollWidth` / `clientWidth`: Chromium with classic scrollbars 403 / 271, 403 / 326, 591 / 591; WebKit with overlay scrollbars 413 / 286, 413 / 341, 606 / 606). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
+| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane (`pre` `scrollWidth` / `clientWidth` in the #517 card, headless Chromium: 403 / 252, 403 / 307, 524 / 524; WebKit not measured again since #517). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
 | `#state-quiz-passed-after-run` | sample data, P7: as `#state-quiz-passed`, after a run on this page view had shown "Пройдено: 1 из 2"; the status line is empty (emptied silently, nothing set), "Открыть результаты" still after "Проверить", "Проверить" enabled |
 | `#state-quiz-closed-finished` | sample data, P8 (S3): as `#state-quiz-closed`, on a lesson whose `command` check is closed; the result block's last line "Урок завершён: не пройден. Пройдено: 0 из 2"; status line empty; "Проверить" `aria-disabled` "Проверки завершены"; "Открыть результаты" after it |
 | `#state-quiz-answered-away` | sample data, P9: the learner pressed "Отправить ответы", then selected Проверки; the failed result arrived there: tab Проверки, focus on the Проверки tab (unchanged); quiz row "Не пройдено", "Неудачных попыток: 1 из 3"; check bar unchanged; "Уведомления" a region with "Ответы квиза проверены. Верно 4 из 6. Нужно 5." and "Открыть квиз"; the Квиз panel, when shown, holds the `#state-quiz-failed` content, result block not focused |
@@ -1011,13 +1051,16 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     no Tab stop except overflowing code blocks. `F6` and the region order are R3's: the quiz is inside
     "Урок".
   - **"Отправить ответы" with an unanswered question:** nothing is sent; the error summary "Ответьте на все
-    вопросы: осталось U" appears above the questions and takes focus; each unanswered question shows "Выберите
+    вопросы: осталось U" appears in the pre-send summary in place of "Без ответа" and takes focus; each unanswered question shows "Выберите
     ответ" (`single`) or "Выберите хотя бы один вариант" (`multiple`) and its group's `aria-describedby` gains
     the message. Then, silently (the summary is no live container): answering removes the message and the
     link and lowers U; unchecking the last box of a `multiple` question adds them back in question order and
     raises U; with none left the summary goes and stays gone until the next blocked send; a new blocked send
-    renders it afresh and focuses it. A summary link focuses the first option of its question, scrolled into
-    view with the question heading, and selects nothing.
+    renders it afresh and focuses it. Every focus move in the Квиз panel (this summary, the send error, a
+    result block, a view change, a restored or notice-returned focus) puts the target's top below the strip: a
+    target not shown whole scrolls its top to just under the stuck strip, even when it is taller than the pane.
+    A summary entry opens its question's view and focuses the first option,
+    scrolled into view with the question heading, and selects nothing.
   - **"Отправить ответы" with every question answered: the send lock.** The summary and every message go;
     the button becomes busy: `aria-busy="true"`, `aria-disabled="true"`, Spinner, "Отправляем...", and holds
     focus (a key press leaves it there; a pointer press focuses it by script where the browser does not,
@@ -1032,6 +1075,37 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     button and the options). When the server answers, the lock and the
     busy state end together, before focus moves. Leaving the panel is not locked (the tab list, the one-pane
     switch, `F6`, "К окружению" stay live).
+  - **Views and navigation (#517; `quiz.md` "Views and navigation (#517)", "Review list (#517)").** Only what
+    the prototype cannot show:
+    - Focus after a view change: "Назад", "Далее", "К вопросу 1" and a navigator question button focus the
+      shown question's h3 (`tabindex="-1"`, ring inset), scrolled into view; "К отправке" (footer or
+      navigator) focuses "Перед отправкой"; an entry of "Без ответа", "Отмечены" or the error summary focuses
+      the first option of its question. The review switch and "Ответ и пояснение" keep focus on the control.
+      Before focusing, the pane scrolls the sticky strip into view (a no-op while it is stuck), so the strip
+      and the clock stay on screen at 375 px (AC126).
+    - Roving keys: the navigator group "Вопросы" is one Tab stop, entered on the shown question's button
+      ("К отправке" in the summary); Left and Right move by one, Home goes to button 1, End to "К отправке",
+      Enter or Space activates. The review switch "Показать" (ToggleGroup, single, `role="radio"` items) is one
+      stop; the arrow keys move and select, Enter or Space selects. No other key moves between questions.
+    - Lock while sending: "Назад" and "К вопросу 1" of the summary, every navigator button and every entry
+      of the summary lists are `aria-disabled="true"`, do nothing, stay in the Tab order; leaving the panel
+      stays unlocked.
+    - View and flags in `sessionStorage`: the shown view (question I or the summary) and the flagged question
+      numbers live in the entry that holds the unsent answers, with its drop and clear rules. A tab return,
+      a restore after sign-in or a reload shows the stored view; an answered send clears view and flags.
+      Flags are never sent.
+    - Summary entries, error summary included, are `button`s in the link look (`data-variant="link"`), not
+      fragment links, because the question they open is rendered only after the switch.
+    - Pick line (`multiple` only): "Выбрано P из S" with `selectCount`, else "Выберите все верные. Выбрано
+      P", in the group's `aria-describedby` after the exact-set note (prompt, note, pick line, message); it
+      changes silently. More than S checked is allowed ("Выбрано 3 из 2").
+    - Timer (only with a declared limit): plain text, not live. At 5 minutes left (limits above 5 minutes)
+      the quiz load status container says "Осталось 5 минут" once per attempt, under its write rules (one
+      frame after `aria-busy`, the text gap, the minimum age), only if the Квиз panel is shown then. At zero
+      nothing is sent, locked or announced; the clock counts the overtime, which is not recorded or sent.
+    - Review switch default: "Неверные: W" selected on arrival; not stored; not rendered when W is 0.
+    - Bars: the progress bar, the score bar and the domain bars are `aria-hidden="true"`; their lines say
+      every number.
   - **Focus targets (`quiz.md` "Focus targets"):**
 
     | Event | Focus moves to |
@@ -1239,7 +1313,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     получен") until the history re-read after that run returns. While "Проверить" is `aria-disabled` for
     an environment reason, and after a start the service refuses, the first form stays. Neither change is
     announced and neither moves focus. On a lesson whose check bar shows "Пройти квиз" in place of
-    "Проверить" (quiz only, from #36; none exists, not drawn) the first form is "Попыток пока нет" alone,
+    "Проверить" (quiz only, from #36; drawn with mock exam A sample data in `#state-quiz-exam`) the first form is "Попыток пока нет" alone,
     because the long text names a button that is not there (A72-17).
   - **Error state and "Повторить" (R2, row "lesson attempt history"):** the history cannot be read while
     the check state was: the h3 reads "История попыток недоступна" (the same element, `tabindex="-1"`) and
@@ -1361,7 +1435,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | removed check (from #35) | Этой проверки больше нет в уроке |
 | quiz result in an attempt panel (from #36, in place of a grader message) | Верно C из Q. |
 | result words in an attempt panel (from #35; the budget variant from #39) | Пройдено / Не пройдено / Время вышло / Время вышло, попытка не засчитана / Ошибка формата, попытка не засчитана / Сбой проверки, попытка не засчитана / Не пройдено: исчерпан бюджет $N |
-| check bar | Проверить / К окружению / Переподключиться / Открыть результаты |
+| check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
 | check bar status (notes after "Пройдено: N из M" (summary 7) and after "Урок пройден. Пройдено: N из M" (summary 5, second form), joined with ". ") | Закрытых проверок: N / Осталась 1 попытка / Проверок на последней попытке: N / Проверок со сбоем: N |
 | disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
@@ -1397,7 +1471,13 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | send error (from #36) | Ответы не отправлены. Попробуйте снова. |
 | quiz load error (from #36) | Не удалось загрузить квиз / Повторить (the title is also the quiz load status container's text) |
 | result block, failed (from #36) | Верно C из Q. Нужно K. / Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки. (limit known) / Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения. (limit unknown) |
-| result block, passed or closed (from #36) | Квиз пройден / Верно C из Q. / Квиз не пройден: попытки исчерпаны / Верно C из Q. Нужно K. / Ниже верные ответы и пояснения. |
+| result block, passed or closed (from #36; #517: the score line always with "Нужно K.") | Квиз пройден / Квиз не пройден: попытки исчерпаны / Верно C из Q. Нужно K. / Ниже верные ответы и пояснения. |
+| progress and timer (#517) | Отвечено D из Q / Осталось MM:SS / Время вышло: +MM:SS / Ответы ещё можно отправить. / Осталось 5 минут (announced only) |
+| question view (#517) | Отметить вопрос / Назад / Далее / К отправке (on question Q) |
+| pick line, `multiple` only (#517) | Выбрано P из S (with `selectCount`) / Выберите все верные. Выбрано P |
+| navigator (#517) | Вопросы (group name) / I (visible number) / Вопрос I, отвечен / Вопрос I, без ответа / ..., отмечен (button names) / К отправке / Отвечен / Без ответа / Отмечен (legend) |
+| pre-send summary (#517) | Перед отправкой / Назад / Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку. / К вопросу 1 / Без ответа: U / Отмечены: F / Вопрос I из Q (entries) / Все вопросы отвечены. |
+| review (#517) | По доменам / <domain title>: верно X из Y / Показать (switch name) / Неверные: W / Все вопросы: Q / Ответ и пояснение |
 | result block, refused (from #36) | Ответы не приняты: квиз изменился в другой вкладке. / Последний результат: Верно C из Q. Нужно K. (quiz still open) / Квиз пройден / Квиз не пройден: попытки исчерпаны / Ниже верные ответы и пояснения. (quiz now passed or closed) |
 | result block, lesson line (from #36; the check bar's strings) | Урок пройден / Урок завершён: не пройден. Пройдено: N из M |
 | review (from #36) | Верно / Неверно (verdict in the question heading) / Ваш ответ / Верный ответ (option marks) / Пояснение |
@@ -1425,7 +1505,7 @@ closed sets "quiz (D2; designed in #70)", "check status", "check row meta", "che
 quiz" and "open the quiz outcome from the quiz notice". "Верно C из Q." in an open quiz attempt record
 (F19.2, from #36) is the quiz set's, and its "Пройдено" / "Не пройдено" the check status set's (`ia.md`,
 their Where columns). "Идёт проверка" of the set "attempt summary" is the dashboard's only: the history
-lists finished attempts. The letters A, C, I, K, Q, U have one meaning each (`quiz.md` "Placeholders"), and
+lists finished attempts. The letters A, C, I, K, Q, U (and from #517 D, F, P, S, W, X, Y) have one meaning each (`quiz.md` "Placeholders"), and
 every number comes from the server; the page never computes K. Check titles, check ids, grader messages,
 raw errors and dates are data; prompts, options and explanations (including "Выберите все верные.") are
 quiz content, data, not copy. The mentor strings (from #37) are the closed set "mentor (D3)", the three
@@ -1972,14 +2052,15 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   px (`scrollWidth` 320).
 - AC34, blocked send (F15.3, "Error summary and per-question messages", "Focus targets" rows 1-3): with an
   unanswered question "Отправить ответы" sends nothing; the error summary "Ответьте на все вопросы: осталось
-  U" above the questions takes focus, with one link per unanswered question in question order ("Вопрос I из
-  Q: выберите ответ" or "...: выберите хотя бы один вариант"), each at least 24 px tall; each unanswered
-  question shows "Выберите ответ" or "Выберите хотя бы один вариант" as plain text with no role; a link
-  focuses the first option of its question without selecting it, with the heading in view; answering
+  U" in the pre-send summary, in place of "Без ответа", takes focus, with one entry per unanswered question in
+  question order ("Вопрос I из Q: выберите ответ" or "...: выберите хотя бы один вариант"), each a `button` in
+  the link look (not a fragment link) at least 24 px tall; each unanswered question shows "Выберите ответ" or
+  "Выберите хотя бы один вариант" as plain text with no role; an entry opens its question's view and focuses
+  its first option without selecting it, with the heading in view; answering
   removes the message and the link and lowers U, unchecking the last box of a `multiple` question adds them
   back and raises U; with none left the summary goes and does not come back before the next blocked send;
   when the summary or a link being removed held focus, focus moves to the option just changed (also after a
-  mouse press in Safari with focus on a link), never `body`.
+  mouse press in Safari with focus on an entry), never `body`.
 - AC35, send lock (F15.3, "Sending: busy button and locked answers"): with every question answered the
   summary and messages go and "Отправить ответы" becomes "Отправляем..." with a Spinner, `aria-busy="true"`
   and `aria-disabled="true"`, focused after a key press and after a mouse press (in Safari too, by script);
@@ -2740,6 +2821,32 @@ which builds the re-set; each check names what else it waits for.
   text comes after it; the announcer log shows the status text set no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the
   alert's text. A status text not spoken is recorded and accepted (it stays readable in the status bar, `F6` to
   "Окружение"); an alert not spoken or cut off fails. Expected to fail until #486 (FU39) and #458 (FU38).
+- AC126, views (#517, "Views and navigation (#517)"): one question per view; "Назад" not rendered on question 1,
+  "Далее" reads "К отправке" on question Q; every view change moves focus as Interactions "Views and
+  navigation (#517)" says; the navigator and the review switch take one Tab stop each and answer the keys
+  listed there; while sending every navigation control there is `aria-disabled="true"` and does nothing.
+  At 375 and 1440 px, after a real press of "Далее", "Назад" and a navigator question button with the pane
+  scrolled down first, the strip ("Отвечено D из Q", the clock) is fully in view at the top of the scrolling
+  pane and the focused heading is below it, not under it (`quiz.md` "Focus on a view change").
+- AC127, state kept (#517, QV4): with question 13 shown and two questions flagged, a reload, a tab return and
+  a restore after sign-in show question 13 with the same flags; after an answered send a reload shows
+  question 1 unflagged; no request carries a flag.
+- AC128, pick line and progress (#517, QV3): a `multiple` group's `aria-describedby` lists prompt, note, pick
+  line (and message when shown) in that order; the pick line never derives S from `correct`; the progress,
+  score and domain bars are `aria-hidden="true"`.
+- AC129, timer (#517, QV1; only once the ADR adds the limit): no limit, no clock; at 5 minutes left the quiz
+  load status container is written once with "Осталось 5 минут" while the panel is shown and never
+  otherwise; at zero "Время вышло: +MM:SS" with "Ответы ещё можно отправить." and the send works unchanged.
+- AC130, review (#517, QV2, QV5): "Неверные: W" selected on arrival, not stored; W 0 renders no switch and
+  every question as under "Все вопросы"; a correct question under "Все вопросы" shows its heading with the
+  verdict and its prompt, its options and explanation in a closed "Ответ и пояснение"; "По доменам" only when
+  the quiz declares `domains`, never after a failure.
+- AC131, quiz-only lesson and retry (#517, `quiz.md` #36 table and "Pre-send summary"): on a lesson with no
+  `workspace` (mock exam A fixture) the page has no "Окружение" region and no "Урок / Окружение" switch at any
+  width, and at 1440 px the navigator sits beside the question; on a quiz-only lesson no check bar is
+  rendered while Квиз is selected, and "Пройти квиз" shows in it on every other tab. While "Измените ответы
+  перед новой отправкой: ..." shows, "К вопросу 1" is the default Button, "Отправить ответы" (and "Отправляем...")
+  the secondary one, and "Все вопросы отвечены." has no status icon.
 
 ## Open questions
 
@@ -2800,3 +2907,10 @@ which builds the re-set; each check names what else it waits for.
     finish), Q3 (#408, #409, #410, who builds B28-B35; since #456 B35 is a row of `ia.md` R2 "A press answered
     401", and its reason and re-set are #458's, FU38), Q4 closed by #444 (`checks.md` B35). The other rows of that
     rule have their builders: B36 #36, B37 and B38 #486 (FU39), so #456 adds no open question here.
+15. **ADR items of #517 (contract change, Stepan approves), not blocking: each piece shows only when its
+    field exists.** (1) `timeLimitMinutes` on the quiz check, a server attempt `startedAt`, when a new
+    attempt's clock starts after a failed one, clock skew between server and browser; (2) quiz `domains[{id,
+    title}]` and per-question `domain`, per-domain counts sent only once passed or closed; (3) per-question
+    `selectCount` (`multiple` only, equal to `correct.length`; absent means "all that apply"); (4) these view
+    fields to the browser (none is part of the key, ADR-0009 unaffected). The prototype's values for them are
+    samples.
