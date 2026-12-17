@@ -20,6 +20,7 @@
         "E2E_WEBKIT",
         "E2E_FIREFOX",
         "E2E_DISPOSABLE_STACK",
+        "E2E_DESIGN_SHOTS_DIR",
         "CI",
         "DATABASE_URL"
       ]

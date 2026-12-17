@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("learnerFiles", () => {
-  it("lists exactly the structure files and the listed lessons' three files", async () => {
+  it("lists exactly the structure files, the listed lessons' three files and quiz.yaml of a lesson with a quiz check", async () => {
     const tree = await readFixtureTree(fixture.root);
 
     const files = learnerFiles(tree);
@@ -24,6 +24,7 @@ describe("learnerFiles", () => {
       "fixture-course/00-basics/01-first/task.md",
       "fixture-course/00-basics/01-first/theory.md",
       "fixture-course/00-basics/02-second/lesson.yaml",
+      "fixture-course/00-basics/02-second/quiz.yaml",
       "fixture-course/00-basics/02-second/task.md",
       "fixture-course/00-basics/02-second/theory.md",
       "fixture-course/00-basics/03-draft/lesson.yaml",

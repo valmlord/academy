@@ -280,3 +280,17 @@ section 0 of the #30 design (PR #85), working notes that are not published.
       the id up among the directory names the root lists and builds paths only from the listed name, so an unlisted
       id is `404 lesson-not-found` and opens no file. The other routes of item 3 read no course file. `500
       course-unreadable` is the root or that course failing ("the whole course" is that course).
+- #36 (Proposed), 2026-12-17. quiz.yaml is copied into the web image for the server, which sends a quiz's
+  prompts and options to the browser, and its correct answers and explanations only after that quiz is passed
+  or closed. Proposed until Stepan accepts it in the #36 PR; the original text above stays, and the text here
+  wins once accepted.
+  - Item 2: "Never `checks/`, `quiz.yaml`, `starter/`, or any unlisted file or directory." reads "Also
+    `quiz.yaml` of every such lesson that has a quiz check. Never `checks/`, `starter/`, or any unlisted file or
+    directory." In the sentence as amended by #219, "(the YAML files to build a tree, the two Markdown files of a
+    visible lesson)" reads "(the YAML files to build a tree, the two Markdown files and the quiz file of a
+    visible lesson)".
+  - Item 10: "holds no file or directory named `checks`, `starter` or `quiz.yaml`, and no grader file's bytes"
+    reads "holds no file or directory named `checks` or `starter`, and no bytes of a file under `checks/` or
+    `starter/`".
+  - Consequences: the bullet on `quiz.yaml` answers ending "until then the allowlist keeps them out" is
+    replaced by "#36 added `quiz.yaml` to the allowlist and strips the answers and explanations on the server."

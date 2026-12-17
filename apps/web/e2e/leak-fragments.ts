@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { nodeCourseFs } from "../lib/course/node-fs";
+import { readQuizFile } from "../lib/course/quiz-file";
 import { REPO_COURSE_ROOT, repoCourses } from "./course";
 
 // Layer 2 of the leak defence (design 7.2): forbidden fragments are taken from the grader material of
-// the repository's course/ (files under checks/ and starter/, quiz.yaml, and the check and workspace
-// fields of lesson.yaml), minus anything the learner is meant to see. A served body containing one of them
-// means grader material reached the browser.
+// the repository's course/ (files under checks/ and starter/, the explanations of each quiz.yaml, and the
+// check and workspace fields of lesson.yaml), minus anything the learner is meant to see. A served body
+// containing one of them means grader material reached the browser. Since #36 the server reads quiz.yaml and
+// sends its prompts and options before a send, so those join the allowed corpus; `correct` holds option ids,
+// too short to make a fragment.
 
 /** A fragment is a maximal run of these characters, trimmed, at least FRAGMENT_LENGTH long. */
 const FRAGMENT_RUN = /[\p{L}\p{N} ,.:/_-]{24,}/gu;
@@ -43,9 +47,7 @@ export function fragmentsOf(text: string): string[] {
 
 function isGraderPath(rel: string): boolean {
   const segments = rel.split(path.sep);
-  return (
-    segments.includes("checks") || segments.includes("starter") || segments.at(-1) === "quiz.yaml"
-  );
+  return segments.includes("checks") || segments.includes("starter");
 }
 
 async function graderFiles(dir: string): Promise<string[]> {
@@ -110,6 +112,13 @@ export async function forbiddenFragments(): Promise<ForbiddenFragments> {
         }
         for (const fragment of fragmentsOf(JSON.stringify(lesson.workspace ?? null))) {
           forbidden.add(fragment);
+        }
+        if (lesson.checks.some((check) => check.kind === "quiz")) {
+          const quiz = await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, node.dir);
+          for (const question of quiz.questions) {
+            allowed.push(question.prompt, ...question.options.map((option) => option.text));
+            for (const fragment of fragmentsOf(question.explanation)) forbidden.add(fragment);
+          }
         }
         allowed.push(lesson.id, lesson.title, ...lesson.outcomes);
         for (const source of lesson.sources)

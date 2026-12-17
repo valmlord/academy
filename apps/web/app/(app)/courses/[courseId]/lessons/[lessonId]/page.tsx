@@ -33,6 +33,7 @@ import { findLesson, toLessonView } from "@/lib/course/view";
 import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 import { RECONNECT_ATTEMPTS, readIntegerSetting, START_SLOW_SECONDS } from "@/lib/workspace/env";
+import { readLessonQuiz, sendQuizAnswers } from "./actions";
 
 type LessonPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]">;
 
@@ -45,9 +46,13 @@ async function returnPath({ params, searchParams }: LessonPageProps): Promise<st
   return tab === undefined ? path : `${path}?tab=${tab}`;
 }
 
-/** The line under the header (AC2, AC103): the M0 line, the no-counted-check line, or none. */
+/**
+ * The line under the header (AC2, AC103): the M0 line, the no-counted-check line, or none. A lesson
+ * without an environment drops the M0 line once it has a counted check (#36 D5: a quiz needs no
+ * environment, so the platform does check such a lesson).
+ */
 function lessonNoteOf(hasEnvironment: boolean, hasCountedCheck: boolean): string | null {
-  if (!hasEnvironment) return m0LessonNote;
+  if (!hasEnvironment) return hasCountedCheck ? null : m0LessonNote;
   return hasCountedCheck ? null : noCountedCheckNote;
 }
 
@@ -81,7 +86,18 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   // AC2, AC103: the checks tab goes with the check bar, which only a lesson with an environment and
   // a counted check has.
   const hasChecksTab = hasEnvironment && lesson.hasCountedCheck;
-  const initialTab = shownLessonTab((await props.searchParams).tab, hasChecksTab);
+  const quizCheck = found.node.lesson.checks.find((check) => check.kind === "quiz");
+  const quiz =
+    quizCheck === undefined
+      ? null
+      : {
+          courseId: lesson.courseId,
+          lessonId: lesson.id,
+          title: quizCheck.title,
+          initial: await readLessonQuiz(lesson.courseId, lesson.id),
+          send: sendQuizAnswers,
+        };
+  const initialTab = shownLessonTab((await props.searchParams).tab, hasChecksTab, quiz !== null);
   const note = lessonNoteOf(hasEnvironment, lesson.hasCountedCheck);
   const heading = (
     <h2 id="lesson-region-heading" className="sr-only">
@@ -119,6 +135,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
       <LessonTabs
         initialTab={initialTab}
         hasChecksTab={hasChecksTab}
+        quiz={quiz}
         theory={<LessonText lessonDir={found.node.dir} kind="theory" sources={lesson.sources} />}
         task={<LessonText lessonDir={found.node.dir} kind="task" sources={lesson.sources} />}
       />

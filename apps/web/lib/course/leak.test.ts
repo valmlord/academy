@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { inspect } from "node:util";
+import { createElement, Fragment, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { QuizCheck } from "@/lib/quiz/grade";
+import { type QuizView, toQuizView } from "@/lib/quiz/view";
+import { type QuizProgress, quizViewData } from "@/lib/quiz/view-data";
 import {
   BROKEN_COURSE_ID,
   type CourseFixture,
@@ -14,6 +19,7 @@ import {
 import { readEveryCourse, readOtherCourses } from "./courses";
 import { learnerFiles } from "./files";
 import type { CourseFs } from "./node-fs";
+import { readQuizFile } from "./quiz-file";
 import type { CourseTree } from "./read";
 import { readLessonText } from "./text";
 import {
@@ -130,5 +136,47 @@ describe("the other-course read", () => {
       'listDirs ""',
       'readText "fixture-course/course.yaml"',
     ]);
+  });
+});
+
+describe("the quiz view", () => {
+  // The fixture's quiz holds its canary only in the explanation (test/course-fixture.ts).
+  async function renderedQuiz(progress: QuizProgress): Promise<string> {
+    const { fs } = recordingCourseFs();
+    const every = await readEveryCourse(fixtureSource(fixture.root, fs));
+    if (every.kind === "root-failure") throw every.error;
+    const tree = every.courses.find((course) => course.kind === "course")?.tree;
+    const found = tree === undefined ? undefined : findLesson(tree, "second-lesson");
+    const check = found?.node.lesson.checks.find(
+      (candidate): candidate is QuizCheck => candidate.kind === "quiz",
+    );
+    if (found === undefined || check === undefined) throw new Error("no fixture quiz");
+    const quiz = await readQuizFile(fs, fixture.root, found.node.dir);
+    const view = toQuizView(quizViewData(quiz, check, progress, null));
+    return renderToStaticMarkup(createElement(Fragment, null, ...viewNodes(view)));
+  }
+
+  function viewNodes(view: QuizView): ReactNode[] {
+    return [
+      JSON.stringify({ ...view, questions: null, review: null }),
+      ...view.questions.flatMap((question) => [
+        question.prompt,
+        ...question.options.map((o) => o.text),
+      ]),
+      ...(view.review ?? []).map((entry) => entry.explanation),
+    ];
+  }
+
+  it("carries no explanation before the quiz is passed or closed", async () => {
+    const rendered = await renderedQuiz({ failedCount: 0, hasPassed: false, isClosed: false });
+
+    expect(rendered).not.toContain("CANARY-");
+    expect(rendered).toContain("Which option is right?");
+  });
+
+  it("carries the explanation once the quiz is closed, so the canary can be found", async () => {
+    const rendered = await renderedQuiz({ failedCount: 3, hasPassed: false, isClosed: true });
+
+    expect(rendered).toContain("CANARY-CHECKS-7");
   });
 });

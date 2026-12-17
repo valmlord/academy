@@ -7,6 +7,8 @@ import {
   lastAttemptNote,
   passedThenFailedNote,
   passedThenRunnerErrorNote,
+  quizNotSentWord,
+  takeQuizLabel,
 } from "@/lib/copy";
 // Types only: check-state.ts is a server module, and a value import would bring the database
 // package into the browser bundle.
@@ -34,7 +36,13 @@ export interface RowMetaItem {
 }
 
 export interface RowPanelItem {
-  kind: "closed-note" | "sticky-pass-note" | "grader-message" | "raw-error" | "attempt-counter";
+  kind:
+    | "closed-note"
+    | "sticky-pass-note"
+    | "grader-message"
+    | "raw-error"
+    | "attempt-counter"
+    | "take-quiz";
   text: string;
 }
 
@@ -69,12 +77,27 @@ export function checkRowView(input: CheckRowInput): CheckRowView {
   const result = latestKnownResult(check, attemptCheck);
   const hasPassed = hasCheckPassed(check, result);
   const status = checkStatus(check, attemptCheck, result, hasPassed);
+  const isQuiz = check.kind === "quiz";
   return {
     icon: STATUS_ICONS[status],
-    word: checkStatusWords[status],
+    // quiz.md "Quiz check row in Проверки": a quiz is answered, never run.
+    word: isQuiz && status === "notRun" ? quizNotSentWord : checkStatusWords[status],
     meta: metaItems(input, status, hasPassed),
-    panel: panelItems(check, status, result),
+    panel: isQuiz ? quizPanelItems(check, hasPassed) : panelItems(check, status, result),
   };
+}
+
+/**
+ * The counter, then "Пройти квиз" while an attempt can be made. No closed note: it speaks of the
+ * working folder and the environment, which a quiz does not use.
+ */
+function quizPanelItems(check: CheckView, hasPassed: boolean): RowPanelItem[] {
+  const counter: RowPanelItem = {
+    kind: "attempt-counter",
+    text: failedAttemptsCounter(check.failedCount, check.attemptLimit),
+  };
+  if (hasPassed || check.isClosed) return [counter];
+  return [counter, { kind: "take-quiz", text: takeQuizLabel }];
 }
 
 /**

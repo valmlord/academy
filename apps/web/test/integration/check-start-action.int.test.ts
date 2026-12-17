@@ -51,7 +51,7 @@ const COMMAND_LESSON: Lesson = {
   ...readyLesson("command-lesson", [commandCheck("a"), commandCheck("b")]),
   workspace: WORKSPACE,
 };
-// Refused: quiz is not a shipped kind, so no check is in the next run.
+// Refused: a quiz is counted but never in a run (#36), so no check is in the next run.
 const QUIZ_LESSON: Lesson = {
   ...readyLesson("quiz-lesson", [quizCheck("q")]),
   workspace: WORKSPACE,

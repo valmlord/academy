@@ -1,12 +1,19 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { commandCheck, lessonFacts, quizCheck, repeated } from "@/test/progress-facts";
+import {
+  bugHuntCheck,
+  commandCheck,
+  lessonFacts,
+  quizCheck,
+  repeated,
+} from "@/test/progress-facts";
 import { evaluateLesson } from "../progress/rules";
-import { DuplicateIncludedCheckError, planAttempt } from "./start";
+import { DuplicateIncludedCheckError, planAttempt, previousRunStartedAt } from "./start";
 
 describe("planAttempt", () => {
   it("U-plan-1 refuses a run with no check in it", () => {
-    const onlyUnshipped = evaluateLesson(lessonFacts([quizCheck("q")], []));
+    // A quiz is counted but never joins a run (ADR-0007 as amended by #36).
+    const onlyQuiz = evaluateLesson(lessonFacts([quizCheck("q")], []));
     const onlyClosed = evaluateLesson(
       lessonFacts(
         [commandCheck("a", { limit: 1 })],
@@ -14,7 +21,7 @@ describe("planAttempt", () => {
       ),
     );
 
-    const plans = [planAttempt(onlyUnshipped), planAttempt(onlyClosed)];
+    const plans = [planAttempt(onlyQuiz), planAttempt(onlyClosed)];
 
     expect(plans).toEqual([
       { kind: "refused", reason: "no-check-in-next-run" },
@@ -33,8 +40,8 @@ describe("planAttempt", () => {
 
   it("U-plan-3 lists ids and kinds in lesson order", () => {
     const evaluation = evaluateLesson(
-      lessonFacts([commandCheck("b"), quizCheck("a"), commandCheck("c")], [], {
-        shippedKinds: new Set(["command", "quiz"]),
+      lessonFacts([commandCheck("b"), bugHuntCheck("a"), commandCheck("c")], [], {
+        shippedKinds: new Set(["command", "bug-hunt"]),
       }),
     );
 
@@ -43,7 +50,34 @@ describe("planAttempt", () => {
     expect(plan).toEqual({
       kind: "insert",
       includedCheckIds: ["b", "a", "c"],
-      includedCheckKinds: ["command", "quiz", "command"],
+      includedCheckKinds: ["command", "bug-hunt", "command"],
     });
+  });
+});
+
+describe("previousRunStartedAt", () => {
+  it("U-st1 takes the last run's start, not a later quiz record's", () => {
+    const { attempts } = lessonFacts(
+      [commandCheck("a"), quizCheck("q", { limit: 3 })],
+      [
+        { results: [{ checkId: "a", status: "failed" }] },
+        { results: [{ checkId: "q", kind: "quiz", status: "failed" }] },
+      ],
+    );
+    const [run, quizRecord] = attempts;
+
+    const since = previousRunStartedAt(attempts);
+
+    expect(quizRecord?.startedAt.getTime()).toBeGreaterThan(run?.startedAt.getTime() ?? 0);
+    expect(since).toEqual(run?.startedAt);
+  });
+
+  it("is null when the only earlier attempts are quiz records", () => {
+    const { attempts } = lessonFacts(
+      [quizCheck("q", { limit: 3 })],
+      [{ results: [{ checkId: "q", kind: "quiz", status: "failed" }] }],
+    );
+
+    expect(previousRunStartedAt(attempts)).toBeNull();
   });
 });

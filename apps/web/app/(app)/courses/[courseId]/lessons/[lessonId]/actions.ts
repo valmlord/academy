@@ -14,12 +14,15 @@ import {
   productionCheckStartDeps,
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
-import { getCourseById } from "@/lib/course/server";
+import { getCourseById, getQuizFile } from "@/lib/course/server";
 import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
 } from "@/lib/progress/lesson-started";
+import { createQuizRead } from "@/lib/quiz/read";
+import { createQuizSend } from "@/lib/quiz/send";
+import { type QuizAnswer, type QuizView, toQuizAnswer, toQuizView } from "@/lib/quiz/view";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
@@ -37,7 +40,7 @@ import {
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1), check reads and check start. Each
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, check start and quiz send. Each
 // passes the data access layer's session read in, which the logic calls first; the arguments are
 // typed unknown because a browser can send anything.
 
@@ -72,6 +75,15 @@ const checkStart = createCheckStartAction({
   launch: launchCheckRun,
   log: (line) => console.error(line),
 });
+
+const quizDeps = {
+  getCourseById,
+  getQuizFile,
+  db: getDb,
+  log: (line: string) => console.error(line),
+};
+const quizSend = createQuizSend(quizDeps);
+const quizRead = createQuizRead(quizDeps);
 
 export async function peekEnvironment(
   courseId: unknown,
@@ -153,4 +165,21 @@ export async function startLessonCheck(
   lessonId: unknown,
 ): Promise<StartCheckResult> {
   return checkStart(() => getSession(), courseId, lessonId);
+}
+
+export async function sendQuizAnswers(
+  courseId: unknown,
+  lessonId: unknown,
+  body: unknown,
+): Promise<QuizAnswer> {
+  return toQuizAnswer(await quizSend(() => getSession(), courseId, lessonId, body));
+}
+
+/** The quiz as the page shows it on load; null when it cannot be read, which the panel shows as its load error. */
+export async function readLessonQuiz(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<QuizView | null> {
+  const result = await quizRead(() => getSession(), courseId, lessonId);
+  return result.kind === "view" ? toQuizView(result.view) : null;
 }
