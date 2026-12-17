@@ -75,13 +75,13 @@ const QuizSendBody = z.strictObject({
     .refine((answers) => Object.keys(answers).length <= MAX_QUESTIONS),
 });
 
-interface QuizTarget {
+export interface QuizTarget {
   target: OutcomeTarget;
   check: QuizCheck;
   lessonDir: string;
 }
 
-async function findQuizTarget(
+export async function findQuizTarget(
   getCourseById: QuizSendDeps["getCourseById"],
   userId: string,
   courseId: unknown,

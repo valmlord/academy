@@ -218,6 +218,49 @@ export const taskTabLabel = "Задание";
 export const checksTabLabel = "Проверки";
 export const checksRunningTabSuffix = ", идёт проверка";
 export const checksHeading = "Проверки";
+// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz tab, its header, results and
+// errors. Every number follows "из", a colon or a word that takes no plural form.
+export const quizTabLabel = "Квиз";
+export function quizRequiredLine(required: number, total: number): string {
+  return `Нужно ${required} из ${total}`;
+}
+export function quizAttemptLine(attempt: number, limit: number | null): string {
+  return limit === null ? `Попытка ${attempt}` : `Попытка ${attempt} из ${limit}`;
+}
+export function quizScoreLine(correct: number, total: number, required: number | null): string {
+  const score = `Верно ${correct} из ${total}.`;
+  return required === null ? score : `${score} Нужно ${required}.`;
+}
+export const quizKeptAnswersLine =
+  "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.";
+export const quizKeptAnswersNoLimitLine =
+  "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения.";
+export const quizPassedTitle = "Квиз пройден";
+export const quizClosedTitle = "Квиз не пройден: попытки исчерпаны";
+export const quizReviewBelowLine = "Ниже верные ответы и пояснения.";
+export const quizRefusedTitle = "Ответы не приняты: квиз изменился в другой вкладке.";
+export function quizLastResultLine(scoreLine: string): string {
+  return `Последний результат: ${scoreLine}`;
+}
+export function quizUnansweredTitle(count: number): string {
+  return `Ответьте на все вопросы: осталось ${count}`;
+}
+export const quizSendErrorTitle = "Ответы не отправлены. Попробуйте снова.";
+export const quizLoadErrorTitle = "Не удалось загрузить квиз";
+export const quizSendLabel = "Отправить ответы";
+export const quizSendingLabel = "Отправляем...";
+export function quizQuestionHeading(index: number, total: number): string {
+  return `Вопрос ${index} из ${total}`;
+}
+export const quizExactSetNote = "Засчитывается только точный набор ответов";
+export const quizVerdictWords = { correct: "Верно", wrong: "Неверно" } as const;
+export const quizYourAnswerMark = "Ваш ответ";
+export const quizCorrectAnswerMark = "Верный ответ";
+export const quizExplanationHeading = "Пояснение";
+export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Quiz check row in Проверки".
+export const quizNotSentWord = "Ответы не отправлялись";
+export const takeQuizLabel = "Пройти квиз";
 
 // design/pages/lesson/acceptance.md, Copy "check-state error (Проверки; #406)": the title of the
 // checks panel's Alert after a load that could not read the check state (B28).

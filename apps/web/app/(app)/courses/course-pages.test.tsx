@@ -19,6 +19,7 @@ import {
   otherCoursesHeading,
   prerequisiteNotePrefix,
   progressUnavailableTitle,
+  quizTabLabel,
   retryLabel,
   runChecksLabel,
   taskTabLabel,
@@ -104,6 +105,9 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
     readLessonCheckState: (courseId: unknown, lessonId: unknown) =>
       reads.readCheckState(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
+    // The quiz read reaches the database; null is the panel's load error, which QP-load covers.
+    readLessonQuiz: vi.fn(async () => null),
+    sendQuizAnswers: vi.fn(),
   };
 });
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
@@ -537,8 +541,9 @@ describe("the lesson page's tabs and line", () => {
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
     render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
 
+    // The fixture lesson has a quiz check, so its tab list ends with Квиз (#36).
     expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel, checksTabLabel],
+      names: [theoryTabLabel, taskTabLabel, checksTabLabel, quizTabLabel],
       selected: checksTabLabel,
     });
     expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toHaveAttribute(

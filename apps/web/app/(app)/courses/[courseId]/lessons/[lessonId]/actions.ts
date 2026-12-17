@@ -20,7 +20,9 @@ import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
 } from "@/lib/progress/lesson-started";
-import { createQuizSend, type QuizSendResult } from "@/lib/quiz/send";
+import { createQuizRead } from "@/lib/quiz/read";
+import { createQuizSend } from "@/lib/quiz/send";
+import { type QuizAnswer, type QuizView, toQuizAnswer, toQuizView } from "@/lib/quiz/view";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
@@ -74,12 +76,14 @@ const checkStart = createCheckStartAction({
   log: (line) => console.error(line),
 });
 
-const quizSend = createQuizSend({
+const quizDeps = {
   getCourseById,
   getQuizFile,
   db: getDb,
-  log: (line) => console.error(line),
-});
+  log: (line: string) => console.error(line),
+};
+const quizSend = createQuizSend(quizDeps);
+const quizRead = createQuizRead(quizDeps);
 
 export async function peekEnvironment(
   courseId: unknown,
@@ -167,6 +171,15 @@ export async function sendQuizAnswers(
   courseId: unknown,
   lessonId: unknown,
   body: unknown,
-): Promise<QuizSendResult> {
-  return quizSend(() => getSession(), courseId, lessonId, body);
+): Promise<QuizAnswer> {
+  return toQuizAnswer(await quizSend(() => getSession(), courseId, lessonId, body));
+}
+
+/** The quiz as the page shows it on load; null when it cannot be read, which the panel shows as its load error. */
+export async function readLessonQuiz(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<QuizView | null> {
+  const result = await quizRead(() => getSession(), courseId, lessonId);
+  return result.kind === "view" ? toQuizView(result.view) : null;
 }

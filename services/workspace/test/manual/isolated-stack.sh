@@ -428,7 +428,7 @@ run_e2e_stages() {
     "SEED_PASSWORD=$seed_password" "E2E_BASE_URL=http://127.0.0.1:$WEB_PORT_T31" E2E_TERMINAL=1 E2E_WEBKIT=1
     E2E_FIREFOX=1 E2E_DISPOSABLE_STACK=1)
   if "${e2e_env[@]}" pnpm seed; then echo "$PREFIX OK seed"; else echo "$PREFIX FAIL seed"; status=1; fi
-  if "${e2e_env[@]}" pnpm test:e2e; then echo "$PREFIX OK e2e"; else echo "$PREFIX FAIL e2e"; status=1; fi
+  if "${e2e_env[@]}" ${design_shots:+"E2E_DESIGN_SHOTS_DIR=$design_shots"} pnpm test:e2e; then echo "$PREFIX OK e2e"; else echo "$PREFIX FAIL e2e"; status=1; fi
   if [ -n "$with_handover" ]; then
     rm -f apps/web/test-results/handover.json
     if "${e2e_env[@]}" E2E_HANDOVER=1 ${E2E_HANDOVER_REPETITIONS:+"E2E_HANDOVER_REPETITIONS=$E2E_HANDOVER_REPETITIONS"} \
