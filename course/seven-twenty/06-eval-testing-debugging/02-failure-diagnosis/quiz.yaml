@@ -1,0 +1,178 @@
+version: 1
+questions:
+  - id: ccd-silent-truncation
+    type: single
+    prompt: |
+      A non-streaming endpoint generates quarterly reports and stores every HTTP 200 response
+      as a finished report. Some stored reports end mid-sentence. Their logged responses show
+      `stop_reason: "max_tokens"`.
+
+      What fixes the cause?
+    options:
+      - { id: a, text: "Check that each report ends with a full stop before storing it; regenerate it if not" }
+      - { id: b, text: "Read `stop_reason`, since `max_tokens` means incomplete: continue the reply or flag it" }
+      - { id: c, text: "Raise `max_tokens` to the model maximum and leave the storing logic as it is now" }
+      - { id: d, text: "Switch to streaming, since long non-streaming replies get cut off by HTTP timeouts" }
+    correct: [b]
+    explanation: |
+      `stop_reason` есть в каждом успешном ответе и говорит, почему генерация остановилась;
+      документация велит проверять его, чтобы решить, брать ответ как есть, продолжить его или
+      повторить. Здесь причина в интеграции: код сохраняет любой ответ 200 как готовый.
+      Решают по `stop_reason`, а не по содержимому ответа: точка в конце не доказывает, что
+      отчёт полный, а `max_tokens` это детерминированная остановка, и повтор того же запроса
+      вернёт такой же обрыв. Таймаут HTTP пришёл бы ошибкой, а не ответом 200 с
+      `stop_reason: "max_tokens"`, и streaming лимит `max_tokens` не снимает. Больший лимит
+      уменьшает число обрывов, но код по-прежнему сохранит обрезанный отчёт как готовый.
+      Источник: Claude API Docs, Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+
+  - id: ccd-refusal-monitoring
+    type: multiple
+    prompt: |
+      The error dashboard of a Q&A app shows 0 errors, but users report blank answers. The
+      logged responses for those answers are HTTP 200 with `stop_reason: "refusal"`.
+
+      Which TWO changes address the cause? Select TWO.
+    options:
+      - { id: a, text: "Detect refusals by an empty reply or an apology phrase, and log each of them" }
+      - { id: b, text: "Branch in code on `stop_reason` and give refusals their own handling path" }
+      - { id: c, text: "Count refusals as their own metric, separate from the rate of 5xx responses" }
+      - { id: d, text: "Parse `stop_details.explanation` and route each refusal by the reason it gives" }
+    correct: [b, c]
+    explanation: |
+      Отказ приходит как обычный ответ HTTP 200, поэтому мониторинг по ошибкам и 5xx его не
+      видит. Документация: "Instrument refusals as their own signal" и "Branch on `stop_reason`
+      ... not on `content`": пустой текст или извинение ненадёжный признак, а текст отказа не
+      стабилен. По той же причине `explanation` показывают, но не парсят: маршрутизация по его
+      тексту сломается, когда формулировка изменится.
+      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+
+  - id: ccd-reasoning-extraction
+    type: single
+    prompt: |
+      A support-reply generator returns JSON with a `reasoning` field, filled before the `reply`
+      field and logged for QA. Some calls end with `stop_reason: "refusal"` and
+      `stop_details.category` set to `"reasoning_extraction"`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Retry each refused call on the fallback model recommended for its refusal category" }
+      - { id: b, text: "Resend the same request; a refusal like this one is usually a one-off event" }
+      - { id: c, text: "Serve a canned reply for every refused call and keep the output schema as it is" }
+      - { id: d, text: "Drop the `reasoning` field from the schema and prompt; ask for a short explanation" }
+    correct: [d]
+    explanation: |
+      Категория `reasoning_extraction` "usually comes from a prompt that asks the model to put
+      its thinking or reasoning in the output", и документация прямо называет поле `reasoning`
+      в JSON. У этой категории нет рекомендованной fallback-модели: менять нужно промпт, а не
+      модель. Короткое объяснение или доказательства просить можно. Повтор того же запроса
+      обычно даёт новый отказ, а заготовленный ответ прячет причину.
+      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+
+  - id: ccd-format-drift
+    type: single
+    prompt: |
+      A ticket-triage endpoint asks for JSON in its prompt and parses the reply. About 2% of
+      replies wrap the JSON in a sentence of prose, and the parse fails.
+
+      What fixes the cause on current models?
+    options:
+      - { id: a, text: "Add an all-caps line to the system prompt: ONLY OUTPUT VALID JSON" }
+      - { id: b, text: "Prefill the assistant turn with `{` so the reply must start as JSON" }
+      - { id: c, text: "Use structured outputs; still handle refusal and `max_tokens` stops" }
+      - { id: d, text: "Set `temperature` to 0 to get the same reply format back on each call" }
+    correct: [c]
+    explanation: |
+      Документация: если нужен всегда валидный JSON по схеме, берите structured outputs, а не
+      приёмы промпта; они дают "guaranteed schema compliance". Остаются отказ и обрыв по
+      `max_tokens`, их обрабатывают в коде. Префилл на текущих моделях отклоняется с ошибкой
+      400. `temperature` на текущих моделях убран, а `temperature = 0` "never guaranteed
+      identical outputs". Строка капсом остаётся просьбой к модели.
+      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
+
+  - id: ccd-structured-output-residuals
+    type: multiple
+    prompt: |
+      A team moved its extraction service to structured outputs with a JSON schema.
+
+      Which TWO failures can still happen and need handling in code? Select TWO.
+    options:
+      - { id: a, text: "A reply cut off at `max_tokens`, whose JSON is incomplete and fails the schema" }
+      - { id: b, text: "A complete `end_turn` reply that leaves out a property the schema marks as required" }
+      - { id: c, text: "A complete reply in which a field typed as a number holds the string \"12\"" }
+      - { id: d, text: "An enum value \"needs Review\" returned where the schema lists \"needs review\"" }
+    correct: [a, d]
+    explanation: |
+      Structured outputs гарантируют валидный JSON, типы полей и обязательные поля ("Type safe:
+      Guaranteed field types and required fields"). Раздел Invalid outputs называет, что
+      остаётся: отказ (он важнее схемы), обрыв по `max_tokens` (вывод может быть неполным) и
+      регистр значений `enum` и `const`, обычно первой буквы слова после пробела. Поэтому enum
+      сравнивают без учёта регистра.
+      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+  - id: ccd-tool-not-called
+    type: single
+    prompt: |
+      A delivery-support agent answers "Where is my parcel?" from general knowledge instead of
+      calling `track_parcel`. The tool's description is "Parcel tracking."
+
+      What fixes the cause?
+    options:
+      - { id: a, text: "Rewrite the description: what it returns, when to use it and when not, its parameters" }
+      - { id: b, text: "Force `tool_choice` to `track_parcel` on every request so the tool always gets called" }
+      - { id: c, text: "Add a system prompt line telling the agent to use its tools whenever helpful" }
+      - { id: d, text: "Move `track_parcel` to the top of the `tools` array so the model considers it first" }
+    correct: [a]
+    explanation: |
+      Описание инструмента это "by far the most important factor in tool performance": оно
+      должно говорить, что инструмент делает, когда его использовать и когда нет, и что значит
+      каждый параметр. Принудительный `tool_choice` (`tool` или `any`) на новейших моделях
+      возвращает 400, а где он работает, вызывает инструмент на каждом ходу, включая
+      посторонние вопросы. Общая строка в системном промпте не говорит, когда нужен именно
+      этот инструмент, а место в массиве `tools` не заменяет описание, которое документация
+      называет главным фактором: по "Parcel tracking." модель всё так же не знает, когда звать
+      инструмент.
+      Источник: Claude API Docs, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
+
+  - id: ccd-stateless-history
+    type: single
+    prompt: |
+      A chat app forgets on turn 6 the name a user gave on turn 1. Each logged request holds
+      only the system prompt and the latest user message.
+
+      What is the cause, and what is the fix?
+    options:
+      - { id: a, text: "Model-side context loss; move to a model with a much larger context window" }
+      - { id: b, text: "An integration bug; send a conversation ID so the API restores earlier turns" }
+      - { id: c, text: "An integration bug; turn on prompt caching so the API keeps earlier turns" }
+      - { id: d, text: "An integration bug; the API is stateless, so resend the history each time" }
+    correct: [d]
+    explanation: |
+      Messages API поддерживает "stateless multi-turn conversations": API не хранит разговор
+      между запросами, и каждый запрос должен нести всю историю. В логе её нет, значит ошибка в
+      слое интеграции, а не в выводе модели. Большее окно ничего не даст: истории в запросе
+      нет вовсе. Слой назван верно в b, c и d, но исправление верно только в d: ни
+      идентификатор разговора, ни кеширование не делают API хранилищем разговора, историю
+      несёт сам запрос.
+      Источник: Claude API Docs, Create a Message, https://platform.claude.com/docs/en/api/messages/create
+
+  - id: ccd-grounding
+    type: single
+    prompt: |
+      An assistant answers questions about 60-page supplier contracts. It sometimes cites clause
+      numbers that do not exist in the contract.
+
+      Which change addresses the cause?
+    options:
+      - { id: a, text: "Set `temperature` to 0 to keep the assistant close to the wording of the contract" }
+      - { id: b, text: "Raise `max_tokens` so the assistant has room for a more thorough, careful answer" }
+      - { id: c, text: "Extract verbatim quotes first, answer only from them with citations, allow \"not found\"" }
+      - { id: d, text: "Add a firm instruction to the system prompt: never invent clause numbers, dates or facts" }
+    correct: [c]
+    explanation: |
+      Для длинных документов документация советует сначала извлечь дословные цитаты и строить
+      ответ на них, подкреплять каждое утверждение цитатой (без цитаты утверждение отзывается) и
+      явно разрешить ответ "не знаю". Эти приёмы сильно снижают галлюцинации, хотя не убирают
+      их полностью. `temperature` на текущих моделях убран и к тому же не привязывает ответ к
+      тексту договора, длина ответа не связана с выдуманными номерами, а запрет "не выдумывай"
+      остаётся просьбой.
+      Источник: Claude API Docs, Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations

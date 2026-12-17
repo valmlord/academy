@@ -1,0 +1,52 @@
+id: ccd-api-keys
+title: "Ключи Claude API: back end, типы и scope ключей, окружения, ротация, утечка, мониторинг"
+type: quiz
+outcomes:
+  - "Выбирает обращение с ключами и учётными данными: вызов через свой back end, ключ разработчика на один workspace вместо admin-ключа, разделение окружений, ротация и срок действия, реакция на утечку, мониторинг по ключу."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-guardrails-privilege
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: API Key and Credential Handling"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Authentication (два вида ключей, вызов из своего back end, CLI sign-in, Workload Identity Federation, App Attest)"
+    url: https://platform.claude.com/docs/en/manage-claude/authentication
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Developer API keys (типы, scope, anthropic-workspace-id, срок действия, disable и delete, замена workspace-ключа)"
+    url: https://platform.claude.com/docs/en/manage-claude/api-keys
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Admin API keys and tokens (не вызывает Claude, без scope, создаёт только admin, токен org:admin)"
+    url: https://platform.claude.com/docs/en/manage-claude/admin-api-keys
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Admin API (ключи создаются в Console, Admin API только читает, переименовывает и меняет статус)"
+    url: https://platform.claude.com/docs/en/manage-claude/admin-api
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Workspaces (разделение окружений, лимиты расходов и rate limits на workspace)"
+    url: https://platform.claude.com/docs/en/manage-claude/workspaces
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Usage and Cost Analytics API (beta; группировка по API-ключу; нужны учётные данные admin)"
+    url: https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Usage and Cost API (legacy)"
+    url: https://platform.claude.com/docs/en/manage-claude/usage-cost-api
+    checkedAt: "2026-12-17"
+  - title: "Claude Help Center: API key best practices: keep your keys safe and secure (отдельные ключи по целям, утечка на GitHub, автоматическая деактивация)"
+    url: https://support.claude.com/en/articles/9767949
+    checkedAt: "2026-12-17"
+  - title: "GitHub changelog 2026-10-13: Secret scanning blocks Anthropic keys by default (push protection)"
+    url: https://github.blog/changelog/2026-10-13-secret-scanning-blocks-anthropic-keys-by-default-adds-salesforce
+    checkedAt: "2026-12-17"
+  - title: "Claude API: App Attest for iOS and macOS apps (Swift-пакет в beta, бета-версии OS 27, физическое устройство)"
+    url: https://platform.claude.com/docs/en/manage-claude/app-attest
+    checkedAt: "2026-12-17"
+checks:
+  - id: api-keys-quiz
+    title: "Квиз: где живёт ключ, типы и scope, окружения, ротация, утечка, мониторинг"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3
