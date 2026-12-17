@@ -1,7 +1,8 @@
 import { mkdirSync, rmSync } from "node:fs";
+import type { LessonProgressStatus } from "@academy/db";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import {
   brandName,
@@ -12,15 +13,21 @@ import {
   homeTitle,
   lessonTabsLabel,
   m0LessonNote,
+  moduleAvailableLabel,
+  modulePreparingLabel,
   noCountedCheckNote,
   otherCoursesHeading,
+  prerequisiteNotePrefix,
+  progressUnavailableTitle,
   retryLabel,
   runChecksLabel,
   taskTabLabel,
   theoryTabLabel,
 } from "@/lib/copy";
 import { CourseRootReadError } from "@/lib/course/errors";
+import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
+import type { ProgressRead } from "@/lib/progress/stored-progress";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import { idleState, stateResult } from "@/test/check-bar-machine";
@@ -35,6 +42,7 @@ import {
 } from "@/test/course-fixture";
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { progressServerFake, useStoredProgress } from "@/test/progress-server-fake";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
 import CatalogPage from "./[courseId]/page";
@@ -44,13 +52,18 @@ import CatalogPage from "./[courseId]/page";
 // shows the course error, the readable course beside it renders. Then the layout's top bar, which reads no course.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+// Without it the catalog's progress read would reach the real database, fail and draw AC9.
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -307,6 +320,133 @@ describe("the catalog page's module sections", () => {
   });
 });
 
+describe("the catalog page over stored progress", () => {
+  afterEach(() => {
+    useStoredProgress(FIRST_RUN_PROGRESS);
+  });
+
+  const storedRead = (rows: [string, LessonProgressStatus][]): ProgressRead => ({
+    kind: "read",
+    progress: new Map([[FIXTURE_COURSE_ID, new Map(rows)]]),
+  });
+
+  async function renderCatalog(progress: ProgressRead): Promise<HTMLElement> {
+    useStoredProgress(progress);
+    render(await CatalogPage(catalogProps(FIXTURE_COURSE_ID)));
+    return screen.getByRole("main");
+  }
+
+  // The li of a lesson row in the "00. Basics" section, found by the row link's href.
+  function lessonItem(lessonId: string): HTMLElement {
+    const section = screen.getByRole("region", { name: "00. Basics" });
+    const href = `/courses/${FIXTURE_COURSE_ID}/lessons/${lessonId}`;
+    const row = section.querySelector(`a[data-slot="item"][href="${href}"]`);
+    const item = row?.closest("li");
+    if (!(item instanceof HTMLElement)) throw new Error(`no catalog row for lesson ${lessonId}`);
+    return item;
+  }
+
+  function badgesOf(element: HTMLElement): (string | null)[][] {
+    return Array.from(element.querySelectorAll('[data-slot="badge"]')).map((badge) => [
+      badge.textContent,
+      badge.getAttribute("data-variant"),
+      badge.getAttribute("data-tone"),
+      badge.querySelector("svg[data-status]")?.getAttribute("data-status") ?? null,
+    ]);
+  }
+
+  // The first row (no row stored) pins the first-run Badge and was green before this change too;
+  // the other three guard the status table. Each name prints the expected [text, data-variant,
+  // data-tone, icon].
+  it.each<[LessonProgressStatus | null, (string | null)[], string[]]>([
+    [null, ["Не начат", "outline", "muted", null], []],
+    ["in-progress", ["В процессе", "secondary", null, null], []],
+    [
+      "completed",
+      ["Пройден", "success", null, "success"],
+      ["bg-success", "text-success-foreground"],
+    ],
+    [
+      "not-passed",
+      ["Не пройден", "outline", "destructive", "destructive"],
+      ["text-destructive", "border-destructive"],
+    ],
+  ])(
+    "on a lesson stored as %s shows the status Badge %j (AC3, AC7)",
+    async (row, badge, classes) => {
+      await renderCatalog(storedRead(row === null ? [] : [[FIRST_LESSON_ID, row]]));
+
+      const rowLink = lessonItem(FIRST_LESSON_ID).querySelector('a[data-slot="item"]');
+      if (!(rowLink instanceof HTMLElement)) throw new Error("no first-lesson row link");
+      expect(badgesOf(rowLink)).toEqual([badge]);
+      if (classes.length > 0) {
+        expect(rowLink.querySelector('[data-slot="badge"]')).toHaveClass(...classes);
+      }
+    },
+  );
+
+  it("leaves a completed prerequisite out of the note, and drops the note when none is left (AC5)", async () => {
+    const main = await renderCatalog(storedRead([[FIRST_LESSON_ID, "completed"]]));
+
+    expect(lessonItem(SECOND_LESSON_ID).querySelector("p")).toBeNull();
+    expect(main).not.toHaveTextContent("Сначала пройдите");
+  });
+
+  it("keeps a not-passed prerequisite in the note (AC5, #state-failed-lesson)", async () => {
+    await renderCatalog(
+      storedRead([
+        [FIRST_LESSON_ID, "not-passed"],
+        [SECOND_LESSON_ID, "in-progress"],
+      ]),
+    );
+
+    const second = lessonItem(SECOND_LESSON_ID);
+    const note = second.querySelector("p");
+    expect(note?.textContent).toBe(`${prerequisiteNotePrefix}First lesson`);
+    expect(note?.querySelector("a")).toHaveAttribute(
+      "href",
+      `/courses/${FIXTURE_COURSE_ID}/lessons/${FIRST_LESSON_ID}`,
+    );
+    expect(badgesOf(second).map(([text]) => text)).toEqual(["В процессе"]);
+  });
+
+  it('shows "Прогресс недоступен" once under the description, with no status Badge and no prerequisite note, and keeps every row a link (AC9)', async () => {
+    const main = await renderCatalog({ kind: "failed" });
+
+    const notes = within(main).getAllByText(progressUnavailableTitle);
+    expect(notes).toHaveLength(1);
+    const line = notes[0]?.closest("p");
+    expect(line?.previousElementSibling).toHaveTextContent("A course for tests.");
+    expect(line?.querySelector('svg[data-status="info"]')).not.toBeNull();
+    expect(line?.querySelector("button")).toBeNull();
+    for (const lessonId of [FIRST_LESSON_ID, SECOND_LESSON_ID]) {
+      const item = lessonItem(lessonId);
+      expect(item.querySelector('[data-slot="badge"], [data-slot="item-actions"]')).toBeNull();
+      expect(item.querySelector("a")).toHaveAttribute(
+        "href",
+        `/courses/${FIXTURE_COURSE_ID}/lessons/${lessonId}`,
+      );
+    }
+    expect(main).not.toHaveTextContent("Сначала пройдите");
+    expect(within(main).getAllByText(moduleAvailableLabel).length).toBeGreaterThan(0);
+    expect(within(main).getAllByText(modulePreparingLabel).length).toBeGreaterThan(0);
+  });
+
+  it("reads the stored progress of the session's user", async () => {
+    vi.mocked(requireSession).mockResolvedValueOnce({
+      ...SESSION,
+      user: { ...SESSION.user, id: "user-2" },
+    });
+    const spy = vi.spyOn(progressServerFake, "getStoredProgress");
+    onTestFinished(() => spy.mockRestore());
+
+    await renderCatalog(FIRST_RUN_PROGRESS);
+
+    expect(spy).toHaveBeenCalledWith("user-2");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the lesson page's breadcrumb", () => {
   it("names the course crumb by the course title and links both crumbs into the URL's course", async () => {
     render(await LessonPage(lessonProps(FIXTURE_COURSE_ID)));
@@ -421,7 +561,12 @@ describe("the lesson page's tabs and line", () => {
       names: [theoryTabLabel, taskTabLabel],
       selected: theoryTabLabel,
     });
-    expect(screen.getByText(noCountedCheckNote)).toBeInTheDocument();
+    const note = screen.getByText(noCountedCheckNote);
+    expect(note.tabIndex, "not focusable").toBe(-1);
+    expect(
+      note.closest('[aria-live], [role="status"], [role="alert"]'),
+      "not inside a live region",
+    ).toBeNull();
     expect(screen.queryByText(m0LessonNote)).toBeNull();
   });
 

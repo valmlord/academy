@@ -97,6 +97,7 @@ const TERMINAL_SPECS = [
   /region-keys\.spec\.ts/,
   /environment-actions\.spec\.ts/,
   /check-run\.spec\.ts/,
+  /bug-hunt\.spec\.ts/,
 ];
 const REGION_KEYS_SPEC = /region-keys\.spec\.ts/;
 

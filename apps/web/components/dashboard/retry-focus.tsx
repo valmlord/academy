@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import { DASHBOARD_STATUS_ID } from "@/components/dashboard/frame";
+import { PROGRESS_ERROR_BLOCK_SELECTOR } from "@/components/dashboard/progress-error";
 import { isFocusLeftToRetry, RETRY_START_EVENT, takePendingRetry } from "@/components/retry-button";
 import {
   type FocusPlace,
@@ -16,10 +17,10 @@ import {
 // runs before React changes the DOM, so the focused element and the retry's block are both still attached: this
 // component takes a pending retry flag there, ahead of the fails-again effect of a pressed RetryButton that stays
 // mounted, a passive effect of the same commit, judges that retry's guard, and records where the element is: its
-// block, the Card, elsewhere in main, or outside main. componentDidUpdate then resolves the move with
-// lib/dashboard-retry-focus.ts, which holds the rules (ia.md RG1, RO1-RO5, FB1, FB2, FB5-FB7). It wraps both the
-// root error and the content, so a retry that turns one into the other updates it instead of remounting it: a
-// remount gets no snapshot and moves no focus.
+// block, the Card or the progress error, which counts as the Card (FB5), elsewhere in main, or outside main.
+// componentDidUpdate then resolves the move with lib/dashboard-retry-focus.ts, which holds the rules (ia.md RG1,
+// RO1-RO7, FB1, FB2, FB5-FB7). It wraps both the root error and the content, so a retry that turns one into the
+// other updates it instead of remounting it: a remount gets no snapshot and moves no focus.
 //
 // ES6's status container is rendered by the page shell before the Suspense boundary (#334), so it is one element
 // from the loading state on; this component writes it by id.
@@ -50,6 +51,8 @@ function placeOf(element: Element | null, layout: RetryFocusLayout): FocusPlace 
       return { kind: "block", courseId: block.courseId, index };
     }
   }
+  // FB5 counts focus in the progress error as focus in the Card, beside which alone the error is shown.
+  if (element.closest(PROGRESS_ERROR_BLOCK_SELECTOR) !== null) return { kind: "card" };
   if (
     layout.cardHeadingId !== null &&
     sectionOf(layout.cardHeadingId)?.contains(element) === true

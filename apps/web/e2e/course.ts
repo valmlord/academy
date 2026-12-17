@@ -7,8 +7,10 @@ import { readLessonText } from "../lib/course/text";
 import {
   type CatalogView,
   type DashboardView,
+  FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
+  NO_LESSON_STATUSES,
   toCatalogView,
   toDashboardView,
   toLessonView,
@@ -90,11 +92,15 @@ export async function repoCourse(): Promise<CourseTree> {
 }
 
 export async function repoCatalog(): Promise<CatalogView> {
-  return toCatalogView(await repoCourse());
+  // The chromium project runs on a fresh database before every progress writer;
+  // volume-recreated.spec.ts is skipped there and runs only in its own later stage
+  // (E2E_VOLUME_RECREATED=1): the first run.
+  return toCatalogView(await repoCourse(), FIRST_RUN_PROGRESS);
 }
 
 export async function repoDashboard(): Promise<DashboardView> {
-  return toDashboardView(await repoCourse());
+  // The chromium project runs on a fresh database before any spec writes progress: the first run.
+  return toDashboardView(await repoCourse(), NO_LESSON_STATUSES);
 }
 
 /** The titles of the lesson's check rows in order; none when the lesson has no checks tab. */
@@ -115,7 +121,7 @@ export interface RepoLesson {
 /** Every visible lesson in course order, with its view and both Markdown texts. */
 export async function repoLessons(): Promise<RepoLesson[]> {
   const course = await repoCourse();
-  const catalog = toCatalogView(course);
+  const catalog = toCatalogView(course, FIRST_RUN_PROGRESS);
   const lessons: RepoLesson[] = [];
   for (const lesson of catalog.modules.flatMap((module) => module.lessons)) {
     const found = findLesson(course, lesson.id);

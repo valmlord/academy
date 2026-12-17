@@ -46,6 +46,7 @@ The page has no flow step of its own: it is an error state of F5 and F7 (`catalo
 | F2.1 | the session Alert inside the `role="alert"` container of "Уведомления" |
 | F3.1 | the user menu button (shows the email) |
 | F3.2 | the menu item "Выйти" |
+| F26.1 | the menu item "Аккаунт" (from #223) |
 
 ## Status
 
@@ -77,7 +78,7 @@ sentence and, in way (4), "Открыть курс" wrapped in a plain `div`.
 |--------|-------|
 | Button | "Открыть курс" (`outline`, default size, as a link); "Войти снова" (sm, link) |
 | Alert | session expired in "Уведомления" (destructive) |
-| DropdownMenu | user menu: label with the email and "Выйти" (link item) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
+| DropdownMenu | user menu: label with the email, "Аккаунт" (from #223) and "Выйти" (link items) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
 
 Compositions: top bar, "Уведомления" (R2). Nothing else: no Alert in `main`, no Empty, no icon, no
 breadcrumb, no search, no "404", no destructive colour, because nothing failed (`catalog.md` F5 error
@@ -122,7 +123,7 @@ A218-3.
 - "Главная", "Академия": `/`, as on every page with the top bar. Until #220 "Курс": `/courses/[courseId]`;
   from #220 see A218-3.
 - User menu: Enter or Space opens it, focus on the first item; arrows, Home, End; Esc closes and returns
-  focus to the button; "Выйти" goes to sign-in with "Вы вышли" (F3.3).
+  focus to the button; "Аккаунт" opens `/account` (F26.1, from #223); "Выйти" goes to sign-in with "Вы вышли" (F3.3).
 - "Войти снова": `/sign-in?next=<current path, URL-encoded>` (F2.2); after sign-in the app returns to the
   same URL, which is this page again (F2.4). The prototype links
   `../sign-in/prototype.html?next=%2Fcourses%2Fai-for-developers%2Flessons%2Fno-such-lesson#state-with-next`
@@ -138,6 +139,7 @@ A218-3.
 | skip link | К содержимому |
 | top bar brand | Академия |
 | top bar nav | Главная (A218-3; until #220 also "Курс", not while the course id was unknown, R6 "Course id unknown") |
+| user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (visually hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |

@@ -13,9 +13,12 @@ import {
 const ALLOWLIST: AllowlistEntry[] = [
   { entry: "app/sign-in/page.tsx", reason: "the sign-in page itself is public" },
   {
-    entry: "app/sign-in/actions.ts#needsSeedHint",
-    reason:
-      "reveals only whether any user exists (sign-in AC5), by one existence query through getDb()",
+    entry: "app/sign-up/page.tsx",
+    reason: "public by ADR-0008 item 8 as amended by #223",
+  },
+  {
+    entry: "app/reset-password/page.tsx",
+    reason: "public by ADR-0008 item 8 as amended by #223",
   },
   {
     entry: "app/api/auth/[...all]/route.ts",

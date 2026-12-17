@@ -39,7 +39,8 @@
         "TERMINAL_RELAY_MAX_SECONDS",
         "ENVIRONMENT_START_SLOW_SECONDS",
         "CHECK_STREAM_RECONNECT_ATTEMPTS",
-        "CHECK_STATUS_TEXT_GAP_MS"
+        "CHECK_STATUS_TEXT_GAP_MS",
+        "SMTP_*"
       ]
     },
     "seed": {
@@ -49,6 +50,7 @@
     },
     "@academy/workspace#test": {
       "dependsOn": ["^build"],
+      "env": ["ACADEMY_TEST_PYTHON"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/course/**",

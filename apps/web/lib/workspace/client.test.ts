@@ -332,6 +332,45 @@ describe("workspace client stop, remove and activity", () => {
   );
 });
 
+describe("workspace client removeTranscripts", () => {
+  it("sends DELETE to the user's encoded transcripts path with the Bearer secret and answers removed on 204", async () => {
+    const { baseUrl, recorded } = await serve(noContent);
+    const { client, log } = clientFor(baseUrl);
+
+    const answer = await client.removeTranscripts("user/1 x");
+
+    expect(answer).toEqual({ kind: "removed" });
+    expect(recorded).toEqual([
+      {
+        method: "DELETE",
+        url: "/v1/users/user%2F1%20x/transcripts",
+        authorization: `Bearer ${SECRET}`,
+      },
+    ]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("answers failed for 200 instead of the contract's 204", async () => {
+    const { baseUrl } = await serve(json(200, {}));
+    const { client, log } = clientFor(baseUrl);
+
+    expect(await client.removeTranscripts("user_1")).toEqual({ kind: "failed" });
+    expect(log.mock.calls).toEqual([
+      ["web: workspace service DELETE transcripts failed: invalid response (200)"],
+    ]);
+  });
+
+  it("answers failed and logs the status for a 500", async () => {
+    const { baseUrl } = await serve(json(500, { error: { code: "internal", message: "m" } }));
+    const { client, log } = clientFor(baseUrl);
+
+    expect(await client.removeTranscripts("user_1")).toEqual({ kind: "failed" });
+    expect(log.mock.calls).toEqual([
+      ["web: workspace service DELETE transcripts failed: 500 internal"],
+    ]);
+  });
+});
+
 const SETTINGS = {
   idleStopMinutes: 30,
   idleWarningMinutes: 5,

@@ -582,3 +582,14 @@ read reads no course); item 8 (a read takes no lock and makes no Docker call); i
     (ADR-0007 item 7)."
 
 Checked and unchanged: items 3, 6, 11, 14 and 15.
+- #75 (Proposed), 2026-12-15. A lesson's `bug-hunt` check runs through the check route as a platform command check
+  (ADR-0002 item 12 as amended by #75). Proposed until Stepan accepts it in the #75 PR; the text above stays, and the
+  text here wins once accepted.
+  - Item 6, the row added by #199, "404 `check-not-found`, the lesson has no command check with that id" reads "404
+    `check-not-found`, the lesson has no command or bug-hunt check with that id".
+  - Item 14 as added by #199: "`check-not-found` when the lesson has no command check of that id" reads
+    "`check-not-found` when the lesson has no command or bug-hunt check of that id"; "`checks-missing` (the lesson's
+    `checks/` could not be read or was refused)" reads "`checks-missing` (the lesson's `checks/` or, for a bug-hunt
+    check, its answer key or the platform grader could not be read or was refused)"; "the check, `timeoutSec` from
+    `started`" reads "the check, `timeoutSec` from `started` (30 s for a bug-hunt check, which has no
+    `timeoutSec`)".

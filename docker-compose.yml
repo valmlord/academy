@@ -50,6 +50,12 @@ services:
       # Optional (ADR-0008 item 6 as amended by #331): empty or unset, web accepts loopback hosts over http only;
       # set, it also accepts that one https origin, served by a TLS proxy in front of web.
       ACADEMY_PUBLIC_ORIGIN: ${ACADEMY_PUBLIC_ORIGIN:-}
+      # Optional (ADR-0008 as amended by #223): empty, no mail is sent and web logs each link.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     # default for db; workspace-api for the workspace service.
     networks: [default, workspace-api]
     # Loopback only; 3080 so pnpm dev (3000) runs alongside.

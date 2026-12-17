@@ -12,7 +12,7 @@ const COURSE_ID = "agentic-dev";
 const LESSON = lessonWith([commandCheck("a")]);
 const CANARY = "canary-session-token-r4";
 const SESSION: SessionData = {
-  user: { id: USER_ID, email: "learner@example.com" },
+  user: { id: USER_ID, email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
 };
 

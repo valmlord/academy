@@ -1152,3 +1152,18 @@ two add up); the #393 checked list "still has no bound (#376)" (already replaced
 amendment replaces in turn); the #376 setting, its other residuals and its checked list; the #344 item 7 point "while
 a write of the driver or a try of the deadline has not settled" (it names no bound); ADR-0008 item 11 ("Pool errors
 log the code only"): this change adds no log line, only the class query-timeout of existing records.
+
+### Amended by #75 (Proposed), 2026-12-15
+
+`bug-hunt` checks are counted: the workspace service runs them as platform command checks (ADR-0002 item 12 and
+ADR-0010 item 14, both as amended by #75), so their results reach web as a command check's do. Proposed until Stepan
+accepts it in the #75 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above
+and this text wins.
+
+- Item 5 rule 1: "v1: `command`" reads "v1: `command`; `bug-hunt` from #75", and "the bug-hunt issue" reads "#75
+  bug-hunt".
+- Item 4 additions, `is_format_error`: "for a `command` check set exactly when the grader exited with code 3" reads
+  "for a `command` or `bug-hunt` check set exactly when the grader exited with code 3".
+- Item 4 additions, `message`: "for a command check its stdout" reads "for a command or bug-hunt check its stdout".
+- R34-5: "The jsonb `details` of a `command` result is NULL" reads "The jsonb `details` of a
+  `command` or `bug-hunt` result is NULL".

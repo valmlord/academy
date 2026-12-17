@@ -2,7 +2,14 @@ import "server-only";
 import { createDb, type Database } from "@academy/db";
 import { type Auth, betterAuth } from "better-auth";
 import { readPublicOrigin } from "../../server/public-origin.ts";
+import { createAccountFiles } from "../account/files";
+import { readEveryCourse } from "../course/courses";
+import { nodeCourseFs } from "../course/node-fs";
+import { courseRoot } from "../course/root";
 import { describeDbError } from "../db-error";
+import { readSmtpConfig } from "../mail/env";
+import { createMailSender } from "../mail/sender";
+import { workspaceClient } from "../workspace/client";
 import { readAuthSecret } from "./env";
 import { createAuthLog } from "./logger";
 import { createAuthOptions } from "./options";
@@ -30,8 +37,9 @@ export function getDb(): Database {
 }
 
 /**
- * The app's one Better Auth instance; throws `InvalidAuthSecretError` for a refused secret and
- * `InvalidPublicOriginError` for a refused ACADEMY_PUBLIC_ORIGIN.
+ * The app's one Better Auth instance; throws `InvalidAuthSecretError` for a refused secret,
+ * `InvalidPublicOriginError` for a refused ACADEMY_PUBLIC_ORIGIN and `InvalidSmtpConfigError` for a refused SMTP
+ * configuration.
  */
 export function getAuth(): Auth {
   if (slots[AUTH_SLOT] === undefined) {
@@ -43,7 +51,24 @@ export function getAuth(): Auth {
     const publicOrigin = readPublicOrigin({
       ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN,
     });
-    slots[AUTH_SLOT] = betterAuth(createAuthOptions({ db: getDb(), secret, log, publicOrigin }));
+    const smtp = readSmtpConfig({
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    });
+    const mail = createMailSender({ smtp, log: (line) => console.log(line) });
+    const accountFiles = createAccountFiles({
+      // Not lib/course/server: its reads are per-request cache() of React, and this instance outlives requests.
+      readCourses: () =>
+        readEveryCourse({ fs: nodeCourseFs, root: () => courseRoot(process.env, process.cwd()) }),
+      workspace: workspaceClient,
+      log: (line) => console.error(line),
+    });
+    slots[AUTH_SLOT] = betterAuth(
+      createAuthOptions({ db: getDb(), secret, log, publicOrigin, mail, accountFiles }),
+    );
   }
   return slots[AUTH_SLOT];
 }

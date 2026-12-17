@@ -5,17 +5,19 @@ import { headingLinkClassName, inlineLinkClassName } from "@/components/ui/link-
 import { courseErrorTitle, nextLessonLinkLabel, noReadyLessonsMessage } from "@/lib/copy";
 import { courseElementId } from "@/lib/course/element-id";
 import type { CourseBlockView } from "@/lib/course/view";
-import { catalogPath, lessonPath } from "@/lib/routes";
+import { catalogPath } from "@/lib/routes";
 import { CourseProgress } from "./course-progress";
 import { LoadErrorAlert } from "./load-error";
+import { nextLessonHref } from "./next-lesson-card";
 
 // RG2: a block retry's guard block is the block's own section.
 const BLOCK_GUARD_SELECTOR = "section";
 
-// design/pages/dashboard F20.2-F20.4 and ES1: one course's block, named by its h2. In the readable and empty
+// design/pages/dashboard F20.2-F20.4, ES1 and ES3: one course's block, named by its h2. In the readable and empty
 // forms the h2's whole text links to the course's catalog; the readable form adds the next-lesson link into this
-// course, the course line and the module rows, the empty form only the Empty text. In the error form the h2
-// holds the course name as plain text, followed by an error Alert whose retry button is described by the h2.
+// course while it has a next lesson, and the course line and the module rows while progress reads (with neither,
+// ES3's heading-only block); the empty form adds only the Empty text. In the error form the h2 holds the course
+// name as plain text, followed by an error Alert whose retry button is described by the h2.
 export function CourseBlock({ block }: { block: CourseBlockView }): ReactElement {
   const headingId = courseElementId(block.courseId, "heading");
   if (block.form === "error") {
@@ -47,14 +49,16 @@ export function CourseBlock({ block }: { block: CourseBlockView }): ReactElement
           {block.nextLesson === null ? null : (
             <p>
               <Link
-                href={lessonPath(block.courseId, block.nextLesson.id)}
+                href={nextLessonHref(block.courseId, block.nextLesson)}
                 className={inlineLinkClassName}
               >
                 {nextLessonLinkLabel(block.nextLesson.title)}
               </Link>
             </p>
           )}
-          <CourseProgress block={block} />
+          {block.progress === null ? null : (
+            <CourseProgress courseId={block.courseId} progress={block.progress} />
+          )}
         </>
       ) : (
         <Empty>

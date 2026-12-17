@@ -29,6 +29,13 @@
       "when": 1794847474048,
       "tag": "0003_attempt_arrays",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797342698817,
+      "tag": "0004_verify_existing_users",
+      "breakpoints": true
     }
   ]
 }

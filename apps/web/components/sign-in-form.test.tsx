@@ -5,8 +5,10 @@ import {
   emailLabel,
   emptyEmailError,
   emptyPasswordError,
-  noUserHint,
+  notConfirmedMessage,
   passwordLabel,
+  resendLabel,
+  resentMessage,
   retryLabel,
   serverUnreachableMessage,
   signedOutNote,
@@ -23,7 +25,6 @@ const PASSWORD = "correct horse battery";
 
 function setup({
   fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 })),
-  needsSeedHint = vi.fn(async () => false),
   signedOut = false,
 } = {}) {
   const navigate = vi.fn((_path: string) => {});
@@ -31,12 +32,13 @@ function setup({
     <SignInForm
       next={NEXT}
       signedOut={signedOut}
-      needsSeedHint={needsSeedHint}
+      arrival={null}
+      linkError={null}
       fetchImpl={fetchImpl}
       navigate={navigate}
     />,
   );
-  return { fetchImpl, navigate, needsSeedHint };
+  return { fetchImpl, navigate };
 }
 
 function fill(email: string, password: string): void {
@@ -127,16 +129,67 @@ describe("SignInForm AC4: wrong credentials", () => {
   });
 });
 
-describe("SignInForm AC5: no user", () => {
-  it("adds the seed hint inside the message, described by it", async () => {
-    setup({ fetchImpl: respondWith(401), needsSeedHint: vi.fn(async () => true) });
+describe("SignInForm AC15: email not confirmed", () => {
+  function answers(...responses: Array<{ status: number; body?: string }>) {
+    const fetchImpl = vi.fn<typeof fetch>();
+    for (const { status, body } of responses) {
+      fetchImpl.mockImplementationOnce(async () => new Response(body ?? null, { status }));
+    }
+    return fetchImpl;
+  }
+  const NOT_VERIFIED = { status: 403, body: '{"code":"EMAIL_NOT_VERIFIED"}' };
+
+  it("shows the not-confirmed message focused, with the resend, and clears the password", async () => {
+    setup({ fetchImpl: answers(NOT_VERIFIED) });
     fill(EMAIL, PASSWORD);
 
     submit();
 
-    const message = await screen.findByRole("group", { name: wrongCredentialsMessage });
-    expect(message).toHaveAccessibleDescription(noUserHint);
+    const message = await screen.findByRole("group", { name: notConfirmedMessage });
     await waitFor(() => expect(message).toHaveFocus());
+    expect(screen.getByRole("button", { name: resendLabel })).toBeInTheDocument();
+    expect(screen.getByLabelText(emailLabel)).toHaveValue(EMAIL);
+    expect(screen.getByLabelText(passwordLabel)).toHaveValue("");
+  });
+
+  it("sends no resend with an empty email and marks the field", async () => {
+    const { fetchImpl } = setup({ fetchImpl: answers(NOT_VERIFIED) });
+    fill(EMAIL, PASSWORD);
+    submit();
+    await screen.findByRole("group", { name: notConfirmedMessage });
+    fireEvent.change(screen.getByLabelText(emailLabel), { target: { value: "" } });
+
+    fireEvent.click(screen.getByRole("button", { name: resendLabel }));
+
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    const email = screen.getByLabelText(emailLabel);
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription(emptyEmailError);
+    expect(email).toHaveFocus();
+  });
+
+  it("shows the sent-again line in the refocused message after a resend", async () => {
+    const { fetchImpl } = setup({ fetchImpl: answers(NOT_VERIFIED, { status: 200 }) });
+    fill(EMAIL, PASSWORD);
+    submit();
+    const message = await screen.findByRole("group", { name: notConfirmedMessage });
+    await waitFor(() => expect(message).toHaveFocus());
+    act(() => screen.getByRole("button", { name: resendLabel }).focus());
+
+    fireEvent.click(screen.getByRole("button", { name: resendLabel }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: notConfirmedMessage })).toHaveAccessibleDescription(
+        resentMessage,
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: notConfirmedMessage })).toHaveFocus(),
+    );
+    expect(fetchImpl.mock.calls[1]?.[0]).toBe("/api/auth/send-verification-email");
+    expect(fetchImpl.mock.calls[1]?.[1]?.body).toBe(
+      JSON.stringify({ email: EMAIL, callbackURL: "/sign-in?verified=1" }),
+    );
   });
 });
 
@@ -224,7 +277,8 @@ describe("SignInForm before hydration", () => {
       <SignInForm
         next={NEXT}
         signedOut={false}
-        needsSeedHint={vi.fn(async () => false)}
+        arrival={null}
+        linkError={null}
         fetchImpl={vi.fn<typeof fetch>()}
         navigate={vi.fn()}
       />,

@@ -185,8 +185,8 @@ shown as the server reports them.
 ## Run composition
 
 A run includes (S1, S2, S11):
-- every counted `command` check (R6) that is not closed, passed ones included (S1: they are free, and the
-  learner sees when their files break, through the sticky-pass note);
+- every counted `command` or `bug-hunt` check (R6) that is not closed, passed ones included (S1: they are
+  free, and the learner sees when their files break, through the sticky-pass note);
 - every counted check that spends tokens (rubric from #37, hidden-task from #39) that is neither passed
   nor closed. A passed check that spends tokens is not run again (S11), because a re-run would spend the
   learner's money on a check that can only stay "Пройдено".
@@ -708,9 +708,8 @@ second form of summary 5.
 - **A lesson with no counted check** (state 3 of #147; `countedCount` 0 in the check-state read, ADR-0007
   rule 1): no check bar, no "Проверка" region, no Проверки tab (R6), and so no "Проверить", no "Проверки
   завершены" and no status line. This covers a lesson with no checks (not allowed by the schema today), the
-  M0 lesson, and in v1 a lesson whose checks are all of unshipped kinds. With today's course these are 01/06
-  `sdd-pipeline-bug-hunt` and 02/05 `patterns-anti-patterns` (`bug-hunt` only) and 05/01 `legacy-analysis`
-  (`bug-hunt` and `quiz`), each with a `workspace`, so the environment stays. From #34 (the release that
+  M0 lesson, and in v1 a lesson whose checks are all of unshipped kinds. Since #75 shipped `bug-hunt`, no
+  lesson of today's course is in this state. From #34 (the release that
   runs any check), a lesson with a `workspace` and no counted check shows one static muted line under the
   lesson header, in the place and composition of the M0 line: "Платформа пока не проверяет этот урок,
   поэтому он не входит в прогресс курса". The M0 lesson (no `workspace`) keeps its own line, which already

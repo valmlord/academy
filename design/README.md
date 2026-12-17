@@ -34,3 +34,6 @@ address bar shows a named state.
 | catalog | ready | [pages/catalog/prototype.html](pages/catalog/prototype.html) |
 | lesson | ready | [pages/lesson/prototype.html](pages/lesson/prototype.html) |
 | not-found | ready | [pages/not-found/prototype.html](pages/not-found/prototype.html) |
+| sign-up | ready | [pages/sign-up/prototype.html](pages/sign-up/prototype.html) |
+| reset-password | ready | [pages/reset-password/prototype.html](pages/reset-password/prototype.html) |
+| account | ready | [pages/account/prototype.html](pages/account/prototype.html) |

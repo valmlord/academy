@@ -413,11 +413,12 @@ jobs:
           E2E_TERMINAL: "1"
           E2E_DISPOSABLE_STACK: "1"
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
-      # #420: the passing check run skips where a workspace has no python3 and is proved only here. Right after the
-      # e2e step, because a later Playwright step with the config's reporters writes the same file.
+      # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
+      # proved only here. Right after the e2e step, because a later Playwright step with the config's reporters writes
+      # the same file.
       - name: the passing check run was tested
         run: |
-          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const found=report.suites.flatMap(specsOf).filter((spec)=>spec.title.startsWith("E-check-pass:")); const statuses=found.flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log("check-run pass test: "+(statuses.join(",")||"not run")); process.exit(statuses.length===1&&statuses[0]==="passed"?0:1)' apps/web/test-results/e2e.json
+          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
       # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
       # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
       # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
