@@ -106,6 +106,14 @@ const MINUTE_MS = 60_000;
 // ADR-0010 item 3: the service refuses any other user id with 400, so it is refused here first.
 const USER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/**
+ * Whether a session's user id passes the workspace service's rule. lookupWorkspaceKey checks it for the
+ * environment actions and the check start; the quiz send, which needs no workspace, checks it itself.
+ */
+export function isServiceUserId(userId: string): boolean {
+  return USER_ID.test(userId);
+}
+
 export type KeyLookup =
   | { kind: "key"; key: WorkspaceKey; session: SessionData }
   | { kind: "unauthenticated" | "failed" };
@@ -124,7 +132,7 @@ export async function lookupWorkspaceKey(
   const session = await readSession();
   if (session === null) return { kind: "unauthenticated" };
   const userId = session.user.id;
-  if (!USER_ID.test(userId)) return { kind: "failed" };
+  if (!isServiceUserId(userId)) return { kind: "failed" };
   if (typeof lessonId !== "string") return { kind: "failed" };
   const lookup = await getCourseById(courseId);
   if (lookup.kind !== "course") return { kind: "failed" };

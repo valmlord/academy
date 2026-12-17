@@ -3,12 +3,13 @@ import {
   checkRunningStatus,
   checkStatusWords,
   checkStreamFailedStatus,
+  checksPassedStatus,
   failedAttemptsCounter,
-  lessonPassedStatus,
   openResultsLabel,
   reconnectLabel,
   waitForCheckReason,
 } from "../lib/copy";
+import { findLesson } from "../lib/course/view";
 import { passRunDecision } from "../lib/pass-run-gate";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
@@ -33,6 +34,7 @@ import {
   waitUntilRunnable,
   writeReferenceAnswers,
 } from "./check-run-page";
+import { repoCourse } from "./course";
 import { useOwnBucket } from "./fixtures";
 import {
   pathOf,
@@ -44,11 +46,11 @@ import {
 
 // Check runs end to end (#420): a failing and a passing run, and the re-reads of a tab that becomes visible
 // (design/flows/checks.md B9, B11, B15). The spec adds attempts and, where the workspace has python3, passes its
-// lesson, so it runs only on a disposable stack and once per stack. The visibility tests override `document.hidden`
+// command check, so it runs only on a disposable stack and once per stack. The visibility tests override `document.hidden`
 // and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
-// In order in one worker, because the lesson stays passed once the last test passed it. Not "serial", which would skip
+// In order in one worker, because the command check stays passed once the last test passed it. Not "serial", which would skip
 // every test after a failed one. The failing runs number five: where the grader cannot start each one counts, and the
 // ninth would change the end text.
 test.describe.configure({ mode: "default" });
@@ -56,6 +58,15 @@ test.describe.configure({ mode: "default" });
 test.setTimeout(240_000);
 
 const { checkRun: lesson } = await terminalLessons();
+// The lesson also has a quiz row since #36; the run's row is the command check's.
+const commandCheckId = await commandCheckIdOf(lesson.view.id);
+
+async function commandCheckIdOf(lessonId: string): Promise<string> {
+  const found = findLesson(await repoCourse(), lessonId);
+  const check = found?.node.lesson.checks.find((candidate) => candidate.kind === "command");
+  if (check === undefined) throw new Error(`lesson ${lessonId} has no visible command check`);
+  return check.id;
+}
 
 // Half of the default CHECK_STATUS_TEXT_GAP_MS (150): the recorder sees renders, and a stall before the first of two
 // shortens the time between them. status-gap.test.ts pins the exact gap.
@@ -87,11 +98,12 @@ interface OpenRow {
   panel: Locator;
 }
 
-/** Opens the checks tab with the results button, then the lesson's one check row. */
+/** Opens the checks tab with the results button, then the row of the lesson's command check. */
 async function openCheckRow(page: Page): Promise<OpenRow> {
   await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
-  const row = page.locator("[data-check-row]");
-  const panel = page.locator("[data-check-row] + div");
+  const rowSelector = `[data-check-row='${commandCheckId}']`;
+  const row = page.locator(rowSelector);
+  const panel = page.locator(`${rowSelector} + div`);
   // First: a missing panel counts as hidden, and the click would wait for the row until the test's timeout.
   await expect(row).toBeVisible();
   await expect(panel).toBeHidden();
@@ -209,8 +221,8 @@ test("E-check-gave-up: a tab that lost its result finds it when shown and keeps 
   await expect(runButton(page)).toBeFocused();
 });
 
-// Last: the lesson stays passed. ci.yml finds this test by the start of its title.
-test("E-check-pass: the reference answers pass the lesson", async ({ page }) => {
+// Last: the command check stays passed. ci.yml finds this test by the start of its title.
+test("E-check-pass: the reference answers pass the command check", async ({ page }) => {
   trackAttaches(page);
   await page.goto(pathOf(lesson));
   await waitForAttach(page, 0);
@@ -228,8 +240,10 @@ test("E-check-pass: the reference answers pass the lesson", async ({ page }) => 
 
   await runButton(page).click();
 
-  await expect(statusLine(page)).toHaveText(lessonPassedStatus, { timeout: CHECK_RUN_TIMEOUT_MS });
-  expect(await shownTextValues(page)).toEqual([checkRunningStatus, lessonPassedStatus]);
+  // The quiz stays open, so the lesson stays in progress with the command check passed.
+  const passedText = checksPassedStatus(1, 2);
+  await expect(statusLine(page)).toHaveText(passedText, { timeout: CHECK_RUN_TIMEOUT_MS });
+  expect(await shownTextValues(page)).toEqual([checkRunningStatus, passedText]);
   // Only here is a grader message certain: this test runs where python3 runs the grader.
   const { row, panel } = await openCheckRow(page);
   await expect(row).toContainText(checkStatusWords.passed);

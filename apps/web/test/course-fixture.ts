@@ -201,7 +201,7 @@ export function createCourseFixture(): CourseFixture {
 }
 
 /**
- * Rewrites `second-lesson` to keep its workspace and only its quiz check, which this release does
+ * Rewrites `second-lesson` to keep its workspace and only a hidden-task check, which this release does
  * not count: a lesson with an environment and no counted check (AC103).
  */
 export function makeSecondLessonUncounted(fixture: CourseFixture): void {
@@ -217,13 +217,13 @@ status: ready
 ${SOURCES}workspace:
   image: CANARY-CHECKS-1-image
 checks:
-  - id: quiz-check
-    kind: quiz
-    title: Quiz check
-    file: checks/CANARY-CHECKS-4-file.yaml
-    passScore: 0.5
-    attempts:
-      limit: 3
+  - id: hidden-check
+    kind: hidden-task
+    title: Hidden check
+    task: checks/CANARY-CHECKS-4-file.yaml
+    verify: checks/verify.py
+    timeoutSec: 600
+    budgetUsd: 1
 `,
   );
 }

@@ -14,12 +14,13 @@ import {
   productionCheckStartDeps,
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
-import { getCourseById } from "@/lib/course/server";
+import { getCourseById, getQuizFile } from "@/lib/course/server";
 import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
 } from "@/lib/progress/lesson-started";
+import { createQuizSend, type QuizSendResult } from "@/lib/quiz/send";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
@@ -37,7 +38,7 @@ import {
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1), check reads and check start. Each
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, check start and quiz send. Each
 // passes the data access layer's session read in, which the logic calls first; the arguments are
 // typed unknown because a browser can send anything.
 
@@ -70,6 +71,13 @@ const checkStart = createCheckStartAction({
   port: workspaceCheckRunPort,
   capturePort: workspaceTranscriptCapturePort,
   launch: launchCheckRun,
+  log: (line) => console.error(line),
+});
+
+const quizSend = createQuizSend({
+  getCourseById,
+  getQuizFile,
+  db: getDb,
   log: (line) => console.error(line),
 });
 
@@ -153,4 +161,12 @@ export async function startLessonCheck(
   lessonId: unknown,
 ): Promise<StartCheckResult> {
   return checkStart(() => getSession(), courseId, lessonId);
+}
+
+export async function sendQuizAnswers(
+  courseId: unknown,
+  lessonId: unknown,
+  body: unknown,
+): Promise<QuizSendResult> {
+  return quizSend(() => getSession(), courseId, lessonId, body);
 }
