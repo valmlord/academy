@@ -1,0 +1,203 @@
+version: 1
+questions:
+  - id: ccd-layered-contract-cache
+    type: single
+    prompt: |
+      A contract-review assistant on `claude-sonnet-5-5` builds each request from tool definitions
+      and a system prompt (6,000 tokens, never change), then the text of the contract under
+      review (35,000 tokens, changes about once a day per matter), then the lawyer's question.
+      Lawyers working on a matter send a question every minute or two. The only cache breakpoint
+      sits on the question block, and usage shows almost no cache reads.
+
+      Which change cuts input cost the most without changing the model's answers?
+    options:
+      - { id: a, text: "Keep the breakpoint where it is and give it the 1-hour TTL instead of 5 minutes." }
+      - { id: b, text: "Replace it with automatic caching: one top-level `cache_control` field." }
+      - { id: c, text: "Put one breakpoint after tools and system, a second after the contract text." }
+      - { id: d, text: "Move the assistant to Haiku 5.5, which bills the same input at a lower rate." }
+    correct: [c]
+    explanation: |
+      Запись в кэш происходит только на точке, и ключ - хэш всего префикса до неё. Точка на вопросе
+      делает префикс каждого запроса уникальным, поэтому читать нечего; TTL этого не меняет.
+      Автоматическое кэширование ставит точку на последний кэшируемый блок, то есть на тот же
+      вопрос: документация называет это "the same problem". Точки ставят по частоте изменений:
+      одна после неизменной части (tools + system), вторая после договора, который меняется раз в
+      день; тогда каждый префикс переиспользуется по своему расписанию. Смена модели меняет и
+      ответы, а условие требует их сохранить.
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы How automatic prefix checking works и When to use multiple breakpoints; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Cost Diagnosis and Optimization
+
+  - id: ccd-layered-cache-math
+    type: single
+    prompt: |
+      A grant-review service runs on `claude-opus-5` with these prices per million tokens: base
+      input $5.00, 5-minute cache write $6.25, cache read $0.50. Each request holds a 10,000-token
+      static prefix (tools and system), a 40,000-token application file that changes a few times a
+      day, and a 500-token reviewer question. The team places a single breakpoint at the end of
+      the application file. Requests come every minute.
+
+      In steady state, when the cached prefix is read, what is the input cost per request?
+    options:
+      - { id: a, text: "$0.2525" }
+      - { id: b, text: "$0.0253" }
+      - { id: c, text: "$0.0275" }
+      - { id: d, text: "$0.2075" }
+    correct: [c]
+    explanation: |
+      В устойчивом режиме префикс до точки (10,000 + 40,000 = 50,000 токенов) читается из кэша по
+      $0.50, а вопрос после последней точки идёт по базовой цене: 50,000 x 0.50 / 1,000,000 +
+      500 x 5 / 1,000,000 = $0.025 + $0.0025 = $0.0275. Без кэша весь запрос стоит 50,500 x 5 /
+      1,000,000 = $0.2525. $0.0253 (точно $0.02525) - ошибка в другую сторону: по цене чтения
+      посчитан и вопрос, хотя он стоит после последней точки и идёт как `input_tokens` по базовой
+      цене. $0.2075 - если считать прочитанной только статическую часть, а файл посчитать по
+      базовой цене, хотя точка стоит после файла. Минимальная длина кэшируемого префикса у Opus 5 -
+      512 токенов, префикс её превышает.
+      Источник: Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Prompt caching; Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы Tracking cache performance и Cache limitations
+
+  - id: ccd-one-hour-ttl-decision
+    type: multiple
+    prompt: |
+      Analysts use a research assistant on `claude-sonnet-5-5`. A 30,000-token corpus is cached
+      with the default TTL. An analyst asks a question, reads the answer, and returns with a
+      follow-up 10 to 40 minutes later, usually two or three times per session. Usage shows a fresh
+      cache write on almost every follow-up. The team considers `"ttl": "1h"` on the corpus
+      breakpoint.
+
+      Which TWO statements should decide this change? Select TWO.
+    options:
+      - { id: a, text: "Each read refreshes the 5-minute entry for free, so the default TTL already covers follow-ups." }
+      - { id: b, text: "A 1-hour entry outlives the 10 to 40 minute gaps, so follow-ups read the corpus." }
+      - { id: c, text: "A 1-hour write costs 2x base input (5-minute: 1.25x) and pays off after two reads." }
+      - { id: d, text: "Reads from a 1-hour cache are billed below reads from a 5-minute one." }
+    correct: [b, c]
+    explanation: |
+      Запись с TTL 5 минут живёт 5 минут и бесплатно продлевается при каждом чтении, но только пока
+      она жива: при паузах 10-40 минут она истекает, отсюда новые записи. Документация советует
+      1 час "when you have prompts that are likely used less frequently than every 5 minutes, but
+      more frequently than every hour". Запись на 1 час стоит 2x базовой цены входа и окупается
+      "after two cache reads"; две-три уточняющие реплики за сессию это дают. Цена чтения от TTL
+      не зависит: у модели одна цена "Cache hits and refreshes".
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, раздел 1-hour cache duration; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Prompt caching
+
+  - id: ccd-below-minimum-prefix
+    type: single
+    prompt: |
+      A support bot on `claude-opus-5-5` marks its 300-token system prompt with `cache_control`.
+      Every response shows `cache_creation_input_tokens: 0` and `cache_read_input_tokens: 0`, and
+      no request returns an error. A teammate files a ticket saying caching is broken.
+
+      How should the ticket be resolved?
+    options:
+      - { id: a, text: "The prefix is under the minimum cacheable length; nothing is broken." }
+      - { id: b, text: "Caching is switched off for the workspace; an admin has to turn it on." }
+      - { id: c, text: "A single breakpoint never writes; add a second one on the same block." }
+      - { id: d, text: "Short prefixes need the 1-hour TTL; set `\"ttl\": \"1h\"` on the block." }
+    correct: [a]
+    explanation: |
+      Для Opus 5.5 минимальная кэшируемая длина - 512 токенов. Более короткие префиксы "are
+      processed without caching, and no error is returned", а признак этого - нули в обоих полях
+      `cache_creation_input_tokens` и `cache_read_input_tokens`. Одна точка обычно и есть
+      рекомендуемый вариант ("a single cache breakpoint at the end of your static content is
+      sufficient"), а TTL на минимальную длину не влияет.
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, раздел Cache limitations
+
+  - id: ccd-per-user-tool-description
+    type: single
+    prompt: |
+      A chat app inserts the signed-in user's name and the current local time into the
+      `description` of one of its tools, so that replies can address the user. Cache breakpoints are on the system prompt and on the
+      last message. For every user, cache reads stay near zero.
+
+      What should the developers change?
+    options:
+      - { id: a, text: "Keep tools identical; put per-user details after the last breakpoint." }
+      - { id: b, text: "Put a breakpoint right after the tools, so that segment is cached on its own." }
+      - { id: c, text: "Give the system and last-message breakpoints the 1-hour TTL instead." }
+      - { id: d, text: "Move the personalized tool to the end of the `tools` array in every request." }
+    correct: [a]
+    explanation: |
+      Кэш покрывает префикс в порядке `tools`, `system`, `messages`, и "Modifying tool definitions
+      (names, descriptions, parameters) invalidates the entire cache". Пока время меняет описание
+      инструмента, каждый запрос получает новый префикс с самого начала: перенос инструмента в
+      конец массива `tools` этого не меняет, потому что `tools` всё равно идут первыми, а никакая
+      точка (сразу после tools или на сообщениях) и никакой TTL не дадут попадания. Определения
+      инструментов должны быть одинаковыми, а данные пользователя идут после последней точки.
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы Structuring your prompt и What invalidates the cache
+
+  - id: ccd-growing-chat-cache
+    type: single
+    prompt: |
+      A multi-turn tutoring assistant marks only its system prompt with `cache_control`. Each turn
+      adds a user message and a reply, a few blocks at most, and conversations run for dozens of
+      turns. The input cost per turn keeps growing with the history.
+
+      What should the team change?
+    options:
+      - { id: a, text: "Mark the first four user turns, using all four explicit breakpoints." }
+      - { id: b, text: "Use a top-level `cache_control` so the breakpoint moves each turn." }
+      - { id: c, text: "Switch the system prompt breakpoint to the 1-hour TTL." }
+      - { id: d, text: "Fold the history into the system prompt as a summary every turn." }
+    correct: [b]
+    explanation: |
+      При автоматическом кэшировании точка ставится на последний кэшируемый блок и "moves it
+      forward as conversations grow": каждый запрос читает историю, записанную прошлым запросом.
+      Это работает, пока за ход добавляется меньше 20 блоков (окно lookback). Точки на первых
+      четырёх ходах не покрывают более поздние ходы, а TTL не меняет того, что кэшируется только
+      системный промпт. Сводка в системном промпте меняет его на каждом ходе, и тогда промахивается
+      уже и он.
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы Automatic caching и How automatic prefix checking works
+
+  - id: ccd-write-every-request
+    type: multiple
+    prompt: |
+      Three consecutive requests to a claims assistant, sent one after another about 2 minutes
+      apart, show the same usage pattern:
+
+      ```text
+      cache_read_input_tokens:     0
+      cache_creation_input_tokens: 30,214
+      input_tokens:                96
+      ```
+
+      The engineer must name likely causes before changing the prompt. Which TWO causes fit this
+      usage? Select TWO.
+    options:
+      - { id: a, text: "The breakpoint sits on a block that changes on every request." }
+      - { id: b, text: "The breakpoint sits before the document, which goes uncached." }
+      - { id: c, text: "The default 5-minute entry expires by the time the next request arrives." }
+      - { id: d, text: "`output_config.effort` takes a different value on each request." }
+    correct: [a, d]
+    explanation: |
+      Около 30,000 токенов записываются на каждом запросе, и ничего не читается: префикс каждый раз
+      новый. Запись идёт только на точке, а хэш покрывает всё до неё, поэтому точка на меняющемся
+      блоке даёт именно такую картину ("if that block changes (timestamps, per-request context, the
+      incoming message), the prefix hash never matches"). Effort тоже входит в промпт: "Changing the
+      `output_config.effort` value can invalidate message blocks", так что при новом значении на
+      каждом запросе кэш сообщений каждый раз пишется заново. Страница Thinking советует: "Treat
+      any thinking or top-level effort change as invalidating the whole cache."
+      Если бы точка стояла перед документом, документ попал бы в `input_tokens` ("tokens after the
+      last cache breakpoint"), а там всего 96. Срок жизни тоже ни при чём: запросы идут раз в 2
+      минуты, внутри 5-минутного TTL, а запись "is refreshed for no additional cost each time the
+      cached content is used".
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы How prompt caching works, What invalidates the cache, Tracking cache performance и Troubleshooting common issues; Claude API, Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking, раздел Thinking and prompt caching
+
+  - id: ccd-tool-choice-flips
+    type: single
+    prompt: |
+      An agent loop alternates `tool_choice` between `{"type": "auto"}` and `{"type": "none"}` on
+      every turn. Usage shows cache reads for the tools and system prompt, but the message history
+      is written again on every turn and never read.
+
+      What should the developer change?
+    options:
+      - { id: a, text: "Add a cache breakpoint after every single message in the history." }
+      - { id: b, text: "Keep alternating `tool_choice`, but give the history breakpoint the 1-hour TTL." }
+      - { id: c, text: "Stop alternating: drop the `tools` array on turns that need no tool call." }
+      - { id: d, text: "Send the same `tool_choice` setting on every single turn of the loop." }
+    correct: [d]
+    explanation: |
+      В таблице инвалидации: "Changes to the `tool_choice` parameter only affect message blocks".
+      Поэтому tools и system читаются, а история промахивается на каждом ходе. Лишние точки и TTL
+      не помогут: меняющийся `tool_choice` всё равно делает кэш сообщений недействительным. Убрать
+      `tools` на части ходов ещё хуже: "Modifying tool definitions (names, descriptions,
+      parameters) invalidates the entire cache", и промахиваться начнут tools, system и история.
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы What invalidates the cache и Troubleshooting common issues
