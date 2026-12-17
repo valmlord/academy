@@ -1,0 +1,65 @@
+id: ccd-diagnosis-drill
+title: "Диагностика агента по трассе: остановка, изоляция, память, контекст; тренировка по домену 1"
+type: quiz
+outcomes:
+  - "По трассе или описанию неисправного агента называет недостающий паттерн (остановка цикла, изоляция субагента, память, управление контекстным окном) и выбирает исправление; отвечает на смешанные пункты домена 1."
+estimatedMinutes: 45
+status: ready
+prerequisites:
+  - ccd-architecture-runtime
+  - ccd-sdk-hooks
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Agent Pattern Diagnosis, Architecture and Runtime Selection, Agent SDK Construction and Hooks"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: How the agent loop works (автоматическое сжатие, CLAUDE.md в каждом запросе, субагент возвращает только финальный ответ)"
+    url: https://code.claude.com/docs/en/agent-sdk/agent-loop
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Memory tool (memory_20250818, на стороне клиента)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: How Claude remembers your project (CLAUDE.md и auto memory)"
+    url: https://code.claude.com/docs/en/memory
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Context editing (clear_tool_uses_20250919, beta)"
+    url: https://platform.claude.com/docs/en/build-with-claude/context-editing
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Compaction (beta, основная стратегия)"
+    url: https://platform.claude.com/docs/en/build-with-claude/compaction
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Explore the context window (что переживает сжатие, чтение через субагента)"
+    url: https://code.claude.com/docs/en/context-window
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Work with sessions (resume, fork)"
+    url: https://code.claude.com/docs/en/agent-sdk/sessions
+    checkedAt: "2026-12-15"
+  - title: "Claude Managed Agents: Choosing an agent environment (self-hosted sandbox, что уходит в сервис)"
+    url: https://platform.claude.com/docs/en/managed-agents/choosing-an-environment
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse, additionalContext)"
+    url: https://code.claude.com/docs/en/agent-sdk/hooks
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handling stop reasons (end_turn, tool_use)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-15"
+  - title: "Claude Agent SDK: Subagents in the SDK (субагент начинает без истории родителя, получает только промпт вызова)"
+    url: https://code.claude.com/docs/en/agent-sdk/subagents
+    checkedAt: "2026-12-17"
+  - title: "Anthropic: Building effective agents (workflows и агенты, prompt chaining с проверками между шагами)"
+    url: https://www.anthropic.com/engineering/building-effective-agents
+    checkedAt: "2026-12-17"
+  - title: "Claude Managed Agents: Self-hosted sandboxes (исполнение инструментов на вашей инфраструктуре, Anthropic ведёт агента)"
+    url: https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes
+    checkedAt: "2026-12-17"
+  - title: "Claude Managed Agents: Cloud environment setup (networking limited и allowed_hosts управляют исходящим доступом песочницы)"
+    url: https://platform.claude.com/docs/en/managed-agents/environments
+    checkedAt: "2026-12-17"
+checks:
+  - id: diagnosis-drill-quiz
+    title: "Квиз: паттерны по трассе и смешанные пункты домена 1"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3

@@ -1,0 +1,45 @@
+id: ccd-agentic-loop
+title: "Агентный цикл на stop_reason, гейт перед инструментом, страховочный лимит"
+type: artifact
+outcomes:
+  - "Реализует агентный цикл на Messages API, который завершается на `stop_reason == \"end_turn\"` и никогда на тексте в ответе с `tool_use`, передаёт каждому обработчику точный `input` и возвращает модели ровно его результат, отдаёт все результаты `tool_use` одним сообщением `user`, исполняет детерминированный гейт перед вызовом инструмента и останавливается по страховочному лимиту вызовов модели."
+estimatedMinutes: 70
+status: ready
+prerequisites:
+  - ccd-exam-format
+workspace:
+  image: academy-workspace:dev
+  starter: starter
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Agent SDK Construction and Hooks, Agent Pattern Diagnosis"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handling stop reasons (end_turn, tool_use, пустые ответы после tool_result)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-15"
+  - title: "Claude API: Define tools (текст перед tool_use, не опираться на формат текста)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-15"
+  - title: "Claude Agent SDK: How the agent loop works (turns, max_turns, max_budget_usd)"
+    url: https://code.claude.com/docs/en/agent-sdk/agent-loop
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse, permissionDecisionReason)"
+    url: https://code.claude.com/docs/en/agent-sdk/hooks
+    checkedAt: "2026-12-17"
+checks:
+  - id: agentic-loop
+    title: "Агентный цикл: структура запросов, точные результаты, остановка на end_turn, ошибки, гейт, лимит"
+    kind: command
+    run: 'python3 -I "$ACADEMY_CHECKS_DIR/test_loop.py"'
+    timeoutSec: 120
+    weight: 3
+    attempts:
+      mentorAfter: 5
+  - id: agentic-loop-quiz
+    title: "Квиз: механизм остановки, результаты инструментов, гейт и нормализация"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3
