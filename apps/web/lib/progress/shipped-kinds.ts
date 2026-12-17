@@ -13,16 +13,27 @@ export const SHIPPED_CHECK_KINDS: ReadonlySet<CheckKind> = new Set<CheckKind>([
   "command",
   "bug-hunt",
   "rubric",
+  "quiz",
 ]);
+
+export interface CheckKindTraits {
+  spendsTokens: boolean;
+  /**
+   * Whether the kind's checks join a "Проверить" run. A quiz is answered in its own tab and graded by its
+   * own send, so it never joins a run and its records are never a run's baseline (ADR-0007 as amended by
+   * #36).
+   */
+  isRun: boolean;
+}
 
 /**
  * Per-kind facts the panel needs before a run. A Record over the union, so a new kind in the lesson
  * contract is a type error here until someone decides its traits.
  */
-export const CHECK_KIND_TRAITS: Readonly<Record<CheckKind, { spendsTokens: boolean }>> = {
-  quiz: { spendsTokens: false },
-  command: { spendsTokens: false },
-  rubric: { spendsTokens: true },
-  "hidden-task": { spendsTokens: true },
-  "bug-hunt": { spendsTokens: false },
+export const CHECK_KIND_TRAITS: Readonly<Record<CheckKind, CheckKindTraits>> = {
+  quiz: { spendsTokens: false, isRun: false },
+  command: { spendsTokens: false, isRun: true },
+  rubric: { spendsTokens: true, isRun: true },
+  "hidden-task": { spendsTokens: true, isRun: true },
+  "bug-hunt": { spendsTokens: false, isRun: true },
 };

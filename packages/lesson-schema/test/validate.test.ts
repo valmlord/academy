@@ -189,9 +189,22 @@ ${attempts}`;
 
 const limitBlock = (limit: number) => `    attempts:\n      limit: ${limit}\n`;
 
-/** Writes quiz.yaml with `questionCount` questions; the threshold check reads only the list's length. */
+/** One `QuizFile` question with id `q<n>`, options a and b, and a the correct one. */
+function quizQuestion(n: number): string {
+  return `  - id: q${n}
+    type: single
+    prompt: Question ${n}
+    options:
+      - { id: a, text: Option A }
+      - { id: b, text: Option B }
+    correct: [a]
+    explanation: A is correct.
+`;
+}
+
+/** Writes a valid quiz.yaml with `questionCount` questions. */
 function writeQuizFile(questionCount: number): void {
-  const items = Array.from({ length: questionCount }, (_, i) => `  - { id: q${i + 1} }\n`).join("");
+  const items = Array.from({ length: questionCount }, (_, i) => quizQuestion(i + 1)).join("");
   write(`${L}/quiz.yaml`, `version: 1\nquestions:\n${items}`);
 }
 
@@ -820,6 +833,7 @@ describe("quiz threshold in task.md", () => {
     const messages = issueMessages();
 
     expect(messages).toEqual([
+      "lesson has 2 quiz checks (q, q2), and a lesson may have at most one",
       'line 5: "Квиз:" restatement names no check, and lesson.yaml has 2 quiz checks (q, q2); state each threshold in its "`<check id>` (квиз):" sentence',
     ]);
   });
@@ -1202,5 +1216,59 @@ describe("a course root of several courses", () => {
 
     expect(r.issues).toEqual([{ file: "beta/course.yaml", message: "course.yaml is a symlink" }]);
     expect([r.courses, r.modules, r.lessons]).toEqual([2, 1, 1]);
+  });
+});
+
+describe("quiz file and quiz checks", () => {
+  it("reports a ready quiz file that does not match QuizFile on that file", () => {
+    validCourse();
+    writeQuizFile(6);
+    write(QF, readFileSync(join(root, QF), "utf8").replace("correct: [a]", "correct: [z]"));
+    write(TF, Q_SENTENCE_6_5);
+    quizLesson();
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: 'questions.0.correct.0: correct "z" is no option id' },
+    ]);
+  });
+
+  it("does not match the quiz file of a draft lesson against QuizFile", () => {
+    validCourse();
+    asDraft();
+    write(QF, "version: 1\nquestions:\n  - { id: q1 }\n");
+    withChecks(quizCheck(""));
+
+    const messages = issueMessages();
+
+    expect(messages).toEqual([]);
+  });
+
+  it("reports a quiz check whose file is not quiz.yaml, in a draft lesson too", () => {
+    validCourse();
+    asDraft();
+    write(`${L}/other.yaml`, "q: 1\n");
+    withChecks(quizCheck("").replace("file: quiz.yaml", "file: other.yaml"));
+
+    const messages = issueMessages();
+
+    expect(messages).toEqual([
+      'check "q" (quiz): file is "other.yaml", and a quiz check\'s file must be quiz.yaml',
+    ]);
+  });
+
+  it("reports a lesson with two quiz checks, in a draft lesson too", () => {
+    validCourse();
+    asDraft();
+    write(QF, "q: 1\n");
+    const secondQuiz = quizCheck("").replace("id: q", "id: q2");
+    withChecks(`${quizCheck("")}${secondQuiz}`);
+
+    const messages = issueMessages();
+
+    expect(messages).toEqual([
+      "lesson has 2 quiz checks (q, q2), and a lesson may have at most one",
+    ]);
   });
 });

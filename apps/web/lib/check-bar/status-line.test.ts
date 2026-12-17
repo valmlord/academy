@@ -12,6 +12,7 @@ import {
   endLine,
   firstReadLine,
   initialStatusLine,
+  isNothingToRun,
   type LineChange,
   type LineSummary,
   type StatusLine,
@@ -748,5 +749,38 @@ describe("checkBarDisplay over every input", () => {
     const found = violations((display) => !display.isTimerShown || display.isSpinnerShown);
 
     expect(found).toEqual([]);
+  });
+});
+
+describe("isNothingToRun", () => {
+  // FU8 corner (#36): the run check is closed and the quiz, counted but never in a run, is open, so the
+  // stored outcome is in progress and a run would include no check.
+  const QUIZ_OPEN_RUN_CLOSED = lesson({
+    outcome: "in-progress",
+    passedCount: 0,
+    countedCount: 2,
+    closedCount: 1,
+    hasNextRun: false,
+  });
+
+  it("U-line-FU8 answers the refused press in the quiz corner with the counts, not a runner error", () => {
+    const isNothing = isNothingToRun(QUIZ_OPEN_RUN_CLOSED);
+    const decided = statusLineChange({
+      kind: "start-refused",
+      reason: "no-check-in-next-run",
+      reread: isNothing
+        ? { kind: "nothing-to-run", state: QUIZ_OPEN_RUN_CLOSED }
+        : { kind: "state", state: QUIZ_OPEN_RUN_CLOSED },
+    });
+
+    expect(isNothing).toBe(true);
+    expect(decided.line.text).toBe("Пройдено: 0 из 2. Закрытых проверок: 1");
+  });
+
+  it("keeps something to run while a run would include a check, and nothing before the start", () => {
+    const inProgress = lesson({ outcome: "in-progress", countedCount: 2, hasNextRun: true });
+    const notStarted = lesson({ outcome: "not-started", countedCount: 2, hasNextRun: false });
+
+    expect([isNothingToRun(inProgress), isNothingToRun(notStarted)]).toEqual([false, false]);
   });
 });

@@ -1,0 +1,52 @@
+id: ccd-failure-diagnosis
+title: "Диагностика сбоев: stop_reason, refusal, дрейф формата, under-acting, галлюцинации, потеря контекста"
+type: quiz
+outcomes:
+  - "По трассе или симптому называет failure mode, определяет слой (интеграция или вывод модели) и выбирает исправление причины, а не симптома."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-eval-design
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Failure-Mode Diagnosis"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Stop reasons and fallback (семь значений stop_reason, stop reason против ошибки)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Refusals and fallback (HTTP 200, stop_details, reasoning_extraction, отказы как отдельный сигнал, серверный fallback в beta)"
+    url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handle streaming refusals (сброс контекста после отказа)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Structured outputs (output_config.format, strict, что остаётся: отказ, max_tokens, регистр enum)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Increase output consistency (structured outputs вместо промпт-приёмов, prefill не поддерживается)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Reduce hallucinations (I don't know, цитаты, ссылки, best-of-N)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Define tools (описание инструмента как главный фактор, tool_choice)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Context windows (context rot)"
+    url: https://platform.claude.com/docs/en/build-with-claude/context-windows
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Migration guide (prefill 400, sampling-параметры удалены, temperature = 0 не гарантировал одинаковых ответов, принудительный tool_choice отклоняется)"
+    url: https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
+    checkedAt: "2026-12-17"
+  - title: "Claude API reference: Create a Message (stateless multi-turn: история в каждом запросе)"
+    url: https://platform.claude.com/docs/en/api/messages/create
+    checkedAt: "2026-12-17"
+checks:
+  - id: failure-diagnosis-quiz
+    title: "Квиз: failure mode, слой и исправление причины"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

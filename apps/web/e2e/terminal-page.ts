@@ -30,8 +30,8 @@ export interface TerminalLessons {
   /** The fourth from the end: volume-recreated.spec.ts, which removes that lesson's workspace container and volume. */
   volumeRecreated: RepoLesson;
   /**
-   * check-run.spec.ts, which leaves it passed where the workspace has python3. Chosen by id: its starter fails and its
-   * answer is one small file.
+   * check-run.spec.ts, which leaves its command check passed where the workspace has python3; the lesson stays in
+   * progress while its quiz is open. Chosen by id: its starter fails and its answer is one small file.
    */
   checkRun: RepoLesson;
 }

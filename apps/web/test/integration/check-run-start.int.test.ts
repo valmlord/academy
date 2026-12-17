@@ -191,6 +191,7 @@ describe("startCheckRun", () => {
     await seedUser(db.db, USER_ID);
     const { deps, collected } = startDeps();
 
+    // A quiz is counted but never in a run (#36), so its lesson has nothing to run.
     const outcome = await startCheckRun(db.db, target([quizCheck("q")]), deps);
 
     expect(outcome).toEqual({ kind: "refused", reason: "no-check-in-next-run" });
