@@ -306,6 +306,8 @@ async function buildStack(
         await gate.pass();
         return readCourse(courseId);
       },
+      agentApiKey: null,
+      mentor: { model: "claude-sonnet-5-5", budgetUsd: "1.00" },
     },
     logStream,
   });

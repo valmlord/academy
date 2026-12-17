@@ -1,11 +1,19 @@
 import { PassThrough } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { CourseLessons } from "../course/lessons.js";
+import type { CourseLesson, CourseLessons } from "../course/lessons.js";
 import { CheckNotFoundError, LessonHasNoWorkspaceError, LessonNotFoundError } from "../errors.js";
 import { keyOf, WORKSPACE_ROUTE } from "../http/routes.js";
-import { type CheckLogContext, failureLogLine } from "./lines.js";
-import { type CheckLineSink, CheckRunFailedError, type CheckRunner } from "./runner.js";
+import type { WorkspaceKey } from "../identity.js";
+import { AgentKeyRedactor } from "../transcripts/redact.js";
+import { type CheckLine, type CheckLogContext, failureLogLine } from "./lines.js";
+import { type MentorSettings, mentorRun } from "./mentor.js";
+import {
+  type CheckLineSink,
+  CheckRunFailedError,
+  type CheckRunner,
+  type CheckRunTarget,
+} from "./runner.js";
 
 // `POST W/checks/:checkId/run` (ADR-0010 item 14).
 //
@@ -18,9 +26,13 @@ export const CHECK_RUN_ROUTE = `${WORKSPACE_ROUTE}/checks/:checkId/run`;
 export interface CheckRouteDeps {
   runner: Pick<CheckRunner, "run">;
   readCourse: (courseId: string) => Promise<CourseLessons | null>;
+  /** The agent key a mentor run's exec gets, redacted from its end line here; `null` for none. */
+  agentApiKey: string | null;
+  /** The model and budget of every mentor run; the route never passes `cli`. */
+  mentor: Pick<MentorSettings, "model" | "budgetUsd">;
 }
 
-// A missing or malformed id reads as "", which no command check has.
+// A missing or malformed id reads as "", which no command or rubric check has.
 const checkIdParam = z.object({ checkId: z.string() }).catch({ checkId: "" });
 
 export function registerCheckRoute(app: FastifyInstance, deps: CheckRouteDeps): void {
@@ -31,24 +43,53 @@ export function registerCheckRoute(app: FastifyInstance, deps: CheckRouteDeps): 
     const lesson = course.lesson(key.courseId, key.lessonId);
     if (lesson.workspace === null) throw new LessonHasNoWorkspaceError(key.courseId, key.lessonId);
     const { checkId } = checkIdParam.parse(request.params);
-    // An array search with `===`: an object map or `in` would match `constructor` or `__proto__`.
-    const check = lesson.commandChecks.find((candidate) => candidate.id === checkId);
-    if (check === undefined) throw new CheckNotFoundError();
+    const target = targetOf(deps, key, lesson, checkId);
+    if (target === null) throw new CheckNotFoundError();
 
     const stream = new PassThrough();
-    const target = { key, lessonDir: lesson.lessonDir, check };
+    // Every run whose exec gets the key has its end line redacted before the line leaves the service.
+    const sink = target.withAgentKey
+      ? redactingSink(ndjsonSink(stream), deps.agentApiKey)
+      : ndjsonSink(stream);
     // `run()` is built never to reject. If a defect makes it, an unhandled rejection would end the process and
     // every terminal session with it, and a stream with no runner behind it would never end.
-    deps.runner.run(target, ndjsonSink(stream), request.log).catch((error: unknown) => {
+    deps.runner.run(target, sink, request.log).catch((error: unknown) => {
       const failure =
         error instanceof CheckRunFailedError
           ? { context: error.context, cause: error.cause }
-          : { context: unattributed(check.id), cause: error };
+          : { context: unattributed(target.check.id), cause: error };
       request.log.error(failureLogLine(failure.context, "run", failure.cause));
       stream.destroy();
     });
     return reply.type("application/x-ndjson").send(stream);
   });
+}
+
+/**
+ * The runner target of the lesson's command check of that id, else of its rubric check, else `null`. A rubric check
+ * runs the mentor: the run line `mentorRun` builds, the agent key on its exec and only the rubric file in its checks
+ * tar.
+ */
+function targetOf(
+  deps: CheckRouteDeps,
+  key: WorkspaceKey,
+  lesson: CourseLesson,
+  checkId: string,
+): CheckRunTarget | null {
+  const base = { key, lessonDir: lesson.lessonDir };
+  // An array search with `===`: an object map or `in` would match `constructor` or `__proto__`.
+  const command = lesson.commandChecks.find((candidate) => candidate.id === checkId);
+  if (command !== undefined) {
+    return { ...base, check: command, withAgentKey: false, checksOnly: null };
+  }
+  const rubric = lesson.rubricChecks.find((candidate) => candidate.id === checkId);
+  if (rubric === undefined) return null;
+  return {
+    ...base,
+    check: mentorRun(rubric, deps.mentor),
+    withAgentKey: true,
+    checksOnly: rubric.rubric,
+  };
 }
 
 function unattributed(checkId: string): CheckLogContext {
@@ -78,4 +119,27 @@ export function ndjsonSink(stream: PassThrough): CheckLineSink {
       stream.on("close", listener);
     },
   };
+}
+
+/**
+ * Passes every line to `inner`, an `end` line of `end: "exit"` with the agent key replaced in its `stdout`, the
+ * line's only free text. A prompt-injected artifact can make the mentor read the key from its own environment and
+ * echo it into the feedback, which web would store. The raw key and its JSON-string form are both replaced
+ * (ADR-0013 item 5's rule), since the CLI prints the feedback inside a JSON document.
+ */
+export function redactingSink(inner: CheckLineSink, agentApiKey: string | null): CheckLineSink {
+  return {
+    write: (line) => inner.write(redactedLine(line, agentApiKey)),
+    end: () => inner.end(),
+    onClose: (listener) => inner.onClose(listener),
+  };
+}
+
+function redactedLine(line: CheckLine, agentApiKey: string | null): CheckLine {
+  if (line.t !== "end" || line.end !== "exit") return line;
+  // One redactor per line: each end line is a whole text, with no chunk boundary to carry a key across.
+  const redactor = new AgentKeyRedactor(agentApiKey);
+  const head = redactor.push(Buffer.from(line.stdout, "utf8"));
+  const stdout = Buffer.concat([head, redactor.end()]).toString("utf8");
+  return { ...line, stdout };
 }

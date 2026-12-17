@@ -9,6 +9,7 @@ import {
   type CheckLineSink,
   CheckRunFailedError,
   CheckRunner,
+  type CheckRunTarget,
   type SlotTrust,
   type TrustStopReason,
 } from "../../../src/checks/runner.js";
@@ -113,10 +114,17 @@ interface Harness {
   readAnswer: "now" | "hold" | Error;
   reads: Deferred<Buffer>[];
   readTar: Buffer;
+  /** The arguments of every checks read, in call order. */
+  readArgs: Array<{ lessonDir: string; checkId: string; only: string | null }>;
   touches: number;
   logs: Array<{ level: CheckLogLevel; message: string }>;
-  run(check?: CommandCheck, key?: WorkspaceKey): Handle;
+  run(check?: CommandCheck, key?: WorkspaceKey, target?: TargetOptions): Handle;
 }
+
+/** The target fields a mentor run sets; a command check's by default. */
+type TargetOptions = Pick<CheckRunTarget, "withAgentKey" | "checksOnly">;
+
+const COMMAND_TARGET: TargetOptions = { withAgentKey: false, checksOnly: null };
 
 function harness(startOptions: ScriptedStartOptions = {}): Harness {
   const starts = scriptedStartCheck(startOptions);
@@ -166,7 +174,8 @@ function harness(startOptions: ScriptedStartOptions = {}): Harness {
       touch: () => {
         h.touches += 1;
       },
-      readChecksTar: async () => {
+      readChecksTar: async (lessonDir, check, only) => {
+        h.readArgs.push({ lessonDir, checkId: check.id, only });
         if (h.readAnswer instanceof Error) throw h.readAnswer;
         if (h.readAnswer === "now") return h.readTar;
         const read = deferred<Buffer>();
@@ -182,11 +191,13 @@ function harness(startOptions: ScriptedStartOptions = {}): Harness {
     readAnswer: "now",
     reads: [],
     readTar: CHECKS_TAR,
+    readArgs: [],
     touches: 0,
     logs,
-    run: (check = CHECK, key = KEY) => {
+    run: (check = CHECK, key = KEY, target = COMMAND_TARGET) => {
       const sink = fakeSink();
-      return { done: h.runner.run({ key, lessonDir: "lesson", check }, sink, log), sink };
+      const done = h.runner.run({ key, lessonDir: "lesson", check, ...target }, sink, log);
+      return { done, sink };
     },
   };
   return h;
@@ -219,8 +230,13 @@ async function tick(ms: number): Promise<void> {
 }
 
 /** A run whose startCheck is in flight. */
-async function begin(h: Harness, check = CHECK, key = KEY): Promise<Handle> {
-  const handle = h.run(check, key);
+async function begin(
+  h: Harness,
+  check = CHECK,
+  key = KEY,
+  target = COMMAND_TARGET,
+): Promise<Handle> {
+  const handle = h.run(check, key, target);
   await flush();
   return handle;
 }
@@ -318,6 +334,44 @@ describe("slots and the end table", () => {
 
     expect(right).toEqual([0, 1]);
     expect(h.starts.calls.map((call) => call.spec.slot)).toEqual([0, 1]);
+  });
+
+  describe("U-runner-tar: the target's checks selection", () => {
+    const MENTOR_TARGET: TargetOptions = {
+      withAgentKey: true,
+      checksOnly: "checks/rubric-plan.md",
+    };
+
+    it.each([
+      { name: "a mentor target", target: MENTOR_TARGET },
+      { name: "a command target", target: COMMAND_TARGET },
+    ])(
+      "$name: reads the checks with its checksOnly and starts with its withAgentKey",
+      async ({ target }) => {
+        const h = harness();
+
+        await begin(h, CHECK, KEY, target);
+
+        expect(h.readArgs).toEqual([
+          { lessonDir: "lesson", checkId: CHECK.id, only: target.checksOnly },
+        ]);
+        expect(h.starts.calls.map((call) => call.spec.withAgentKey)).toEqual([target.withAgentKey]);
+      },
+    );
+
+    it("ends not-started checks-missing, nothing started, when the reader refuses the rubric as missing", async () => {
+      const h = harness();
+      h.readAnswer = new ChecksRefusedError("lesson/checks/rubric-plan.md", "missing");
+
+      const { sink } = await begin(h, CHECK, KEY, MENTOR_TARGET);
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "not-started", stage: "checks-missing" }]);
+      expect(h.logs.at(-1)).toEqual({
+        level: "warn",
+        message: expect.stringContaining('reason=checks-refused phase=reading refusal="missing"'),
+      });
+      expect(h.starts.calls).toHaveLength(0);
+    });
   });
 
   it.each([

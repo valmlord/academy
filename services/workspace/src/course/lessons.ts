@@ -28,6 +28,16 @@ export interface CommandCheck {
   bugHunt?: BugHuntAnswers;
 }
 
+/**
+ * What a `kind: rubric` check gives the service: the rubric file, relative to the lesson directory,
+ * and the artifact globs the mentor grades. `passScore` stays web's: the service decides no pass.
+ */
+export interface RubricCheck {
+  id: string;
+  rubric: string;
+  artifacts: string[];
+}
+
 export interface CourseLesson {
   courseId: string;
   lessonId: string;
@@ -35,8 +45,13 @@ export interface CourseLesson {
   lessonDir: string;
   /** `null` for a lesson without a workspace (HTTP 422 `lesson-has-no-workspace`). */
   workspace: LessonWorkspace | null;
-  /** The lesson's command and bug-hunt checks in lesson order; the other check kinds are not the service's. */
+  /** The lesson's command and bug-hunt checks in lesson order. */
   commandChecks: CommandCheck[];
+  /**
+   * The lesson's rubric checks in lesson order, graded by the mentor (#37). The other check kinds
+   * (quiz, hidden-task) are not the service's.
+   */
+  rubricChecks: RubricCheck[];
 }
 
 /** Every lesson of the course by `(courseId, lessonId)`, so a caller tells "no such lesson" from "no workspace". */
@@ -110,6 +125,15 @@ function commandChecksOf(lesson: Lesson): CommandCheck[] {
   return checks;
 }
 
+function rubricChecksOf(lesson: Lesson): RubricCheck[] {
+  const checks: RubricCheck[] = [];
+  for (const check of lesson.checks) {
+    if (check.kind !== "rubric") continue;
+    checks.push({ id: check.id, rubric: check.rubric, artifacts: [...check.artifacts] });
+  }
+  return checks;
+}
+
 /**
  * The lessons of every listed module of the listed course `name`, which starts every path and is each lesson's
  * course id.
@@ -139,6 +163,7 @@ async function readLessons(
         workspace:
           workspace === null ? null : { image: workspace.image, starter: workspace.starter },
         commandChecks: commandChecksOf(lesson),
+        rubricChecks: rubricChecksOf(lesson),
       });
     }
   }

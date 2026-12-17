@@ -19,6 +19,7 @@ import {
   execCreateBody,
   execStartBody,
   killExecCreateBody,
+  mentorExecCreateBody,
   SLOT_OBSERVE_SCRIPT,
   shellSweepExecCreateBody,
   slotObserveExecCreateBody,
@@ -306,6 +307,7 @@ describe("exec bodies (U-exec-body)", () => {
     ["kill", killExecCreateBody(TAG)],
     ["sweep", shellSweepExecCreateBody([TAG])],
     ["check", checkExecCreateBody(2000, CHECK_RUN)],
+    ["mentor", mentorExecCreateBody(2000, CHECK_RUN, AGENT_KEY)],
     ["cleanup", checkCleanupExecCreateBody(2000)],
     ["observe", slotObserveExecCreateBody(2000)],
   ])("sends the %s create body as JSON with no other key and no query", async (_name, body) => {
@@ -352,6 +354,33 @@ describe("check exec bodies (U-exec-check)", () => {
       User: "2001:2001",
       WorkingDir: "/",
     });
+  });
+
+  it("builds the exact mentor create body: the check body plus Env holding exactly the key", () => {
+    expect(mentorExecCreateBody(2001, CHECK_RUN, AGENT_KEY)).toStrictEqual({
+      AttachStdin: true,
+      AttachStdout: true,
+      AttachStderr: true,
+      Tty: false,
+      Cmd: ["/bin/sh", "-c", CHECK_SCRIPT_LINES.join("\n"), "academy-check", "2001", CHECK_RUN],
+      User: "2001:2001",
+      WorkingDir: "/",
+      Env: [`ANTHROPIC_API_KEY=${AGENT_KEY}`],
+    });
+  });
+
+  it("gives the mentor body an empty Env when the service has no key", () => {
+    expect(mentorExecCreateBody(2001, CHECK_RUN, null).Env).toStrictEqual([]);
+  });
+
+  it("puts the key in no Cmd element of the mentor body", () => {
+    const body = mentorExecCreateBody(2001, CHECK_RUN, AGENT_KEY);
+
+    expect(body.Cmd.filter((element) => element.includes(AGENT_KEY))).toEqual([]);
+  });
+
+  it("gives the command check body no Env key at all", () => {
+    expect(Object.keys(checkExecCreateBody(2001, CHECK_RUN))).not.toContain("Env");
   });
 
   it("builds the exact check start body", () => {

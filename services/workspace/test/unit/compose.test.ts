@@ -74,6 +74,8 @@ const EXPECTED_ENVIRONMENT: Readonly<Record<ConfigVariable | "DOCKER_HOST", stri
   TERMINAL_SHELL: "${TERMINAL_SHELL:-/bin/bash}",
   TERMINAL_SCROLLBACK_LINES: "${TERMINAL_SCROLLBACK_LINES:-1000}",
   WORKSPACE_AGENT_API_KEY: "${WORKSPACE_AGENT_API_KEY:-}",
+  WORKSPACE_MENTOR_MODEL: "${WORKSPACE_MENTOR_MODEL:-claude-sonnet-5-5}",
+  WORKSPACE_MENTOR_BUDGET_USD: "${WORKSPACE_MENTOR_BUDGET_USD:-1.00}",
   DOCKER_HOST: "unix:///var/run/docker.sock",
 };
 
@@ -149,7 +151,7 @@ describe("docker-compose.yml (U-compose)", () => {
       compared += 1;
     }
 
-    expect(compared).toBe(10);
+    expect(compared).toBe(12);
   });
 
   it("refuses to start without the secret (the :? form)", () => {
