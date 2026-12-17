@@ -552,3 +552,55 @@ describe("the grader message of a failed check", () => {
     });
   });
 });
+
+describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Проверки")', () => {
+  const TAKE_QUIZ: RowPanelItem = { kind: "take-quiz", text: "Пройти квиз" };
+  const QUIZ = { kind: "quiz", timeoutSec: null, isInNextRun: false, attemptLimit: 3 } as const;
+
+  it.each<{ why: string; check: CheckView; expected: CheckRowView }>([
+    {
+      why: "no answers sent",
+      check: read(null, { ...QUIZ, failedCount: 0 }),
+      expected: {
+        icon: "muted",
+        word: "Ответы не отправлялись",
+        meta: [],
+        panel: [counter("Неудачных попыток: 0 из 3"), TAKE_QUIZ],
+      },
+    },
+    {
+      why: "the last attempt failed with one left",
+      check: read(resultOf({ status: "failed" }), QUIZ),
+      expected: {
+        icon: "destructive",
+        word: "Не пройдено",
+        meta: [LAST_ATTEMPT],
+        panel: [counter("Неудачных попыток: 2 из 3"), TAKE_QUIZ],
+      },
+    },
+    {
+      why: "closed, with no closed note and no take action",
+      check: read(resultOf({ status: "failed" }), { ...QUIZ, failedCount: 3, isClosed: true }),
+      expected: {
+        icon: "closed",
+        word: "Закрыта: не пройдено",
+        meta: [],
+        panel: [counter("Неудачных попыток: 3 из 3")],
+      },
+    },
+    {
+      why: "passed, with no take action",
+      check: read(resultOf({ status: "passed" }), { ...QUIZ, failedCount: 1, hasPassed: true }),
+      expected: {
+        icon: "success",
+        word: "Пройдено",
+        meta: [],
+        panel: [counter("Неудачных попыток: 1 из 3")],
+      },
+    },
+  ])("says what a quiz row says when $why", ({ check, expected }) => {
+    const view = checkRowView({ check, attemptCheck: undefined, now: null });
+
+    expect(view).toEqual(expected);
+  });
+});

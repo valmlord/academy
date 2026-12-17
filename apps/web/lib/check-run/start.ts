@@ -5,9 +5,11 @@ import { type DbTransaction, type LessonKey, loadLessonFacts } from "../progress
 import { insertLessonStarted } from "../progress/lesson-started";
 import type { OutcomeTarget } from "../progress/outcome-writer";
 import {
+  type AttemptFact,
   composeRun,
   evaluateLesson,
   type IncludedCheck,
+  isRunAttempt,
   type LessonEvaluation,
 } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
@@ -24,8 +26,9 @@ export interface CheckRun {
   includedChecks: readonly IncludedCheck[];
   startedAt: Date;
   /**
-   * The latest `started_at` among the lesson's earlier attempts, whatever their status, read under
-   * the lesson lock: the `since` of the run's transcript capture. Null for the first attempt.
+   * The latest `started_at` among the lesson's earlier runs, whatever their status, read under the
+   * lesson lock: the `since` of the run's transcript capture. A quiz send's record is not a run and is
+   * skipped, so a quiz answered between two runs does not shrink the window. Null for the first run.
    */
   previousStartedAt: Date | null;
 }
@@ -75,6 +78,15 @@ class AttemptNotReturnedError extends Error {
     super(`the attempt insert for ${courseId}/${lessonId} returned no row`);
     this.name = "AttemptNotReturnedError";
   }
+}
+
+/**
+ * The start of the newest earlier run, the `since` of the next run's transcript capture. The attempts come
+ * in started_at order, as loadLessonFacts reads them. A quiz send's record is skipped: it is not a run, and
+ * taking its start would leave the terminal input typed before it out of the next run's transcript.
+ */
+export function previousRunStartedAt(attempts: readonly AttemptFact[]): Date | null {
+  return attempts.findLast(isRunAttempt)?.startedAt ?? null;
 }
 
 /** The included set of the next run in composeRun's order, or its refusal. */
@@ -156,8 +168,8 @@ async function decideInTransaction(
       lesson: target.lesson,
       includedChecks,
       startedAt: row.startedAt,
-      // loadLessonFacts orders the attempts by started_at, and ran before this run's insert.
-      previousStartedAt: facts.attempts.at(-1)?.startedAt ?? null,
+      // loadLessonFacts ran before this run's insert.
+      previousStartedAt: previousRunStartedAt(facts.attempts),
     },
   };
 }

@@ -128,6 +128,85 @@ export function requiredCorrect(passScore: number, questionCount: number): numbe
   return questionCount;
 }
 
+/**
+ * The one file name a quiz check may use, at the lesson root. The web ships exactly this file of a lesson
+ * with a quiz check to its server (ADR-0009 as amended by #36), so a second name would not reach it.
+ */
+export const QUIZ_FILE = "quiz.yaml";
+
+function firstDuplicate(values: readonly string[]): string | undefined {
+  return values.find((value, index) => values.indexOf(value) !== index);
+}
+
+const QuizOption = z.strictObject({ id: slug, text: z.string().min(1) });
+
+export const QuizQuestion = z
+  .strictObject({
+    id: slug,
+    type: z.enum(["single", "multiple"]),
+    prompt: z.string().min(1),
+    options: z.array(QuizOption).min(2),
+    correct: z.array(slug).min(1),
+    explanation: z.string().min(1),
+  })
+  .superRefine((question, ctx) => {
+    const optionIds = question.options.map((option) => option.id);
+    const duplicateOption = firstDuplicate(optionIds);
+    if (duplicateOption !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: `duplicate option id "${duplicateOption}"`,
+      });
+    }
+    question.correct.forEach((id, index) => {
+      if (!optionIds.includes(id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["correct", index],
+          message: `correct "${id}" is no option id`,
+        });
+      }
+    });
+    const duplicateCorrect = firstDuplicate(question.correct);
+    if (duplicateCorrect !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["correct"],
+        message: `duplicate correct id "${duplicateCorrect}"`,
+      });
+    }
+    if (question.type === "single" && question.correct.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["correct"],
+        message: `single needs exactly one correct, got ${question.correct.length}`,
+      });
+    }
+  });
+export type QuizQuestion = z.infer<typeof QuizQuestion>;
+
+/**
+ * The quiz file of a quiz check (ADR-0001 item 6 as amended by #36). A `multiple` question with one correct
+ * option is valid: the course has such questions, and the learner still has to leave the others unticked.
+ */
+export const QuizFile = z
+  .strictObject({
+    version: z.literal(1),
+    questions: z.array(QuizQuestion).min(1),
+  })
+  .superRefine((quiz, ctx) => {
+    const duplicate = firstDuplicate(quiz.questions.map((question) => question.id));
+    if (duplicate !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["questions"],
+        message: `duplicate question id "${duplicate}"`,
+      });
+    }
+  });
+export type QuizFile = z.infer<typeof QuizFile>;
+
 export const LessonType = z.enum([
   "theory",
   "quiz",

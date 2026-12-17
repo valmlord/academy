@@ -11,7 +11,8 @@ import { learnerFiles } from "../lib/course/files";
 import { nodeCourseFs } from "../lib/course/node-fs";
 import type { CourseTree } from "../lib/course/read";
 
-// The image build's copy of the learner-visible files of every course (ADR-0009 items 1-2):
+// The image build's copy of the files the web may read of every course: the learner-visible files and the
+// server-only quiz.yaml of each lesson with a quiz check (ADR-0009 items 1-2, as amended by #36):
 //   tsx scripts/export-course.ts export <src> <dest>  copies them under <dest>, keeping relative paths;
 //   tsx scripts/export-course.ts list <src>           prints the relative paths export would copy.
 // Both read through the same allowlisting file layer as the server. A listed theory.md or task.md that

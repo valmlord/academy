@@ -21,6 +21,7 @@ import {
   lessonTabsLabel,
   m0LessonNote,
   prerequisiteNotePrefix,
+  quizTabLabel,
   resetDialogTitle,
   resetWorkspaceLabel,
   runChecksLabel,
@@ -115,11 +116,11 @@ test("?tab= picks the tab, a selection rewrites it without a history entry (AC4,
 
   await page.goto(`${path}?tab=task`);
   expect(await selectedTab(page)).toBe(taskTabLabel);
-  // Before #36 a quiz value falls back as an unknown one does (AC4).
-  for (const unknown of ["quiz", "x"]) {
-    await page.goto(`${path}?tab=${unknown}`);
-    expect(await selectedTab(page), `?tab=${unknown}`).toBe(theoryTabLabel);
-  }
+  // The first lesson has a quiz check, so ?tab=quiz opens Квиз (#36); an unknown value falls back (AC4).
+  await page.goto(`${path}?tab=quiz`);
+  expect(await selectedTab(page), "?tab=quiz").toBe(quizTabLabel);
+  await page.goto(`${path}?tab=x`);
+  expect(await selectedTab(page), "?tab=x").toBe(theoryTabLabel);
   const lengthBefore = await page.evaluate(() => window.history.length);
   await waitForHydration(
     page.getByRole("tab", { name: taskTabLabel }),
@@ -228,7 +229,7 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
   await expect(page.getByText(m0LessonNote, { exact: true })).toHaveCount(0);
   await expect(
     lessonRegion.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab"),
-  ).toHaveText([theoryTabLabel, taskTabLabel, checksTabLabel]);
+  ).toHaveText([theoryTabLabel, taskTabLabel, checksTabLabel, quizTabLabel]);
   await expect(
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
   ).toHaveText([terminalTabLabel]);

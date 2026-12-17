@@ -1218,3 +1218,23 @@ above and this text wins once accepted. No schema change: `score` and `cost_usd`
 Checked and unchanged: rule 2 (an `error` is never counted, a `timeout` is), rule 5 (inclusion), R34-3 (the commit
 and its retry), R34-15 (the deadline treats a started rubric check like a command check), and S199-10 (the mentor's
 `checks/` copy holds only the rubric file, ADR-0002 item 12 as amended by #37).
+
+### Amended by #36 (Proposed), 2026-12-17
+
+Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stays Accepted. No schema change.
+
+- Rule 1, as amended by #37, reads "(`apps/web/lib/progress/shipped-kinds.ts`: `command`, `bug-hunt` from #75,
+  `rubric` from #37, and `quiz` from #36)".
+- Rule 5: a quiz send is not a run. It creates its own attempt, outside `composeRun`.
+- Rule 7 step b: on the first start with quiz counted, a stored `not-passed` lesson whose quiz is untouched
+  derives `in-progress` and is written so; `completed` stays.
+
+1. The quiz kind is counted. A quiz check is never in a run: its kind has the trait isRun false,
+   and a quiz record never becomes the newest finished attempt that the check bar compares with.
+2. Each answered quiz send writes one finished attempt with the quiz check as its only check and one
+   check_results row for it (item 5). A send that is refused or invalid writes nothing.
+3. Score: a question is correct when the sent options equal its correct set. The score is the share of
+   correct questions; the check passes when it is at least passScore.
+4. The attempts limit of ADR-0001 item 8 applies. After the last failed attempt the quiz is a closed
+   check, and the existing rules decide the lesson status.
+5. Lessons completed before this change stay completed.

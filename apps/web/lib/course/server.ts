@@ -1,8 +1,10 @@
 import "server-only";
+import type { QuizFile } from "@academy/lesson-schema/schema";
 import { cache } from "react";
 import type { CourseLookup, EveryCourse, OtherCourseList } from "./courses";
-import { LessonTextReadError } from "./errors";
+import { LessonTextReadError, QuizFileReadError } from "./errors";
 import { nodeCourseFs } from "./node-fs";
+import { readQuizFile } from "./quiz-file";
 import { createCourseReads } from "./reads";
 import { courseRoot } from "./root";
 import { type LessonTextKind, readLessonText } from "./text";
@@ -44,3 +46,14 @@ export const getLessonText = cache(
     }
   },
 );
+
+export const getQuizFile = cache(async (lessonDir: string): Promise<QuizFile> => {
+  try {
+    return await readQuizFile(nodeCourseFs, courseRoot(process.env, process.cwd()), lessonDir);
+  } catch (error) {
+    if (error instanceof QuizFileReadError) {
+      console.error(`web: quiz file read failed: ${error.file}: ${error.reason}`);
+    }
+    throw error;
+  }
+});

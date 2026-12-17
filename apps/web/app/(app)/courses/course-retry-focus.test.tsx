@@ -61,6 +61,11 @@ vi.mock("@/components/lesson/lesson-text", () => ({ LessonText: () => null }));
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
 // The same for the check bar, whose server part reads the check state through those actions.
 vi.mock("@/components/check-bar/check-bar-slot", () => ({ CheckBarSlot: () => null }));
+// The page reads the quiz through the lesson actions, which reach the database.
+vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", () => ({
+  readLessonQuiz: vi.fn(async () => null),
+  sendQuizAnswers: vi.fn(),
+}));
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
 
 const FIRST_LESSON_ID = "first-lesson";

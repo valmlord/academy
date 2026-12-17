@@ -282,7 +282,7 @@ function evaluateCheck(
   shippedKinds: ReadonlySet<CheckKind>,
 ): CheckEvaluation {
   const isCounted = shippedKinds.has(check.kind);
-  const { spendsTokens } = CHECK_KIND_TRAITS[check.kind];
+  const { spendsTokens, isRun } = CHECK_KIND_TRAITS[check.kind];
   const attemptLimit = check.attempts?.limit ?? null;
   const isClosed =
     !tally.hasPassed &&
@@ -299,7 +299,7 @@ function evaluateCheck(
     hasPassed: tally.hasPassed,
     isClosed,
     needsClosure: isClosed && !hasClosure,
-    isInNextRun: isCounted && !isClosed && !(spendsTokens && tally.hasPassed),
+    isInNextRun: isCounted && isRun && !isClosed && !(spendsTokens && tally.hasPassed),
     latestResult: tally.latestResult,
   };
 }
@@ -323,9 +323,22 @@ function deriveOutcome(
   return !hasOpenCheck && hasClosedCheck ? "not-passed" : "in-progress";
 }
 
+/**
+ * Whether an attempt is a run: false only for an attempt whose included checks are all of kinds that never
+ * run, which is a quiz send's record (ADR-0007 as amended by #36). An attempt with no included check is a
+ * run, as every attempt was before #36.
+ */
+export function isRunAttempt(attempt: Pick<AttemptFact, "includedChecks">): boolean {
+  return (
+    attempt.includedChecks.length === 0 ||
+    attempt.includedChecks.some((included) => CHECK_KIND_TRAITS[included.checkKind].isRun)
+  );
+}
+
+/** The newest finished run, the check bar's baseline; a quiz record is never one. */
 function summarizeLatestFinished(facts: LessonFacts): FinishedAttemptSummary | null {
   const finished = facts.attempts
-    .filter((attempt) => attempt.status !== "running")
+    .filter((attempt) => attempt.status !== "running" && isRunAttempt(attempt))
     .sort(byAttemptOrder);
   const latest = finished.at(-1);
   if (latest === undefined) {
@@ -394,10 +407,12 @@ export function evaluateLesson(facts: LessonFacts): LessonEvaluation {
     passedCount: counted.filter((check) => check.hasPassed).length,
     countedCount: counted.length,
     closedCount: counted.filter((check) => check.isClosed).length,
+    // Only checks of the next run: the count is the run line's "last attempt" note, and a quiz on its
+    // last attempt is not spent by a run.
     lastAttemptCount: counted.filter(
       (check) =>
+        check.isInNextRun &&
         !check.hasPassed &&
-        !check.isClosed &&
         check.attemptLimit !== null &&
         check.attemptLimit - check.failedCount === 1,
     ).length,

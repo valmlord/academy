@@ -109,11 +109,13 @@ const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
 
 /**
  * checks.md "Run composition": S3 (finished, not passed) or S12 (passed, a run would include no
- * check), only on a lesson with a counted check.
+ * check), only on a lesson with a counted check. Since #36 also a started lesson whose run would
+ * include no check while it is not finished: every run check is passed or closed and only the quiz,
+ * which never joins a run, is open. A refused press there would otherwise read as a runner error.
  */
 export function isNothingToRun(state: CheckStateView): boolean {
   if (state.countedCount === 0) return false;
-  return state.outcome === "not-passed" || (state.outcome === "passed" && !state.hasNextRun);
+  return state.outcome === "not-passed" || (state.outcome !== "not-started" && !state.hasNextRun);
 }
 
 /** The notes of summary 7 and of summary 5's second form, in checks.md's order. */
