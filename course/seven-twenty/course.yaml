@@ -13,3 +13,4 @@ modules:
   - 06-eval-testing-debugging
   - 07-security-and-safety
   - 08-claude-code
+  - 09-mock-exams
