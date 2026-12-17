@@ -1,4 +1,4 @@
-import { checkResults, type Database } from "@academy/db";
+import { type CheckResultStatus, checkResults, type Database } from "@academy/db";
 import { applyLessonOutcome } from "../progress/outcome-writer";
 import { classifyResult, type GraderEnd } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
@@ -13,12 +13,27 @@ import type { CheckRun, StartDeps } from "./start";
 // registry, and the registry calls sit outside every catch by construction.
 
 /**
- * `stdout` lives only on `exit`: the message of an exit result is its normalised stdout, no other end
- * has one.
+ * An end whose stored result is already decided (kind-ends.ts): the writer stores its fields as
+ * they are and does not run classifyResult on it. Only this end sets `score` and `cost_usd`.
+ */
+export interface GradedEnd {
+  end: "graded";
+  status: CheckResultStatus;
+  message: string | null;
+  rawError: string | null;
+  score: number | null;
+  /** numeric(12,6) as a decimal string, as pg returns the column. */
+  costUsd: string | null;
+}
+
+/**
+ * `stdout` lives only on `exit`: the message of an exit result is its normalised stdout. A graded
+ * end carries its own message; no other end has one.
  */
 export type CheckEnd =
   | Exclude<GraderEnd, { end: "exit" }>
-  | { end: "exit"; exitCode: number; stdout: string };
+  | { end: "exit"; exitCode: number; stdout: string }
+  | GradedEnd;
 
 export type ResultOutcome =
   | { kind: "committed"; result: CommittedResult }
@@ -45,8 +60,22 @@ class ResultNotReturnedError extends Error {
   }
 }
 
-/** The columns the writer sets besides the attempt id; it never sets created_at or details. */
+/**
+ * The columns the writer sets besides the attempt id and the graded columns; it never sets
+ * created_at or details.
+ */
 type ResultRow = Omit<CommittedResult, "finishedAt">;
+
+/**
+ * Written to the row only, never into CommittedResult, so the registry, the stream and the browser
+ * views never carry a score (ADR-0009 as amended by #101).
+ */
+interface GradedColumns {
+  score: number | null;
+  costUsd: string | null;
+}
+
+const NOT_GRADED: GradedColumns = { score: null, costUsd: null };
 
 type TryResult =
   | { kind: "committed"; finishedAt: Date }
@@ -57,6 +86,7 @@ async function tryCommit(
   db: Database,
   run: CheckRun,
   row: ResultRow,
+  graded: GradedColumns,
   shippedKinds: ReadonlySet<CheckKind>,
 ): Promise<TryResult> {
   try {
@@ -64,7 +94,7 @@ async function tryCommit(
       async (tx) => {
         const [inserted] = await tx
           .insert(checkResults)
-          .values({ attemptId: run.attemptId, ...row })
+          .values({ attemptId: run.attemptId, ...row, ...graded })
           .returning({ createdAt: checkResults.createdAt });
         if (inserted === undefined) throw new ResultNotReturnedError(row.checkId);
         await applyLessonOutcome(tx, run, shippedKinds);
@@ -104,14 +134,22 @@ export async function commitCheckResult(
   const included = run.includedChecks.find((check) => check.checkId === checkId);
   if (included === undefined) throw new UnknownRunCheckError(checkId);
   const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
-  let row: ResultRow = {
-    checkId: included.checkId,
-    checkKind: included.checkKind,
-    ...classifyResult(end),
-    message: end.end === "exit" ? normaliseGraderMessage(end.stdout) : null,
-  };
+  const ids = { checkId: included.checkId, checkKind: included.checkKind };
+  let row: ResultRow;
+  let graded = NOT_GRADED;
+  if (end.end === "graded") {
+    const { status, message, rawError, score, costUsd } = end;
+    row = { ...ids, status, isFormatError: false, message, rawError };
+    graded = { score, costUsd };
+  } else {
+    row = {
+      ...ids,
+      ...classifyResult(end),
+      message: end.end === "exit" ? normaliseGraderMessage(end.stdout) : null,
+    };
+  }
 
-  let tried = await tryCommit(db, run, row, shippedKinds);
+  let tried = await tryCommit(db, run, row, graded, shippedKinds);
   if (tried.kind === "failed") {
     deps.log({
       event: "result-retry",
@@ -121,7 +159,7 @@ export async function commitCheckResult(
       ...tried.failure,
     });
     row = { ...row, message: null };
-    tried = await tryCommit(db, run, row, shippedKinds);
+    tried = await tryCommit(db, run, row, graded, shippedKinds);
   }
 
   switch (tried.kind) {

@@ -12,6 +12,7 @@ export type CheckKind = Check["kind"];
 export const SHIPPED_CHECK_KINDS: ReadonlySet<CheckKind> = new Set<CheckKind>([
   "command",
   "bug-hunt",
+  "rubric",
 ]);
 
 /**

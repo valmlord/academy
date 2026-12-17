@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import type { Check } from "@academy/lesson-schema/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { finishRunAtDeadline } from "@/lib/check-run/deadline";
 import {
@@ -18,6 +19,7 @@ import {
   STREAM_KEEPALIVE_MS,
 } from "@/lib/check-run/stream";
 import { readAttempt } from "@/lib/progress/check-state";
+import type { CheckKind } from "@/lib/progress/shipped-kinds";
 import type { SessionData } from "@/lib/session-reader";
 import type {
   CheckRunPort,
@@ -31,7 +33,8 @@ import {
   expectNoSecretInLog,
   STDOUT_MARKER,
 } from "@/test/log-absence";
-import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { budgetStdout, MEASURED_API_ERROR_STDOUT, verdictStdout } from "@/test/mentor-results";
+import { commandCheck, lessonWith, rubricCheck } from "@/test/progress-facts";
 import { inertRunDeadline } from "@/test/run-deadline-timers";
 import {
   collectEvents,
@@ -117,6 +120,10 @@ const LOCK_PROGRESS_ROWS = "SELECT 1 FROM lesson_progress FOR NO KEY UPDATE";
 // Blocks the finish's guarded UPDATE, not the result insert's foreign key check (FOR KEY SHARE).
 const LOCK_ATTEMPT_ROWS = "SELECT 1 FROM attempts FOR NO KEY UPDATE";
 
+// Named here rather than read from SHIPPED_CHECK_KINDS, so the rubric rows include their check
+// whatever the shipped list holds.
+const RUBRIC_SHIPPED: ReadonlySet<CheckKind> = new Set<CheckKind>(["command", "rubric"]);
+
 const FINISHED: DriverOutcome = { kind: "finished" };
 const STOPPED: DriverOutcome = { kind: "stopped" };
 const FAILED: DriverOutcome = { kind: "failed" };
@@ -147,9 +154,14 @@ interface Started {
 interface StartOptions {
   registry?: (log: CheckRunLog) => CheckRunRegistry;
   wrapLog?: (inner: CheckRunLog) => CheckRunLog;
+  /** The lesson's checks, in place of command checks built from the ids. */
+  checks?: Check[];
 }
 
-/** A started run over command checks with these ids, in lesson order, and the collector subscribed. */
+/**
+ * A started run over command checks with these ids, or over `options.checks`, in lesson order, and
+ * the collector subscribed.
+ */
 async function startRun(checkIds: string[], options: StartOptions = {}): Promise<Started> {
   const db = await testDatabase();
   database = db;
@@ -157,8 +169,8 @@ async function startRun(checkIds: string[], options: StartOptions = {}): Promise
   const collected = collectingLog();
   const log = options.wrapLog?.(collected.log) ?? collected.log;
   const registry = options.registry?.(log) ?? new CheckRunRegistry(log);
-  const deps = startDepsFor(registry, log);
-  const lesson = lessonWith(checkIds.map((checkId) => commandCheck(checkId)));
+  const deps = { ...startDepsFor(registry, log), shippedKinds: RUBRIC_SHIPPED };
+  const lesson = lessonWith(options.checks ?? checkIds.map((checkId) => commandCheck(checkId)));
   const outcome = await startCheckRun(
     db.db,
     { userId: USER_ID, courseId: COURSE_ID, lesson },
@@ -377,6 +389,121 @@ describe("driveCheckRun: a web-detected fault is uncounted before started and co
       expectLogged(s, [record]);
     },
   );
+});
+
+// What a rubric row stores beyond RESULTS: the graded columns only a mentor's end sets.
+const GRADED_RESULTS = `SELECT check_id, status, raw_error, message, score, cost_usd FROM check_results
+  ORDER BY check_id`;
+const ATTEMPT_END = "SELECT status, finished_at IS NOT NULL AS has_finished FROM attempts";
+const RUBRIC_ID = "review";
+const MENTOR_FEEDBACK = "The plan names no risk; which one would stop you first?";
+
+function rubricExit(exitCode: number, stdout: string): Step {
+  return { started: true, answer: ended({ end: "exit", exitCode, stdout }, true) };
+}
+
+function graded(
+  checkId: string,
+  status: string,
+  rawError: string | null,
+  message: string | null,
+  score: number | null,
+  costUsd: string | null,
+) {
+  return { check_id: checkId, status, raw_error: rawError, message, score, cost_usd: costUsd };
+}
+
+async function driveWithRubric(script: Record<string, Step>, checks: Check[]) {
+  const s = await startRun([], { checks });
+  const outcome = await settled(launch(s, scriptedPort(s.db, script)).done);
+  return { s, outcome, rows: await s.db.rows(GRADED_RESULTS) };
+}
+
+describe("driveCheckRun: a rubric check's exit end is graded from the mentor's result", () => {
+  it("I-d1 stores passed for a command check's exit 0 and failed with feedback, score and cost for a rubric's failed verdict", async () => {
+    const verdict = { passed: false, score: 0.4, feedback: MENTOR_FEEDBACK };
+
+    const { s, outcome, rows } = await driveWithRubric(
+      { a: PASS, [RUBRIC_ID]: rubricExit(0, verdictStdout(verdict, 0.0421)) },
+      [commandCheck("a"), rubricCheck(RUBRIC_ID)],
+    );
+
+    expect(outcome).toEqual(FINISHED);
+    expect(rows).toEqual([
+      graded("a", "passed", null, STDOUT_MARKER, null, null),
+      graded(RUBRIC_ID, "failed", null, MENTOR_FEEDBACK, 0.4, "0.042100"),
+    ]);
+    // The score and cost stay in the row: no event the stream sends carries them.
+    const results = s.events.flatMap((event) => (event.type === "result" ? [event.result] : []));
+    expect(results.map((result) => Object.keys(result).sort())).toEqual(
+      results.map(() =>
+        [
+          "checkId",
+          "checkKind",
+          "finishedAt",
+          "isFormatError",
+          "message",
+          "rawError",
+          "status",
+        ].sort(),
+      ),
+    );
+    expectLogged(s, []);
+  });
+
+  it("I-d2 stores error mentor: budget-exceeded with the cost past the cap, within the table's constraints", async () => {
+    const { s, outcome, rows } = await driveWithRubric(
+      { [RUBRIC_ID]: rubricExit(1, budgetStdout(1.0213)) },
+      [rubricCheck(RUBRIC_ID)],
+    );
+
+    expect(outcome).toEqual(FINISHED);
+    expect(rows).toEqual([
+      graded(RUBRIC_ID, "error", "mentor: budget-exceeded", null, null, "1.021300"),
+    ]);
+    expectLogged(s, [
+      {
+        event: "mentor-failed",
+        ...ids(RUBRIC_ID),
+        reason: "budget-exceeded",
+        costMicroUsd: 1_021_300,
+      },
+    ]);
+  });
+
+  it("I-d3 finishes the attempt with a rubric row as with command rows: one end, aggregated over both", async () => {
+    const verdict = { passed: true, score: 0.9, feedback: MENTOR_FEEDBACK };
+
+    const { s, outcome } = await driveWithRubric(
+      { a: PASS, [RUBRIC_ID]: rubricExit(0, verdictStdout(verdict)) },
+      [commandCheck("a"), rubricCheck(RUBRIC_ID)],
+    );
+
+    expect(outcome).toEqual(FINISHED);
+    expect(await s.db.rows(ATTEMPT_END)).toEqual([{ status: "passed", has_finished: true }]);
+    expect(eventTypes(s.events)).toEqual([
+      "running",
+      "result a",
+      "running",
+      `result ${RUBRIC_ID}`,
+      "end",
+    ]);
+    expectLogged(s, []);
+  });
+
+  it("I-d4 stores the measured API error with exit code 1 as uncounted error mentor: api-error, not failed", async () => {
+    const { s, outcome, rows } = await driveWithRubric(
+      { [RUBRIC_ID]: rubricExit(1, MEASURED_API_ERROR_STDOUT) },
+      [rubricCheck(RUBRIC_ID)],
+    );
+
+    expect(outcome).toEqual(FINISHED);
+    expect(rows).toEqual([graded(RUBRIC_ID, "error", "mentor: api-error", null, null, "0.000000")]);
+    expect(await s.db.rows(ATTEMPT_END)).toEqual([{ status: "error", has_finished: true }]);
+    expectLogged(s, [
+      { event: "mentor-failed", ...ids(RUBRIC_ID), reason: "api-error", costMicroUsd: 0 },
+    ]);
+  });
 });
 
 describe("driveCheckRun: order and the checks it calls", () => {

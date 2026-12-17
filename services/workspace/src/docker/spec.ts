@@ -95,8 +95,8 @@ function hardenedBody(input: ContainerSpecInput): Omit<ContainerCreateBody, "Ima
   return {
     // Numeric, so no passwd entry in the image is needed or trusted.
     User: `${LEARNER_UID}:${LEARNER_GID}`,
-    // Constants only: no value from the service's config enters this `Env`; of the bodies sent to Docker, only a
-    // terminal shell's exec `Env` carries the agent key (ADR-0002 item 14).
+    // Constants only: no value from the service's config enters this `Env`; of the bodies sent to Docker, only the
+    // `Env` of a terminal shell's exec and of a mentor exec carries the agent key (ADR-0002 item 14).
     Env: [...WORKSPACE_ENV],
     WorkingDir: WORK_DIR,
     Cmd: [...KEEPER_COMMAND],
@@ -159,8 +159,8 @@ const EXEC_CONSOLE_SIZE: [number, number] = [24, 80];
  */
 const EXEC_SHELL = "/bin/sh";
 /**
- * The variable the agent CLI reads its API key from (smoke row K1 proves it). One constant beside `agentKeyEnv`, so a
- * later consumer of the key (ADR-0002 item 14) uses the same rule instead of retyping the name.
+ * The variable the agent CLI reads its API key from (smoke row K1 proves it). One constant beside `agentKeyEnv`, so
+ * both consumers of the key (ADR-0002 item 14), the terminal shell and the mentor, use the same rule.
  */
 const AGENT_API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 
@@ -428,6 +428,27 @@ export function checkExecCreateBody(uid: number, run: string): CheckExecCreateBo
 
 export function checkExecStartBody(): CheckExecStartBody {
   return { Detach: false, Tty: false };
+}
+
+// The exec of a rubric check (#37): a seventh exact allowlist, pinned by U-exec-check. The check body plus `Env`,
+// started with the check's start body; the runtime picks it only for a target that asks for the agent key.
+
+export interface MentorExecCreateBody extends CheckExecCreateBody {
+  /** Exactly the agent key, or nothing when the service has none. */
+  Env: string[];
+}
+
+/**
+ * The check body with the agent key in `Env`: the mentor runs the agent CLI and no learner code (its tools only read),
+ * so the key goes to that CLI on its own exec (ADR-0002 item 14 as amended by #37). Never in `Cmd`, which exec inspect
+ * shows. As the slot uid, so the learner's uid 1000 cannot read this exec's environment.
+ */
+export function mentorExecCreateBody(
+  uid: number,
+  run: string,
+  agentApiKey: string | null,
+): MentorExecCreateBody {
+  return { ...checkExecCreateBody(uid, run), Env: agentKeyEnv(agentApiKey) };
 }
 
 // The cleanup exec of a check: a fifth exact allowlist, pinned by U-exec-check. Nothing attached and no TTY; it is

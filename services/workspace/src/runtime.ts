@@ -114,13 +114,18 @@ export interface ShellHandle {
   terminate(): Promise<void>;
 }
 
-/** One command check to start: the caller has read the lesson's checks and holds the key lock. */
+/** One check to start, a command check or a mentor run: the caller has read the checks and holds the key lock. */
 export interface CheckStartSpec {
   key: WorkspaceKey;
-  /** The lesson's `checks/` as a tar, unpacked by the setup into the slot's checks dir. */
+  /** The lesson's `checks/` as a tar (a mentor run's holds only the rubric), unpacked into the slot's checks dir. */
   checksTar: Buffer;
   /** The check's `run` text, handed to `/bin/sh -c` after the setup. */
   run: string;
+  /**
+   * `true` only for a mentor run (#37): the exec then carries the agent key in its `Env`. A command check runs learner
+   * code, so its exec never does.
+   */
+  withAgentKey: boolean;
   slot: CheckSlot;
   /**
    * Called once, synchronously, after the inspect found the container running and before the archive put, with that
@@ -260,8 +265,8 @@ export interface WorkspaceRuntime {
   /** Opens a shell in the workspace's running container, after a fresh inspect with the label check. */
   openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle>;
   /**
-   * Starts one command check in the workspace's running container, as the slot's uid. The caller holds the key
-   * lock and has already read the checks. Rejects only with `CheckNotStartedError`, whose stage is
+   * Starts one check (a command check or a mentor run) in the workspace's running container, as the slot's uid. The
+   * caller holds the key lock and has already read the checks. Rejects only with `CheckNotStartedError`, whose stage is
    * `container-not-running`, `exec-create` or `exec-start`. A rejection with stage `exec-start` leaves the container
    * untrusted (ADR-0002 item 12 "Slot trust"): Docker may have started the exec, and no `CheckProcess` exists to
    * clean it up.

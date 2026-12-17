@@ -83,7 +83,7 @@ async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Pro
   const link =
     previous === "lesson page"
       ? card.getByRole("link", { name: startLessonLabel })
-      : page.getByRole("heading", { level: 2, name: course.title }).getByRole("link");
+      : page.getByRole("heading", { level: 2, name: course.title, exact: true }).getByRole("link");
   await waitForHydration(link, "the link on / hydrated before the arrival");
   await link.click();
   await page.waitForURL(previous === "lesson page" ? lesson : catalogPath(course.id));

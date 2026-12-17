@@ -93,6 +93,12 @@ class ConfigTest(ToolTestCase):
             "memory in gigabytes spelled gb": ({"WORKSPACE_MEMORY_LIMIT": "2gb"}, ""),
             "shell not an absolute path": ({"TERMINAL_SHELL": "bash"}, ""),
             "integer of 7 digits": ({"WORKSPACE_PIDS_LIMIT": "1234567"}, ""),
+            # The two cent bounds pass the pattern, the shape rows pass the cent range.
+            "budget 0.00": ({"WORKSPACE_MENTOR_BUDGET_USD": "0.00"}, ""),
+            "budget 20.01": ({"WORKSPACE_MENTOR_BUDGET_USD": "20.01"}, ""),
+            "budget with three decimals": ({"WORKSPACE_MENTOR_BUDGET_USD": "1.001"}, ""),
+            "budget with a leading zero": ({"WORKSPACE_MENTOR_BUDGET_USD": "01"}, ""),
+            "model of 65 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 65}, ""),
             "relative root": ({"ACADEMY_ROOT": "relative/root"}, ""),
             # x exists, so the path resolves to the backup dir and only the normalized-path clause refuses it.
             "backup dir with ..": ({"ACADEMY_BACKUP_DIR": os.path.join(self.tmp, "x", "..", "backups")}, ""),
@@ -261,6 +267,12 @@ class ConfigTest(ToolTestCase):
             "empty web port": ({"WEB_PORT": ""}, "\n", nullcontext()),
             "empty project": ({"ACADEMY_PROJECT": ""}, "\n", nullcontext()),
             "agent key of 16 characters": ({"WORKSPACE_AGENT_API_KEY": "canary-".ljust(16, "x")}, "\n", nullcontext()),
+            **{
+                f"budget {budget}": ({"WORKSPACE_MENTOR_BUDGET_USD": budget}, "\n", nullcontext())
+                for budget in ("0.01", "20.00", "20")
+            },
+            "empty budget": ({"WORKSPACE_MENTOR_BUDGET_USD": ""}, "\n", nullcontext()),
+            "model of 64 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 64}, "\n", nullcontext()),
             "lines ending in CRLF": ({}, "\r\n", nullcontext()),
             "config dir owned by root": ({}, "\n", self.lstat_reporting(self.cfg_dir, st_uid=ROOT_UID)),
         }

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
-import { loadChecks } from "../../src/course/checks.js";
+import { z } from "zod";
+import { mentorRun } from "../../src/checks/mentor.js";
+import { type ChecksItem, loadChecks } from "../../src/course/checks.js";
 import { DockerEngine } from "../../src/docker/engine.js";
 import { DockerRuntime } from "../../src/docker/runtime.js";
 import { buildChecksTar } from "../../src/docker/tar.js";
@@ -145,6 +147,7 @@ async function startCheck(
     key,
     checksTar: started.checksTar,
     run,
+    withAgentKey: false,
     slot,
     admit: () => true,
   });
@@ -805,5 +808,158 @@ describe("the slot observer on the real daemon (#284)", () => {
       }
     },
     OBSERVER_TEST_TIMEOUT_MS,
+  );
+});
+
+// I-m1 to I-m4 (#37): the mentor's run line, built by `mentorRun` with a fake CLI, in the real exec shape. The fake
+// lies in the checks tar beside `rubric.md` and prints the CLI's result JSON; its feedback records what the CLI
+// process saw, so the assertions read the exec's environment, cwd and argv, never the shell text alone.
+
+/** A fake key of the configured form: 16 or more printable characters, never a real one. */
+const MENTOR_FAKE_KEY = "t37-fake-agent-key-not-real";
+const MENTOR_RUBRIC = "rubric.md";
+const FAKE_CLI = "fake-claude";
+const FAKE_API_ERROR_CLI = "fake-claude-api-error";
+/** The measured result of CLI 2.1.311 with no key and no network: exit 1, this JSON on stdout. */
+const MEASURED_API_ERROR =
+  '{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":null,"result":"Not logged in · Please run /login","total_cost_usd":0,"num_turns":1,"permission_denials":[]}';
+
+/**
+ * The measured success shape. The feedback names whether the key is set (never its value), the cwd, HOME, whether
+ * the `--add-dir` CLAUDE.md switch is set, whether the rubric and the work dir are readable, and the isolation flags
+ * that reached argv, with the `--add-dir` value.
+ */
+const FAKE_CLI_SCRIPT = `k=absent; [ -n "\${ANTHROPIC_API_KEY+x}" ] && k=present
+a=unset; [ -n "\${CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD+x}" ] && a=set
+r=unreadable; [ -r checks/${MENTOR_RUBRIC} ] && r=readable
+w=unreadable; [ -r /workspace/home/work ] && w=readable
+f=; d=; n=
+for x in "$@"; do
+  [ "$n" = 1 ] && d="$x"; n=
+  case "$x" in --bare|--strict-mcp-config) f="$f$x," ;; --add-dir) f="$f$x,"; n=1 ;; esac
+done
+printf '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.0123,"structured_output":{"passed":false,"score":0.5,"feedback":"key=%s pwd=%s home=%s extra-claude-md=%s rubric=%s work=%s flags=%s add-dir=%s"}}\\n' "$k" "$PWD" "$HOME" "$a" "$r" "$w" "$f" "$d"`;
+
+const FAKE_API_ERROR_SCRIPT = `cat <<'JSON'
+${MEASURED_API_ERROR}
+JSON
+exit 1`;
+
+const fakeResultSchema = z.object({
+  structured_output: z.object({ feedback: z.string() }),
+});
+
+/** The in-memory checks tar of a mentor run: the rubric and the two fake CLIs, as root-owned files. */
+async function mentorChecksTar(): Promise<Buffer> {
+  const file = (rel: string, content: string): ChecksItem => ({
+    rel,
+    kind: "file",
+    mode: 0o644,
+    content: Buffer.from(content),
+  });
+  return buildChecksTar(
+    [
+      file(MENTOR_RUBRIC, "# rubric\n"),
+      file(FAKE_CLI, FAKE_CLI_SCRIPT),
+      file(FAKE_API_ERROR_CLI, FAKE_API_ERROR_SCRIPT),
+    ],
+    new Date(),
+  );
+}
+
+/** The one place a test passes `cli`: the real run line with the fake CLI of the checks tar in the image's place. */
+function mentorRunLine(fake: string): string {
+  return mentorRun(
+    { id: "plan-rubric", rubric: `checks/${MENTOR_RUBRIC}`, artifacts: ["plan.md"] },
+    {
+      model: "claude-sonnet-5-5",
+      budgetUsd: "1.00",
+      cli: ["/bin/sh", `${SLOT_SCRATCH}/checks/${fake}`],
+    },
+  ).run;
+}
+
+async function runMentor(
+  withAgentKey: boolean,
+  fake: string,
+): Promise<{ check: CheckProcess; status: ExitStatus }> {
+  const started = await startWorkspace({ agentApiKey: MENTOR_FAKE_KEY });
+  const check = await started.runtime.startCheck({
+    key,
+    checksTar: await mentorChecksTar(),
+    run: mentorRunLine(fake),
+    withAgentKey,
+    slot: 0,
+    admit: () => true,
+  });
+  expect(await check.setup, "mentor setup started").toStrictEqual({ kind: "started" });
+  expect(await check.ended, "mentor output ended").toBe("eof");
+  return { check, status: await settledExitStatus(check) };
+}
+
+function feedbackOf(check: CheckProcess): string {
+  return fakeResultSchema.parse(JSON.parse(check.stdout().text)).structured_output.feedback;
+}
+
+describe("the mentor exec on the real daemon (#37)", () => {
+  it(
+    "I-m1: the CLI gets the key, runs in the slot dir with the slot HOME, reads the rubric and the work dir",
+    async () => {
+      const { check, status } = await runMentor(true, FAKE_CLI);
+
+      expect(status).toBe(0);
+      expect(feedbackOf(check)).toBe(
+        [
+          "key=present",
+          `pwd=${SLOT_SCRATCH}`,
+          `home=${SLOT_SCRATCH}/home`,
+          "extra-claude-md=unset",
+          "rubric=readable",
+          "work=readable",
+          "flags=--bare,--strict-mcp-config,--add-dir,",
+          "add-dir=/workspace/home/work",
+        ].join(" "),
+      );
+      expect(check.stdout().text).not.toContain(MENTOR_FAKE_KEY);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-m2: the same run without withAgentKey gets no key, though the runtime holds one",
+    async () => {
+      const { check } = await runMentor(false, FAKE_CLI);
+
+      expect(feedbackOf(check)).toMatch(/^key=absent /);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-m3: /workspace, a parent of the mentor's cwd, is root-owned with no group or other write",
+    async () => {
+      const started = await startWorkspace();
+
+      const [uid, mode] = (
+        await docker(["exec", "-u", "0", started.containerId, "stat", "-c", "%u %a", "/workspace"])
+      )
+        .trim()
+        .split(" ");
+
+      expect(uid).toBe("0");
+      expect(Number.parseInt(mode ?? "", 8) & 0o022).toBe(0);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "I-m4: an API error ends with exit code 1 and the measured result JSON as the whole stdout",
+    async () => {
+      const { check, status } = await runMentor(true, FAKE_API_ERROR_CLI);
+
+      expect(status).toBe(1);
+      expect(check.stdout()).toStrictEqual({ text: `${MEASURED_API_ERROR}\n`, truncated: false });
+    },
+    TEST_TIMEOUT_MS,
   );
 });

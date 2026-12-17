@@ -518,3 +518,49 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     expect(checkRunLogLevel("capture-store-failed")).toBe("error");
   });
 });
+
+describe("the mentor-failed record", () => {
+  it.each([
+    {
+      reason: "budget-exceeded",
+      cost: { costMicroUsd: 1_021_300 },
+      shown: " cost-micro-usd=1021300",
+    },
+    { reason: "api-error", cost: { costMicroUsd: 0 }, shown: " cost-micro-usd=0" },
+    { reason: "no-verdict", cost: {}, shown: "" },
+  ] as const)(
+    "U-log-11 prints reason $reason and its cost when known, at warn",
+    ({ reason, cost, shown }) => {
+      const line = formatCheckRunLogLine({
+        event: "mentor-failed",
+        courseId: "c",
+        lessonId: "l",
+        checkId: "a",
+        reason,
+        ...cost,
+      });
+
+      expect(line).toBe(
+        `web: check run mentor-failed course=c lesson=l check=a reason=${reason}${shown}`,
+      );
+      expect(checkRunLogLevel("mentor-failed")).toBe("warn");
+    },
+  );
+
+  it("U-log-11 prints ? for a cost that is not a whole non-negative number", () => {
+    const record: CheckRunLogRecord = {
+      event: "mentor-failed",
+      courseId: "c",
+      lessonId: "l",
+      checkId: "a",
+      reason: "no-verdict",
+    };
+    Object.defineProperty(record, "costMicroUsd", { value: 0.5, enumerable: true });
+
+    const line = formatCheckRunLogLine(record);
+
+    expect(line).toBe(
+      "web: check run mentor-failed course=c lesson=l check=a reason=no-verdict cost-micro-usd=?",
+    );
+  });
+});

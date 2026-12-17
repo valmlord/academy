@@ -1,4 +1,6 @@
-import { loadChecks } from "../course/checks.js";
+import { HIDDEN_DIR } from "@academy/lesson-schema/schema";
+import { type ChecksItem, loadChecks } from "../course/checks.js";
+import { MISSING } from "../course/files.js";
 import type { CommandCheck } from "../course/lessons.js";
 import { buildChecksTar } from "../docker/tar.js";
 import { CheckNotStartedError, ChecksRefusedError } from "../errors.js";
@@ -29,8 +31,8 @@ import {
   setupExitReason,
 } from "./lines.js";
 
-// One command check per `run()` call, from the slot to the end line (ADR-0010 item 14). Every check ends once,
-// through `#finish`; whatever the run awaits at that moment answers later and is dropped.
+// One check per `run()` call, a command check or a mentor run, from the slot to the end line (ADR-0010 item 14).
+// Every check ends once, through `#finish`; whatever the run awaits at that moment answers later and is dropped.
 
 /** ADR-0010 item 14: from the response start to `started`. */
 export const CHECK_START_BOUND_MS = 60_000;
@@ -60,7 +62,8 @@ export interface CheckRunnerOptions {
   mutex: KeyedMutex;
   lockKey: (key: WorkspaceKey) => string;
   touch: (key: WorkspaceKey) => void;
-  readChecksTar: (lessonDir: string, check: CommandCheck) => Promise<Buffer>;
+  /** `check` and `only` as on `CheckRunTarget.check` and `CheckRunTarget.checksOnly`. */
+  readChecksTar: (lessonDir: string, check: CommandCheck, only: string | null) => Promise<Buffer>;
   instance: string;
   trust: SlotTrust;
 }
@@ -68,7 +71,15 @@ export interface CheckRunnerOptions {
 export interface CheckRunTarget {
   key: WorkspaceKey;
   lessonDir: string;
+  /** A command check, or the run line `mentorRun` built for a rubric check. */
   check: CommandCheck;
+  /** `true` only for a mentor run: its exec then carries the agent key (ADR-0002 item 14 as amended by #37). */
+  withAgentKey: boolean;
+  /**
+   * `null` unpacks the lesson's whole `checks/`; a lesson-relative path (`checks/<file>`) unpacks that one file, which
+   * is all a mentor run needs and all its tools can then see (#37).
+   */
+  checksOnly: string | null;
 }
 
 export interface CheckLineSink {
@@ -348,7 +359,7 @@ export class CheckRunner {
 
     // Not raced against the end: the slot stays held until the read settles.
     run.phase = "reading";
-    const checksTar = await settle(readChecksTar(lessonDir, check));
+    const checksTar = await settle(readChecksTar(lessonDir, check, run.target.checksOnly));
     if (!checksTar.ok) {
       this.#finish(run, checksMissing(checksTar.error));
       return;
@@ -370,6 +381,7 @@ export class CheckRunner {
             key,
             checksTar: checksTar.value,
             run: check.run,
+            withAgentKey: run.target.withAgentKey,
             slot,
             admit: (start) => {
               run.start = start;
@@ -668,17 +680,39 @@ function checksMissing(error: unknown): EndOutcome {
 }
 
 /**
- * The tar the setup unpacks into the slot's checks dir: the lesson's `checks/` for a command check, the platform
- * grader and its key for a bug-hunt check.
+ * The tar the setup unpacks into the slot's checks dir. A bug-hunt check gets the platform grader and its key. Any
+ * other check gets the lesson's `checks/`: all of it for `only = null`, else the one file `only` names (lesson-relative,
+ * as `rubricChecks` gives it) with its parent directories. The whole directory is still walked and checked, so a
+ * refusal anywhere in it refuses this read too. The route sets `only` only for a rubric check, never for a bug-hunt one.
  */
 export function checksTarReader(
   courseRoot: string,
-): (lessonDir: string, check: CommandCheck) => Promise<Buffer> {
-  return async (lessonDir, check) => {
-    const items =
-      check.bugHunt === undefined
-        ? await loadChecks(courseRoot, lessonDir)
-        : await bugHuntChecksItems(courseRoot, lessonDir, check.bugHunt);
-    return buildChecksTar(items, new Date());
+): (lessonDir: string, check: CommandCheck, only: string | null) => Promise<Buffer> {
+  return async (lessonDir, check, only) => {
+    if (check.bugHunt !== undefined) {
+      return buildChecksTar(
+        await bugHuntChecksItems(courseRoot, lessonDir, check.bugHunt),
+        new Date(),
+      );
+    }
+    const items = await loadChecks(courseRoot, lessonDir);
+    return buildChecksTar(only === null ? items : onlyItem(items, lessonDir, only), new Date());
   };
+}
+
+const CHECKS_PREFIX = `${HIDDEN_DIR}/`;
+
+/**
+ * Refuses `missing` when `only` names no file of `checks/`: an empty tar would start a mentor with no rubric, which
+ * would then grade from the prompt alone.
+ */
+function onlyItem(items: readonly ChecksItem[], lessonDir: string, only: string): ChecksItem[] {
+  // `ChecksItem.rel` is relative to the checks directory, `only` to the lesson directory.
+  const rel = only.startsWith(CHECKS_PREFIX) ? only.slice(CHECKS_PREFIX.length) : null;
+  const file = items.find((item) => item.kind === "file" && item.rel === rel);
+  if (file === undefined) throw new ChecksRefusedError(`${lessonDir}/${only}`, MISSING);
+  const parents = items.filter(
+    (item) => item.kind === "directory" && file.rel.startsWith(`${item.rel}/`),
+  );
+  return [...parents, file];
 }

@@ -140,7 +140,12 @@ async function main(): Promise<void> {
     },
     limits: config.limits,
     terminals,
-    checks: { runner: checks, readCourse },
+    checks: {
+      runner: checks,
+      readCourse,
+      agentApiKey: config.agentApiKey,
+      mentor: { model: config.mentorModel, budgetUsd: config.mentorBudgetUsd },
+    },
     transcripts: {
       store: new TranscriptStore(config.transcriptStoreRoot),
       source: runtime,

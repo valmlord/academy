@@ -6,6 +6,7 @@ import type { WorkspaceKey } from "../workspace/client";
 import type { TranscriptCapturePort } from "../workspace/transcript-client";
 import { finishRunAtDeadline } from "./deadline";
 import { finishCheckRun } from "./finish";
+import { endOfKind } from "./kind-ends";
 import { classifyFailure } from "./log";
 import { type CheckEnd, commitCheckResult } from "./result";
 import { armRunDeadline, RUN_DEADLINE_SETTINGS, type RunDeadlineSettings } from "./run-deadline";
@@ -162,7 +163,8 @@ export async function driveCheckRun(
       // registry.startedChecks (ADR-0007 R34-15 as amended by #383).
       if (signal.aborted || outcome.kind === "aborted") return STOPPED;
       logServiceAnswer(run, checkId, outcome, deps);
-      const answer = await commitCheckResult(db, run, checkId, toCheckEnd(outcome), deps);
+      const end = endOfKind(run, checkId, toCheckEnd(outcome), deps.log);
+      const answer = await commitCheckResult(db, run, checkId, end, deps);
       if (answer.kind === "lost") return { kind: "left-to-deadline", cause: "result-lost" };
     }
     return await finishRun(db, run, deps, signal);
