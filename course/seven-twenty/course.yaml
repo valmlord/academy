@@ -7,3 +7,4 @@ description: >
 modules:
   - 01-exam-and-agents-workflows
   - 02-applications-integration
+  - 03-prompt-context-engineering
