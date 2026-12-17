@@ -156,12 +156,18 @@ test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", as
 test("a ready module row opens its catalog section with the heading focused (AC5)", async ({
   page,
 }) => {
+  const course = await repoCourse();
   const dashboard = await repoDashboard();
   const module = dashboard.modules.find((candidate) => candidate.isAvailable);
   if (module === undefined) throw new Error("the course needs an available module");
 
   await page.goto("/");
-  await page.locator("main ul > li").filter({ hasText: module.title }).getByRole("link").click();
+  await page
+    .getByRole("region", { name: course.title, exact: true })
+    .locator("ul > li")
+    .filter({ hasText: module.title })
+    .getByRole("link")
+    .click();
 
   await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
   expect(new URL(page.url()).hash).toBe(`#${module.id}`);
