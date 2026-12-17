@@ -1,0 +1,177 @@
+version: 1
+questions:
+  - id: ccd-spa-key
+    type: single
+    prompt: |
+      A React single-page app calls the Claude API straight from the browser, and the
+      Developer API key ships inside the JavaScript bundle.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Use App Attest, so the page calls Claude with no key inside the bundle" }
+      - { id: b, text: "Keep it in the bundle but set a 1-day expiry, so a stolen key dies quickly" }
+      - { id: c, text: "Have the back end pass each browser request on to Claude as is, adding the key" }
+      - { id: d, text: "Move the call to the team's back end, which holds the key; the app calls it" }
+    correct: [d]
+    explanation: |
+      Документация: "Call the Claude API from your own back end, not from code that runs in
+      your users' browsers. Anyone who uses a webpage can read a credential in that page's
+      code". Короткий срок оставляет ключ в бандле и только ограничивает, сколько украденный
+      ключ проживёт. App Attest работает только для приложений iOS и macOS, не для веб-страницы.
+      Back end должен создавать новый запрос: запрос, пересланный как есть, сохраняет заголовок
+      `Origin` браузера, и API считает его запросом из браузера.
+      Источник: Claude API Docs, Authentication, https://platform.claude.com/docs/en/manage-claude/authentication; Claude API Docs, App Attest for iOS and macOS apps, https://platform.claude.com/docs/en/manage-claude/app-attest
+
+  - id: ccd-admin-key-in-app
+    type: single
+    prompt: |
+      Ops proposes to use the organization's Admin API key in the production app "because it
+      can do everything".
+
+      What is the right response?
+    options:
+      - { id: a, text: "Use a short-lived `org:admin` token instead, so no standing admin secret sits in the app" }
+      - { id: b, text: "Use a Developer key scoped to the app's workspace; an Admin key can't call Claude at all" }
+      - { id: c, text: "Use the ops lead's personal Developer key, scoped to the production workspace only" }
+      - { id: d, text: "Keep the Admin key, with IP allowlisting limiting it to the production servers" }
+    correct: [b]
+    explanation: |
+      "An Admin API key can't call Claude": Developer key вызывает API Claude (Messages, Files),
+      Admin key управляет организацией, у него нет scopes, и он действует на всю организацию.
+      Для приложения нужен Developer key, ограниченный его workspace. Короткоживущий токен со
+      scope `org:admin` заменяет постоянный Admin key в задачах администрирования, но страница
+      Admin API keys and tokens говорит о нём: "With only this scope, it can't call Claude". IP
+      allowlist не даёт Admin key права вызывать Claude, а личный ключ перестаёт работать,
+      когда его владелец уходит из организации.
+      Источник: Claude API Docs, Authentication, https://platform.claude.com/docs/en/manage-claude/authentication; Claude API Docs, Admin API keys and tokens, https://platform.claude.com/docs/en/manage-claude/admin-api-keys
+
+  - id: ccd-env-separation
+    type: multiple
+    prompt: |
+      One organization-scoped Developer key serves development, staging and production.
+
+      Which TWO changes fix the setup? Select TWO.
+    options:
+      - { id: a, text: "Keep one org-wide key; send each env's workspace ID per call" }
+      - { id: b, text: "Set prod's workspace limits above the organization's limits" }
+      - { id: c, text: "Create a workspace per environment, each with its own key" }
+      - { id: d, text: "Set spend and rate limits on every environment's workspace" }
+    correct: [c, d]
+    explanation: |
+      Документация по workspaces: "Create separate workspaces for development, staging, and
+      production"; у каждого workspace свои лимиты расходов и запросов, которые держат его ниже
+      лимитов организации, так что ошибка в dev не съест бюджет prod. Справка Anthropic о
+      ключах: отдельные ключи для dev, тестов и prod, чтобы при утечке отключить только один
+      сценарий. Один ключ на всю организацию с заголовком workspace в каждом запросе
+      разводит трафик, но при утечке открывает все три окружения сразу. Лимиты workspace могут
+      держать его ниже лимитов организации, но не поднять выше.
+      Источник: Claude API Docs, Workspaces, https://platform.claude.com/docs/en/manage-claude/workspaces; Claude Help Center, API key best practices: keep your keys safe and secure, https://support.claude.com/en/articles/9767949
+
+  - id: ccd-github-leak
+    type: single
+    prompt: |
+      A developer pushed a Developer key to a public GitHub repository. An email from Anthropic
+      says the key was deactivated.
+
+      What should the team do?
+    options:
+      - { id: a, text: "Delete the key, create a new one, update the apps that used it, then clean the history" }
+      - { id: b, text: "Create a new key, update the apps, and keep the old key disabled for the audit trail" }
+      - { id: c, text: "Clean the git history first, then create a new key and switch the apps over to it" }
+      - { id: d, text: "Make the repository private and rotate the workspace's other keys as a first precaution" }
+    correct: [a]
+    explanation: |
+      GitHub сообщает Anthropic о ключе в публичном репозитории, Anthropic автоматически
+      деактивирует его и пишет письмо: "delete that key instead of turning it back on, create a
+      new one, and update any apps that used it". Отключённый ключ не оставляют "для истории",
+      его удаляют. Общий порядок при утечке: сначала удалить или отключить ключ и выдать
+      замену, потом чистить историю; чистка первой держит приложения на отключённом ключе и не
+      отменяет того, что ключ уже был публичным. Закрытый репозиторий и ротация других ключей
+      тоже оставляют приложения на отключённом ключе.
+      Источник: Claude Help Center, API key best practices: keep your keys safe and secure, https://support.claude.com/en/articles/9767949; Claude API Docs, Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys
+
+  - id: ccd-rotation-plan
+    type: single
+    prompt: |
+      Policy requires rotating the production Developer key every 90 days with no downtime.
+
+      Which plan works?
+    options:
+      - { id: a, text: "A script that creates each new Developer key through the Admin API and swaps it in" }
+      - { id: b, text: "Extend the current key's expiry by 90 days each quarter instead of replacing it" }
+      - { id: c, text: "Create a key in the Console, deploy it, disable the old one, confirm, then delete it" }
+      - { id: d, text: "Set the key's expiry to Never and skip rotation, since it lives in a secrets manager" }
+    correct: [c]
+    explanation: |
+      Admin API ключи не создаёт: "You create API keys in the Claude Console. The Admin API can
+      only read, rename, and change the status of existing keys". Срок действия выбирают при
+      создании и "can't change the expiration afterward". Вариант Never предназначен "for keys
+      you keep in a secrets manager and rotate yourself", то есть ротацию он не отменяет.
+      Порядок замены из документации: новый ключ, деплой, отключить старый, убедиться, что
+      запросы идут, удалить; отключение обратимо, удаление нет.
+      Источник: Claude API Docs, Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys; Claude API Docs, Admin API, https://platform.claude.com/docs/en/manage-claude/admin-api
+
+  - id: ccd-spend-by-key
+    type: single
+    prompt: |
+      A platform team runs many services, each with its own Developer key. It wants to notice
+      quickly when one key starts spending unusually.
+
+      What fits?
+    options:
+      - { id: a, text: "Alert when a service's workspace spend gets close to its monthly spend limit" }
+      - { id: b, text: "Query usage and cost with the app's own workspace-scoped Developer key" }
+      - { id: c, text: "Review the Console invoice for unusual totals at the end of each quarter" }
+      - { id: d, text: "Pull cost grouped by API key with an Admin credential; alert on outliers" }
+    correct: [d]
+    explanation: |
+      Usage and Cost Analytics API раскладывает расход по модели, workspace и API key и
+      отвечает на вопросы вроде "which API keys spend the most this month?"; для Console
+      организации он требует Admin API key или другой административный credential. Developer
+      key, ограниченный одним workspace, сюда не подходит. Лимит расходов задаётся на
+      workspace, а не на ключ, и сработает, только когда расход уже дошёл до порога; он
+      дополняет мониторинг по ключам, но не заменяет его. Квартальный счёт покажет аномалию
+      через месяцы.
+      Источник: Claude API Docs, Usage and Cost Analytics API, https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api; Claude API Docs, Workspaces, https://platform.claude.com/docs/en/manage-claude/workspaces
+
+  - id: ccd-key-types
+    type: multiple
+    prompt: |
+      A team is choosing the Developer key for a new production integration.
+
+      Which TWO statements are true? Select TWO.
+    options:
+      - { id: a, text: "A personal key stops working when its owner leaves; use a service account key" }
+      - { id: b, text: "An org-scoped key must send `anthropic-workspace-id` on every Claude API call" }
+      - { id: c, text: "A workspace-scoped key must send `anthropic-workspace-id` on every Claude API call" }
+      - { id: d, text: "A legacy Workspace key is the recommended choice for a new production integration" }
+    correct: [a, b]
+    explanation: |
+      Personal key "acts as you" и перестаёт работать, когда владелец уходит; service account
+      key действует от имени сервисного аккаунта. Ключ, ограниченный организацией, обязан в
+      каждом запросе к Claude API называть workspace в заголовке `anthropic-workspace-id`;
+      ключу со scope в один workspace называть его не нужно. Workspace key документация
+      советует как раз не брать для новых интеграций: "Workspace keys are legacy, so use a
+      personal or service account key for new integrations".
+      Источник: Claude API Docs, Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+
+  - id: ccd-ios-no-backend
+    type: single
+    prompt: |
+      An iOS team is building an internal prototype on the OS 27 betas and tests it on physical
+      devices. The team has no back end.
+
+      How should the prototype call Claude?
+    options:
+      - { id: a, text: "Store a Developer key in the iOS Keychain and read it at app launch" }
+      - { id: b, text: "Call the API from a web view using `dangerouslyAllowBrowser`" }
+      - { id: c, text: "Use App Attest, so the app calls Claude with no key inside it" }
+      - { id: d, text: "Ship a short-expiry Developer key with each new prototype build" }
+    correct: [c]
+    explanation: |
+      "App Attest lets an iOS or macOS app call Claude straight from the device, with no key
+      inside the app". Это бета: Swift-пакет в бете, требует бет OS 27 и физического
+      устройства, и всё это в условии есть. Keychain, web view с `dangerouslyAllowBrowser` и
+      короткоживущий ключ в сборке оставляют ключ на устройстве, а ключи держат вне
+      клиентского кода.
+      Источник: Claude API Docs, Authentication, https://platform.claude.com/docs/en/manage-claude/authentication; Claude API Docs, App Attest for iOS and macOS apps, https://platform.claude.com/docs/en/manage-claude/app-attest; Claude API Docs, Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys

@@ -6,3 +6,5 @@ description: >
   коде, проходной масштабированный балл 720.
 modules:
   - 01-exam-and-agents-workflows
+  - 06-eval-testing-debugging
+  - 07-security-and-safety

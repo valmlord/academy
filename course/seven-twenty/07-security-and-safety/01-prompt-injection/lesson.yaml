@@ -1,0 +1,37 @@
+id: ccd-prompt-injection
+title: "Prompt injection и jailbreak: модели угрозы и слоистая защита"
+type: quiz
+outcomes:
+  - "Для агента, обрабатывающего недоверенный контент, определяет модель угрозы и выбирает слоистые меры против prompt injection и jailbreak, которые не ломают функцию агента."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-eval-debug-drill
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Prompt Injection and Jailbreak Defense"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Mitigate jailbreaks and prompt injections (две модели угрозы, экран ввода, восемь мер против indirect injection)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+    checkedAt: "2026-12-17"
+  - title: "Anthropic: Mitigating the risk of prompt injections in browser use (No browser agent is immune)"
+    url: https://www.anthropic.com/research/prompt-injection-defenses
+    checkedAt: "2026-12-17"
+  - title: "Anthropic Engineering: Demystifying evals for AI agents (автоматические eval на каждом изменении агента и смене модели)"
+    url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Securely deploying AI agents (Defense in depth)"
+    url: https://code.claude.com/docs/en/agent-sdk/secure-deployment
+    checkedAt: "2026-12-17"
+  - title: "Claude Code: Security (no system is completely immune)"
+    url: https://code.claude.com/docs/en/security
+    checkedAt: "2026-12-17"
+checks:
+  - id: prompt-injection-quiz
+    title: "Квиз: модели угрозы, размещение контента, слоистые меры"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3
