@@ -1,4 +1,4 @@
-id: cca-agentic-loop
+id: ccd-agentic-loop
 title: "Агентный цикл на stop_reason, гейт перед инструментом, страховочный лимит"
 type: artifact
 outcomes:
@@ -6,14 +6,14 @@ outcomes:
 estimatedMinutes: 70
 status: ready
 prerequisites:
-  - cca-exam-format
+  - ccd-exam-format
 workspace:
   image: academy-workspace:dev
   starter: starter
 sources:
-  - title: "Claude Certified Architect - Foundations, Exam Guide v1.0 (July 2026): task statements 1.1, 1.4, 1.5"
-    url: https://everpath-course-content.s3-accelerate.amazonaws.com/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1783542750/Claude+Certified+Architect+%E2%80%93+Foundations+Exam+Guide.pdf
-    checkedAt: "2026-12-15"
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Agent SDK Construction and Hooks, Agent Pattern Diagnosis"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
   - title: "Claude API: Handling stop reasons (end_turn, tool_use, пустые ответы после tool_result)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
     checkedAt: "2026-12-15"
@@ -22,10 +22,10 @@ sources:
     checkedAt: "2026-12-15"
   - title: "Claude Agent SDK: How the agent loop works (turns, max_turns, max_budget_usd)"
     url: https://code.claude.com/docs/en/agent-sdk/agent-loop
-    checkedAt: "2026-12-15"
-  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse)"
+    checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse, permissionDecisionReason)"
     url: https://code.claude.com/docs/en/agent-sdk/hooks
-    checkedAt: "2026-12-15"
+    checkedAt: "2026-12-17"
 checks:
   - id: agentic-loop
     title: "Агентный цикл: структура запросов, точные результаты, остановка на end_turn, ошибки, гейт, лимит"

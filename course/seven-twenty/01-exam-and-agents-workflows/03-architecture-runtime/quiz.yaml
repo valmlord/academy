@@ -1,0 +1,174 @@
+version: 1
+questions:
+  - id: ccd-invoice-workflow
+    type: single
+    prompt: |
+      A company processes supplier invoices every night: extract the fields from each PDF,
+      validate them against a schema, post them to the ERP. The steps never vary, and the
+      auditors require the same step order on every run.
+
+      Which architecture fits these requirements?
+    options:
+      - { id: a, text: "An autonomous agent with all three tools and \"always validate before posting\" in its prompt." }
+      - { id: b, text: "A workflow: a fixed chain of calls with a programmatic schema check between the steps." }
+      - { id: c, text: "An orchestrator that delegates extraction, validation and posting to three subagents." }
+      - { id: d, text: "A single agent loop with all three tools that writes every tool call to an audit log." }
+    correct: [b]
+    explanation: |
+      Workflow ведёт модель по заранее заданным путям в коде, агент сам решает, какие шаги и
+      инструменты нужны. Для чётко определённой задачи workflow даёт предсказуемость и
+      единообразие, а программная проверка между шагами цепочки (gate) срабатывает на каждом
+      прогоне. Требование аудита "один порядок шагов всегда" выполняет только фиксированный путь:
+      агент, его оркестратор с субагентами и лог вызовов оставляют порядок на решение модели,
+      а лог лишь записывает, какой порядок получился.
+      Источник: Anthropic, Building effective agents, https://www.anthropic.com/engineering/building-effective-agents; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Architecture and Runtime Selection
+
+  - id: ccd-agent-requirements
+    type: multiple
+    prompt: |
+      A team is choosing between a workflow and an agent for a new internal system and has
+      collected four requirements.
+
+      Which requirements point to an agent rather than a workflow? Select TWO.
+    options:
+      - { id: a, text: "The number and order of steps cannot be known before a task starts." }
+      - { id: b, text: "Every run must follow the same path so that an auditor can compare any two runs." }
+      - { id: c, text: "Each next step depends on feedback from the environment, such as test results." }
+      - { id: d, text: "Each run must have the lowest possible cost and latency." }
+    correct: [a, c]
+    explanation: |
+      Агент подходит для открытых задач, где число шагов нельзя предсказать заранее, и на каждом
+      шаге он получает "ground truth" из среды: результаты инструментов, выполнение кода. Один и
+      тот же путь для аудитора - признак workflow. Минимальная цена и задержка тоже за workflow:
+      автономность агента означает более высокую стоимость и риск накопления ошибок.
+      Источник: Anthropic, Building effective agents, https://www.anthropic.com/engineering/building-effective-agents
+
+  - id: ccd-due-diligence-fanout
+    type: single
+    prompt: |
+      A due-diligence question must be answered from five independent sources: two annual
+      reports, a patent database, a court-records search and a news archive. Each source needs
+      long reading, and none depends on another.
+
+      Which design fits?
+    options:
+      - { id: a, text: "One agent that reads the five sources in sequence in a single context window." }
+      - { id: b, text: "A fixed five-step chain that reads one source per step in the same context." }
+      - { id: c, text: "Five separate user sessions, one per source, whose answers an analyst merges by hand." }
+      - { id: d, text: "An orchestrator with parallel subagents, one per source, each returning a summary." }
+    correct: [d]
+    explanation: |
+      Многоагентная схема выигрывает на задачах с широким охватом, которые хорошо
+      распараллеливаются и не помещаются в одно окно контекста. Каждый субагент читает свой
+      источник в собственном контексте и возвращает только сжатый итог, а независимые подзадачи
+      идут одновременно. Один агент или одна цепочка складывают все пять источников в один
+      контекст и читают их по очереди; ручное слияние сессий убирает оркестрацию вовсе.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents
+
+  - id: ccd-simple-fact-single-agent
+    type: single
+    prompt: |
+      An internal research assistant gets the question "Which Python version introduced the
+      match statement?"
+
+      Which design should handle this question?
+    options:
+      - { id: a, text: "A single agent that looks the fact up with a few tool calls, no subagents." }
+      - { id: b, text: "An orchestrator that spawns parallel subagents to search different sources." }
+      - { id: c, text: "An orchestrator plus a citation subagent that checks the answer's sources." }
+      - { id: d, text: "An evaluator-optimizer loop that drafts an answer and then refines it twice." }
+    correct: [a]
+    explanation: |
+      Правило масштабирования из поста Anthropic: "Simple fact-finding requires just 1 agent with
+      3-10 tool calls". Многоагентная система тратит примерно в 15 раз больше токенов, чем чат,
+      и окупается только на широких параллельных задачах. Отдельный субагент для цитат и цикл
+      evaluator-optimizer добавляют вызовы, которые простой факт не улучшат.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system
+
+  - id: ccd-overlapping-subagents
+    type: multiple
+    prompt: |
+      An orchestrator gives two subagents the briefs "research the home battery market" and
+      "research home battery competitors". Their reports overlap heavily, and some questions are
+      covered by neither.
+
+      Which changes fix this? Select TWO.
+    options:
+      - { id: a, text: "Add a third subagent that removes the duplicates from the two reports afterwards." }
+      - { id: b, text: "Give each subagent an explicit scope boundary that says what the other covers." }
+      - { id: c, text: "Let each subagent read the other one's context window." }
+      - { id: d, text: "State the objective and the output format in each subagent's brief." }
+    correct: [b, d]
+    explanation: |
+      По опыту Anthropic, каждому субагенту нужны цель, формат результата, указания по
+      инструментам и источникам и чёткие границы задачи; при расплывчатом брифе агенты
+      "duplicate work, leave gaps". Третий субагент убирает дубли после факта, но пробелы не
+      закроет и тратит токены. Читать чужой контекст субагент не может: каждый работает в своём
+      разговоре, и от родителя ему приходит только строка промпта из вызова Agent.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, раздел What subagents inherit
+
+  - id: ccd-managed-runtime
+    type: single
+    prompt: |
+      A team wants an agent that runs long coding tasks and executes code in an isolated
+      environment. The team does not want to build or operate any sandbox infrastructure of its
+      own.
+
+      Which execution environment fits?
+    options:
+      - { id: a, text: "A self-hosted Agent SDK harness that runs on each developer's laptop." }
+      - { id: b, text: "Claude Managed Agents with a self-hosted sandbox on the team's own servers." }
+      - { id: c, text: "Claude Managed Agents in a cloud environment, where Anthropic runs the sandbox." }
+      - { id: d, text: "An Agent SDK harness on a VM the team runs, with tools in a container it maintains." }
+    correct: [c]
+    explanation: |
+      Claude Managed Agents - готовый агентный harness в управляемой инфраструктуре, подходит
+      для долгих и асинхронных задач. В облачной среде каждая сессия получает свой
+      изолированный контейнер от Anthropic, а в строке "What you operate" стоит "Nothing". В
+      self-hosted sandbox команда сама держит worker-хосты, их защиту и сетевые ограничения.
+      Agent SDK работает "in a process you operate": на ноутбуке нет изоляции, а VM с
+      контейнером - та самая инфраструктура, которую команда держать не хочет.
+      Источник: Claude Managed Agents, Choosing an agent environment, https://platform.claude.com/docs/en/managed-agents/choosing-an-environment; Claude Managed Agents overview, https://platform.claude.com/docs/en/managed-agents/overview; Claude Agent SDK overview, https://code.claude.com/docs/en/agent-sdk/overview
+
+  - id: ccd-who-runs-the-loop
+    type: multiple
+    prompt: |
+      A design review compares three ways to run the same agent: your own loop on the Messages
+      API, the Agent SDK, and Claude Managed Agents.
+
+      Which statements about where the agent loop and the tools run are true? Select TWO.
+    options:
+      - { id: a, text: "In Claude Managed Agents, Anthropic runs the agent loop in both environment types, and in a cloud environment also the sandbox." }
+      - { id: b, text: "Claude Managed Agents cannot execute any tool on your own infrastructure; every tool call runs in a cloud sandbox that Anthropic operates." }
+      - { id: c, text: "With the Agent SDK, Anthropic hosts the agent loop and your code only defines the tools." }
+      - { id: d, text: "With the Agent SDK or your own Messages API loop, your process runs the loop and executes the tools." }
+    correct: [a, d]
+    explanation: |
+      Managed Agents - "A hosted agent harness that runs the agent loop": цикл ведёт Anthropic в
+      любой среде. В облачной среде Anthropic держит и sandbox; в self-hosted sandbox "Claude
+      still runs on Anthropic's side", а bash- и файловые инструменты выполняет ваш worker на
+      ваших машинах. Поэтому утверждение, что Managed Agents не может выполнять инструменты у
+      вас, ложно. Agent SDK встраивает агента "in a process you operate", а с Client SDK "You
+      write the tool loop yourself": в обоих случаях цикл и инструменты в вашем процессе.
+      Источник: Claude Agent SDK overview, https://code.claude.com/docs/en/agent-sdk/overview; Claude Managed Agents, Choosing an agent environment, https://platform.claude.com/docs/en/managed-agents/choosing-an-environment; Self-hosted sandboxes, https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes
+
+  - id: ccd-decomposition-cost
+    type: multiple
+    prompt: |
+      A team plans to split every task of its coding assistant across an orchestrator and
+      several subagents.
+
+      Which statements about this decomposition are correct? Select TWO.
+    options:
+      - { id: a, text: "Multi-agent runs cost less than a single agent, because every subagent works in a smaller context window." }
+      - { id: b, text: "Multi-agent runs use several times the tokens of one agent, so they pay off on broad, parallel tasks." }
+      - { id: c, text: "Subagents start with a fresh context, so the orchestrator must pass what each one needs in its brief." }
+      - { id: d, text: "Subagents inherit the orchestrator's full history, so a one-line brief is enough." }
+    correct: [b, c]
+    explanation: |
+      По данным Anthropic, агенты тратят около 4x токенов чата, многоагентные системы около
+      15x, поэтому декомпозиция окупается на ценных задачах с широким параллельным охватом, а
+      не на каждой задаче. Меньшие окна не делают прогон дешевле: окон больше, и суммарно
+      токенов больше. Субагент начинает со свежего контекста без истории родителя; от родителя
+      к нему попадает только промпт вызова Agent, поэтому всё нужное кладут в бриф.
+      Источник: Anthropic, How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, раздел What subagents inherit
