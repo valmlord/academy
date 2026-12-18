@@ -281,7 +281,11 @@
     @apply list-decimal;
   }
   .prose li + li {
-    @apply mt-1;
+    @apply mt-2;
+  }
+  /* proto.css: the panel's own gap spaces the prose from the tabs, so its first block adds none. */
+  .prose > :first-child {
+    @apply mt-0;
   }
   .prose blockquote {
     @apply mx-0 border-l-2 border-border pl-4 text-muted-foreground;

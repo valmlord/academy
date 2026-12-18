@@ -90,7 +90,7 @@ export function LessonTabs({
 
   return (
     <Tabs value={tab} onValueChange={select} activationMode="automatic">
-      <TabsList aria-label={lessonTabsLabel}>
+      <TabsList variant="line" aria-label={lessonTabsLabel}>
         <TabTrigger value="theory">{theoryTabLabel}</TabTrigger>
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
@@ -150,6 +150,7 @@ export function LessonTabs({
 function TabTrigger({ value, children }: { value: LessonTab; children: ReactNode }): ReactElement {
   return (
     <TabsTrigger
+      variant="line"
       value={value}
       id={LESSON_TRIGGER_IDS[value]}
       aria-controls={LESSON_PANEL_IDS[value]}

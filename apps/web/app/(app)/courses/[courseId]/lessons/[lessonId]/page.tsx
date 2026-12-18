@@ -173,7 +173,11 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
         >
           {heading}
           <PaneSwitch />
-          <ScrollArea className="flex-1 p-4">{content}</ScrollArea>
+          {/* proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page; the sticky quiz
+              strip's top cancels the top padding, so a stuck strip leaves no band of content above it. */}
+          <ScrollArea className="flex-1 px-4 pt-6 pb-4 [--quiz-sticky-top:-1.5rem] lg:p-8 lg:[--quiz-sticky-top:-2rem]">
+            {content}
+          </ScrollArea>
         </section>
       }
       checks={
