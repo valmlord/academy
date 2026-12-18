@@ -86,10 +86,9 @@ export function QuizSummaryView({
           title={quizUnansweredTitle(unanswered.length)}
           lines={[]}
         >
-          <ul
-            role="list"
-            className="flex flex-wrap gap-x-4 gap-y-1 group-has-[>svg]/alert:col-start-2"
-          >
+          {/* One entry per line, as the prototype's blocked-summary shots show (proto.css `.alert-links`). Its row-wrap
+              rule for button entries (proto.css:352) is not ported. */}
+          <ul role="list" className="flex flex-col gap-1 group-has-[>svg]/alert:col-start-2">
             {view.questions.map((question, index) =>
               unanswered.includes(index) ? (
                 <li key={question.id}>
