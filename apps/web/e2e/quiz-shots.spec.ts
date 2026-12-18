@@ -26,9 +26,9 @@ import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration 
 // Screenshots of the quiz for the design conformance check of #521 (design section 11): ten states per width
 // and theme (60 shots), written to <E2E_DESIGN_SHOTS_DIR>/quiz/app-<state>-<width>-<theme>.png beside the
 // prototype's proto-* shots. Eight are one viewport tall; passed-cards and review-all-cards grow the viewport until
-// the lesson pane holds the whole review, so every review card shows whole. A file of its own, so the run's report
-// never counts these tests. Each test signs up a fresh user, because the states send answers, so it runs only on a
-// disposable stack.
+// the lesson pane holds the whole review, so every review card shows whole. The main e2e run runs these tests too;
+// a file of its own only keeps them out of the design-shots run's stats. Each test signs up a fresh user, because
+// the states send answers, so it runs only on a disposable stack.
 
 class NoShotsDirError extends Error {
   constructor() {

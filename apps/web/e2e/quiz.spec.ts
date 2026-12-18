@@ -413,7 +413,7 @@ for (const width of STRIP_WIDTHS) {
         await expectHeadingBelowStrip(page, questionHeading(page, 0), `${width} Назад`);
 
         const lastItem = page
-          .getByRole("group", { name: quizNavigatorTitle })
+          .getByRole("group", { name: quizNavigatorTitle, exact: true })
           .getByRole("button", { name: quizNavItemLabel(total, false, false), exact: true });
         await pressFromPaneEnd(page, lastItem, `${width} navigator`);
         await expectHeadingBelowStrip(page, questionHeading(page, total - 1), `${width} navigator`);
@@ -482,7 +482,9 @@ for (const width of STRIP_WIDTHS) {
       expect([...examExplanations.scan(await page.content())]).toEqual([]);
 
       const card = await page.locator("#quiz-question-view").boundingBox();
-      const nav = await page.getByRole("group", { name: quizNavigatorTitle }).boundingBox();
+      const nav = await page
+        .getByRole("group", { name: quizNavigatorTitle, exact: true })
+        .boundingBox();
       if (card === null || nav === null)
         throw new Error(`${width}: no question card or navigator box`);
       if (width === 375) {
