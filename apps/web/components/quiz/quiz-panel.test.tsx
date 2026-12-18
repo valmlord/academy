@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
+import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import {
   quizAnswerAndExplanationLabel,
   quizErrorEntry,
@@ -578,6 +579,30 @@ describe("QuizPanel review and score", () => {
     // The arrows move focus without pressing: focus itself selects.
     fireEvent.focus(wrongItem);
     expect(wrongItem).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("QP-review-chevron draws the collapsible chevron on Ответ и пояснение and turns it by aria-expanded", () => {
+    renderPassed({ q1: ["a"], q2: ["b"], q3: ["c"] }, 3);
+    const [disclosure] = screen.getAllByRole("button", { name: quizAnswerAndExplanationLabel });
+    if (disclosure === undefined) throw new Error("no Ответ и пояснение trigger");
+    const target = document.getElementById(disclosure.getAttribute("aria-controls") ?? "");
+
+    // jsdom applies no CSS: the chevron and its turn are the `after:` and `aria-expanded:after:` classes,
+    // so the trigger must carry every class of the shared trigger, and the attribute they key on must flip.
+    expect(Array.from(disclosure.classList)).toEqual(
+      expect.arrayContaining(collapsibleTriggerClassName.split(" ")),
+    );
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(disclosure);
+
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(target).toBeVisible();
+
+    fireEvent.click(disclosure);
+
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(target).not.toBeVisible();
   });
 
   it("QP-review-none-wrong renders no switch and every question when nothing is wrong", () => {

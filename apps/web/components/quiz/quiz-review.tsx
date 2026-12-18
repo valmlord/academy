@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { type ReactElement, useId, useState } from "react";
 import { StatusIcon } from "@/components/status-icon";
 import { Button } from "@/components/ui/button";
+import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   quizAnswerAndExplanationLabel,
@@ -111,7 +112,7 @@ function ReviewCard({ question, heading, chosen, entry, isWrong }: ReviewCardPro
               type="button"
               variant="ghost"
               size="sm"
-              className="self-start"
+              className={`self-start ${collapsibleTriggerClassName}`}
               aria-expanded={isAnswerShown}
               aria-controls={answerId}
               onClick={() => setIsAnswerShown((shown) => !shown)}
