@@ -2,6 +2,7 @@ import path from "node:path";
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  quizAnswerAndExplanationLabel,
   quizFlagLabel,
   quizNavigatorTitle,
   quizNextLabel,
@@ -22,10 +23,12 @@ import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { REPO_COURSE_ROOT, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 
-// Screenshots of the quiz for the design conformance check of #521 (design section 11): eight states per width
-// and theme, written to <E2E_DESIGN_SHOTS_DIR>/quiz/app-<state>-<width>-<theme>.png beside the prototype's
-// proto-* shots. A file of its own, so the run's report never counts these tests. Each test signs up a fresh user,
-// because the states send answers, so it runs only on a disposable stack.
+// Screenshots of the quiz for the design conformance check of #521 (design section 11): ten states per width
+// and theme (60 shots), written to <E2E_DESIGN_SHOTS_DIR>/quiz/app-<state>-<width>-<theme>.png beside the
+// prototype's proto-* shots. Eight are one viewport tall; passed-cards and review-all-cards grow the viewport until
+// the lesson pane holds the whole review, so every review card shows whole. A file of its own, so the run's report
+// never counts these tests. Each test signs up a fresh user, because the states send answers, so it runs only on a
+// disposable stack.
 
 class NoShotsDirError extends Error {
   constructor() {
@@ -148,6 +151,25 @@ function navigatorItem(page: Page, number: number): Locator {
     .nth(number - 1);
 }
 
+/** The lesson pane's own scroller: the page itself never scrolls, so a full-page shot is one viewport tall. */
+function lessonScrollArea(page: Page): Locator {
+  return page.locator('[data-pane="lesson"] > [data-slot="scroll-area"]');
+}
+
+/** Grows the viewport by what the lesson pane hides until the pane holds all of its content. */
+async function growToLessonPane(page: Page, width: number): Promise<void> {
+  await expect
+    .poll(async () => {
+      const hidden = await lessonScrollArea(page).evaluate(
+        (area) => area.scrollHeight - area.clientHeight,
+      );
+      const height = page.viewportSize()?.height ?? SHOT_HEIGHT;
+      if (hidden > 0) await page.setViewportSize({ width, height: height + hidden });
+      return hidden;
+    }, "the lesson pane holds its whole content")
+    .toBeLessThanOrEqual(0);
+}
+
 /**
  * Presses "Отправить ответы" from the keyboard and waits for `until`. A keyboard press makes the focus move to the
  * error summary or the result block match `:focus-visible`, so the shot shows its inset ring as the prototype's do.
@@ -160,7 +182,7 @@ async function sendAndWait(page: Page, until: Locator): Promise<void> {
 
 for (const width of WIDTHS) {
   for (const theme of THEMES) {
-    test(`quiz-shots ${width} ${theme}: writes the eight quiz states`, async ({ browser }) => {
+    test(`quiz-shots ${width} ${theme}: writes the ten quiz states`, async ({ browser }) => {
       test.setTimeout(240_000);
       const write = async (page: Page, state: string): Promise<void> => {
         if (shotsDir === undefined) throw new NoShotsDirError();
@@ -171,6 +193,12 @@ for (const width of WIDTHS) {
           path: path.join(shotsDir, "quiz", `app-${state}-${width}-${theme}.png`),
           fullPage: true,
         });
+      };
+      /** Writes `state` with the whole lesson pane in view, then returns to the 800px viewport. */
+      const writeWhole = async (page: Page, state: string): Promise<void> => {
+        await growToLessonPane(page, width);
+        await write(page, state);
+        await page.setViewportSize({ width, height: SHOT_HEIGHT });
       };
       const run = (steps: (page: Page) => Promise<void>): Promise<void> =>
         withFreshUser(browser, width, theme, steps);
@@ -209,11 +237,21 @@ for (const width of WIDTHS) {
         await sendAndWait(page, page.getByRole("group", { name: quizPassedTitle }));
         await expect(page.getByRole("group", { name: quizPassedTitle })).toBeFocused();
         await write(page, "passed");
+        // Question 1 is the one wrong answer: its card shows the options and the explanation.
+        await expect(page.locator('.question-card[data-correct="false"]')).toHaveCount(1);
+        await writeWhole(page, "passed-cards");
 
         await page
           .getByRole("radio", { name: quizReviewAllLabel(intro.quiz.questions.length) })
           .click();
         await write(page, "review-all");
+        await expect(
+          page
+            .locator('.question-card[data-correct="true"]')
+            .first()
+            .getByRole("button", { name: quizAnswerAndExplanationLabel }),
+        ).toHaveAttribute("aria-expanded", "false");
+        await writeWhole(page, "review-all-cards");
       });
 
       await run(async (page) => {
