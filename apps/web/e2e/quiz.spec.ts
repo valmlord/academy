@@ -144,6 +144,28 @@ async function send(page: Page): Promise<void> {
   await page.getByRole("button", { name: quizSendLabel }).click();
 }
 
+/**
+ * Presses "Отправить ответы" from the keyboard. After a keyboard press the focus move to the result block matches
+ * `:focus-visible`, so the block draws its ring; after a click it does not.
+ */
+async function sendByKeyboard(page: Page): Promise<void> {
+  await page.getByRole("button", { name: quizSendLabel }).focus();
+  await page.keyboard.press("Enter");
+}
+
+/** The globals.css `[tabindex="-1"]:focus-visible` ring: the 2px solid ring, drawn inset. */
+async function expectInsetRing(block: Locator): Promise<void> {
+  const ring = await block.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset };
+  });
+  expect(ring, "the focused block draws the inset focus ring").toEqual({
+    style: "solid",
+    width: "2px",
+    offset: "-2px",
+  });
+}
+
 async function waitForQuiz(page: Page): Promise<void> {
   await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated");
 }
@@ -170,17 +192,18 @@ async function expectIconColour(
   expect(colours.icon, `the result icon draws in ${token}`).toBe(colours.token);
 }
 
-test("Q1 a failed send shows the score and keeps the answers, with no explanation in the page", async ({
+test("Q1 a failed send from the keyboard shows the score in a ringed block and keeps the answers, with no explanation in the page", async ({
   page,
 }) => {
   await openQuiz(page);
   await waitForQuiz(page);
   await answerAll(page, wrongPick);
 
-  await send(page);
+  await sendByKeyboard(page);
 
   const result = page.getByRole("group", { name: ZERO_LINE });
   await expect(result).toBeFocused();
+  await expectInsetRing(result);
   await expectIconColour(result, "--destructive");
   await expect(page.getByRole("heading", { level: 3, name: quizSummaryHeading })).toBeVisible();
   await page.getByRole("button", { name: quizToFirstLabel }).click();

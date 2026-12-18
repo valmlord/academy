@@ -148,8 +148,13 @@ function navigatorItem(page: Page, number: number): Locator {
     .nth(number - 1);
 }
 
+/**
+ * Presses "Отправить ответы" from the keyboard and waits for `until`. A keyboard press makes the focus move to the
+ * error summary or the result block match `:focus-visible`, so the shot shows its inset ring as the prototype's do.
+ */
 async function sendAndWait(page: Page, until: Locator): Promise<void> {
-  await page.getByRole("button", { name: quizSendLabel }).click();
+  await page.getByRole("button", { name: quizSendLabel }).focus();
+  await page.keyboard.press("Enter");
   await expect(until).toBeVisible();
 }
 
@@ -194,6 +199,7 @@ for (const width of WIDTHS) {
         await navigatorItem(page, 1).click();
         await answerRange(page, intro, wrongPick(intro), 1, intro.quiz.questions.length);
         await sendAndWait(page, page.locator('[data-quiz-focus="result"]'));
+        await expect(page.locator('[data-quiz-focus="result"]')).toBeFocused();
         await write(page, "failed");
       });
 
@@ -201,6 +207,7 @@ for (const width of WIDTHS) {
         await openQuiz(page, intro);
         await answerRange(page, intro, oneWrongPick(intro), 1, intro.quiz.questions.length);
         await sendAndWait(page, page.getByRole("group", { name: quizPassedTitle }));
+        await expect(page.getByRole("group", { name: quizPassedTitle })).toBeFocused();
         await write(page, "passed");
 
         await page
