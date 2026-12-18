@@ -150,6 +150,26 @@ async function waitForQuiz(page: Page): Promise<void> {
 
 const ZERO_LINE = quizScoreLine(0, lesson.quiz.questions.length, lesson.required);
 
+/**
+ * Expects the status icon of the result block `block` to draw in `token`, as proto.css `.status-icon[data-status]`
+ * does, not in the Alert's text colour. The token's colour is read from a probe coloured `var(token)` beside the
+ * icon, so the theme and the token's value come from the page.
+ */
+async function expectIconColour(
+  block: Locator,
+  token: "--success" | "--destructive",
+): Promise<void> {
+  const colours = await block.locator(":scope > svg[data-status]").evaluate((icon, name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    icon.after(probe);
+    const drawn = { icon: getComputedStyle(icon).color, token: getComputedStyle(probe).color };
+    probe.remove();
+    return drawn;
+  }, token);
+  expect(colours.icon, `the result icon draws in ${token}`).toBe(colours.token);
+}
+
 test("Q1 a failed send shows the score and keeps the answers, with no explanation in the page", async ({
   page,
 }) => {
@@ -161,6 +181,7 @@ test("Q1 a failed send shows the score and keeps the answers, with no explanatio
 
   const result = page.getByRole("group", { name: ZERO_LINE });
   await expect(result).toBeFocused();
+  await expectIconColour(result, "--destructive");
   await expect(page.getByRole("heading", { level: 3, name: quizSummaryHeading })).toBeVisible();
   await page.getByRole("button", { name: quizToFirstLabel }).click();
   await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
@@ -190,7 +211,9 @@ test("Q3 a pass shows the review with the explanations", async ({ page }) => {
 
   await send(page);
 
-  await expect(page.getByRole("group", { name: quizPassedTitle })).toBeFocused();
+  const result = page.getByRole("group", { name: quizPassedTitle });
+  await expect(result).toBeFocused();
+  await expectIconColour(result, "--success");
   await expect(page.getByRole("button", { name: quizSendLabel })).toHaveCount(0);
   await expect(
     page
