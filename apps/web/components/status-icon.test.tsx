@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { ClockIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
+import { CircleDotIcon, ClockIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { StatusIcon, type StatusIconKind } from "./status-icon";
@@ -17,6 +17,7 @@ const KIND_BY_NAME: { readonly [Kind in StatusIconKind]: Kind } = {
   queued: "queued",
   running: "running",
   closed: "closed",
+  chosen: "chosen",
 };
 const KINDS: readonly StatusIconKind[] = Object.values(KIND_BY_NAME);
 
@@ -38,6 +39,7 @@ describe("StatusIcon", () => {
     { kind: "queued", lucideName: "Clock", lucideIcon: <ClockIcon /> },
     { kind: "running", lucideName: "LoaderCircle", lucideIcon: <LoaderCircleIcon /> },
     { kind: "closed", lucideName: "Lock", lucideIcon: <LockIcon /> },
+    { kind: "chosen", lucideName: "CircleDot", lucideIcon: <CircleDotIcon /> },
   ])("SI-2 draws $kind as the lucide $lucideName", ({ kind, lucideIcon }) => {
     const expectedShape = renderSvg(lucideIcon).innerHTML;
 
@@ -61,5 +63,15 @@ describe("StatusIcon", () => {
         `${kind}: stops under reduced motion`,
       ).toBe(isRunning);
     }
+  });
+
+  it("SI-4 draws chosen in foreground with the dot widened to proto's, and only the dot", () => {
+    const svg = renderSvg(<StatusIcon kind="chosen" />);
+    const [dot, ring] = Array.from(svg.querySelectorAll("circle"));
+
+    // jsdom applies no CSS, so the class stands for the stroke; the radii tell the dot from the ring.
+    expect(svg).toHaveClass("text-foreground", "[&>circle:first-child]:[stroke-width:7]");
+    expect(dot).toHaveAttribute("r", "1");
+    expect(ring).toHaveAttribute("r", "10");
   });
 });

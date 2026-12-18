@@ -31,6 +31,7 @@ import {
   quizToSummaryLabel,
   quizUnansweredListTitle,
   quizUnansweredTitle,
+  quizYourAnswerMark,
   signInAgainFirstReason,
   theoryTabLabel,
 } from "@/lib/copy";
@@ -603,6 +604,18 @@ describe("QuizPanel review and score", () => {
 
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
     expect(target).not.toBeVisible();
+  });
+
+  it("QP-review-mark draws Ваш ответ with the chosen ring and dot, not the info icon", () => {
+    renderPassed({ q1: ["a"], q2: ["a"], q3: ["c"] }, 2);
+
+    const marks = screen.getAllByText(quizYourAnswerMark);
+
+    expect(marks).toHaveLength(1);
+    const icon = marks[0]?.querySelector("svg");
+    expect(icon).toHaveAttribute("data-status", "chosen");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(marks[0]).toHaveTextContent(new RegExp(`^${quizYourAnswerMark}$`));
   });
 
   it("QP-review-none-wrong renders no switch and every question when nothing is wrong", () => {

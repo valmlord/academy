@@ -162,7 +162,7 @@ function ReviewAnswer({
                 <span className="choice-text">{option.text}</span>
                 {isChosen || isKey ? (
                   <span className="review-marks">
-                    {isChosen ? <Mark kind="info" text={quizYourAnswerMark} /> : null}
+                    {isChosen ? <Mark kind="chosen" text={quizYourAnswerMark} /> : null}
                     {isKey ? <Mark kind="success" text={quizCorrectAnswerMark} /> : null}
                   </span>
                 ) : null}
@@ -179,7 +179,7 @@ function ReviewAnswer({
   );
 }
 
-function Mark({ kind, text }: { kind: "info" | "success"; text: string }): ReactElement {
+function Mark({ kind, text }: { kind: "chosen" | "success"; text: string }): ReactElement {
   return (
     <span className="inline-flex items-center gap-1.5">
       <StatusIcon kind={kind} />

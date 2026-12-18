@@ -2,6 +2,7 @@ import { cn } from "cn";
 import {
   CircleCheckIcon,
   CircleDashedIcon,
+  CircleDotIcon,
   CircleXIcon,
   ClockIcon,
   InfoIcon,
@@ -20,9 +21,12 @@ import type * as React from "react";
 // `muted` ("Не запускалась"), and two statuses must not share a shape. Under reduced motion
 // `running` stops and keeps its open ring, as `ui/spinner.tsx` does, instead of turning into a
 // dotted ring.
-// Not mirrored: `chosen` (the quiz review mark, #36), `running-still` (a run in a snapshot that is
-// not updated, F18.3) and proto.css's forced-colours rule, which repaints CSS-drawn rings; a lucide
-// SVG is stroked in currentColor, which forced colours already map to the system text colour.
+// `chosen` is not a status but the quiz review mark "Ваш ответ" (#36): proto.css draws a foreground
+// ring with a solid dot of `space-2`, 0.4 of the ring. Lucide CircleDot has that shape, but its dot
+// (r 1, stroke 2) spans 4 of the ring's 22 units; a stroke of 7 on that circle makes it 9.
+// Not mirrored: `running-still` (a run in a snapshot that is not updated, F18.3) and proto.css's
+// forced-colours rule, which repaints CSS-drawn rings; a lucide SVG is stroked in currentColor, which
+// forced colours already map to the system text colour.
 
 export type StatusIconKind =
   | "success"
@@ -32,7 +36,8 @@ export type StatusIconKind =
   | "info"
   | "queued"
   | "running"
-  | "closed";
+  | "closed"
+  | "chosen";
 
 const ICONS: Record<StatusIconKind, { icon: LucideIcon; className: string }> = {
   success: { icon: CircleCheckIcon, className: "text-success" },
@@ -46,6 +51,11 @@ const ICONS: Record<StatusIconKind, { icon: LucideIcon; className: string }> = {
     className: "text-info animate-[spin_800ms_linear_infinite] motion-reduce:animate-none",
   },
   closed: { icon: LockIcon, className: "text-destructive" },
+  // CircleDot draws the dot first, then the ring.
+  chosen: {
+    icon: CircleDotIcon,
+    className: "text-foreground [&>circle:first-child]:[stroke-width:7]",
+  },
 };
 
 export function StatusIcon({
