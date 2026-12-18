@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { type ReactElement, useId } from "react";
+import { FieldErrorText } from "@/components/auth-form-parts";
 import { StatusIcon } from "@/components/status-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -9,7 +10,9 @@ import {
   quizCorrectAnswerMark,
   quizExactSetNote,
   quizExplanationHeading,
+  quizPickLine,
   quizQuestionHeading,
+  quizQuestionMessages,
   quizVerdictWords,
   quizYourAnswerMark,
 } from "@/lib/copy";
@@ -36,6 +39,8 @@ export interface QuizQuestionProps {
   chosen: readonly string[];
   /** While a send is going the options are aria-disabled and ignore changes (quiz.md "Sending"). */
   isLocked: boolean;
+  /** "Выберите ответ" under an unanswered question after a blocked send (AC34). */
+  isMessageShown: boolean;
   onChoose(optionIds: string[]): void;
 }
 
@@ -45,13 +50,21 @@ export function QuizQuestion({
   total,
   chosen,
   isLocked,
+  isMessageShown,
   onChoose,
 }: QuizQuestionProps): ReactElement {
   const ids = useQuestionIds();
   const isMultiple = question.type === "multiple";
+  // AC128: prompt, note, pick line, message, only those shown, in that order.
+  const describedBy = [
+    ids.prompt,
+    isMultiple ? ids.note : null,
+    isMultiple ? ids.pick : null,
+    isMessageShown ? ids.message : null,
+  ].filter((id) => id !== null);
   const groupProps = {
     "aria-labelledby": ids.heading,
-    "aria-describedby": isMultiple ? `${ids.prompt} ${ids.note}` : ids.prompt,
+    "aria-describedby": describedBy.join(" "),
     "aria-disabled": isLocked || undefined,
   };
   const cardClassName = cn(optionCardClassName, isLocked && lockedOptionCardClassName);
@@ -68,6 +81,15 @@ export function QuizQuestion({
           {quizExactSetNote}
         </p>
       ) : null}
+      {isMultiple ? (
+        <p id={ids.pick} className="text-sm">
+          {quizPickLine(chosen.length)}
+        </p>
+      ) : null}
+      <FieldErrorText
+        id={ids.message}
+        text={isMessageShown ? quizQuestionMessages[question.type] : null}
+      />
       {isMultiple ? (
         <div role="group" className="flex flex-col gap-3" {...groupProps}>
           {question.options.map((option) => (
@@ -182,7 +204,21 @@ function Mark({ kind, text }: { kind: "info" | "success"; text: string }): React
   );
 }
 
-function useQuestionIds(): { heading: string; prompt: string; note: string } {
+interface QuestionIds {
+  heading: string;
+  prompt: string;
+  note: string;
+  pick: string;
+  message: string;
+}
+
+function useQuestionIds(): QuestionIds {
   const id = useId();
-  return { heading: `${id}-heading`, prompt: `${id}-prompt`, note: `${id}-note` };
+  return {
+    heading: `${id}-heading`,
+    prompt: `${id}-prompt`,
+    note: `${id}-note`,
+    pick: `${id}-pick`,
+    message: `${id}-message`,
+  };
 }

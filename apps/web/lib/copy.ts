@@ -288,6 +288,20 @@ export function quizFlaggedListTitle(count: number): string {
   return `Отмечены: ${count}`;
 }
 export const quizAllAnsweredNote = "Все вопросы отвечены.";
+export const quizQuestionMessages = {
+  single: "Выберите ответ",
+  multiple: "Выберите хотя бы один вариант",
+} as const;
+const quizErrorEntryTails = {
+  single: "выберите ответ",
+  multiple: "выберите хотя бы один вариант",
+} as const;
+export function quizErrorEntry(index: number, total: number, type: "single" | "multiple"): string {
+  return `Вопрос ${index} из ${total}: ${quizErrorEntryTails[type]}`;
+}
+export function quizPickLine(picked: number): string {
+  return `Выберите все верные. Выбрано ${picked}`;
+}
 // design/flows/quiz.md "Quiz check row in Проверки".
 export const quizNotSentWord = "Ответы не отправлялись";
 export const takeQuizLabel = "Пройти квиз";

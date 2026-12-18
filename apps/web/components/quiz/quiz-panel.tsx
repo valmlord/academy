@@ -153,6 +153,7 @@ function OpenView({ view, session }: { view: QuizView; session: QuizSession }): 
     return <QuizSummaryView view={view} session={session} />;
   }
   const total = view.questions.length;
+  const chosen = session.answers[question.id] ?? [];
   return (
     <QuizQuestionView
       // A new question is a new view: its group and heading ids, and Radix's roving state, start fresh.
@@ -160,9 +161,10 @@ function OpenView({ view, session }: { view: QuizView; session: QuizSession }): 
       question={question}
       index={shown.index}
       total={total}
-      chosen={session.answers[question.id] ?? []}
+      chosen={chosen}
       isFlagged={session.flags.has(question.id)}
       isLocked={session.status === "sending"}
+      isMessageShown={session.status === "blocked" && chosen.length === 0}
       onChoose={(optionIds) => session.choose(question.id, optionIds)}
       onToggleFlag={() => session.toggleFlag(question.id)}
       onPrevious={() => session.showQuestion(shown.index - 1, "heading")}

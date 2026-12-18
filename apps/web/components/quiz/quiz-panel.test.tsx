@@ -2,14 +2,18 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import {
+  quizErrorEntry,
+  quizExactSetNote,
   quizFlaggedListTitle,
   quizFlagLabel,
   quizLoadErrorTitle,
   quizNavigatorTitle,
   quizNextLabel,
   quizPassedTitle,
+  quizPickLine,
   quizPreviousLabel,
   quizQuestionHeading,
+  quizQuestionMessages,
   quizRefusedTitle,
   quizRetryLine,
   quizScoreLine,
@@ -36,6 +40,8 @@ import type { LessonQuiz, SendQuizAnswers } from "./use-quiz-session";
 // the state lives above it.
 
 const QUIZ = quizOf([{ correct: ["a"] }, { correct: ["b"] }]);
+// Question 2 is a multiple one: its group has the note and the pick line.
+const MIXED = quizOf([{ correct: ["a"] }, { type: "multiple", correct: ["a", "b"] }]);
 // passScore 0.8 of two questions needs both right.
 const CHECK = quizCheckOf(0.8, 3);
 const OPEN: QuizProgress = { failedCount: 0, hasPassed: false, isClosed: false };
@@ -85,6 +91,22 @@ function pick(optionText: string): void {
     .find((element) => element.closest("label")?.textContent === optionText);
   if (radio === undefined) throw new Error(`no option ${optionText}`);
   fireEvent.click(radio);
+}
+
+function check(optionText: string): void {
+  const group = screen.getByRole("group", { name: HEADING_2 });
+  const box = within(group)
+    .getAllByRole("checkbox")
+    .find((element) => element.closest("label")?.textContent === optionText);
+  if (box === undefined) throw new Error(`no option ${optionText}`);
+  fireEvent.click(box);
+}
+
+/** The texts of the elements an element's aria-describedby names, in that order. */
+function describedTexts(element: HTMLElement): (string | null | undefined)[] {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
 }
 
 function checkedTexts(): (string | null | undefined)[] {
@@ -309,7 +331,7 @@ describe("QuizPanel sends from the summary", () => {
     expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
   });
 
-  it("sends nothing while a question is unanswered and focuses the error summary inside Перед отправкой in place of Без ответа", async () => {
+  it("QP-blocked sends nothing with a question unanswered, focuses the error summary in Перед отправкой, and its entry focuses the first option with nothing checked", async () => {
     const send = vi.fn<SendQuizAnswers>();
     renderQuiz(send);
     pick("Option B");
@@ -323,6 +345,52 @@ describe("QuizPanel sends from the summary", () => {
     expect(summary).toHaveFocus();
     expect(screen.getByRole("region", { name: quizSummaryHeading })).toContainElement(summary);
     expect(screen.queryByRole("list", { name: quizUnansweredListTitle(1) })).toBeNull();
+    await press(within(summary).getByRole("button", { name: quizErrorEntry(2, 2, "single") }));
+    const group = shownGroup();
+    expect(group).toHaveAccessibleName(HEADING_2);
+    expect(within(group).getAllByRole("radio")[0]).toHaveFocus();
+    expect(checkedTexts()).toEqual([]);
+    expect(describedTexts(group)).toContain(quizQuestionMessages.single);
+  });
+
+  it("QP-blocked-gone drops the error summary and the messages once all are answered, and an answer taken back does not bring them back", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(MIXED, CHECK, OPEN, null)));
+    pick("Option A");
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    await pressSend();
+    await press(screen.getByRole("button", { name: quizErrorEntry(2, 2, "multiple") }));
+    expect(screen.getByText(quizQuestionMessages.multiple)).toBeInTheDocument();
+
+    check("Option A");
+    expect(screen.queryByText(quizQuestionMessages.multiple)).toBeNull();
+    check("Option A");
+
+    expect(screen.queryByText(quizQuestionMessages.multiple)).toBeNull();
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    expect(screen.queryByRole("group", { name: quizUnansweredTitle(1) })).toBeNull();
+    expect(screen.getByRole("list", { name: quizUnansweredListTitle(1) })).toBeInTheDocument();
+  });
+
+  it("QP-describedby describes a multiple group by prompt, note, pick line and message, in that order", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(MIXED, CHECK, OPEN, null)));
+    pick("Option A");
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    await pressSend();
+    await press(screen.getByRole("button", { name: quizErrorEntry(2, 2, "multiple") }));
+    const group = screen.getByRole("group", { name: HEADING_2 });
+
+    expect(describedTexts(group)).toEqual([
+      "Prompt 2",
+      quizExactSetNote,
+      quizPickLine(0),
+      quizQuestionMessages.multiple,
+    ]);
+    check("Option B");
+    expect(describedTexts(screen.getByRole("group", { name: HEADING_2 }))).toEqual([
+      "Prompt 2",
+      quizExactSetNote,
+      quizPickLine(1),
+    ]);
   });
 
   it("keeps one button element while sending: it reads the busy label and stays focused", async () => {

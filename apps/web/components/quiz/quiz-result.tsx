@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactElement, useId } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -85,6 +85,8 @@ export interface FocusableAlertProps {
   title: string;
   lines: string[];
   variant?: "destructive";
+  /** Content after the lines: the error summary's entries. */
+  children?: ReactNode;
 }
 
 export function FocusableAlert({
@@ -93,6 +95,7 @@ export function FocusableAlert({
   title,
   lines,
   variant,
+  children,
 }: FocusableAlertProps): ReactElement {
   const id = useId();
   const lineIds = lines.map((_, index) => `${id}-line-${index}`);
@@ -112,6 +115,7 @@ export function FocusableAlert({
           {line}
         </AlertDescription>
       ))}
+      {children}
     </Alert>
   );
 }

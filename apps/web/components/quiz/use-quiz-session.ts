@@ -85,9 +85,15 @@ export function useQuizSession(
   const choose = useCallback(
     (questionId: string, optionIds: string[]): void => {
       if (isSending) return;
-      setAnswers((previous) => ({ ...previous, [questionId]: optionIds }));
+      const next = { ...answers, [questionId]: optionIds };
+      setAnswers(next);
+      // The error summary and the messages go once nothing is left unanswered, and an answer taken back later
+      // does not bring them back before the next send.
+      if (status === "blocked" && view !== null && unansweredIndexes(view, next).length === 0) {
+        setStatus("idle");
+      }
     },
-    [isSending],
+    [isSending, answers, status, view],
   );
 
   const showQuestion = useCallback(

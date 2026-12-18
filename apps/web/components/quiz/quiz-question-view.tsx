@@ -19,6 +19,7 @@ export interface QuizQuestionViewProps {
   chosen: readonly string[];
   isFlagged: boolean;
   isLocked: boolean;
+  isMessageShown: boolean;
   onChoose(optionIds: string[]): void;
   onToggleFlag(): void;
   onPrevious(): void;
@@ -36,6 +37,7 @@ export function QuizQuestionView({
   chosen,
   isFlagged,
   isLocked,
+  isMessageShown,
   onChoose,
   onToggleFlag,
   onPrevious,
@@ -50,6 +52,7 @@ export function QuizQuestionView({
         total={total}
         chosen={chosen}
         isLocked={isLocked}
+        isMessageShown={isMessageShown}
         onChoose={onChoose}
       />
       <div className="quiz-footer">

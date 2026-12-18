@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
   quizAllAnsweredNote,
+  quizErrorEntry,
   quizFlaggedListTitle,
   quizPreviousLabel,
   quizQuestionHeading,
@@ -84,7 +85,24 @@ export function QuizSummaryView({
           variant="destructive"
           title={quizUnansweredTitle(unanswered.length)}
           lines={[]}
-        />
+        >
+          <ul
+            role="list"
+            className="flex flex-wrap gap-x-4 gap-y-1 group-has-[>svg]/alert:col-start-2"
+          >
+            {view.questions.map((question, index) =>
+              unanswered.includes(index) ? (
+                <li key={question.id}>
+                  <SummaryEntry
+                    label={quizErrorEntry(index + 1, total, question.type)}
+                    isLocked={isSending}
+                    onPress={() => toQuestion(index)}
+                  />
+                </li>
+              ) : null,
+            )}
+          </ul>
+        </FocusableAlert>
       ) : null}
       {!isBlocked && unanswered.length > 0 ? (
         <SummaryList
