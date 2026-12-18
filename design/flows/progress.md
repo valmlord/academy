@@ -376,7 +376,7 @@ mentor review of that attempt.
   run has been made: "когда будете готовы" points to a later press, and the reason under the button says
   what comes first. A start the service refuses (no attempt record, "Проверить" stays enabled, `checks.md`
   F13 error states) also keeps the first form. On a lesson whose check bar has no "Проверить" (a
-  quiz-only lesson, from #36, not drawn) the empty history always shows the second form, because the long text
+  quiz-only lesson, from #36, such as the mock exams) the empty history always shows the second form, because the long text
   names a button that is not there (A72-17, Q3). A quiz send on a lesson with "Проверить" keeps the first form until its answer,
   because the long text still offers a press that has not happened, and the re-read after the answer
   replaces it with the list (A72-17). The second form is the text a deep link lands next to in
@@ -670,7 +670,7 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
     quiz's "Разобрать с ментором", F15.6, whose review #37 stores with the record of the closing send); no
     "Подробности" (a quiz has no runner error).
   - **The empty text on a lesson without "Проверить" (Q3).** A lesson whose check bar shows "Пройти квиз"
-    in place of "Проверить" (a quiz-only lesson, from #36, `checks.md` empty states; none exists, not drawn)
+    in place of "Проверить" (a quiz-only lesson, from #36, `checks.md` empty states; the mock exams are such lessons)
     shows "Попыток пока нет" alone in F19 (F19 empty states), because the long text names a button that
     is not there; no new string is needed.
   - **After a send the history changes with the quiz row.** The check-state re-read that follows an

@@ -727,7 +727,10 @@ second form of summary 5.
   shown: on three lessons only it would imply that the others are checked. Data: from the course tree alone
   (`countedCheckCount`, `apps/web/lib/progress/rules.ts`), not the check-state read, so the line also shows
   when progress cannot be read; `LessonView` needs `hasCountedCheck` (`ia.md` FU27). From #36 (D2) a
-  quiz-only lesson is counted and its check bar shows "Пройти квиз" instead of "Проверить"; 05/01, whose
+  quiz-only lesson is counted and its check bar shows "Пройти квиз" instead of "Проверить", but is not
+  rendered while the Квиз tab is selected, because its only action would open the tab already shown (the
+  mock exams 09/01 and 09/02 are such lessons; with no `workspace` they have no environment and show the quiz
+  in the rail layout at desktop widths, `quiz.md` "Views and navigation (#517)"); 05/01, whose
   only counted check is then its quiz, becomes counted the same way and loses the line.
 
 **Exit:** F13.4 back to work (F9); F14 when a limit is reached; F16 and F17 from #37 (D3, R6).
