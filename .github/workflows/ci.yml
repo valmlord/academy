@@ -589,7 +589,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml
+      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml:compose.e2e-workspace-down.yaml
       COMPOSE_PROJECT_NAME: academy-ci-handover
       WEB_PORT: "53083"
     steps:
@@ -607,8 +607,13 @@ jobs:
           printf 'WORKSPACE_SERVICE_SECRET=%s\n' "$service_secret" >> .env
       - run: docker compose config --quiet
       # db and web only: the dashboard, catalog and not-found pages need no workspace service, and a lesson page
-      # renders its main without it (#334 research ran the handovers this way).
+      # renders its main without it (#334). compose.e2e-workspace-down.yaml points web at a refusing address, so
+      # web never looks the absent service up on the runner's resolver, whose hang queued web's DB connects (#36).
       - run: docker compose up -d --build --wait --wait-timeout 180 db web
+      - name: web calls the workspace service at a refusing address
+        run: |
+          v=$(docker compose exec -T web node -p process.env.WORKSPACE_SERVICE_URL)
+          test "$v" = http://127.0.0.1:4100 || { echo "web has WORKSPACE_SERVICE_URL=$v" >&2; exit 1; }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
