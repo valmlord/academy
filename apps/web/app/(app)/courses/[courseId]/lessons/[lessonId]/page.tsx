@@ -145,6 +145,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
         initialTab={initialTab}
         hasChecksTab={hasChecksTab}
         quiz={quiz}
+        hasEnvironment={hasEnvironment}
         theory={<LessonText lessonDir={found.node.dir} kind="theory" sources={lesson.sources} />}
         task={<LessonText lessonDir={found.node.dir} kind="task" sources={lesson.sources} />}
       />

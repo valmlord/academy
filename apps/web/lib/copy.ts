@@ -258,6 +258,36 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Views and navigation (#517)" and design/pages/lesson/acceptance.md Copy: the exam
+// screen's strip, footer, navigator and pre-send summary.
+export function quizAnsweredLine(answered: number, total: number): string {
+  return `Отвечено ${answered} из ${total}`;
+}
+export const quizFlagLabel = "Отметить вопрос";
+export const quizPreviousLabel = "Назад";
+export const quizNextLabel = "Далее";
+export const quizToSummaryLabel = "К отправке";
+export const quizNavigatorTitle = "Вопросы";
+export function quizNavItemLabel(index: number, isAnswered: boolean, isFlagged: boolean): string {
+  const state = isAnswered ? "отвечен" : "без ответа";
+  return `Вопрос ${index}, ${state}${isFlagged ? ", отмечен" : ""}`;
+}
+export const quizNavLegend = {
+  answered: "Отвечен",
+  unanswered: "Без ответа",
+  flagged: "Отмечен",
+} as const;
+export const quizSummaryHeading = "Перед отправкой";
+export const quizRetryLine =
+  "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
+export const quizToFirstLabel = "К вопросу 1";
+export function quizUnansweredListTitle(count: number): string {
+  return `Без ответа: ${count}`;
+}
+export function quizFlaggedListTitle(count: number): string {
+  return `Отмечены: ${count}`;
+}
+export const quizAllAnsweredNote = "Все вопросы отвечены.";
 // design/flows/quiz.md "Quiz check row in Проверки".
 export const quizNotSentWord = "Ответы не отправлялись";
 export const takeQuizLabel = "Пройти квиз";

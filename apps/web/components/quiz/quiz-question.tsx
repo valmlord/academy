@@ -17,9 +17,17 @@ import type { QuizReviewEntry, QuizViewQuestion } from "@/lib/quiz/view";
 
 // One question of the quiz panel (design/flows/quiz.md "Question block"): named by its heading, described
 // by its prompt, and in the review a static list with marks in words, because a disabled input would make
-// the learner's own answer faint.
+// the learner's own answer faint. An open question's options are cards (README "Choice Card", #517).
 
-const choiceClassName = "flex w-fit max-w-full cursor-pointer items-start gap-3";
+// README "RadioGroup and Checkbox": the Choice Card class string verbatim. The card draws the focus ring, so the
+// control's own outline is off; forced colours drop the shadow and tint, so a checked card takes a 2px Highlight
+// border there.
+const optionCardClassName =
+  "flex w-full items-start gap-3 rounded-lg border bg-background p-4 text-base hover:border-input hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] has-data-[state=checked]:border-primary has-data-[state=checked]:shadow-[inset_0_0_0_1px_var(--primary)] has-data-[state=checked]:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring forced-colors:has-data-[state=checked]:border-2 forced-colors:has-data-[state=checked]:border-[Highlight]";
+// Locked while sending: the hover is dropped and the cursor is not-allowed. The checked look stays, because
+// Tailwind orders the has-* variants after hover.
+const lockedOptionCardClassName = "cursor-not-allowed hover:border-border hover:bg-background";
+const optionControlClassName = "focus-visible:outline-none";
 
 export interface QuizQuestionProps {
   question: QuizViewQuestion;
@@ -46,12 +54,15 @@ export function QuizQuestion({
     "aria-describedby": isMultiple ? `${ids.prompt} ${ids.note}` : ids.prompt,
     "aria-disabled": isLocked || undefined,
   };
+  const cardClassName = cn(optionCardClassName, isLocked && lockedOptionCardClassName);
   return (
-    <div className="flex flex-col gap-2">
-      <h3 id={ids.heading} className="font-semibold">
+    <div className="question">
+      <h3 id={ids.heading} tabIndex={-1}>
         {quizQuestionHeading(index, total)}
       </h3>
-      <div id={ids.prompt}>{question.prompt}</div>
+      <div id={ids.prompt} className="quiz-prompt">
+        {question.prompt}
+      </div>
       {isMultiple ? (
         <p id={ids.note} className="text-sm text-muted-foreground">
           {quizExactSetNote}
@@ -60,9 +71,10 @@ export function QuizQuestion({
       {isMultiple ? (
         <div role="group" className="flex flex-col gap-3" {...groupProps}>
           {question.options.map((option) => (
-            <label key={option.id} className={choiceClassName}>
+            <label key={option.id} className={cardClassName}>
               <Checkbox
                 value={option.id}
+                className={optionControlClassName}
                 checked={chosen.includes(option.id)}
                 aria-disabled={isLocked || undefined}
                 onCheckedChange={(checked) =>
@@ -84,8 +96,12 @@ export function QuizQuestion({
           {...groupProps}
         >
           {question.options.map((option) => (
-            <label key={option.id} className={choiceClassName}>
-              <RadioGroupItem value={option.id} aria-disabled={isLocked || undefined} />
+            <label key={option.id} className={cardClassName}>
+              <RadioGroupItem
+                value={option.id}
+                className={optionControlClassName}
+                aria-disabled={isLocked || undefined}
+              />
               <span className="min-w-0 wrap-anywhere">{option.text}</span>
             </label>
           ))}

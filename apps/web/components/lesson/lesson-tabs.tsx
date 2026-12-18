@@ -36,6 +36,8 @@ export interface LessonTabsProps {
   hasChecksTab: boolean;
   /** Only a lesson with a quiz check has the quiz tab (#36). */
   quiz: LessonQuiz | null;
+  /** A lesson with no environment shows the quiz navigator as a rail beside the question (#521 D4). */
+  hasEnvironment: boolean;
 }
 
 // design/pages/lesson F2.4, AC4, AC17: the tab comes from `?tab=` on arrival, and each selection replaces
@@ -47,6 +49,7 @@ export function LessonTabs({
   task,
   hasChecksTab,
   quiz,
+  hasEnvironment,
 }: LessonTabsProps): ReactElement {
   const [tab, setTab] = useState<LessonTab>(initialTab);
   const layout = useLessonLayout();
@@ -155,7 +158,12 @@ export function LessonTabs({
           id={LESSON_PANEL_IDS.quiz}
           aria-labelledby={LESSON_TRIGGER_IDS.quiz}
         >
-          <QuizPanel title={quiz.title} headingRef={quizHeading.attach} session={quizSession} />
+          <QuizPanel
+            title={quiz.title}
+            headingRef={quizHeading.attach}
+            session={quizSession}
+            layout={hasEnvironment ? "stacked" : "rail"}
+          />
         </TabsContent>
       )}
     </Tabs>

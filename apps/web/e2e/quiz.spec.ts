@@ -7,11 +7,15 @@ import {
   checkStatusWords,
   checksTabLabel,
   quizClosedTitle,
+  quizNextLabel,
   quizPassedTitle,
   quizQuestionHeading,
   quizScoreLine,
   quizSendLabel,
+  quizSummaryHeading,
   quizTabLabel,
+  quizToFirstLabel,
+  quizToSummaryLabel,
   takeQuizLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
@@ -92,14 +96,30 @@ function question(page: Page, index: number): Locator {
   return page.getByRole(type === "multiple" ? "group" : "radiogroup", { name: heading });
 }
 
-/** Chooses, per question, the options of `pick` in quiz order. */
-async function answer(page: Page, pick: (index: number) => string[]): Promise<void> {
+function questionHeading(page: Page, index: number): Locator {
+  const name = quizQuestionHeading(index + 1, lesson.quiz.questions.length);
+  return page.getByRole("heading", { level: 3, name });
+}
+
+/** The question view's footer button: "Далее", or "К отправке" on the last question. */
+function footerButton(page: Page, name: string): Locator {
+  return page.locator(".quiz-footer").getByRole("button", { name });
+}
+
+/**
+ * Chooses, one question per view, the options of `pick` in quiz order, then presses "Далее" (or "К отправке" on
+ * the last question), so it ends on the pre-send summary.
+ */
+async function answerAll(page: Page, pick: (index: number) => string[]): Promise<void> {
+  const total = lesson.quiz.questions.length;
   for (const [index, item] of lesson.quiz.questions.entries()) {
+    await expect(questionHeading(page, index)).toBeVisible();
     const role = item.type === "multiple" ? "checkbox" : "radio";
     const controls = question(page, index).getByRole(role);
     for (const optionId of pick(index)) {
       await controls.nth(item.options.findIndex((option) => option.id === optionId)).click();
     }
+    await footerButton(page, index === total - 1 ? quizToSummaryLabel : quizNextLabel).click();
   }
 }
 
@@ -115,8 +135,13 @@ function rightPick(index: number): string[] {
   return [...(lesson.quiz.questions[index]?.correct ?? [])];
 }
 
+/** Presses "Отправить ответы" in the pre-send summary. */
 async function send(page: Page): Promise<void> {
   await page.getByRole("button", { name: quizSendLabel }).click();
+}
+
+async function waitForQuiz(page: Page): Promise<void> {
+  await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated");
 }
 
 const ZERO_LINE = quizScoreLine(0, lesson.quiz.questions.length, lesson.required);
@@ -125,21 +150,31 @@ test("Q1 a failed send shows the score and keeps the answers, with no explanatio
   page,
 }) => {
   await openQuiz(page);
-  await waitForHydration(page.getByRole("button", { name: quizSendLabel }), "quiz hydrated");
-  await answer(page, wrongPick);
+  await waitForQuiz(page);
+  await answerAll(page, wrongPick);
 
   await send(page);
 
   const result = page.getByRole("group", { name: ZERO_LINE });
   await expect(result).toBeFocused();
+  await expect(page.getByRole("heading", { level: 3, name: quizSummaryHeading })).toBeVisible();
+  await page.getByRole("button", { name: quizToFirstLabel }).click();
   await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
   expect([...explanations.scan(await page.content())]).toEqual([]);
   await shot(page, "quiz-failed");
+
+  // AC127, #521 design 3: a load of an open quiz with a result shows question 1 under the result block.
+  await page.reload();
+
+  await expect(questionHeading(page, 0)).toBeVisible();
+  await expect(page.getByRole("group", { name: ZERO_LINE })).toBeVisible();
+  await expect(page.getByRole("heading", { name: quizSummaryHeading })).toHaveCount(0);
+  expect([...explanations.scan(await page.content())]).toEqual([]);
 });
 
 test("Q2 the page before a send holds no explanation", async ({ page }) => {
   await openQuiz(page);
-  await expect(page.getByRole("button", { name: quizSendLabel })).toBeVisible();
+  await expect(footerButton(page, quizNextLabel)).toBeVisible();
 
   expect([...explanations.scan(await page.content())]).toEqual([]);
   await shot(page, "quiz");
@@ -147,8 +182,9 @@ test("Q2 the page before a send holds no explanation", async ({ page }) => {
 
 test("Q3 a pass shows the review with the explanations", async ({ page }) => {
   await openQuiz(page);
-  await waitForHydration(page.getByRole("button", { name: quizSendLabel }), "quiz hydrated");
-  await answer(page, rightPick);
+  await waitForQuiz(page);
+  // Wrong on question 1 only: the pass still needs every other question right (K is 5 of 6).
+  await answerAll(page, (index) => (index === 0 ? wrongPick(index) : rightPick(index)));
 
   await send(page);
 
@@ -161,8 +197,8 @@ test("Q3 a pass shows the review with the explanations", async ({ page }) => {
 
 test("Q4 three failed sends close the quiz and its row", async ({ page }) => {
   await openQuiz(page);
-  await waitForHydration(page.getByRole("button", { name: quizSendLabel }), "quiz hydrated");
-  await answer(page, wrongPick);
+  await waitForQuiz(page);
+  await answerAll(page, wrongPick);
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await send(page);
@@ -207,5 +243,5 @@ test("Q6 a reload of ?tab=quiz opens Квиз again", async ({ page }) => {
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("button", { name: quizSendLabel })).toBeVisible();
+  await expect(questionHeading(page, 0)).toBeVisible();
 });
