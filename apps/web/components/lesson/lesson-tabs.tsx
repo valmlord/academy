@@ -26,6 +26,7 @@ import {
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
 import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } from "./lesson-panels";
+import { useQuizBar } from "./quiz-bar-context";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
@@ -58,6 +59,9 @@ export function LessonTabs({
   const checkRows = useCheckRowsState(checkView);
   const checksHeading = usePendingHeadingFocus();
   const quizHeading = usePendingHeadingFocus();
+  const quizBar = useQuizBar();
+  const setIsQuizShown = quizBar?.setIsQuizShown;
+  const setTakeQuiz = quizBar?.setTakeQuiz;
   // Called for every lesson, as hooks must be; a lesson without a quiz never renders the panel.
   const quizSession = useQuizSession(quiz, layout?.rereadCheckState);
 
@@ -80,6 +84,17 @@ export function LessonTabs({
     writeTabParam("quiz");
     if (!quizHeading.focusNow()) setTab("quiz");
   }, [quizHeading]);
+
+  // A lesson with no environment: its check bar is not drawn while Квиз is selected, and its "Пройти квиз"
+  // is this tab list's own (AC131).
+  useEffect(() => {
+    setIsQuizShown?.(tab === "quiz");
+  }, [tab, setIsQuizShown]);
+  useEffect(() => {
+    if (quiz === null || setTakeQuiz === undefined) return;
+    setTakeQuiz(takeQuiz);
+    return () => setTakeQuiz(null);
+  }, [quiz, setTakeQuiz, takeQuiz]);
 
   function select(value: string): void {
     const selected = lessonTabOf(value);

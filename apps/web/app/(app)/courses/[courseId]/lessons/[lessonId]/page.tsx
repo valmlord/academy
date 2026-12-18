@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
@@ -10,6 +11,7 @@ import { LessonLayout } from "@/components/lesson/lesson-layout";
 import { LESSON_PANE_IDS, lessonTabOf, shownLessonTab } from "@/components/lesson/lesson-panels";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import { LessonText } from "@/components/lesson/lesson-text";
+import { NoEnvironmentLayout } from "@/components/lesson/no-environment-layout";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { PrerequisiteAlert } from "@/components/lesson/prerequisite-alert";
 import {
@@ -37,6 +39,11 @@ import { readLessonQuiz, sendQuizAnswers } from "./actions";
 
 type LessonPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]">;
 
+// proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page, and the sticky quiz strip's
+// top cancels the top padding, so a stuck strip leaves no band of content above it.
+const LESSON_SCROLL_AREA_CLASS =
+  "flex-1 px-4 pt-6 pb-4 [--quiz-sticky-top:-1.5rem] lg:p-8 lg:[--quiz-sticky-top:-2rem]";
+
 // The path requireSession returns to: the lesson with its `?tab=` when that names a tab of this
 // release; the lesson is not read yet, so the page itself falls back from a tab the lesson lacks.
 async function returnPath({ params, searchParams }: LessonPageProps): Promise<string> {
@@ -59,8 +66,10 @@ function lessonNoteOf(hasEnvironment: boolean, hasCountedCheck: boolean): string
 // The lesson region: breadcrumb, header, the prerequisite Alert, the lesson tabs. A lesson with a
 // `workspace` gets the two-pane lesson layout with the environment region (#106 design 2.2: two
 // panes and the split handle from 64rem, one pane with the switch below), plus the check bar and
-// the checks tab when it has a counted check, or the AC103 line when it has none; one without a
-// `workspace` keeps design/pages/lesson `#state-m0`, full width with the M0 line.
+// the checks tab when it has a counted check, or the AC103 line when it has none. One without a
+// `workspace` gets the one-column lesson grid (#521 D3, design/pages/lesson `#state-m0` and
+// `#state-no-workspace`): the lesson pane scrolls in its row, its column centred from 1024px, with the
+// M0 line when it has no counted check and a check bar holding only "Пройти квиз" when it has a quiz.
 // `main` is no F6 stop of its own (ia.md R3: the regions are), so the second F6 lands on the breadcrumb's
 // course link. A course id that names no course of the root is not found; a course that cannot be read uses
 // the catalog's error composition (#30 design notes, D2); an unknown, foreign or invisible lesson is not found.
@@ -143,16 +152,27 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   );
   if (!hasEnvironment) {
     return (
-      <main id="main" tabIndex={-1} className="w-full min-w-0">
-        <section
-          data-region
-          aria-labelledby="lesson-region-heading"
-          className="flex min-w-0 flex-col p-4"
-        >
-          {heading}
-          {content}
-        </section>
-      </main>
+      <NoEnvironmentLayout
+        hasQuiz={quiz !== null}
+        initialIsQuizShown={initialTab === "quiz"}
+        lesson={
+          <section
+            id={LESSON_PANE_IDS.lesson}
+            data-region
+            data-pane="lesson"
+            aria-labelledby="lesson-region-heading"
+            className="pane"
+          >
+            {heading}
+            {/* proto.css: the column is at most --lesson-column-max (65rem) and centred from 1024px. */}
+            <ScrollArea
+              className={cn(LESSON_SCROLL_AREA_CLASS, "lg:px-[max(2rem,calc((100%-65rem)/2))]")}
+            >
+              {content}
+            </ScrollArea>
+          </section>
+        }
+      />
     );
   }
   const initialCheckState = await readFirstCheckState({
@@ -173,11 +193,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
         >
           {heading}
           <PaneSwitch />
-          {/* proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page; the sticky quiz
-              strip's top cancels the top padding, so a stuck strip leaves no band of content above it. */}
-          <ScrollArea className="flex-1 px-4 pt-6 pb-4 [--quiz-sticky-top:-1.5rem] lg:p-8 lg:[--quiz-sticky-top:-2rem]">
-            {content}
-          </ScrollArea>
+          <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>{content}</ScrollArea>
         </section>
       }
       checks={
