@@ -5,9 +5,11 @@ import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import {
   answeredCount,
   flaggedIndexes,
+  isExactAnswer,
   isNavigatorShown,
   isRetryShown,
   unansweredIndexes,
+  wrongCount,
 } from "./quiz-derive";
 
 const QUIZ = quizOf([{ correct: ["a"] }, { correct: ["b"] }, { correct: ["c"] }]);
@@ -46,5 +48,18 @@ describe("quiz-derive", () => {
     expect(isNavigatorShown(viewOf(OPEN, false))).toBe(true);
     expect(isNavigatorShown(viewOf(PASSED, true))).toBe(false);
     expect(isNavigatorShown(null)).toBe(false);
+  });
+
+  it("takes only the exact set as right, in any order", () => {
+    expect(isExactAnswer(["b", "a"], ["a", "b"])).toBe(true);
+    expect(isExactAnswer(["a"], ["a", "b"])).toBe(false);
+    expect(isExactAnswer(["a", "b", "c"], ["a", "b"])).toBe(false);
+  });
+
+  it("counts the wrong questions of the review, and none before it", () => {
+    const passed = viewOf(PASSED, true);
+
+    expect(wrongCount(passed, { q1: ["a"], q2: ["a"], q3: ["c"] })).toBe(1);
+    expect(wrongCount(viewOf(OPEN, false), {})).toBe(0);
   });
 });

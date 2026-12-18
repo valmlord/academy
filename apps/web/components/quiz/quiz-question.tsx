@@ -3,24 +3,18 @@
 import { cn } from "cn";
 import { type ReactElement, useId } from "react";
 import { FieldErrorText } from "@/components/auth-form-parts";
-import { StatusIcon } from "@/components/status-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
-  quizCorrectAnswerMark,
   quizExactSetNote,
-  quizExplanationHeading,
   quizPickLine,
   quizQuestionHeading,
   quizQuestionMessages,
-  quizVerdictWords,
-  quizYourAnswerMark,
 } from "@/lib/copy";
-import type { QuizReviewEntry, QuizViewQuestion } from "@/lib/quiz/view";
+import type { QuizViewQuestion } from "@/lib/quiz/view";
 
-// One question of the quiz panel (design/flows/quiz.md "Question block"): named by its heading, described
-// by its prompt, and in the review a static list with marks in words, because a disabled input would make
-// the learner's own answer faint. An open question's options are cards (README "Choice Card", #517).
+// One open question of the quiz panel (design/flows/quiz.md "Question block"): named by its heading, described
+// by its prompt, its options drawn as cards (README "Choice Card", #517).
 
 // README "RadioGroup and Checkbox": the Choice Card class string verbatim. The card draws the focus ring, so the
 // control's own outline is off; forced colours drop the shadow and tint, so a checked card takes a 2px Highlight
@@ -130,77 +124,6 @@ export function QuizQuestion({
         </RadioGroup>
       )}
     </div>
-  );
-}
-
-export interface QuizReviewQuestionProps {
-  question: QuizViewQuestion;
-  index: number;
-  total: number;
-  chosen: readonly string[];
-  review: QuizReviewEntry;
-}
-
-export function QuizReviewQuestion({
-  question,
-  index,
-  total,
-  chosen,
-  review,
-}: QuizReviewQuestionProps): ReactElement {
-  const isCorrect =
-    chosen.length === review.correct.length && review.correct.every((id) => chosen.includes(id));
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="flex flex-wrap items-center gap-2 font-semibold">
-        {quizQuestionHeading(index, total)}
-        <span className="inline-flex items-center gap-1.5 text-sm font-normal">
-          <StatusIcon kind={isCorrect ? "success" : "destructive"} />
-          {isCorrect ? quizVerdictWords.correct : quizVerdictWords.wrong}
-        </span>
-      </h3>
-      {question.prompt}
-      <ul className="flex flex-col gap-3">
-        {question.options.map((option) => {
-          const isChosen = chosen.includes(option.id);
-          const isKey = review.correct.includes(option.id);
-          return (
-            <li key={option.id} className="flex items-start gap-3">
-              <span
-                aria-hidden
-                data-checked={isChosen}
-                className={cn(
-                  "mt-1 inline-grid size-4 shrink-0 place-content-center border border-input bg-background text-primary",
-                  question.type === "single" ? "rounded-full" : "rounded-sm",
-                )}
-              >
-                {isChosen ? <span className="size-2 rounded-full bg-current" /> : null}
-              </span>
-              <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
-                <span>{option.text}</span>
-                {isChosen || isKey ? (
-                  <span className="flex flex-wrap gap-3 text-sm">
-                    {isChosen ? <Mark kind="info" text={quizYourAnswerMark} /> : null}
-                    {isKey ? <Mark kind="success" text={quizCorrectAnswerMark} /> : null}
-                  </span>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <h4 className="font-semibold">{quizExplanationHeading}</h4>
-      {review.explanation}
-    </div>
-  );
-}
-
-function Mark({ kind, text }: { kind: "info" | "success"; text: string }): ReactElement {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <StatusIcon kind={kind} />
-      {text}
-    </span>
   );
 }
 

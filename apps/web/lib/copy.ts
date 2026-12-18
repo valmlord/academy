@@ -227,9 +227,16 @@ export function quizRequiredLine(required: number, total: number): string {
 export function quizAttemptLine(attempt: number, limit: number | null): string {
   return limit === null ? `Попытка ${attempt}` : `Попытка ${attempt} из ${limit}`;
 }
-export function quizScoreLine(correct: number, total: number, required: number | null): string {
-  const score = `Верно ${correct} из ${total}.`;
-  return required === null ? score : `${score} Нужно ${required}.`;
+// The score line "Верно C из Q. Нужно K." in every result (#517 decision 6); the result block draws its two
+// parts apart, so the line breaks only before "Нужно K.".
+export function quizScoreCorrectPart(correct: number, total: number): string {
+  return `Верно ${correct} из ${total}.`;
+}
+export function quizScoreNeedPart(required: number): string {
+  return `Нужно ${required}.`;
+}
+export function quizScoreLine(correct: number, total: number, required: number): string {
+  return `${quizScoreCorrectPart(correct, total)} ${quizScoreNeedPart(required)}`;
 }
 export const quizKeptAnswersLine =
   "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.";
@@ -302,6 +309,15 @@ export function quizErrorEntry(index: number, total: number, type: "single" | "m
 export function quizPickLine(picked: number): string {
   return `Выберите все верные. Выбрано ${picked}`;
 }
+// design/flows/quiz.md "Review list (#517)".
+export const quizReviewSwitchLabel = "Показать";
+export function quizReviewWrongLabel(wrong: number): string {
+  return `Неверные: ${wrong}`;
+}
+export function quizReviewAllLabel(total: number): string {
+  return `Все вопросы: ${total}`;
+}
+export const quizAnswerAndExplanationLabel = "Ответ и пояснение";
 // design/flows/quiz.md "Quiz check row in Проверки".
 export const quizNotSentWord = "Ответы не отправлялись";
 export const takeQuizLabel = "Пройти квиз";

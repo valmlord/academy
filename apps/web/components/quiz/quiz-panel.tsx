@@ -19,9 +19,9 @@ import type { QuizView } from "@/lib/quiz/view";
 import { QUIZ_HEADING_ID } from "../lesson/lesson-panels";
 import { answeredCount, isNavigatorShown } from "./quiz-derive";
 import { QuizNavigator } from "./quiz-navigator";
-import { QuizReviewQuestion } from "./quiz-question";
 import { QUIZ_QUESTION_VIEW_ID, QuizQuestionView } from "./quiz-question-view";
 import { QuizResult } from "./quiz-result";
+import { QuizReview } from "./quiz-review";
 import { QUIZ_SUMMARY_VIEW_ID, QuizSummaryView } from "./quiz-summary-view";
 import { focusBelowStrip, revealView } from "./reveal";
 import type { QuizFocusTarget, QuizSession } from "./use-quiz-session";
@@ -111,7 +111,12 @@ function QuizBody({ view, session }: { view: QuizView; session: QuizSession }): 
         {isOpen ? (
           <OpenView view={view} session={session} />
         ) : (
-          <Review view={view} session={session} />
+          <QuizReview
+            view={view}
+            answers={session.answers}
+            mode={session.reviewMode}
+            onModeChange={session.setReviewMode}
+          />
         )}
       </div>
       {isNavigatorShown(view) ? (
@@ -174,27 +179,6 @@ function OpenView({ view, session }: { view: QuizView; session: QuizSession }): 
           : session.showQuestion(shown.index + 1, "heading")
       }
     />
-  );
-}
-
-function Review({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
-  const total = view.questions.length;
-  return (
-    <div className="flex flex-col gap-6">
-      {view.questions.map((question, index) => {
-        const review = view.review?.find((entry) => entry.questionId === question.id);
-        return review === undefined ? null : (
-          <QuizReviewQuestion
-            key={question.id}
-            question={question}
-            index={index + 1}
-            total={total}
-            chosen={session.answers[question.id] ?? []}
-            review={review}
-          />
-        );
-      })}
-    </div>
   );
 }
 

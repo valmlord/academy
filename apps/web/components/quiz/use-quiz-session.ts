@@ -38,6 +38,8 @@ export type QuizFocusTarget =
   | "summary-heading";
 /** What an open quiz shows under its strip; `index` is 0-based. */
 export type QuizShown = { kind: "question"; index: number } | { kind: "summary" };
+/** Which questions the review lists: the wrong ones, or every one (AC130). */
+export type QuizReviewMode = "wrong" | "all";
 
 export interface QuizSession {
   /** Null when the quiz could not be read on load (the panel's load error). */
@@ -50,6 +52,7 @@ export interface QuizSession {
   shown: QuizShown;
   /** The flagged question ids; never sent. */
   flags: ReadonlySet<string>;
+  reviewMode: QuizReviewMode;
   /** Counts focus requests, so a panel mounted later does not take an old one. */
   focus: { target: QuizFocusTarget; seq: number } | null;
   choose(questionId: string, optionIds: string[]): void;
@@ -58,6 +61,7 @@ export interface QuizSession {
   showQuestion(index: number, focusOn: "heading" | "option"): void;
   showSummary(): void;
   toggleFlag(questionId: string): void;
+  setReviewMode(mode: QuizReviewMode): void;
 }
 
 const FIRST_QUESTION: QuizShown = { kind: "question", index: 0 };
@@ -73,6 +77,7 @@ export function useQuizSession(
   const [isRefused, setIsRefused] = useState(false);
   const [shown, setShown] = useState<QuizShown>(FIRST_QUESTION);
   const [flags, setFlags] = useState<ReadonlySet<string>>(NO_FLAGS);
+  const [reviewMode, setReviewMode] = useState<QuizReviewMode>("wrong");
   const [focus, setFocus] = useState<QuizSession["focus"]>(null);
   // quiz.md "Sending": an answer or a view changed during a send would differ from what the server scores
   // and from the view its answer lands on.
@@ -139,6 +144,8 @@ export function useQuizSession(
           setAnswers(answer.view.lastAnswers ?? {});
           // AC127: after an answered send every question is unflagged.
           setFlags(NO_FLAGS);
+          // A review brought by a send opens on the wrong questions.
+          setReviewMode("wrong");
           setIsRefused(answer.kind === "refused");
           setStatus("idle");
           requestFocus("result");
@@ -167,11 +174,13 @@ export function useQuizSession(
     isRefused,
     shown,
     flags,
+    reviewMode,
     focus,
     choose,
     send,
     showQuestion,
     showSummary,
     toggleFlag,
+    setReviewMode,
   };
 }

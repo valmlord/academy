@@ -10,6 +10,8 @@ import {
   quizNextLabel,
   quizPassedTitle,
   quizQuestionHeading,
+  quizReviewSwitchLabel,
+  quizReviewWrongLabel,
   quizScoreLine,
   quizSendLabel,
   quizSummaryHeading,
@@ -69,6 +71,16 @@ const explanations = new FragmentScanner(
     .flatMap((question) => fragmentsOf(question.explanation))
     .filter((fragment) => forbiddenSet.has(fragment)),
 );
+// Q3 is the positive control, and its review lists only the wrong question 1 openly: without a forbidden fragment
+// in question 1's explanation it could pass on the collapsed questions alone, or on nothing.
+const firstExplanationFragments = fragmentsOf(lesson.quiz.questions[0]?.explanation ?? "").filter(
+  (fragment) => forbiddenSet.has(fragment),
+);
+if (firstExplanationFragments.length === 0) {
+  throw new Error(
+    `question 1 of ${LESSON_ID} has no forbidden explanation fragment for Q3 to find`,
+  );
+}
 
 // Written only when E2E_DESIGN_SHOTS_DIR names an absolute directory; CI never sets it.
 const shotsVariable = process.env.E2E_DESIGN_SHOTS_DIR;
@@ -190,6 +202,11 @@ test("Q3 a pass shows the review with the explanations", async ({ page }) => {
 
   await expect(page.getByRole("group", { name: quizPassedTitle })).toBeFocused();
   await expect(page.getByRole("button", { name: quizSendLabel })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("group", { name: quizReviewSwitchLabel })
+      .getByRole("radio", { name: quizReviewWrongLabel(1) }),
+  ).toHaveAttribute("aria-checked", "true");
   // The scanner that finds nothing before a pass finds the explanations now: Q1 and Q2 can fail.
   expect(explanations.scan(await page.content()).size).toBeGreaterThan(0);
   await shot(page, "quiz-passed");

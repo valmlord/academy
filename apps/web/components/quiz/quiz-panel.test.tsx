@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import {
+  quizAnswerAndExplanationLabel,
   quizErrorEntry,
   quizExactSetNote,
   quizFlaggedListTitle,
@@ -16,6 +17,9 @@ import {
   quizQuestionMessages,
   quizRefusedTitle,
   quizRetryLine,
+  quizReviewAllLabel,
+  quizReviewSwitchLabel,
+  quizReviewWrongLabel,
   quizScoreLine,
   quizSendErrorTitle,
   quizSendingLabel,
@@ -46,7 +50,11 @@ const MIXED = quizOf([{ correct: ["a"] }, { type: "multiple", correct: ["a", "b"
 const CHECK = quizCheckOf(0.8, 3);
 const OPEN: QuizProgress = { failedCount: 0, hasPassed: false, isClosed: false };
 const FAILED_ONCE: QuizProgress = { failedCount: 1, hasPassed: false, isClosed: false };
+const PASSED: QuizProgress = { failedCount: 0, hasPassed: true, isClosed: false };
 const HALF = { q1: ["a"], q2: ["a"] };
+// Three questions at passScore 0.5 need two right, so a pass can carry one wrong answer.
+const THREE = quizOf([{ correct: ["a"] }, { correct: ["b"] }, { correct: ["c"] }]);
+const HALF_CHECK = quizCheckOf(0.5, 3);
 const FIRST: QuizRecord = { attemptNumber: 1, answers: HALF, correctCount: 1, questionCount: 2 };
 const HEADING_1 = quizQuestionHeading(1, 2);
 const HEADING_2 = quizQuestionHeading(2, 2);
@@ -524,5 +532,70 @@ describe("QuizPanel on load", () => {
     expect(checkedTexts()).toEqual(["Option B"]);
     expect(navNames().filter((name) => name.includes(", отмечен"))).toEqual([]);
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("QuizPanel review and score", () => {
+  function renderPassed(answers: Record<string, string[]>, correctCount: number): void {
+    const record: QuizRecord = { attemptNumber: 1, answers, correctCount, questionCount: 3 };
+    renderQuiz(
+      vi.fn<SendQuizAnswers>(),
+      toQuizView(quizViewData(THREE, HALF_CHECK, PASSED, record)),
+    );
+  }
+
+  function reviewHeadings(): string[] {
+    return screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent ?? "");
+  }
+
+  it("QP-review opens a pass with one wrong on Неверные, and Все вопросы keeps the correct ones collapsed", () => {
+    renderPassed({ q1: ["a"], q2: ["a"], q3: ["c"] }, 2);
+    const switchGroup = screen.getByRole("group", { name: quizReviewSwitchLabel });
+    const wrongItem = within(switchGroup).getByRole("radio", { name: quizReviewWrongLabel(1) });
+    const allItem = within(switchGroup).getByRole("radio", { name: quizReviewAllLabel(3) });
+
+    expect(wrongItem).toHaveAttribute("aria-checked", "true");
+    expect(reviewHeadings()).toEqual(["Вопрос 2 из 3 Неверно"]);
+    expect(screen.getByText("Explanation 2")).toBeVisible();
+    expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
+
+    fireEvent.click(allItem);
+
+    expect(allItem).toHaveAttribute("aria-checked", "true");
+    expect(reviewHeadings()).toEqual([
+      "Вопрос 1 из 3 Верно",
+      "Вопрос 2 из 3 Неверно",
+      "Вопрос 3 из 3 Верно",
+    ]);
+    const disclosures = screen.getAllByRole("button", { name: quizAnswerAndExplanationLabel });
+    expect(disclosures).toHaveLength(2);
+    for (const disclosure of disclosures) {
+      expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      const target = document.getElementById(disclosure.getAttribute("aria-controls") ?? "");
+      expect(target).not.toBeNull();
+      expect(target).not.toBeVisible();
+    }
+    // The arrows move focus without pressing: focus itself selects.
+    fireEvent.focus(wrongItem);
+    expect(wrongItem).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("QP-review-none-wrong renders no switch and every question when nothing is wrong", () => {
+    renderPassed({ q1: ["a"], q2: ["b"], q3: ["c"] }, 3);
+
+    expect(screen.queryByRole("group", { name: quizReviewSwitchLabel })).toBeNull();
+    expect(reviewHeadings()).toHaveLength(3);
+  });
+
+  it("QP-bars hides the strip bar and the score bar from assistive technology", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
+    renderQuiz(send);
+    await answerBoth("Option A", "Option A");
+
+    await pressSend();
+
+    await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
+    expect(document.querySelector(".quiz-progress > div")).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".score-bar")).toHaveAttribute("aria-hidden", "true");
   });
 });
