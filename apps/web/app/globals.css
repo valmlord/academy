@@ -293,7 +293,9 @@
   .prose a {
     @apply text-foreground underline underline-offset-[0.2em] hover:decoration-2;
   }
-  .prose code {
+  /* proto.css:977: inline code in a quiz option (`.choice-text`) takes the same chip as in the lesson text. */
+  .prose code,
+  .choice-text code {
     @apply rounded-sm bg-muted px-1 py-0.5 font-mono text-sm text-foreground;
   }
   .prose .table-wrap {

@@ -158,7 +158,7 @@ function ReviewAnswer({
                 {isChosen ? <span className="size-2 rounded-full bg-current" /> : null}
               </span>
               <span className="review-option-body">
-                <span>{option.text}</span>
+                <span className="choice-text">{option.text}</span>
                 {isChosen || isKey ? (
                   <span className="review-marks">
                     {isChosen ? <Mark kind="info" text={quizYourAnswerMark} /> : null}

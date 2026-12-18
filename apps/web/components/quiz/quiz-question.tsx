@@ -101,7 +101,7 @@ export function QuizQuestion({
                   )
                 }
               />
-              <span className="min-w-0 wrap-anywhere">{option.text}</span>
+              <span className="choice-text min-w-0 wrap-anywhere">{option.text}</span>
             </label>
           ))}
         </div>
@@ -118,7 +118,7 @@ export function QuizQuestion({
                 className={optionControlClassName}
                 aria-disabled={isLocked || undefined}
               />
-              <span className="min-w-0 wrap-anywhere">{option.text}</span>
+              <span className="choice-text min-w-0 wrap-anywhere">{option.text}</span>
             </label>
           ))}
         </RadioGroup>
