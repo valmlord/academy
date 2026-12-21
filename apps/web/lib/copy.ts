@@ -227,9 +227,16 @@ export function quizRequiredLine(required: number, total: number): string {
 export function quizAttemptLine(attempt: number, limit: number | null): string {
   return limit === null ? `Попытка ${attempt}` : `Попытка ${attempt} из ${limit}`;
 }
-export function quizScoreLine(correct: number, total: number, required: number | null): string {
-  const score = `Верно ${correct} из ${total}.`;
-  return required === null ? score : `${score} Нужно ${required}.`;
+// The score line "Верно C из Q. Нужно K." in every result (#517 decision 6); the result block draws its two
+// parts apart, so the line breaks only before "Нужно K.".
+export function quizScoreCorrectPart(correct: number, total: number): string {
+  return `Верно ${correct} из ${total}.`;
+}
+export function quizScoreNeedPart(required: number): string {
+  return `Нужно ${required}.`;
+}
+export function quizScoreLine(correct: number, total: number, required: number): string {
+  return `${quizScoreCorrectPart(correct, total)} ${quizScoreNeedPart(required)}`;
 }
 export const quizKeptAnswersLine =
   "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.";
@@ -258,6 +265,59 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Views and navigation (#517)" and design/pages/lesson/acceptance.md Copy: the exam
+// screen's strip, footer, navigator and pre-send summary.
+export function quizAnsweredLine(answered: number, total: number): string {
+  return `Отвечено ${answered} из ${total}`;
+}
+export const quizFlagLabel = "Отметить вопрос";
+export const quizPreviousLabel = "Назад";
+export const quizNextLabel = "Далее";
+export const quizToSummaryLabel = "К отправке";
+export const quizNavigatorTitle = "Вопросы";
+export function quizNavItemLabel(index: number, isAnswered: boolean, isFlagged: boolean): string {
+  const state = isAnswered ? "отвечен" : "без ответа";
+  return `Вопрос ${index}, ${state}${isFlagged ? ", отмечен" : ""}`;
+}
+export const quizNavLegend = {
+  answered: "Отвечен",
+  unanswered: "Без ответа",
+  flagged: "Отмечен",
+} as const;
+export const quizSummaryHeading = "Перед отправкой";
+export const quizRetryLine =
+  "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
+export const quizToFirstLabel = "К вопросу 1";
+export function quizUnansweredListTitle(count: number): string {
+  return `Без ответа: ${count}`;
+}
+export function quizFlaggedListTitle(count: number): string {
+  return `Отмечены: ${count}`;
+}
+export const quizAllAnsweredNote = "Все вопросы отвечены.";
+export const quizQuestionMessages = {
+  single: "Выберите ответ",
+  multiple: "Выберите хотя бы один вариант",
+} as const;
+const quizErrorEntryTails = {
+  single: "выберите ответ",
+  multiple: "выберите хотя бы один вариант",
+} as const;
+export function quizErrorEntry(index: number, total: number, type: "single" | "multiple"): string {
+  return `Вопрос ${index} из ${total}: ${quizErrorEntryTails[type]}`;
+}
+export function quizPickLine(picked: number): string {
+  return `Выберите все верные. Выбрано ${picked}`;
+}
+// design/flows/quiz.md "Review list (#517)".
+export const quizReviewSwitchLabel = "Показать";
+export function quizReviewWrongLabel(wrong: number): string {
+  return `Неверные: ${wrong}`;
+}
+export function quizReviewAllLabel(total: number): string {
+  return `Все вопросы: ${total}`;
+}
+export const quizAnswerAndExplanationLabel = "Ответ и пояснение";
 // design/flows/quiz.md "Quiz check row in Проверки".
 export const quizNotSentWord = "Ответы не отправлялись";
 export const takeQuizLabel = "Пройти квиз";

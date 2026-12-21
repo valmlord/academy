@@ -17,6 +17,7 @@ const KIND_BY_NAME: { readonly [Kind in StatusIconKind]: Kind } = {
   queued: "queued",
   running: "running",
   closed: "closed",
+  chosen: "chosen",
 };
 const KINDS: readonly StatusIconKind[] = Object.values(KIND_BY_NAME);
 
@@ -61,5 +62,36 @@ describe("StatusIcon", () => {
         `${kind}: stops under reduced motion`,
       ).toBe(isRunning);
     }
+  });
+
+  it("SI-4 draws chosen as a ring that fills the box and a solid dot of 0.4 of it", () => {
+    const svg = renderSvg(<StatusIcon kind="chosen" />);
+    const [ring, dot, ...rest] = Array.from(svg.querySelectorAll("circle"));
+
+    // proto.css at size-5: a 20px box, a 2px ring inside it, an 8px dot. jsdom paints nothing, so
+    // the geometry and the paint attributes stand for the pixels.
+    expect(rest).toEqual([]);
+    expect(svg).toHaveClass("size-5", "text-foreground");
+    expect(svg).toHaveAttribute("viewBox", "0 0 20 20");
+    expect(svg).toHaveAttribute("fill", "none");
+    expect(svg).toHaveAttribute("stroke", "currentColor");
+    expect(svg).toHaveAttribute("stroke-width", "2");
+    expect(ring).toHaveAttribute("r", "9");
+    expect(ring).not.toHaveAttribute("fill");
+    expect(dot).toHaveAttribute("r", "4");
+    expect(dot).toHaveAttribute("fill", "currentColor");
+    expect(dot).toHaveAttribute("stroke", "none");
+    for (const circle of [ring, dot]) {
+      expect(circle).toHaveAttribute("cx", "10");
+      expect(circle).toHaveAttribute("cy", "10");
+      expect(circle).not.toHaveAttribute("class");
+    }
+  });
+
+  it("SI-5 draws chosen in the system text colour under forced colours", () => {
+    const svg = renderSvg(<StatusIcon kind="chosen" />);
+
+    // jsdom has no forced colours, so the class stands for the colour.
+    expect(svg).toHaveClass("forced-colors:text-[CanvasText]");
   });
 });

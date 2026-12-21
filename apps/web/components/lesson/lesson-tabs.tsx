@@ -26,6 +26,7 @@ import {
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
 import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } from "./lesson-panels";
+import { useQuizBar } from "./quiz-bar-context";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
@@ -35,6 +36,8 @@ export interface LessonTabsProps {
   hasChecksTab: boolean;
   /** Only a lesson with a quiz check has the quiz tab (#36). */
   quiz: LessonQuiz | null;
+  /** A lesson with no environment shows the quiz navigator as a rail beside the question (#521 D4). */
+  hasEnvironment: boolean;
 }
 
 // design/pages/lesson F2.4, AC4, AC17: the tab comes from `?tab=` on arrival, and each selection replaces
@@ -46,6 +49,7 @@ export function LessonTabs({
   task,
   hasChecksTab,
   quiz,
+  hasEnvironment,
 }: LessonTabsProps): ReactElement {
   const [tab, setTab] = useState<LessonTab>(initialTab);
   const layout = useLessonLayout();
@@ -58,6 +62,9 @@ export function LessonTabs({
   const checkRows = useCheckRowsState(checkView);
   const checksHeading = usePendingHeadingFocus();
   const quizHeading = usePendingHeadingFocus();
+  const quizBar = useQuizBar();
+  const setIsQuizShown = quizBar?.setIsQuizShown;
+  const setTakeQuiz = quizBar?.setTakeQuiz;
   // Called for every lesson, as hooks must be; a lesson without a quiz never renders the panel.
   const quizSession = useQuizSession(quiz, layout?.rereadCheckState);
 
@@ -81,6 +88,17 @@ export function LessonTabs({
     if (!quizHeading.focusNow()) setTab("quiz");
   }, [quizHeading]);
 
+  // A lesson with no environment: its check bar is not drawn while Квиз is selected, and its "Пройти квиз"
+  // is this tab list's own (AC131).
+  useEffect(() => {
+    setIsQuizShown?.(tab === "quiz");
+  }, [tab, setIsQuizShown]);
+  useEffect(() => {
+    if (quiz === null || setTakeQuiz === undefined) return;
+    setTakeQuiz(takeQuiz);
+    return () => setTakeQuiz(null);
+  }, [quiz, setTakeQuiz, takeQuiz]);
+
   function select(value: string): void {
     const selected = lessonTabOf(value);
     if (selected === undefined) return;
@@ -90,7 +108,7 @@ export function LessonTabs({
 
   return (
     <Tabs value={tab} onValueChange={select} activationMode="automatic">
-      <TabsList aria-label={lessonTabsLabel}>
+      <TabsList variant="line" aria-label={lessonTabsLabel}>
         <TabTrigger value="theory">{theoryTabLabel}</TabTrigger>
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
@@ -140,7 +158,12 @@ export function LessonTabs({
           id={LESSON_PANEL_IDS.quiz}
           aria-labelledby={LESSON_TRIGGER_IDS.quiz}
         >
-          <QuizPanel title={quiz.title} headingRef={quizHeading.attach} session={quizSession} />
+          <QuizPanel
+            title={quiz.title}
+            headingRef={quizHeading.attach}
+            session={quizSession}
+            layout={hasEnvironment ? "stacked" : "rail"}
+          />
         </TabsContent>
       )}
     </Tabs>
@@ -150,6 +173,7 @@ export function LessonTabs({
 function TabTrigger({ value, children }: { value: LessonTab; children: ReactNode }): ReactElement {
   return (
     <TabsTrigger
+      variant="line"
       value={value}
       id={LESSON_TRIGGER_IDS[value]}
       aria-controls={LESSON_PANEL_IDS[value]}

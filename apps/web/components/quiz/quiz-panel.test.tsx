@@ -1,32 +1,75 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
+import { checkboxControlClassName } from "@/components/ui/checkbox";
+import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
+import { radioControlClassName } from "@/components/ui/radio-group";
 import {
+  quizAnswerAndExplanationLabel,
+  quizErrorEntry,
+  quizExactSetNote,
+  quizFlaggedListTitle,
+  quizFlagLabel,
   quizLoadErrorTitle,
+  quizNavigatorTitle,
+  quizNextLabel,
   quizPassedTitle,
+  quizPickLine,
+  quizPreviousLabel,
+  quizQuestionHeading,
+  quizQuestionMessages,
+  quizRefusedTitle,
+  quizRetryLine,
+  quizReviewAllLabel,
+  quizReviewSwitchLabel,
+  quizReviewWrongLabel,
   quizScoreLine,
+  quizSendErrorTitle,
   quizSendingLabel,
   quizSendLabel,
+  quizSummaryHeading,
   quizTabLabel,
+  quizToFirstLabel,
+  quizToSummaryLabel,
+  quizUnansweredListTitle,
   quizUnansweredTitle,
+  quizYourAnswerMark,
   signInAgainFirstReason,
   theoryTabLabel,
 } from "@/lib/copy";
 import { type QuizAnswer, type QuizView, toQuizView } from "@/lib/quiz/view";
 import { type QuizProgress, type QuizRecord, quizViewData } from "@/lib/quiz/view-data";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
-import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
+import { type QuestionSpec, quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import type { LessonQuiz, SendQuizAnswers } from "./use-quiz-session";
 
-// QP (#36 design 6.0, 6.1): the quiz panel inside the lesson tabs. Radix unmounts an inactive tab panel,
-// so these tests switch tabs to prove the state lives above it.
+// QP (#36 design 6.0, #521 design 11): the quiz panel inside the lesson tabs, one question per view with the
+// navigator and the pre-send summary. Radix unmounts an inactive tab panel, so these tests switch tabs to prove
+// the state lives above it.
 
 const QUIZ = quizOf([{ correct: ["a"] }, { correct: ["b"] }]);
+// Question 2 is a multiple one: its group has the note and the pick line.
+const MIXED = quizOf([{ correct: ["a"] }, { type: "multiple", correct: ["a", "b"] }]);
 // passScore 0.8 of two questions needs both right.
 const CHECK = quizCheckOf(0.8, 3);
 const OPEN: QuizProgress = { failedCount: 0, hasPassed: false, isClosed: false };
+const FAILED_ONCE: QuizProgress = { failedCount: 1, hasPassed: false, isClosed: false };
+const PASSED: QuizProgress = { failedCount: 0, hasPassed: true, isClosed: false };
 const HALF = { q1: ["a"], q2: ["a"] };
+// Three questions at passScore 0.5 need two right, so a pass can carry one wrong answer.
+const THREE = quizOf([{ correct: ["a"] }, { correct: ["b"] }, { correct: ["c"] }]);
+const HALF_CHECK = quizCheckOf(0.5, 3);
 const FIRST: QuizRecord = { attemptNumber: 1, answers: HALF, correctCount: 1, questionCount: 2 };
+const HEADING_1 = quizQuestionHeading(1, 2);
+const HEADING_2 = quizQuestionHeading(2, 2);
+
+interface ReviewControlCase {
+  name: string;
+  question: QuestionSpec;
+  chosen: string[];
+  controlClassName: string;
+  expected: string[];
+}
 
 function answered(progress: QuizProgress, record: QuizRecord): QuizAnswer {
   return { kind: "answered", view: toQuizView(quizViewData(QUIZ, CHECK, progress, record)) };
@@ -46,6 +89,7 @@ function renderQuiz(
       initialTab="quiz"
       hasChecksTab={false}
       quiz={quiz}
+      hasEnvironment={true}
       theory={<p>theory text</p>}
       task={<p>task text</p>}
     />,
@@ -56,15 +100,33 @@ function selectTab(name: string): void {
   fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 }
 
-/** Picks option `optionId` in question `index` (1-based) of the shown panel. */
-function pick(index: number, optionText: string): void {
-  const group = screen.getAllByRole("radiogroup")[index - 1];
-  if (group === undefined) throw new Error(`no question ${index}`);
-  const radio = Array.from(group.querySelectorAll('[role="radio"]')).find(
-    (element) => element.closest("label")?.textContent === optionText,
-  );
-  if (!(radio instanceof HTMLElement)) throw new Error(`no option ${optionText}`);
+/** The shown question's group: exactly one is rendered. */
+function shownGroup(): HTMLElement {
+  return screen.getByRole("radiogroup");
+}
+
+function pick(optionText: string): void {
+  const radio = within(shownGroup())
+    .getAllByRole("radio")
+    .find((element) => element.closest("label")?.textContent === optionText);
+  if (radio === undefined) throw new Error(`no option ${optionText}`);
   fireEvent.click(radio);
+}
+
+function check(optionText: string): void {
+  const group = screen.getByRole("group", { name: HEADING_2 });
+  const box = within(group)
+    .getAllByRole("checkbox")
+    .find((element) => element.closest("label")?.textContent === optionText);
+  if (box === undefined) throw new Error(`no option ${optionText}`);
+  fireEvent.click(box);
+}
+
+/** The texts of the elements an element's aria-describedby names, in that order. */
+function describedTexts(element: HTMLElement): (string | null | undefined)[] {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
 }
 
 function checkedTexts(): (string | null | undefined)[] {
@@ -73,17 +135,182 @@ function checkedTexts(): (string | null | undefined)[] {
   );
 }
 
-async function pressSend(): Promise<void> {
+function navigator(): HTMLElement {
+  return screen.getByRole("group", { name: quizNavigatorTitle });
+}
+
+function navNames(): string[] {
+  return within(navigator())
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
+}
+
+/** The footer's "Далее" / "К отправке", not the navigator's. */
+function footerButton(name: string): HTMLElement {
+  const footer = document.querySelector(".quiz-footer");
+  if (!(footer instanceof HTMLElement)) throw new Error("no question footer");
+  return within(footer).getByRole("button", { name });
+}
+
+async function press(element: HTMLElement): Promise<void> {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: quizSendLabel }));
+    fireEvent.click(element);
   });
 }
 
-describe("QuizPanel in the lesson tabs", () => {
+/** Answers question 1 with `first` and question 2 with `second`, ending on the summary. */
+async function answerBoth(first: string, second: string): Promise<void> {
+  pick(first);
+  await press(footerButton(quizNextLabel));
+  pick(second);
+  await press(footerButton(quizToSummaryLabel));
+}
+
+async function pressSend(): Promise<void> {
+  await press(screen.getByRole("button", { name: quizSendLabel }));
+}
+
+describe("QuizPanel views and navigation", () => {
+  it("QP-views shows one question per view, with no Назад on question 1 and К отправке on the last", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>());
+
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_1 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: quizPreviousLabel })).toBeNull();
+    expect(screen.getAllByRole("button", { name: quizToSummaryLabel })).toHaveLength(1);
+
+    await press(footerButton(quizNextLabel));
+
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: quizPreviousLabel })).toBeInTheDocument();
+    expect(footerButton(quizToSummaryLabel)).toBeInTheDocument();
+  });
+
+  it("QP-next-focus Далее shows question 2 and focuses its heading", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>());
+
+    await press(footerButton(quizNextLabel));
+
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_2 })).toHaveFocus();
+  });
+
+  it("QP-nav-keys makes the navigator one Tab stop whose arrows move focus only, and К отправке opens the summary from question 1", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>());
+    const items = within(navigator()).getAllByRole("button");
+    expect(items.map((item) => item.tabIndex)).toEqual([0, -1, -1]);
+    const [first, second, toSummary] = items;
+    if (first === undefined || second === undefined || toSummary === undefined) {
+      throw new Error("navigator items missing");
+    }
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(second).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_1 })).toBeInTheDocument();
+    fireEvent.keyDown(second, { key: "Home" });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "End" });
+    expect(toSummary).toHaveFocus();
+    // Enter on a native button is its click.
+    await press(toSummary);
+
+    expect(screen.getByRole("heading", { level: 3, name: quizSummaryHeading })).toHaveFocus();
+    expect(within(navigator()).getByRole("button", { name: quizToSummaryLabel })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+  });
+
+  it("QP-summary-nav Назад in the summary shows the last question and a navigator button its own, each focusing the heading", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>());
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    expect(screen.queryByRole("button", { name: quizToFirstLabel })).toBeNull();
+
+    await press(screen.getByRole("button", { name: quizPreviousLabel }));
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_2 })).toHaveFocus();
+
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    await press(within(navigator()).getByRole("button", { name: "Вопрос 1, без ответа" }));
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_1 })).toHaveFocus();
+  });
+
+  it("QP-flag marks the question in the navigator and the summary and sends no flag", async () => {
+    const send = vi.fn<SendQuizAnswers>(() => new Promise<QuizAnswer>(() => {}));
+    renderQuiz(send);
+    const toggle = screen.getByRole("button", { name: quizFlagLabel });
+
+    await press(toggle);
+
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(navNames()).toContain("Вопрос 1, без ответа, отмечен");
+    await answerBoth("Option A", "Option B");
+    const flagged = screen.getByRole("list", { name: quizFlaggedListTitle(1) });
+    expect(within(flagged).getByRole("button", { name: HEADING_1 })).toBeInTheDocument();
+    await pressSend();
+    expect(send).toHaveBeenCalledWith("c", "l", {
+      attemptNumber: 1,
+      answers: { q1: ["a"], q2: ["b"] },
+    });
+  });
+
+  it("QP-flags-cleared unflags every question after an answered send of an open quiz", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
+    renderQuiz(send);
+    await press(screen.getByRole("button", { name: quizFlagLabel }));
+    await answerBoth("Option A", "Option A");
+
+    await pressSend();
+
+    await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
+    expect(screen.queryByText(/Отмечены/)).toBeNull();
+    expect(navNames().filter((name) => name.includes(", отмечен"))).toEqual([]);
+  });
+
+  it("QP-lock keeps the view while a send is pending: Назад, navigator items and entries are aria-disabled and do nothing", async () => {
+    const send = vi.fn<SendQuizAnswers>(() => new Promise<QuizAnswer>(() => {}));
+    renderQuiz(send);
+    await press(screen.getByRole("button", { name: quizFlagLabel }));
+    await answerBoth("Option A", "Option B");
+
+    await pressSend();
+
+    const back = screen.getByRole("button", { name: quizPreviousLabel });
+    const entry = within(screen.getByRole("list", { name: quizFlaggedListTitle(1) })).getByRole(
+      "button",
+    );
+    const items = within(navigator()).getAllByRole("button");
+    for (const control of [back, entry, ...items]) {
+      expect(control).toHaveAttribute("aria-disabled", "true");
+    }
+    for (const control of [back, entry, ...items]) {
+      await press(control);
+      // A query, not a get: a failing get prints the role tree of the whole panel, which takes minutes.
+      expect(screen.queryByRole("heading", { level: 3, name: quizSummaryHeading })).not.toBeNull();
+    }
+  });
+
+  it("QP-tab-switch keeps the shown question and its flag across a tab switch", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>());
+    await press(footerButton(quizNextLabel));
+    await press(screen.getByRole("button", { name: quizFlagLabel }));
+
+    selectTab(theoryTabLabel);
+    selectTab(quizTabLabel);
+
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: quizFlagLabel })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+});
+
+describe("QuizPanel sends from the summary", () => {
   it("QP-tab keeps the answers and the next attempt number across a tab switch, and a passed review after it", async () => {
     const send = vi
       .fn<SendQuizAnswers>()
-      .mockResolvedValueOnce(answered({ failedCount: 1, hasPassed: false, isClosed: false }, FIRST))
+      .mockResolvedValueOnce(answered(FAILED_ONCE, FIRST))
       .mockResolvedValueOnce(
         answered(
           { failedCount: 1, hasPassed: true, isClosed: false },
@@ -96,16 +323,18 @@ describe("QuizPanel in the lesson tabs", () => {
         ),
       );
     renderQuiz(send);
-    pick(1, "Option A");
-    pick(2, "Option A");
+    await answerBoth("Option A", "Option A");
     await pressSend();
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 
     selectTab(theoryTabLabel);
     selectTab(quizTabLabel);
 
-    expect(checkedTexts()).toEqual(["Option A", "Option A"]);
-    pick(2, "Option B");
+    await press(screen.getByRole("button", { name: quizToFirstLabel }));
+    expect(checkedTexts()).toEqual(["Option A"]);
+    await press(footerButton(quizNextLabel));
+    pick("Option B");
+    await press(footerButton(quizToSummaryLabel));
     await pressSend();
     expect(send).toHaveBeenLastCalledWith("c", "l", {
       attemptNumber: 2,
@@ -119,25 +348,75 @@ describe("QuizPanel in the lesson tabs", () => {
     expect(screen.getByText(quizPassedTitle)).toBeInTheDocument();
     expect(screen.getByText("Explanation 2")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: quizSendLabel })).toBeNull();
+    expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
   });
 
-  it("sends nothing while a question is unanswered and focuses the summary with the count", async () => {
+  it("QP-blocked sends nothing with a question unanswered, focuses the error summary in Перед отправкой, and its entry focuses the first option with nothing checked", async () => {
     const send = vi.fn<SendQuizAnswers>();
     renderQuiz(send);
-    pick(1, "Option B");
+    pick("Option B");
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    expect(screen.getByRole("list", { name: quizUnansweredListTitle(1) })).toBeInTheDocument();
 
     await pressSend();
 
     expect(send).not.toHaveBeenCalled();
     const summary = screen.getByRole("group", { name: quizUnansweredTitle(1) });
     expect(summary).toHaveFocus();
+    expect(screen.getByRole("region", { name: quizSummaryHeading })).toContainElement(summary);
+    expect(screen.queryByRole("list", { name: quizUnansweredListTitle(1) })).toBeNull();
+    await press(within(summary).getByRole("button", { name: quizErrorEntry(2, 2, "single") }));
+    const group = shownGroup();
+    expect(group).toHaveAccessibleName(HEADING_2);
+    expect(within(group).getAllByRole("radio")[0]).toHaveFocus();
+    expect(checkedTexts()).toEqual([]);
+    expect(describedTexts(group)).toContain(quizQuestionMessages.single);
   });
 
-  it("keeps one button element while sending: it reads the busy label, stays focused and locks the options", async () => {
+  it("QP-blocked-gone drops the error summary and the messages once all are answered, and an answer taken back does not bring them back", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(MIXED, CHECK, OPEN, null)));
+    pick("Option A");
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    await pressSend();
+    await press(screen.getByRole("button", { name: quizErrorEntry(2, 2, "multiple") }));
+    expect(screen.getByText(quizQuestionMessages.multiple)).toBeInTheDocument();
+
+    check("Option A");
+    expect(screen.queryByText(quizQuestionMessages.multiple)).toBeNull();
+    check("Option A");
+
+    expect(screen.queryByText(quizQuestionMessages.multiple)).toBeNull();
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    expect(screen.queryByRole("group", { name: quizUnansweredTitle(1) })).toBeNull();
+    expect(screen.getByRole("list", { name: quizUnansweredListTitle(1) })).toBeInTheDocument();
+  });
+
+  it("QP-describedby describes a multiple group by prompt, note, pick line and message, in that order", async () => {
+    renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(MIXED, CHECK, OPEN, null)));
+    pick("Option A");
+    await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
+    await pressSend();
+    await press(screen.getByRole("button", { name: quizErrorEntry(2, 2, "multiple") }));
+    const group = screen.getByRole("group", { name: HEADING_2 });
+
+    expect(describedTexts(group)).toEqual([
+      "Prompt 2",
+      quizExactSetNote,
+      quizPickLine(0),
+      quizQuestionMessages.multiple,
+    ]);
+    check("Option B");
+    expect(describedTexts(screen.getByRole("group", { name: HEADING_2 }))).toEqual([
+      "Prompt 2",
+      quizExactSetNote,
+      quizPickLine(1),
+    ]);
+  });
+
+  it("keeps one button element while sending: it reads the busy label and stays focused", async () => {
     const send = vi.fn<SendQuizAnswers>(() => new Promise<QuizAnswer>(() => {}));
     renderQuiz(send);
-    pick(1, "Option A");
-    pick(2, "Option B");
+    await answerBoth("Option A", "Option B");
     const button = screen.getByRole("button", { name: quizSendLabel });
 
     await pressSend();
@@ -147,58 +426,290 @@ describe("QuizPanel in the lesson tabs", () => {
     expect(busy).toHaveFocus();
     expect(busy).toHaveAttribute("aria-busy", "true");
     expect(busy).toHaveAttribute("aria-disabled", "true");
-    for (const radio of screen.getAllByRole("radio")) {
-      expect(radio).toHaveAttribute("aria-disabled", "true");
-    }
-    pick(1, "Option B");
-    expect(checkedTexts()).toEqual(["Option A", "Option B"]);
   });
 
-  it("moves focus to the result block named by the score after a failed send", async () => {
-    const send = vi
-      .fn<SendQuizAnswers>()
-      .mockResolvedValueOnce(
-        answered({ failedCount: 1, hasPassed: false, isClosed: false }, FIRST),
-      );
+  it("QP-failed focuses the result block named by the score, keeps the summary under it, and К вопросу 1 shows question 1", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
     renderQuiz(send);
-    pick(1, "Option A");
-    pick(2, "Option A");
+    await answerBoth("Option A", "Option A");
 
     await pressSend();
 
     const result = await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
     await waitFor(() => expect(result).toHaveFocus());
+    const summary = screen.getByRole("region", { name: quizSummaryHeading });
+    expect(result.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(within(summary).getByText(quizRetryLine)).toBeInTheDocument();
+    await press(screen.getByRole("button", { name: quizToFirstLabel }));
+    expect(screen.getByRole("heading", { level: 3, name: HEADING_1 })).toHaveFocus();
+    expect(checkedTexts()).toEqual(["Option A"]);
   });
 
-  it("keeps the answers after a send answered unauthenticated and sends nothing more", async () => {
+  it("QP-retry makes К вопросу 1 the default button and the send secondary after a failed attempt", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
+    renderQuiz(send);
+    await answerBoth("Option A", "Option A");
+
+    await pressSend();
+
+    await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
+    expect(screen.getByRole("button", { name: quizToFirstLabel })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    expect(screen.getByRole("button", { name: quizSendLabel })).toHaveAttribute(
+      "data-variant",
+      "secondary",
+    );
+  });
+
+  it("QP-refused focuses the refusal and shows no retry line", async () => {
+    const view = toQuizView(quizViewData(QUIZ, CHECK, FAILED_ONCE, FIRST));
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce({ kind: "refused", view });
+    renderQuiz(send);
+    await answerBoth("Option A", "Option A");
+
+    await pressSend();
+
+    const refusal = await screen.findByRole("group", { name: quizRefusedTitle });
+    await waitFor(() => expect(refusal).toHaveFocus());
+    expect(screen.queryByText(quizRetryLine)).toBeNull();
+    expect(screen.queryByRole("button", { name: quizToFirstLabel })).toBeNull();
+  });
+
+  it("QP-send-error focuses the send error in the summary and keeps the answers", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce({ kind: "failed" });
+    renderQuiz(send);
+    await answerBoth("Option A", "Option B");
+
+    await pressSend();
+
+    const error = await screen.findByRole("group", { name: quizSendErrorTitle });
+    await waitFor(() => expect(error).toHaveFocus());
+    expect(screen.getByRole("region", { name: quizSummaryHeading })).toContainElement(error);
+    await press(within(navigator()).getByRole("button", { name: "Вопрос 2, отвечен" }));
+    expect(checkedTexts()).toEqual(["Option B"]);
+  });
+
+  it("QP-401 keeps the answers after a send answered unauthenticated and sends nothing more", async () => {
     const send = vi.fn<SendQuizAnswers>().mockResolvedValue({ kind: "unauthenticated" });
     const expired = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, expired);
     try {
       renderQuiz(send);
-      pick(1, "Option A");
-      pick(2, "Option B");
+      await answerBoth("Option A", "Option B");
 
       await pressSend();
 
       await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
-      expect(checkedTexts()).toEqual(["Option A", "Option B"]);
       const button = screen.getByRole("button", { name: quizSendLabel });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button).toHaveAccessibleDescription(signInAgainFirstReason);
       await pressSend();
       expect(send).toHaveBeenCalledTimes(1);
+      expect(navNames()).toEqual(["Вопрос 1, отвечен", "Вопрос 2, отвечен", quizToSummaryLabel]);
     } finally {
       window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
     }
   });
+});
 
-  it("QP-load shows the load error with no form and no send button when the quiz could not be read", () => {
+describe("QuizPanel on load", () => {
+  it("QP-load shows the load error with no form, no send button and no navigator when the quiz could not be read", () => {
     renderQuiz(vi.fn<SendQuizAnswers>(), null);
 
     expect(screen.getByRole("heading", { level: 3, name: quizLoadErrorTitle })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryByRole("button", { name: quizSendLabel })).toBeNull();
+    expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Quiz title" })).toBeInTheDocument();
+  });
+
+  it("QP-load-result shows question 1 under the result block on a load of an open quiz with a result", () => {
+    const record: QuizRecord = {
+      attemptNumber: 1,
+      answers: { q1: ["b"], q2: ["a"] },
+      correctCount: 0,
+      questionCount: 2,
+    };
+    renderQuiz(
+      vi.fn<SendQuizAnswers>(),
+      toQuizView(quizViewData(QUIZ, CHECK, FAILED_ONCE, record)),
+    );
+
+    const heading = screen.getByRole("heading", { level: 3, name: HEADING_1 });
+    expect(screen.queryByRole("heading", { name: quizSummaryHeading })).toBeNull();
+    const result = screen.getByRole("group", { name: quizScoreLine(0, 2, 2) });
+    expect(result.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(checkedTexts()).toEqual(["Option B"]);
+    expect(navNames().filter((name) => name.includes(", отмечен"))).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("QuizPanel review and score", () => {
+  function renderPassed(answers: Record<string, string[]>, correctCount: number): void {
+    const record: QuizRecord = { attemptNumber: 1, answers, correctCount, questionCount: 3 };
+    renderQuiz(
+      vi.fn<SendQuizAnswers>(),
+      toQuizView(quizViewData(THREE, HALF_CHECK, PASSED, record)),
+    );
+  }
+
+  function reviewHeadings(): string[] {
+    return screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent ?? "");
+  }
+
+  it("QP-review opens a pass with one wrong on Неверные, and Все вопросы keeps the correct ones collapsed", () => {
+    renderPassed({ q1: ["a"], q2: ["a"], q3: ["c"] }, 2);
+    const switchGroup = screen.getByRole("group", { name: quizReviewSwitchLabel });
+    const wrongItem = within(switchGroup).getByRole("radio", { name: quizReviewWrongLabel(1) });
+    const allItem = within(switchGroup).getByRole("radio", { name: quizReviewAllLabel(3) });
+
+    expect(wrongItem).toHaveAttribute("aria-checked", "true");
+    expect(reviewHeadings()).toEqual(["Вопрос 2 из 3 Неверно"]);
+    expect(screen.getByText("Explanation 2")).toBeVisible();
+    expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
+
+    fireEvent.click(allItem);
+
+    expect(allItem).toHaveAttribute("aria-checked", "true");
+    expect(reviewHeadings()).toEqual([
+      "Вопрос 1 из 3 Верно",
+      "Вопрос 2 из 3 Неверно",
+      "Вопрос 3 из 3 Верно",
+    ]);
+    const disclosures = screen.getAllByRole("button", { name: quizAnswerAndExplanationLabel });
+    expect(disclosures).toHaveLength(2);
+    for (const disclosure of disclosures) {
+      expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      const target = document.getElementById(disclosure.getAttribute("aria-controls") ?? "");
+      expect(target).not.toBeNull();
+      expect(target).not.toBeVisible();
+    }
+    // The arrows move focus without pressing: focus itself selects.
+    fireEvent.focus(wrongItem);
+    expect(wrongItem).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("QP-review-chevron draws the collapsible chevron on Ответ и пояснение and turns it by aria-expanded", () => {
+    renderPassed({ q1: ["a"], q2: ["b"], q3: ["c"] }, 3);
+    const [disclosure] = screen.getAllByRole("button", { name: quizAnswerAndExplanationLabel });
+    if (disclosure === undefined) throw new Error("no Ответ и пояснение trigger");
+    const target = document.getElementById(disclosure.getAttribute("aria-controls") ?? "");
+
+    // jsdom applies no CSS: the chevron and its turn are the `after:` and `aria-expanded:after:` classes,
+    // so the trigger must carry every class of the shared trigger, and the attribute they key on must flip.
+    expect(Array.from(disclosure.classList)).toEqual(
+      expect.arrayContaining(collapsibleTriggerClassName.split(" ")),
+    );
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(disclosure);
+
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(target).toBeVisible();
+
+    fireEvent.click(disclosure);
+
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(target).not.toBeVisible();
+  });
+
+  it("QP-review-mark draws Ваш ответ with the chosen ring and dot, not the info icon", () => {
+    renderPassed({ q1: ["a"], q2: ["a"], q3: ["c"] }, 2);
+
+    const marks = screen.getAllByText(quizYourAnswerMark);
+
+    expect(marks).toHaveLength(1);
+    const icon = marks[0]?.querySelector("svg");
+    expect(icon).toHaveAttribute("data-status", "chosen");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(marks[0]).toHaveTextContent(new RegExp(`^${quizYourAnswerMark}$`));
+  });
+
+  /** Every option of the shown review cards: its text, the control drawn for it and the mark inside. */
+  function reviewControls(): { text: string; control: Element; mark: string }[] {
+    return Array.from(document.querySelectorAll(".review-option")).map((option) => {
+      const control = option.querySelector("[data-control]");
+      if (control === null) throw new Error(`no control on ${option.textContent}`);
+      const child = control.firstElementChild;
+      const mark = child === null ? "none" : child.tagName === "svg" ? "check" : "dot";
+      return { text: option.querySelector(".choice-text")?.textContent ?? "", control, mark };
+    });
+  }
+
+  it.each([
+    {
+      name: "QP-review-radio fills the chosen option of a single question and gives it a dot",
+      question: { type: "single", correct: ["a"] },
+      chosen: ["b"],
+      controlClassName: radioControlClassName,
+      expected: [
+        "Option A radio unchecked none",
+        "Option B radio checked dot",
+        "Option C radio unchecked none",
+      ],
+    },
+    {
+      name: "QP-review-checkbox fills every chosen option of a multiple question and gives it a check mark",
+      question: { type: "multiple", correct: ["a", "b"] },
+      chosen: ["a", "c"],
+      controlClassName: checkboxControlClassName,
+      expected: [
+        "Option A checkbox checked check",
+        "Option B checkbox unchecked none",
+        "Option C checkbox checked check",
+      ],
+    },
+  ] satisfies ReviewControlCase[])(
+    "$name",
+    ({ question, chosen, controlClassName, expected }: ReviewControlCase) => {
+      const quiz = quizOf([question]);
+      const record: QuizRecord = {
+        attemptNumber: 1,
+        answers: { q1: chosen },
+        correctCount: 0,
+        questionCount: 1,
+      };
+
+      renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(quiz, CHECK, PASSED, record)));
+
+      const controls = reviewControls();
+      expect(
+        controls.map(({ text, control, mark }) =>
+          [
+            text,
+            control.getAttribute("data-control"),
+            control.getAttribute("data-state"),
+            mark,
+          ].join(" "),
+        ),
+      ).toEqual(expected);
+      for (const { control } of controls) {
+        // jsdom applies no CSS: the fill is the live control's data-[state=checked] classes.
+        expect(Array.from(control.classList)).toEqual(controlClassName.split(" "));
+        expect(control).toHaveAttribute("aria-hidden", "true");
+      }
+    },
+  );
+
+  it("QP-review-none-wrong renders no switch and every question when nothing is wrong", () => {
+    renderPassed({ q1: ["a"], q2: ["b"], q3: ["c"] }, 3);
+
+    expect(screen.queryByRole("group", { name: quizReviewSwitchLabel })).toBeNull();
+    expect(reviewHeadings()).toHaveLength(3);
+  });
+
+  it("QP-bars hides the strip bar and the score bar from assistive technology", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
+    renderQuiz(send);
+    await answerBoth("Option A", "Option A");
+
+    await pressSend();
+
+    await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
+    expect(document.querySelector(".quiz-progress > div")).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".score-bar")).toHaveAttribute("aria-hidden", "true");
   });
 });
