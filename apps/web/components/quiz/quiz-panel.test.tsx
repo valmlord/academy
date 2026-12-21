@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
+import { checkboxControlClassName } from "@/components/ui/checkbox";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
+import { radioControlClassName } from "@/components/ui/radio-group";
 import {
   quizAnswerAndExplanationLabel,
   quizErrorEntry,
@@ -38,7 +40,7 @@ import {
 import { type QuizAnswer, type QuizView, toQuizView } from "@/lib/quiz/view";
 import { type QuizProgress, type QuizRecord, quizViewData } from "@/lib/quiz/view-data";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
-import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
+import { type QuestionSpec, quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import type { LessonQuiz, SendQuizAnswers } from "./use-quiz-session";
 
 // QP (#36 design 6.0, #521 design 11): the quiz panel inside the lesson tabs, one question per view with the
@@ -60,6 +62,14 @@ const HALF_CHECK = quizCheckOf(0.5, 3);
 const FIRST: QuizRecord = { attemptNumber: 1, answers: HALF, correctCount: 1, questionCount: 2 };
 const HEADING_1 = quizQuestionHeading(1, 2);
 const HEADING_2 = quizQuestionHeading(2, 2);
+
+interface ReviewControlCase {
+  name: string;
+  question: QuestionSpec;
+  chosen: string[];
+  controlClassName: string;
+  expected: string[];
+}
 
 function answered(progress: QuizProgress, record: QuizRecord): QuizAnswer {
   return { kind: "answered", view: toQuizView(quizViewData(QUIZ, CHECK, progress, record)) };
@@ -617,6 +627,72 @@ describe("QuizPanel review and score", () => {
     expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(marks[0]).toHaveTextContent(new RegExp(`^${quizYourAnswerMark}$`));
   });
+
+  /** Every option of the shown review cards: its text, the control drawn for it and the mark inside. */
+  function reviewControls(): { text: string; control: Element; mark: string }[] {
+    return Array.from(document.querySelectorAll(".review-option")).map((option) => {
+      const control = option.querySelector("[data-control]");
+      if (control === null) throw new Error(`no control on ${option.textContent}`);
+      const child = control.firstElementChild;
+      const mark = child === null ? "none" : child.tagName === "svg" ? "check" : "dot";
+      return { text: option.querySelector(".choice-text")?.textContent ?? "", control, mark };
+    });
+  }
+
+  it.each([
+    {
+      name: "QP-review-radio fills the chosen option of a single question and gives it a dot",
+      question: { type: "single", correct: ["a"] },
+      chosen: ["b"],
+      controlClassName: radioControlClassName,
+      expected: [
+        "Option A radio unchecked none",
+        "Option B radio checked dot",
+        "Option C radio unchecked none",
+      ],
+    },
+    {
+      name: "QP-review-checkbox fills every chosen option of a multiple question and gives it a check mark",
+      question: { type: "multiple", correct: ["a", "b"] },
+      chosen: ["a", "c"],
+      controlClassName: checkboxControlClassName,
+      expected: [
+        "Option A checkbox checked check",
+        "Option B checkbox unchecked none",
+        "Option C checkbox checked check",
+      ],
+    },
+  ] satisfies ReviewControlCase[])(
+    "$name",
+    ({ question, chosen, controlClassName, expected }: ReviewControlCase) => {
+      const quiz = quizOf([question]);
+      const record: QuizRecord = {
+        attemptNumber: 1,
+        answers: { q1: chosen },
+        correctCount: 0,
+        questionCount: 1,
+      };
+
+      renderQuiz(vi.fn<SendQuizAnswers>(), toQuizView(quizViewData(quiz, CHECK, PASSED, record)));
+
+      const controls = reviewControls();
+      expect(
+        controls.map(({ text, control, mark }) =>
+          [
+            text,
+            control.getAttribute("data-control"),
+            control.getAttribute("data-state"),
+            mark,
+          ].join(" "),
+        ),
+      ).toEqual(expected);
+      for (const { control } of controls) {
+        // jsdom applies no CSS: the fill is the live control's data-[state=checked] classes.
+        expect(Array.from(control.classList)).toEqual(controlClassName.split(" "));
+        expect(control).toHaveAttribute("aria-hidden", "true");
+      }
+    },
+  );
 
   it("QP-review-none-wrong renders no switch and every question when nothing is wrong", () => {
     renderPassed({ q1: ["a"], q2: ["b"], q3: ["c"] }, 3);

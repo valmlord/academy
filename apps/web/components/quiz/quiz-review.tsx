@@ -1,10 +1,13 @@
 "use client";
 
 import { cn } from "cn";
+import { CheckIcon } from "lucide-react";
 import { type ReactElement, useId, useState } from "react";
 import { StatusIcon } from "@/components/status-icon";
 import { Button } from "@/components/ui/button";
+import { checkboxControlClassName, checkboxMarkClassName } from "@/components/ui/checkbox";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
+import { radioControlClassName, radioDotClassName } from "@/components/ui/radio-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   quizAnswerAndExplanationLabel,
@@ -148,16 +151,7 @@ function ReviewAnswer({
           const verdict = isKey ? "correct" : isChosen ? "wrong" : undefined;
           return (
             <li key={option.id} className="review-option" data-verdict={verdict}>
-              <span
-                aria-hidden
-                data-checked={isChosen}
-                className={cn(
-                  "mt-1 inline-grid size-4 shrink-0 place-content-center border border-input bg-background text-primary",
-                  question.type === "single" ? "rounded-full" : "rounded-sm",
-                )}
-              >
-                {isChosen ? <span className="size-2 rounded-full bg-current" /> : null}
-              </span>
+              <ReviewControl type={question.type} isChosen={isChosen} />
               <span className="review-option-body">
                 <span className="choice-text">{option.text}</span>
                 {isChosen || isKey ? (
@@ -176,6 +170,38 @@ function ReviewAnswer({
         {entry.explanation}
       </div>
     </>
+  );
+}
+
+// The live radio or checkbox redrawn without an input (proto.css `.choice-indicator`). Forced colours would paint
+// the radio's dot Canvas on Canvas, so there it asks for CanvasText itself; the check mark is a stroke and shows.
+function ReviewControl({
+  type,
+  isChosen,
+}: {
+  type: QuizViewQuestion["type"];
+  isChosen: boolean;
+}): ReactElement {
+  const isRadio = type === "single";
+  const mark = isRadio ? (
+    <span
+      className={cn(
+        radioDotClassName,
+        "forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none",
+      )}
+    />
+  ) : (
+    <CheckIcon className={checkboxMarkClassName} aria-hidden />
+  );
+  return (
+    <span
+      aria-hidden
+      data-control={isRadio ? "radio" : "checkbox"}
+      data-state={isChosen ? "checked" : "unchecked"}
+      className={isRadio ? radioControlClassName : checkboxControlClassName}
+    >
+      {isChosen ? mark : null}
+    </span>
   );
 }
 
