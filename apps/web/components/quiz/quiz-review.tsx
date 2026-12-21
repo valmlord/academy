@@ -63,22 +63,24 @@ export function QuizReview({ view, answers, mode, onModeChange }: QuizReviewProp
           </ToggleGroupItem>
         </ToggleGroup>
       ) : null}
-      {view.questions.map((question, index) => {
-        const entry = view.review?.find((candidate) => candidate.questionId === question.id);
-        if (entry === undefined) return null;
-        const isWrong = isWrongAnswer(answers, entry);
-        if (isWrongOnly && !isWrong) return null;
-        return (
-          <ReviewCard
-            key={question.id}
-            question={question}
-            heading={quizQuestionHeading(index + 1, total)}
-            chosen={answers[question.id] ?? []}
-            entry={entry}
-            isWrong={isWrong}
-          />
-        );
-      })}
+      <div className="flex flex-col gap-4">
+        {view.questions.map((question, index) => {
+          const entry = view.review?.find((candidate) => candidate.questionId === question.id);
+          if (entry === undefined) return null;
+          const isWrong = isWrongAnswer(answers, entry);
+          if (isWrongOnly && !isWrong) return null;
+          return (
+            <ReviewCard
+              key={question.id}
+              question={question}
+              heading={quizQuestionHeading(index + 1, total)}
+              chosen={answers[question.id] ?? []}
+              entry={entry}
+              isWrong={isWrong}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
