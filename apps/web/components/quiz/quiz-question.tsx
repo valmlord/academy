@@ -16,11 +16,11 @@ import type { QuizViewQuestion } from "@/lib/quiz/view";
 // One open question of the quiz panel (design/flows/quiz.md "Question block"): named by its heading, described
 // by its prompt, its options drawn as cards (README "Choice Card", #517).
 
-// README "RadioGroup and Checkbox": the Choice Card class string verbatim. The card draws the focus ring, so the
-// control's own outline is off; forced colours drop the shadow and tint, so a checked card takes a 2px Highlight
-// border there.
+// README "RadioGroup and Checkbox": the Choice Card class string, plus proto.css `.choice`'s pointer. The card draws
+// the focus ring, so the control's own outline is off; forced colours drop the shadow and tint, so a checked card
+// takes a 2px Highlight border there.
 const optionCardClassName =
-  "flex w-full items-start gap-3 rounded-lg border bg-background p-4 text-base hover:border-input hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] has-data-[state=checked]:border-primary has-data-[state=checked]:shadow-[inset_0_0_0_1px_var(--primary)] has-data-[state=checked]:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring forced-colors:has-data-[state=checked]:border-2 forced-colors:has-data-[state=checked]:border-[Highlight]";
+  "flex w-full cursor-pointer items-start gap-3 rounded-lg border bg-background p-4 text-base hover:border-input hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] has-data-[state=checked]:border-primary has-data-[state=checked]:shadow-[inset_0_0_0_1px_var(--primary)] has-data-[state=checked]:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring forced-colors:has-data-[state=checked]:border-2 forced-colors:has-data-[state=checked]:border-[Highlight]";
 // Locked while sending: the hover is dropped and the cursor is not-allowed. The checked look stays, because
 // Tailwind orders the has-* variants after hover.
 const lockedOptionCardClassName = "cursor-not-allowed hover:border-border hover:bg-background";
@@ -76,7 +76,7 @@ export function QuizQuestion({
         </p>
       ) : null}
       {isMultiple ? (
-        <p id={ids.pick} className="text-sm">
+        <p id={ids.pick} className="text-sm text-muted-foreground">
           {quizPickLine(chosen.length)}
         </p>
       ) : null}
