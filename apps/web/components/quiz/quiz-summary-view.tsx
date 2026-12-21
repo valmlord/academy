@@ -70,7 +70,6 @@ export function QuizSummaryView({
           <p>{quizRetryLine}</p>
           <Button
             type="button"
-            size="sm"
             aria-disabled={isSending || undefined}
             onClick={() => session.showQuestion(0, "heading")}
           >
@@ -113,7 +112,7 @@ export function QuizSummaryView({
         />
       ) : null}
       {unanswered.length === 0 ? (
-        <p className="flex items-start gap-1.5 text-sm">
+        <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
           {isRetry ? null : <StatusIcon kind="success" />}
           {quizAllAnsweredNote}
         </p>
