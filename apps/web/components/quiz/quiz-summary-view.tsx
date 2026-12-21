@@ -190,7 +190,7 @@ function SummaryList({ title, indexes, total, isLocked, onEntry }: SummaryListPr
   );
 }
 
-/** A link-look entry button: it wraps and keeps the 24px target (WCAG 2.5.8). */
+/** A link-look entry button: a Button's 36px at least, and taller when its text wraps. */
 function SummaryEntry({
   label,
   isLocked,
@@ -204,7 +204,7 @@ function SummaryEntry({
     <Button
       type="button"
       variant="link"
-      className="h-auto min-h-6 text-start whitespace-normal"
+      className="h-auto min-h-9 text-start whitespace-normal"
       aria-disabled={isLocked || undefined}
       onClick={onPress}
     >
