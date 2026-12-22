@@ -27,6 +27,7 @@ import {
   volumeListSchema,
 } from "./schemas.js";
 import type {
+  CaptureHelperCreateBody,
   CheckCleanupExecCreateBody,
   CheckExecCreateBody,
   CheckExecStartBody,
@@ -252,7 +253,10 @@ export class DockerEngine {
    * Returns the new container's Id. A taken name is 409 and a missing image or network is 404, both as
    * `DockerApiError`: the name is the cross-process lock the caller resolves by re-inspecting (design 6.1).
    */
-  async createContainer(name: string, body: ContainerCreateBody): Promise<string> {
+  async createContainer(
+    name: string,
+    body: ContainerCreateBody | CaptureHelperCreateBody,
+  ): Promise<string> {
     const handle = await call("create container", () =>
       this.#docker.createContainer({ _query: { name }, _body: body }),
     );
@@ -273,11 +277,12 @@ export class DockerEngine {
 
   /**
    * By Id. Without `force` a running container is refused with 409, which GC reads as "it started
-   * meanwhile" (design 5.1). Docker's volume flag is never sent, so a container remove never takes a volume.
+   * meanwhile" (design 5.1). Docker's volume flag `v` takes the container's anonymous volumes, never a named one;
+   * it is set to true only for a capture helper.
    */
-  async removeContainer(id: string, options: { force: boolean }): Promise<void> {
+  async removeContainer(id: string, options: { force: boolean; v?: boolean }): Promise<void> {
     await call("remove container", () =>
-      this.#docker.getContainer(id).remove({ force: options.force }),
+      this.#docker.getContainer(id).remove({ force: options.force, v: options.v === true }),
     );
   }
 
@@ -307,8 +312,9 @@ export class DockerEngine {
 
   /**
    * A tar of `path` inside the container, also a stopped one; `null` when Docker answers 404, which it does for a
-   * missing path and a missing container alike. Docker holds the container's lock until the stream ends or is
-   * destroyed. The inactivity timeout counts the time the response's socket carries no byte (a silent daemon, or a
+   * missing path and a missing container alike. Docker holds that container's lock until it has stopped sending,
+   * which after a destroy can take seconds; a capture therefore reads from a helper container (ADR-0013 item 10).
+   * The inactivity timeout counts the time the response's socket carries no byte (a silent daemon, or a
    * reader that stopped taking bytes) and then ends the stream with an error that `error()` keeps and
    * `classifyDockerError` reads as Docker unavailable.
    */

@@ -10,7 +10,10 @@ import {
   WorkspaceNotFoundError,
 } from "../errors.js";
 import {
+  captureHelperLabels,
+  captureHelperName,
   checkUid,
+  isCaptureHelper,
   LABEL,
   type Labels,
   LEARNER_HOME,
@@ -23,6 +26,7 @@ import {
   workspaceId,
   workspaceNames,
 } from "../identity.js";
+import { KeyedMutex } from "../lock.js";
 import {
   type CheckProcess,
   type CheckStartSpec,
@@ -43,13 +47,14 @@ import {
   type WorkspaceRuntime,
   type WorkspaceSpec,
 } from "../runtime.js";
-import type { ProjectsArchive, TranscriptSource } from "../transcripts/source.js";
+import type { ProjectsArchive, TranscriptSource, WatchedArchive } from "../transcripts/source.js";
 import { openCheckProcess } from "./check-process.js";
 import type { DockerEngine } from "./engine.js";
 import { checkImage, createOrAdoptContainer, ensureVolume, labelsMatchKey } from "./objects.js";
 import { type ContainerInspect, NEVER_STARTED_AT, type VolumeInspect } from "./schemas.js";
 import { runShellSweep } from "./shell-sweep.js";
 import {
+  buildCaptureHelperSpec,
   type ContainerSpecInput,
   checkExecCreateBody,
   containerSpecDigest,
@@ -137,6 +142,11 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   readonly #limits: WorkspaceLimits;
   readonly #agentApiKey: string | null;
   readonly #now: () => Date;
+  /**
+   * Keyed by capture helper name: orders every create and removal of a helper by this process (ADR-0013 item 10).
+   * Not the workspace lock, which a capture never takes. Its holders make only Docker calls and take no other lock.
+   */
+  readonly #helperLock = new KeyedMutex();
 
   constructor(options: DockerRuntimeOptions) {
     this.#engine = options.engine;
@@ -193,16 +203,51 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   }
 
   /**
-   * After the label-checked inspect of the key. A 404 of the archive read is `no-projects`, without a second inspect
-   * (ADR-0013 residual 12).
+   * Reads through a capture helper (ADR-0013 item 10), so no call on the workspace's container waits for the read.
+   * The helper lock is held until Docker has begun to send the archive: no remover can take the helper between its
+   * create and the read. A 404 of the read is `no-projects`; that answer and a failed read remove the helper here.
    */
   async openProjectsArchive(key: WorkspaceKey): Promise<ProjectsArchive> {
-    const workspace = await this.inspect(key);
-    if (workspace === null) throw new WorkspaceNotFoundError(workspaceId(this.#instance, key));
-    if (workspace.containerId === null) return { kind: "no-container" };
-    const archive = await this.#engine.getArchive(workspace.containerId, PROJECTS_PATH);
-    if (archive === null) return { kind: "no-projects" };
-    return { kind: "archive", stream: archive.stream, error: archive.error };
+    const helperName = this.#helperName(key);
+    return this.#helperLock.run(helperName, () => this.#openLocked(key, helperName));
+  }
+
+  async #openLocked(key: WorkspaceKey, helperName: string): Promise<ProjectsArchive> {
+    const { names, container, volume } = await this.#checkedObjects(key);
+    if (container === null) {
+      if (volume === null) throw new WorkspaceNotFoundError(workspaceId(this.#instance, key));
+      return { kind: "no-container" };
+    }
+    const leftover = await this.#checkedHelper(key, helperName);
+    if (leftover !== null) await this.#removeHelper(leftover.Id);
+    const helperId = await this.#engine.createContainer(
+      helperName,
+      buildCaptureHelperSpec({
+        image: container.Image,
+        instance: this.#instance,
+        key,
+        names,
+        limits: this.#limits,
+      }),
+    );
+    let archive: WatchedArchive | null;
+    try {
+      archive = await this.#engine.getArchive(helperId, PROJECTS_PATH);
+    } catch (error: unknown) {
+      // The read's error is the answer; a helper whose removal fails here is left to the collectors.
+      await Promise.allSettled([this.#removeHelper(helperId)]);
+      throw error;
+    }
+    if (archive === null) {
+      await this.#removeHelper(helperId);
+      return { kind: "no-projects" };
+    }
+    return {
+      kind: "archive",
+      stream: archive.stream,
+      error: archive.error,
+      close: () => this.#helperLock.run(helperName, () => this.#removeHelper(helperId)),
+    };
   }
 
   async inspectStart(key: WorkspaceKey): Promise<InspectedStart | null> {
@@ -233,14 +278,23 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   }
 
   /**
-   * Both objects are checked before either is removed, so a foreign volume never costs the learner the
-   * container. A 404 on either remove means a concurrent remove got there first; nothing existing is success.
+   * The container, the volume and the capture helper are all checked before any is removed, so a foreign object never
+   * costs the learner the others. The helper inspect waits while a capture's read streams, so nothing is removed
+   * before that read ended. The helper goes before the volume, which it holds. A 404 on any remove means a concurrent
+   * remove got there first; nothing existing is success.
    */
   async remove(key: WorkspaceKey): Promise<void> {
+    const helperName = this.#helperName(key);
+    await this.#helperLock.run(helperName, () => this.#removeLocked(key, helperName));
+  }
+
+  async #removeLocked(key: WorkspaceKey, helperName: string): Promise<void> {
     const { names, container, volume } = await this.#checkedObjects(key);
+    const helper = await this.#checkedHelper(key, helperName);
     if (container !== null) {
       await ignoreNotFound(this.#engine.removeContainer(container.Id, { force: true }));
     }
+    if (helper !== null) await this.#removeHelper(helper.Id);
     if (volume === null) return;
     try {
       await ignoreNotFound(this.#engine.removeVolume(names.volume));
@@ -271,6 +325,32 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
       throw new WorkspaceIdentityMismatchError(names.volume);
     }
     return { names, container, volume };
+  }
+
+  #helperName(key: WorkspaceKey): string {
+    return captureHelperName(
+      workspaceNames(this.#instance, workspaceId(this.#instance, key)).container,
+    );
+  }
+
+  /** The container under the key's helper name, `null` when none; one without the key's helper labels is a mismatch. */
+  async #checkedHelper(key: WorkspaceKey, helperName: string): Promise<ContainerInspect | null> {
+    const helper = await this.#engine.inspectContainer(helperName);
+    if (helper === null) return null;
+    const expected = captureHelperLabels(this.#instance, key);
+    const isKeysHelper = Object.entries(expected).every(
+      ([label, value]) => helper.Config.Labels[label] === value,
+    );
+    if (!isKeysHelper) throw new WorkspaceIdentityMismatchError(helperName);
+    return helper;
+  }
+
+  /**
+   * By Id, forced (a helper is never meant to run) and with `v`, which takes the anonymous volumes Docker made for
+   * the image's `VOLUME` paths and never a named one. A 404 counts as done.
+   */
+  async #removeHelper(helperId: string): Promise<void> {
+    await ignoreNotFound(this.#engine.removeContainer(helperId, { force: true, v: true }));
   }
 
   #view(key: WorkspaceKey, container: ContainerInspect | null): WorkspaceInfo {
@@ -331,6 +411,31 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
       throw error;
     }
     return "done";
+  }
+
+  /**
+   * GC primitive (ADR-0013 item 10). The inspect runs outside the helper lock; the removal under
+   * it, so it never falls between a capture's create and the start of its read. Sent during a read, Docker answers
+   * it only when the read has ended, without cutting it.
+   */
+  async removeCaptureHelper(containerId: string): Promise<GcResult> {
+    const current = await this.#gcInspect(containerId);
+    if (current === null) return "gone";
+    const name = current.Name.replace(/^\//, "");
+    if (!isCaptureHelper(name, current.Config.Labels, this.#instance)) {
+      throw new WorkspaceIdentityMismatchError(containerId);
+    }
+    return this.#helperLock.run(name, async (): Promise<GcResult> => {
+      try {
+        await this.#engine.removeContainer(current.Id, { force: true, v: true });
+      } catch (error: unknown) {
+        if (!(error instanceof DockerApiError)) throw error;
+        if (error.statusCode === NOT_FOUND) return "gone";
+        if (error.statusCode === CONFLICT) return "state-changed";
+        throw error;
+      }
+      return "done";
+    });
   }
 
   /**

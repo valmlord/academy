@@ -262,6 +262,12 @@ export interface WorkspaceRuntime {
   /** GC primitives, by Id, under the GC predicate of design 5.1 (not the key predicate). */
   stopContainer(containerId: string): Promise<GcResult>;
   removeContainer(containerId: string): Promise<GcResult>;
+  /**
+   * Force-removes a capture helper (ADR-0013 item 10) with its anonymous volumes, running or not, after a fresh
+   * inspect; a container that is not a helper of this instance is refused. A 409 (another removal in progress) is
+   * `state-changed`.
+   */
+  removeCaptureHelper(containerId: string): Promise<GcResult>;
   /** Opens a shell in the workspace's running container, after a fresh inspect with the label check. */
   openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle>;
   /**

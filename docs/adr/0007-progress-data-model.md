@@ -1033,29 +1033,23 @@ ADR's status stays Accepted.
   failed."
 - Residual: a capture after the deadline's finish can also hold sessions the learner worked on after the run, because
   the route has no upper bound.
-- Residual (#462): while Docker streams a capture's archive it holds the container's lock, and most of the service's
-  other Docker calls on that container wait for it (ADR-0010 item 8 as amended by #327). Two limits can run out:
-  - 5 s: a correct solution can be stored as a counted failure. After the grader's output ended, the service has 5 s, or
-    what is left of the check's `timeoutSec` if that is less, to read the exit code and the container's state (ADR-0010
-    item 14). Past it the check ends `no-result` or `timeout-kill`, which rule 3 counts. It takes an archive that starts
-    to stream while a later check of the same lesson runs, for example because the capture waited behind another capture
-    of the user, or because it is web's second try.
-  - 30 s: the container stops and the terminal closes. Web sends the capture while the service may still clean up after
-    a check, because the end line does not wait for the cleanup (ADR-0010 item 14). When a cleanup call, or the exec
-    start of a later check, waits 30 s, the service stops the container (ADR-0002 item 12, Slot trust), at once or, when
-    that stop fails, at the next check request. Every process in the container, what it had not saved and `/tmp` are
-    lost; the workspace volume and the stored results stay. A check that holds a slot then ends `service-stop` and later
-    checks end `not-started container-not-running`, uncounted, until the environment is started again.
-  - Measured on Docker Desktop, the wait of an exec create in two runs: 1 MB of sessions 0.01 and 0.02 s, 10 MB 0.06 and
-    0.04 s, 120 MB 0.75 and 0.87 s, 500 MB 7.7 and 3.5 s, 1060 MB 7.4 and 12.4 s, 19,000 small files 2.9 and 2.7 s. The
-    container inspect of the 5 s case, on a less loaded host: 10 MB 0.34 and 0.10 s, 510 MB 2.57 and 2.53 s, 1010 MB 4.91
-    and 4.46 s; an exec inspect did not wait. After a tree past the capture's 1 GiB bound Docker can hold the lock up to
-    11 s longer (#327). The VPS disk was not measured.
+- Closed by #462 (Proposed until Stepan accepts it in the #462 PR): this was the residual "while Docker streams a
+  capture's archive it holds the container's lock". A capture now reads its archive through a helper container
+  (ADR-0013 item 10), so no Docker call on the workspace's container, a check's included, waits for a capture's
+  read, and neither the 5 s nor the 30 s limit of that residual runs out because of one. Waits like the ones it
+  listed (an exec create 0.01-12.4 s, a container inspect 0.10-4.91 s) now meet only calls about the same workspace's
+  helper, each in the helper lock or in an inspect of the helper: its `DELETE W`, whose inspect of the helper waits
+  for the read as its inspect of the container did, and through that workspace's lock whatever waits for the reset,
+  as before; a capture of that workspace and reconcile's removal of its helper, which wait in the helper lock behind
+  such a `DELETE W` or behind a removal after an early end (1.1-2.9 s with 100 MiB left, 7.5-19.0 s with about 1 GiB
+  left; before #462 the container's lock in the same case 12.3-16.2 s, and #327's 0.3-0.4 s and 8-11 s); and
+  reconcile's inspect or removal of the helper, which waits for the read and makes the rest of that pass late
+  (ADR-0010 item 8 as amended by #462). No check call names the helper. Web gives a reset and a capture 120 s each.
 
-Checked and unchanged: rule 3 (its mapping; the residual names one more cause of two of its ends), R34-3, R34-14 and
-R34-15 (what finishes an attempt and when), R34-8 (what `end` carries), the #376 sentence "No transaction of web awaits
-anything but SQL" (the capture runs outside a transaction), S2, item 8 (apps/web stays the writer), and the #38
-amendment's checked list.
+Checked and unchanged: rule 3 (its mapping; the residual that named one more cause of two of its ends is closed),
+R34-3, R34-14 and R34-15 (what finishes an attempt and when), R34-8 (what `end` carries), the #376 sentence "No
+transaction of web awaits anything but SQL" (the capture runs outside a transaction), S2, item 8 (apps/web stays the
+writer), and the #38 amendment's checked list.
 
 ### Amended by #454 (Proposed), 2026-12-15
 

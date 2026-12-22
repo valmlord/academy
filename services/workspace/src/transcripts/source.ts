@@ -23,17 +23,22 @@ export function watchArchive(stream: Readable): WatchedArchive {
   return { stream, error: () => first };
 }
 
+/**
+ * `close` releases what the read used (the capture helper, ADR-0013 item 10). Called once, after the stream was
+ * destroyed; it may reject, and after an early end it may take as long as Docker takes to stop sending.
+ */
 export type ProjectsArchive =
   | { readonly kind: "no-container" }
   | { readonly kind: "no-projects" }
-  | ({ readonly kind: "archive" } & WatchedArchive);
+  | ({ readonly kind: "archive"; readonly close: () => Promise<void> } & WatchedArchive);
 
 /** What a capture needs from the workspace runtime. */
 export interface TranscriptSource {
   /**
    * The archive of the learner's agent CLI session tree, after the label-checked inspect of the key: `no-container`
    * when only the volume exists, `no-projects` when Docker answers 404 for the read. Throws `WorkspaceNotFoundError`
-   * when neither object exists.
+   * when neither object exists. Precondition: one capture of a key at a time (the store's user lock), so no second
+   * open of the key meets a read that still streams.
    */
   openProjectsArchive(key: WorkspaceKey): Promise<ProjectsArchive>;
 }

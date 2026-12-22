@@ -1,6 +1,7 @@
 import type { WorkspaceLimits } from "../config.js";
 import { EGRESS_PORT } from "../egress/policy.js";
 import {
+  captureHelperLabels,
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
@@ -142,6 +143,86 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
     Labels: {
       ...workspaceLabels(input.instance, input.key, "container"),
       [SPEC_LABEL]: containerSpecDigest(input),
+    },
+  };
+}
+
+// The capture helper (ADR-0013 item 10): a container that is never started, from which a capture reads the
+// workspace volume's session tree, so the read holds the helper's lock in Docker, not the workspace container's.
+// Another exact allowlist, pinned whole by U-helper-spec.
+
+/** An empty entrypoint, so the image's own one never runs, also if something starts the helper. */
+const HELPER_ENTRYPOINT: readonly string[] = [];
+/** A started helper exits at once. */
+const HELPER_COMMAND = ["true"];
+
+export interface CaptureHelperCreateBody {
+  Image: string;
+  Entrypoint: string[];
+  Cmd: string[];
+  User: string;
+  Env: string[];
+  NetworkDisabled: boolean;
+  Labels: Record<string, string>;
+  HostConfig: {
+    NanoCpus: number;
+    Memory: number;
+    MemorySwap: number;
+    PidsLimit: number;
+    OomScoreAdj: number;
+    CapDrop: string[];
+    SecurityOpt: string[];
+    ReadonlyRootfs: boolean;
+    RestartPolicy: { Name: "no" };
+    NetworkMode: string;
+    Mounts: Array<{
+      Type: "volume";
+      Source: string;
+      Target: string;
+      ReadOnly: boolean;
+      VolumeOptions: { NoCopy: boolean; Labels: Record<string, string> };
+    }>;
+  };
+}
+
+/**
+ * `input.image` is the image Id of the inspected workspace container. The workspace's own limits apply should
+ * anything start the helper; with a read-only root and a read-only mount it can then write nowhere.
+ */
+export function buildCaptureHelperSpec(input: ContainerSpecInput): CaptureHelperCreateBody {
+  return {
+    Image: input.image,
+    Entrypoint: [...HELPER_ENTRYPOINT],
+    Cmd: [...HELPER_COMMAND],
+    User: `${LEARNER_UID}:${LEARNER_GID}`,
+    // No value of the service: the image's own `ENV` is all a helper has.
+    Env: [],
+    NetworkDisabled: true,
+    Labels: captureHelperLabels(input.instance, input.key),
+    HostConfig: {
+      NanoCpus: input.limits.nanoCpus,
+      Memory: input.limits.memoryBytes,
+      MemorySwap: input.limits.memoryBytes,
+      PidsLimit: input.limits.pidsLimit,
+      OomScoreAdj: OOM_SCORE_ADJ,
+      CapDrop: ["ALL"],
+      SecurityOpt: ["no-new-privileges:true"],
+      ReadonlyRootfs: true,
+      RestartPolicy: { Name: "no" },
+      NetworkMode: "none",
+      Mounts: [
+        {
+          Type: "volume",
+          Source: input.names.volume,
+          Target: WORKSPACE_MOUNT,
+          ReadOnly: true,
+          // The labels reach Docker only when the volume is missing at the create, which then makes it with them.
+          VolumeOptions: {
+            NoCopy: true,
+            Labels: workspaceLabels(input.instance, input.key, "volume"),
+          },
+        },
+      ],
     },
   };
 }

@@ -572,8 +572,8 @@ read reads no course); item 8 (a read takes no lock and makes no Docker call); i
   - Item 8 as amended by #327, after "idle stop and reconcile, which have no route, fail and log." gains: "A check (item
     14) ends by its own bounds instead. A decision that waits past them ends `no-result` or `timeout-kill`, which web
     counts (ADR-0007 rule 3). A start ends `not-started` when one call waits 30 s or when its 60 s run out. When a call
-    of a cleanup, or the exec start of a check, waits 30 s, the service stops the container as item 14 says. An archive
-    can stream while a check of that container decides or is cleaned up; #462 tracks this."
+    of a cleanup, or the exec start of a check, waits 30 s, the service stops the container as item 14 says. Until
+    #462, an archive could stream while a check of that container decided or was cleaned up; #462 closed this."
   - Item 10 as amended by #32, "Web calls the service only on demand (the environment actions and the terminal relay)
     and shows an unreachable service as the Terminal tab's 'start failed' state" reads "Web calls the service for the
     environment actions, the terminal relay, a lesson's check run (item 14) and the transcript capture after a run's
@@ -620,3 +620,35 @@ Checked and unchanged: items 3, 6, 11, 14 and 15.
 
 Checked and unchanged: item 3 (the route and its errors are the same), item 8 (a mentor run takes the lock as a
 command check does), item 9 (the run moves the idle window the same way), item 11 (the service records no result).
+
+- #462 (Proposed), 2026-12-15. A capture reads through a helper container (ADR-0013 item 10). Proposed until
+  Stepan accepts it in the #462 PR. No route, field or error code changes. The last sentence of #344's item 8 text
+  is edited in place to say that #462 closed what it named.
+  - Item 8 as amended by #327 and #344: the text from "A capture takes no workspace lock" to "run under no timer."
+    reads: "A capture takes no workspace lock. Under the transcript store's user lock (ADR-0013 item 7) and its
+    workspace's capture helper lock (ADR-0013 item 10) it inspects the workspace's container and volume, creates the
+    capture helper and requests the helper's archive; it reads the archive outside the helper lock and then removes
+    the helper. While the archive streams, Docker holds the helper's lock, not the container's, so no call of the
+    service on the workspace's container waits for a capture (measured on Docker Desktop 29.9.2: a container inspect,
+    an exec create, an exec create with a detached start, a put archive, an attached exec start and an exec resize
+    answered within 0.05 s during a paused helper read, where the first four waited 8.2-9.4 s on the container's own
+    archive; native Linux in CI). An inspect of the helper waits for the read as an inspect of the container did
+    (13.81 s during a read of 300 MB paused 6 s, where a container list answered in 0.08 s). `DELETE` inspects the
+    helper before it removes anything, so it waits for a capture of its workspace as before, now on the helper, and
+    then removes the container, the helper and the volume; the read is not cut. A capture that ends its read before
+    Docker sent the whole archive (a bound refuses it, a store call fails, the stream breaks) answers without waiting
+    for the helper's removal; Docker answers that removal only when it has stopped sending: 1.1-2.9 s with 100 MiB
+    left and 7.5-19.0 s with about 1 GiB left (six runs each, host load 17-28; the container's own lock in the second
+    case, before #462: 12.3-16.2 s, three runs; #327 measured 0.3-0.4 s and 8-11 s for the container), and the next
+    capture, the `DELETE` and reconcile's removal of that workspace's helper wait for it. After a read to the end the
+    removal answered in 14-32 ms and the capture waits for it. A routed call that waits 30 s with no byte answers
+    503 `docker-unavailable`: `DELETE` does when a capture's own disk writes stall its read, because its inspect of
+    the helper fails, and it then removes nothing, as before #462. Reconcile, which has no route, fails and logs, and
+    its pass, which handles one object after another, is late by every such wait. Every Docker call of a capture has
+    the same 30 s inactivity bound, which counts time in which the socket receives no byte, not the capture's
+    progress: a capture whose disk writes leave the socket unread that long answers 503. A capture has no overall
+    deadline: after the stream ended, its syncs and its rename run under no timer. A check (item 14) ends by its own
+    bounds; no capture brings a check near them."
+  - Item 14's Lock protocol as amended by #273, (c): after "and the stop hooks, which end checks synchronously
+    without waiting for their cleanups;" it gains "`DELETE` also waits for its workspace's capture helper lock
+    (ADR-0013 item 10), whose holders make only Docker calls and wait for no other lock;".
