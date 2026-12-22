@@ -237,6 +237,9 @@ describe("exec bodies (U-exec-body)", () => {
         "-c",
         [
           'f="/tmp/.terminal-$1.pid"',
+          "i=0",
+          'while [ ! -s "$f" ] && [ "$i" -lt 5 ]; do sleep 1; i=$((i + 1)); done',
+          '[ -f "$f" ] || exit 3',
           'read -r sid < "$f"',
           '[ "$sid" -gt 1 ] || exit 3',
           'pkill -HUP -s "$sid"',
