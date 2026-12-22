@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test, type ViewportSize } from "@playwright/test";
 import { splitRange } from "../components/lesson/split";
 import { sectionsOf } from "../components/markdown/headings";
 import {
@@ -1060,10 +1060,29 @@ test("E-ac13: a focused run button is the element at its centre, in view, at eve
   }
 });
 
+const statusGrowthText = "e2e status growth";
+
+/**
+ * Shows the environment status again if it was hidden and appends a block as tall as the viewport to it, so no
+ * starting position keeps the run button in view unless the page scrolls.
+ */
+async function growEnvironmentStatus(page: Page): Promise<void> {
+  await page.evaluate((text) => {
+    const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
+    if (status === null) throw new Error("the environment pane has no status to grow");
+    status.style.removeProperty("display");
+    const block = document.createElement("span");
+    block.textContent = text;
+    block.style.display = "block";
+    block.style.height = `${window.innerHeight}px`;
+    status.append(block);
+  }, statusGrowthText);
+  await expect(page.getByText(statusGrowthText)).toBeVisible();
+}
+
 test("E-ac13-growth: the focused run button stays in view when the environment status above it grows", async ({
   page,
 }) => {
-  const addedText = "e2e status growth";
   await page.setViewportSize({ width: 320, height: 200 });
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(runChecksButton(page), "hydrated before the switch at 320x200");
@@ -1071,20 +1090,48 @@ test("E-ac13-growth: the focused run button stays in view when the environment s
   await runChecksButton(page).focus();
   await expectRunButtonInView(page, "after focus");
 
-  // The block is as tall as the viewport, so no starting position keeps the button in view unless
-  // the page scrolls.
-  await page.evaluate((text) => {
-    const status = document.querySelector('#environment-pane [role="status"]');
-    if (status === null) throw new Error("the environment pane has no status to grow");
-    const block = document.createElement("span");
-    block.textContent = text;
-    block.style.display = "block";
-    block.style.height = `${window.innerHeight}px`;
-    status.append(block);
-  }, addedText);
+  await growEnvironmentStatus(page);
 
-  await expect(page.getByText(addedText)).toBeVisible();
   await expectRunButtonInView(page, "after the status grew");
+});
+
+// #447: the sizes that lost the focused run button; 480 px is the tallest height at which the page scrolls as one
+// document (globals.css `height <= 30rem`).
+const GROWTH_AT_TOP_SIZES: readonly ViewportSize[] = [
+  { width: 640, height: 480 },
+  { width: 900, height: 480 },
+];
+
+// E-ac13-growth focuses with the status at full height, so at these sizes the focus scrolls the top bar out of view,
+// and there scroll anchoring holds the button without a fix. Here the status text is hidden while the button is
+// focused, close to the short status of a starting environment, so the top bar stays in view as it did when the
+// button was lost; the growth then pushes the button down unless the page scrolls after it.
+test("E-ac13-growth-top: at 480 px of height the focused run button stays in view when the status grows with the top bar in view", async ({
+  page,
+}) => {
+  for (const size of GROWTH_AT_TOP_SIZES) {
+    const at = `${size.width}x${size.height}`;
+    await page.setViewportSize(size);
+    await page.goto(practicePath(practiceLesson));
+    await waitForHydration(runChecksButton(page), `hydrated before the switch at ${at}`);
+    await switchTab(page, environmentPaneTabLabel).click();
+    await page.evaluate(() => {
+      const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
+      if (status === null) throw new Error("the environment pane has no status to hide");
+      status.style.display = "none";
+      window.scrollTo(0, 0);
+    });
+    await runChecksButton(page).focus();
+    await expectRunButtonInView(page, `after focus at ${at}`);
+    expect(
+      await page.getByRole("banner").evaluate((banner) => banner.getBoundingClientRect().bottom),
+      `precondition: the top bar is in view after the focus at ${at}`,
+    ).toBeGreaterThan(0);
+
+    await growEnvironmentStatus(page);
+
+    await expectRunButtonInView(page, `after the status grew at ${at}`);
+  }
 });
 
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.
