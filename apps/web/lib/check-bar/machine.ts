@@ -94,6 +94,13 @@ export interface CheckBarOptions {
   onView(view: CheckBarView): void;
   onSessionExpired(): void;
   /**
+   * The pending start press was answered 401 by its own request: the start answer, or the read
+   * after its refusal (B31), also after an attach overtook it or another request expired the
+   * session first (ia.md R2 "A press answered 401"). After `onSessionExpired` when this 401 expired
+   * it; at most once per taken press.
+   */
+  onStartUnauthenticated(): void;
+  /**
    * The builder's nothing-to-run rule (checks.md "Nothing to run"), consulted only by the refusal
    * read (B31). A pure function of the state: it calls no machine method.
    */
@@ -270,14 +277,19 @@ export class CheckBarMachine {
     }
   }
 
-  start(): void {
-    if (this.#isDisposed || this.#phase !== "idle") return;
+  /**
+   * True when this press was taken: only in idle. A press in any other phase (a start pending, a
+   * run followed, after the expiry) or after dispose does nothing.
+   */
+  start(): boolean {
+    if (this.#isDisposed || this.#phase !== "idle") return false;
     this.#phase = "starting";
     this.#options.actions.startCheck().then(
       (answer) => this.#onStartAnswer(answer),
       () => this.#onStartAnswer(START_REJECTED),
     );
     this.#publish(null);
+    return true;
   }
 
   attach(attemptId: string): void {
@@ -316,16 +328,18 @@ export class CheckBarMachine {
 
   /**
    * The retry of the check-state error (checks.md B28): reads the state in any phase but
-   * session-expired, until a read succeeds, one read at a time.
+   * session-expired, until a read succeeds, one read at a time. True when it issued the read; a
+   * press while one is pending, after a read succeeded, after the expiry or after dispose does
+   * nothing.
    */
-  retryRead(): void {
+  retryRead(): boolean {
     if (
       this.#isDisposed ||
       this.#phase === "session-expired" ||
       this.#state !== null ||
       this.#isRetryReadPending
     ) {
-      return;
+      return false;
     }
     this.#isRetryReadPending = true;
     // Not through #read, so `#readSeq` stays: a newer one would drop a pending end or refusal read,
@@ -334,6 +348,7 @@ export class CheckBarMachine {
       (answer) => this.#onRetryAnswer(answer),
       () => this.#onRetryAnswer(READ_REJECTED),
     );
+    return true;
   }
 
   dispose(): void {
@@ -356,13 +371,15 @@ export class CheckBarMachine {
   }
 
   #onStartAnswer(answer: StartAnswer): void {
-    // The session can expire while a start is pending (attach, then a stream 401), so an
-    // unauthenticated answer arriving after that must not report the expiry a second time.
-    if (this.#isDisposed || this.#phase === "session-expired") return;
+    if (this.#isDisposed) return;
+    // A 401 answers this press also when an attach overtook it or another request expired the
+    // session first (ia.md R2 "A press answered 401"); the expiry is reported once.
     if (answer.kind === "unauthenticated") {
-      this.#expire();
+      if (this.#phase !== "session-expired") this.#expire();
+      if (!this.#isDisposed) this.#options.onStartUnauthenticated();
       return;
     }
+    if (this.#phase === "session-expired") return;
     if (this.#phase === "starting") {
       switch (answer.kind) {
         case "started":
@@ -581,16 +598,22 @@ export class CheckBarMachine {
   }
 
   #onReadAnswer(read: IssuedRead, answer: ReadAnswer): void {
-    if (this.#isDisposed || this.#phase === "session-expired") return;
-    if (read.purpose.kind === "visibility") this.#isVisibilityReadPending = false;
+    if (this.#isDisposed) return;
     // An unauthenticated answer carries no state for a newer read to replace; it reports the
     // session. If the session was renewed in between (sign-in in another tab), the cost is a
     // needless expiry: the machine ends its stream and timers, ignores every later input and
     // reports the expiry once.
     if (answer.kind === "unauthenticated") {
-      this.#expire();
+      if (this.#phase !== "session-expired") this.#expire();
+      // The read after a refused start is that press's own request (B31), whatever read overtook
+      // it.
+      if (read.purpose.kind === "refusal" && !this.#isDisposed) {
+        this.#options.onStartUnauthenticated();
+      }
       return;
     }
+    if (this.#phase === "session-expired") return;
+    if (read.purpose.kind === "visibility") this.#isVisibilityReadPending = false;
     // Reads are answered in dispatch order, so an older answer arrives while a newer read is
     // pending. That read was issued at the latest change or renewal of purpose (follow, confirmed
     // reconnect, end, a refused press, the page becoming visible) and computed later: if it answers

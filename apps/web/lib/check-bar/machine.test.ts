@@ -486,6 +486,184 @@ describe("CheckBarMachine session expiry", () => {
       expect(h.statuses).toEqual([RUNNING]);
     },
   );
+
+  it.each([
+    {
+      request: "start answer",
+      pressAndAnswer: async (h: Harness) => {
+        mountIdle(h);
+        h.machine.start();
+        nth(h.starts, 0).resolve({ kind: "unauthenticated" });
+        await settle();
+      },
+    },
+    {
+      request: "refusal read",
+      pressAndAnswer: async (h: Harness) => {
+        await toRefusalRead(h);
+        nth(h.reads, 0).resolve(UNAUTHENTICATED);
+        await settle();
+      },
+    },
+  ])(
+    "U-cb-E1p a start press whose $request is answered 401 is reported once, after the expiry",
+    async ({ pressAndAnswer }) => {
+      const h = harness();
+
+      await pressAndAnswer(h);
+
+      expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+      expect(h.startUnauthenticated).toHaveBeenCalledTimes(1);
+      expect(nth(h.sessionExpired.mock.invocationCallOrder, 0)).toBeLessThan(
+        nth(h.startUnauthenticated.mock.invocationCallOrder, 0),
+      );
+    },
+  );
+
+  it("U-cb-E1q a start answer 401 after an attach and a stream 401 still reports the press, with one expiry", async () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.start();
+    h.machine.attach("a1");
+    nth(h.streams, 0).refuse(401);
+
+    nth(h.starts, 0).resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.startUnauthenticated).toHaveBeenCalledTimes(1);
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.view().phase).toBe("session-expired");
+  });
+
+  it("U-cb-E1r a refusal read 401 after an attach and a stream 401 still reports the press, with one expiry", async () => {
+    const h = harness();
+    await toRefusalRead(h);
+    h.machine.attach("a1");
+    h.lastStream().refuse(401);
+
+    nth(h.reads, 0).resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.startUnauthenticated).toHaveBeenCalledTimes(1);
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.view().phase).toBe("session-expired");
+  });
+
+  it.each([
+    {
+      request: "a visibility read answered 401",
+      answerRequest: async (h: Harness) => {
+        toGaveUp(h);
+        h.machine.becameVisible();
+        nth(h.reads, 0).resolve(UNAUTHENTICATED);
+        await settle();
+      },
+    },
+    {
+      request: "an attach read answered 401",
+      answerRequest: async (h: Harness) => {
+        mountIdle(h);
+        h.machine.attach("a1");
+        nth(h.reads, 0).resolve(UNAUTHENTICATED);
+        await settle();
+      },
+    },
+    {
+      request: "a stream answered 401",
+      answerRequest: async (h: Harness) => {
+        toFollowing(h);
+        h.lastStream().refuse(401);
+        await settle();
+      },
+    },
+    {
+      request: "a start answered started after a stream 401",
+      answerRequest: async (h: Harness) => {
+        mountIdle(h);
+        h.machine.start();
+        h.machine.attach("a1");
+        nth(h.streams, 0).refuse(401);
+        nth(h.starts, 0).resolve({ kind: "started", attemptId: "a1" });
+        await settle();
+      },
+    },
+    {
+      request: "a retry read answered 401, reported through its own outcome",
+      answerRequest: async (h: Harness) => {
+        h.machine.mount({ kind: "failed" });
+        pressRetry(h).resolve(UNAUTHENTICATED);
+        await settle();
+        expect(h.retryOutcomes).toEqual(["unauthenticated"]);
+      },
+    },
+  ])("U-cb-E1s no start press is reported for $request", async ({ answerRequest }) => {
+    const h = harness();
+
+    await answerRequest(h);
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.startUnauthenticated).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { press: "start() in idle", expected: true, arrange: (h: Harness) => mountIdle(h) },
+    {
+      press: "start() while a start is pending",
+      expected: false,
+      arrange: (h: Harness) => {
+        mountIdle(h);
+        h.machine.start();
+      },
+    },
+    {
+      press: "start() after the expiry",
+      expected: false,
+      arrange: (h: Harness) => h.machine.mount({ kind: "unauthenticated" }),
+    },
+    {
+      press: "start() after dispose",
+      expected: false,
+      arrange: (h: Harness) => {
+        mountIdle(h);
+        h.machine.dispose();
+      },
+    },
+  ])("U-cb-S5 $press returns $expected", ({ arrange, expected }) => {
+    const h = harness();
+    arrange(h);
+
+    const isTaken = h.machine.start();
+
+    expect(isTaken).toBe(expected);
+  });
+
+  it.each([
+    {
+      press: "retryRead() in the check-state error",
+      expected: true,
+      arrange: (h: Harness) => h.machine.mount({ kind: "failed" }),
+    },
+    {
+      press: "retryRead() while a retry read is pending",
+      expected: false,
+      arrange: (h: Harness) => {
+        h.machine.mount({ kind: "failed" });
+        h.machine.retryRead();
+      },
+    },
+    {
+      press: "retryRead() after the expiry",
+      expected: false,
+      arrange: (h: Harness) => h.machine.mount({ kind: "unauthenticated" }),
+    },
+  ])("U-cb-S5 $press returns $expected", ({ arrange, expected }) => {
+    const h = harness();
+    arrange(h);
+
+    const isTaken = h.machine.retryRead();
+
+    expect(isTaken).toBe(expected);
+  });
 });
 
 describe("CheckBarMachine start", () => {

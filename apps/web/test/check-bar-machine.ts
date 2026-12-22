@@ -83,6 +83,7 @@ export interface Harness {
   /** The machine's `view.phase` read inside each `onStatus` call. */
   statusPhases: CheckBarPhase[];
   sessionExpired: ReturnType<typeof vi.fn>;
+  startUnauthenticated: ReturnType<typeof vi.fn>;
   /** The states the machine passed to `isNothingToRun`, in order. */
   nothingToRunCalls: CheckStateView[];
   retryOutcomes: RetryReadOutcome[];
@@ -99,6 +100,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
   const statuses: CheckBarStatus[] = [];
   const statusPhases: CheckBarPhase[] = [];
   const sessionExpired = vi.fn();
+  const startUnauthenticated = vi.fn();
   const nothingToRunCalls: CheckStateView[] = [];
   const retryOutcomes: RetryReadOutcome[] = [];
   const hooks: CallbackHooks = { onStatus: null, onView: null, isNothingToRun: null };
@@ -129,6 +131,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     },
     onView: (view) => hooks.onView?.(view),
     onSessionExpired: sessionExpired,
+    onStartUnauthenticated: startUnauthenticated,
     isNothingToRun: (state) => {
       nothingToRunCalls.push(state);
       return hooks.isNothingToRun?.(state) ?? false;
@@ -144,6 +147,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     statuses,
     statusPhases,
     sessionExpired,
+    startUnauthenticated,
     nothingToRunCalls,
     retryOutcomes,
     hooks,
