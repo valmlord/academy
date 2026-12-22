@@ -25,6 +25,28 @@ export const websocketOptions: WebsocketPluginOptions = {
   },
 };
 
+/**
+ * How long the shutdown lets WebSocket peers answer the close frame. After its 1001 ws waits 30 s for the
+ * peer's answer, so a silent peer (a sleeping laptop, a tab dropped behind the relay) would hold
+ * `app.close()` past Docker's 10 s stop, and the stop would end in SIGKILL, exit 137 (#479). 2 s leaves the
+ * rest of the 10 s for the shell kills and check cleanups that also run after SIGTERM (tens of ms each with a
+ * healthy daemon) and is ample for a live browser to answer through the relay.
+ */
+export const TERMINAL_SHUTDOWN_CLOSE_MS = 2_000;
+
+/**
+ * For the shutdown only: after `TERMINAL_SHUTDOWN_CLOSE_MS`, terminates every WebSocket the server still
+ * tracks. That covers sockets ended with 1001 by `closeAll`, sockets closed earlier with 4001, 4000 or
+ * another code whose peer has not answered yet, and sockets accepted late and closed by the plugin's
+ * `preClose`: all of them stay in `clients` until their TCP connection closes. The timer is unref'd, so a
+ * shutdown whose peers all answered exits at once instead of after the wait.
+ */
+export function terminateSocketsAfterShutdownGrace(app: FastifyInstance): void {
+  setTimeout(() => {
+    for (const socket of app.websocketServer.clients) socket.terminate();
+  }, TERMINAL_SHUTDOWN_CLOSE_MS).unref();
+}
+
 /** The relay's correlation id when it has the expected form, else `-`; it only ever reaches a log line. */
 export function connectionId(header: unknown): string {
   return typeof header === "string" && CONNECTION_ID_PATTERN.test(header) ? header : "-";
