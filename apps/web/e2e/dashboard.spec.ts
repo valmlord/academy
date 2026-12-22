@@ -130,10 +130,12 @@ test("D1 the dashboard shows the first-run Card, the course line, Мои кур�
   }
   const marker = programRegion.getByText(nextLessonHeading, { exact: true });
   await expect(marker).toHaveCount(1);
-  await expect(programRegion.getByRole("link").filter({ has: marker })).toHaveAttribute(
-    "href",
-    lessonPath(dashboard.courseId, next.id),
-  );
+  // `has` is queried inside each link, so the marker locator is page-relative there, not programRegion-relative.
+  await expect(
+    programRegion
+      .getByRole("link")
+      .filter({ has: page.getByText(nextLessonHeading, { exact: true }) }),
+  ).toHaveAttribute("href", lessonPath(dashboard.courseId, next.id));
   await expect(page.getByRole("button", { name: credentials().email, exact: true })).toBeVisible();
   const staticResponses = responses.filter((r) =>
     new URL(r.url()).pathname.startsWith("/_next/static/"),
@@ -179,7 +181,7 @@ test("D2 Tab order runs through the top bar, the sidebar, the start button, Мо
   expect(visited).toEqual(expected);
 });
 
-test("a rejected session fills the existing alert container without moving focus (AC10)", async ({
+test("a rejected session fills the existing alert container without moving focus (F2.1)", async ({
   page,
 }) => {
   let release: () => void = () => undefined;
@@ -273,7 +275,7 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
 // and whether an aria-hidden ancestor covers each one when the observer sees it.
 const SKELETON_RECORD = "__dashboardSkeletons";
 
-test("the first load shows seven aria-hidden Skeletons after the h1 and the empty status container until the dashboard renders (AC68, AC73)", async ({
+test("the first load shows seven aria-hidden Skeletons after the h1 and the empty status container until the dashboard renders (#334 AC68, #334 AC73)", async ({
   page,
 }) => {
   await page.addInitScript((key) => {

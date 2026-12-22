@@ -155,7 +155,8 @@ function rowsOf(slug: Slug): MeasureRow[] {
     },
     {
       name: "dashboard Card",
-      app: appCard,
+      // The styled Card, not the section region around it, whose box has no border, padding or background.
+      app: (page) => appCard(page).locator('[data-slot="card"]').first(),
       proto: (page) => shown(page, "section.card"),
       slugs: ["dashboard"],
     },
@@ -336,7 +337,9 @@ async function measure(locator: Locator, hasGapToNext: boolean): Promise<Box | n
     for (let node: Element | null = element; node !== null; node = node.parentElement) {
       for (let next = node.nextElementSibling; next !== null; next = next.nextElementSibling) {
         const nextRect = next.getBoundingClientRect();
-        if (nextRect.height === 0) continue;
+        // Out-of-flow siblings are no layout neighbour: the sr-only #dashboard-status after the h1 is absolute.
+        const position = getComputedStyle(next).position;
+        if (nextRect.height === 0 || position === "absolute" || position === "fixed") continue;
         box.gapToNext = nextRect.top - rect.bottom;
         return box;
       }
@@ -412,7 +415,9 @@ for (const slug of SLUGS) {
         browser,
       }) => {
         if (shotsDir === undefined) throw new NoShotsDirError();
-        const slugDir = path.join(shotsDir, slug);
+        // Under frame/: design-shots.spec.ts writes <slug>/app-<width>-<theme>.png into the same directory later
+        // in the isolated run, from the fixture root, and would overwrite these app shots.
+        const slugDir = path.join(shotsDir, "frame", slug);
         const app = await openApp(browser, slug, width, theme);
         const proto = await openPrototype(browser, slug, width, theme);
         try {

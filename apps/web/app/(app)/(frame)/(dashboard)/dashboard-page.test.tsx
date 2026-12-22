@@ -329,7 +329,7 @@ describe("the dashboard page", () => {
     ],
     ["the empty state", useOnlyCourseWithoutLessons],
   ])(
-    "renders the empty dashboard status container right after the h1 with %s (AC73, ES6)",
+    "renders the empty dashboard status container right after the h1 with %s (#334 AC73, ES6)",
     async (_state, arrange) => {
       arrange();
 
@@ -366,7 +366,7 @@ describe("the dashboard page over stored progress", () => {
     useCourseRoot(fixture.root);
   });
 
-  it("names the Card's button continue and keeps the bare lesson URL when the lesson is started (AC2)", async () => {
+  it("names the Card's button continue and keeps the bare lesson URL when the lesson is started (AC3)", async () => {
     useStoredProgress(secondLessonRead("in-progress"));
 
     const main = await renderDashboard();
@@ -500,7 +500,7 @@ describe("the dashboard retry (AC8)", () => {
 });
 
 describe("the dashboard layout around the page's loading state and content (#309, #334)", () => {
-  it("keeps main, focus on main and the status element when the content replaces the loading state (#309, AC73)", async () => {
+  it("keeps main, focus on main and the status element when the content replaces the loading state (#309, #334 AC73)", async () => {
     useThreeCourses();
     const { tree, reveal } = holdServerTree(await DashboardPage());
     const layout = await DashboardLayout({ children: tree, params: Promise.resolve({}) });

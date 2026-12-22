@@ -153,7 +153,7 @@ test("C2 shows the prerequisite notes the view computes, each link right after i
   }
 });
 
-test("a rejected session fills the alert container without moving focus (AC10)", async ({
+test("a rejected session fills the alert container without moving focus (F2.1)", async ({
   page,
 }) => {
   const catalog = await repoCatalog();

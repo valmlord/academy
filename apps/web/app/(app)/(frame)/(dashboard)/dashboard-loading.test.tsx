@@ -8,7 +8,7 @@ import type { SessionData } from "@/lib/session-reader";
 import { holdServerTree } from "@/test/server-tree";
 import DashboardPage from "./page";
 
-// The dashboard's loading state (AC68) as the page renders it while its data part is held: the page's shell and
+// The dashboard's loading state (#334 AC68) as the page renders it while its data part is held: the page's shell and
 // Suspense fallback.
 
 const SKELETON = '[data-slot="skeleton"]';
@@ -37,7 +37,7 @@ async function renderLoading(): Promise<HTMLElement> {
 }
 
 describe("dashboard loading state", () => {
-  it("renders the h1 with the empty status container right after it (AC73, ES6)", async () => {
+  it("renders the h1 with the empty status container right after it (#334 AC73, ES6)", async () => {
     const main = await renderLoading();
 
     const h1 = main.querySelector("h1");
@@ -57,7 +57,7 @@ describe("dashboard loading state", () => {
     expect(document.title).toBe(homeTitle);
   });
 
-  it("hides the seven loading Skeletons, three in a Card, in one aria-hidden stack (AC68)", async () => {
+  it("hides the seven loading Skeletons, three in a Card, in one aria-hidden stack (#334 AC68)", async () => {
     const main = await renderLoading();
 
     const hidden = main.querySelectorAll('[aria-hidden="true"]');
@@ -69,7 +69,7 @@ describe("dashboard loading state", () => {
     expect(main.querySelectorAll(`[data-slot="card"] ${SKELETON}`)).toHaveLength(3);
   });
 
-  it("has no Tab stop and no live region but the status container (AC66, AC73)", async () => {
+  it("has no Tab stop and no live region but the status container (#334 AC66, #334 AC73)", async () => {
     const main = await renderLoading();
 
     expect(

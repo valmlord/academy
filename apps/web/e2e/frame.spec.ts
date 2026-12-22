@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
 
 const WIDE = { width: 1280, height: 800 };
 const NARROW = { width: 375, height: 812 };
+// F6 measured 32.6 s in the #530 tester run under the full suite; three times the default leaves room for load.
+const F6_TIMEOUT_MS = 90_000;
 
 async function expectedPlaces(): Promise<string[]> {
   return [homeTitle, myCoursesTitle, ...(await repoCourses()).map((course) => course.title)];
@@ -144,6 +146,8 @@ test("F4 the not-found page at 1280 shows the sidebar with no current place (not
 test("F6 no horizontal scroll on the frame pages from 320 to 1440, light and dark (AC11, FR9)", async ({
   page,
 }) => {
+  // 4 pages x 5 widths x 2 schemes are 40 document loads; under the full suite they take more than the 30 s default.
+  test.setTimeout(F6_TIMEOUT_MS);
   const course = await repoCourse();
   const paths = ["/", MY_COURSES_PATH, catalogPath(course.id), "/no/such/path"];
 

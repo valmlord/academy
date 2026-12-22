@@ -45,7 +45,7 @@ import CatalogPage from "./[courseId]/page";
 
 // The course page (design/pages/catalog, A525-15) over the fixture root: the module sections, the lesson lines with
 // their status, next marker and prerequisite note, the progress forms, and the retry focus guard under the real
-// (app) layout (catalog AC18).
+// (app) layout (catalog AC8).
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -222,7 +222,7 @@ describe("the catalog page over stored progress", () => {
     expect(screen.getByRole("progressbar")).toHaveAccessibleName("Пройдено уроков: 1 из 1");
   });
 
-  it('shows "Прогресс недоступен" once in the header, with no status, marker or note, and keeps every line a link (AC9)', async () => {
+  it('shows "Прогресс недоступен" once in the header, with no status, marker or note, and keeps every line a link (AC2, AC5)', async () => {
     const main = await renderCatalog({ kind: "failed" });
 
     const notes = within(main).getAllByText(progressUnavailableTitle);

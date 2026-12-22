@@ -160,7 +160,8 @@ test("T4 with JavaScript off a stored dark choice is not applied: the page is li
 
     await page.goto("/");
 
-    expect(await page.locator("html").getAttribute("class"), "class of <html>").not.toMatch(
+    // With no class at all the attribute is null, which is light too.
+    expect((await page.locator("html").getAttribute("class")) ?? "", "class of <html>").not.toMatch(
       DARK_CLASS,
     );
   } finally {
