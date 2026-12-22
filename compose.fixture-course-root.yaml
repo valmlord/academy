@@ -1,5 +1,8 @@
 # Test stacks only (#241): web reads an export of tests/fixtures/course-root instead of the image's /app/course.
 # Never part of the owner's file set; CI and isolated-stack.sh name it for one stage.
+# The workspace service gets the raw tree instead (#407): it runs checks from each lesson's checks/ and starter/,
+# which the export leaves out (ADR-0009). Its entry has the target of ./course in docker-compose.yml, so compose
+# replaces that mount and keeps the others.
 services:
   web:
     environment:
@@ -8,6 +11,15 @@ services:
       - type: bind
         source: "${FIXTURE_COURSE_ROOT_EXPORT:?set FIXTURE_COURSE_ROOT_EXPORT to an export of tests/fixtures/course-root}"
         target: /fixture-course-root
+        read_only: true
+        bind:
+          create_host_path: false
+  workspace:
+    volumes:
+      # create_host_path false: a missing source fails `up` by name instead of starting on an empty root.
+      - type: bind
+        source: ./tests/fixtures/course-root
+        target: /course
         read_only: true
         bind:
           create_host_path: false

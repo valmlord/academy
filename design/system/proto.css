@@ -1026,8 +1026,8 @@ html:has(> .editor-mock) { background: var(--terminal); }
 
 /* ---------- Composition: quiz panel (Квиз tab, F15) ---------- */
 /* DOM order (quiz.md "Quiz panel, in DOM order"): .quiz-intro (panel h2, the quiz load status container,
-   .quiz-header), the result block, the error summary, the questions, the send error, "Отправить ответы".
-   Parts are space-6 apart. */
+   .quiz-header, the quiz rules note on question 1 of attempt 1), the result block, the error summary, the
+   questions, the send error, "Отправить ответы". Parts are space-6 apart. */
 
 .quiz { display: flex; flex-direction: column; gap: var(--space-6); }
 .quiz > .button { align-self: flex-start; }
