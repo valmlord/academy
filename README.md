@@ -171,7 +171,8 @@ reason on `isolated-stack.sh` and must run in CI.
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`,
 `course-states.spec.ts` and `frame-states.spec.ts`, which make course files unreadable or stage a course inside that
-stack's web container.
+stack's web container. `frame-states.spec.ts` also needs `DATABASE_URL` naming that stack's database: it renames
+`lesson_progress` there and back, after checking that the database holds the user it signed up through the stack.
 `E2E_VOLUME_RECREATED=1` is set only by CI and `isolated-stack.sh --e2e`, together with
 `E2E_DISPOSABLE_STACK=1`, `E2E_COMPOSE_PROJECT` and `E2E_WORKSPACE_INSTANCE` naming that stack's compose project and
 workspace instance (never `local`); it runs `volume-recreated.spec.ts`, which removes one lesson's workspace container
@@ -261,7 +262,8 @@ script before anything starts, and so removes nothing, when objects of that proj
 over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the terminal
 specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line `volume-recreated`), the
 course-unreadable, course-states and frame-states specs with a check that the web user can read `course.yaml` again
-(line `course-restore`), the service-down spec and the fixture-root stage.
+(line `course-restore`) and that `lesson_progress` is back under its name (line `progress-restore`, after a line naming
+the state it found), the service-down spec and the fixture-root stage.
 That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
 the seeded user and the stopped workspace service. It runs `several-courses.spec.ts` (line `fixture-root`) and, with
 `--design-shots=<dir>`, `design-shots.spec.ts`, which writes its screenshots under `<dir>` (line `design-shots`); each

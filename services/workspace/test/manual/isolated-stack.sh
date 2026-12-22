@@ -9,7 +9,8 @@
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable, course-states and frame-states specs
-# between a record of the course root and its restore, the service-down spec and the several-course spec on a web
+# between a record of the course root and its restore, then the lesson_progress restore (progress-restore),
+# the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
@@ -417,9 +418,10 @@ fixture_spec() {
 }
 
 # run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable, course-states and frame-states
-# specs, the course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order
-# 10). A failed stage sets status and the run goes on, so fixture-restore and service-back always run before the
-# probes. The seed password lives only in this function's arguments and is never echoed.
+# specs, the course-root restore, the lesson_progress restore, the service-down spec and the fixture-root stage
+# against this stack (design 9, order 10). A failed stage sets status and the run goes on, so fixture-restore and
+# service-back always run before the probes. The seed password lives only in this function's arguments and is never
+# echoed.
 run_e2e_stages() {
   local seed_password ids
   seed_password=$(openssl rand -hex 24)
@@ -457,7 +459,9 @@ run_e2e_stages() {
   # #96, #255, #543: course-unreadable.spec.ts, course-states.spec.ts and frame-states.spec.ts change the course root
   # in this run's web container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts
   # back and compares, whatever they did, so service-down gets the course root as it was. Without a record neither
-  # runs: nothing is staged without the specs, and an exact restore needs the record.
+  # runs: nothing is staged without the specs, and an exact restore needs the record. frame-states.spec.ts also
+  # renames lesson_progress in this run's database and back; progress-restore below puts it back whatever the spec
+  # did.
   local has_course_record=0
   if "${base[@]}" exec -T web sh -c 'ls -1A /app/course' >"$tmp/course-listing.txt" &&
     "${base[@]}" exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" >"$tmp/course-modes.txt"; then
@@ -486,6 +490,27 @@ run_e2e_stages() {
       echo "$PREFIX OK course-restore"
     else
       echo "$PREFIX FAIL course-restore"
+      status=1
+    fi
+    # The table names are owned by apps/web/e2e/progress-read-fault.ts. One psql session, so the SETs bound the
+    # ALTER; -q drops the command tags and client_min_messages the IF EXISTS notice, so the output is the two
+    # labelled lines.
+    local out
+    if out=$("${base[@]}" exec -T db psql -U academy -d academy -v ON_ERROR_STOP=1 -qtA \
+      -c "SET client_min_messages = warning" -c "SET lock_timeout = '5s'" -c "SET statement_timeout = '10s'" \
+      -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'hidden_before=no' ELSE 'hidden_before=yes' END" \
+      -c "ALTER TABLE IF EXISTS lesson_progress_hidden_by_e2e RENAME TO lesson_progress" \
+      -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'restored=yes' ELSE 'restored=no' END" 2>&1); then
+      printf '%s\n' "$out" | sed "s/^/$PREFIX progress-restore found /"
+      if grep -qxE 'hidden_before=(yes|no)' <<<"$out" && grep -qx 'restored=yes' <<<"$out"; then
+        echo "$PREFIX OK progress-restore"
+      else
+        echo "$PREFIX FAIL progress-restore"
+        status=1
+      fi
+    else
+      printf '%s\n' "$out" | sed "s/^/$PREFIX progress-restore found /"
+      echo "$PREFIX FAIL progress-restore"
       status=1
     fi
   else
