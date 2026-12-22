@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="ru" data-default-state="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Теория: Модель, уровень ризонинга и локальные модели</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/proto.css">
+</head>
+<body>
+<div class="app" data-shell="step">
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <header class="topbar" data-region data-step="F30.1">
+    <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
+    <div class="topbar-end">
+      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><span class="user-email">learner@example.com</span></button>
+        <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
+          <div role="group" aria-labelledby="user-menu-label">
+            <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
+            <div class="dropdown-separator" role="separator"></div>
+            <a class="dropdown-item" role="menuitem" href="../account/prototype.html">Аккаунт</a>
+            <a class="dropdown-item" role="menuitem" href="../sign-in/prototype.html#state-signed-out">Выйти</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="notifications" data-notifications data-region>
+    <h2 class="sr-only" id="notifications-heading" data-notifications-heading>Уведомления</h2>
+    <div class="live" role="alert" aria-live="assertive" data-live-key="page-alert"></div>
+    <div class="live" role="status" aria-live="polite" data-live-key="page-status"></div>
+  </div>
+
+  <div class="step-layout">
+    <main class="step-main" id="main" tabindex="-1" data-region>
+      <div class="step-header" data-state="default narrow text-error" data-step="F34.1">
+        <nav class="breadcrumb" aria-label="Навигация">
+          <ol>
+            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
+            <li><a href="../lesson-practice/prototype.html?arrive=step">Модель, уровень ризонинга и локальные модели</a></li>
+          </ol>
+        </nav>
+        <h1 class="step-title" tabindex="-1" data-step="F37.2">Теория: Модель, уровень ризонинга и локальные модели</h1>
+        <div class="step-header-nav" data-step="F38.1">
+          <a class="button" href="../lesson-quiz/prototype.html?arrive=step#state-review" data-step="F38.2">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+        </div>
+        <p class="step-meta">около 40 мин</p>
+        <div class="outcomes">
+          <h2><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="outcomes-01">Чему научитесь</button></h2>
+          <ul id="outcomes-01" hidden><li>Выбирает модель, уровень ризонинга и облачный или локальный запуск под конкретную задачу и называет ограничение, которое определило выбор: качество, задержка, цена, контекст или приватность.</li></ul>
+        </div>
+      </div>
+      <div class="step-header" data-state="prerequisite">
+        <nav class="breadcrumb" aria-label="Навигация">
+          <ol>
+            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
+            <li><a href="prototype.html?arrive=step#state-prerequisite">Устройство агента: цикл, харнесс, инструменты, MCP</a></li>
+          </ol>
+        </nav>
+        <h1 class="step-title" tabindex="-1">Теория: Устройство агента: цикл, харнесс, инструменты, MCP</h1>
+        <div class="step-header-nav">
+          <a class="button" href="../lesson-quiz/prototype.html?arrive=step">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+        </div>
+        <p class="step-meta">около 60 мин</p>
+        <div class="outcomes">
+          <h2><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="outcomes-02">Чему научитесь</button></h2>
+          <ul id="outcomes-02" hidden><li>Реализует минимальный цикл агента: модель выбирает инструмент, харнесс проверяет разрешение, исполняет инструмент и возвращает результат в контекст; подключает инструменты внешнего процесса по протоколу в стиле MCP.</li></ul>
+        </div>
+        <div class="alert" data-variant="warning" data-step="F6.2">
+          <span class="status-icon" data-status="warning" aria-hidden="true"></span>
+          <p class="alert-title">Сначала пройдите: <a href="../lesson-practice/prototype.html?arrive=step" data-step="F6.3">Модель, уровень ризонинга и локальные модели</a></p>
+        </div>
+      </div>
+      <div class="step-header" data-state="last-lesson">
+        <nav class="breadcrumb" aria-label="Навигация">
+          <ol>
+            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+            <li><a href="../catalog/prototype.html#legacy-code">Работа с legacy-кодом</a></li>
+            <li><a href="prototype.html?arrive=step#state-last-lesson">Что дальше: агентная разработка в вашей команде</a></li>
+          </ol>
+        </nav>
+        <h1 class="step-title" tabindex="-1">Теория: Что дальше: агентная разработка в вашей команде</h1>
+        <div class="step-header-nav">
+          <a class="button" href="../catalog/prototype.html">Открыть курс</a>
+          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+        </div>
+        <p class="step-meta">около 20 мин</p>
+        <div class="outcomes">
+          <h2><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="outcomes-06">Чему научитесь</button></h2>
+          <ul id="outcomes-06" hidden><li>Составляет план внедрения агентной разработки в своей команде на первый месяц.</li></ul>
+        </div>
+      </div>
+
+      <div class="theory-text" id="theory-text-01" tabindex="-1" data-state="default narrow" data-step="F7.2">
+        <nav class="toc" aria-labelledby="toc-heading-01" data-step="F7.3">
+          <h2 id="toc-heading-01">Содержание</h2>
+          <ol>
+            <li><a href="#sec-problem">Проблема</a></li>
+            <li><a href="#sec-axes">Идея: оси выбора</a></li>
+            <li><a href="#sec-tiers">Уровни моделей: снимок на 2026-10-27</a></li>
+            <li><a href="#sec-effort">Effort: что он меняет на самом деле</a></li>
+            <li><a href="#sec-local">Локальные модели</a></li>
+            <li><a href="#sec-mistakes">Частые ошибки</a></li>
+            <li><a href="#sec-practice">Что делать в практике</a></li>
+          </ol>
+        </nav>
+
+              <article class="prose" data-step="F34.2">
+                <h2 id="sec-problem" tabindex="-1">Проблема</h2>
+                <p>Один и тот же агентный запуск на самой сильной модели с max-усилием стоит в десятки раз больше и отвечает медленнее, а для переименования переменной это ничего не даёт.</p>
+                <p>Обратная ошибка тоже частая: сложный рефакторинг на маленькой модели с низким усилием. Он выглядит дешёвым, пока не приходится день разбирать ревью.</p>
+                <p>Выбор модели не про "лучшую модель". Это выбор под ограничение, которое в этой задаче главное.</p>
+
+                <h2 id="sec-axes" tabindex="-1">Идея: оси выбора</h2>
+                <p>У каждой задачи есть несколько осей:</p>
+                <ul>
+                  <li><strong>качество</strong>: насколько дорого стоит ошибка;</li>
+                  <li><strong>задержка</strong>: сколько можно ждать ответа (автодополнение в IDE и ночной батч живут в разных мирах);</li>
+                  <li><strong>цена</strong>: сколько запусков и какой бюджет;</li>
+                  <li><strong>контекст</strong>: сколько текста нужно подать на вход и сколько получить на выходе;</li>
+                  <li><strong>приватность</strong>: может ли код покидать машину.</li>
+                </ul>
+                <p>Обычно одна ось связывает руки, а остальные можно ослабить. Сначала назовите её, потом выбирайте.</p>
+
+                <h2 id="sec-tiers" tabindex="-1">Уровни моделей: снимок на 2026-10-27</h2>
+                <p>Конкретные модели меняются каждые несколько месяцев, поэтому думайте уровнями. Снимок линейки Anthropic (страница Models overview, проверено 2026-10-27):</p>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Уровень</th><th>Модель в снимке</th><th>Цена входа относительно mid</th><th>Effort по умолчанию в API</th></tr></thead>
+                    <tbody>
+                      <tr><td>frontier</td><td>Fable 5.1</td><td>5x</td><td><code>high</code></td></tr>
+                      <tr><td>large</td><td>Opus 5.5</td><td>2x</td><td><code>medium</code></td></tr>
+                      <tr><td>mid</td><td>Sonnet 5.5</td><td>1x</td><td><code>high</code></td></tr>
+                      <tr><td>small</td><td>Haiku 5.5</td><td>от 1/20 (цена указана как "от")</td><td><code>medium</code></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p>В этом снимке у всех четырёх моделей окно контекста 1M токенов и лимит вывода 128K, а выходной токен у каждой стоит в 5 раз дороже входного. Значит, в этом снимке окно контекста не заставляет брать модель крупнее: 700k токенов на входе поместятся в любую. Абсолютные цены в долларах будут в уроке про экономику.</p>
+
+                <h2 id="sec-effort" tabindex="-1">Effort: что он меняет на самом деле</h2>
+                <p>Уровни effort у Anthropic: <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code>. Документация называет effort "поведенческим сигналом, а не строгим бюджетом токенов". На низком уровне модель всё равно думает над трудной задачей, просто меньше.</p>
+                <p>Важная деталь: effort влияет на все выходные токены, включая вызовы инструментов. Вызов инструмента это тоже вывод модели (как устроен цикл агента, разберём в следующем уроке). На низком effort модель делает меньше вызовов и пишет их короче, на высоком делает больше вызовов и подробнее объясняет план. Поэтому агентный запуск с сотней вызовов на высоком effort заметно медленнее и дороже, даже если "думать" там почти не о чем.</p>
+                <h3>Значения по умолчанию зависят от поверхности</h3>
+                <p>Один и тот же уровень модели может работать с разным effort в зависимости от того, где вы её вызываете. Датированный пример: Sonnet 5.5 по умолчанию <code>high</code> в API и <code>medium</code> в Claude Code 2.1.311. У Opus 5.5 и Haiku 5.5 по умолчанию <code>medium</code> и там, и там.</p>
+                <p>Вывод не "запомните таблицу", а привычка: назовите поверхность и проверьте фактическую настройку. В Claude Code это <code>/effort</code>, флаг <code>--effort</code> или переменная <code>CLAUDE_CODE_EFFORT_LEVEL</code>; в API это поле <code>output_config.effort</code>; в другом инструменте смотрите его документацию.</p>
+                <h3>Рекомендации по моделям: проверьте страницу перед выбором</h3>
+                <p>Ниже сводка со страницы Effort на 2026-10-27. Это не таблица для заучивания: страница меняется вместе с моделями, перед выбором откройте её.</p>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Модель</th><th>С чего начать</th><th>Когда менять</th></tr></thead>
+                    <tbody>
+                      <tr><td>Haiku 5.5</td><td><code>medium</code>; <code>low</code> для простых массовых запросов</td><td><code>high</code> для длинных агентных задач; <code>xhigh</code>/<code>max</code> только если ваши evals показывают выигрыш</td></tr>
+                      <tr><td>Sonnet 5.5</td><td>агентное кодирование: <code>medium</code> для хорошо поставленных задач</td><td><code>high</code> для более трудных и длинных; <code>xhigh</code>/<code>max</code> только при выигрыше на evals</td></tr>
+                      <tr><td>Opus 5.5</td><td><code>medium</code> (по умолчанию)</td><td>жёсткого правила нет: страница просит прогнать effort sweep на своих evals</td></tr>
+                      <tr><td>Fable 5.1</td><td><code>high</code> (по умолчанию)</td><td><code>xhigh</code> или <code>max</code> для самой чувствительной к качеству агентной работы и кода</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <h3>Старые сниппеты и названия уровней</h3>
+                <p>Код из блога про прошлое поколение моделей может не работать. Пример на 2026-10-27: параметр <code>budget_tokens</code> (ручной режим extended thinking) не принимается текущими моделями, вместо него адаптивное мышление и effort. Надёжный ход: открыть документацию текущей модели, а не чинить сниппет наугад.</p>
+                <p>В Claude Code 2.1.311 слово <code>ultrathink</code> в промпте просит более глубокого рассуждения на один ход и не меняет настройку effort. А "think hard" или "be thorough" это обычный текст промпта, не ключевое слово.</p>
+                <p>У других вендоров свои названия уровней. В Codex (на 2026-10-27) это Light/Low, Medium, High, Extra High, Max и Ultra, где Ultra означает параллельные субагенты. Не переносите уровни один к одному между вендорами: одинаковое слово не значит одинаковое поведение.</p>
+
+                <h2 id="sec-local" tabindex="-1">Локальные модели</h2>
+                <p>Локальная модель оправдана, когда код не может покидать машину (приватность, NDA), нужна работа без сети или окружение закрыто. "Локально бесплатно" и "локально не хуже облака" это заблуждения: платите железом, временем и качеством. Паритета с облачными моделями на агентных задачах никто не обещает, и в этом уроке мы его не утверждаем.</p>
+                <p>Как подключить:</p>
+                <ul>
+                  <li><strong>Claude Code через Ollama</strong>: Ollama отдаёт Anthropic-совместимый endpoint. Либо <code>ollama launch claude</code>, либо переменные окружения:</li>
+                </ul>
+                <div class="code-block">
+                  <div class="code-block-header">
+                    <button class="button" type="button" data-variant="ghost" data-size="sm" data-copy="#code-ollama" data-copy-denied="Не скопировано, выделите текст вручную" data-step="F7.5">Копировать</button>
+                  </div>
+                  <pre data-scroll-label="Блок кода"><code id="code-ollama">export ANTHROPIC_BASE_URL=http:&#47;&#47;localhost:11434
+export ANTHROPIC_AUTH_TOKEN=ollama
+export ANTHROPIC_API_KEY=""
+claude</code></pre>
+                </div>
+                <ul>
+                  <li><strong>OpenCode</strong>: OpenAI-совместимый провайдер (<code>@ai-sdk/openai-compatible</code>), например Ollama на <code>http:&#47;&#47;localhost:11434/v1</code>.</li>
+                </ul>
+                <p>Типичные поломки:</p>
+                <ul>
+                  <li><strong>маленькое окно контекста</strong>: определения инструментов, системный промпт и история не помещаются, вызовы инструментов ломаются. Документация Ollama для запуска Claude Code локально советует выставить окно контекста от 64k и брать модели, совместимые с вызовом инструментов. OpenCode предупреждает, что при маленьком <code>num_ctx</code> вызовы инструментов падают;</li>
+                  <li><strong>слабый tool calling</strong>: модель пишет вызов в неверном формате или выдумывает аргументы.</li>
+                </ul>
+                <p>Лечится это настройкой, а не уговорами в промпте: больше окно контекста, модель с поддержкой инструментов и меньше подключённых инструментов. Определения инструментов лежат в контексте каждого хода (подробно в следующем уроке), и на маленьком окне каждый лишний инструмент отнимает место у задачи.</p>
+                <h3>Уровень и effort для локальной модели</h3>
+                <p>Таблица уровней выше описывает облачную линейку. Для локального запуска <code>tier</code> в практике означает класс модели по возможностям, который вы реально можете запустить на этом железе. Вендоры такого соответствия не публикуют, так что это ваша оценка по карточке: на ноутбуке без видеокарты это небольшая модель, на машине с большой памятью и GPU можно рассчитывать на более крупную.</p>
+                <p>Effort это параметр API Anthropic (<code>output_config.effort</code>). Учитывает ли его локальный сервер и как именно, зависит от сервера и модели: проверяйте их документацию. В карточке effort для локального запуска означает, какую глубину рассуждения вы бы запросили, если инструмент это поддерживает.</p>
+
+                <h2 id="sec-mistakes" tabindex="-1">Частые ошибки</h2>
+                <ul>
+                  <li>Брать самую сильную модель и <code>max</code> "на всякий случай".</li>
+                  <li>Считать, что default одинаковый везде. Он зависит от поверхности.</li>
+                  <li>Выбирать большую модель "из-за контекста", когда окно у всех уровней одинаковое.</li>
+                  <li>Отправлять задачу с приватным кодом в облако, потому что так быстрее.</li>
+                  <li>Брать локальную модель ради экономии на задаче, где решает качество.</li>
+                </ul>
+
+                <h2 id="sec-practice" tabindex="-1">Что делать в практике</h2>
+                <p>Вы разберёте шесть карточек задач. В каждой одно ограничение связывает руки, остальные ослаблены. Для каждой выберите уровень модели, effort и место запуска и назовите ограничение, которое решило выбор. Потом квиз на механизмы: что меняет effort, как проверить настройку, когда оправдана локальная модель.</p>
+              </article>
+
+              <div class="sources">
+                <h2>Источники</h2>
+                <ul>
+                  <li><a href="https://platform.claude.com/docs/en/about-claude/models/overview">Anthropic: Models overview (линейка, цены, окно контекста, effort по умолчанию)</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://platform.claude.com/docs/en/build-with-claude/effort">Anthropic: Effort (уровни, рекомендации по моделям)</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://code.claude.com/docs/en/model-config">Claude Code: Model configuration (/effort, ultrathink, effort по умолчанию)</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://code.claude.com/docs/en/best-practices">Claude Code: Best practices (ultrathink и think hard)</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://learn.chatgpt.com/docs/models">OpenAI Codex: Models (модели и уровни reasoning)</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://docs.ollama.com/integrations/claude-code">Ollama: Claude Code integration</a> <span class="muted">проверено 2026-10-27</span></li>
+                  <li><a href="https://opencode.ai/docs/providers/">OpenCode: Providers (OpenAI-совместимые локальные провайдеры)</a> <span class="muted">проверено 2026-10-27</span></li>
+                </ul>
+              </div>
+      </div>
+      <div class="theory-text" data-state="prerequisite">
+        <nav class="toc" aria-labelledby="toc-heading-02">
+          <h2 id="toc-heading-02">Содержание</h2>
+          <ol>
+            <li><a href="#sec2-problem">Проблема</a></li>
+            <li><a href="#sec2-idea">Идея: модель решает, харнесс делает</a></li>
+            <li><a href="#sec2-context">Контекст и ход</a></li>
+          </ol>
+        </nav>
+
+              <article class="prose">
+                <h2 id="sec2-problem" tabindex="-1">Проблема</h2>
+                <p>Агент "сам" прочитал файл и запустил тесты. Кто на самом деле исполнил команду, кто решил, что ей можно, и откуда модель узнала результат?</p>
+                <p>Модель не умеет читать файлы и запускать процессы. Она умеет только выдавать текст. Всё остальное делает программа вокруг неё, и если вы не знаете, где проходит граница, вы не поймёте ни цену сессии, ни то, почему агент "забыл" правило, ни где ставить защиту.</p>
+
+                <h2 id="sec2-idea" tabindex="-1">Идея: модель решает, харнесс делает</h2>
+                <p>Документация Claude Code описывает цикл агента так: собрать контекст, выполнить действие, проверить результат, повторить. Пользователь может прервать цикл в любой момент.</p>
+                <p>Внутри одного шага роли разделены жёстко:</p>
+                <ol>
+                  <li><strong>Модель выбирает</strong>: в ответе она пишет вызов инструмента (имя и аргументы) или финальный ответ.</li>
+                  <li><strong>Харнесс проверяет разрешение</strong>: можно ли этот инструмент с этими аргументами.</li>
+                  <li><strong>Харнесс исполняет</strong> инструмент, если можно, и получает результат.</li>
+                  <li><strong>Харнесс возвращает результат в контекст</strong> и снова вызывает модель.</li>
+                </ol>
+                <p>Проверка разрешений стоит в харнессе и происходит до запуска инструмента. Поэтому в уроке про безопасность мы будем настраивать именно харнесс, а не уговаривать модель.</p>
+
+                <h2 id="sec2-context" tabindex="-1">Контекст и ход</h2>
+                <p><strong>Контекст</strong> это список сообщений, который харнесс отправляет модели. <strong>Ход</strong> это один запрос к модели, и в нём уходит весь этот список целиком. Модель ничего не помнит между ходами: она видит только то, что харнесс положил в запрос.</p>
+              </article>
+              <div class="sources">
+                <h2>Источники</h2>
+                <ul>
+                  <li><a href="https://code.claude.com/docs/en/how-claude-code-works">Claude Code: How Claude Code works (цикл агента, харнесс)</a> <span class="muted">проверено 2026-10-27</span></li>
+                </ul>
+              </div>
+      </div>
+      <div class="theory-text" data-state="last-lesson">
+        <nav class="toc" aria-labelledby="toc-heading-06">
+          <h2 id="toc-heading-06">Содержание</h2>
+          <ol>
+            <li><a href="#sec6-why">Зачем план</a></li>
+            <li><a href="#sec6-first">С чего начать</a></li>
+            <li><a href="#sec6-measure">Как понять, что работает</a></li>
+          </ol>
+        </nav>
+
+              <article class="prose">
+                <h2 id="sec6-why" tabindex="-1">Зачем план</h2>
+                <p>Курс показал приёмы по одному. В команде они работают, только когда о них договорились: кто пишет спецификацию, где лежат правила для агента, какая проверка обязательна перед слиянием.</p>
+                <h2 id="sec6-first" tabindex="-1">С чего начать</h2>
+                <p>Возьмите одну повторяющуюся задачу, например обновление зависимостей, и проведите её через агента с проверкой, которую исполняет CI. Запишите, что пришлось поправить руками.</p>
+                <h2 id="sec6-measure" tabindex="-1">Как понять, что работает</h2>
+                <p>Через месяц сравните две цифры: сколько изменений агента прошло ревью с первого раза и сколько времени ушло на разбор отказов. Если вторая растёт, вернитесь к уроку про проверку результата.</p>
+              </article>
+      </div>
+      <div data-state="text-error">
+        <div class="alert" data-variant="destructive">
+          <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+          <h2 class="alert-title text-sm" id="text-error-title" tabindex="-1">Не удалось загрузить текст урока</h2>
+          <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" aria-describedby="text-error-title" data-goto-state="default" data-focus="#theory-text-01">Повторить</button></div>
+        </div>
+      </div>
+      <!-- Step end "Далее" (README "Step end"): below RAIL_BREAKPOINT, after "Источники"; a copy of the header's button. -->
+      <div class="step-end-nav" data-state="default narrow"><a class="button" href="../lesson-quiz/prototype.html?arrive=step#state-review">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></div>
+      <div class="step-end-nav" data-state="prerequisite"><a class="button" href="../lesson-quiz/prototype.html?arrive=step">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></div>
+      <div class="step-end-nav" data-state="last-lesson"><a class="button" href="../catalog/prototype.html">Открыть курс</a></div>
+    </main>
+
+    <nav class="rail" aria-label="Навигация по модулю" data-region>
+        <div class="rail-body" data-state="default narrow">
+          <a class="button rail-next" href="../lesson-quiz/prototype.html?arrive=step#state-review" data-step="F34.4">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="prototype.html?arrive=step" aria-current="page">Теория</a></li>
+                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+                  <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+                </ol>
+              </li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+            </ol>
+          </div>
+          <div class="rail-section" data-step="F34.3">
+            <h2 class="rail-heading" id="rail-toc-heading-01">Содержание</h2>
+            <ol class="nav-list" role="list" aria-labelledby="rail-toc-heading-01">
+              <li><a class="nav-link" href="#sec-problem">Проблема</a></li>
+              <li><a class="nav-link" href="#sec-axes">Идея: оси выбора</a></li>
+              <li><a class="nav-link" href="#sec-tiers">Уровни моделей: снимок на 2026-10-27</a></li>
+              <li><a class="nav-link" href="#sec-effort">Effort: что он меняет на самом деле</a></li>
+              <li><a class="nav-link" href="#sec-local">Локальные модели</a></li>
+              <li><a class="nav-link" href="#sec-mistakes">Частые ошибки</a></li>
+              <li><a class="nav-link" href="#sec-practice">Что делать в практике</a></li>
+            </ol>
+          </div>
+        </div>
+        <div class="rail-body" data-state="text-error">
+          <a class="button rail-next" href="../lesson-quiz/prototype.html?arrive=step#state-review">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="prototype.html?arrive=step#state-text-error" aria-current="page">Теория</a></li>
+                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+                  <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+                </ol>
+              </li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+            </ol>
+          </div>
+        </div>
+        <div class="rail-body" data-state="prerequisite">
+          <a class="button rail-next" href="../lesson-quiz/prototype.html?arrive=step">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite" aria-current="page">Теория</a></li>
+                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step">Квиз</a></li>
+                  <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+                </ol>
+              </li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+            </ol>
+          </div>
+          <div class="rail-section">
+            <h2 class="rail-heading" id="rail-toc-heading-02">Содержание</h2>
+            <ol class="nav-list" role="list" aria-labelledby="rail-toc-heading-02">
+              <li><a class="nav-link" href="#sec2-problem">Проблема</a></li>
+              <li><a class="nav-link" href="#sec2-idea">Идея: модель решает, харнесс делает</a></li>
+              <li><a class="nav-link" href="#sec2-context">Контекст и ход</a></li>
+            </ol>
+          </div>
+        </div>
+        <div class="rail-body" data-state="last-lesson">
+          <a class="button rail-next" href="../catalog/prototype.html" data-step="F38.3">Открыть курс</a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>5 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div><p>Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля</p></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. Анализ чужого проекта: проверяем выводы агента по коду<span class="sr-only-inline">. Пройден</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>02. Погружение агента: факт там, где он нужен<span class="sr-only-inline">. Пройден</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>03. Characterization-тесты: зафиксировать то, что код делает<span class="sr-only-inline">. Пройден</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>04. Рефакторинг под сетью тестов<span class="sr-only-inline">. Пройден</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>05. Агент в процессе команды: гейт и план внедрения<span class="sr-only-inline">. Пройден</span></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Что дальше: агентная разработка в вашей команде<span class="sr-only-inline">. Не начат</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson" aria-current="page">Теория</a></li>
+                </ol>
+              </li>
+            </ol>
+          </div>
+          <div class="rail-section">
+            <h2 class="rail-heading" id="rail-toc-heading-06">Содержание</h2>
+            <ol class="nav-list" role="list" aria-labelledby="rail-toc-heading-06">
+              <li><a class="nav-link" href="#sec6-why">Зачем план</a></li>
+              <li><a class="nav-link" href="#sec6-first">С чего начать</a></li>
+              <li><a class="nav-link" href="#sec6-measure">Как понять, что работает</a></li>
+            </ol>
+          </div>
+        </div>
+    </nav>
+  </div>
+
+  <!-- The Sheet "Меню" (A525-8): the sidebar's list; no item is current on a lesson step page. -->
+  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
+    <div class="sheet-body">
+      <nav aria-labelledby="sheet-menu-title">
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+    </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
+  <!-- The Sheet "Уроки модуля" (A525-10): the module line and the list, below RAIL_BREAKPOINT. -->
+  <dialog class="sheet" id="sheet-lessons" data-side="right" aria-labelledby="sheet-lessons-title" data-open-in-states="narrow" data-focus-fallback="[aria-controls='sheet-lessons']">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-lessons-title">Уроки модуля</h2></div>
+      <div class="sheet-body" data-state="default narrow">
+        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step" aria-current="page">Теория</a></li>
+              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+            </ol>
+          </li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+        </ol>
+      </div>
+      <div class="sheet-body" data-state="text-error">
+        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-text-error" aria-current="page">Теория</a></li>
+              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+            </ol>
+          </li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+        </ol>
+      </div>
+      <div class="sheet-body" data-state="prerequisite">
+        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step"><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-prerequisite" aria-current="page">Теория</a></li>
+              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step">Квиз</a></li>
+              <li><a class="nav-link" href="../lesson-practice/prototype.html?arrive=step">Практика</a></li>
+            </ol>
+          </li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+        </ol>
+      </div>
+      <div class="sheet-body" data-state="last-lesson">
+        <div class="module-line"><p>5 из 5 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div><p>Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля</p></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>01. Анализ чужого проекта: проверяем выводы агента по коду<span class="sr-only-inline">. Пройден</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>02. Погружение агента: факт там, где он нужен<span class="sr-only-inline">. Пройден</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>03. Characterization-тесты: зафиксировать то, что код делает<span class="sr-only-inline">. Пройден</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>04. Рефакторинг под сетью тестов<span class="sr-only-inline">. Пройден</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="success" aria-hidden="true"></span><span>05. Агент в процессе команды: гейт и план внедрения<span class="sr-only-inline">. Пройден</span></span></a></li>
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Что дальше: агентная разработка в вашей команде<span class="sr-only-inline">. Не начат</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-last-lesson" aria-current="page">Теория</a></li>
+            </ol>
+          </li>
+        </ol>
+      </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
+  <div class="proto-chrome" lang="en">
+    <span>Prototype states:</span>
+    <nav data-state-index aria-label="Prototype states" class="row"></nav>
+    <span hidden data-state="default" data-state-label="default: theory of a lesson with theory, quiz and practice (quiz passed)"></span>
+    <span hidden data-state="last-lesson" data-state-label="last-lesson: the course's last step, &quot;Открыть курс&quot; (sample: a theory-only lesson)"></span>
+    <span hidden data-state="prerequisite" data-state-label="prerequisite: F6.2 alert, lesson 02 with 01 not passed"></span>
+    <span hidden data-state="narrow" data-state-label="narrow: below RAIL_BREAKPOINT at any width, the Sheet &quot;Уроки модуля&quot; open"></span>
+    <span hidden data-state="text-error" data-state-label="text-error: theory.md cannot be read"></span>
+  </div>
+</div>
+
+<script src="../../system/proto.js"></script>
+</body>
+</html>

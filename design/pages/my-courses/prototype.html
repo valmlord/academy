@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru" data-default-state="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мои курсы</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/proto.css">
+</head>
+<body>
+<div class="app" data-shell="frame">
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <!-- The header of every page (README "Header rules", frame-and-steps.md A525-8): no nav, no aria-current.
+       "Меню" shows below SIDEBAR_BREAKPOINT only (proto.css).  -->
+  <header class="topbar" data-region data-step="F30.1">
+    <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
+    <div class="topbar-end">
+      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><span class="user-email">learner@example.com</span></button>
+        <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
+          <div role="group" aria-labelledby="user-menu-label">
+            <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
+            <div class="dropdown-separator" role="separator"></div>
+            <a class="dropdown-item" role="menuitem" href="../account/prototype.html" data-step="F26.1">Аккаунт</a>
+            <a class="dropdown-item" role="menuitem" href="../sign-in/prototype.html#state-signed-out" data-step="F3.2">Выйти</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- F2.1 (session expired) lands in page-alert as on every page with the header (ia.md R2); not drawn here. -->
+  <div class="notifications" data-notifications data-region>
+    <h2 class="sr-only" id="notifications-heading" data-notifications-heading>Уведомления</h2>
+    <div class="live" role="alert" aria-live="assertive" data-live-key="page-alert"></div>
+    <div class="live" role="status" aria-live="polite" data-live-key="page-status"></div>
+  </div>
+
+  <div class="frame">
+    <nav class="sidebar" aria-label="Меню" data-region data-step="F30.2">
+      <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html" aria-current="page">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li data-state="default first-run course-empty progress-error"><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li data-state="default first-run course-empty progress-error"><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+              <li data-state="course-empty"><a class="nav-link" href="../catalog/prototype.html#state-no-lessons">Пробный курс</a></li>
+            </ul></li>
+        </ul>
+    </nav>
+
+    <main class="page" id="main" tabindex="-1" data-region>
+      <div class="column my-courses">
+        <h1 id="my-courses-title" tabindex="-1">Мои курсы</h1>
+
+        <!-- F31 error: the root cannot be read. The Alert takes the table's place; its title is an h2, tabindex="-1",
+             the focus target when the re-read fails again; when it loads, focus goes to the h1. -->
+        <div class="alert" data-variant="destructive" data-state="error">
+          <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+          <h2 class="alert-title text-sm" id="root-error-title" tabindex="-1">Не удалось загрузить курсы</h2>
+          <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" data-goto-state="default" data-focus="#my-courses-title">Повторить</button></div>
+        </div>
+
+        <!-- F31.1-F31.2: one row per course in the root's order; "Курс" a link to the course page, "Прогресс" the
+             course line (frame-and-steps.md "Module and course lines"). -->
+        <div class="table-container" data-step="F31.1" data-state="default first-run course-empty progress-error">
+          <table class="table">
+            <thead><tr><th scope="col">Курс</th><th scope="col">Прогресс</th></tr></thead>
+            <tbody data-step="F31.2">
+              <tr data-state="default course-empty"><td><a href="../catalog/prototype.html" data-step="F31.3">ИИ для разработчиков</a></td><td><div class="course-line"><p id="mc-1">Пройдено уроков: 1 из 37</p><div class="progress" role="progressbar" aria-labelledby="mc-1" aria-valuemin="0" aria-valuemax="37" aria-valuenow="1" aria-valuetext="1 из 37" style="--progress-value: 2.7%"><span class="progress-indicator"></span></div></div></td></tr>
+              <tr data-state="first-run"><td><a href="../catalog/prototype.html">ИИ для разработчиков</a></td><td><div class="course-line"><p id="mc-1f">Пока нет пройденных уроков</p><div class="progress" role="progressbar" aria-labelledby="mc-1f" aria-valuemin="0" aria-valuemax="37" aria-valuenow="0" aria-valuetext="0 из 37" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div></td></tr>
+              <tr data-state="progress-error"><td><a href="../catalog/prototype.html">ИИ для разработчиков</a></td><td><div class="course-line"><p class="icon-note"><span class="status-icon" data-status="info" aria-hidden="true"></span><span>Прогресс недоступен</span></p></div></td></tr>
+              <tr data-state="default course-empty"><td><a href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></td><td><div class="course-line"><p id="mc-2">Пройдено уроков: 5 из 34</p><div class="progress" role="progressbar" aria-labelledby="mc-2" aria-valuemin="0" aria-valuemax="34" aria-valuenow="5" aria-valuetext="5 из 34" style="--progress-value: 14.71%"><span class="progress-indicator"></span></div></div></td></tr>
+              <tr data-state="first-run"><td><a href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></td><td><div class="course-line"><p id="mc-2f">Пока нет пройденных уроков</p><div class="progress" role="progressbar" aria-labelledby="mc-2f" aria-valuemin="0" aria-valuemax="34" aria-valuenow="0" aria-valuetext="0 из 34" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div></td></tr>
+              <tr data-state="progress-error"><td><a href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></td><td><div class="course-line"><p class="icon-note"><span class="status-icon" data-status="info" aria-hidden="true"></span><span>Прогресс недоступен</span></p></div></td></tr>
+              <tr data-state="course-empty"><td><a href="../catalog/prototype.html#state-no-lessons">Пробный курс</a></td><td><div class="course-line"><p>В курсе пока нет готовых уроков</p></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
+    <div class="sheet-body">
+      <nav aria-labelledby="sheet-menu-title">
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html" aria-current="page">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li data-state="default first-run course-empty progress-error"><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li data-state="default first-run course-empty progress-error"><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+              <li data-state="course-empty"><a class="nav-link" href="../catalog/prototype.html#state-no-lessons">Пробный курс</a></li>
+            </ul></li>
+        </ul>
+      </nav>
+    </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
+  <div class="proto-chrome" lang="en">
+    <span>Prototype states:</span>
+    <nav data-state-index aria-label="Prototype states" class="row"></nav>
+    <span hidden data-state="default" data-state-label="default (F31)"></span>
+    <span hidden data-state="first-run" data-state-label="first run: nothing passed"></span>
+    <span hidden data-state="course-empty" data-state-label="a course with no ready lesson"></span>
+    <span hidden data-state="progress-error" data-state-label="progress cannot be read"></span>
+    <span hidden data-state="error" data-state-label="root error: Повторить loads"></span>
+  </div>
+</div>
+
+<script src="../../system/proto.js"></script>
+</body>
+</html>

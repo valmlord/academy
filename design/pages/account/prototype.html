@@ -6,25 +6,18 @@
   <title>Аккаунт</title>
   <link rel="stylesheet" href="../../system/tokens.css">
   <link rel="stylesheet" href="../../system/proto.css">
-  <style>
-    /* Page layout only; every value is a token or a proto.css scale step. */
-    .account-form { display: flex; flex-direction: column; gap: var(--space-4); }
-    .account-form + .account-form { padding-top: var(--space-6); border-top: 1px solid var(--border); }
-    .course-row h3 { font-size: var(--text-base); line-height: var(--text-base-line); }
-    /* The password Field of the delete AlertDialog: one step below the description (README AlertDialog). */
-    .delete-field { margin-top: var(--space-4); }
-  </style>
 </head>
 <body>
-<div class="app">
+<div class="app" data-shell="frame">
   <a class="skip-link" href="#main">К содержимому</a>
 
-  <!-- The #220 top bar (ia.md A218-3) with the #223 user menu. aria-current on neither top-bar link; the
-       menu item "Аккаунт" carries it on this page. -->
-  <header class="topbar" data-region>
-    <a class="topbar-brand" href="../dashboard/prototype.html#state-courses-two">Академия</a>
-    <nav class="topbar-nav"><a href="../dashboard/prototype.html#state-courses-two">Главная</a></nav>
+  <!-- The header of every page (README "Header rules", frame-and-steps.md A525-8): no nav, no aria-current.
+       "Меню" shows below SIDEBAR_BREAKPOINT only (proto.css). -->
+  <header class="topbar" data-region data-step="F30.1">
+    <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
     <div class="topbar-end">
+      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
       <div class="dropdown">
         <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><span class="user-email">learner@example.com</span></button>
         <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
@@ -45,113 +38,100 @@
     <div class="live" role="alert" aria-live="assertive" data-live-key="page-alert"></div>
   </div>
 
-  <main id="main" class="page" tabindex="-1" data-region>
-    <div class="column" data-step="F26.2">
-      <h1>Аккаунт</h1>
-
-      <section class="card" aria-labelledby="profile-title">
-        <div class="card-header"><h2 class="card-title" id="profile-title">Профиль</h2></div>
-
-        <form class="account-form" id="name-form" novalidate>
-          <div class="field" data-step="F27.1">
-            <label class="label" for="name">Имя</label>
-            <input class="input" id="name" name="name" type="text" autocomplete="name" value="Анна">
-            <p class="field-error" id="name-error" data-state="field-error">Введите имя</p>
-          </div>
-          <div class="card-footer">
-            <button class="button" type="submit" id="name-submit"><span class="spinner" aria-hidden="true" data-state="saving"></span><span id="name-submit-label">Сохранить</span></button>
-          </div>
-          <!-- Message place of the name form: focus moves here when the text is set (ia.md R2). The server
-               error is the example for every message place of the page. -->
-          <div class="alert" role="group" tabindex="-1" aria-labelledby="name-saved-title" data-state="saved" data-message data-step="F27.2">
-            <span class="status-icon" data-status="success" aria-hidden="true"></span>
-            <p class="alert-title" id="name-saved-title">Имя сохранено</p>
-          </div>
-          <div class="alert" data-variant="warning" role="group" tabindex="-1" aria-labelledby="name-server-title" data-state="server-error" data-message>
-            <span class="status-icon" data-status="warning" aria-hidden="true"></span>
-            <p class="alert-title" id="name-server-title">Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.</p>
-            <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" id="name-retry">Повторить</button></div>
-          </div>
-        </form>
-
-        <form class="account-form" id="email-form" novalidate>
-          <div class="field">
-            <p class="label">Почта</p>
-            <p data-step="F27.5">learner@example.com</p>
-          </div>
-          <div class="field" data-step="F27.3">
-            <label class="label" for="new-email">Новая почта</label>
-            <input class="input" id="new-email" name="newEmail" type="email" autocomplete="email">
-            <p class="field-error" id="new-email-error" data-state="field-error">Введите почту в виде name@example.com</p>
-          </div>
-          <div class="card-footer">
-            <button class="button" type="submit" id="email-submit" data-variant="outline">Изменить почту</button>
-          </div>
-          <div class="alert" role="group" tabindex="-1" aria-labelledby="email-sent-title" data-state="saved" data-step="F27.4">
-            <span class="status-icon" data-status="info" aria-hidden="true"></span>
-            <p class="alert-title" id="email-sent-title">Мы отправили ссылку на new@example.com. Почта сменится, когда вы её откроете. Ссылка действует 1 час.</p>
-          </div>
-        </form>
-      </section>
-
-      <section class="card" aria-labelledby="courses-title" data-step="F26.3">
-        <div class="card-header"><h2 class="card-title" id="courses-title">Мои курсы</h2></div>
-        <!-- Sample data: the dashboard's two courses (#state-courses-two there). Each line is the dashboard block's
-             heading link and course line with its Progress (A218-7, F18.1); no next-lesson link, no module rows. -->
-        <ul class="item-group">
-          <li>
-            <div class="item course-row">
-              <div class="item-content">
-                <h3 class="item-title"><a href="../catalog/prototype.html#state-courses-two">ИИ для разработчиков</a></h3>
-                <p class="item-description" id="course-1-line">Пройдено уроков: 1 из 34</p>
-                <div class="progress" role="progressbar" aria-labelledby="course-1-line" aria-valuemin="0" aria-valuemax="34" aria-valuenow="1" aria-valuetext="1 из 34" style="--progress-value: 2.9%"><span class="progress-indicator"></span></div>
-              </div>
-            </div>
-          </li>
-          <li>
-            <div class="item course-row">
-              <div class="item-content">
-                <h3 class="item-title"><a href="../catalog/prototype.html#state-stub-course">Пробный курс</a></h3>
-                <p class="item-description" id="course-2-line">Пока нет пройденных уроков</p>
-                <div class="progress" role="progressbar" aria-labelledby="course-2-line" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-valuetext="0 из 1" style="--progress-value: 0%"><span class="progress-indicator"></span></div>
-              </div>
-            </div>
-          </li>
+  <div class="frame">
+    <nav class="sidebar" aria-label="Меню" data-region data-step="F30.2">
+      <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+            </ul></li>
         </ul>
-      </section>
+    </nav>
 
-      <section class="card" aria-labelledby="password-title">
-        <div class="card-header"><h2 class="card-title" id="password-title">Пароль</h2></div>
-        <form class="account-form" id="password-form" novalidate>
-          <div class="field" data-step="F28.1">
-            <label class="label" for="current-password">Текущий пароль</label>
-            <input class="input" id="current-password" name="currentPassword" type="password" autocomplete="current-password">
-            <p class="field-error" id="current-password-error" data-state="field-error">Неверный текущий пароль</p>
-          </div>
-          <div class="field">
-            <label class="label" for="new-password">Новый пароль</label>
-            <input class="input" id="new-password" name="newPassword" type="password" autocomplete="new-password">
-            <p class="field-error" id="new-password-error" data-state="field-error">Пароль короче 8 символов</p>
-          </div>
+    <main id="main" class="page" tabindex="-1" data-region>
+      <div class="column" data-step="F26.2">
+        <h1>Аккаунт</h1>
+
+        <section class="card" aria-labelledby="profile-title">
+          <div class="card-header"><h2 class="card-title" id="profile-title">Профиль</h2></div>
+
+          <form class="account-form" id="name-form" novalidate>
+            <div class="field" data-step="F27.1">
+              <label class="label" for="name">Имя</label>
+              <input class="input" id="name" name="name" type="text" autocomplete="name" value="Анна">
+              <p class="field-error" id="name-error" data-state="field-error">Введите имя</p>
+            </div>
+            <div class="card-footer">
+              <button class="button" type="submit" id="name-submit"><span class="spinner" aria-hidden="true" data-state="saving"></span><span id="name-submit-label">Сохранить</span></button>
+            </div>
+            <!-- Message place of the name form: focus moves here when the text is set (ia.md R2). The server
+                 error is the example for every message place of the page. -->
+            <div class="alert" role="group" tabindex="-1" aria-labelledby="name-saved-title" data-state="saved" data-message data-step="F27.2">
+              <span class="status-icon" data-status="success" aria-hidden="true"></span>
+              <p class="alert-title" id="name-saved-title">Имя сохранено</p>
+            </div>
+            <div class="alert" data-variant="warning" role="group" tabindex="-1" aria-labelledby="name-server-title" data-state="server-error" data-message>
+              <span class="status-icon" data-status="warning" aria-hidden="true"></span>
+              <p class="alert-title" id="name-server-title">Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.</p>
+              <div class="alert-actions"><button class="button" type="button" data-variant="secondary" data-size="sm" id="name-retry">Повторить</button></div>
+            </div>
+          </form>
+
+          <form class="account-form" id="email-form" novalidate>
+            <div class="field">
+              <p class="label">Почта</p>
+              <p data-step="F27.5">learner@example.com</p>
+            </div>
+            <div class="field" data-step="F27.3">
+              <label class="label" for="new-email">Новая почта</label>
+              <input class="input" id="new-email" name="newEmail" type="email" autocomplete="email">
+              <p class="field-error" id="new-email-error" data-state="field-error">Введите почту в виде name@example.com</p>
+            </div>
+            <div class="card-footer">
+              <button class="button" type="submit" id="email-submit" data-variant="outline">Изменить почту</button>
+            </div>
+            <div class="alert" role="group" tabindex="-1" aria-labelledby="email-sent-title" data-state="saved" data-step="F27.4">
+              <span class="status-icon" data-status="info" aria-hidden="true"></span>
+              <p class="alert-title" id="email-sent-title">Мы отправили ссылку на new@example.com. Почта сменится, когда вы её откроете. Ссылка действует 1 час.</p>
+            </div>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="password-title">
+          <div class="card-header"><h2 class="card-title" id="password-title">Пароль</h2></div>
+          <form class="account-form" id="password-form" novalidate>
+            <div class="field" data-step="F28.1">
+              <label class="label" for="current-password">Текущий пароль</label>
+              <input class="input" id="current-password" name="currentPassword" type="password" autocomplete="current-password">
+              <p class="field-error" id="current-password-error" data-state="field-error">Неверный текущий пароль</p>
+            </div>
+            <div class="field">
+              <label class="label" for="new-password">Новый пароль</label>
+              <input class="input" id="new-password" name="newPassword" type="password" autocomplete="new-password">
+              <p class="field-error" id="new-password-error" data-state="field-error">Пароль короче 8 символов</p>
+            </div>
+            <div class="card-footer">
+              <button class="button" type="submit" id="password-submit" data-step="F28.2">Сменить пароль</button>
+            </div>
+            <div class="alert" role="group" tabindex="-1" aria-labelledby="password-changed-title" data-state="saved" data-step="F28.3">
+              <span class="status-icon" data-status="success" aria-hidden="true"></span>
+              <p class="alert-title" id="password-changed-title">Пароль изменён. На других устройствах выполнен выход.</p>
+            </div>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="exit-title">
+          <div class="card-header"><h2 class="card-title" id="exit-title">Выход и удаление</h2></div>
           <div class="card-footer">
-            <button class="button" type="submit" id="password-submit" data-step="F28.2">Сменить пароль</button>
+            <button class="button" type="button" data-variant="outline" id="sign-out">Выйти</button>
+            <button class="button" type="button" data-variant="destructive" id="delete-open" data-dialog-open="delete-dialog" data-step="F29.1">Удалить аккаунт</button>
           </div>
-          <div class="alert" role="group" tabindex="-1" aria-labelledby="password-changed-title" data-state="saved" data-step="F28.3">
-            <span class="status-icon" data-status="success" aria-hidden="true"></span>
-            <p class="alert-title" id="password-changed-title">Пароль изменён. На других устройствах выполнен выход.</p>
-          </div>
-        </form>
-      </section>
-
-      <section class="card" aria-labelledby="exit-title">
-        <div class="card-header"><h2 class="card-title" id="exit-title">Выход и удаление</h2></div>
-        <div class="card-footer">
-          <button class="button" type="button" data-variant="outline" id="sign-out">Выйти</button>
-          <button class="button" type="button" data-variant="destructive" id="delete-open" data-dialog-open="delete-dialog" data-step="F29.1">Удалить аккаунт</button>
-        </div>
-      </section>
-    </div>
-  </main>
+        </section>
+      </div>
+    </main>
+  </div>
 
   <dialog class="alert-dialog" id="delete-dialog" role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-description" data-open-in-states="delete-confirm" data-focus-fallback="#delete-open" data-step="F29.2">
     <form id="delete-form" novalidate>
@@ -169,10 +149,26 @@
     </form>
   </dialog>
 
+  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
+    <div class="sheet-body">
+      <nav aria-labelledby="sheet-menu-title">
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+            </ul></li>
+        </ul>
+      </nav>
+    </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
   <div class="proto-chrome" lang="en">
     <span>Prototype states:</span>
     <nav data-state-index aria-label="Prototype states" class="row"></nav>
-    <button class="button" type="button" data-variant="outline" data-size="sm" data-theme-toggle aria-pressed="false">Dark theme</button>
     <span hidden data-state="default" data-state-label="default (F26.2)"></span>
     <span hidden data-state="saving" data-state-label="saving"></span>
     <span hidden data-state="saved" data-state-label="saved (F27.2, F27.4, F28.3)"></span>

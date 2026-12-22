@@ -1,5 +1,13 @@
 # Lesson: acceptance notes
 
+From #525 normative for the practice step's internals only (environment, status bar, check bar, Проверки,
+history, quiz views); its layout (tabs, one page) is superseded by lesson-theory, lesson-quiz, lesson-practice
+(`frame-and-steps.md` A525-18), and its top bar ("Академия", "Главная", `aria-current` on "Главная") by the
+header of A525-8. Its links to the dashboard and the catalog point at the #525 pages and their state ids
+(dashboard `#state-default`, `#state-first-run`; catalog `#state-default`).
+The prototype still renders the old top bar `nav.topbar-nav` with no styles of its own: superseded by A525-8, kept
+unchanged on purpose (the page is not redrawn for #525).
+
 ## Route
 
 `/courses/[courseId]/lessons/[lessonId]`, left-pane tab in the query `?tab=theory|task|checks` before #36,
@@ -87,9 +95,9 @@ scroll as the learner left it.
 bar ("Академия", "Главная", "Курс"; `ia.md` R6 "Top bar by release") and the crumb "Курс": both are
 `data-state="m0"` variants, the crumb one in the same `li` as `#crumb-course`, with no id. No
 `data-goto-state` targets `#state-m0` or shows in it. From #220 the page draws no new state: the lesson
-course error is the catalog's `#state-course-error` until #220 and, from #220 ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)), the catalog's
-`#state-root-error`, the same composition with the A218-3 top bar and no "Другие курсы"; a pointer here, not
-a link.
+course error is the catalog's `#state-error` (from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9); from #525
+drawn inside the A525-8 frame, where the old `#state-course-error` and `#state-root-error` became this one state);
+a pointer here, not a link.
 
 **From #36, the 31 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
 lesson: `models-effort-quiz` "Квиз: effort, поверхности и локальные модели", 6 questions in file order (2
@@ -133,12 +141,12 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
    true, the line at 5 or 6 with a refusal: AC40, AC43); a 401 on load (AC54).
 6. Other sample progress (design #233 rule L4): the prototype draws one lesson, so these links open a state
    with the same courses and release but other sample progress. From #220: "Академия" and "Главная" open
-   `../dashboard/prototype.html#state-courses-two` (app route `/`, focus on arrival: none, page load); the
+   `../dashboard/prototype.html#state-default` (app route `/`, focus on arrival: none, page load); the
    course crumb opens `../catalog/prototype.html`, the catalog's default state (route
    `/courses/ai-for-developers`, focus: none); the prerequisite link (F6.3) opens `prototype.html`, this
    lesson's default state (route `/courses/ai-for-developers/lessons/intro-agent-loop`, focus: none). In
-   `#state-m0`: "Академия" and "Главная" open `../dashboard/prototype.html#state-first-run-until-220` (route
-   `/`, focus: none); the top-bar and crumb "Курс" open `../catalog/prototype.html#state-default-until-220`
+   `#state-m0`: "Академия" and "Главная" open `../dashboard/prototype.html#state-first-run` (route
+   `/`, focus: none); the top-bar and crumb "Курс" open `../catalog/prototype.html#state-default`
    (route `/courses/ai-for-developers`, focus: none).
 7. Module crumb of `#state-m0` (design #233 rule L1): `../catalog/prototype.html#introduction` opens the
    catalog's default state, drawn from #220, because proto.js joins no state and anchor; the app opens the
@@ -251,8 +259,7 @@ existing state with the Редактор panel its environment state gives (F12 
 `offline-audit` edited as the terminal transcript says. In the app code-server draws the workbench.
 
 The course error (the course cannot be read) is not drawn in this prototype: it is the catalog's
-`#state-course-error` inside `main` until #220, and its `#state-root-error` from #220 (States, the row for
-`../catalog/prototype.html#state-course-error`).
+`#state-error` inside `main` (States, the row for `../catalog/prototype.html#state-error`).
 
 ## Flows
 
@@ -397,8 +404,8 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 "Окружение" (right pane).
 
 - **Course cannot be read:** no panes, no switch, no handle and no check bar at any width; `main` holds only
-  the course error, in the catalog's column (`../catalog/prototype.html#state-course-error`; from #220
-  `#state-root-error`, [ES9](../../flows/ia.md#ES9)).
+  the course error, in the catalog's column (`../catalog/prototype.html#state-error`,
+  [ES9](../../flows/ia.md#ES9)).
 
 - **1280 (from 1024 px): two panes.** Grid columns: left `var(--split-left)` (presets 50 / 35 / 65 %; its
   limits are the effective ones of `lesson-environment.md` F9 "Split handle"), handle `0.75rem` with a 24 px hit area, right pane the rest.
@@ -534,7 +541,7 @@ enabled, status line empty), tab Теория.
 
 | Anchor | What it shows |
 |--------|---------------|
-| `../catalog/prototype.html#state-course-error` (the course cannot be read; F7 error states) | that composition inside `main`: only the destructive static Alert "Не удалось загрузить курс" (its title is the h1, `tabindex="-1"`) with "Повторить". It differs from the drawn catalog prototype state in three things only: `<title>` "Не удалось загрузить курс" (the catalog app sets the same `<title>`; the static catalog prototype keeps the course title); no `aria-current` on "Курс" or "Главная" (the catalog marks "Курс"); "Повторить" targets as in Interactions and keyboard (the course error retry bullet). "Курс" is left out while the course id is unknown, only when `course.yaml` itself cannot be read (ia.md R6, "Course id unknown"). A catalog state kept until #220. From #220 ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)): `../catalog/prototype.html#state-root-error`, the same Alert with the A218-3 top bar (no "Курс", `aria-current` on neither link); it differs from that catalog state in `<title>` (as above) and in the "Повторить" targets |
+| `../catalog/prototype.html#state-error` (the course cannot be read; F7 error states) | that composition inside `main`: only the destructive static Alert "Не удалось загрузить курс" (its title is the h1, `tabindex="-1"`) with "Повторить". It differs from the drawn catalog prototype state in three things only: `<title>` "Не удалось загрузить курс" (the catalog app sets the same `<title>`; the static catalog prototype keeps the course title); no `aria-current` on "Курс" or "Главная" (the catalog marks "Курс"); "Повторить" targets as in Interactions and keyboard (the course error retry bullet). "Курс" is left out while the course id is unknown, only when `course.yaml` itself cannot be read (ia.md R6, "Course id unknown"). From #220 ([ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)) and #525 the catalog's `#state-error` draws the same Alert inside the A525-8 frame (no "Курс", no "Главная" in the header, no `aria-current` there); the lesson's composition differs from it in `<title>` (as above) and in the "Повторить" targets |
 | `#state-theory` | default v1 lesson; running environment with the key hint. The "Локальные модели" code block (`#code-ollama`, longest line `export ANTHROPIC_BASE_URL=http://localhost:11434`, 48 characters) overflows at 320 and 375 px (`pre` `scrollWidth` / `clientWidth`: Chromium with classic scrollbars 437 / 271 and 437 / 326, WebKit with overlay scrollbars 447 / 286 and 447 / 341) and so is a Tab stop "Блок кода" after its "Копировать"; at 1280 px two-pane it fits (591 / 591 Chromium, 606 / 606 WebKit) and is no stop (README "Scrollable code", AC75) |
 | `#state-task` | Задание tab |
 | `#state-outcomes-collapsed` / `#state-outcomes-expanded` | three outcomes: first one plus "Показать все" / all three plus "Свернуть". The list collapses only with **more than two** outcomes (`lesson-environment.md` F7.1): one outcome, as in this lesson, or two show in full with no button |
@@ -615,6 +622,11 @@ items `aria-disabled`). "The seven attempts": "№ 7. 5 ноября, 15:05. П�
 ноября, 13:50. Сбой проверки, попытка не засчитана" (`warning`, plain item), "№ 1. 28 октября 2025, 13:30.
 Пройдено проверок: 1 из 1" (`success`), each button named as quoted and the plain item's text as quoted (the
 ". " joins of A72-19; the plain item has that name only while it has focus).
+
+The dashboard states this table names as deep-link sources (`#state-attempts`, `#state-attempts-mixed`,
+`#state-attempts-running-first`, `#state-cost`, `#state-cost-at-least`, `#state-cost-no-data`) are those of the
+#30-#335 dashboard prototype (`git show 5f52c87:design/pages/dashboard/prototype.html`); the #525 dashboard does not
+draw "Последние попытки" (dashboard notes, Flows), so they are provenance, not links.
 
 | Anchor | Moment | What it shows | Focus on load |
 |--------|--------|---------------|---------------|
@@ -823,8 +835,9 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   row "course crumb landing", which replaces R3's "the breadcrumb "Курс""); in one-pane mode `F6` lands on
   the switch tab "Урок" and the course crumb is the next Tab (the same row). Until #220 (`#state-m0`) the
   landing is the breadcrumb "Курс", not the top-bar link. With the course unreadable,
-  `main` is the `F6` stop and lands on "Повторить". That row is the catalog's `#state-course-error` cycle,
-  checked there, not in this prototype (kept until #220; from #220 its `#state-root-error`, catalog AC19). The cycle is off while any menu or modal dialog is open (`ia.md` R3; the prototype's
+  `main` is the `F6` stop and lands on "Повторить". That row is the catalog's `#state-error` cycle,
+  checked there, not in this prototype (catalog notes, Interactions and keyboard, `F6`; the #220 measurement was AC19
+  of the #30-#335 catalog notes, `git show 5f52c87:design/pages/catalog/acceptance.md`). The cycle is off while any menu or modal dialog is open (`ia.md` R3; the prototype's
   "Действия" menu is not modal: Prototype limitations, item 10). From the split
   handle (no region) `F6` goes to the next region in DOM order ("Окружение").
 - **Tab order (R4):** with the course read: "К содержимому"; top bar; "Уведомления" when non-empty
@@ -1357,7 +1370,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | 6 | any value; the check state cannot be read | the check-state error: h3 "Не удалось загрузить результаты проверок", "Повторить", no check rows, no history section | the error h3 | not drawn (AC113) |
   | 7 | any value; the Проверки tab is not shown (before #35, or no check the platform runs) | the `tab` fallback: Теория, or Задание | not moved | `#state-no-checks`, `#state-m0` |
   | 8 | any value; the URL is not-found way (4), from #220 way (3) or (4) (`ia.md` page inventory) | the not-found page | not moved | `../not-found/prototype.html` |
-  | 9 | any value; the course cannot be read (from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)) | the lesson course error (F7) | its rules | `../catalog/prototype.html#state-course-error`; from #220 `#state-root-error` |
+  | 9 | any value; the course cannot be read (from #220 [ES8](../../flows/ia.md#ES8), [ES9](../../flows/ia.md#ES9)) | the lesson course error (F7) | its rules | `../catalog/prototype.html#state-error` |
   | 10 | any value; the session expired | F2; `next` keeps `tab` and `attempt` | after sign-in, rows 1-9 | `#state-session-expired` |
 
   The focus move happens once, on load; a background re-read never moves focus. Arriving from a "Где
@@ -1370,9 +1383,9 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | "Аккаунт" (F26.1, from #223) | `/account` | `../account/prototype.html` |
   | "Выйти" (F3.2) | sign out, then `/sign-in`, which shows "Вы вышли" (F3.3) | `../sign-in/prototype.html#state-signed-out` |
   | course crumb `#crumb-course` (from #220, F22.2), "Открыть курс" (environment rejected) | `/courses/[courseId]`, the URL's course (`ia.md` "Rules (#218)" row "course of each control"); neither is rendered while the course cannot be read | `../catalog/prototype.html` (course crumb: Prototype limitations item 6) |
-  | until #220 (`#state-m0`): breadcrumb "Курс", top bar "Курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); replaced from #220 by the course crumb (A218-8) and no top-bar "Курс" (A218-3) | `../catalog/prototype.html#state-default-until-220` (item 6) |
+  | until #220 (`#state-m0`): breadcrumb "Курс", top bar "Курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); replaced from #220 by the course crumb (A218-8) and no top-bar "Курс" (A218-3) | `../catalog/prototype.html#state-default` (item 6) |
   | breadcrumb module | `/courses/[courseId]#<moduleId>` (`ia.md`, A6; module 00 is `introduction`) | `../catalog/prototype.html#introduction` (`#state-m0`: item 7) |
-  | "Академия", "Главная" | `/` | from #220 `../dashboard/prototype.html#state-courses-two`; `#state-m0` `../dashboard/prototype.html#state-first-run-until-220` (item 6) |
+  | "Академия", "Главная" | `/` | from #220 `../dashboard/prototype.html#state-default`; `#state-m0` `../dashboard/prototype.html#state-first-run` (item 6) |
   | prerequisite lesson link (F6.3) | `/courses/[courseId]/lessons/[lessonId]` of that lesson | `prototype.html` (item 6) |
   | source links | the source URL, same tab | the source URL |
 
@@ -2593,7 +2606,8 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   from `/` the Card and a next-lesson link, from the catalog a lesson row and a prerequisite link; and Back to a lesson
   from `/` and from the catalog (the lesson opened by the document load that opened the check, then its "Главная" link
   or its course crumb, Back to the lesson's entry). Each with the lesson read held and with none, 10 repetitions per
-  case, sampled and passed as catalog AC20; the page makes no focus move in the sampler's window.
+  case, sampled and passed as AC20 of the #30-#335 catalog notes (`git show 5f52c87:design/pages/catalog/acceptance.md`,
+  the navigation checks the #525 catalog notes do not restate); the page makes no focus move in the sampler's window.
 - AC105, a tab selection during a link navigation (#335, [NV2](../../flows/ia.md#NV2)): a lesson `?tab=task`, opened by
   the document load that opened the check, the course crumb with the catalog read held, "Теория" by click during the
   hold (the hold window); the same after the skip link. Before the arrival: the panel shown, `location.href` and
@@ -2657,8 +2671,8 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
 - AC112, the idle warning on a Back (#335, [NV6](../../flows/ia.md#NV6), [NV7](../../flows/ia.md#NV7)): a lesson opened
   by a lesson row of the catalog (the catalog opened by the document load that opened the check, with no fragment), the
   idle warning shown (a short warning time in the fixture), focus on "Продолжить работу", Back to the catalog's entry.
-  The arrival is a Back to the catalog of catalog AC20, bound by NV1, NV2 and NV7, with no fragment, so by catalog AC21
-  the catalog makes no focus move. Per frame: whether the warning is in "Уведомления", whether `main` is the lesson's,
+  The arrival is a Back to the catalog as in AC20 of the #30-#335 catalog notes (`5f52c87`), bound by NV1, NV2
+  and NV7, with no fragment, so by their AC21 the catalog makes no focus move. Per frame: whether the warning is in "Уведомления", whether `main` is the lesson's,
   `document.activeElement` and the announcer's text. Passes when NV6 and NV7 hold over them; focus is never the target's
   `main`.
 - AC113, the check state cannot be read (#406, `checks.md` B28-B30; from #34, row 6 from #35): with the page's

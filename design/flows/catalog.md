@@ -9,6 +9,11 @@ Module sections, not module pages, because `ai-for-developers` has six modules o
 shows the whole course at once (decision A6 in the #50 design notes). "Open a module" in #30's e2e means following the
 module link to its section.
 
+From #525 this page is the course page of `frame-and-steps.md` F33 (A525-15): modules as groups with no
+module list and no "Доступен" per line, lesson lines with status icons and the "Следующий урок" marker,
+no lesson type, no "Другие курсы"; a lesson link opens the bare lesson URL, which picks the step (A525-3),
+not Теория (F5.4). F6 holds unchanged on every step page.
+
 ## F5: Find a lesson in the catalog
 
 **Goal:** see what the course contains and open a chosen lesson. Source: #30; G1.
@@ -34,7 +39,7 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
    начат", "В процессе", "Пройден", "Не пройден"; all four by rule R5, "Не пройден" only once checks can
    close, D1; a lesson with no counted check "Не начат" or "В процессе", or "Пройден" when it was passed
    before a deploy left it with no counted check, because "Пройден" is sticky, ADR-0007 rules 4 and 8, `ia.md`
-   R5), and a prerequisites note when one is not passed (F6). Every visible lesson is listed, counted or not
+   R5), and a prerequisites note when one is not passed (F6; from #525 by the course-page rule in F6.1). Every visible lesson is listed, counted or not
    (#101 D6: the dashboard skips the lessons with no counted check, the catalog does not), with no mark of its own
    for a lesson with no counted check, because the row's fields are a fixed set and the lesson page says it
    (`checks.md`, "A lesson with no counted check").
@@ -64,7 +69,8 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
   id is unknown (`course.yaml` unreadable, so only an unmatched path can reach it) it has no "Открыть
   курс" and no "Курс": `main` holds the h1 and the sentence, `F6` lands on `main` itself, and the way on
   is "Главная" in the top bar, because every course page would show the course error. From #220: `ia.md`
-  A218-3, A218-12.
+  A218-3, A218-12. From #525 the way on is "Академия" in the header or "Главная" in the sidebar or the
+  Sheet "Меню" (`frame-and-steps.md` A525-8).
 - Progress cannot be read: lessons show no learner status and no prerequisite note (whether a
   prerequisite is passed is progress data, F6 error states), and a muted line "Прогресс недоступен" once
   at the top; lessons stay openable.
@@ -99,7 +105,13 @@ is not passed.
 **Steps (3):**
 
 1. F6.1 Learner sees on the lesson row a muted note "Сначала пройдите: <lesson title>" (one link per
-   missing lesson).
+   missing lesson). From #525, on the course page only (`frame-and-steps.md` F33), the row shows the note
+   when it is the next lesson (ADR-0007 rule 8) and a prerequisite is not passed, or when a prerequisite
+   that is not passed is not the lesson directly above it in course order; a row whose only missing
+   prerequisite is the lesson directly above shows none. When the note shows, it names every missing
+   lesson. Because every course chains its lessons, so a note under each row would repeat what the order
+   already says (orchestrator decision in #525, author phase); the next lesson keeps it, because that is
+   the row the learner is about to open. The lesson page's alert (F6.2) is unchanged.
 2. F6.2 Learner opens the lesson anyway; the lesson page shows the same note as a non-blocking alert above
    the theory, with links to the missing lessons.
 3. F6.3 Learner either follows a link to the missing lesson or keeps reading.
@@ -116,7 +128,8 @@ needs reliable progress data that M0 does not have (#29 "progress empty for now"
   prerequisite would be wrong for the passed ones. In the catalog the muted line "Прогресс недоступен"
   says why.
 
-**Empty states:** no prerequisites, or all passed: no note.
+**Empty states:** no prerequisites, or all passed: no note. From #525 on the course page also: the only
+missing prerequisite is the lesson directly above, and the row is not the next lesson (F6.1).
 
 **Exit:** F6.3.
 

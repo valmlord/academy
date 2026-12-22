@@ -109,6 +109,10 @@ asked for "Мои курсы" there.
    dashboard block heading's link, A218-7), and the dashboard's course line with its Progress (F18.1),
    or the empty-form text of the block ("Rules (#218)" row "course block").
 
+From #525 the section "Мои курсы" leaves this page, and F26.2 lists "Профиль", "Пароль", "Выход и
+удаление"; the list is the my-courses page (`frame-and-steps.md` A525-13, F31), so F26.3 and the error and
+empty texts below apply only until then.
+
 **Success:** F26.2. **Errors:** the root cannot be read: "Не удалось загрузить курсы" in the section,
 no retry (a reload retries). **Empty:** a course with no counted lesson shows its block's empty text.
 **Exit:** a course link, the top bar, "Выйти" in "Выход и удаление" (F3.3).

@@ -15,6 +15,12 @@ volume, Docker Desktop required), ADR-0010, ADR-0011, research §3, §5, §8. #1
 are in `checks.md`, the quiz
 in `quiz.md`, the mentor in `mentor.md`.
 
+From #525 (`frame-and-steps.md`) this page is three step pages: the theory step takes F7's Теория (F34),
+the quiz step the Квиз tab (F35), and the practice step keeps everything else of this file with the left
+pane's tabs "Задание" and "Проверки" (F36, A525-18). Layout by width, one-pane mode, F8-F12 and every rule
+below hold on the practice step; "the lesson page" in them reads "the practice step", except F10's idle
+warning, which every step page of the lesson shows while its environment runs (A108-8).
+
 "Окружение" (English: environment) is the running container, "рабочая папка" is its files (decision A1 in
 the #50 design notes). A lesson without the `workspace` field in `lesson.yaml` has no environment and no
 "Окружение" region; the left pane takes the full width.
@@ -79,7 +85,9 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
 ("theory ... starts from a concrete problem"; "task ... what to do and how to tell that it is done");
 #30 e2e "see the theory"; G2.
 
-**Entry:** F4.3, F5.4, from #220 F20.3, or a direct link to the lesson.
+**Entry:** F4.3, F5.4, from #220 F20.3, or a direct link to the lesson. From #525: F34 (theory) and F36
+(task; on a lesson with no practice step the quiz step's "Задание" block, open on arrival, A525-17); the lesson type and "Чему научитесь" expanded by default leave the header (`frame-and-steps.md`
+A525-16).
 
 **Steps (5):**
 
@@ -136,7 +144,8 @@ Rule R2 in `ia.md` names every live container on this page and how it is inserte
 page opens on Задание. A lesson with no sources: the "Источники" block is not shown.
 
 **Exit:** F7.5 into F9; F13 via "Проверить"; breadcrumbs to the catalog (from #220 F22). From the course error:
-"Повторить", or "Главная" / "Курс" in the top bar (R6) until #220; from #220 `ia.md` [ES8](ia.md#ES8), [ES9](ia.md#ES9).
+"Повторить", or "Главная" / "Курс" in the top bar (R6) until #220; from #220 `ia.md` [ES8](ia.md#ES8), [ES9](ia.md#ES9);
+from #525 "Академия" in the header or the Sheet "Меню" (`frame-and-steps.md` A525-8).
 
 **Keyboard path:** the tab list is one Tab stop, arrow keys switch tabs (WAI-ARIA tabs), Tab moves into
 the tab panel. "Содержание" links are in order; Enter moves focus to the heading. A code block is "Копировать", then
@@ -196,7 +205,10 @@ create, start); ADR-0002; G2.
 
 **Entry:** the lesson page opens (F7.1) for a lesson with the `workspace` field. The environment starts
 automatically, because the learner opened the lesson to practise, #31 create is idempotent, and starting
-while the learner reads hides the wait (decision A10).
+while the learner reads hides the wait (decision A10). From #525 A10 is superseded: the environment starts
+when the practice step opens, never on the theory or quiz step, because the idle stop would end an
+environment started while the learner reads and, from ADR-0015, the practice may be closed
+(`frame-and-steps.md` A525-5); in the `gated` state nothing starts.
 
 **Steps (4):**
 
@@ -424,7 +436,10 @@ platform restart").
 2. F10.2 Learner presses "Продолжить работу" (counts as activity) or ignores it.
 3. F10.3 After the stop the status bar reads "Окружение остановлено. Файлы в рабочей папке сохранены.
    Запущенные процессы завершены." with "Запустить снова"; the idle warning's text is cleared from
-   "Уведомления" (R2; focus moves as R2 says when it was inside).
+   "Уведомления" (R2; focus moves as R2 says when it was inside). From #525 this is the practice step's
+   stop; on the theory and quiz steps, which have no status bar, the warning's text is replaced by the idle
+   stop line with "Открыть практику", and focus in the warning moves to that link (`frame-and-steps.md` F36
+   time limits, "The stop, by step type").
 4. F10.4 Learner presses "Запустить снова" (or opens the lesson again, which starts it automatically,
    F8.1); the terminal opens a new session in the same working folder.
 
@@ -456,7 +471,9 @@ terminal input, a terminal resize and terminal output while a browser is attache
 run (from its start to its end), "Продолжить работу", and from #40 input in the editor (F12 time limits,
 ADR-0012 item 7). Output while no browser is attached does not
 count, so an agent left working with every tab of the lesson closed can be stopped mid-run
-([A108-8](#A108-8)). A countdown of the session lifetime is not shown (F2).
+([A108-8](#A108-8)). From #525 the warning shows on every step page of the lesson while its environment
+runs, and on the theory and quiz steps the stop replaces it with the idle stop line (F10.3; A108-8;
+`frame-and-steps.md` F36 time limits). A countdown of the session lifetime is not shown (F2).
 
 ## F11: Reset the working folder or restart the environment
 
@@ -710,7 +727,11 @@ A108-11 were decided for #108 by the orchestrator on Stepan's behalf, from the s
   of the current state at the answer, [A456-2](#A456-2)). Stated in: F8.2; F9 error states; `ia.md` R3.
 - <a id="A108-8"></a>**A108-8. Activity is what the service counts.** Because the service owns the idle
   stop (ADR-0010 item 9 as amended). The case left: an agent working with every tab of the lesson closed can
-  be stopped. Stated in: F10 time limits.
+  be stopped. From #525 the warning shows on every step page of the lesson while its environment runs
+  (theory, quiz and practice step), not only where the environment panel is drawn, because reading the
+  theory again or taking the quiz between runs counts no activity and the WCAG 2.2.1 warning must still
+  reach the learner; the case left widens to every step page of the lesson closed or another page shown
+  (`frame-and-steps.md` F36 time limits). Stated in: F10 time limits.
 - <a id="A108-9"></a>**A108-9. A reset that failed shows the F8 error only.** As shipped (#106 item 12),
   because the "Рабочая папка сброшена" note shows only after a reset that finished, and after an error the
   page cannot tell a deleted folder from one that was kept. Stated in: F11 error states.

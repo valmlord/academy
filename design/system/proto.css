@@ -77,17 +77,23 @@
   --progress-value: 0%;
   /* The score bar pass-mark position, K / Q (#517), set inline like --progress-value. */
   --mark-value: 0%;
-  /* Where the sticky quiz strip and the navigator rail stop (#517), from the scroll container's padding
-     edge: 0 by default; a scroll area with top padding sets minus that padding, so the strip sits flush at
-     the scrollport top; a page that scrolls under a fixed bar sets that bar's height. */
+  /* Where the sticky quiz strip stops (#517), from the scroll container's padding edge: 0 by default (a step
+     page scrolls as a document, and its header is not sticky); a scroll area with top padding sets minus that
+     padding, so the strip sits flush at the scrollport top. */
   --quiz-sticky-top: 0px;
-  /* The rail layout (#517): the question column at most 46rem (a 70ch prose measure plus the card padding),
-     the navigator rail 17rem (five 2.25rem squares with four space-3 gaps, the space-5 padding and the
-     border: 16.9rem). */
-  --quiz-main-max: 46rem;
-  --quiz-rail-width: 17rem;
-  /* The rail quiz's full width: the column of a lesson with no environment, so its header lines up with it. */
-  --lesson-column-max: calc(var(--quiz-main-max) + var(--space-8) + var(--quiz-rail-width));
+  /* The signed-in frame and the step pages (#525, README "Spacing scale", "Frame and step layout"). Widths only:
+     a custom property cannot be read in a media query, so the two breakpoints are written as numbers in the
+     media queries below, each with its name in a comment:
+       SIDEBAR_BREAKPOINT 64rem (1024px, Tailwind lg): the sidebar shows from here, the "Меню" Sheet below.
+       RAIL_BREAKPOINT 80rem (1280px, Tailwind xl): the rail shows from here; below it "Далее" and "Уроки модуля"
+       sit in the step header. */
+  /* shadcn Sidebar's SIDEBAR_WIDTH (16rem). */
+  --sidebar-width: 16rem;
+  /* The rail: "Далее" at full width and lesson titles of up to about 30 characters on one line. */
+  --rail-width: 18rem;
+  /* The readable step column (theory text, the quiz, the task block): 44rem, about 700px, which holds the
+     70ch prose measure of the system font stack with room for the question card's padding. */
+  --step-column-max: 44rem;
   /* The handle column is the full 24px target (WCAG 2.5.8), so the handle never overlaps a pane's
      scrollbar. */
   --handle-width: var(--hit-min);
@@ -127,7 +133,10 @@ body { margin: 0; min-height: 100vh; background: var(--background); color: var(-
 
 [hidden] { display: none !important; }
 
-h1, h2, h3, h4 { margin: 0; font-weight: 600; }
+/* h5 and h6 take the h4 look (text-base): rendered Markdown can reach them (task.md under the quiz step's
+   "Задание" block, #525), and the UA's 0.83em and 0.67em are off the type scale. */
+h1, h2, h3, h4, h5, h6 { margin: 0; font-weight: 600; }
+h5, h6 { font-size: var(--text-base); line-height: var(--text-base-line); }
 h1 { font-size: var(--text-2xl); line-height: var(--text-2xl-line); }
 h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
 h3 { font-size: var(--text-lg); line-height: var(--text-lg-line); }
@@ -382,6 +391,11 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
    rule select the exact value "running"; never select it by prefix or substring, or they reach this one. */
 .status-icon[data-status="running-still"] { color: var(--info); border-right-color: transparent; }
 .status-icon[data-status="muted"] { color: var(--muted-foreground); border-style: dotted; }
+/* Lesson status "В процессе" (#525): a --primary ring with its right half filled 2px inside it, as lucide
+   `contrast`, a shape no other status uses; progress is the accent's job. */
+.status-icon[data-status="partial"] {
+  color: var(--primary); padding: 2px; background: linear-gradient(90deg, transparent 50%, currentColor 50%) content-box;
+}
 /* The review mark "Ваш ответ": a solid ring with a dot, in --foreground. Its shape differs from the check
    mark of "Верный ответ" (success) and from every status, because the mark is the learner's choice, not a
    result. */
@@ -434,6 +448,7 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
     forced-color-adjust: none; color: CanvasText; border-color: CanvasText; background: Canvas;
   }
   .status-icon[data-status="running"], .status-icon[data-status="running-still"] { border-right-color: transparent; }
+  .status-icon[data-status="partial"] { background: linear-gradient(90deg, Canvas 50%, CanvasText 50%) content-box; }
 }
 
 /* ---------- DropdownMenu ---------- */
@@ -651,27 +666,42 @@ dialog.alert-dialog::backdrop { background: var(--scrim); }
 /* ---------- Composition: page shell and top bar ---------- */
 
 .app { display: flex; flex-direction: column; min-height: 100vh; }
+/* The header (#525, A525-8; "header" is the bar earlier text calls the top bar): "Академия", "Меню", then
+   .topbar-end with the theme toggle and the user menu. It is not sticky at any width, so it never covers a
+   focused element (WCAG 2.4.11); the step rail and the exam strip are the only sticky parts of a page. */
 .topbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); min-height: var(--topbar-height);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: var(--topbar-height);
   padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); background: var(--background);
 }
 .topbar-brand { font-weight: 600; text-decoration: none; color: var(--foreground); }
-.topbar-nav { display: flex; flex-wrap: nowrap; gap: var(--space-1); }
-.topbar-nav a {
-  padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-md);
-  color: var(--muted-foreground); text-decoration: none; font-size: var(--text-sm); line-height: var(--text-sm-line);
+/* "Меню": a ghost sm Button with the lucide menu icon and its word. Shown on every lesson step page; on a frame
+   page only below SIDEBAR_BREAKPOINT, where the sidebar is folded into the Sheet. */
+.topbar-menu { margin-left: calc(-1 * var(--space-2)); }
+@media (min-width: 64rem) { /* SIDEBAR_BREAKPOINT */
+  .app[data-shell="frame"] .topbar-menu { display: none; }
 }
-.topbar-nav a:hover { color: var(--foreground); background: var(--accent); }
-.topbar-nav a[aria-current="page"] { color: var(--foreground); }
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+/* "Тёмное оформление": shadcn Toggle, default variant (no border at rest). It is pressed on every page in the
+   dark scheme, so its pressed look is not the Toggle's --primary edge (that would put the accent in every dark
+   header): pressed draws the --input edge (3.641:1 / 3.606:1 on --background) around the --muted fill, so an
+   outline appears and the fill changes, and the moon icon stays. */
+.topbar .toggle[data-theme-toggle][aria-pressed="true"] { border-color: var(--input); box-shadow: none; background: var(--muted); }
+/* The words of a header control that fold to its icon on a narrow screen: visually hidden below 48rem, so the
+   control keeps its name (WCAG 2.5.3 holds: an icon-only control has no visible words to match). */
+@media (max-width: 47.99rem) {
+  .topbar-label {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+}
 /* The email is cut with an ellipsis only visually: the button's accessible name is the full text, and
    the menu's .dropdown-label shows it in full. */
 .user-email { display: block; min-width: 0; max-width: 14rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Below 480px the bar keeps one row down to 375px: brand, nav and a 6rem email with space-2 gaps take
-   370px of 375px. At 320px, or at 400 % zoom, .topbar wraps and .topbar-end moves to a second row,
+/* Below 480px the header keeps one row down to 375px: brand, "Меню", the icon toggle and a 6rem email with
+   space-2 gaps. At 320px, or at 400 % zoom, .topbar wraps and .topbar-end moves to a second row,
    right-aligned (WCAG 1.4.10). */
 @media (max-width: 30rem) {
-  .topbar { gap: var(--space-2); }
+  .topbar { gap: var(--space-2); padding-inline: var(--space-3); }
   .user-email { max-width: 6rem; }
 }
 
@@ -735,15 +765,12 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 /* The lesson pane reads as a page (#517): space-6 above the header and the space-4 page gutter below 1024px
    (one pane, or a lesson with no environment), space-8 on every side from 1024px. Sticky offsets measure from
    the padding edge, so --quiz-sticky-top cancels the top padding: a stuck strip leaves no band of content
-   above it. A lesson with no environment has the whole width: its column (header, tabs, reading view and
-   quiz) is at most --lesson-column-max and centred, so every block in it shares one left edge. */
+   above it. From #525 no step page has a lesson pane without an environment (the theory and quiz steps use
+   .step-layout), so the #517 centred column of such a lesson is gone. */
 .pane[data-pane="lesson"] > .scroll-area { padding-top: var(--space-6); --quiz-sticky-top: calc(-1 * var(--space-6)); }
 @media (min-width: 64rem) {
   .lesson-layout:not(.is-one-pane) > .pane[data-pane="lesson"] > .scroll-area {
     padding: var(--space-8); --quiz-sticky-top: calc(-1 * var(--space-8));
-  }
-  .lesson-layout[data-environment="none"] > .pane[data-pane="lesson"] > .scroll-area {
-    padding-inline: max(var(--space-8), calc((100% - var(--lesson-column-max)) / 2));
   }
 }
 /* The environment pane scrolls as a whole, like the lesson pane's .scroll-area: its terminal keeps a
@@ -1090,13 +1117,15 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .question-card > .question > :is(h3, h4) > .verdict { color: var(--foreground); }
 .question-card > .question > .prose:first-of-type { font-size: var(--text-lg); line-height: var(--text-lg-line); }
 .question-card > .question > .choice-group, .question-card > .question > .review-options { margin-top: var(--space-2); }
-/* Footer: "Отметить вопрос" first (DOM order), "Назад" and "Далее" / "К отправке" pushed to the right. */
+/* Footer: "Отметить вопрос" first (DOM order, exam mode only), then "Предыдущий вопрос" and "Следующий вопрос" /
+   "К отправке" (exam) or "Отправить ответы" (ordinary, question Q) pushed to the right (A525-6, A525-7). */
 .quiz-footer {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
   padding-top: var(--space-5); border-top: 1px solid var(--border);
 }
 .quiz-footer-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
-/* In a narrow panel the toggle takes the first row and "Назад" / "Далее" share the second, equal width. */
+/* In a narrow panel the toggle takes the first row and the two move buttons share the second, equal width; a
+   pair that does not fit one row (320px) stacks, each button full width. */
 @container quiz (max-width: 30rem) {
   .quiz-footer-nav { flex: 1 1 100%; }
   .quiz-footer-nav > .button { flex: 1; }
@@ -1267,11 +1296,12 @@ html:has(> .editor-mock) { background: var(--terminal); }
   border-color: var(--destructive); box-shadow: inset 0 0 0 1px var(--destructive);
   background: color-mix(in oklab, var(--destructive) 6%, var(--background));
 }
-/* The pre-send summary on the question card surface: the heading with "Назад" on one row, then the retry
-   line, the lists and the send controls, each group the card's gap apart. */
+/* The pre-send summary on the question card surface: the heading with "Предыдущий вопрос" on one row, then the
+   error summary, the lists and the send controls, each group the card's gap apart. From #525 the retry line and
+   "Пройти заново" are in the result block (A525-7), so the summary has no retry group. */
 .quiz-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .quiz-summary-head > :is(h3, h4) { font-size: var(--text-lg); line-height: var(--text-lg-line); }
-.quiz-summary-retry, .quiz-summary-send { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.quiz-summary-send { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 .quiz-summary-send:has(> .alert:not([hidden])) { align-items: stretch; }
 .quiz-summary-send > .button { align-self: flex-start; }
 .quiz-summary { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -1281,25 +1311,11 @@ html:has(> .editor-mock) { background: var(--terminal); }
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Rail layout and loading skeleton (#517) ---------- */
-/* Without data-layout the parts stack (.quiz-body is a plain column). data-layout="rail" (an exam on a lesson
-   with no environment, desktop): the question column (.quiz-main, at most --quiz-main-max) and the navigator
-   rail (.quiz-rail, --quiz-rail-width) beside it; the .quiz is at most as wide as the two and starts at the
-   lesson column's left edge (the column, not the quiz, is centred), so the intro, the strip, the card and the
-   rail share the lesson header's edge. The stuck rail sits space-3 below
-   the strip's top, level with the strip's label. Below 64rem of quiz width (46 + 17 + the space-8 gap, rounded up) the rail falls under the
-   question. */
+/* ---------- Quiz body and loading skeleton (#517) ---------- */
+/* .quiz-body and .quiz-main are plain space-6 columns. The navigator stacks under the question at every width
+   (A525-6): the #517 rail layout (.quiz[data-layout="rail"], .quiz-rail, --quiz-rail-width) is retired, because
+   the right column of a step page belongs to the step rail. */
 .quiz-body, .quiz-main { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
-.quiz[data-layout="rail"] {
-  width: 100%; max-width: var(--lesson-column-max);
-}
-@container quiz (min-width: 64rem) {
-  .quiz[data-layout="rail"] .quiz-body {
-    display: grid; grid-template-columns: minmax(0, var(--quiz-main-max)) var(--quiz-rail-width);
-    align-items: start; gap: var(--space-8);
-  }
-  .quiz[data-layout="rail"] .quiz-rail { position: sticky; top: calc(var(--quiz-sticky-top) + var(--space-3)); }
-}
 
 /* Loading skeleton of the exam screen: the strip (label and bar) and one question card (eyebrow, two prompt
    lines, four option cards, the footer), aria-hidden; the load status container says "Загружаем". */
@@ -1316,7 +1332,302 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .quiz-skeleton .skeleton[data-shape="button"] { width: 25%; height: var(--control-height); }
 .quiz-skeleton .quiz-footer { justify-content: space-between; }
 
+/* ---------- Composition: the signed-in frame (#525, A525-8) ---------- */
+/* .app[data-shell="frame"] (dashboard, my-courses, catalog, account, not-found): the header, "Уведомления",
+   then .frame holding the sidebar nav "Меню" and main. From SIDEBAR_BREAKPOINT the sidebar is a
+   --sidebar-width column; below it the sidebar is not rendered (display: none: no Tab or F6 stop) and "Меню"
+   in the header opens the Sheet with the same list. Lesson step pages use .app[data-shell="step"] and have
+   no sidebar at any width. */
+.frame { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.frame > .sidebar { display: none; }
+@media (min-width: 64rem) { /* SIDEBAR_BREAKPOINT */
+  .frame { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+  .frame > .sidebar { display: block; }
+  /* Content starts beside the sidebar, not centred in what is left, with a wider gutter than the phone's. */
+  .frame > .page { margin: 0; padding: var(--space-10) var(--space-10) var(--space-16); }
+}
+
+/* Sidebar (custom, not shadcn Sidebar: README inventory). The sidebar-* tokens colour it; the list stays in view
+   while the page scrolls (sticky, scrolling by itself when it is taller than the window). */
+.sidebar { min-width: 0; background: var(--sidebar); color: var(--sidebar-foreground); border-right: 1px solid var(--sidebar-border); }
+.sidebar > .nav-list {
+  position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: var(--space-6) var(--space-3);
+}
+
+/* Nav list: one row look for the sidebar, both Sheets and the rail. A row is a link at least --control-height
+   tall (above the 24px target of WCAG 2.5.8), text-sm 400, no underline (a list of places, as .item). The
+   current place (aria-current="page") is marked three ways: weight 600, the accent surface and a 2px
+   --foreground bar at its start edge (README "Contrast runs"; the surface alone is 1.090:1). A nested list (the
+   courses under "Мои курсы", the steps of the current lesson) is indented behind a 1px --border rule at
+   space-5, under the status icon of a lesson row, so a step's name starts where the lesson title does. */
+.nav-list { display: flex; flex-direction: column; gap: var(--space-0-5); margin: 0; padding: 0; list-style: none; }
+.nav-list .nav-list { margin: var(--space-0-5) 0 0 var(--space-5); padding-left: var(--space-2); border-left: 1px solid var(--border); }
+.nav-link {
+  display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-md);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--foreground); text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.nav-link:hover { background: var(--accent); color: var(--accent-foreground); }
+.nav-link[aria-current="page"] {
+  background: var(--accent); color: var(--accent-foreground); font-weight: 600; box-shadow: inset 2px 0 0 var(--foreground);
+}
+.sidebar .nav-link { color: var(--sidebar-foreground); }
+.sidebar .nav-list .nav-list { border-left-color: var(--sidebar-border); }
+.sidebar .nav-link:hover, .sidebar .nav-link[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
+.sidebar .nav-link[aria-current="page"] { box-shadow: inset 2px 0 0 var(--sidebar-foreground); }
+/* A step mark after the step's name (A525-12): the icon one text-sm line tall, pushed to the row's end. */
+.nav-link > .status-icon:last-child { margin-left: auto; }
+
+/* ---------- Sheet (shadcn Sheet: a Radix Dialog drawn as a side panel) ---------- */
+/* The two Sheets of frame-and-steps.md, "Меню" (side left, where the sidebar is) and "Уроки модуля" (side
+   right, where the rail is). A native modal <dialog> in the prototype: focus trap, Esc and the return of focus
+   come from proto.js "AlertDialog". shadcn's width (w-3/4, sm:max-w-sm: 24rem), header padding (p-4) and title
+   (font-semibold) are kept; the close button is a ghost icon Button "Закрыть" (shadcn's opacity-70 X with the
+   sr-only "Close" would put opacity on a control), last in DOM, so focus opens on the first link. */
+dialog.sheet {
+  position: fixed; inset: 0 auto 0 0; width: min(75%, 24rem); max-width: none; height: 100%; max-height: none;
+  margin: 0; padding: 0; border: 0; border-right: 1px solid var(--border);
+  background: var(--background); color: var(--foreground); box-shadow: var(--shadow-md); overflow-y: auto;
+}
+dialog.sheet[data-side="right"] { inset: 0 0 0 auto; border-right: 0; border-left: 1px solid var(--border); }
+dialog.sheet::backdrop { background: var(--scrim); }
+.sheet-header { display: flex; flex-direction: column; gap: var(--space-1-5); padding: var(--space-4) var(--space-16) var(--space-2) var(--space-4); }
+.sheet-title { font-size: var(--text-lg); line-height: var(--text-lg-line); font-weight: 600; }
+.sheet-body { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-2) var(--space-3) var(--space-8); }
+.sheet-close { position: absolute; top: var(--space-3); right: var(--space-3); }
+
+/* ---------- Composition: step page layout and the rail (#525, A525-10, A525-16) ---------- */
+/* .app[data-shell="step"]: the header, "Уведомления", then .step-layout holding main (.step-main) and, after it
+   in DOM order, the rail nav "Навигация по модулю". Below RAIL_BREAKPOINT the rail is not rendered and the
+   step column is centred; from it the column and the rail sit side by side (space-12 apart) and the pair is
+   centred. The practice step takes the whole width (data-width="full"): its two panes need it. */
+.step-layout {
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-12);
+  width: 100%; max-width: calc(var(--step-column-max) + var(--space-12) + var(--rail-width) + var(--space-16));
+  margin-inline: auto; padding: var(--space-6) var(--space-4) var(--space-16);
+}
+.step-main { width: 100%; max-width: var(--step-column-max); min-width: 0; margin-inline: auto; }
+.step-layout[data-width="full"] { max-width: none; }
+.step-layout[data-width="full"] > .step-main { max-width: none; }
+.step-layout > .rail { display: none; }
+@media (min-width: 48rem) {
+  .step-layout { padding: var(--space-10) var(--space-8) var(--space-16); }
+}
+@media (min-width: 80rem) { /* RAIL_BREAKPOINT */
+  .step-layout { grid-template-columns: minmax(0, var(--step-column-max)) var(--rail-width); }
+  .step-layout[data-width="full"] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
+  .step-main { margin-inline: 0; }
+  /* Sticky beside the column, so it never covers main content (WCAG 2.4.11); a rail taller than the window
+     scrolls by itself. space-1 padding keeps the focus ring of its edge rows inside the scrollport. */
+  .step-layout > .rail {
+    display: block; position: sticky; top: var(--space-8); max-height: calc(100vh - var(--space-16));
+    overflow-y: auto; margin: calc(-1 * var(--space-1)); padding: var(--space-1);
+  }
+  .step-layout .step-header-nav,
+  .step-layout .step-end-nav { display: none; }
+}
+
+/* The rail: "Далее" first, then "Уроки модуля" (heading, module line, the list), then on the theory step
+   "Содержание". Sections are space-6 apart, each after a 1px --border rule. */
+.rail-body { display: flex; flex-direction: column; gap: var(--space-6); }
+.rail-next { width: 100%; }
+.rail-next[aria-disabled="true"] + .disabled-reason { margin-top: calc(-1 * var(--space-4)); }
+.rail-section { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); border-top: 1px solid var(--border); }
+.rail-heading { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; }
+.rail-section > .nav-list { margin-inline: calc(-1 * var(--space-3)); }
+
+/* Step header (A525-16): breadcrumb, h1.step-title (tabindex="-1", the focus target of a step change), below
+   RAIL_BREAKPOINT "Далее" and "Уроки модуля", then on the theory step "около N мин" and the closed
+   "Чему научитесь". The h1 is the largest text of the page: text-2xl on a phone, text-3xl from 48rem. */
+.step-header { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-8); }
+.step-title { font-size: var(--text-2xl); line-height: var(--text-2xl-line); font-weight: 600; overflow-wrap: break-word; }
+@media (min-width: 48rem) {
+  .step-title { font-size: var(--text-3xl); line-height: var(--text-3xl-line); }
+}
+.step-header-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* The end of a reading step's content (#525): below RAIL_BREAKPOINT a second "Далее" after "Источники" (theory)
+   and after the review list or the result block (quiz; a failed attempt's result on question Q's view counts),
+   never while a question with no result is shown, so a learner at the end of a long text goes on without
+   scrolling back to the step header. From RAIL_BREAKPOINT it is display: none (rule above): the sticky rail's
+   "Далее" is in view there. The same link Button as the header's, the gated form with its R1 reason under it.
+   Not on the practice step (README "Frame and step layout"). */
+.step-end-nav {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+  margin-top: var(--space-10); padding-top: var(--space-6); border-top: 1px solid var(--border);
+}
+.step-meta {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
+}
+/* A closed disclosure under a heading (the step header's and the course page's "Чему научитесь", the quiz
+   step's "Задание"): the heading holds a ghost sm Button with the chevron; the button's text lines up with
+   the column edge, its hover surface reaches into the gutter. */
+:is(h2, h3, h4, h5) > .collapsible-trigger[data-variant="ghost"] { margin-inline-start: calc(-1 * var(--space-3)); }
+.outcomes > :is(h2, h3, h4) > .collapsible-trigger { font-size: var(--text-sm); }
+
+/* "Задание" on the quiz step of a lesson with no practice step (A525-17): open on arrival, collapsible. A
+   bordered block (no fill, so inline code and code blocks keep their --muted surface) above question 1's
+   view. The block's heading (h2) holds the trigger "Задание"; task.md's own headings render one level under it
+   (h3 and below) at text-base 600, so the block reads as a part of the step, not a second page. */
+.task-block {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-3) var(--space-6) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-xl);
+}
+.task-block:has(> .task-block-body:not([hidden])) { padding-bottom: var(--space-6); }
+/* The trigger reads as the block's title (text-lg 600), one step above the task's own headings. */
+.task-block > :is(h2, h3, h4) > .collapsible-trigger { font-size: var(--text-lg); line-height: var(--text-lg-line); font-weight: 600; }
+.task-block-body > :first-child { margin-top: 0; }
+.task-block-body :is(h3, h4, h5, h6) { font-size: var(--text-base); line-height: var(--text-base-line); margin-top: var(--space-6); }
+@media (max-width: 30rem) {
+  .task-block { padding-inline: var(--space-4); }
+}
+
+/* ---------- Composition: course line and module line (frame-and-steps.md "Module and course lines") ---------- */
+/* Course line: the p that labels the course bar (role="progressbar", aria-labelledby it, aria-valuetext "N из M"),
+   or one line with no bar (no counted lesson, no visible lesson; "Прогресс недоступен" is an .icon-note).
+   Module line: "N из M уроков" over an aria-hidden bar space-1-5 tall (thinner than the course bar: a part of the
+   course), then the module row caption when it applies; or the caption alone. */
+.course-line { display: flex; flex-direction: column; gap: var(--space-2); min-width: 9rem; }
+.course-line > p { font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.course-line > p:only-child:not(.icon-note) { color: var(--muted-foreground); }
+.module-line {
+  display: flex; flex-direction: column; gap: var(--space-1-5);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
+}
+.module-line > .progress { height: var(--space-1-5); }
+/* The ordinary quiz's thin bar (A525-6), aria-hidden: no border, a --muted track. */
+.progress[data-size="thin"] { height: var(--space-1); border: 0; background: var(--muted); }
+
+/* Lesson status as an icon and its visible label (course page lines, the dashboard program): muted text-sm,
+   the icon one line tall. In the rail the label is the icon's hidden text instead (.sr-only-inline). */
+.lesson-status {
+  display: inline-flex; align-items: flex-start; gap: var(--space-1-5);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); white-space: nowrap;
+}
+
+/* Lesson line (course page F33.2, dashboard program F32.2): an Item link row on a grid, so the status icon, the
+   title block and .item-actions ("Следующий урок", the status label) keep their columns; below 30rem the actions
+   move under the title instead of squeezing it. */
+.item.lesson-line { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: start; column-gap: var(--space-3); row-gap: var(--space-2); }
+.lesson-line > .item-actions { justify-content: flex-end; }
+/* A prerequisite note under a lesson line starts where the title does. */
+.lesson-line + .item-note { padding-left: calc(var(--space-4) + 1.25rem + var(--space-3)); }
+@media (max-width: 30rem) {
+  .item.lesson-line { grid-template-columns: 1.25rem minmax(0, 1fr); }
+  .lesson-line > .item-actions { grid-column: 2; justify-content: flex-start; }
+}
+
+/* ---------- Table (shadcn Table) ---------- */
+/* The my-courses table (F31). shadcn's classes, with three departures: cells wrap (no whitespace-nowrap), so a
+   long course name never widens the page at 320px; cells pad space-4 by space-3 (p-2 upstream), for the airy
+   rows #525 asks for; rows have no hover surface (hover:bg-muted/50 upstream), because a row is not a target,
+   only the course link in it is. */
+.table-container { position: relative; width: 100%; overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; caption-side: bottom; font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.table th {
+  height: var(--space-10); padding: 0 var(--space-3); text-align: left; vertical-align: middle;
+  font-weight: 500; color: var(--foreground);
+}
+.table td { padding: var(--space-4) var(--space-3); vertical-align: middle; }
+.table thead tr, .table tbody tr { border-bottom: 1px solid var(--border); }
+.table tbody tr:last-child { border-bottom: 0; }
+.table td > a { font-weight: 500; }
+
+/* ---------- Ordinary quiz question view (A525-6) ---------- */
+/* The question's heading "Вопрос I из Q" (text-sm 600, tabular) over the thin bar, at the top of the question
+   card; then the prompt and the options as in exam mode. No navigator, no flag; the footer holds only
+   .quiz-footer-nav. */
+.question-progress { display: flex; flex-direction: column; gap: var(--space-2); }
+.question-progress > :is(h3, h4) { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- Composition: theory step (#525, A525-10) ---------- */
+/* .theory-text (tabindex="-1", the target of the text load error's retry) holds .toc, the text and .sources.
+   "Содержание" sits at the top of the text below RAIL_BREAKPOINT as a bordered block; from it the rail's
+   "Содержание" section takes over and the in-text copy is not drawn (display: none, so no duplicate links). */
+.theory-text:focus-visible { outline-offset: var(--focus-offset); }
+.theory-text .prose > :first-child { margin-top: 0; }
+.step-main .toc {
+  margin-bottom: var(--space-10); padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+@media (min-width: 80rem) { /* RAIL_BREAKPOINT */
+  .step-main .toc { display: none; }
+}
+/* The prerequisite Alert (F6.2) in the step header: space-2 more than the header's space-3 item gap. */
+.step-header .alert { margin-top: var(--space-2); }
+/* "Источники": the text's source list after the prose, on the prose measure, a 1px --border rule above it. The
+   lesson page (pre-#525) keeps its own page copy of .sources; this one is scoped to the step column. */
+.step-main .sources { max-width: var(--prose-measure); margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1px solid var(--border); }
+.step-main .sources > :is(h2, h3, h4) { font-size: var(--text-lg); line-height: var(--text-lg-line); }
+.step-main .sources ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.step-main .sources li + li { margin-top: var(--space-2); }
+
+/* ---------- Composition: quiz step (#525, A525-6, A525-17) ---------- */
+/* .quiz-step holds the "Задание" block and the quiz, space-8 apart; inside .quiz the parts keep the system's
+   space-6 (.quiz rule). The quiz's own h2 is text-xl, as the lesson's quiz panel heading. */
+.quiz-step { display: flex; flex-direction: column; gap: var(--space-8); }
+.quiz-step .quiz-intro > h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
+.quiz-step .question .alert { margin-block: var(--space-2); }
+
+/* ---------- Composition: practice working surface (#525, A525-18) ---------- */
+/* The practice step (.step-layout[data-width="full"]) is the IDE-like working surface: the lesson layout (two
+   panes, the check bar, the environment) is a bordered radius-xl box that fills the window under the header,
+   at least 34rem tall, beside the rail from RAIL_BREAKPOINT. The page gutters are tighter than the reading
+   steps' (space-4, then space-4 / space-6 from 48rem), so the panes get the width. Below the 30rem height
+   breakpoint the box grows with its content, as the lesson layout's document mode. */
+.step-layout[data-width="full"] { gap: var(--space-6); padding: var(--space-4); }
+@media (min-width: 48rem) {
+  .step-layout[data-width="full"] { padding: var(--space-4) var(--space-6) var(--space-6); }
+}
+.step-layout[data-width="full"] > .rail { top: var(--space-4); padding-top: var(--space-4); }
+.step-main > .lesson-layout {
+  height: calc(100vh - var(--topbar-height) - var(--space-10)); min-height: 34rem;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; background: var(--background);
+}
+@media (max-height: 30rem) {
+  .step-main > .lesson-layout { height: auto; }
+}
+.pane[data-pane="lesson"] .step-header { margin-bottom: var(--space-6); }
+.step-main .pane[data-pane="lesson"] .tabs-content > .prose > :first-child { margin-top: 0; }
+.checks-panel { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--prose-measure); }
+/* The gated practice step (ADR-0015): section.gated holds the step header and an Empty aligned to the column
+   start, not centred, so it reads under the h1. */
+.gated .empty { align-items: flex-start; text-align: left; }
+
+/* ---------- Composition: frame pages (#525, A525-8) ---------- */
+/* The column of each frame page (.column, space-8 by default) and its parts. */
+.dashboard { gap: var(--space-10); }
+.next-lesson { display: flex; flex-direction: column; gap: var(--space-2); }
+.next-lesson-title { font-size: var(--text-xl); line-height: var(--text-xl-line); font-weight: 600; }
+.course-summary { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-8); }
+.course-summary > div { flex: 1 1 18rem; }
+.program { display: flex; flex-direction: column; gap: var(--space-8); }
+.program-module { display: flex; flex-direction: column; gap: var(--space-3); }
+.program-module-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.program-module h3 { font-size: var(--text-base); line-height: var(--text-base-line); }
+.program-module .module-line { max-width: 20rem; }
+.my-courses { gap: var(--space-8); }
+.catalog { gap: var(--space-10); }
+.course-header { display: flex; flex-direction: column; gap: var(--space-3); }
+.course-header-line { max-width: 24rem; padding-top: var(--space-2); }
+.modules { display: flex; flex-direction: column; gap: var(--space-10); }
+.module-section { display: flex; flex-direction: column; gap: var(--space-3); }
+.module-section > h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
+.account-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.account-form + .account-form { padding-top: var(--space-6); border-top: 1px solid var(--border); }
+/* The password Field of the delete AlertDialog: one step below the description (README AlertDialog). */
+.delete-field { margin-top: var(--space-4); }
+
 /* ---------- Prototype chrome (state index, theme toggle): not part of the product ---------- */
+
+/* lesson-theory #state-narrow draws the form below RAIL_BREAKPOINT at any window width, so the folded rail can
+   be seen at 1440px too. The app has no such override: the breakpoint alone decides. */
+html[data-active-state="narrow"] .step-layout { grid-template-columns: minmax(0, 1fr); }
+html[data-active-state="narrow"] .step-layout > .rail { display: none; }
+html[data-active-state="narrow"] .step-layout :is(.step-header-nav, .step-end-nav) { display: flex; }
+html[data-active-state="narrow"] .step-main { margin-inline: auto; }
+html[data-active-state="narrow"] .step-main .toc { display: block; }
 
 .proto-chrome {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);

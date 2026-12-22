@@ -64,15 +64,18 @@
   var schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
   var themeChosenByHand = false;
 
+  // <html data-theme-fixed> (the gallery) keeps the theme the markup sets: both themes side by side. There a
+  // header toggle shows the theme of its own column and a press flips only its aria-pressed.
+  var isThemeFixed = root.hasAttribute("data-theme-fixed");
+
   function setTheme(isDark) {
     root.classList.toggle("dark", isDark);
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
-      button.setAttribute("aria-pressed", String(isDark));
+      var isPressed = isThemeFixed ? Boolean(button.closest(".dark")) : isDark;
+      button.setAttribute("aria-pressed", String(isPressed));
     });
   }
 
-  // <html data-theme-fixed> (the gallery) keeps the theme the markup sets: both themes side by side.
-  var isThemeFixed = root.hasAttribute("data-theme-fixed");
   if (!isThemeFixed) setTheme(schemeQuery.matches);
   schemeQuery.addEventListener("change", function (event) {
     if (!themeChosenByHand && !isThemeFixed) setTheme(event.matches);
@@ -599,11 +602,28 @@
     dialog.close();
   }
 
+  function isOutside(element, event) {
+    var box = element.getBoundingClientRect();
+    return (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    );
+  }
+
+  // A Sheet's button (Radix Dialog.Trigger) carries aria-expanded; it follows the dialog.
+  function setOpenerExpanded(opener, isExpanded) {
+    if (opener && opener.hasAttribute("aria-expanded"))
+      opener.setAttribute("aria-expanded", String(isExpanded));
+  }
+
   function openDialog(id, opener) {
     var dialog = document.getElementById(id);
     if (!dialog || typeof dialog.showModal !== "function") return;
     dialog.protoOpener = opener;
     dialog.showModal();
+    setOpenerExpanded(opener, true);
     var initial = dialogInitialControl(dialog);
     if (initial) initial.focus();
   }
@@ -619,6 +639,7 @@
       lastDialogCloseAt = performance.now();
       var opener = dialog.protoOpener;
       dialog.protoOpener = null;
+      setOpenerExpanded(opener, false);
       if (opener && isRendered(opener)) {
         opener.focus();
         return;
@@ -920,10 +941,28 @@
 
     var themeToggle = el.closest("[data-theme-toggle]");
     if (themeToggle) {
+      if (isThemeFixed) {
+        themeToggle.setAttribute(
+          "aria-pressed",
+          String(themeToggle.getAttribute("aria-pressed") !== "true"),
+        );
+        return;
+      }
       themeChosenByHand = true;
       setTheme(!root.classList.contains("dark"));
       return;
     }
+
+    // A Sheet ("Меню", "Уроки модуля") closes at the press of any of its links, before the navigation, and
+    // returns focus to its button (frame-and-steps.md "The two Sheets"); the link then does its own work. A
+    // press on the scrim closes it too, as Radix does: the backdrop's clicks target the dialog element, at a
+    // point outside its box.
+    var sheet = el.closest("dialog.sheet");
+    if (sheet && el === sheet && isOutside(sheet, event)) {
+      closeDialog(sheet);
+      return;
+    }
+    if (sheet && el.closest("a[href]")) closeDialog(sheet);
 
     var tab = el.closest("[role='tab']");
     if (tab) {
@@ -1097,6 +1136,78 @@
     });
   });
 
+  /* ---------- Step title: <title> follows the shown h1.step-title (frame-and-steps.md A525-16) ---------- */
+  // The app's <title> equals the step h1, and a state may show another h1 (the gated practice step, the last
+  // lesson). A page opened by a step link (?arrive=step) focuses the shown h1, the step change's arrival move.
+  // Pages without an h1.step-title are left alone.
+  function shownStepTitle() {
+    return Array.prototype.slice
+      .call(document.querySelectorAll("h1.step-title"))
+      .filter(function (h1) {
+        return h1.getClientRects().length > 0;
+      })[0];
+  }
+
+  function syncStepTitle() {
+    var h1 = shownStepTitle();
+    if (h1) document.title = h1.textContent.trim();
+  }
+
+  function focusArrivalStepTitle() {
+    if (new URLSearchParams(window.location.search).get("arrive") !== "step") return;
+    window.setTimeout(function () {
+      var h1 = shownStepTitle();
+      if (h1) h1.focus();
+    }, 0);
+  }
+
+  document.addEventListener("proto:statechange", function () {
+    window.requestAnimationFrame(syncStepTitle);
+  });
+
+  // Prototype only: the app renders each step as its own route, so a step link always arrives. Here a step
+  // link (?arrive=step) whose URL equals the current one except the hash (the rail's current step, the
+  // "Уроки модуля" Sheet's, the lesson crumb, each pointing at a #state- of this page) would only move the
+  // fragment and leave focus on the link. It does the arrival in place instead: the URL is written (a new
+  // entry when it differs, so Back returns), the state follows it, the window goes to the top and the shown
+  // h1.step-title takes focus. In a Sheet the click dispatcher has already closed it; its opener stops being
+  // the focus return target, as gotoState does for a dialog, and is marked collapsed here.
+  function sameStepUrl(anchor) {
+    var url = new URL(anchor.href, window.location.href);
+    var isSamePage =
+      url.origin === window.location.origin &&
+      url.pathname === window.location.pathname &&
+      url.search === window.location.search;
+    return isSamePage && url.searchParams.get("arrive") === "step" ? url : null;
+  }
+
+  function arriveInPlace(anchor, url) {
+    var sheet = anchor.closest("dialog");
+    if (sheet) {
+      setOpenerExpanded(sheet.protoOpener, false);
+      sheet.protoOpener = null;
+    }
+    if (url.href !== window.location.href)
+      history.pushState({ protoEntry: ENTRY_PREFIX + nextEntryNumber++ }, "", url.href);
+    setState();
+    syncStepTitle();
+    window.scrollTo(0, 0);
+    var h1 = shownStepTitle();
+    if (h1) h1.focus();
+  }
+
+  // Registered after the click dispatcher, so a Sheet link's close has run; a modified or non-primary click
+  // keeps the browser's own behaviour (a new tab or window).
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var anchor = event.target.closest && event.target.closest("a[href]");
+    var url = anchor && !anchor.hasAttribute("target") ? sameStepUrl(anchor) : null;
+    if (!url) return;
+    event.preventDefault();
+    arriveInPlace(anchor, url);
+  });
+
   /* ---------- Start ---------- */
 
   function start() {
@@ -1116,6 +1227,7 @@
     initTabs();
     applyAllLayouts();
     setState();
+    syncStepTitle();
   }
 
   // Arrival with an anchor hash (#<moduleId> from the dashboard) lands focus on that anchor. It runs
@@ -1161,6 +1273,8 @@
   else start();
   if (document.readyState === "complete") focusArrivalAnchor();
   else window.addEventListener("load", focusArrivalAnchor);
+  if (document.readyState === "complete") focusArrivalStepTitle();
+  else window.addEventListener("load", focusArrivalStepTitle);
 
   // window.proto.setState stands for a change the learner did not make here (a re-read on return to the
   // tab, a stream event): focus it leaves on nothing is repaired, and an equal check status text of

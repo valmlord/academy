@@ -1,5 +1,10 @@
 # Not-found: acceptance notes
 
+From #525 (`design/flows/frame-and-steps.md` A525-8, F30): the page takes the frame. The header is "Академия", "Меню"
+(below 1024px), "Тёмное оформление", the user menu, with no "Главная" and no `aria-current`; the sidebar `nav` "Меню"
+("Главная", "Мои курсы", the course names) comes before `main`, with no current item. `main`, the states and the ways in
+are unchanged (A525-8, the last row of "Superseded statements").
+
 ## Route
 
 No route of its own: the not-found page is what the app renders for the ways into it listed in the `ia.md`
@@ -22,13 +27,13 @@ App file: `apps/web/app/(app)/not-found.tsx` (dev changes: `ia.md` "Open follow-
 
 `design/pages/not-found/prototype.html`. States by `#state-<name>`; every state is the #220 form (labels
 start with "#220"). The "Prototype states" bar and "Dark theme" are prototype chrome, not product UI. The
-top bar is the #220 bar of every page ([A218-3](../../flows/ia.md#A218-3); `ia.md` R6, "Top bar by
-release") and "Уведомления" the shared shell. `main` uses only system classes (`main.page` > `div.column`
+header, sidebar and Sheet "Меню" are the frame of A525-8 and "Уведомления" the shared shell. `main` uses only system classes (`main.page` > `div.column`
 > `div.stack`); the page has no `<style>` of its own.
 
 Prototype limits (the static file cannot follow the URL):
-- "Академия" and "Главная" link `../dashboard/prototype.html#state-courses-two`; the app links `/`. The
-  page shows no progress, so the prototype picks the two-course sample; focus on arrival: none.
+- "Академия" and the sidebar's "Главная" link `../dashboard/prototype.html` (its default state); the app links `/`;
+  focus on arrival: none. "Мои курсы" links `../my-courses/prototype.html`, both course names
+  `../catalog/prototype.html`.
 - "Открыть курс" links `../catalog/prototype.html` (its default state, course 1); the app links the URL's
   course, `/courses/[courseId]` (`ia.md` "Rules (#218)" row "course of each control"); the sample way (4)
   URL is a course-1 lesson URL. Focus on arrival: none (page load).
@@ -39,7 +44,7 @@ Prototype limits (the static file cannot follow the URL):
 ## Flows
 
 The page has no flow step of its own: it is an error state of F5 and F7 (`catalog.md` F5 error states,
-`lesson-environment.md` F7 error states). It carries the shared steps of every page with the top bar.
+`lesson-environment.md` F7 error states). It carries the shared steps of every page with the header.
 
 | Step | Element (`data-step`) |
 |------|-----------------------|
@@ -47,6 +52,7 @@ The page has no flow step of its own: it is an error state of F5 and F7 (`catalo
 | F3.1 | the user menu button (shows the email) |
 | F3.2 | the menu item "Выйти" |
 | F26.1 | the menu item "Аккаунт" (from #223) |
+| F30.1-F30.5 | the header; the sidebar; "Меню"; "Главная" in the Sheet; "Тёмное оформление" |
 
 ## Status
 
@@ -56,18 +62,19 @@ Status: ready
 
 Say in one sentence that the address leads nowhere, without blaming the learner and without revealing
 whether a hidden lesson exists. In way (4) lead back to the URL's course in one step ("Открыть курс"); in
-ways (1)-(3) show only the sentence, and the top bar ("Академия", "Главная") is the way on (A218-12).
+ways (1)-(3) show only the sentence, and the way on is "Академия" in the header or "Главная" in the sidebar or the
+Sheet "Меню" (A525-8).
 
 ## Layout and breakpoints
 
-One column at every width, the composition of the app's `not-found.tsx`: top bar, "Уведомления" (only with
-an alert), then `main.page` (`--page-max` 72rem, the app's `max-w-6xl`, gutter `space-4`) > `div.column`
+One column at every width, the composition of the app's `not-found.tsx` inside the frame: header, "Уведомления"
+(only with an alert), the sidebar from 1024px, then `main.page` (`--page-max` 72rem, the app's `max-w-6xl`, gutter `space-4`) > `div.column`
 (`--column-max` 48rem, `max-w-3xl`) > one `div.stack` (gap `space-4`, `gap-4`) holding the h1, the
 sentence and, in way (4), "Открыть курс" wrapped in a plain `div`.
 - The wrapper keeps the button at its intrinsic width, left-aligned (the app's `items-start`): `.stack` is a
   flex column that stretches its children, so a bare button link would fill the column.
-- 1280: the column sits at the left of the page container.
-- 375 and 320: the same column at full width minus the gutter; the sentence wraps; the top bar follows the
+- 1280: the sidebar (16rem) at the left; the column starts beside it with `space-10` gutters.
+- 375 and 320: the same column at full width minus the gutter; the sentence wraps; the header follows the
   system rule (the email cut at 6rem below a 480px viewport; at 320 the user button wraps to a second row).
 - Checked in every state at 320, 375 and 1280, light and dark: h1 to sentence 16px, sentence to button
   16px, the button narrower than the sentence, no horizontal scroll.
@@ -80,7 +87,8 @@ sentence and, in way (4), "Открыть курс" wrapped in a plain `div`.
 | Alert | session expired in "Уведомления" (destructive) |
 | DropdownMenu | user menu: label with the email, "Аккаунт" (from #223) and "Выйти" (link items) inside one `role="group"` named by the label (`aria-labelledby`, label `role="presentation"`), as in `components.html` |
 
-Compositions: top bar, "Уведомления" (R2). Nothing else: no Alert in `main`, no Empty, no icon, no
+Compositions: the header, the sidebar `nav` and the Sheet "Меню", the Toggle "Тёмное оформление" (README "Header
+rules", "Frame and step layout"), "Уведомления" (R2). Nothing else: no Alert in `main`, no Empty, no icon, no
 breadcrumb, no search, no "404", no destructive colour, because nothing failed (`catalog.md` F5 error
 states).
 
@@ -88,30 +96,28 @@ states).
 
 | State | Anchor | What shows |
 |-------|--------|------------|
-| #220, default (course id known) | `#state-default` | top bar "Академия", "Главная", user menu; `main`: h1, the sentence, "Открыть курс" (A218-12) |
-| #220, course id unknown | `#state-no-course` | the same top bar; `main`: h1 and the sentence only, nothing focusable (A218-12) |
+| #220, default (course id known) | `#state-default` | the header and the sidebar; `main`: h1, the sentence, "Открыть курс" (A218-12) |
+| #220, course id unknown | `#state-no-course` | the same frame; `main`: h1 and the sentence only, nothing focusable (A218-12) |
 | #220, session expired (F2.1) | `#state-session-expired` | default content plus the Alert in "Уведомления" with "Войти снова" |
 | #220, user menu open (F3.1) | `#state-user-menu` | default content with the menu open |
 
-Every state has `aria-current` on neither top-bar link (`ia.md` R6, "Top bar by release"). Until #220 the
-bar also held "Курс" in every state but "course id unknown" (R6, "Course id unknown"); from #220 see
-A218-3.
+No state has `aria-current` in the header or the sidebar (A525-8). Not drawn: the Sheet "Меню" open and the dark
+scheme, as on every frame page.
 
 ## Interactions and keyboard
 
-- Tab order. Way (4): "К содержимому", "Академия", "Главная", user menu, "Войти снова" (only with the
-  alert), "Открыть курс". Ways (1)-(3): "К содержимому", "Академия", "Главная", user menu, "Войти снова"
-  (only with the alert); nothing focusable in `main`. Until #220 "Курс" followed "Главная" whenever the
-  course id was known; from #220 see A218-3.
+- Tab order. Way (4): "К содержимому", "Академия", "Меню" (below 1024px), "Тёмное оформление", user menu,
+  "Войти снова" (only with the alert), the sidebar links (from 1024px), "Открыть курс". Ways (1)-(3): the same
+  without "Открыть курс"; nothing focusable in `main`.
 - `F6` / Shift+`F6` and Ctrl+Shift+. / Ctrl+Shift+, cycle "Верхняя панель", "Уведомления" (only while it
-  holds the alert), `main` (R3). Landings from a fresh load (A218-12):
+  holds the alert), "Меню" (the sidebar, from 1024px), `main` (R3 "From #525"). Landings from a fresh load:
 
-  | State | Верхняя панель | Уведомления | `main` |
-  |-------|----------------|-------------|--------|
-  | default: way (4) | "Академия" | no stop | "Открыть курс" |
-  | ways (1)-(3) | "Академия" | no stop | `main` itself (`tabindex="-1"`) |
-  | session expired | "Академия" | "Войти снова" | "Открыть курс" |
-  | user menu open | "Академия" | no stop | "Открыть курс" |
+  | State | Верхняя панель | Уведомления | Меню (from 1024px) | `main` |
+  |-------|----------------|-------------|--------------------|--------|
+  | default: way (4) | "Академия" | no stop | "Главная" | "Открыть курс" |
+  | ways (1)-(3) | "Академия" | no stop | "Главная" | `main` itself (`tabindex="-1"`) |
+  | session expired | "Академия" | "Войти снова" | "Главная" | "Открыть курс" |
+  | user menu open | "Академия" | no stop | "Главная" | "Открыть курс" |
 
 - Focus on arrival: none. An ordinary arrival leaves focus where the browser puts it on a new page. The
   exception, until #220 and from #220: a catalog or lesson "Повторить" whose result is a way into this page
@@ -120,8 +126,9 @@ A218-3.
   target.
 - "Открыть курс": link to the URL's course catalog, `/courses/[courseId]` (F5; row "course of each
   control"). The prototype link: Prototype limits.
-- "Главная", "Академия": `/`, as on every page with the top bar. Until #220 "Курс": `/courses/[courseId]`;
-  from #220 see A218-3.
+- "Академия" (header) and "Главная" (sidebar, Sheet): `/`. "Мои курсы": `/courses`. A course name:
+  `/courses/<courseId>`. "Меню" opens the Sheet "Меню" (focus on "Главная", Esc returns to "Меню", a link press
+  closes it). "Тёмное оформление" switches the scheme (A525-9).
 - User menu: Enter or Space opens it, focus on the first item; arrows, Home, End; Esc closes and returns
   focus to the button; "Аккаунт" opens `/account` (F26.1, from #223); "Выйти" goes to sign-in with "Вы вышли" (F3.3).
 - "Войти снова": `/sign-in?next=<current path, URL-encoded>` (F2.2); after sign-in the app returns to the
@@ -137,8 +144,9 @@ A218-3.
 | sentence | Возможно, в адресе опечатка или ссылка устарела. |
 | open catalog | Открыть курс (way (4) only, A218-12) |
 | skip link | К содержимому |
-| top bar brand | Академия |
-| top bar nav | Главная (A218-3; until #220 also "Курс", not while the course id was unknown, R6 "Course id unknown") |
+| header brand | Академия |
+| header | Меню; Тёмное оформление |
+| sidebar and Sheet | Главная; Мои курсы; course names (data); Закрыть (Sheet) |
 | user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (visually hidden) | Уведомления |
@@ -151,8 +159,8 @@ set. Sample data (not copy): `learner@example.com`.
 ## Accessibility notes
 
 - Landmarks: `banner` (no `aria-label`; R3 calls it "Верхняя панель"), "Уведомления" as a `region` named by
-  its hidden h2 only while it holds an alert (R2), one `main` (`tabindex="-1"`, skip-link target, no
-  name). The `navigation` in the bar has no name (the only one in the banner). One h1.
+  its hidden h2 only while it holds an alert (R2), `nav` "Меню" (the sidebar, from 1024px; no `nav` in
+  the banner), one `main` (`tabindex="-1"`, skip-link target, no name). One h1.
 - Live containers: only the two in "Уведомления" (`role="alert"` and `role="status"`), present and empty
   from load; text inserted, never the container (R2). The sentence is static.
 - The h1 has `tabindex="-1"` for the retry focus only (R2, page-level retry table, in both releases); it is not a Tab stop and
@@ -174,16 +182,17 @@ All checks apply from #220; the "until #220" lines above are the one-course form
   intrinsic width, 16px under the sentence (A218-12).
 - AC4: in ways (1)-(3) (`#state-no-course`) there is no "Открыть курс"; `F6` to `main` focuses `main`
   (A218-12).
-- AC5: the top bar is "Академия", "Главная", user menu in every state, with no "Курс" and `aria-current`
-  on neither link (A218-3).
+- AC5: the header is "Академия", "Меню" (below 1024px), "Тёмное оформление", user menu in every state, with no
+  "Главная", no "Курс" and no `aria-current`; the sidebar (from 1024px) holds "Главная", "Мои курсы" and the course
+  names, none current (A525-8).
 - AC6: `F6` and Ctrl+Shift+. land as the table in Interactions and keyboard, in each of its four states;
   the user menu state's keyboard is AC8.
 - AC7: session expiry fills the existing `role="alert"` container without moving focus; the wrapper
   becomes the "Уведомления" region; "Войти снова" goes to `/sign-in?next=<current path>`.
-- AC8: the user menu works as on the dashboard (dashboard AC11): Enter or Space opens it, Esc returns
+- AC8: the user menu works as on every frame page (`design/system/README.md` "Header rules"): Enter or Space opens it, Esc returns
   focus to the button, "Выйти" signs out to `/sign-in` with "Вы вышли".
 - AC9: focus does not move on arrival, except after a catalog or lesson "Повторить" that ends here, which
-  focuses the h1 (`ia.md` R2, page-level retry table, not-found column; catalog AC18, lesson AC19).
+  focuses the h1 (`ia.md` R2, page-level retry table, not-found column; catalog AC8, lesson AC19).
 - AC10: the response is HTTP 404 for each way in (Route).
 - AC11: no horizontal scroll at 320, 375 and 1280, light and dark, in every state.
 
@@ -203,7 +212,7 @@ Alt+Right are browser shortcuts Playwright cannot send to the page).
   [NV7](../../flows/ia.md#NV7)) a traversal to a URL that has become a way into this page: a lesson opened from the
   catalog by a lesson row (the catalog opened by the document load that opened the check), its course crumb, the fixture
   makes that lesson not `ready` (way (4)), Back from the course crumb's entry to the lesson row's; with the read held
-  and with none, 10 repetitions each. Sampled as catalog AC20, with the h1 and `<title>` of the arrival frame. Passes
+  and with none, 10 repetitions each. Sampled as above, with the h1 and `<title>` of the arrival frame. Passes
   when NV1, NV2, NV3 and NV7 hold and the sampler passes: the arrival frame shows "Страница не найдена", never the
   lesson.
 

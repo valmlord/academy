@@ -730,8 +730,12 @@ second form of summary 5.
   quiz-only lesson is counted and its check bar shows "Пройти квиз" instead of "Проверить", but is not
   rendered while the Квиз tab is selected, because its only action would open the tab already shown (the
   mock exams 09/01 and 09/02 are such lessons; with no `workspace` they have no environment and show the quiz
-  in the rail layout at desktop widths, `quiz.md` "Views and navigation (#517)"); 05/01, whose
-  only counted check is then its quiz, becomes counted the same way and loses the line.
+  in the rail layout at desktop widths, `quiz.md` "Views and navigation (#517)"; from #525 the navigator
+  stacks under the question, `frame-and-steps.md` A525-6); 05/01, whose
+  only counted check is then its quiz, becomes counted the same way and loses the line. From #525 a lesson
+  with no practice step has no check bar at all (`frame-and-steps.md` A525-17), and its quiz step says the
+  lesson outcome in the result block (`quiz.md` "Lesson outcome after a send"); the check bar, its placement
+  under the left pane and every rule of this file hold on the practice step (A525-18).
 
 **Exit:** F13.4 back to work (F9); F14 when a limit is reached; F16 and F17 from #37 (D3, R6).
 

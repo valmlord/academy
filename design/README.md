@@ -37,3 +37,7 @@ address bar shows a named state.
 | sign-up | ready | [pages/sign-up/prototype.html](pages/sign-up/prototype.html) |
 | reset-password | ready | [pages/reset-password/prototype.html](pages/reset-password/prototype.html) |
 | account | ready | [pages/account/prototype.html](pages/account/prototype.html) |
+| my-courses | ready | [pages/my-courses/prototype.html](pages/my-courses/prototype.html) |
+| lesson-theory | ready | [pages/lesson-theory/prototype.html](pages/lesson-theory/prototype.html) |
+| lesson-quiz | ready | [pages/lesson-quiz/prototype.html](pages/lesson-quiz/prototype.html) |
+| lesson-practice | ready | [pages/lesson-practice/prototype.html](pages/lesson-practice/prototype.html) |

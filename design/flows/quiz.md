@@ -14,6 +14,65 @@ the rules its decisions QV1-QV6 name ("Decisions for #517", "Views and navigatio
 attempts, the blocked send, the sending lock, the send error, the refusal, the 401 and restore, the
 answer-key rule and "Enter never sends" stand as written.
 
+**From #525** (`frame-and-steps.md`, F35): the quiz is the lesson's quiz step, `/courses/[courseId]/lessons/[lessonId]/quiz`,
+not a tab, and P1's placement is superseded (A525-2). A quiz of at most `QUIZ_EXAM_SCREEN_ABOVE` (12)
+questions uses the ordinary mode (one question per screen, "Вопрос I из Q" with a thin bar that is
+`aria-hidden="true"` because the heading carries both numbers, no navigator, no отметка, no pre-send
+summary, "Отправить ответы" on the last question; its rules: "Ordinary mode (#525)" below); a longer quiz
+uses the exam screen below (A525-6). In both modes "Назад" and "Далее" read "Предыдущий вопрос" and
+"Следующий вопрос", and "К вопросу 1" becomes "Пройти заново" in the result block of a failed attempt
+that does not close the quiz, with the line "Измените ответы перед новой отправкой: ..." (A525-7); the
+exam summary no longer carries either. On the quiz step the navigator stacks under the question at every
+width, because the step rail takes the right column (A525-6). "Away" (P10, P11) reduces to an open menu
+or modal dialog on the page (the user menu, the Sheet "Меню", the Sheet "Уроки модуля"): the quiz is
+always shown and the page has no "Окружение". A lesson with no practice step has no check bar and no
+Проверки; its quiz step shows `task.md` as the block "Задание" above question 1's view in both modes, not
+repeated on any other view, open on arrival and collapsible (A525-17). "Пройти квиз" in the quiz check row of Проверки (practice step) opens the quiz
+step, a step change with focus on its h1 (`frame-and-steps.md` "Focus after a step change"). Every other rule of this file holds on the quiz step as written in exam mode; in ordinary mode the
+rules that name the pre-send summary, the navigator or the отметка hold as "Ordinary mode (#525)" restates
+them, and the others as written. Every mention below of the Квиз tab or panel, `?tab=quiz` or the panel
+heading that has no "From #525" rule of its own reads by `frame-and-steps.md` "Older tab text".
+
+## Ordinary mode (#525)
+
+A quiz of at most 12 questions on the quiz step (`frame-and-steps.md` A525-6, F35). One view at a time:
+the question view of question I, with "Предыдущий вопрос" (not rendered on question 1) and "Следующий
+вопрос" on questions 1 to Q-1, "Отправить ответы" in its place on question Q. There is no summary view, so
+each rule below replaces, in this mode, the exam-mode rule named in brackets.
+
+- **Sending** (Sending lock, "Sending: busy button and locked answers"). A send is pressed on question Q's
+  view. Until the answer, "Предыдущий вопрос" and "Пройти заново" (shown after a failed attempt, when the
+  learner sends again from question Q's view) are `aria-disabled="true"`, do nothing and stay in the Tab
+  order, as the options do, as in the exam mode's lock; the error summary's entries (when one is shown)
+  likewise. "Следующий вопрос" is not rendered on question Q, so no send finds it.
+- **Result** (Which view shows). After a failed attempt that does not close the quiz, the result block
+  shows on question Q's view and takes focus as in "Focus targets"; it holds the line "Измените ответы
+  перед новой отправкой: те же ответы потратят ещё одну попытку." and "Пройти заново", which opens
+  question 1 with the answers kept and moves focus to its heading. While "Пройти заново" is shown it is the
+  primary (default) Button and "Отправить ответы" on the same view is secondary, so the view has one
+  primary, for the exam mode's reason ("Pre-send summary": the designed next step is changing answers, and
+  a filled send button would read as "ready, send" for answers that already failed). The answer to the next
+  send replaces the result block as in exam mode. After a refusal that
+  leaves the quiz open the result block shows there too, with no "Пройти заново" (its answers were never
+  scored). A pass or the closing failure shows the review (F15.5) as in exam mode.
+- **Blocked send** (Error summary and per-question messages). Unanswered questions block the send: the
+  error summary "Ответьте на все вопросы: осталось U" with one entry per unanswered question sits on
+  question Q's view, above the options, and takes focus. While it exists it follows the answers at once,
+  silently (not a live container, R2): answering question Q there removes its entry and lowers U, and an
+  answer given on another question is counted when question Q's view is shown again. Each entry opens its
+  question and focuses its first option. The per-question messages work as in exam mode. When no
+  unanswered question is left the error summary is removed, until the next blocked send.
+- **Focus when answering removes it.** In this mode the options and the error summary are in one view, so
+  answering question Q can remove the error summary or the entry that holds focus (a pointer answer while
+  focus stays on the entry; Safari does not focus a clicked radio or checkbox): focus then moves to the
+  option just changed, never `body` (R2).
+- **Return** (Which view shows, QV4). The question shown is stored with the answers in the same
+  `sessionStorage` entry. A reload, a restore after sign-in, or a return to the quiz step in the same
+  browser tab (Back, a step link) shows the question the learner was on. A send answered with a result
+  clears the entry as in exam mode: a passed or closed quiz then shows its result and review, an open quiz
+  shows question 1.
+
+
 ## Decisions for #517
 
 Taken by the orchestrator for #517 (sources: the issue, `plans/517-research.md`); not reopened here.
@@ -48,7 +107,8 @@ Quoted from Stepan (2026-11-04); the flow below follows them.
 
 - **P1 Placement.** "Option D. Flows now; the prototype goes into `design/pages/lesson/prototype.html` +
   `acceptance.md` as new states, and the author phase starts only after #69 (check panel detail) merges to
-  main, then this branch rebases. No proto.js state-inheritance attribute."
+  main, then this branch rebases. No proto.js state-inheritance attribute." From #525 superseded by the
+  quiz step (`frame-and-steps.md` A525-2; prototype `design/pages/lesson-quiz/`).
 - **P2 Pass threshold as a count.** "Pass threshold is shown as a count, not a percent: header "Нужно 5 из
   6", result like "Верно 4 из 6. Нужно 5." ... it must match task.md "нужно 5 верных". The count comes
   from the server ...: the page never computes it."
@@ -160,7 +220,9 @@ Every member of the class "quiz controls" that R6 hides until #36, and its scope
 | the quiz notice container in "Уведомления" and its notice with "Открыть квиз" (P9) | not rendered | rendered on a lesson page with a quiz check; the notice only after a send answered while away |
 
 No release state "quiz before checks" exists (P4): from #36 on, a lesson page with a quiz also has the check
-bar and the Проверки tab of #34.
+bar and the Проверки tab of #34. From #525 a lesson with no practice step has no check bar and no
+Проверки (`frame-and-steps.md` A525-17), so the row "Пройти квиз" in the check bar and this paragraph hold
+only for a lesson with a practice step.
 
 ## F15: Take a quiz
 
@@ -205,7 +267,8 @@ check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return f
    the quiz declares domains (QV2). "Отправить ответы" and the attempt line are gone: no attempt follows.
 6. F15.6 After the closing failure the quiz check row in Проверки reads "Закрыта: не пройдено". The
    learner's next action is the quiz review itself, right below the result block, then the lesson's other open
-   checks (check bar) or the next lesson (top bar "Главная", F4). From #37 the closed block also offers
+   checks (check bar) or the next lesson (top bar "Главная", F4; from #525 "Далее", `frame-and-steps.md`
+   F38). From #37 the closed block also offers
    "Разобрать с ментором" and its mentor review (F16, `ia.md` A71-1, A71-5; A71-12).
 
 **Limit known and limit unknown (R7, P3).** "Limit known" means the server reports the quiz check's limit M
@@ -313,13 +376,19 @@ and to "К отправке", Enter or Space activates; Tab enters on the shown 
 summary), because 36 stops would stand between the question and the rest of the page. Inline at every width,
 wrapping; no Sheet or Popover, because the grid fits 320 px and a modal sheet is "away" (P11) and traps focus
 for a one-press jump. After a blocked send its buttons take no error look: the error summary names those
-questions. On a lesson with no environment (no `workspace`, such as the mock exams) the quiz has the full
+questions. From #525 the next two sentences are superseded: on the quiz step the navigator stacks under
+the question at every width (`frame-and-steps.md` A525-6). On a lesson with no environment (no `workspace`, such as the mock exams) the quiz has the full
 width, so at desktop widths it uses the rail layout: the navigator beside the question column, sticky with
 the strip; in a narrower pane it stacks under the question as on other lessons. Because the full width
 otherwise leaves the 35-question grid far below the question, and side by side the question, the
 progress, the clock and the navigator are all in view together. DOM order stays question first.
 
-**Pre-send summary.** Heading h3 "Перед отправкой" (`tabindex="-1"`), then "Назад" (to question Q), first,
+**Pre-send summary.** (From #525 exam mode only; the ordinary mode has none, "Ordinary mode (#525)". From
+#525 the summary no longer holds the retry line or "К вопросу 1": both move to the result block, as that
+line and "Пройти заново", in both modes (`frame-and-steps.md` A525-7); "Назад" reads "Предыдущий вопрос".
+While "Пройти заново" is shown it is the primary (default) Button and "Отправить ответы" in the summary is
+secondary, and "Все вопросы отвечены." has no success icon, for the reason given below for "К вопросу 1".
+The sentences below that place the line and "К вопросу 1" in the summary hold until #525.) Heading h3 "Перед отправкой" (`tabindex="-1"`), then "Назад" (to question Q), first,
 so the send error stays right before "Отправить ответы"; then, only while the result block reports a failed
 attempt (F15.4), the line "Измените ответы перед новой отправкой: те же ответы потратят ещё одну
 попытку." and the button "К вопросу 1", which opens question 1 view (Focus on a view change), because
@@ -345,12 +414,13 @@ the focus target does not change. Because at 375 px a heading scrolled to the to
 progress and the clock off screen on every question after the first. No key shortcut moves between questions: arrow keys belong to the radio group, where they
 change the answer, and Enter never sends or moves (Keyboard path).
 
-**Sending.** The lock ("Sending") also covers navigation: "Назад", "К вопросу 1", the navigator (its question
+**Sending.** The lock ("Sending") also covers navigation: "Назад", "К вопросу 1" (from #525 "Пройти
+заново" in the result block, A525-7), the navigator (its question
 buttons and "К отправке") and the summary entries are `aria-disabled="true"`, do nothing and stay in the Tab order until the answer, for the reasons the options do,
 and because a view change would take the learner off the view where the outcome and its focus target land.
 Leaving the panel stays unlocked. "Далее" and "Отметить вопрос" are only in the question view, and the review
 switch and "Ответ и пояснение" only in the review, so no send finds them rendered (a send is pressed in the
-summary).
+summary). This paragraph is the exam mode's; the ordinary mode's lock: "Ordinary mode (#525)", Sending.
 
 **Which view shows.** The view (question I or the summary) and the flags are part of the quiz state held above
 the tab panels and stored in the same `sessionStorage` entry as the answers (QV4), with the same drop and clear
@@ -358,8 +428,10 @@ rules ("Session expired while answering"). A tab return, a restore after sign-in
 browser tab shows the stored view; anything else shows question 1. A send is pressed in the summary and
 navigation is locked, so every answer finds the summary shown; after a failed attempt or a refusal that leaves
 the quiz open the summary stays under the result block, because the learner's next step is to change answers:
-"К вопросу 1" after a failed attempt (Pre-send summary), an entry of its lists or the navigator. A send answered with a result clears the stored entry, flags included (a new attempt starts
-unflagged), so a reload after it shows question 1.
+"К вопросу 1" after a failed attempt (Pre-send summary; from #525 "Пройти заново" in the result block above
+the summary, A525-7), an entry of its lists or the navigator. A send answered with a result clears the stored entry, flags included (a new attempt starts
+unflagged), so a reload after it shows question 1. In the ordinary mode, which has no summary view, the
+failed result shows on question Q's view: "Ordinary mode (#525)", Result and Return.
 
 **Pick line (QV3).** Under a `multiple` prompt, after the exact-set note: "Выбрано P из S" with `selectCount`,
 else "Выберите все верные" and "Выбрано P". In the group's `aria-describedby` after the note; it follows the
@@ -434,7 +506,8 @@ bar of C of Q marked at K, `aria-hidden="true"`, because the line says every num
 In the review (passed or closed) items 5.2-5.6 and 6 are not rendered (the review takes item 5's place).
 
 **Loading.** While the quiz is being read (the first load: the Квиз tab opened for the first time in this
-page view, a deep link or "Пройти квиз"; or "Повторить" after a load error), the heading (item 1) and the
+page view, a deep link or "Пройти квиз", from #525 any arrival on the quiz step, with focus on its h1 only
+after a step change, `frame-and-steps.md` "Focus after a step change"; or "Повторить" after a load error), the heading (item 1) and the
 quiz load status container (item 2) stay, items 3-5 are replaced by Skeleton blocks (`aria-hidden="true"`),
 and the panel has `aria-busy="true"` until the content is in place. The navigator (item 6) is not rendered
 while loading or with the load error, because its buttons need Q, which only the read quiz gives; it appears
@@ -523,8 +596,9 @@ load, because a move off the Квиз tab would break the arrow keys of its tab 
 
 After a blocked send the error summary and the per-question messages follow the learner's answers, silently
 (the error summary is not a live container, R2), because a count or a message that no longer holds would
-misinform, and the change is the learner's own action at the point of focus. Since #517 the options and the
-error summary are never in one view: a per-question message changes in the question view as the learner
+misinform, and the change is the learner's own action at the point of focus. This section is the exam
+mode's (the ordinary mode puts the error summary in question Q's view: "Ordinary mode (#525)", Blocked
+send). Since #517 the options and the error summary are never in one view in exam mode: a per-question message changes in the question view as the learner
 answers, and the error summary, like both lists of the pre-send summary, is computed from the current answers
 each time the summary view is shown:
 - Answering an unanswered question removes its message at once, and the next showing of the summary view has
@@ -539,8 +613,9 @@ each time the summary view is shown:
   come back until the next blocked send, because a message that appears without a send would report an error
   the learner did not ask about; un-answering a question then shows no per-question message, and the question
   appears only as an entry of "Без ответа: U", until "Отправить ответы" is pressed again.
-- Focus when the removed element holds it (unreachable since #517: the summary and the options are never in
-  one view, so answering cannot remove a focused summary part): if the error summary, its title or a link being removed has focus (a
+- Focus when the removed element holds it (unreachable in exam mode since #517: the summary and the options
+  are never in one view, so answering cannot remove a focused summary part; reachable in ordinary mode,
+  "Ordinary mode (#525)"): if the error summary, its title or a link being removed has focus (a
   pointer user can answer while focus stays on a link, Safari does not focus a radio or checkbox on click),
   focus moves to the option the learner just changed (the radio now checked, or the checkbox just toggled),
   because that is where the action happened and the next answer or the send is reached from there. Focus
@@ -661,7 +736,8 @@ When the server answers while the learner is away:
 - On the next showing of the Квиз panel (the Квиз tab, the switch back to "Урок", `?tab=quiz`, "Пройти
   квиз"), the panel shows the outcome as a return visit does: the result block after the header (or the
   review), or the send error right before "Отправить ответы", with the answers kept. Showing the panel moves
-  no focus beyond what the control that showed it does ("Пройти квиз" focuses the heading; a tab keeps focus
+  no focus beyond what the control that showed it does ("Пройти квиз" focuses the heading, from #525 the
+  quiz step's h1, `frame-and-steps.md` "Focus after a step change"; a tab keeps focus
   on itself, so arrow keys in the tab list keep working), and the result block, the first content after the
   header, is read next.
 - The outcome is announced once by the quiz notice in "Уведомления" (P9, next subsection), because the result
@@ -767,8 +843,19 @@ The notice has no close button.
 **"Открыть квиз".** Shows "Урок" in one-pane mode, selects the Квиз tab, sets `?tab=quiz`, removes the notice,
 and moves focus to the element that holds the outcome: the result block (failed, passed, closed, refused), or
 the send error (send failed), so the next Tab reaches "Отправить ответы", the retry. Why not the panel
-heading as "Пройти квиз" does: this button exists for the outcome, and the result block and the send error
+heading as "Пройти квиз" did before #525 (from #525 "Пройти квиз" opens the quiz step and focuses its h1,
+`frame-and-steps.md` "Focus after a step change"): this button exists for the outcome, and the result block and the send error
 carry the detail the notice shortened (the description lines, the review below).
+
+From #525 the notice shows only on the quiz step, where the quiz is always shown and there is no tab, no
+`?tab=quiz` and no one-pane switch (F35 Error states: the only "away" left is an open menu or modal dialog).
+There "Открыть квиз" is an in-page move, not a link and not a step change: it removes the notice and moves
+focus to the element the quiz step's own rule gives a send's answer (Focus targets, rows "a result arrives"
+and "the send fails"): the result block (failed, passed, closed, refused), or the send error (send failed).
+That element is on the view shown, because the send was pressed there and the lock kept the view until the
+answer: question Q's view in ordinary mode ("Ordinary mode (#525)", Result), the pre-send summary in exam
+mode. "Открыть квиз" in the practice step's `gated` state is another control, a link to the quiz step
+(`frame-and-steps.md` F36, "Focus after a step change").
 
 **Removed while focused.** Any removal trigger can fire while focus is on "Открыть квиз", because a pointer
 press in Safari moves no focus, and the window can widen without a focus move. One rule
@@ -870,7 +957,8 @@ these differences, because a quiz is answered, not run:
   list. "Пройти квиз" is the first action inside a check row panel (#69's panel holds none but the
   "Подробности" disclosure): its Button variant and size are a gap for the ui-designer (design note §5).
 - "Пройти квиз" selects the Квиз tab, sets `?tab=quiz` and moves focus to the panel heading, as "Открыть
-  результаты" does for Проверки (F13.4).
+  результаты" does for Проверки (F13.4). From #525 it is a link from the practice step to the quiz step, a
+  step change: focus moves to the quiz step's h1 (`frame-and-steps.md` "Focus after a step change").
 - If "Пройти квиз" holds focus when a pass or close removes it (the learner is away on Проверки while a send
   from the Квиз panel is answered, or another browser tab passed the quiz and a re-read shows it), focus moves to
   the quiz row's own disclosure button (`ia.md` R2, "Focus after a background change", item 2), never `body`.
@@ -886,23 +974,23 @@ these differences, because a quiz is answered, not run:
 | "Назад", "Далее", "К вопросу 1" or a navigator question button (#517) | the heading h3 of the question now shown, scrolled into view | the heading names the new question before its prompt; the pressed control may be gone |
 | "К отправке" ("Далее" on question Q, or the navigator) (#517) | the pre-send summary heading "Перед отправкой" | as above |
 | the review switch or a "Ответ и пояснение" disclosure (#517) | stays on the pressed control | the change is the learner's own, below the control |
-| answering removes the error summary or the link that holds focus (unreachable since #517: options and error summary are never in one view) | the option just changed ("Error summary and per-question messages") | the place of the action; never `body` |
+| answering removes the error summary or the link that holds focus (unreachable in exam mode since #517: options and error summary are never in one view; reachable in ordinary mode, "Ordinary mode (#525)") | the option just changed ("Error summary and per-question messages") | the place of the action; never `body` |
 | "Отправить ответы" pressed, every question answered | the button (busy, `aria-busy` plus `aria-disabled`, label "Отправляем...", R1 "Войти" pattern): kept there after a key press, moved there by script after a pointer press the browser did not focus (Safari); answers locked ("Sending") | the busy label is the reason |
 | a result arrives (failed, passed, closed, refused), the learner not away: everything the "Away" definition does not name, for example, with the Квиз panel shown, focus in the panel, in the left-pane tab list (the Квиз tab), on the breadcrumbs, the lesson header, the prerequisite alert links, the one-pane switch tab "Урок", in the check bar, in the top bar with no menu open, or on `body` | the result block, scrolled into view | a focus move needs no live region (WCAG 4.1.3 covers messages that do not take focus) |
 | the send fails, the learner not away | the send error, scrolled into view | as above; the next Tab reaches "Отправить ответы", the retry |
 | the send is answered 401 | none: focus stays on "Отправить ответы", now `aria-disabled` "Сначала войдите снова" (away: where it is) | F2's alert answers the press, set again when it already showed (`ia.md` R2 "A press answered 401", B36); the reason is read on the focused button, so no move is needed |
 | any answer to a send while the learner is away (the Квиз panel is not shown, or focus is in the region "Окружение" (R3), in a menu or dialog opened from it, on the split handle, in the region "Уведомления", or in an open menu or modal dialog anywhere on the page) | none: focus stays where it is, unless the answer removes the focused element (next row); a send's outcome is announced by the quiz notice (P9) and waits in the panel for its next showing ("Answer while the learner is away from the Квиз panel"); a quiz load and its "Повторить" follow the load rows below, never the notice | never a jump out of the environment, a page alert, a menu or dialog, or another tab |
-| any background change (an away answer, a run end, a re-read, an idle stop) removes, hides or makes unfocusable the element that holds focus or that "Продолжить работу" returns to: "К окружению" or "Переподключиться" in S3 (P8), "Пройти квиз" after a pass or close, the busy button or an option replaced by the review, the idle warning removed by an idle stop | the first that applies of `ia.md` R2 "Focus after a background change": in the Квиз panel the result block or send error; in an open check row panel that row's disclosure button; in "Проверка" "Проверить"; in "Окружение" its R3 landing; in "Уведомления" the idle warning's "Продолжить работу" to "Запустить снова" (or the switch tab "Окружение" in one-pane mode with "Урок" shown, F10.3), the quiz notice by its own removal rule, and a replaced notice text keeps focus on "Открыть квиз"; else the R3 landing of the shown pane | one rule for the page, one target per place; never `body` |
+| any background change (an away answer, a run end, a re-read, an idle stop) removes, hides or makes unfocusable the element that holds focus or that "Продолжить работу" returns to: "К окружению" or "Переподключиться" in S3 (P8), "Пройти квиз" after a pass or close, the busy button or an option replaced by the review, the idle warning removed by an idle stop | the first that applies of `ia.md` R2 "Focus after a background change": in the Квиз panel the result block or send error; in an open check row panel that row's disclosure button; in "Проверка" "Проверить"; in "Окружение" its R3 landing; in "Уведомления" the idle warning's "Продолжить работу" to "Запустить снова" (or the switch tab "Окружение" in one-pane mode with "Урок" shown, F10.3; from #525 on the quiz step, which has no status bar, to "Открыть практику" of the idle stop line, `frame-and-steps.md` F36 time limits), the quiz notice by its own removal rule, and a replaced notice text keeps focus on "Открыть квиз"; else the R3 landing of the shown pane | one rule for the page, one target per place; never `body` |
 | "Открыть квиз" in the quiz notice | the result block, or the send error after a failed send | the outcome the button names; next Tab reaches the retry |
 | the quiz notice removed while focus is in it (read at `pointerdown`), by a press on any focusable element in the Квиз panel | that element's own row in this table: "Назад", "Далее", "К вопросу 1" or a navigator question button: the new question's heading; "К отправке": "Перед отправкой"; a summary or error-summary entry: that question's first option; any other element ("Отметить вопрос", an option, the review switch, "Ответ и пояснение", "Отправить ответы", a code block, or a `tabindex="-1"` heading, result block, send error or summary): that element, by script ("Отправить ответы": the busy button) | the learner's own target; a view change may remove the pressed control; never an outcome element a new send replaces |
 | the quiz notice removed while focus is in it, by a trigger that is not a press on a focusable element in the panel (the panel shown without a focus move, a press on text in the panel) | the element "Открыть квиз" would focus | never `body` (R2) |
 | focus enters the shown Квиз panel from elsewhere while the notice is shown | where the learner moved it; the notice goes silently | the panel now shows the outcome itself |
-| "Пройти квиз" in the quiz check row | the panel heading `h2` | as "Открыть результаты" |
+| "Пройти квиз" in the quiz check row | the panel heading `h2`; from #525 the quiz step's h1 (a step change, `frame-and-steps.md` "Focus after a step change") | as "Открыть результаты"; from #525 the new step page's h1 names it |
 | quiz load error, "Повторить" pressed | the panel heading `h2`, at once, while the loading state replaces the error ("Loading") | "Повторить" is removed; the heading heads what replaced it |
 | quiz load error, "Повторить" loads | stays on the panel heading `h2` (R2 retry table), or wherever the learner moved it during the load (R2 retry focus guard); nothing announced | the heading of what replaced the block; a loaded quiz is content |
 | quiz load error, "Повторить" fails again, the Квиз panel shown and focus still on the panel heading, elsewhere in the panel or on `body` | the error heading "Не удалось загрузить квиз" (h3, `tabindex="-1"`, the Alert title; R2 retry table); the quiz load status container stays empty | a move from the panel heading to another element, so the failure is read each time; as the lesson text load error |
 | quiz load error, "Повторить" fails again, the Квиз panel shown and focus elsewhere (the Квиз tab, the check bar, the top bar, "Уведомления", "Окружение", the split handle, an open menu or modal dialog) | none: focus stays (R2 retry focus guard); the quiz load status container says "Не удалось загрузить квиз" once ("Loading") | the learner moved on; the failure is visible, so it is a status message (WCAG 4.1.3) |
-| the first quiz load fails, the Квиз panel shown (focus on the Квиз tab, on `body`, or on the panel heading after "Пройти квиз") | none: focus stays; the quiz load status container says "Не удалось загрузить квиз" once ("Loading") | a move off the Квиз tab would break its arrow keys |
+| the first quiz load fails, the Квиз panel shown (focus on the Квиз tab, on `body`, or on the panel heading after "Пройти квиз"; from #525 on the quiz step's h1 after a step change, `frame-and-steps.md` "Focus after a step change") | none: focus stays; the quiz load status container says "Не удалось загрузить квиз" once ("Loading") | a move off the Квиз tab would break its arrow keys |
 | a quiz load or its "Повторить" fails, the Квиз panel not shown | none; nothing announced | nothing becomes visible; the error waits in the panel |
 | page load, any state (first visit, return after a failed attempt, a pass or a close, restore after sign-in) | none: the page start, as every load | a result found on load is page content, not news |
 
@@ -1078,7 +1166,8 @@ the issue named.
    moves focus to the h3 "Не удалось загрузить квиз" (`tabindex="-1"`, the load error's title), never to
    "Повторить", leaves the container empty, and a second such failure ends there again; a first load that fails
    with focus on the Квиз tab (after activating it by click and by arrow key), on `body` (a WebKit click on the
-   tab, a `?tab=quiz` deep link) and on the panel heading (after "Пройти квиз") moves no focus, sets the
+   tab, a `?tab=quiz` deep link) and on the panel heading (after "Пройти квиз"; from #525 on the quiz step's
+   h1 after that step change, `frame-and-steps.md` "Focus after a step change") moves no focus, sets the
    container's text "Не удалось загрузить квиз" once, after `aria-busy` is gone, and the arrow keys on the Квиз
    tab still move between the tabs; a first load that fails at once (a stubbed response that fails without delay), started by
    activating the Квиз tab from another tab, sets the container's text no sooner than
@@ -1258,3 +1347,4 @@ except FU8's and the author phase's.
   a failure (QV2); key shortcuts between questions; a question index in the URL (QV4).
 - Shuffled options, partial credit, retakes after a pass (P5; an unscored practice mode would
   be a task of its own).
+- Instant right or wrong per question (#525; a question for Stepan, `ia.md` FU40).
