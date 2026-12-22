@@ -7,7 +7,7 @@ import type { TerminalRegistry } from "../terminal/registry.js";
 import { declareTerminalRoute, websocketOptions, websocketPlugin } from "../terminal/route.js";
 import { registerTranscriptRoutes, type TranscriptRouteDeps } from "../transcripts/route.js";
 import { authorizationChecker } from "./auth.js";
-import { closeConnectionsOnceAnswered } from "./drain.js";
+import { closeConnectionsOnceAnswered, endRefusedUpgradesOnceAnswered } from "./drain.js";
 import { frameworkErrors, installErrorHandling } from "./errors.js";
 import { registerRoutes } from "./routes.js";
 
@@ -66,6 +66,7 @@ export function buildApp(deps: AppDeps): BuiltApp {
   };
   const app = Fastify(options);
   closeConnectionsOnceAnswered(app);
+  endRefusedUpgradesOnceAnswered(app);
   const routes: RouteEntry[] = [];
   // First, because Fastify calls it only for routes registered after it.
   app.addHook("onRoute", (route) => {
