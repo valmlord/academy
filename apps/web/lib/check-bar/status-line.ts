@@ -78,8 +78,6 @@ export interface CheckBarInput {
 export interface CheckBarDisplay {
   /** The first R1 reason of the run-checks button; null when it is enabled. */
   runChecksReason: string | null;
-  /** The first R1 reason of the restart and reset items of the actions menu; null when enabled. */
-  actionsReason: string | null;
   isToEnvironmentShown: boolean;
   isReconnectShown: boolean;
   isOpenResultsShown: boolean;
@@ -311,7 +309,6 @@ export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
   const isShown = isRunShown(input.view);
   return {
     runChecksReason: reason,
-    actionsReason: actionsDisabledReason(input.view, input.environment),
     isToEnvironmentShown: reason === startEnvironmentFirstReason,
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
     isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),
