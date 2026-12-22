@@ -37,8 +37,9 @@ where the others are.
 ## Layout and breakpoints
 
 `.app[data-shell="frame"]`, then `main.page > .column`: h1 "Мои курсы", `space-8`, then the Table (README "Frame and
-step layout", "my-courses table"): `th scope="col"` "Курс" and "Прогресс"; each row a course name link and its course
-line (at least 9rem wide).
+step layout", "my-courses table"): `th scope="col"` "Курс" and "Прогресс"; each row the course name as a link and its
+course line (at least 9rem wide; a course that cannot be read: the name as plain text and the muted "Не удалось
+загрузить курс", F31 error states).
 
 - 1280 and 1440: sidebar at the left; the table fills the column (at most 48rem).
 - 768 and 375: no sidebar, "Меню" opens the Sheet; the course name wraps inside its cell, the course line keeps its
@@ -60,12 +61,16 @@ line (at least 9rem wide).
 | default | `#state-default` | two rows: "Пройдено уроков: 1 из 37", "Пройдено уроков: 5 из 34", each with its bar | progress read |
 | first-run | `#state-first-run` | both rows "Пока нет пройденных уроков" with the bar at 0 | no progress row |
 | course-empty | `#state-course-empty` | the two rows of default and a third, "Пробный курс", whose cell reads "В курсе пока нет готовых уроков" (no bar); the sidebar lists three courses | a course with no visible lesson |
-| progress-error | `#state-progress-error` | the table stays; every "Прогресс" cell reads "Прогресс недоступен" (`.icon-note`, no bar) | progress cannot be read |
+| progress-error | `#state-progress-error` | the table stays; every cell of a course with a counted lesson reads "Прогресс недоступен" (`.icon-note`, no bar); a course with no visible or no counted lesson keeps its line (Precedence) | progress cannot be read |
 | error | `#state-error` | no table: the Alert "Не удалось загрузить курсы" with "Повторить"; the sidebar shows "Главная" and "Мои курсы" only | the root cannot be read |
 
 Notes-only cases (not drawn):
 - A course with visible lessons and no counted lesson: its cell reads "Платформа пока не проверяет ни один урок курса",
   no bar.
+- A course that cannot be read (`courses.md` Q2): its row keeps its place; "Курс" the name as plain text (ES10
+  fallback: the course id), no link; "Прогресс" the muted line "Не удалось загрузить курс" (`p`, `text-sm` muted, no
+  icon, no bar), no retry, whatever progress read (a reload retries; its sidebar or Sheet link opens its course page,
+  whose course error has "Повторить") (`frame-and-steps.md` F31 error states).
 - One course: one row. Courses are in the root's order (`courses.md` Q1).
 - Session expired (F2.1), the user menu and the Sheet "Меню" open, the dark scheme of every state: as on every frame page.
 - No last-activity column and no lesson modal (A525-13, DN-4).
@@ -73,9 +78,10 @@ Notes-only cases (not drawn):
 ## Interactions and keyboard
 
 - Tab order: skip link, header, "Уведомления" (only with an alert), sidebar (from 64rem), then one Tab per course link
-  in row order.
+  in row order (a row of a course that cannot be read has none).
 - `F6`: "Верхняя панель", "Уведомления" (when non-empty), "Меню" (the sidebar, landing on "Главная"; no stop below
-  64rem), `main` (the first course link; "Повторить" in `error`).
+  64rem), `main` (the first course link in row order; `main` itself when no row has a link, every listed course cannot be read;
+  "Повторить" in `error`) (`frame-and-steps.md` F31 keyboard path).
 - A course name opens `/courses/<courseId>` (F33). Focus on arrival: none (NV6).
 - Reached from the sidebar item "Мои курсы", the Sheet "Меню" or the dashboard link "Мои курсы"; a sidebar press keeps
   focus on the pressed item.
@@ -89,6 +95,7 @@ Notes-only cases (not drawn):
 | title, h1 | Мои курсы |
 | column headers | Курс; Прогресс |
 | course line | Пройдено уроков: N из M; Пока нет пройденных уроков; Платформа пока не проверяет ни один урок курса; В курсе пока нет готовых уроков; Прогресс недоступен |
+| course error | Не удалось загрузить курс |
 | root error | Не удалось загрузить курсы |
 | retry | Повторить |
 | frame | К содержимому; Академия; Меню; Тёмное оформление; Главная; Мои курсы; Закрыть; Аккаунт; Выйти; Уведомления (hidden) |
@@ -106,13 +113,18 @@ Data: course names. Every string is in the `ia.md` register (rows "my-courses (F
 ## Acceptance checks
 
 - AC1: `/courses` has `<title>` and h1 "Мои курсы"; the sidebar item "Мои курсы" has `aria-current="page"`.
-- AC2: one row per course in the root's order, "Курс" a link to `/courses/<courseId>`, "Прогресс" the course line of
-  "Module and course lines".
+- AC2: one row per course in the root's order, "Курс" a link to `/courses/<courseId>` for a course that can be read;
+  for a course that can be read, "Прогресс" its course line of "Module and course lines" (Precedence under a progress
+  error); a course that cannot be read: AC8.
 - AC3: each course bar is `role="progressbar"` labelled by its line with `aria-valuetext` "N из M".
-- AC4: progress error: the table stays and each cell reads "Прогресс недоступен".
+- AC4: progress error: the table stays; each cell of a course with a counted lesson reads "Прогресс недоступен"; a
+  course with no visible or no counted lesson keeps its content line; a course that cannot be read keeps "Не удалось
+  загрузить курс".
 - AC5: root error: the table is replaced by "Не удалось загрузить курсы" with "Повторить"; success focuses the h1.
 - AC6: the dashboard link "Мои курсы" and the sidebar item both open this page.
 - AC7: no horizontal scroll at 320, 375, 768, 1280 and 1440, light and dark, in every state.
+- AC8: a course that cannot be read keeps its row in the root's order: "Курс" the name as plain text (ES10 fallback:
+  the course id), no link and no Tab stop; "Прогресс" the muted line "Не удалось загрузить курс", no bar, no retry.
 
 ## Open questions
 

@@ -1242,11 +1242,18 @@
 
   // A typed or history-restored anchor hash moves focus and leaves the state as it is. A state hash (Back,
   // Forward, a typed #state-, the state index) returns focus to the control activated from that entry, else
-  // repairs focus the change left on nothing.
+  // repairs focus the change left on nothing. The anchor focus waits one task, as on arrival: when the
+  // anchor target is not focusable itself (a section whose heading takes focus), the browser's fragment
+  // step runs after this handler and would blur the heading back to body.
   function onHistoryMove() {
-    if (!window.location.hash || isStateHash(window.location.hash))
+    var hash = window.location.hash;
+    if (!hash || isStateHash(hash)) {
       setState(null, { repairFocus: true, focusReturn: rememberedControl() });
-    else focusAnchor(anchorId(window.location.hash));
+      return;
+    }
+    window.setTimeout(function () {
+      focusAnchor(anchorId(hash));
+    }, 0);
   }
 
   // Back and Forward between two entries whose query differs as well as the hash (a page that writes its

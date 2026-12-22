@@ -68,7 +68,7 @@ muted text, the course line at most 24rem wide), then one `section` per module, 
 |--------|-------|
 | Item | `a.item.lesson-line`: status icon, "NN. Title", "около N мин", `.item-actions` with Badge "Следующий урок" (next lesson only) and the status label; `.item-note` "Сначала пройдите: <links>" after the link in the same `li` |
 | Badge | "Следующий урок" (default variant), once per page |
-| Collapsible | "Чему научитесь" per module: a ghost sm Button inside the h3, `aria-expanded="false"` on load, the outcomes list `hidden` |
+| Collapsible | "Чему научитесь" per module: a ghost sm Button inside the h3, `aria-expanded="false"` on load, the outcomes list `hidden`; built as a Button with the list `hidden`, not the Radix Collapsible (Radix drops `aria-controls` and the content while closed) |
 | Progress | the course bar (`role="progressbar"`, `aria-labelledby` its line, `aria-valuetext` "N из M") |
 | Alert | the course error (destructive), its title the page h1 (`tabindex="-1"`), "Повторить" (secondary sm) |
 | Sheet, Toggle, DropdownMenu, sidebar `nav` | the frame (README "Header rules", "Frame and step layout") |
@@ -86,7 +86,8 @@ No module line on this page (A525-15 gives the course line only), no lesson type
 | error | `#state-error` | only the Alert: h1 "Не удалось загрузить курс", "Повторить" | the URL's course cannot be read |
 
 Notes-only cases (not drawn):
-- Progress cannot be read: the course line reads "Прогресс недоступен" (`.icon-note`, no bar); lines show no status
+- Progress cannot be read: the course line reads "Прогресс недоступен" (a course with a counted lesson; otherwise its
+  content line, Precedence) (`.icon-note`, no bar); lines show no status
   icon, no label, no "Следующий урок" and no "Сначала пройдите" note (F6 error states); lessons stay links.
 - A course with visible lessons and no counted lesson: course line "Платформа пока не проверяет ни один урок курса", no
   bar, no "Следующий урок"; lines keep their status.
@@ -103,7 +104,8 @@ Notes-only cases (not drawn):
 - A lesson line or a note link opens the bare lesson URL `/courses/<courseId>/lessons/<lessonId>`, which redirects to
   the derived step (A525-3). Focus on arrival: none (NV6).
 - "Чему научитесь": Enter or Space toggles the list; `aria-expanded` follows; focus stays on the button.
-- Arrival with `#<moduleId>` (the lesson module crumb): focus on that module's h2 (`tabindex="-1"`), scrolled to the top.
+- Arrival with `#<moduleId>` (the lesson module crumb): focus on that module's h2 (`tabindex="-1"`), scrolled to the top;
+  the `section` carries the module id, its h2 `<moduleId>-heading` (`tabindex="-1"`).
 - Sidebar: the course item of this page has `aria-current="page"`; "Главная" `/`, "Мои курсы" `/courses`, another course
   `/courses/<courseId>`.
 - "Повторить" re-reads the course. Loads: the course page, focus on its h1 `#course-title`. Fails again: focus on the
@@ -143,8 +145,10 @@ Data: the course name and description, module titles, outcomes, lesson titles. E
 - AC2: under the description, the course line follows "Module and course lines" (bar semantics as AC5 of the dashboard).
 - AC3: modules appear in course order as `section`s with h2 "NN. Title" and a closed "Чему научитесь"; no module list at
   the top, no "Доступен", no lesson type, no "Другие курсы".
-- AC4: each visible lesson is one link with number, title, "около N мин", status icon and label; exactly one line, the
-  next lesson of ADR-0007 rule 8, carries "Следующий урок".
+- AC4: each visible lesson is one link with number, title and "около N мин", and with its status icon and label while
+  progress is read; when progress is read and the course has a next lesson (ADR-0007 rule 8), exactly one line, that
+  lesson, carries "Следующий урок"; under a progress error, with every counted lesson finished, or with no counted
+  lesson, none does.
 - AC5: a lesson shows "Сначала пройдите:" (after its link, one link per prerequisite not passed) when it is the next
   lesson and a prerequisite is not passed, or when a prerequisite not passed is not the lesson directly above it in course
   order; a lesson whose only missing prerequisite is the lesson directly above shows none; none while progress cannot be
