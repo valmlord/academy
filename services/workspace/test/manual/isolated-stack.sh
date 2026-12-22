@@ -229,6 +229,12 @@ if (label === "fixture-root") {
   expect(mounts.length === 1 && mounts[0].type === "bind" && mounts[0].source === fixtureExport
     && mounts[0].target === "/fixture-course-root" && mounts[0].read_only === true
     && mounts[0].bind?.create_host_path === false, "services.web.volumes");
+  // The fixture tree replaces only the /course mount of the service; the socket and transcripts stay.
+  const serviceMounts = services.workspace?.volumes ?? [];
+  const course = serviceMounts.filter((mount) => mount.target === "/course");
+  expect(serviceMounts.length === 3 && course.length === 1 && course[0].type === "bind"
+    && course[0].source === `${root}/tests/fixtures/course-root` && course[0].read_only === true
+    && course[0].bind?.create_host_path === false, "services.workspace.volumes");
 }
 if (issues.length > 0) {
   console.log(`wrong at: ${issues.join(", ")}`);
