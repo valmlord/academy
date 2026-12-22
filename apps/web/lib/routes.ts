@@ -43,6 +43,32 @@ export function lessonPathCourseId(pathname: string | null): string | undefined 
   return LESSON_PATH.exec(pathname)?.[1];
 }
 
+export interface LessonPathParts {
+  /** `/courses/<c>/lessons/<l>`, the same for the bare URL and each of its steps. */
+  lessonPathname: string;
+  /** Null for the bare lesson URL. */
+  step: LessonStep | null;
+}
+
+const LESSON_PATH_PARTS = new RegExp(
+  `^(/courses/[^/]+/lessons/[^/]+)(?:/(${LESSON_STEPS.join("|")}))?$`,
+);
+
+function isLessonStep(segment: string): segment is LessonStep {
+  return LESSON_STEPS.some((step) => step === segment);
+}
+
+/** Which lesson and step a pathname opens, or undefined for any other path. */
+export function lessonPathParts(pathname: string): LessonPathParts | undefined {
+  const match = LESSON_PATH_PARTS.exec(pathname);
+  if (match === null || match[1] === undefined) return undefined;
+  const segment = match[2];
+  return {
+    lessonPathname: match[1],
+    step: segment !== undefined && isLessonStep(segment) ? segment : null,
+  };
+}
+
 /** The account page (design/pages/account, #223). */
 export const ACCOUNT_PATH = "/account";
 /** Where the email-change link lands (F27.5); relative, as Better Auth's callback check requires. */

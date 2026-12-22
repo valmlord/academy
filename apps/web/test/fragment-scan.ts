@@ -8,7 +8,13 @@ import { CopyButton } from "@/components/markdown/copy-button";
 import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { ScrollableCode } from "@/components/markdown/scrollable-code";
-import { durationLabel, lessonRowMeta, lessonTypeLabels, nextLessonLinkLabel } from "@/lib/copy";
+import {
+  durationLabel,
+  lessonRowMeta,
+  lessonTypeLabels,
+  nextLessonLinkLabel,
+  stepTitle,
+} from "@/lib/copy";
 import type { ListedCourseRead } from "@/lib/course/courses";
 import { courseElementId } from "@/lib/course/element-id";
 import { nodeCourseFs } from "@/lib/course/node-fs";
@@ -24,7 +30,7 @@ import {
   toDashboardPage,
   toLessonView,
 } from "@/lib/course/view";
-import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
+import { catalogPath, lessonPath, lessonStepPath, moduleAnchorPath } from "@/lib/routes";
 import type { FragmentScanner } from "../e2e/leak-fragments";
 
 // The strings the lesson, catalog and dashboard pages serve from learner text, produced by the pages' own
@@ -186,6 +192,10 @@ function lessonPageStrings(lesson: LessonView): string[] {
     catalogPath(lesson.courseId),
     moduleAnchorPath(lesson.courseId, lesson.module.id),
     durationLabel(lesson.estimatedMinutes),
+    // The theory step's h1 and `<title>`, its URL and the lesson crumb's bare URL.
+    stepTitle("theory", lesson.title),
+    lessonStepPath(lesson.courseId, lesson.id, "theory"),
+    lessonPath(lesson.courseId, lesson.id),
     ...lesson.prerequisites.map((prerequisite) => lessonPath(lesson.courseId, prerequisite.id)),
     ...servedStrings(Sources({ sources: lesson.sources })),
   ];

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type MouseEvent, type ReactElement, useEffect, useRef, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { retryLabel } from "@/lib/copy";
+import { subscribeTransitionStarts } from "@/lib/router-transition-log";
 
 // design/flows/ia.md R2, the retry action, names where focus goes after a retry whose move the retry focus guard
 // (below) allows. The page re-renders on the server, so the button cannot see the outcome directly: it leaves a
@@ -15,26 +16,34 @@ import { retryLabel } from "@/lib/copy";
 // and decides the move itself by the rules in lib/dashboard-retry-focus.ts (RG1 in ia.md). It decides only in a commit
 // that updates it, so the refresh must update it, not remount it, and the content it wraps must commit with it (no
 // Suspense boundary inside it); a commit that does not update it leaves the flag to the button's own effect. A taker
-// makes the retry's move only for a flag set on the pathname that window.location holds when it takes the flag, and
-// drops one set on another. The button drops its own flag in a later macrotask after the commit that removes it, so a
-// flag no taker took there never moves focus later. FocusOnMount, FocusOnAnyRetry and the button must therefore run in
-// the refresh's own commit: the first two mount there, the button stays mounted there (no Suspense boundary between a
-// page and its taker). `retry()` also dispatches RETRY_START_EVENT on window at each press, which the dashboard's
-// coordinator listens to.
+// makes the retry's move only for a flag accepted on the pathname that window.location holds when it takes the flag
+// (the press pathname, plus a redirect's, below), and drops any other. The button drops its own flag in a later
+// macrotask after the commit that removes it, so a flag no taker took there never moves focus later. FocusOnMount,
+// FocusOnAnyRetry and the button must therefore run in the refresh's own commit: the first two mount there, the button
+// stays mounted there (no Suspense boundary between a page and its taker). `retry()` also dispatches
+// RETRY_START_EVENT on window at each press, which the dashboard's coordinator listens to.
 //
 // The press focuses the button (Safari leaves focus where it was on a pointer press) and stores the retry's
 // block in the flag. The retry focus guard then lets FocusOnMount and the button move focus only when, at the
 // take, focus is on `body` or still inside that block; a learner who moved elsewhere before the answer keeps
 // their place. An element marked `data-retry-guard-outside` counts as outside the block it sits in; the marker
 // goes only inside a block, never on an ancestor of one, where it would turn every move off.
+//
+// A retry whose page answers with a redirect (the bare lesson URL's course error, design/flows/frame-and-steps.md
+// F37) unmounts its button in the commit before the one that shows the success target, so the drop above would
+// clear the flag before any taker runs. Such a button names the pathnames the redirect may reach: its flag is
+// accepted on each of them, its unmount drops nothing, and the next router transition that is a Back or Forward,
+// or that goes to none of them, drops it instead.
 
 interface RetryFocusFlag {
   /** The success target the retry named. */
   targetId: string;
   /** The error target the retry named, for the dashboard's coordinator (components/dashboard/retry-focus.tsx). */
   errorTargetId: string;
-  /** `window.location.pathname` when the retry was pressed. */
-  pathname: string;
+  /** `window.location.pathname` when the retry was pressed, then the pathnames its page may redirect to. */
+  acceptedPathnames: readonly string[];
+  /** Kept across the button's unmount until a taker or an unrelated router transition drops it. */
+  isHandedOver: boolean;
   /** The retry's block for the guard, found from the button at the press. */
   block: Element;
 }
@@ -54,8 +63,16 @@ export const RETRY_START_EVENT = "academy:retry-start";
 // forward differ: the browser changes the URL first and Next commits the restored route later, so a taker in a
 // commit between the two reads the new pathname under the old view and drops the flag without moving focus.
 function isSetOnShownPage(flag: RetryFocusFlag): boolean {
-  return flag.pathname === window.location.pathname;
+  return flag.acceptedPathnames.includes(window.location.pathname);
 }
+
+subscribeTransitionStarts((start) => {
+  const flag = pendingRetryFocus;
+  if (flag === null || !flag.isHandedOver) return;
+  if (start.type === "traverse" || !flag.acceptedPathnames.includes(start.pathname)) {
+    pendingRetryFocus = null;
+  }
+});
 
 // Read in a passive effect after the commit that ends the refresh, an element that render removed has left focus on
 // `body` (jsdom and Chromium), which allows the move, as RG1 (ia.md) gives it off the dashboard. In a commit that
@@ -68,21 +85,29 @@ export function isFocusLeftToRetry(block: Element, active: Element | null): bool
 }
 
 /**
- * Takes the flag when it names `id` and was set on the pathname window.location holds now, and returns true only
+ * Takes the flag when it names `id` and is accepted on the pathname window.location holds now, and returns true only
  * when the retry focus guard also allows the move. A flag naming `id` is taken either way, so a guarded "no move"
  * leaves nothing stale. A flag from another pathname is dropped and moves no focus; a flag naming another id on
  * this pathname is left for its own taker.
  */
 export function takeRetryFocus(id: string): boolean {
+  return takeRetryFocusOutcome(id) === "move";
+}
+
+/**
+ * takeRetryFocus, telling a flag the guard kept from moving ("stay") apart from no flag for `id` here ("none"), for
+ * a taker that moves focus by another rule when no retry claims the commit.
+ */
+export function takeRetryFocusOutcome(id: string): "none" | "move" | "stay" {
   const flag = pendingRetryFocus;
-  if (flag === null) return false;
+  if (flag === null) return "none";
   if (!isSetOnShownPage(flag)) {
     pendingRetryFocus = null;
-    return false;
+    return "none";
   }
-  if (flag.targetId !== id) return false;
+  if (flag.targetId !== id) return "none";
   pendingRetryFocus = null;
-  return isFocusLeftToRetry(flag.block, document.activeElement);
+  return isFocusLeftToRetry(flag.block, document.activeElement) ? "move" : "stay";
 }
 
 export interface PendingRetry {
@@ -93,7 +118,7 @@ export interface PendingRetry {
 
 /**
  * Takes the flag for the dashboard's coordinator, whatever it named, and hands over both targets and the retry's
- * block. A flag set on another pathname is dropped and gives null.
+ * block. A flag not accepted on the shown pathname is dropped and gives null.
  */
 export function takePendingRetry(): PendingRetry | null {
   const flag = pendingRetryFocus;
@@ -102,7 +127,7 @@ export function takePendingRetry(): PendingRetry | null {
   return { successTargetId: flag.targetId, errorTargetId: flag.errorTargetId, block: flag.block };
 }
 
-/** Drops the flag, whatever it named, and reports whether it was set on the pathname window.location holds now. */
+/** Drops the flag, whatever it named, and reports whether it is accepted on the pathname window.location holds now. */
 export function takeAnyRetryFocus(): boolean {
   const flag = pendingRetryFocus;
   pendingRetryFocus = null;
@@ -130,6 +155,11 @@ export interface RetryButtonProps {
    * the press; the error's own Alert when omitted; the button alone when nothing matches.
    */
   guardBlockSelector?: string;
+  /**
+   * The pathnames the page may redirect to once the retry reads it again; the success target's taker runs on one
+   * of them (this file's header).
+   */
+  redirectPathnames?: readonly string[];
 }
 
 export function RetryButton({
@@ -138,6 +168,7 @@ export function RetryButton({
   id,
   describedById,
   guardBlockSelector,
+  redirectPathnames = [],
 }: RetryButtonProps): ReactElement {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -150,6 +181,7 @@ export function RetryButton({
   useEffect(
     () => () => {
       const flag = ownFlag.current;
+      if (flag?.isHandedOver === true) return;
       setTimeout(() => {
         if (pendingRetryFocus === flag) pendingRetryFocus = null;
       }, 0);
@@ -176,7 +208,8 @@ export function RetryButton({
     const flag = {
       targetId: successTargetId,
       errorTargetId,
-      pathname: window.location.pathname,
+      acceptedPathnames: [window.location.pathname, ...redirectPathnames],
+      isHandedOver: redirectPathnames.length > 0,
       block,
     };
     pendingRetryFocus = flag;

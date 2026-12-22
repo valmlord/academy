@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryLabel } from "@/lib/copy";
+import { recordTransitionStart } from "@/lib/router-transition-log";
 import {
   queueRetryAnswer,
   RetriedPage,
@@ -383,5 +384,94 @@ describe("the retry focus guard", () => {
     expect(screen.queryByRole("heading", { name: "loaded" })).toBeNull();
     await releaseRetryAnswer();
     expect(screen.getByRole("heading", { name: "loaded" })).toBeInTheDocument();
+  });
+});
+
+const BARE_PATH = "/courses/c/lessons/l";
+const STEP_PATH = "/courses/c/lessons/l/theory";
+type RedirectPhase = "error" | "interim" | "step";
+let showRedirectPhase: (phase: RedirectPhase) => void = () => undefined;
+
+// The bare lesson URL's course error inside `main` under a header, then the interim commit of the redirect (no
+// page content), then the step page with its h1 and a taker, as the redirect leg commits them.
+function RedirectingPage(): ReactElement {
+  const [phase, setPhase] = useState<RedirectPhase>("error");
+  showRedirectPhase = setPhase;
+  return (
+    <>
+      <header>
+        <button type="button">learner@example.com</button>
+      </header>
+      {phase === "step" ? (
+        <main>
+          <h1 id="step-title" tabIndex={-1}>
+            step
+          </h1>
+          <FocusOnMount id="step-title" />
+        </main>
+      ) : null}
+      {phase === "error" ? (
+        <main>
+          <h1 id="error-target" tabIndex={-1}>
+            error
+          </h1>
+          <RetryButton
+            successTargetId="step-title"
+            errorTargetId="error-target"
+            guardBlockSelector="main"
+            redirectPathnames={[STEP_PATH]}
+          />
+        </main>
+      ) : null}
+    </>
+  );
+}
+
+// The retry's refresh answers with the redirect: the interim commit unmounts the button, its macrotasks run, then
+// Next replaces the bare URL with the step URL, recording that start before the step page commits.
+async function retryAcrossTheRedirect(beforeStep: () => void = () => undefined): Promise<void> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  window.history.replaceState(null, "", BARE_PATH);
+  render(<RedirectingPage />);
+  refreshOutcome = () => showRedirectPhase("interim");
+  await pressRetry();
+  vi.runOnlyPendingTimers();
+  beforeStep();
+  recordTransitionStart(STEP_PATH, "replace", `http://localhost${BARE_PATH}`);
+  window.history.replaceState(null, "", STEP_PATH);
+  await act(async () => showRedirectPhase("step"));
+}
+
+describe("a retry handed over across its page's redirect", () => {
+  it("survives its button's unmount and focuses the step h1 once the step page arrives", async () => {
+    await retryAcrossTheRedirect();
+
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "step" }));
+  });
+
+  it("keeps focus in the header when the learner moved there before the step page arrived", async () => {
+    await retryAcrossTheRedirect(() =>
+      screen.getByRole("button", { name: "learner@example.com" }).focus(),
+    );
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "learner@example.com" }),
+    );
+  });
+
+  it("is dropped by a Back or Forward before the step page arrives", async () => {
+    await retryAcrossTheRedirect(() =>
+      recordTransitionStart(STEP_PATH, "traverse", `http://localhost${BARE_PATH}`),
+    );
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("is dropped by a navigation to a pathname the redirect does not reach", async () => {
+    await retryAcrossTheRedirect(() =>
+      recordTransitionStart("/courses/c", "push", `http://localhost${BARE_PATH}`),
+    );
+
+    expect(document.activeElement).toBe(document.body);
   });
 });

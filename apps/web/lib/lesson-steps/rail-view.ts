@@ -34,6 +34,8 @@ export interface RailStepView {
 
 export interface RailLessonView {
   id: string;
+  /** The two-digit number of the lesson directory, as the course page shows it. */
+  number: string;
   title: string;
   /** The bare lesson URL, which opens the derived step (A525-3). */
   href: string;
@@ -108,8 +110,9 @@ export function toStepRailView(input: StepRailInput): StepRailView {
       : null;
   const visible = found.module.lessons.filter((node) => isLessonVisible(found.module, node));
   const lessons = visible.map(
-    ({ lesson }): RailLessonView => ({
+    ({ lesson, number }): RailLessonView => ({
       id: lesson.id,
+      number,
       title: lesson.title,
       href: lessonPath(tree.id, lesson.id),
       status: statuses === null ? null : storedOutcome(statuses.get(lesson.id) ?? null),

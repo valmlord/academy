@@ -586,3 +586,22 @@ export const checksEmptyText = 'Попыток пока нет. Нажмите "
 export const takenOverStatus = "Терминал открыт в другой вкладке.";
 export const openHereLabel = "Открыть здесь";
 export const startFailedStatus = "Не удалось запустить окружение.";
+
+// #531, the lesson step pages: design/pages/lesson-theory/acceptance.md Copy and design/flows/frame-and-steps.md
+// A525-10 to A525-16. The h1 and the `<title>` of a step page name the step and the lesson.
+const STEP_TITLE_PREFIXES = { theory: "Теория", quiz: "Квиз", practice: "Практика" } as const;
+export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: string): string {
+  return `${STEP_TITLE_PREFIXES[step]}: ${lessonTitle}`;
+}
+// The step links of the current lesson in "Уроки модуля".
+export const stepLinkLabels = STEP_TITLE_PREFIXES;
+export const stepNextLabel = "Далее";
+export const moduleLessonsHeading = "Уроки модуля";
+export const moduleNavigationLabel = "Навигация по модулю";
+// Hidden text after a rail row (A525-12): the lesson status after the title, a step mark after the step name.
+export function railLessonStatusText(statusLabel: string): string {
+  return `. ${statusLabel}`;
+}
+export const quizPassedMark = ", пройден";
+export const quizNotPassedMark = ", не пройден";
+export const practicePassedMark = ", пройдена";
