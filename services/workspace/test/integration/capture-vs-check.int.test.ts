@@ -211,7 +211,11 @@ async function runCheck(stack: Stack, key: WorkspaceKey, checkId: string): Promi
     onClose: (): void => undefined,
   };
   const log = { info: () => undefined, warn: () => undefined, error: () => undefined };
-  const done = stack.runner.run({ key, lessonDir: lesson.lessonDir, check }, sink, log);
+  const done = stack.runner.run(
+    { key, lessonDir: lesson.lessonDir, check, withAgentKey: false, checksOnly: null },
+    sink,
+    log,
+  );
   return { started, end, done };
 }
 
