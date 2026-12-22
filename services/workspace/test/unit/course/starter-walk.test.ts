@@ -22,6 +22,16 @@ const LESSON = "sample-course/01-basics/01-with-workspace";
 // were measured in #157.
 const FIXTURE_WRITE_BATCH = 64;
 
+// For a host starved of CPU, not for slow tests: quiet, the guard takes about 0.1 s and the entry
+// test about 0.14 s (88 YAML files and 40 starters, after #503). In #455's p15 run, reported in
+// #493 (load 24-41, 10 cores, 44 YAML files and 37 starters), the guard hit the 5 s timeout, so
+// its time under that load is at least 5 s; the entry test took 4,464 ms. In #106, on the course
+// before #503, this file timed out at 5 s at load 8-54, and the full suite passed 6/6 at load
+// 52-54 with --testTimeout=60000. 60 s is that gate's budget, not a model: nothing has run under
+// load on today's course. A per-test timeout overrides --testTimeout, so a lower value here would
+// tighten the local gate for these two tests.
+const LOADED_HOST_TIMEOUT_MS = 60_000;
+
 let root: string;
 let starterPath: string;
 
@@ -123,7 +133,9 @@ describe("walkStarter", () => {
     expect((await refusal()).reason).toBe("special-file");
   });
 
-  it(`accepts ${MAX_STARTER_ENTRIES} entries and refuses one more`, async () => {
+  it(`accepts ${MAX_STARTER_ENTRIES} entries and refuses one more`, {
+    timeout: LOADED_HOST_TIMEOUT_MS,
+  }, async () => {
     await freshStarter(MAX_STARTER_ENTRIES);
     expect(await walk()).toHaveLength(MAX_STARTER_ENTRIES);
 
@@ -140,7 +152,9 @@ describe("walkStarter", () => {
 });
 
 describe("real course guard", () => {
-  it("reads every course of the root and walks every starter without a refusal", async () => {
+  it("reads every course of the root and walks every starter without a refusal", {
+    timeout: LOADED_HOST_TIMEOUT_MS,
+  }, async () => {
     const every = await readEveryCourse(REAL_COURSE);
     if (every.kind === "root-failure") throw every.error;
     const failures = every.courses.flatMap((listed) =>

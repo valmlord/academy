@@ -1,5 +1,5 @@
 import type { CourseLessons, EveryCourse } from "./course/lessons.js";
-import { CourseReadError } from "./errors.js";
+import { CourseReadError, OperationAbortedError, throwIfAborted } from "./errors.js";
 import {
   isCaptureHelper,
   parseWorkspaceLabels,
@@ -101,25 +101,43 @@ export class Reconciler {
     this.#options = options;
   }
 
-  /** One pass of design 6.5. Never throws: a failure is logged and the next pass tries again. */
-  async runPass(): Promise<void> {
+  /**
+   * One pass of design 6.5. Never rejects: a failure is logged and the next pass tries again; after `signal` aborted
+   * (#481) the pass makes no further runtime call and ends with one info line.
+   */
+  async runPass(signal?: AbortSignal): Promise<void> {
+    try {
+      await this.#pass(signal);
+    } catch (error: unknown) {
+      if (!(error instanceof OperationAbortedError)) throw error;
+      this.#options.log.info(`reconcile: pass ${error.message}`);
+    }
+  }
+
+  async #pass(signal: AbortSignal | undefined): Promise<void> {
     const { runtime, instance, log } = this.#options;
     let containers: ManagedContainer[];
     try {
-      containers = await runtime.listManaged();
+      containers = await runtime.listManaged(signal);
     } catch (error: unknown) {
+      if (error instanceof OperationAbortedError) throw error;
       log.warn(`reconcile: listing containers failed: ${errorKind(error)}`);
       return;
     }
     const courses = await this.#readCourses();
     for (const container of containers) {
+      throwIfAborted(signal, "apply", container.containerId);
       try {
-        await this.#apply(container, classifyContainer(container, instance, courses));
+        await this.#apply(container, classifyContainer(container, instance, courses), signal);
       } catch (error: unknown) {
+        if (error instanceof OperationAbortedError) {
+          throw new OperationAbortedError(error.operation, container.containerId, { cause: error });
+        }
         log.warn(`reconcile: ${container.containerId}: ${errorKind(error)}`);
       }
     }
-    await this.#reportVolumesWithoutContainer(containers);
+    throwIfAborted(signal, "list volumes");
+    await this.#reportVolumesWithoutContainer(containers, signal);
   }
 
   /**
@@ -151,8 +169,12 @@ export class Reconciler {
     return courses;
   }
 
-  async #apply(container: ManagedContainer, classification: Classification): Promise<void> {
-    const { runtime, tracker, mutex, log } = this.#options;
+  async #apply(
+    container: ManagedContainer,
+    classification: Classification,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const { runtime, tracker, log } = this.#options;
     const { containerId, name } = container;
     switch (classification.kind) {
       case "adopt":
@@ -168,29 +190,47 @@ export class Reconciler {
         log.info(`reconcile: kept ${name} of label schema ${classification.schema}`);
         return;
       case "stop": {
-        const result = await mutex.run(name, () => runtime.stopContainer(containerId));
+        const result = await this.#locked(name, signal, () =>
+          runtime.stopContainer(containerId, signal),
+        );
         log.info(`reconcile: stop ${name} (invalid labels): ${result}`);
         return;
       }
       case "remove": {
-        const result = await mutex.run(name, () => runtime.removeContainer(containerId));
+        const result = await this.#locked(name, signal, () =>
+          runtime.removeContainer(containerId, signal),
+        );
         log.info(`reconcile: remove ${name} (${classification.why}), volume kept: ${result}`);
         return;
       }
       case "remove-capture-helper": {
-        const result = await mutex.run(name, () => runtime.removeCaptureHelper(containerId));
+        const result = await this.#locked(name, signal, () =>
+          runtime.removeCaptureHelper(containerId, signal),
+        );
         log.info(`reconcile: remove ${name} (capture helper): ${result}`);
         return;
       }
     }
   }
 
-  async #reportVolumesWithoutContainer(containers: readonly ManagedContainer[]): Promise<void> {
+  /** The check comes first inside the task: the abort may have landed while the pass waited for the lock. */
+  #locked<T>(name: string, signal: AbortSignal | undefined, action: () => Promise<T>): Promise<T> {
+    return this.#options.mutex.run(name, () => {
+      throwIfAborted(signal, "lock");
+      return action();
+    });
+  }
+
+  async #reportVolumesWithoutContainer(
+    containers: readonly ManagedContainer[],
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
     const { runtime, log } = this.#options;
     let volumes: ManagedVolume[];
     try {
-      volumes = await runtime.listManagedVolumes();
+      volumes = await runtime.listManagedVolumes(signal);
     } catch (error: unknown) {
+      if (error instanceof OperationAbortedError) throw error;
       log.warn(`reconcile: listing volumes failed: ${errorKind(error)}`);
       return;
     }

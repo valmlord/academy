@@ -252,6 +252,17 @@ export function agentKeyEnv(agentApiKey: string | null): string[] {
 
 /** HUP to KILL, in the container, so the service never waits for it (Stepan, #110 decision 3). */
 const KILL_GRACE_SECONDS = 2;
+/**
+ * Rounds of `sleep 1` the kill script waits for the shell's pid file: a kill can start before the wrapper wrote it,
+ * when the terminal ends right after it opened (#542), e.g. a shell that arrives after `closeAll`. That window is
+ * normally milliseconds but has not been timed under CPU load, so 5 s is a generous cap. It costs the service
+ * nothing, since the service never waits for the kill exec; it only bounds how long one `sh` and one `sleep` linger
+ * in the container when the file never appears (full `/tmp`, removed by the learner). With the grace it also stays
+ * under the 10 s in which #110 wants every process of an ended session gone. Integer rounds, not a clock: ADR-0002
+ * item 13 promises only `sleep`, whose POSIX operands are integers, and a round count still ends when the pids limit
+ * makes every `sleep` fork fail at once, where a `date` deadline would spin.
+ */
+const KILL_PID_FILE_WAIT_ROUNDS = 5;
 /** The kill script's `$0`: what `ps` and sh's error messages show for it. */
 const KILL_SCRIPT_NAME = "terminal-kill";
 
@@ -268,8 +279,13 @@ const SHELL_WRAPPER = `echo $$ > "${SCRATCH_DIR}/.terminal-$1.pid"; exec "$0" -l
  * processes, and the file goes last, so it exists only while a kill is still owed. The file is learner-writable: `[`
  * fails on anything that is not an integer, and `-gt 1` refuses session 1 (docker-init and the keeper, whose signal
  * stops the container). A session, not a process group, because job-control shells put each job in its own group.
+ * The file may not exist yet when the kill starts (an end right after the open, #542), hence the bounded wait for a
+ * non-empty file; `-f` keeps `read` off a FIFO or device, which would block it forever.
  */
 const KILL_SCRIPT = `f="${SCRATCH_DIR}/.terminal-$1.pid"
+i=0
+while [ ! -s "$f" ] && [ "$i" -lt ${KILL_PID_FILE_WAIT_ROUNDS} ]; do sleep 1; i=$((i + 1)); done
+[ -f "$f" ] || exit 3
 read -r sid < "$f"
 [ "$sid" -gt 1 ] || exit 3
 pkill -HUP -s "$sid"

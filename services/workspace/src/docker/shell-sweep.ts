@@ -57,16 +57,17 @@ export async function runShellSweep(
   containerId: string,
   liveTags: readonly string[],
   timeoutMs: number = SHELL_SWEEP_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<ShellSweepResult> {
   let execId: string;
   try {
-    execId = await engine.createExec(containerId, shellSweepExecCreateBody(liveTags));
-    await engine.startDetachedExec(execId);
+    execId = await engine.createExec(containerId, shellSweepExecCreateBody(liveTags), signal);
+    await engine.startDetachedExec(execId, signal);
   } catch (error: unknown) {
     if (hasStatus(error, [NOT_FOUND, CONFLICT])) return CONTAINER_NOT_RUNNING;
     throw error;
   }
-  return waitForSweepExit(engine, execId, timeoutMs);
+  return waitForSweepExit(engine, execId, timeoutMs, signal);
 }
 
 /**
@@ -78,6 +79,7 @@ function waitForSweepExit(
   engine: ShellSweepEngine,
   execId: string,
   timeoutMs: number,
+  signal: AbortSignal | undefined,
 ): Promise<ShellSweepResult> {
   return new Promise<ShellSweepResult>((resolve, reject) => {
     let isFinished = false;
@@ -99,7 +101,7 @@ function waitForSweepExit(
     async function pollOnce(): Promise<void> {
       let exec: Awaited<ReturnType<ShellSweepEngine["inspectExec"]>>;
       try {
-        exec = await engine.inspectExec(execId);
+        exec = await engine.inspectExec(execId, signal);
       } catch (error: unknown) {
         if (hasStatus(error, [NOT_FOUND])) finish(() => resolve(CONTAINER_NOT_RUNNING));
         else finish(() => reject(error));

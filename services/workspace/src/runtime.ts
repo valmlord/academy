@@ -108,8 +108,9 @@ export interface ShellHandle {
   /** The shell's exit code, `null` while it still runs or when Docker reports none. */
   exitCode(): Promise<number | null>;
   /**
-   * Starts a detached exec that sends HUP, then KILL after 2 s, to every process of the shell's session, and resolves
-   * once Docker started it; the grace runs in the container. Rejects with the runtime's classified errors.
+   * Starts a detached exec that waits up to 5 s for the shell's pid file, then sends HUP, and KILL after 2 s, to every
+   * process of the shell's session, and resolves once Docker started it; the waits run in the container. Rejects with
+   * the runtime's classified errors.
    */
   terminate(): Promise<void>;
 }
@@ -250,24 +251,28 @@ export interface WorkspaceRuntime {
   /** Converges to a running workspace (design 6.1); the caller holds the key lock. */
   ensureRunning(spec: WorkspaceSpec): Promise<EnsureResult>;
   /** Stops the container if any; a volume alone is already `stopped` (design 6.2). */
-  stop(key: WorkspaceKey): Promise<WorkspaceInfo>;
+  stop(key: WorkspaceKey, signal?: AbortSignal): Promise<WorkspaceInfo>;
   /** Removes container and volume; succeeds also when neither exists. */
   remove(key: WorkspaceKey): Promise<void>;
   /** `null` when neither container nor volume exists. */
   inspect(key: WorkspaceKey): Promise<WorkspaceInfo | null>;
   /** One inspect of the container by name, with the label check; `null` for a missing container. */
   inspectStart(key: WorkspaceKey): Promise<InspectedStart | null>;
-  listManaged(): Promise<ManagedContainer[]>;
-  listManagedVolumes(): Promise<ManagedVolume[]>;
+  /**
+   * `signal`: only the background passes pass one (#481); once it aborts, the call's Docker request in flight is cut,
+   * no further request is sent, and the call rejects with `OperationAbortedError`.
+   */
+  listManaged(signal?: AbortSignal): Promise<ManagedContainer[]>;
+  listManagedVolumes(signal?: AbortSignal): Promise<ManagedVolume[]>;
   /** GC primitives, by Id, under the GC predicate of design 5.1 (not the key predicate). */
-  stopContainer(containerId: string): Promise<GcResult>;
-  removeContainer(containerId: string): Promise<GcResult>;
+  stopContainer(containerId: string, signal?: AbortSignal): Promise<GcResult>;
+  removeContainer(containerId: string, signal?: AbortSignal): Promise<GcResult>;
   /**
    * Force-removes a capture helper (ADR-0013 item 10) with its anonymous volumes, running or not, after a fresh
    * inspect; a container that is not a helper of this instance is refused. A 409 (another removal in progress) is
    * `state-changed`.
    */
-  removeCaptureHelper(containerId: string): Promise<GcResult>;
+  removeCaptureHelper(containerId: string, signal?: AbortSignal): Promise<GcResult>;
   /** Opens a shell in the workspace's running container, after a fresh inspect with the label check. */
   openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle>;
   /**
@@ -281,10 +286,15 @@ export interface WorkspaceRuntime {
   /**
    * The startup sweep of one workspace (#125): the label-checked inspect by key, then the sweep exec by the inspected
    * Id, which ends the sessions of every pid file whose tag is not in `liveTags`. Resolves after the exec ended or the
-   * wait's cap fired; rejects with the runtime's classified errors, as `terminate` does. Several tags because the
-   * script takes any number: one session per workspace is the registry's rule, not the runtime's.
+   * wait's cap fired; rejects with the runtime's classified errors, as `terminate` does, or `OperationAbortedError`.
+   * Several tags because the script takes any number: one session per workspace is the registry's rule, not the
+   * runtime's.
    */
-  sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult>;
+  sweepShells(
+    key: WorkspaceKey,
+    liveTags: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ShellSweepResult>;
 }
 
 /**

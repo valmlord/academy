@@ -11,15 +11,23 @@ declare module "dockerode" {
     timeout?: number;
   }
 
+  /**
+   * A per-call signal: docker-modem hands it to `http.request` and deletes it from the query options only when it is
+   * truthy, so a key set to `undefined` reaches the URL as `abortSignal=`. Leave the key out instead.
+   */
+  interface Abortable {
+    abortSignal?: AbortSignal;
+  }
+
   /** `filters` is sent as JSON in the query string, e.g. `{ label: ["k=v"] }`; label filters are ANDed. */
-  interface ListOptions {
+  interface ListOptions extends Abortable {
     all?: boolean;
     filters?: { label: string[] };
   }
 
   /** A handle on one object by Id or name; nothing is requested until a method is called. */
   interface Inspectable {
-    inspect(): Promise<unknown>;
+    inspect(options?: Abortable): Promise<unknown>;
   }
 
   interface Removable {
@@ -50,12 +58,12 @@ declare module "dockerode" {
   interface ContainerHandle extends Inspectable {
     start(): Promise<unknown>;
     /** `t`: seconds between SIGTERM and SIGKILL. */
-    stop(options: { t: number }): Promise<unknown>;
+    stop(options: { t: number } & Abortable): Promise<unknown>;
     /**
      * `force` kills a running container first; `v` also removes the container's anonymous volumes, never a named one;
      * set to true only for a capture helper.
      */
-    remove(options: { force: boolean; v?: boolean }): Promise<unknown>;
+    remove(options: { force: boolean; v?: boolean } & Abortable): Promise<unknown>;
     /** `PUT /archive`: extracts the tar at `path`; a Buffer body is sent with its length. */
     putArchive(file: Buffer, options: { path: string }): Promise<unknown>;
     /** `HEAD /archive`: resolves with the open response stream, which the caller must destroy. */
@@ -66,7 +74,7 @@ declare module "dockerode" {
      * `POST /exec`: the create body goes as JSON (docker-modem sends `_body` when present, `modem.js:208`; the
      * path has no `?`, so no query is built). Resolves with a handle whose `id` is the exec's Id.
      */
-    exec(options: SplitRequest<Record<string, never>, object>): Promise<unknown>;
+    exec(options: SplitRequest<Record<string, never>, object> & Abortable): Promise<unknown>;
   }
 
   /** A handle on one exec by Id; nothing is requested until a method is called. */
@@ -85,10 +93,10 @@ declare module "dockerode" {
      * `POST /exec/<id>/start` detached, without an upgrade. `isStream` is always set: resolves with the response
      * stream, which the caller must destroy.
      */
-    start(options: { _body: { Detach: true; Tty: false } }): Promise<unknown>;
+    start(options: { _body: { Detach: true; Tty: false } } & Abortable): Promise<unknown>;
     /** `h` and `w` go in the query string. */
     resize(options: { h: number; w: number }): Promise<unknown>;
-    inspect(): Promise<unknown>;
+    inspect(options?: Abortable): Promise<unknown>;
   }
 
   class Docker {

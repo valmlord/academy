@@ -11,8 +11,9 @@ import { onCleanup, useTestInstance } from "./harness.js";
 
 // The terminal's exec primitives on the real daemon (design 3.2, 10.2, #110): what the shell runs as, that its pid
 // file names its session, that an idle shell outlives docker-modem's 30 s inactivity timeout, that the kill
-// refuses session 1, and that the agent key is in the shell's environment only when configured and is not in a
-// separate `docker exec`'s environment or in PID 1's `/proc/1/environ` (#115).
+// refuses session 1, that a kill started before the shell wrote its pid file still ends it (#542), and that the agent
+// key is in the shell's environment only when configured and is not in a separate `docker exec`'s environment or in
+// PID 1's `/proc/1/environ` (#115).
 
 const { instance } = useTestInstance("terminal-exec.int.test.ts");
 
@@ -39,6 +40,16 @@ const AGENT_KEY = "t115-fake-agent-key-not-real";
 const PRINT_AGENT_KEY = `printf 'k=%s\\n' "\${ANTHROPIC_API_KEY:-unset}"`;
 /** I-exec-echo's `ids` line: the shell's pid, then its process group, session and pid file, all equal. */
 const SESSION_IDS = /(^|\n)ids (\d+) \2 \2 \2\r?\n/;
+/** Under `/tmp`, which is mode 1777, so the test can create it as the shell's uid. */
+const GATE_PATH = "/tmp/.t542-gate";
+/**
+ * The kill script looks at the pid file as soon as it starts, before anything that waits, so this delay puts that look
+ * before the gate opens: a script without the wait has failed by then, and one with it is in its first round, which
+ * leaves the rest of its 5 s for the `docker exec touch` of the gate.
+ */
+const GATE_DELAY_MS = 500;
+/** The #110 bound: every process of an ended session is gone within 10 s of the end. */
+const KILL_DEADLINE_MS = 10_000;
 
 /** Everything the shell printed so far, and a wait for a pattern in it. */
 interface ShellOutput {
@@ -72,13 +83,43 @@ function line(value: string): RegExp {
   return new RegExp(`(^|\\n)${value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\r?\\n`);
 }
 
-async function openShell(agentApiKey: string | null = null): Promise<{
+/**
+ * Holds every shell's wrapper before its pid-file line until the test creates `GATE_PATH`, so a kill starts before
+ * the file exists in a fixed order instead of by chance under CPU load. The gate runs in the wrapper's own `sh -c`,
+ * so the shell keeps the pid and session id it records. Remembers the kill exec's id, which the runtime does not
+ * keep, to read its exit code.
+ */
+class GatedShellEngine extends DockerEngine {
+  killExecId: string | null = null;
+
+  override async createExec(
+    containerId: string,
+    body: Parameters<DockerEngine["createExec"]>[1],
+  ): Promise<string> {
+    if ("ConsoleSize" in body) {
+      const [execShell, flag, wrapper, shellPath, tag] = body.Cmd;
+      const gated = `until [ -e ${GATE_PATH} ]; do sleep 0.1; done; ${wrapper}`;
+      return super.createExec(containerId, {
+        ...body,
+        Cmd: [execShell, flag, gated, shellPath, tag],
+      });
+    }
+    const execId = await super.createExec(containerId, body);
+    if (body.Cmd[3] === "terminal-kill") this.killExecId = execId;
+    return execId;
+  }
+}
+
+async function openShell(
+  agentApiKey: string | null = null,
+  engine: DockerEngine = new DockerEngine(),
+): Promise<{
   shell: ShellHandle;
   output: ShellOutput;
   containerId: string;
 }> {
   const runtime = new DockerRuntime({
-    engine: new DockerEngine(),
+    engine,
     instance,
     courseRoot: FIXTURE_COURSE_ROOT,
     limits: TEST_LIMITS,
@@ -173,5 +214,35 @@ describe("terminal exec on the real daemon", () => {
     const listing = await processArgs(containerId);
     expect(listing, listing.join("\n")).toContain(KEEPER_COMMAND);
     expect(listing, listing.join("\n")).toContain(SHELL_COMMAND);
+  });
+
+  it("I-exec-kill-waits-for-pid-file: a shell ended before it wrote its pid file still ends", async () => {
+    const engine = new GatedShellEngine();
+    const { shell, containerId } = await openShell(null, engine);
+
+    await shell.terminate();
+    await sleep(GATE_DELAY_MS);
+    await docker(["exec", "-u", "1000:1000", containerId, "touch", GATE_PATH]);
+    const deadline = Date.now() + KILL_DEADLINE_MS;
+    let shellExitCode = await shell.exitCode();
+    while (shellExitCode === null && Date.now() < deadline) {
+      await sleep(POLL_MS);
+      shellExitCode = await shell.exitCode();
+    }
+    const killExecId = engine.killExecId;
+    if (killExecId === null) throw new Error("terminate created no kill exec");
+    let kill = await engine.inspectExec(killExecId);
+    while (kill.Running && Date.now() < deadline) {
+      await sleep(POLL_MS);
+      kill = await engine.inspectExec(killExecId);
+    }
+    const listing = await processArgs(containerId);
+    const survivors = listing.filter(
+      (entry) => entry === SHELL_COMMAND || entry.includes(GATE_PATH),
+    );
+
+    expect.soft(shellExitCode, "the shell exec's exit code").not.toBeNull();
+    expect.soft(survivors, listing.join("\n")).toEqual([]);
+    expect.soft(kill.ExitCode, "the kill exec's exit code").toBe(0);
   });
 });
