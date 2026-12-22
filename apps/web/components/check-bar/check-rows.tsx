@@ -103,9 +103,12 @@ function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): 
         data-check-row={checkId}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        // 8rem: without it, a long status word narrows the title to one letter per line at 320 px
-        // (AC1).
-        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(8rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
+        // 7rem: without a floor, a long status word narrows the title to one letter per line at 320 px
+        // (AC1). On the practice step at 320 the row has 220 px: the frame's 2 x 1rem gutters, the box's
+        // 1 px borders, the pane's 2 x 1rem padding, the list's borders and the row's own 2 x 1rem padding
+        // come off. The 20 px icon, two 12 px gaps and 7rem leave 64 px for the status word, which
+        // needs about 52 at its longest word (8rem left 48 and the row overflowed by 4 px).
+        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(7rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
         onClick={() => rows.toggleRow(checkId)}
       >
         <StatusIcon kind={icon} />
