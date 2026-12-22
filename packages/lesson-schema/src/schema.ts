@@ -187,8 +187,10 @@ export const QuizQuestion = z
 export type QuizQuestion = z.infer<typeof QuizQuestion>;
 
 /**
- * The quiz file of a quiz check (ADR-0001 item 6 as amended by #36). A `multiple` question with one correct
- * option is valid: the course has such questions, and the learner still has to leave the others unticked.
+ * The shape of the quiz file of a quiz check (ADR-0001 item 6 as amended by #36), which the web also parses
+ * at run time for every lesson. A `multiple` question with one correct option is a valid shape; the key
+ * format the quiz rates assume (4 options, a `multiple` key of 2 or 3) is checked for ready lessons by
+ * content:validate (`quizKeyFormatIssues`, ADR-0015 item 8), not here.
  */
 export const QuizFile = z
   .strictObject({

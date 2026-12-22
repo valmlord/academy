@@ -710,6 +710,21 @@ function quizLesson(passScore = "0.8"): void {
   withChecks(quizCheck(limitBlock(3)).replace("passScore: 0.8", `passScore: ${passScore}`));
 }
 
+// The last option line `quizQuestion` writes; dropping it leaves a question with 3 options.
+const OPTION_D = "      - { id: d, text: Option D }\n";
+
+/**
+ * A ready lesson with quiz check `q` (limit 3) over a 5-question quiz.yaml in the key format, then `edit`
+ * applied to that file's text.
+ */
+function readyQuizWith(edit: (quiz: string) => string): void {
+  validCourse();
+  writeQuizFile(5);
+  write(QF, edit(readFileSync(join(root, QF), "utf8")));
+  write(TF, Q_TASK);
+  quizLesson();
+}
+
 const UNREADABLE =
   'this sentence counts as a quiz threshold statement (it begins "`<id>` (квиз):", or it contains "квиз" and a count; see ADR-0001 item 6 and the fixture table it names) but has neither threshold form (for example "`<check id>` (квиз): Q вопросов, нужно K верных." or "Квиз: не меньше K из Q."), so it was not compared';
 const MISSING_Q_SENTENCE =
@@ -1237,6 +1252,74 @@ describe("quiz file and quiz checks", () => {
     expect(issues).toEqual([
       { file: QF, message: 'questions.0.correct.0: correct "z" is no option id' },
     ]);
+  });
+
+  it("reports a question with 3 options", () => {
+    readyQuizWith((quiz) => quiz.replace(OPTION_D, ""));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([{ file: QF, message: 'question "q1": 3 options, needs 4' }]);
+  });
+
+  it("reports a multiple question with a 1-option key", () => {
+    readyQuizWith((quiz) => quiz.replace("type: single", "type: multiple"));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: 'question "q1": multiple key of 1 option, needs 2 or 3' },
+    ]);
+  });
+
+  it("reports a multiple key of 4 options", () => {
+    readyQuizWith((quiz) =>
+      quiz
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b, c, d]"),
+    );
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: 'question "q1": multiple key of 4 options, needs 2 or 3' },
+    ]);
+  });
+
+  it("reports a single key of 2 options", () => {
+    readyQuizWith((quiz) => quiz.replace("correct: [a]", "correct: [a, b]"));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: "questions.0.correct: single needs exactly one correct, got 2" },
+    ]);
+  });
+
+  it("accepts a quiz in the format", () => {
+    readyQuizWith((quiz) =>
+      quiz
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b]")
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b, c]"),
+    );
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([]);
+  });
+
+  it("does not check the key format of a draft lesson", () => {
+    validCourse();
+    asDraft();
+    writeQuizFile(5);
+    write(QF, readFileSync(join(root, QF), "utf8").replaceAll(OPTION_D, ""));
+    withChecks(quizCheck(""));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([]);
   });
 
   it("does not match the quiz file of a draft lesson against QuizFile", () => {
