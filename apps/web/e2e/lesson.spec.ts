@@ -19,7 +19,7 @@ import {
   lessonPaneTabLabel,
   lessonRegionHeading,
   lessonTabsLabel,
-  m0LessonNote,
+  moduleNavigationLabel,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
@@ -31,16 +31,20 @@ import {
   tableOfContentsHeading,
   taskTabLabel,
   terminalTabLabel,
-  theoryTabLabel,
 } from "../lib/copy";
 import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
-import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { ENVIRONMENT_START_TIMEOUT_MS } from "./terminal-page";
+import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  ENVIRONMENT_START_TIMEOUT_MS,
+  firstPracticeLesson,
+  isAlwaysOpenPractice,
+  pathOf as practicePath,
+} from "./terminal-page";
 import { setTheme } from "./theme";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -58,15 +62,18 @@ function lessonWith(predicate: (lesson: RepoLesson) => boolean, what: string): R
   return lesson;
 }
 
+// The theory tests open the first lesson's theory step. The environment and tab tests need a practice step the seeded
+// user's unsent quizzes do not close (ADR-0015), so they open a lesson with practice and no quiz.
 const firstLesson = lessonWith(() => true, "at all");
+const practiceLesson = await firstPracticeLesson();
 const lessonWithCode = lessonWith((lesson) => lesson.theory.includes("```"), "with a code block");
 const lessonWithPrerequisite = lessonWith(
   (lesson) => lesson.view.prerequisites.length > 0,
   "with a prerequisite",
 );
 
-function pathOf(lesson: RepoLesson): string {
-  return lessonPath(lesson.view.courseId, lesson.view.id);
+function theoryPath(lesson: RepoLesson): string {
+  return lessonStepPath(lesson.view.courseId, lesson.view.id, "theory");
 }
 
 /** The selected tab of the lesson's own tab list (the environment region has a tab list too). */
@@ -102,49 +109,44 @@ test("open a module, open a lesson, see the theory (issue I3, AC6)", async ({ pa
     .first()
     .click();
 
+  // The lesson line links the bare URL; a lesson the seeded user has not started redirects to its theory step.
+  await page.waitForURL(theoryPath(firstLesson));
   await expect(page.getByRole("heading", { level: 1, name: firstLesson.view.title })).toBeVisible();
-  expect(await selectedTab(page)).toBe(theoryTabLabel);
   await expect(
-    page.getByRole("tabpanel").getByRole("heading", { level: 2, name: firstSection.text }),
+    page.getByRole("main").getByRole("heading", { level: 2, name: firstSection.text }),
   ).toBeVisible();
 });
 
-test("?tab= picks the tab, a selection rewrites it without a history entry (AC4, AC17)", async ({
+test("?tab= picks the practice tab, a selection rewrites it without a history entry (AC4, AC17)", async ({
   page,
 }) => {
-  const path = pathOf(firstLesson);
+  const path = practicePath(practiceLesson);
+  const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
 
   await page.goto(`${path}?tab=task`);
   expect(await selectedTab(page)).toBe(taskTabLabel);
-  // The quiz has its own step page (#531), so ?tab=quiz falls back like an unknown value (AC4).
-  await page.goto(`${path}?tab=quiz`);
-  expect(await selectedTab(page), "?tab=quiz").toBe(theoryTabLabel);
+  await page.goto(`${path}?tab=checks`);
+  expect(await selectedTab(page), "?tab=checks").toBe(checksTabLabel);
   await page.goto(`${path}?tab=x`);
-  expect(await selectedTab(page), "?tab=x").toBe(theoryTabLabel);
+  expect(await selectedTab(page), "?tab=x").toBe(taskTabLabel);
   const lengthBefore = await page.evaluate(() => window.history.length);
-  await waitForHydration(
-    page.getByRole("tab", { name: taskTabLabel }),
-    "hydrated before the task tab click",
-  );
-  await page.getByRole("tab", { name: taskTabLabel }).click();
+  await waitForHydration(checksTab, "hydrated before the checks tab click");
+  await checksTab.click();
 
-  await expect(page.getByRole("tab", { name: taskTabLabel })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  expect(new URL(page.url()).search).toBe("?tab=task");
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).search).toBe("?tab=checks");
   expect(await page.evaluate(() => window.history.length), "history length").toBe(lengthBefore);
   await page.reload();
-  expect(await selectedTab(page)).toBe(taskTabLabel);
+  expect(await selectedTab(page)).toBe(checksTabLabel);
 });
 
 test("E-checks-tab: ?tab=checks opens the checks tab and a reload keeps it (AC4, AC17)", async ({
   page,
 }) => {
-  const path = pathOf(firstLesson);
+  const path = practicePath(practiceLesson);
   const lessonTabs = page.getByRole("tablist", { name: lessonTabsLabel });
   const checksTab = lessonTabs.getByRole("tab", { name: checksTabLabel, exact: true });
-  const theoryTab = lessonTabs.getByRole("tab", { name: theoryTabLabel, exact: true });
+  const taskTab = lessonTabs.getByRole("tab", { name: taskTabLabel, exact: true });
 
   await page.goto(`${path}?tab=checks`);
   await expect(checksTab).toHaveAttribute("aria-selected", "true");
@@ -154,9 +156,9 @@ test("E-checks-tab: ?tab=checks opens the checks tab and a reload keeps it (AC4,
       .getByRole("tabpanel")
       .getByRole("heading", { level: 2, name: checksHeading, exact: true }),
   ).toBeVisible();
-  await waitForHydration(theoryTab, "hydrated before the theory tab click");
-  await theoryTab.click();
-  await expect(theoryTab).toHaveAttribute("aria-selected", "true");
+  await waitForHydration(taskTab, "hydrated before the task tab click");
+  await taskTab.click();
+  await expect(taskTab).toHaveAttribute("aria-selected", "true");
   const lengthBefore = await page.evaluate(() => window.history.length);
 
   await checksTab.click();
@@ -169,7 +171,7 @@ test("E-checks-tab: ?tab=checks opens the checks tab and a reload keeps it (AC4,
 });
 
 test("the sign-in-again link follows a tab selected while it is shown (AC17)", async ({ page }) => {
-  const path = pathOf(firstLesson);
+  const path = practicePath(practiceLesson);
   await page.route("**/api/auth/get-session", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "null" }),
   );
@@ -177,20 +179,21 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
   await page.goto(path);
   await expect(page.getByRole("link", { name: signInAgainLabel })).toBeVisible();
   expect(await signInAgainNext(page)).toBe(path);
-  await page.getByRole("tab", { name: taskTabLabel }).click();
-
-  await expect
-    .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
-    .toBe(`${path}?tab=task`);
+  // The task tab is selected on arrival, so the checks tab is the first selection that changes it.
   await page.getByRole("tab", { name: checksTabLabel, exact: true }).click();
 
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the checks tab" })
     .toBe(`${path}?tab=checks`);
+  await page.getByRole("tab", { name: taskTabLabel }).click();
+
+  await expect
+    .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
+    .toBe(`${path}?tab=task`);
 });
 
-test("the table of contents and the copy button keep ?tab= (AC18)", async ({ page }) => {
-  const path = `${pathOf(lessonWithCode)}?tab=theory`;
+test("the table of contents and the copy button keep the theory URL (AC18)", async ({ page }) => {
+  const path = theoryPath(lessonWithCode);
   const [firstSection] = sectionsOf(lessonWithCode.theory);
   if (firstSection === undefined) throw new Error("the lesson's theory needs a ## section");
 
@@ -206,17 +209,19 @@ test("the table of contents and the copy button keep ?tab= (AC18)", async ({ pag
     path,
   );
   await page.getByRole("button", { name: copyLabel }).first().click();
-  expect(new URL(page.url()).search).toBe("?tab=theory");
+  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(
+    path,
+  );
 });
 
-// Every lesson of the course has a `workspace`, so the page has the environment region (#32 design
-// 3.6, 10.5); the first lesson has a counted check, so the check bar comes after the lesson pane in
-// DOM order (#416). Nothing is typed into the terminal: plain `pnpm test:e2e` must not run commands
-// in a workspace (D12).
+// The practice lesson has a `workspace`, so its practice step has the environment region (#32 design
+// 3.6, 10.5), and a counted check, so the check bar comes after the lesson pane in DOM order (#416);
+// from 80rem the rail follows the environment. Nothing is typed into the terminal: plain
+// `pnpm test:e2e` must not run commands in a workspace (D12).
 test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, AC3)", async ({
   page,
 }) => {
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
 
   const lessonRegion = page.getByRole("region", { name: lessonRegionHeading });
@@ -226,16 +231,15 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
   await expect(environmentRegion).toBeVisible();
   await expect(checkRegion).toBeVisible();
   await expect(page.getByRole("region")).toHaveCount(3);
-  await expect(page.getByText(m0LessonNote, { exact: true })).toHaveCount(0);
   await expect(
     lessonRegion.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab"),
-  ).toHaveText([theoryTabLabel, taskTabLabel, checksTabLabel]);
+  ).toHaveText([taskTabLabel, checksTabLabel]);
   await expect(
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
   ).toHaveText([terminalTabLabel]);
   const crumb = page
     .getByRole("navigation", { name: breadcrumbLabel })
-    .getByRole("link", { name: firstLesson.view.courseTitle, exact: true });
+    .getByRole("link", { name: practiceLesson.view.courseTitle, exact: true });
 
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
@@ -246,6 +250,8 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
   await expect(runChecksButton(page)).toBeFocused();
   await page.keyboard.press("F6");
   expect(await focusedRegionName(page), "the fourth F6 stop").toBe(environmentRegionHeading);
+  await page.keyboard.press("F6");
+  expect(await focusedRegionName(page), "the fifth F6 stop").toBe(moduleNavigationLabel);
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 
@@ -286,27 +292,25 @@ function scrollWidthOf(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth);
 }
 
-/** The hidden heading of the `[data-region]` that holds focus. */
+/** The name of the `[data-region]` that holds focus: its hidden heading, or its `aria-label`. */
 function focusedRegionName(page: Page): Promise<string | null | undefined> {
   return page.evaluate(() => {
     const region = document.activeElement?.closest("[data-region]");
     const labelId = region?.getAttribute("aria-labelledby");
-    return labelId ? document.getElementById(labelId)?.textContent : null;
+    if (labelId) return document.getElementById(labelId)?.textContent;
+    return region?.getAttribute("aria-label") ?? null;
   });
 }
 
 test("the module crumb, the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({
   page,
 }) => {
-  await page.goto(pathOf(firstLesson));
-  await waitForHydration(
-    page.getByRole("tab", { name: theoryTabLabel }),
-    "hydrated before the Tab",
-  );
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(page.getByRole("tab", { name: taskTabLabel }), "hydrated before the Tab");
   const crumbs = page.getByRole("navigation", { name: breadcrumbLabel });
   // The module crumb has the same named hover fade as Item (breadcrumb.tsx), so its ring is read right
   // after the Tab, before any retrying assertion.
-  await crumbs.getByRole("link", { name: firstLesson.view.courseTitle, exact: true }).focus();
+  await crumbs.getByRole("link", { name: practiceLesson.view.courseTitle, exact: true }).focus();
 
   await page.keyboard.press("Tab");
   const crumbRing = await page.evaluate(() => {
@@ -327,10 +331,15 @@ test("the module crumb, the tab trigger and the tab panel draw the global focus 
     probe.remove();
     return { ring, ringColor };
   });
-  await expect(crumbs.getByRole("link", { name: firstLesson.view.module.title })).toBeFocused();
+  await expect(crumbs.getByRole("link", { name: practiceLesson.view.module.title })).toBeFocused();
+  // The lesson crumb links the bare URL (A525-16), one more stop before the tabs.
+  await page.keyboard.press("Tab");
+  await expect(
+    crumbs.getByRole("link", { name: practiceLesson.view.title, exact: true }),
+  ).toBeFocused();
 
   await page.keyboard.press("Tab");
-  const trigger = page.getByRole("tab", { name: theoryTabLabel });
+  const trigger = page.getByRole("tab", { name: taskTabLabel });
   await expect(trigger).toBeFocused();
   const triggerRing = await ringOf(page);
   await page.keyboard.press("Tab");
@@ -370,7 +379,7 @@ test("a refused clipboard renames the copy button and keeps focus (AC14)", async
       value: { writeText: () => Promise.reject(new Error("denied")) },
     });
   });
-  await page.goto(`${pathOf(lessonWithCode)}?tab=theory`);
+  await page.goto(theoryPath(lessonWithCode));
   const button = page.getByRole("button", { name: copyLabel }).first();
   await waitForHydration(button, "hydrated before the copy button");
   await button.focus();
@@ -408,9 +417,10 @@ function longFenceLine(markdown: string): string | undefined {
   return undefined;
 }
 
+// On a practice step no quiz state closes, so the seeded user sees the task tab.
 const taskLessonWithLongCode = lessonWith(
-  (lesson) => longFenceLine(lesson.task) !== undefined,
-  `with a task code line of at least ${LONG_CODE_LINE_CHARS} characters`,
+  (lesson) => isAlwaysOpenPractice(lesson) && longFenceLine(lesson.task) !== undefined,
+  `with practice, no quiz and a task code line of at least ${LONG_CODE_LINE_CHARS} characters`,
 );
 const taskFenceLine = longFenceLine(taskLessonWithLongCode.task);
 if (taskFenceLine === undefined) throw new Error("unreachable: the lesson was picked by this line");
@@ -458,7 +468,7 @@ test("an overflowing theory code block takes Tab, scrolls by arrow key and retur
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 500 });
-  await page.goto(`${pathOf(lessonWithAc75Block)}?tab=theory`);
+  await page.goto(theoryPath(lessonWithAc75Block));
   const { pre, copyButton } = codeBlock(page, AC75_LINE);
   await expect.poll(() => isOverflowing(pre), "overflows at 320").toBe(true);
 
@@ -489,7 +499,7 @@ test("an overflowing theory code block takes Tab, scrolls by arrow key and retur
 
 test("a theory code block that fits is no Tab stop (AC75)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${pathOf(lessonWithAc75Block)}?tab=theory`);
+  await page.goto(theoryPath(lessonWithAc75Block));
   const { pre, copyButton } = codeBlock(page, AC75_LINE);
   await waitForHydration(copyButton, "hydrated before the fit check");
   await afterRendering(page);
@@ -507,7 +517,7 @@ test("a focused code block keeps its stop through a resize until focus leaves (A
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 500 });
-  await page.goto(`${pathOf(lessonWithAc75Block)}?tab=theory`);
+  await page.goto(theoryPath(lessonWithAc75Block));
   const { pre, copyButton } = codeBlock(page, AC75_LINE);
   await expect.poll(() => isOverflowing(pre), "overflows at 320").toBe(true);
 
@@ -527,7 +537,7 @@ test("a focused code block keeps its stop through a resize until focus leaves (A
 
 test("an overflowing task code block takes the same stop (AC75)", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 500 });
-  await page.goto(`${pathOf(taskLessonWithLongCode)}?tab=task`);
+  await page.goto(`${practicePath(taskLessonWithLongCode)}?tab=task`);
   const { pre, copyButton } = codeBlock(page, taskFenceLine);
   await expect.poll(() => isOverflowing(pre), "overflows at 320").toBe(true);
 
@@ -544,7 +554,7 @@ test("a prerequisite shows the warning Alert with links that open the lesson (F6
   const [prerequisite] = view.prerequisites;
   if (prerequisite === undefined) throw new Error("unreachable: checked above");
 
-  await page.goto(pathOf(lessonWithPrerequisite));
+  await page.goto(theoryPath(lessonWithPrerequisite));
   const alert = page.locator("main").getByText(prerequisiteNotePrefix);
 
   await expect(alert).toHaveText(
@@ -556,8 +566,9 @@ test("a prerequisite shows the warning Alert with links that open the lesson (F6
   await link.hover();
   await expect(link).toHaveCSS("text-decoration-thickness", "2px");
   await link.click();
+  // The link opens the bare URL; the seeded user has not started the prerequisite, so it redirects to theory.
+  await page.waitForURL(lessonStepPath(view.courseId, prerequisite.id, "theory"));
   await expect(page.getByRole("heading", { level: 1, name: prerequisite.title })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe(lessonPath(view.courseId, prerequisite.id));
 });
 
 // #106 design 7.4: the two-pane layout. jsdom has no layout, so the cascade, the sizes and the pointer rules are
@@ -681,7 +692,7 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${pathOf(firstLesson)}?tab=task`);
+  await page.goto(`${practicePath(practiceLesson)}?tab=task`);
   const url = page.url();
 
   await expect(separator(page)).toHaveAttribute("aria-valuenow", "50");
@@ -689,13 +700,21 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
   for (const paneSwitch of await page.locator(".pane-switch").all()) {
     await expect(paneSwitch).toBeHidden();
   }
+  // Top bar 56, the frame's top gutter 16, the practice box, its bottom gutter 24.
   expect(await page.evaluate(() => document.documentElement.scrollHeight), "scrollHeight").toBe(
     800,
   );
-  const mainBox = await page.locator("main#main").boundingBox();
+  // The box fills the window below the top bar (3.5rem) and the frame's gutters (space-10): a box
+  // sized to its content fails here.
+  const layout = page.locator(".lesson-layout");
+  const layoutBox = await layout.boundingBox();
+  expect(Math.abs((layoutBox?.height ?? 0) - 704), "practice box height").toBeLessThanOrEqual(1);
+  // The box's 1px border makes its bounding box 2px taller than the panes; clientHeight is the
+  // height inside the border, and the box has no padding.
+  const layoutInnerHeight = await layout.evaluate((element) => element.clientHeight);
   const environmentBox = await pane(page, "environment").boundingBox();
   expect(
-    Math.abs((environmentBox?.height ?? 0) - (mainBox?.height ?? -10)),
+    Math.abs((environmentBox?.height ?? 0) - layoutInnerHeight),
     "pane height",
   ).toBeLessThanOrEqual(1);
   await waitForHydration(separator(page), "hydrated before the handle click");
@@ -749,7 +768,7 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
 
   await expect(separator(page)).toBeHidden();
   // From the check bar's last control: the bar sits between the lesson pane and the handle in DOM
@@ -791,7 +810,7 @@ test("E-layout frame: 12rem high in short viewports, hidden or shown", async ({ 
       () => document.querySelector("[data-terminal-frame]")?.getBoundingClientRect().height ?? 0,
     );
   await page.setViewportSize({ width: 1280, height: 400 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await expect.poll(frameHeight, { message: "1280x400" }).toBe(192);
 
   await page.setViewportSize({ width: 375, height: 400 });
@@ -805,7 +824,7 @@ test("E-layout frame: 12rem high in short viewports, hidden or shown", async ({ 
 test("E-layout sizing: the terminal fits its frame at every size, narrows and shrinks (W1, W2, H1)", async ({
   page,
 }) => {
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   for (const { width, height } of [
     { width: 1280, height: 800 },
     { width: 1280, height: 400 },
@@ -827,7 +846,7 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
   // getBoundingClientRect lays out at once, while the panel's ResizeObserver runs only at the next rendering
   // update, so this reads the frame before xterm is refitted (73 % is the largest split at 1280, S2).
   const narrowed = await page.evaluate(() => {
-    document.getElementById("main")?.style.setProperty("--split-left", "73%");
+    document.querySelector<HTMLElement>(".lesson-layout")?.style.setProperty("--split-left", "73%");
     const frame = document.querySelector<HTMLElement>("[data-terminal-frame]");
     const content = frame?.parentElement;
     const environment = document.getElementById("environment-pane");
@@ -867,7 +886,7 @@ test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(separator(page), "hydrated after the goto");
 
   for (const expected of ["35", "65", "50"]) {
@@ -914,7 +933,7 @@ test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F
   await page.keyboard.press("Enter");
   expect(await splitValue(page), "Enter").toBe("50");
   const measured = await page.evaluate(() => ({
-    width: document.getElementById("main")?.getBoundingClientRect().width ?? 0,
+    width: document.querySelector(".lesson-layout")?.getBoundingClientRect().width ?? 0,
     rootFont: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
     handle: document.querySelector('[role="separator"]')?.getBoundingClientRect().width ?? 0,
   }));
@@ -936,7 +955,7 @@ test("E-tooltip: hover and keyboard focus open it, it is hoverable, Esc closes i
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   const tip = page.getByRole("tooltip");
   await waitForHydration(separator(page), "hydrated before the hover");
 
@@ -968,7 +987,7 @@ test("E-f6-handle: from the handle F6 goes to the environment, Shift+F6 to the c
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
 
   await separator(page).focus();
@@ -981,7 +1000,7 @@ test("E-f6-handle: from the handle F6 goes to the environment, Shift+F6 to the c
 
 test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
   await page.getByRole("link", { name: brandName }).focus();
 
@@ -1003,7 +1022,7 @@ test("E-ac13: a focused run button is the element at its centre, in view, at eve
 }) => {
   for (const size of AC13_SIZES) {
     await page.setViewportSize(size);
-    await page.goto(pathOf(firstLesson));
+    await page.goto(practicePath(practiceLesson));
     await waitForHydration(runChecksButton(page), `hydrated at ${size.width}x${size.height}`);
 
     await expectRunButtonHit(page, size, "on load");
@@ -1015,7 +1034,7 @@ test("E-ac13-growth: the focused run button stays in view when the environment s
 }) => {
   const addedText = "e2e status growth";
   await page.setViewportSize({ width: 320, height: 200 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(runChecksButton(page), "hydrated before the switch at 320x200");
   await switchTab(page, environmentPaneTabLabel).click();
   await runChecksButton(page).focus();
@@ -1042,7 +1061,7 @@ test("E-f6-one-pane-crumb: in one pane the course crumb is the next Tab after th
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
   await page.getByRole("link", { name: brandName }).focus();
   await page.keyboard.press("F6");
@@ -1131,9 +1150,11 @@ test("E-live: the live containers stay announced under the user menu and the mod
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
 
-  const userMenu = page.locator('header [aria-haspopup="menu"]');
+  const userMenu = page
+    .getByRole("banner")
+    .getByRole("button", { name: credentials().email, exact: true });
   await waitForHydration(userMenu, "hydrated before the user menu");
   await userMenu.click();
   await expect(page.getByRole("menu")).toBeVisible();
@@ -1167,7 +1188,7 @@ test("E-live-reset: the live containers stay announced under the reset dialog (A
   test.setTimeout(ENVIRONMENT_START_TIMEOUT_MS + 30_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await installDialogClickGuard(page);
-  await page.goto(pathOf(firstLesson));
+  await page.goto(practicePath(practiceLesson));
 
   const trigger = page.getByRole("button", { name: actionsMenuLabel });
   await waitForHydration(trigger, "hydrated before the actions menu");

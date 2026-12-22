@@ -2,19 +2,18 @@ import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
+import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   breadcrumbLabel,
-  checkRegionHeading,
   checksHeading,
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
-  m0LessonNote,
-  noCountedCheckNote,
   runChecksLabel,
+  stepTitle,
   taskTabLabel,
-  theoryTabLabel,
 } from "@/lib/copy";
+import { findLesson } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
@@ -24,18 +23,21 @@ import {
   type CourseFixture,
   createCourseFixture,
   FIXTURE_COURSE_ID,
-  makeSecondLessonUncounted,
   VISIBLE_CHECK_TITLE,
 } from "@/test/course-fixture";
-import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { stepCheckState } from "@/test/lesson-steps-fixtures";
+import type { AttemptSpec } from "@/test/progress-facts";
 import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
+import PracticePage from "./[courseId]/lessons/[lessonId]/practice/page";
+import TheoryPage from "./[courseId]/lessons/[lessonId]/theory/page";
 
-// The catalog and lesson pages over a two-course fixture root, through the real per-course
-// read (ADR-0009 item 8): an id that names no course is not found and opens no course file, a failing course
-// shows the course error, the readable course beside it renders.
+// The catalog, the bare lesson URL and the lesson's step pages over a two-course fixture root, through the real
+// per-course read (ADR-0009 item 8): an id that names no course is not found and opens no course file, a failing
+// course shows the course error, the readable course beside it renders or, at the bare lesson URL, redirects.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -62,8 +64,9 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 // An async server component, which a client render cannot run; the lesson text has its own tests.
-vi.mock("@/components/lesson/lesson-text", () => ({
-  LessonText: ({ kind }: { kind: string }) => <p>{`${kind} text`}</p>,
+vi.mock("@/components/lesson/lesson-text", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/lesson/lesson-text")>()),
+  LessonText: () => <p>task text</p>,
 }));
 // Its server actions reach the auth and workspace clients; the fixture's lesson under test has no workspace.
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
@@ -119,7 +122,18 @@ function catalogProps(courseId: string): PageProps<"/courses/[courseId]"> {
   return { params: Promise.resolve({ courseId }), searchParams: Promise.resolve({}) };
 }
 
-function lessonProps(courseId: string): PageProps<"/courses/[courseId]/lessons/[lessonId]"> {
+function lessonProps(
+  courseId: string,
+  lessonId = FIRST_LESSON_ID,
+  query: Record<string, string | string[]> = {},
+): PageProps<"/courses/[courseId]/lessons/[lessonId]"> {
+  return {
+    params: Promise.resolve({ courseId, lessonId }),
+    searchParams: Promise.resolve(query),
+  };
+}
+
+function theoryProps(courseId: string): PageProps<"/courses/[courseId]/lessons/[lessonId]/theory"> {
   return {
     params: Promise.resolve({ courseId, lessonId: FIRST_LESSON_ID }),
     searchParams: Promise.resolve({}),
@@ -133,6 +147,10 @@ function isNotFoundSignal(error: unknown): boolean {
   );
 }
 
+// What redirect() throws (next/dist/client/components/redirect.js getRedirectError): Next answers a document
+// request with its status and `Location`.
+const REDIRECT_DIGEST = /^NEXT_REDIRECT;(?:replace|push);(.+);(\d{3});$/;
+
 async function thrownBy(act: () => Promise<unknown>): Promise<unknown> {
   try {
     await act();
@@ -142,18 +160,34 @@ async function thrownBy(act: () => Promise<unknown>): Promise<unknown> {
   return undefined;
 }
 
+/** The `Location` and status of the redirect the bare page throws; fails the test on anything else. */
+async function redirectOf(
+  props: PageProps<"/courses/[courseId]/lessons/[lessonId]">,
+): Promise<{ location: string; status: number }> {
+  const error = await thrownBy(() => LessonPage(props));
+  const digest = error instanceof Error && "digest" in error ? String(error.digest) : "";
+  const match = REDIRECT_DIGEST.exec(digest);
+  if (match === null) throw new Error(`the bare page threw no redirect: ${String(error)}`);
+  return { location: match[1] ?? "", status: Number(match[2]) };
+}
+
 describe.each([
   {
     page: "catalog",
     render: (courseId: string): Promise<ReactElement> => CatalogPage(catalogProps(courseId)),
+    renderReadable: (courseId: string): Promise<ReactElement> =>
+      CatalogPage(catalogProps(courseId)),
     heading: "Fixture course",
   },
   {
     page: "lesson",
+    // The bare lesson URL: not found and the course error are its own answers; a readable course redirects, so the
+    // readable rows render the step page it reaches.
     render: (courseId: string): Promise<ReactElement> => LessonPage(lessonProps(courseId)),
-    heading: "First lesson",
+    renderReadable: (courseId: string): Promise<ReactElement> => TheoryPage(theoryProps(courseId)),
+    heading: stepTitle("theory", "First lesson"),
   },
-])("the $page page", ({ render: renderPage, heading }) => {
+])("the $page page", ({ render: renderPage, renderReadable, heading }) => {
   it.each(UNKNOWN_IDS)("is not found for %s and opens only %o", async (courseId, files) => {
     const error = await thrownBy(() => renderPage(courseId));
 
@@ -169,7 +203,7 @@ describe.each([
   });
 
   it("renders the readable course beside the failing one", async () => {
-    render(await renderPage(FIXTURE_COURSE_ID));
+    render(await renderReadable(FIXTURE_COURSE_ID));
 
     expect(screen.getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
     expect(document.title).toBe(heading);
@@ -178,10 +212,13 @@ describe.each([
   // #337: Next's route announcer speaks document.title, or the document's first h1 when the title is
   // empty, so the first h1 under the layout holds the exact title text (not the normalised name) and
   // both say the same.
-  it.each([FIXTURE_COURSE_ID, BROKEN_COURSE_ID])(
+  it.each([
+    ["the readable course", FIXTURE_COURSE_ID, renderReadable],
+    ["the failing course", BROKEN_COURSE_ID, renderPage],
+  ])(
     "gives the first h1 under the layout the text of its title for %s (#337)",
-    async (courseId) => {
-      const page = await renderPage(courseId);
+    async (_, courseId, renderIt) => {
+      const page = await renderIt(courseId);
       render(await AppLayout({ children: page, params: Promise.resolve({}) }));
 
       expect(document.querySelector("h1")?.textContent).toBe(document.title);
@@ -189,38 +226,111 @@ describe.each([
   );
 });
 
-// globals.css sizes the shell to the window with `[data-app-shell]:has(> .lesson-layout)`, so the tabbed lesson
-// page keeps its `main.lesson-layout` a direct child of the shell under #530's frame (until the bare URL redirects).
-describe("the lesson page under the (app) layout", () => {
-  it("renders main.lesson-layout as a direct child of the app shell", async () => {
-    const page = await LessonPage(lessonProps(FIXTURE_COURSE_ID));
+describe("the bare lesson URL", () => {
+  const ATTEMPT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const BARE_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/${SECOND_LESSON_ID}`;
 
-    render(await AppLayout({ children: page, params: Promise.resolve({}) }));
+  afterEach(() => {
+    vi.mocked(readFirstCheckState).mockResolvedValue(null);
+  });
 
-    expect(document.querySelector("[data-app-shell] > main#main.lesson-layout")).not.toBeNull();
+  /** second-lesson's check state with its quiz passed, through the real evaluation. */
+  async function useQuizPassed(): Promise<void> {
+    const course = await courseServerFake.getCourseById(FIXTURE_COURSE_ID);
+    if (course.kind !== "course") throw new Error(`fixture course read as ${course.kind}`);
+    const lesson = findLesson(course.tree, SECOND_LESSON_ID)?.node.lesson;
+    if (lesson === undefined) throw new Error("fixture has no second-lesson");
+    const attempts: AttemptSpec[] = [
+      { results: [{ checkId: "quiz-check", kind: "quiz", status: "passed" }] },
+    ];
+    vi.mocked(readFirstCheckState).mockResolvedValue({
+      kind: "state",
+      state: stepCheckState(lesson, { attempts }),
+    });
+  }
+
+  it("answers 307 to the theory step of a lesson not started", async () => {
+    expect(await redirectOf(lessonProps(FIXTURE_COURSE_ID, SECOND_LESSON_ID))).toEqual({
+      location: `${BARE_PATH}/theory`,
+      status: 307,
+    });
+  });
+
+  it("answers 307 to the practice step once the quiz is passed", async () => {
+    await useQuizPassed();
+
+    expect(await redirectOf(lessonProps(FIXTURE_COURSE_ID, SECOND_LESSON_ID))).toEqual({
+      location: `${BARE_PATH}/practice`,
+      status: 307,
+    });
+  });
+
+  it.each<[string, Record<string, string | string[]>, string]>([
+    [
+      "keeps ?tab=checks and an attempt id",
+      { tab: "checks", attempt: ATTEMPT_ID },
+      `/practice?tab=checks&attempt=${ATTEMPT_ID}`,
+    ],
+    [
+      "drops an attempt that is no attempt id",
+      { tab: "checks", attempt: "../x?y=1" },
+      "/practice?tab=checks",
+    ],
+    ["drops an attempt beside any other tab", { tab: "task", attempt: ATTEMPT_ID }, "/practice"],
+    [
+      "drops a repeated attempt",
+      { tab: "checks", attempt: [ATTEMPT_ID, ATTEMPT_ID] },
+      "/practice?tab=checks",
+    ],
+    ["maps ?tab=quiz to the quiz step", { tab: "quiz" }, "/quiz"],
+    ["ignores a repeated tab", { tab: ["checks", "checks"] }, "/theory"],
+    ["carries no other parameter", { tab: "task", next: "https://example.com" }, "/practice"],
+  ])("%s in the redirect target", async (_, query, target) => {
+    const { location } = await redirectOf(lessonProps(FIXTURE_COURSE_ID, SECOND_LESSON_ID, query));
+
+    expect(location).toBe(`${BARE_PATH}${target}`);
+  });
+
+  it("falls back to the derived step when the lesson lacks the step ?tab= names", async () => {
+    const { location } = await redirectOf(
+      lessonProps(FIXTURE_COURSE_ID, FIRST_LESSON_ID, { tab: "checks", attempt: ATTEMPT_ID }),
+    );
+
+    expect(location).toBe(`/courses/${FIXTURE_COURSE_ID}/lessons/${FIRST_LESSON_ID}/theory`);
+  });
+
+  it.each<[string, Record<string, string | string[]>, string]>([
+    [
+      "a tab and an attempt id",
+      { tab: "checks", attempt: ATTEMPT_ID },
+      `?tab=checks&attempt=${ATTEMPT_ID}`,
+    ],
+    [
+      "no attempt that is no attempt id",
+      { tab: "checks", attempt: "x&next=//evil" },
+      "?tab=checks",
+    ],
+    ["no tab no step maps", { tab: "x/../../admin" }, ""],
+    ["no other parameter", { ref: "dash", tab: "quiz" }, "?tab=quiz"],
+  ])("returns to sign-in with %s only", async (_, query, search) => {
+    await thrownBy(() => LessonPage(lessonProps(FIXTURE_COURSE_ID, SECOND_LESSON_ID, query)));
+
+    expect(requireSession).toHaveBeenLastCalledWith(`${BARE_PATH}${search}`);
+  });
+
+  it.each(["no-such-lesson", "draft-lesson"])("is not found for %s", async (lessonId) => {
+    const error = await thrownBy(() => LessonPage(lessonProps(FIXTURE_COURSE_ID, lessonId)));
+
+    expect(isNotFoundSignal(error)).toBe(true);
   });
 });
 
-describe("the lesson page's breadcrumb", () => {
-  it("names the course crumb by the course title and links both crumbs into the URL's course", async () => {
-    render(await LessonPage(lessonProps(FIXTURE_COURSE_ID)));
-
-    const crumbs = within(screen.getByRole("navigation", { name: breadcrumbLabel }));
-    expect(crumbs.getByRole("link", { name: "Fixture course" })).toHaveAttribute(
-      "href",
-      `/courses/${FIXTURE_COURSE_ID}`,
-    );
-    expect(crumbs.getByRole("link", { name: "Basics" })).toHaveAttribute(
-      "href",
-      `/courses/${FIXTURE_COURSE_ID}#basics`,
-    );
-  });
-
+describe("the theory step's breadcrumb", () => {
   // The "/" must wrap with the crumb it leads (#474), which jsdom cannot lay out; what it can pin is the
   // structure that makes it so. The li count goes first: on the old markup, with a separator li between the
   // items, it is the assertion that fails.
   it('keeps three list items and opens the second and third with a hidden "/" beside the crumb, not inside it', async () => {
-    render(await LessonPage(lessonProps(FIXTURE_COURSE_ID)));
+    render(await TheoryPage(theoryProps(FIXTURE_COURSE_ID)));
 
     const nav = screen.getByRole("navigation", { name: breadcrumbLabel });
     const crumbs = within(nav);
@@ -228,15 +338,14 @@ describe("the lesson page's breadcrumb", () => {
     expect(nav.querySelectorAll("li[aria-hidden]")).toHaveLength(0);
     const items = crumbs.getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(crumbs.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    const links = crumbs.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
       "Fixture course",
       "Basics",
+      "First lesson",
     ]);
-    const current = nav.querySelector('[aria-current="page"]');
-    expect(current?.textContent).toBe("First lesson");
-    expect(items[2]?.contains(current)).toBe(true);
+    expect(nav.querySelector("[aria-current]")).toBeNull();
     expect(items[0]?.querySelector('[aria-hidden="true"]')).toBeNull();
-    const crumbOf = [crumbs.getByRole("link", { name: "Basics" }), current];
     for (const [index, text] of [
       [1, "/Basics"],
       [2, "/First lesson"],
@@ -244,13 +353,13 @@ describe("the lesson page's breadcrumb", () => {
       const separator = items[index]?.firstElementChild;
       expect(separator?.getAttribute("aria-hidden")).toBe("true");
       expect(separator?.textContent).toBe("/");
-      expect(crumbOf[index - 1]?.contains(separator ?? null)).toBe(false);
+      expect(links[index]?.contains(separator ?? null)).toBe(false);
       expect(items[index]?.textContent).toBe(text);
     }
   });
 });
 
-describe("the lesson page's tabs and line", () => {
+describe("the practice step's tabs", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
   });
@@ -260,10 +369,10 @@ describe("the lesson page's tabs and line", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  function tabProps(
+  function practiceProps(
     lessonId: string,
     tab: string,
-  ): PageProps<"/courses/[courseId]/lessons/[lessonId]"> {
+  ): PageProps<"/courses/[courseId]/lessons/[lessonId]/practice"> {
     return {
       params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId }),
       searchParams: Promise.resolve({ tab }),
@@ -278,55 +387,29 @@ describe("the lesson page's tabs and line", () => {
     };
   }
 
-  it("PG1 opens theory for ?tab=checks with no environment, and no checks tab", async () => {
-    render(await LessonPage(tabProps(FIRST_LESSON_ID, "checks")));
-
-    expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel],
-      selected: theoryTabLabel,
-    });
-    expect(screen.getByText(m0LessonNote)).toBeInTheDocument();
-    expect(screen.queryByText(noCountedCheckNote)).toBeNull();
-    expect(screen.queryByRole("region", { name: checkRegionHeading })).toBeNull();
-  });
+  // A practice attempt opens the ADR-0015 gate, so these rows reach the tabs.
+  function openPracticeState(checks: CheckView[] = []): CheckStateResult {
+    return stateResult({ ...idleState(), checks, hasPracticeAttempt: true });
+  }
 
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
+    vi.mocked(readFirstCheckState).mockResolvedValueOnce(openPracticeState());
+
+    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
 
     // The fixture lesson's quiz has its own step page, so the tab list holds no quiz tab.
     expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel, checksTabLabel],
+      names: [taskTabLabel, checksTabLabel],
       selected: checksTabLabel,
     });
     expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toHaveAttribute(
       "id",
       "checks-heading",
     );
-    expect(screen.queryByText(noCountedCheckNote)).toBeNull();
-    expect(screen.queryByText(m0LessonNote)).toBeNull();
     expect(requireSession).toHaveBeenLastCalledWith(
-      `/courses/${FIXTURE_COURSE_ID}/lessons/${SECOND_LESSON_ID}?tab=checks`,
+      `/courses/${FIXTURE_COURSE_ID}/lessons/${SECOND_LESSON_ID}/practice?tab=checks`,
     );
   });
-
-  it("PG3 shows the AC103 line and no checks tab when no check is counted", async () => {
-    makeSecondLessonUncounted(fixture);
-
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
-
-    expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel],
-      selected: theoryTabLabel,
-    });
-    const note = screen.getByText(noCountedCheckNote);
-    expect(note.tabIndex, "not focusable").toBe(-1);
-    expect(
-      note.closest('[aria-live], [role="status"], [role="alert"]'),
-      "not inside a live region",
-    ).toBeNull();
-    expect(screen.queryByText(m0LessonNote)).toBeNull();
-  });
-
   it("PG4 draws the check rows from the one read it also hands to the check bar (#445)", async () => {
     const check: CheckView = {
       checkId: "run-check",
@@ -344,11 +427,11 @@ describe("the lesson page's tabs and line", () => {
       isInNextRun: true,
       latestResult: null,
     };
-    const initial = stateResult({ ...idleState(), checks: [check] });
+    const initial = openPracticeState([check]);
     vi.mocked(readFirstCheckState).mockClear();
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(initial);
 
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
+    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
 
     expect(document.querySelector("[data-check-row='run-check']")).toHaveTextContent(
       VISIBLE_CHECK_TITLE,
@@ -370,10 +453,10 @@ describe("the lesson page's tabs and line", () => {
     vi.mocked(readFirstCheckState).mockImplementationOnce(slot.readFirstCheckState);
     vi.mocked(CheckBarSlot).mockImplementationOnce(slot.CheckBarSlot);
 
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "theory")));
+    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "task")));
 
     expect(failingQuery).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("theory text")).toBeVisible();
+    expect(screen.getByText("task text")).toBeVisible();
     expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
   });
 });

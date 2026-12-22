@@ -1,8 +1,18 @@
 import { rmSync } from "node:fs";
-import { type BoundFunctions, type queries, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  type BoundFunctions,
+  fireEvent,
+  type queries,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { ContrastIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
+import { THEORY_TEXT_ID } from "@/components/lesson/lesson-text";
+import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   breadcrumbLabel,
   courseErrorTitle,
@@ -14,6 +24,7 @@ import {
   moduleUncountedLessonsNote,
   quizPassedMark,
   railLessonStatusText,
+  retryLabel,
   stepLinkLabels,
   stepNextLabel,
   stepTitle,
@@ -29,6 +40,12 @@ import {
 import { courseServerFake, useCourseRoot } from "@/test/course-server-fake";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import { useStoredProgress } from "@/test/progress-server-fake";
+import {
+  queueRetryAnswer,
+  RetriedPage,
+  refreshRetriedPage,
+  releaseRetryAnswer,
+} from "@/test/retried-page";
 import TheoryPage from "./page";
 
 // The theory step page over the fixture root: first-lesson is theory only, second-lesson (prerequisite
@@ -50,7 +67,7 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: refreshRetriedPage }),
 }));
 // Its server part reaches the database through the lesson's server actions.
 vi.mock("@/components/check-bar/check-bar-slot", () => ({
@@ -67,21 +84,24 @@ beforeEach(() => {
   useCourseRoot(fixture.root);
 });
 afterEach(() => {
+  takeAnyRetryFocus();
   fixture.remove();
   useStoredProgress(FIRST_RUN_PROGRESS);
   vi.mocked(readFirstCheckState).mockResolvedValue(null);
 });
 
+function theoryPage(lessonId: string, courseId: string): ReturnType<typeof TheoryPage> {
+  return TheoryPage({
+    params: Promise.resolve({ courseId, lessonId }),
+    searchParams: Promise.resolve({}),
+  });
+}
+
 async function renderTheory(
   lessonId = "second-lesson",
   courseId = FIXTURE_COURSE_ID,
 ): Promise<void> {
-  render(
-    await TheoryPage({
-      params: Promise.resolve({ courseId, lessonId }),
-      searchParams: Promise.resolve({}),
-    }),
-  );
+  render(await theoryPage(lessonId, courseId));
 }
 
 function rail(): BoundFunctions<typeof queries> {
@@ -237,5 +257,56 @@ describe("the theory step page", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: stepNextLabel })).toHaveLength(2);
     expect(rail().queryByRole("list", { name: tableOfContentsHeading })).toBeNull();
+  });
+});
+
+// The theory text's load error on the theory step: its retry focuses the error heading while the text still fails,
+// and the text container once it loads. No guard block is passed, so the guard reads the error's own Alert.
+describe("the theory step's text error", () => {
+  const THEORY_TEXT_PATH = `${FIXTURE_COURSE_ID}/00-basics/01-first/theory.md`;
+
+  async function renderFailedTheory(): Promise<void> {
+    rmSync(fixture.path(THEORY_TEXT_PATH));
+    render(<RetriedPage initial={await theoryPage("first-lesson", FIXTURE_COURSE_ID)} />);
+  }
+
+  // Each answer is a fresh render of the same page, so React updates the same RetryButton rather than remounting it.
+  async function retry(beforeAnswer?: () => void): Promise<void> {
+    queueRetryAnswer(await theoryPage("first-lesson", FIXTURE_COURSE_ID));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: retryLabel }));
+    });
+    beforeAnswer?.();
+    await releaseRetryAnswer();
+  }
+
+  it("focuses the theory error heading after the first, second and third failed retry", async () => {
+    await renderFailedTheory();
+
+    for (let round = 1; round <= 3; round += 1) {
+      await retry();
+
+      const heading = screen.getByRole("heading", { level: 2, name: lessonTextErrorTitle });
+      expect(heading.id).toBe("theory-text-error-title");
+      expect(document.activeElement, `round ${round}`).toBe(heading);
+    }
+  });
+
+  it("keeps focus where the learner moved it outside the error when the retry fails again", async () => {
+    await renderFailedTheory();
+    const outside = rail().getByRole("link", { name: stepNextLabel });
+
+    await retry(() => outside.focus());
+
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("focuses the theory text when the retry loads", async () => {
+    await renderFailedTheory();
+    fixture.write(THEORY_TEXT_PATH, "# First lesson\n\nThe theory is back.\n");
+
+    await retry();
+
+    expect(document.activeElement).toBe(document.getElementById(THEORY_TEXT_ID));
   });
 });

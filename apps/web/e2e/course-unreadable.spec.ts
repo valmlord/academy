@@ -9,8 +9,10 @@ import {
   notFoundTitle,
   openCourseLabel,
   retryLabel,
+  stepTitle,
 } from "../lib/copy";
-import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
+import { LESSON_STEPS } from "../lib/lesson-steps/steps";
+import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoCourses, repoLessons } from "./course";
@@ -156,13 +158,31 @@ test("R1 Повторить after the course became readable focuses the lesson 
   await expect(lessonHeading).toBeFocused();
 });
 
-test("R1t Повторить after the course became readable leaves the lesson title as <title>", async ({
+test("R1t Повторить after the course became readable redirects to a step and leaves its title as <title>", async ({
   page,
-}) => {
+}, testInfo) => {
+  const committed: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) committed.push(frame.url());
+  });
+
   await retryAfterReadable(page, lessonPathOfFirst);
 
+  // The h1 names the step and the lesson, so the lesson title alone matches it as a substring.
   await expect(page.getByRole("heading", { level: 1, name: firstLesson.view.title })).toBeVisible();
-  await expect(page).toHaveTitle(firstLesson.view.title);
+  // Before the assertions, so a red run records the URLs it committed too.
+  await testInfo.attach("committed-urls", {
+    body: JSON.stringify(committed),
+    contentType: "application/json",
+  });
+  const pathname = new URL(page.url()).pathname;
+  const step = LESSON_STEPS.find(
+    (candidate) =>
+      lessonStepPath(firstLesson.view.courseId, firstLesson.view.id, candidate) === pathname,
+  );
+  expect(step, `the retry ends on a step URL, not ${pathname}`).toBeDefined();
+  if (step === undefined) return;
+  await expect(page).toHaveTitle(stepTitle(step, firstLesson.view.title));
 });
 
 test("R2 Повторить while the course is still unreadable focuses the error h1 and keeps its title", async ({

@@ -832,15 +832,6 @@
   background: var(--card);
   color: var(--card-foreground);
 }
-/* A lesson with no environment (#521 D3, proto.css `.lesson-layout[data-environment="none"]`): one column, the
-   lesson pane over the check bar row, at every width. A class and an attribute outrank the bare `.lesson-layout`
-   of both width blocks. */
-.lesson-layout[data-environment="none"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "lesson"
-    "checks";
-}
 @media (width >= 64rem) {
   .lesson-layout {
     grid-template-columns: minmax(20rem, var(--split-left)) 1.5rem minmax(20rem, 1fr);
@@ -894,9 +885,6 @@
   }
 }
 @media (height > 30rem) {
-  [data-app-shell]:has(> .lesson-layout) {
-    height: 100vh;
-  }
   .lesson-layout {
     grid-template-rows: minmax(0, 1fr) auto;
   }

@@ -26,6 +26,7 @@ import {
   runChecksLabel,
   signInAgainFirstReason,
   takeQuizLabel,
+  taskTabLabel,
 } from "@/lib/copy";
 import type {
   AttemptCheckView,
@@ -61,7 +62,7 @@ import { LessonTabs } from "./lesson-tabs";
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 
-const LESSON_URL = "/courses/c/lessons/l?tab=theory#part-one";
+const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
 const RUNNING_ICON = 'svg[data-status="running"]';
 // Not the default (5), so the give-up row counts its own tries.
@@ -113,7 +114,7 @@ function RunningEnvironment(): ReactElement {
 
 function renderPage({
   initial = stateResult(idleState()),
-  initialTab = "theory",
+  initialTab = "task",
   hasChecksTab = true,
   quizHref = null,
   // One id per page: a rerender keeps the same mount, so it keeps the same server read.
@@ -149,7 +150,6 @@ function renderPage({
             initialTab={initialTab}
             hasChecksTab={isTabShown}
             quizHref={quizHref}
-            theory={<p>theory text</p>}
             task={<p>task text</p>}
           />
         </section>
@@ -203,15 +203,17 @@ function endRun(page: Page): void {
   act(() => lastStream(page).event({ type: "end", status: "failed", finishedAt: T1 }));
 }
 
-function main(): HTMLElement {
-  const element = document.getElementById("main");
-  if (element === null) throw new Error("no main");
+function layoutRoot(): HTMLElement {
+  const element = document.querySelector<HTMLElement>(".lesson-layout");
+  if (element === null) throw new Error("no lesson layout");
   return element;
 }
 
 function showEnvironmentPane(): void {
   act(() => {
-    main().dispatchEvent(new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }));
+    layoutRoot().dispatchEvent(
+      new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }),
+    );
   });
 }
 
@@ -228,7 +230,7 @@ function watchPaneAtHeadingFocus(): { pane: string | null } {
     "focus",
     (event) => {
       if (!(event.target instanceof HTMLElement) || event.target.id !== "checks-heading") return;
-      seen.pane = main().getAttribute("data-active-pane");
+      seen.pane = layoutRoot().getAttribute("data-active-pane");
     },
     { capture: true, signal: listeners.signal },
   );
@@ -370,13 +372,13 @@ describe("the check bar's results button (AC7, B25)", () => {
     expect(heading).toHaveAttribute("id", "checks-heading");
     expect(document.activeElement).toBe(heading);
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
-      "/courses/c/lessons/l?tab=checks#part-one",
+      "/courses/c/lessons/l/practice?tab=checks#part-one",
     );
     expect(window.history.length, "history length").toBe(lengthBefore);
   });
 
   it.each<{ id: string; from: LessonTab }>([
-    { id: "CT-open-2a", from: "theory" },
+    { id: "CT-open-2a", from: "task" },
     { id: "CT-open-2b", from: "checks" },
   ])("$id from the $from tab shows the lesson pane before the heading takes focus", ({ from }) => {
     renderPage({ initial: stateResult(closedState()), initialTab: from });
@@ -385,7 +387,7 @@ describe("the check bar's results button (AC7, B25)", () => {
 
     pressOpenResults();
 
-    expect(main()).toHaveAttribute("data-active-pane", "lesson");
+    expect(layoutRoot()).toHaveAttribute("data-active-pane", "lesson");
     expect(document.activeElement).toHaveAttribute("id", "checks-heading");
     expect(seen.pane, "the pane shown when the heading took focus").toBe("lesson");
   });
@@ -720,7 +722,7 @@ describe("the check rows", () => {
     advance(SHORT_TIMERS_MS);
     const repeatingTimers = vi.getTimerCount();
 
-    selectTab("theory");
+    selectTab("task");
     expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
     advance(SHORT_TIMERS_MS);
     expect(vi.getTimerCount(), "the rows' timer went with them").toBe(repeatingTimers - 1);
@@ -1258,12 +1260,12 @@ describe("the check-state error (B28, AC113)", () => {
   it("CE-7 moves no focus for a retry answered after the learner went to another tab", async () => {
     const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
     fireEvent.click(retryButton());
-    const theoryTab = screen.getByRole("tab", { name: "Теория" });
-    theoryTab.focus();
-    selectTab("theory");
+    const taskTab = screen.getByRole("tab", { name: taskTabLabel });
+    taskTab.focus();
+    selectTab("task");
 
     await answerRead(page, UNREADABLE);
-    expect(theoryTab).toHaveFocus();
+    expect(taskTab).toHaveFocus();
     selectTab("checks");
 
     expect(errorTitle()).toBeInTheDocument();

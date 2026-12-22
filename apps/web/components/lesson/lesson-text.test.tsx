@@ -4,7 +4,6 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import { lessonTextErrorTitle, retryLabel } from "@/lib/copy";
-import type { LessonTextKind } from "@/lib/course/text";
 import { type CourseFixture, createCourseFixture } from "@/test/course-fixture";
 import { useCourseRoot } from "@/test/course-server-fake";
 import {
@@ -38,23 +37,21 @@ afterEach(() => {
   fixture.remove();
 });
 
-function lessonTextPath(kind: LessonTextKind): string {
-  return `${LESSON_DIR}/${kind}.md`;
-}
+const TASK_TEXT_PATH = `${LESSON_DIR}/task.md`;
 
-function renderLessonText(kind: LessonTextKind): Promise<ReactElement> {
-  return LessonText({ lessonDir: LESSON_DIR, kind, sources: [] });
+function renderLessonText(): Promise<ReactElement> {
+  return LessonText({ lessonDir: LESSON_DIR });
 }
 
 // The outside link stands for everything outside the retry's block: the tab list and the terminal. The wrapper
 // stands for Radix's TabsContent; without it the guard block falls back to the button alone.
-async function renderFailedText(kind: LessonTextKind): Promise<void> {
-  rmSync(fixture.path(lessonTextPath(kind)));
-  const initial = await renderLessonText(kind);
+async function renderFailedText(): Promise<void> {
+  rmSync(fixture.path(TASK_TEXT_PATH));
+  const initial = await renderLessonText();
   render(
     <>
       <a href="#outside">{OUTSIDE_LINK_NAME}</a>
-      <div role="tabpanel" id={LESSON_PANEL_IDS[kind]} tabIndex={0}>
+      <div role="tabpanel" id={LESSON_PANEL_IDS.task} tabIndex={0}>
         <RetriedPage initial={initial} />
       </div>
     </>,
@@ -63,8 +60,8 @@ async function renderFailedText(kind: LessonTextKind): Promise<void> {
 
 // Each answer is a fresh render of the same structure, so React updates the same RetryButton rather than
 // remounting it; a remount would reset its pending state and move focus nowhere.
-async function retry(kind: LessonTextKind, beforeAnswer?: () => void): Promise<void> {
-  queueRetryAnswer(await renderLessonText(kind));
+async function retry(beforeAnswer?: () => void): Promise<void> {
+  queueRetryAnswer(await renderLessonText());
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: retryLabel }));
   });
@@ -72,36 +69,34 @@ async function retry(kind: LessonTextKind, beforeAnswer?: () => void): Promise<v
   await releaseRetryAnswer();
 }
 
-describe.each(["theory", "task"] as const)("the %s text error", (kind) => {
-  it(`focuses the ${kind} error heading after the first, second and third failed retry`, async () => {
-    await renderFailedText(kind);
+describe("the task text error", () => {
+  it("focuses the task error heading after the first, second and third failed retry", async () => {
+    await renderFailedText();
 
     for (let round = 1; round <= 3; round += 1) {
-      await retry(kind);
+      await retry();
 
       const heading = screen.getByRole("heading", { level: 2, name: lessonTextErrorTitle });
-      expect(heading.id).toBe(`${kind}-text-error-title`);
+      expect(heading.id).toBe("task-text-error-title");
       expect(document.activeElement, `round ${round}`).toBe(heading);
     }
   });
 
   it("keeps focus where the learner moved it outside the tab panel when the retry fails again", async () => {
-    await renderFailedText(kind);
+    await renderFailedText();
     const outside = screen.getByRole("link", { name: OUTSIDE_LINK_NAME });
 
-    await retry(kind, () => outside.focus());
+    await retry(() => outside.focus());
 
     expect(document.activeElement).toBe(outside);
   });
-});
 
-describe("the theory text error", () => {
   it("focuses the tab panel when the retry loads", async () => {
-    await renderFailedText("theory");
-    fixture.write(lessonTextPath("theory"), "# First lesson\n\nThe theory is back.\n");
+    await renderFailedText();
+    fixture.write(TASK_TEXT_PATH, "# Task\n\nThe task is back.\n");
 
-    await retry("theory");
+    await retry();
 
-    expect(document.activeElement).toBe(document.getElementById(LESSON_PANEL_IDS.theory));
+    expect(document.activeElement).toBe(document.getElementById(LESSON_PANEL_IDS.task));
   });
 });

@@ -83,7 +83,6 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
   const hasChecksTab = checkState !== null;
   return (
     <LessonLayout
-      isInsideStepMain
       lesson={
         <section
           id={LESSON_PANE_IDS.lesson}
@@ -99,7 +98,7 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
               initialTab={query.tab === "checks" && hasChecksTab ? "checks" : "task"}
               hasChecksTab={hasChecksTab}
               quizHref={steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null}
-              task={<LessonText lessonDir={found.node.dir} kind="task" sources={lesson.sources} />}
+              task={<LessonText lessonDir={found.node.dir} />}
             />
           </ScrollArea>
         </section>

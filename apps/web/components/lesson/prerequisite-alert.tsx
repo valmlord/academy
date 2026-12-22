@@ -15,12 +15,11 @@ export interface PrerequisiteAlertProps {
 }
 
 // design/pages/lesson F6.2-F6.3: a static warning Alert with one link per prerequisite. It never locks the lesson
-// (decision A5). The tabbed lesson page reads no progress and names every prerequisite; the theory step names the
-// ones not passed.
+// (decision A5). The theory step names the ones not passed.
 export function PrerequisiteAlert({
   courseId,
   prerequisites,
-  className = "mb-4",
+  className,
 }: PrerequisiteAlertProps): ReactElement | null {
   if (prerequisites.length === 0) return null;
   return (

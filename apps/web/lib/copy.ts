@@ -197,8 +197,7 @@ export const lessonRegionHeading = "Урок";
 export const breadcrumbLabel = "Навигация";
 export const lessonTabsLabel = "Разделы урока";
 
-// design/flows/ia.md, vocabulary "theory", "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
-export const theoryTabLabel = "Теория";
+// design/flows/ia.md, vocabulary "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
 export const taskTabLabel = "Задание";
 
 // design/pages/lesson/acceptance.md, Copy "left tabs", "running tab name (hidden part)" and
@@ -328,13 +327,6 @@ export const environmentErrorSuffix = "ошибка";
 export const splitHandleLabel = "Граница панелей";
 export const splitHandleTooltip = "Перетащите или щёлкните, чтобы сменить ширину";
 
-// design/flows/ia.md, copy register "lesson (F6-F13, F19)": the M0 line under the lesson header.
-export const m0LessonNote = "Окружение и проверки появятся в следующей версии платформы";
-
-// design/pages/lesson/acceptance.md, Copy "no counted check line (from #34)": AC103.
-export const noCountedCheckNote =
-  "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса";
-
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
 export const tableOfContentsHeading = "Содержание";
 export const sourcesHeading = "Источники";
@@ -344,10 +336,6 @@ export function sourceCheckedLabel(date: string): string {
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": a tab whose text cannot be read.
 export const lessonTextErrorTitle = "Не удалось загрузить текст урока";
-
-// design/pages/lesson/acceptance.md, Copy "outcomes toggle".
-export const showAllOutcomesLabel = "Показать все";
-export const collapseOutcomesLabel = "Свернуть";
 
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the Card, its button and the first-run course
 // line; the passed-of-total count for a module line and as the course bar's value text.

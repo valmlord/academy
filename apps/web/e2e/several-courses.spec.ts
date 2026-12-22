@@ -3,19 +3,16 @@ import {
   brandName,
   breadcrumbLabel,
   homeTitle,
-  lessonTabsLabel,
-  m0LessonNote,
+  moduleNavigationLabel,
   myCoursesTitle,
   nextLessonHeading,
-  noCountedCheckNote,
   noModuleLessonsMessage,
   noReadyLessonsMessage,
   openCourseLabel,
   programHeading,
   progressValueText,
   startLessonLabel,
-  taskTabLabel,
-  theoryTabLabel,
+  stepTitle,
 } from "../lib/copy";
 import { lessonLineTitle } from "../lib/course/line-text";
 import type { CourseTree, LessonNode } from "../lib/course/read";
@@ -28,7 +25,13 @@ import {
   toLessonView,
 } from "../lib/course/view";
 import { countedCheckCount } from "../lib/progress/rules";
-import { catalogPath, lessonPath, MY_COURSES_PATH, moduleAnchorPath } from "../lib/routes";
+import {
+  catalogPath,
+  lessonPath,
+  lessonStepPath,
+  MY_COURSES_PATH,
+  moduleAnchorPath,
+} from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -204,22 +207,29 @@ for (const course of [longName, stub]) {
       .first()
       .click();
 
-    await expect(page).toHaveTitle(lesson.title);
+    // The fixture's first lessons have no counted check, so the bare URL opens their theory step.
+    await expect(page).toHaveTitle(stepTitle("theory", lesson.title));
     const crumbLinks = crumbs(page).getByRole("link");
-    await expect(crumbLinks).toHaveText([course.title, lesson.module.title]);
+    await expect(crumbLinks).toHaveText([course.title, lesson.module.title, lesson.title]);
     await expect(crumbLinks.nth(0)).toHaveAttribute("href", catalogPath(course.id));
     await expect(crumbLinks.nth(1)).toHaveAttribute(
       "href",
       moduleAnchorPath(course.id, lesson.module.id),
     );
-    await expect(crumbs(page).locator('[aria-current="page"]')).toHaveText(lesson.title);
-    await expect(page.getByRole("region")).toHaveCount(1);
+    // The lesson crumb names the lesson, not the step shown, so it links the bare URL and nothing is current.
+    await expect(crumbLinks.nth(2)).toHaveAttribute("href", lessonPath(course.id, lesson.id));
+    await expect(crumbs(page).locator("[aria-current]")).toHaveCount(0);
+    await expect(page.getByRole("region")).toHaveCount(0);
     const courseCrumb = crumbs(page).getByRole("link", { name: course.title, exact: true });
     await waitForHydration(courseCrumb, "lesson hydrated before F6");
     await page.keyboard.press("F6");
     await expect(page.getByRole("link", { name: brandName })).toBeFocused();
     await page.keyboard.press("F6");
     await expect(courseCrumb).toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(
+      page.getByRole("navigation", { name: moduleNavigationLabel }).getByRole("link").first(),
+    ).toBeFocused();
   });
 }
 
@@ -390,7 +400,7 @@ const CRUMB_RECORD_WIDTHS: readonly number[] = [
   CRUMB_DESKTOP_WIDTH,
 ];
 const CRUMB_VIEWPORT_HEIGHT = 800;
-// The lesson page has two separators: before the module crumb and before the current lesson.
+// A step page has two separators: before the module crumb and before the lesson crumb.
 const CRUMB_SEPARATOR_COUNT = 2;
 // Rects are rounded to 0.1 px, so a "/" that ends where the next crumb begins may read up to half a
 // pixel past it.
@@ -493,16 +503,20 @@ test("E7 an unknown lesson of a fixture course is not found and offers its cours
   await expectBannerLinks(page, false);
 });
 
-test("E8 ?tab=checks without an environment opens theory, no checks tab (AC2, AC4)", async ({
+test("E8 ?tab=checks on a lesson with only theory opens the theory step, with no tabs (AC2, AC4)", async ({
   page,
 }) => {
   const lesson = firstLessonOf(longName);
 
   await page.goto(`${lessonPath(longName.id, lesson.id)}?tab=checks`);
 
-  const tabs = page.getByRole("tablist", { name: lessonTabsLabel });
-  await expect(tabs.getByRole("tab")).toHaveText([theoryTabLabel, taskTabLabel]);
-  await expect(tabs.getByRole("tab", { selected: true })).toHaveText(theoryTabLabel);
-  await expect(page.getByText(m0LessonNote, { exact: true })).toBeVisible();
-  await expect(page.getByText(noCountedCheckNote, { exact: true })).toHaveCount(0);
+  await page.waitForURL(lessonStepPath(longName.id, lesson.id, "theory"));
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: stepTitle("theory", lesson.title),
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("tablist")).toHaveCount(0);
 });

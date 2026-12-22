@@ -13,8 +13,6 @@ export interface FrameCoursesProviderProps {
   children: ReactNode;
 }
 
-// Renders no element, so the shell's DOM children stay the header, the notifications, the page root and the
-// region cycle (the lesson layout's CSS needs `main.lesson-layout` directly under `[data-app-shell]`).
 export function FrameCoursesProvider({
   courses,
   children,

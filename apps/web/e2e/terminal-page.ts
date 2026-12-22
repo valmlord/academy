@@ -9,7 +9,8 @@ import {
   resetDialogTitle,
   resetWorkspaceLabel,
 } from "../lib/copy";
-import { lessonPath } from "../lib/routes";
+import { hasStep } from "../lib/lesson-steps/steps";
+import { lessonStepPath } from "../lib/routes";
 import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { type RepoLesson, repoLessons } from "./course";
 import { runningStatusPattern } from "./running-status";
@@ -22,7 +23,7 @@ import { setTheme } from "./theme";
 export const ENVIRONMENT_START_TIMEOUT_MS = 120_000;
 
 export interface TerminalLessons {
-  /** The last lesson: terminal.spec.ts and service-down.spec.ts. */
+  /** The last lesson with practice and no quiz: terminal.spec.ts and service-down.spec.ts. */
   terminal: RepoLesson;
   /** The one before it: region-keys.spec.ts, so the two terminal specs never share a session. */
   regionKeys: RepoLesson;
@@ -31,20 +32,32 @@ export interface TerminalLessons {
   /** The fourth from the end: volume-recreated.spec.ts, which removes that lesson's workspace container and volume. */
   volumeRecreated: RepoLesson;
   /**
-   * check-run.spec.ts, which leaves its command check passed where the workspace has python3; the lesson stays in
-   * progress while its quiz is open. Chosen by id: its starter fails and its answer is one small file.
+   * check-run.spec.ts, which runs as a fresh user per worker whose quiz it passes first, never as the seeded user;
+   * where python3 runs the grader its last test leaves that user's lesson passed. Chosen by id: it is the only lesson
+   * with reference answers, its starter fails and its answer is one small file.
    */
   checkRun: RepoLesson;
 }
 
 const CHECK_RUN_LESSON_ID = "intro-cost-economics";
+/** bug-hunt.spec.ts's lesson, which no other spec that writes to a workspace may share. */
+export const BUG_HUNT_LESSON_ID = "intro-context-planning";
+
+/**
+ * A lesson whose practice step no learner's quiz state can close (ADR-0015): it has practice and no quiz. The terminal
+ * specs run as the seeded user, whose quizzes stay unsent (leak.spec.ts), so they need such lessons.
+ */
+export function isAlwaysOpenPractice(lesson: RepoLesson): boolean {
+  return hasStep(lesson.steps, "practice") && !hasStep(lesson.steps, "quiz");
+}
 
 export async function terminalLessons(): Promise<TerminalLessons> {
   const lessons = await repoLessons();
-  const terminal = lessons.at(-1);
-  const regionKeys = lessons.at(-2);
-  const environmentActions = lessons.at(-3);
-  const volumeRecreated = lessons.at(-4);
+  const openPractice = lessons.filter(isAlwaysOpenPractice);
+  const terminal = openPractice.at(-1);
+  const regionKeys = openPractice.at(-2);
+  const environmentActions = openPractice.at(-3);
+  const volumeRecreated = openPractice.at(-4);
   const checkRun = lessons.find((lesson) => lesson.view.id === CHECK_RUN_LESSON_ID);
   if (
     terminal === undefined ||
@@ -54,7 +67,7 @@ export async function terminalLessons(): Promise<TerminalLessons> {
     checkRun === undefined
   ) {
     throw new Error(
-      `the terminal specs need at least four visible lessons and the lesson ${CHECK_RUN_LESSON_ID}`,
+      `the terminal specs need four visible lessons with practice and no quiz, and the lesson ${CHECK_RUN_LESSON_ID}`,
     );
   }
   const ids = new Set([
@@ -63,15 +76,41 @@ export async function terminalLessons(): Promise<TerminalLessons> {
     environmentActions.view.id,
     volumeRecreated.view.id,
     checkRun.view.id,
+    BUG_HUNT_LESSON_ID,
   ]);
-  if (ids.size !== 5) {
-    throw new Error("the terminal specs need five different lessons");
+  if (ids.size !== 6) {
+    throw new Error(
+      `the terminal specs need five different lessons, none of them ${BUG_HUNT_LESSON_ID}`,
+    );
   }
   return { terminal, regionKeys, environmentActions, volumeRecreated, checkRun };
 }
 
+/**
+ * lesson.spec.ts's environment lesson: the first one with practice, no quiz and a counted check that no spec typing
+ * into a terminal or running checks uses, so its page shows the task and checks tabs to the seeded user.
+ */
+export async function firstPracticeLesson(): Promise<RepoLesson> {
+  const taken = await terminalLessons();
+  const takenIds = new Set([
+    ...Object.values(taken).map((lesson) => lesson.view.id),
+    BUG_HUNT_LESSON_ID,
+  ]);
+  const found = (await repoLessons()).find(
+    (lesson) =>
+      isAlwaysOpenPractice(lesson) && lesson.view.hasCountedCheck && !takenIds.has(lesson.view.id),
+  );
+  if (found === undefined) {
+    throw new Error(
+      "the course needs a lesson with practice, no quiz and a counted check that no terminal spec uses",
+    );
+  }
+  return found;
+}
+
+/** The practice step: the only step with the environment and the check bar. */
 export function pathOf(lesson: RepoLesson): string {
-  return lessonPath(lesson.view.courseId, lesson.view.id);
+  return lessonStepPath(lesson.view.courseId, lesson.view.id, "practice");
 }
 
 export function environmentRegion(page: Page): Locator {

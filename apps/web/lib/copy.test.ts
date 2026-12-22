@@ -14,7 +14,6 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   moduleUncountedLessonsNote,
-  noCountedCheckNote,
   openQuizLabel,
   practiceGatedReason,
   quizNextLabel,
@@ -112,12 +111,6 @@ describe("lesson checks tab copy", () => {
       constant: "checksHeading",
       text: checksHeading,
       row: "Проверки",
-    },
-    {
-      id: "U-copy-2d",
-      constant: "noCountedCheckNote",
-      text: noCountedCheckNote,
-      row: "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса",
     },
     {
       id: "U-copy-2e",

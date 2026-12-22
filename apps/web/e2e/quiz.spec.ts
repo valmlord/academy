@@ -22,7 +22,7 @@ import {
 import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
-import { lessonPath, lessonStepPath } from "../lib/routes";
+import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { REPO_COURSE_ROOT, repoCourse, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -264,8 +264,8 @@ test("Q4 three failed sends close the quiz and its row", async ({ page }) => {
   }
 
   await expect(page.getByRole("group", { name: quizClosedTitle })).toBeFocused();
-  // The lesson's bare URL keeps its Проверки tab until the practice step takes it.
-  await page.goto(`${lessonPath(lesson.courseId, LESSON_ID)}?tab=checks`);
+  // A closed quiz opens the practice step (ADR-0015), whose Проверки tab shows the closed row.
+  await page.goto(`${lessonStepPath(lesson.courseId, LESSON_ID, "practice")}?tab=checks`);
   await expect(page.locator(`[data-check-row='${lesson.checkId}']`)).toContainText(
     checkStatusWords.closed,
   );

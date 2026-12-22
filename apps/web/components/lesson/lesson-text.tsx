@@ -17,8 +17,6 @@ import { TableOfContents } from "./toc";
 export interface LessonTextProps {
   /** The lesson directory relative to the course root; server-side only, never a client prop. */
   lessonDir: string;
-  kind: LessonTextKind;
-  sources: SourceView[];
 }
 
 /** The text, or null when its file could not be read; any other error is thrown on. */
@@ -73,37 +71,26 @@ export function LessonTextError({
   );
 }
 
-// One tab panel's content (design 6.2). Only a LessonTextReadError becomes `#state-text-error`, so a
-// session or programming error is never shown as a text that failed to load (Arch A4). The theory tab
-// carries the table of contents and the sources, which stay in the error state; the task tab neither.
-export async function LessonText({
-  lessonDir,
-  kind,
-  sources,
-}: LessonTextProps): Promise<ReactElement> {
-  const panelId = LESSON_PANEL_IDS[kind];
-  const footer = kind === "theory" ? <Sources sources={sources} /> : null;
-  const markdown = await readLessonTextOrNull(lessonDir, kind);
+// The practice step's task tab panel (design 6.2). Only a LessonTextReadError becomes `#state-text-error`, so a
+// session or programming error is never shown as a text that failed to load (Arch A4).
+export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactElement> {
+  const panelId = LESSON_PANEL_IDS.task;
+  const markdown = await readLessonTextOrNull(lessonDir, "task");
   if (markdown === null) {
+    // The text load error's block is its tab panel: Radix TabsContent renders role="tabpanel" with tabIndex 0, so
+    // a Shift+Tab from the retry button lands on the panel, inside the block.
     return (
-      <>
-        {/* The text load error's block is its tab panel: Radix TabsContent renders role="tabpanel" with
-            tabIndex 0, so a Shift+Tab from the retry button lands on the panel, inside the block. */}
-        <LessonTextError
-          kind={kind}
-          successTargetId={panelId}
-          guardBlockSelector='[role="tabpanel"]'
-        />
-        {footer}
-      </>
+      <LessonTextError
+        kind="task"
+        successTargetId={panelId}
+        guardBlockSelector='[role="tabpanel"]'
+      />
     );
   }
   return (
     <>
       <FocusOnMount id={panelId} />
-      {kind === "theory" ? <TableOfContents sections={sectionsOf(markdown)} /> : null}
-      <LessonMarkdown markdown={markdown} kind={kind} />
-      {footer}
+      <LessonMarkdown markdown={markdown} kind="task" />
     </>
   );
 }
@@ -129,7 +116,7 @@ export function TheoryStepText({
         className="mb-10 rounded-lg border border-border px-5 py-4 xl:hidden"
       />
       <LessonMarkdown markdown={markdown} kind="theory" />
-      <Sources sources={sources} layout="step" />
+      <Sources sources={sources} />
     </div>
   );
 }

@@ -55,7 +55,7 @@ vi.mock("@/components/environment/environment-region", () => ({
 // An async server component, which a client render cannot run; the lesson text has its own tests.
 vi.mock("@/components/lesson/lesson-text", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/lesson/lesson-text")>()),
-  LessonText: ({ kind }: { kind: string }) => <p>{`${kind} text`}</p>,
+  LessonText: () => <p>task text</p>,
 }));
 vi.mock("server-only", () => ({}));
 

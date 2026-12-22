@@ -2,7 +2,11 @@ import path from "node:path";
 import { type QuizFile, requiredCorrect } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  environmentCreatingStatus,
+  environmentStartingStatus,
   openCourseLabel,
+  practiceGatedReason,
+  prerequisiteNotePrefix,
   quizNextLabel,
   quizPassedTitle,
   quizQuestionHeading,
@@ -10,25 +14,38 @@ import {
   quizScoreLine,
   quizSendLabel,
   stepNextLabel,
+  stepTitle,
   taskBlockLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
-import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { REPO_COURSE_ROOT, repoCourses } from "./course";
-import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
+import { CHECK_RUN_TIMEOUT_MS, runButton, waitUntilRunnable } from "./check-run-page";
+import { REPO_COURSE_ROOT, type RepoLesson, repoCourses, repoLessons } from "./course";
+import {
+  createConfirmedUser,
+  type TestUser,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+} from "./fixtures";
+import { passQuiz } from "./quiz-pass";
+import { runningStatusPattern } from "./running-status";
+import { ENVIRONMENT_START_TIMEOUT_MS, environmentStatus } from "./terminal-page";
 import { storeTheme } from "./theme";
 
 // Screenshots of the lesson step pages for the design conformance check of #531
-// (design/pages/lesson-quiz), written to
+// (design/pages/lesson-theory, lesson-quiz, lesson-practice), written to
 // <E2E_DESIGN_SHOTS_DIR>/<page>/app-<state>-<width>-light.png beside the prototype's proto-* shots:
-// the quiz step's question, failed and review states on lesson 01, the exam screen of mock exam A
-// and the course's last step (mock exam B's quiz, "Открыть курс"). Full-page shots: the step pages
-// scroll as a document. Not shot: the quiz load error, which needs an unreadable quiz. Each test
-// signs up a fresh user, because the states send answers, so it runs only on a disposable stack.
-// The theory and practice states join in later commits of #531.
+// the theory step of lesson 01 and of lesson 02 with its prerequisite; the quiz step's question,
+// failed and review states on lesson 01, the exam screen of mock exam A and the course's last step
+// (mock exam B's quiz, "Открыть курс"); the practice step of lesson 01 gated, starting, running
+// and, with E2E_TERMINAL=1, after a check run. Full-page shots: the step pages scroll as a
+// document. Not shot: the quiz load error and the environment error, which need an unreadable quiz
+// or a failing service. Each test signs up a fresh user, because the states send answers and start
+// workspaces, so it runs only on a disposable stack.
 
 class NoShotsDirError extends Error {
   constructor() {
@@ -71,6 +88,18 @@ if (firstCourse === undefined) throw new Error("course/ holds no course");
 const intro = await shotLesson(firstCourse.id, "intro-models-effort");
 const mockExamA = await shotLesson("seven-twenty", "ccd-mock-exam-a");
 const mockExamB = await shotLesson("seven-twenty", "ccd-mock-exam-b");
+const PREREQUISITE_LESSON_ID = "intro-agent-loop";
+const introLesson = await repoLesson(intro.lessonId);
+const prerequisiteLesson = await repoLesson(PREREQUISITE_LESSON_ID);
+if (prerequisiteLesson.view.prerequisites.length === 0) {
+  throw new Error(`${PREREQUISITE_LESSON_ID} has no prerequisite to shoot`);
+}
+
+async function repoLesson(lessonId: string): Promise<RepoLesson> {
+  const found = (await repoLessons()).find((lesson) => lesson.view.id === lessonId);
+  if (found === undefined) throw new Error(`the first course has no visible lesson ${lessonId}`);
+  return found;
+}
 
 const WIDTHS = [375, 1280] as const;
 const SHOT_HEIGHT = 800;
@@ -203,10 +232,79 @@ for (const width of WIDTHS) {
   });
 }
 
+/** Writes the full-page shot of `page` as `<page>/app-<state>-<width>-light.png`. */
+async function writeShot(
+  page: Page,
+  pageSlug: string,
+  state: string,
+  width: number,
+): Promise<void> {
+  if (shotsDir === undefined) throw new NoShotsDirError();
+  await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+  await page.screenshot({
+    path: path.join(shotsDir, pageSlug, `app-${state}-${width}-light.png`),
+    fullPage: true,
+  });
+}
+
+function theoryHeading(page: Page, lesson: RepoLesson): Locator {
+  return page.getByRole("heading", {
+    level: 1,
+    name: stepTitle("theory", lesson.view.title),
+    exact: true,
+  });
+}
+
+for (const width of WIDTHS) {
+  test(`step-shots ${width} light: writes the theory step states`, async ({ browser }) => {
+    await withFreshUser(browser, width, async (page) => {
+      await page.goto(lessonStepPath(intro.courseId, intro.lessonId, "theory"));
+      await expect(theoryHeading(page, introLesson)).toBeVisible();
+      await writeShot(page, "lesson-theory", "default", width);
+
+      await page.goto(lessonStepPath(intro.courseId, PREREQUISITE_LESSON_ID, "theory"));
+      await expect(page.locator("main").getByText(prerequisiteNotePrefix)).toBeVisible();
+      await writeShot(page, "lesson-theory", "prerequisite", width);
+    });
+  });
+
+  test(`step-shots ${width} light: writes the practice step states`, async ({ browser }) => {
+    test.setTimeout(ENVIRONMENT_START_TIMEOUT_MS + CHECK_RUN_TIMEOUT_MS + 60_000);
+    const practicePath = lessonStepPath(intro.courseId, intro.lessonId, "practice");
+    await withFreshUser(browser, width, async (page, user) => {
+      await page.goto(practicePath);
+      await expect(page.getByText(practiceGatedReason, { exact: true })).toBeVisible();
+      await writeShot(page, "lesson-practice", "gated", width);
+
+      await passQuiz(user.email, introLesson);
+      await page.goto(practicePath);
+      await expect(environmentStatus(page)).toHaveText(
+        new RegExp(`^(${environmentCreatingStatus}|${environmentStartingStatus})`),
+      );
+      await writeShot(page, "lesson-practice", "starting", width);
+
+      await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+        timeout: ENVIRONMENT_START_TIMEOUT_MS,
+      });
+      await writeShot(page, "lesson-practice", "default", width);
+
+      // A run grades in the workspace, which plain runs keep out of (D12).
+      if (!isSwitchOn("E2E_TERMINAL")) return;
+      await waitUntilRunnable(page);
+      await runButton(page).click();
+      await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", {
+        timeout: CHECK_RUN_TIMEOUT_MS,
+      });
+      await writeShot(page, "lesson-practice", "result", width);
+    });
+  });
+}
+
 async function withFreshUser(
   browser: Browser,
   width: number,
-  steps: (page: Page) => Promise<void>,
+  steps: (page: Page, user: TestUser) => Promise<void>,
 ): Promise<void> {
   const context = await browser.newContext({
     viewport: { width, height: SHOT_HEIGHT },
@@ -218,8 +316,8 @@ async function withFreshUser(
     const page = await context.newPage();
     const address = await useOwnBucket(page);
     trackLoadFailures(page);
-    await createConfirmedUser(page, address);
-    await steps(page);
+    const user = await createConfirmedUser(page, address);
+    await steps(page, user);
   } finally {
     await context.close();
   }

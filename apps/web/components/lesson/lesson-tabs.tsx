@@ -13,21 +13,13 @@ import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
 import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
-import {
-  checksRunningTabSuffix,
-  checksTabLabel,
-  lessonTabsLabel,
-  taskTabLabel,
-  theoryTabLabel,
-} from "@/lib/copy";
+import { checksRunningTabSuffix, checksTabLabel, lessonTabsLabel, taskTabLabel } from "@/lib/copy";
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
 import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } from "./lesson-panels";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
-  /** Absent on the practice step, where theory is a step of its own (A525-18). */
-  theory?: ReactNode;
   task: ReactNode;
   /** Only a lesson with an environment and a counted check has the checks tab (AC2, AC103). */
   hasChecksTab: boolean;
@@ -40,7 +32,6 @@ export interface LessonTabsProps {
 // Radix Tabs gives the roving tabindex, arrows, Home, End and automatic activation.
 export function LessonTabs({
   initialTab,
-  theory,
   task,
   hasChecksTab,
   quizHref,
@@ -79,7 +70,6 @@ export function LessonTabs({
   return (
     <Tabs value={tab} onValueChange={select} activationMode="automatic">
       <TabsList variant="line" aria-label={lessonTabsLabel}>
-        {theory === undefined ? null : <TabTrigger value="theory">{theoryTabLabel}</TabTrigger>}
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
           <TabTrigger value="checks">
@@ -93,15 +83,6 @@ export function LessonTabs({
           </TabTrigger>
         ) : null}
       </TabsList>
-      {theory === undefined ? null : (
-        <TabsContent
-          value="theory"
-          id={LESSON_PANEL_IDS.theory}
-          aria-labelledby={LESSON_TRIGGER_IDS.theory}
-        >
-          {theory}
-        </TabsContent>
-      )}
       <TabsContent
         value="task"
         id={LESSON_PANEL_IDS.task}

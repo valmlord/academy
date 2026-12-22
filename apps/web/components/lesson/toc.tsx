@@ -8,7 +8,7 @@ import { inlineLinkClassName } from "@/components/ui/link-styles";
 import { tableOfContentsHeading } from "@/lib/copy";
 
 // design/pages/lesson F7.3, AC18: a link (click or Enter) focuses its h2 (tabindex -1) and scrolls it into
-// view without the browser's jump, so the URL keeps `?tab=` and gains no hash.
+// view without the browser's jump, so the URL gains no hash.
 function focusSection(event: MouseEvent<HTMLAnchorElement>, id: string): void {
   const heading = document.getElementById(id);
   if (heading === null) return;
@@ -19,11 +19,11 @@ function focusSection(event: MouseEvent<HTMLAnchorElement>, id: string): void {
 
 export function TableOfContents({
   sections,
-  className = "mb-6",
+  className,
 }: {
   sections: Section[];
   /** The theory step draws it as a bordered block that the rail replaces from 80rem. */
-  className?: string;
+  className: string;
 }): ReactElement | null {
   if (sections.length === 0) return null;
   return (

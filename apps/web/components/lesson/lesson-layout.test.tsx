@@ -49,9 +49,9 @@ const environmentPane = (
   </section>
 );
 
-function main(): HTMLElement {
-  const element = document.getElementById("main");
-  if (element === null) throw new Error("no main");
+function layoutRoot(): HTMLElement {
+  const element = document.querySelector<HTMLElement>(".lesson-layout");
+  if (element === null) throw new Error("no lesson layout");
   return element;
 }
 
@@ -208,9 +208,11 @@ describe("LessonLayout", () => {
     render(<LessonLayout lesson={lessonPane} environment={environmentPane} />);
 
     act(() => {
-      main().dispatchEvent(new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }));
+      layoutRoot().dispatchEvent(
+        new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }),
+      );
     });
-    expect(main()).toHaveAttribute("data-active-pane", "environment");
+    expect(layoutRoot()).toHaveAttribute("data-active-pane", "environment");
 
     for (const event of [
       new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "x" } }),
@@ -219,20 +221,19 @@ describe("LessonLayout", () => {
       new Event(SHOW_PANE_EVENT),
     ]) {
       act(() => {
-        main().dispatchEvent(event);
+        layoutRoot().dispatchEvent(event);
       });
-      expect(main()).toHaveAttribute("data-active-pane", "environment");
+      expect(layoutRoot()).toHaveAttribute("data-active-pane", "environment");
     }
   });
 
   it("U-layout inside the step frame's main renders a div root, so the page keeps one main and the pane events", () => {
     render(
       <main id="main" tabIndex={-1}>
-        <LessonLayout isInsideStepMain lesson={lessonPane} environment={environmentPane} />
+        <LessonLayout lesson={lessonPane} environment={environmentPane} />
       </main>,
     );
-    const root = main().querySelector(":scope > .lesson-layout");
-    if (!(root instanceof HTMLElement)) throw new Error("no layout root in main");
+    const root = layoutRoot();
 
     act(() => {
       within(root)
@@ -249,9 +250,9 @@ describe("LessonLayout", () => {
     expect(root).toHaveAttribute("data-active-pane", "environment");
   });
 
-  it("disconnects its observer of main on unmount (LL3)", () => {
+  it("disconnects its observer of the layout root on unmount (LL3)", () => {
     const { unmount } = render(<LessonLayout lesson={lessonPane} environment={environmentPane} />);
-    const element = main();
+    const element = layoutRoot();
 
     unmount();
 
@@ -268,10 +269,10 @@ describe("LessonLayout", () => {
 
     fireEvent.keyDown(separator, { key: "ArrowRight" });
     expect(separator).toHaveAttribute("aria-valuenow", "55");
-    expect(main().style.getPropertyValue("--split-left")).toBe("55%");
+    expect(layoutRoot().style.getPropertyValue("--split-left")).toBe("55%");
 
     fireEvent.keyDown(separator, { key: "Enter" });
-    expect(main().style.getPropertyValue("--split-left")).toBe("50%");
+    expect(layoutRoot().style.getPropertyValue("--split-left")).toBe("50%");
   });
 
   it("closes the handle's tooltip on Escape while focus is elsewhere (WCAG 1.4.13)", () => {
@@ -297,7 +298,7 @@ describe("LessonLayout", () => {
     );
 
     expect(
-      Array.from(main().children).map(
+      Array.from(layoutRoot().children).map(
         (child) => child.getAttribute("data-testid") ?? child.getAttribute("role") ?? child.id,
       ),
     ).toEqual(["lesson", "checks", "separator", LESSON_PANE_IDS.environment]);
@@ -332,7 +333,7 @@ describe("LessonLayout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: toEnvironmentLabel }));
 
-    expect(main()).toHaveAttribute("data-active-pane", "environment");
+    expect(layoutRoot()).toHaveAttribute("data-active-pane", "environment");
     expect(document.activeElement).toHaveAttribute("data-status-action");
   });
 

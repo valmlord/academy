@@ -1,10 +1,9 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { darkSchemeLabel } from "../lib/copy";
-import { lessonPath } from "../lib/routes";
 import { THEME_STORAGE_KEY } from "../lib/theme";
 import { STORAGE_STATE } from "../playwright.config";
-import { repoLessons } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { firstPracticeLesson, pathOf } from "./terminal-page";
 import { setTheme, storeTheme } from "./theme";
 
 // The app's scheme is the stored choice of the header theme toggle, never the OS scheme
@@ -52,11 +51,9 @@ test.describe("OS dark", () => {
   test("T5 the terminal frame is dark with the page light and with the page dark, and html follows the stored choice", async ({
     page,
   }) => {
-    const [first] = await repoLessons();
-    if (first === undefined) throw new Error("the repo course needs a visible lesson");
-    // The task tab holds the terminal pane today; after #531 the same link opens the practice step, which also
-    // holds [data-terminal-frame].
-    await openHydrated(page, `${lessonPath(first.view.courseId, first.view.id)}?tab=task`);
+    // The practice step holds [data-terminal-frame]; a lesson with no quiz, so the seeded user's unsent quizzes
+    // leave it open (ADR-0015).
+    await openHydrated(page, pathOf(await firstPracticeLesson()));
     const html = page.locator("html");
     const frame = page.locator("[data-terminal-frame]");
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseError } from "@/components/course-error";
 import { FocusOnMount } from "@/components/focus-on-mount";
 import { FrameCoursesProvider } from "@/components/frame/frame-courses";
-import { LESSON_TITLE_ID } from "@/components/lesson/lesson-header";
+import { STEP_TITLE_ID } from "@/components/lesson-steps/step-header";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   homeTitle,
@@ -215,7 +215,7 @@ describe("NotFound", () => {
 
   it.each([
     ["catalog", "/courses/no-such-course", CATALOG_TITLE_ID],
-    ["lesson", `/courses/${COURSE_ID}/lessons/no-such-lesson`, LESSON_TITLE_ID],
+    ["lesson", `/courses/${COURSE_ID}/lessons/no-such-lesson`, STEP_TITLE_ID],
   ])(
     "focuses the not-found h1 after a %s retry that ends on this page",
     async (_kind, path, targetId) => {
