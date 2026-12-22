@@ -1,8 +1,10 @@
+import type { Lesson } from "@academy/lesson-schema/schema";
 import { checkFailureFields } from "../check-run/reads";
 import type { CourseLookup } from "../course/courses";
 import { findLesson } from "../course/view";
 import { describeDbError } from "../db-error";
 import type { StartedLesson } from "../progress/lesson-started";
+import type { OutcomeTarget } from "../progress/outcome-writer";
 import type { SessionData } from "../session-reader";
 import type { TerminalTicket, TicketRequest } from "../terminal/mint";
 import type {
@@ -50,6 +52,8 @@ export type OpenTerminalResult =
   | { kind: "unauthenticated" }
   | { kind: "stopped" }
   | { kind: "limits" }
+  // ADR-0015 item 3: the lesson's practice is locked, so no ticket is minted.
+  | { kind: "practice-locked" }
   | WorkspaceFailure;
 
 /** `recordLessonStarted`'s answer; the browser retries a `failed` one on a later input (design 3.4). */
@@ -98,6 +102,8 @@ export interface EnvironmentDeps {
    * released.
    */
   decideMaintenance: (key: WorkspaceKey) => Promise<MaintenanceDecision>;
+  /** ADR-0015 item 2 for the signed-in learner; rejects when the facts cannot be read. */
+  readPracticeLocked: (target: OutcomeTarget) => Promise<boolean>;
 }
 
 // ADR-0010 item 7: the caller retries DELETE on any non-204 answer. Bounded, so a volume that stays busy cannot
@@ -119,7 +125,7 @@ export function isServiceUserId(userId: string): boolean {
 }
 
 export type KeyLookup =
-  | { kind: "key"; key: WorkspaceKey; session: SessionData }
+  | { kind: "key"; key: WorkspaceKey; session: SessionData; lesson: Lesson }
   | { kind: "unauthenticated" | "failed" };
 
 /**
@@ -147,6 +153,7 @@ export async function lookupWorkspaceKey(
     // From the tree, never from the argument: the key names the listed course.
     key: { userId, courseId: lookup.tree.id, lessonId: found.node.lesson.id },
     session,
+    lesson: found.node.lesson,
   };
 }
 
@@ -165,7 +172,8 @@ export interface EnvironmentActions {
   ): Promise<EnvironmentResult>;
   /**
    * A ticket for the running workspace's terminal. Reads the session on every call, renewals included, so a
-   * revoked session gets no new connection (D11).
+   * revoked session gets no new connection (D11), and refuses while the lesson's practice is locked
+   * (ADR-0015 item 3), mint and renewal alike.
    */
   openTerminal(
     readSession: ReadSession,
@@ -323,6 +331,21 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
       const now = deps.now();
       const sessionExpiresAt = sessionExpiry(lookup.session, now);
       if (sessionExpiresAt === undefined) return { kind: "failed" };
+      const { key, lesson } = lookup;
+      let isLocked: boolean;
+      // Fails closed, and before GET W, so a locked or unreadable gate reaches no service. The dep
+      // is called inside the try, so a synchronous throw is caught like a rejection.
+      try {
+        isLocked = await deps.readPracticeLocked({
+          userId: key.userId,
+          courseId: key.courseId,
+          lesson,
+        });
+      } catch (error: unknown) {
+        deps.log(`web: practice gate read failed ${checkFailureFields(error)}`);
+        return { kind: "failed" };
+      }
+      if (isLocked) return { kind: "practice-locked" };
       const answer = await deps.client.get(lookup.key);
       // Never created: the environment-stopped state, whose action starts it.
       if (answer.kind === "not-found") return { kind: "stopped" };

@@ -15,7 +15,7 @@ import {
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
 import { getCourseById, getQuizFile } from "@/lib/course/server";
-import { readAttempt, readCheckState } from "@/lib/progress/check-state";
+import { readAttempt, readCheckState, readPracticeLocked } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -54,6 +54,7 @@ const environment = createEnvironmentActions({
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
+  readPracticeLocked: (target) => readPracticeLocked(getDb(), target),
 });
 
 // The registry is the live source, so a running check shows as running; results still come only from

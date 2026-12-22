@@ -126,6 +126,7 @@ function rig(db: TestDatabase, held?: keyof WorkspaceClient) {
     log: () => {},
     sleep: NO_SLEEP,
     decideMaintenance: (key) => decideMaintenance(db.db, markers, key),
+    readPracticeLocked: async () => false,
   });
   return { actions, markers, calls, reached, answerHeld };
 }
