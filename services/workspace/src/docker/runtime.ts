@@ -267,14 +267,14 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
    * Stops by the inspected Id (304 is success); a volume alone is already stopped (design 6.2). Forgetting the
    * idle entry is the manager's part.
    */
-  async stop(key: WorkspaceKey): Promise<WorkspaceInfo> {
-    const { container, volume } = await this.#checkedObjects(key);
+  async stop(key: WorkspaceKey, signal?: AbortSignal): Promise<WorkspaceInfo> {
+    const { container, volume } = await this.#checkedObjects(key, signal);
     if (container === null) {
       if (volume === null) throw new WorkspaceNotFoundError(workspaceId(this.#instance, key));
       return this.#view(key, null);
     }
-    await this.#engine.stopContainer(container.Id, STOP_TIMEOUT_SECONDS);
-    return this.#view(key, await this.#engine.inspectContainer(container.Id));
+    await this.#engine.stopContainer(container.Id, STOP_TIMEOUT_SECONDS, signal);
+    return this.#view(key, await this.#engine.inspectContainer(container.Id, signal));
   }
 
   /**
@@ -307,20 +307,23 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   }
 
   /** Container and volume under the key's names; either with labels of another key is a mismatch (5.1). */
-  async #checkedObjects(key: WorkspaceKey): Promise<{
+  async #checkedObjects(
+    key: WorkspaceKey,
+    signal?: AbortSignal,
+  ): Promise<{
     names: WorkspaceNames;
     container: ContainerInspect | null;
     volume: VolumeInspect | null;
   }> {
     const names = workspaceNames(this.#instance, workspaceId(this.#instance, key));
-    const container = await this.#engine.inspectContainer(names.container);
+    const container = await this.#engine.inspectContainer(names.container, signal);
     if (
       container !== null &&
       !labelsMatchKey(container.Config.Labels, this.#instance, key, "container")
     ) {
       throw new WorkspaceIdentityMismatchError(names.container);
     }
-    const volume = await this.#engine.inspectVolume(names.volume);
+    const volume = await this.#engine.inspectVolume(names.volume, signal);
     if (volume !== null && !labelsMatchKey(volume.Labels, this.#instance, key, "volume")) {
       throw new WorkspaceIdentityMismatchError(names.volume);
     }
@@ -365,8 +368,8 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   }
 
   /** Every managed container of this instance, stopped ones included; reconcile parses their labels. */
-  async listManaged(): Promise<ManagedContainer[]> {
-    const containers = await this.#engine.listContainers(listFilter(this.#instance));
+  async listManaged(signal?: AbortSignal): Promise<ManagedContainer[]> {
+    const containers = await this.#engine.listContainers(listFilter(this.#instance), signal);
     return containers.map((container) => ({
       containerId: container.Id,
       name: (container.Names[0] ?? "").replace(/^\//, ""),
@@ -375,18 +378,18 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
     }));
   }
 
-  async listManagedVolumes(): Promise<ManagedVolume[]> {
-    const volumes = await this.#engine.listVolumes(listFilter(this.#instance, "volume"));
+  async listManagedVolumes(signal?: AbortSignal): Promise<ManagedVolume[]> {
+    const volumes = await this.#engine.listVolumes(listFilter(this.#instance, "volume"), signal);
     return volumes.map((volume) => ({ name: volume.Name, labels: volume.Labels }));
   }
 
   /** GC primitive: stops a running container of this instance by Id, after a fresh inspect (design 5.1). */
-  async stopContainer(containerId: string): Promise<GcResult> {
-    const current = await this.#gcInspect(containerId);
+  async stopContainer(containerId: string, signal?: AbortSignal): Promise<GcResult> {
+    const current = await this.#gcInspect(containerId, signal);
     if (current === null) return "gone";
     if (!current.State.Running) return "state-changed";
     try {
-      await this.#engine.stopContainer(current.Id, STOP_TIMEOUT_SECONDS);
+      await this.#engine.stopContainer(current.Id, STOP_TIMEOUT_SECONDS, signal);
     } catch (error: unknown) {
       if (error instanceof DockerApiError && error.statusCode === NOT_FOUND) return "gone";
       throw error;
@@ -398,12 +401,12 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
    * GC primitive: removes a container of this instance that is not running. Never forced, so a container that
    * started after the inspect makes Docker answer 409, which is also `state-changed`.
    */
-  async removeContainer(containerId: string): Promise<GcResult> {
-    const current = await this.#gcInspect(containerId);
+  async removeContainer(containerId: string, signal?: AbortSignal): Promise<GcResult> {
+    const current = await this.#gcInspect(containerId, signal);
     if (current === null) return "gone";
     if (current.State.Running) return "state-changed";
     try {
-      await this.#engine.removeContainer(current.Id, { force: false });
+      await this.#engine.removeContainer(current.Id, { force: false }, signal);
     } catch (error: unknown) {
       if (!(error instanceof DockerApiError)) throw error;
       if (error.statusCode === NOT_FOUND) return "gone";
@@ -418,8 +421,8 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
    * it, so it never falls between a capture's create and the start of its read. Sent during a read, Docker answers
    * it only when the read has ended, without cutting it.
    */
-  async removeCaptureHelper(containerId: string): Promise<GcResult> {
-    const current = await this.#gcInspect(containerId);
+  async removeCaptureHelper(containerId: string, signal?: AbortSignal): Promise<GcResult> {
+    const current = await this.#gcInspect(containerId, signal);
     if (current === null) return "gone";
     const name = current.Name.replace(/^\//, "");
     if (!isCaptureHelper(name, current.Config.Labels, this.#instance)) {
@@ -427,7 +430,7 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
     }
     return this.#helperLock.run(name, async (): Promise<GcResult> => {
       try {
-        await this.#engine.removeContainer(current.Id, { force: true, v: true });
+        await this.#engine.removeContainer(current.Id, { force: true, v: true }, signal);
       } catch (error: unknown) {
         if (!(error instanceof DockerApiError)) throw error;
         if (error.statusCode === NOT_FOUND) return "gone";
@@ -473,10 +476,14 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
    * The label-checked inspect by key, then the sweep exec by the inspected Id, like `openShell`. A missing or stopped
    * container has no pid file left: `/tmp` is a tmpfs that goes with the container's run.
    */
-  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
-    const { container } = await this.#checkedObjects(key);
+  async sweepShells(
+    key: WorkspaceKey,
+    liveTags: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ShellSweepResult> {
+    const { container } = await this.#checkedObjects(key, signal);
     if (container === null || !container.State.Running) return { kind: "container-not-running" };
-    return runShellSweep(this.#engine, container.Id, liveTags);
+    return runShellSweep(this.#engine, container.Id, liveTags, undefined, signal);
   }
 
   /**
@@ -547,8 +554,8 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
   }
 
   /** `null` when the container is gone; a container failing the GC predicate is refused by its Id. */
-  async #gcInspect(containerId: string): Promise<ContainerInspect | null> {
-    const current = await this.#engine.inspectContainer(containerId);
+  async #gcInspect(containerId: string, signal?: AbortSignal): Promise<ContainerInspect | null> {
+    const current = await this.#engine.inspectContainer(containerId, signal);
     if (current === null) return null;
     if (!isOwnManaged(current.Config.Labels, this.#instance)) {
       throw new WorkspaceIdentityMismatchError(containerId);

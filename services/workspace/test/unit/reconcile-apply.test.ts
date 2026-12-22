@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type EveryCourse, readEveryCourse } from "../../src/course/lessons.js";
 import { WorkspaceIdentityMismatchError } from "../../src/errors.js";
 import {
@@ -18,7 +18,7 @@ import type { ServiceLog } from "../../src/manager.js";
 import { Reconciler } from "../../src/reconcile.js";
 import type { ManagedContainer } from "../../src/runtime.js";
 import { FIXTURE_ROOT, twoCourseRoot } from "../support/course-root.js";
-import { FakeRuntime } from "../support/fake-runtime.js";
+import { FakeRuntime, settledOneTurnAfterAbort } from "../support/fake-runtime.js";
 
 // U-reconcile, apply (design 6.5): what one pass does through the GC primitives and the idle tracker, against
 // the in-memory runtime, with the real course reader on the fixture course or a two-course copy of it.
@@ -404,5 +404,156 @@ describe("Reconciler.runPass with a hostile error (#121)", () => {
     expect(actions(runtime)).toEqual(["removeCaptureHelper docker-helper"]);
     expect(mutex.keys).toEqual([name]);
     expect(logged).toContain(`reconcile: remove ${name} (capture helper): done`);
+  });
+});
+
+interface LevelSetup {
+  reconciler: Reconciler;
+  runtime: FakeRuntime;
+  tracker: IdleTracker;
+  mutex: RecordingMutex;
+  info: string[];
+  warn: string[];
+}
+
+/** `setup` with the log split by level and the mutex exposed, for the abort rows. */
+function setupByLevel(
+  containers: readonly ManagedContainer[],
+  readCourses: () => Promise<EveryCourse> = () => readEveryCourse(FIXTURE_ROOT),
+): LevelSetup {
+  const runtime = new FakeRuntime(INSTANCE);
+  runtime.setManaged(containers);
+  const tracker = new IdleTracker({ stopMinutes: 30, warningMinutes: 5, now: () => 0 });
+  const mutex = new RecordingMutex();
+  const info: string[] = [];
+  const warn: string[] = [];
+  const reconciler = new Reconciler({
+    runtime,
+    readCourses,
+    instance: INSTANCE,
+    tracker,
+    mutex,
+    log: { info: (line) => info.push(line), warn: (line) => warn.push(line) },
+  });
+  return { reconciler, runtime, tracker, mutex, info, warn };
+}
+
+/** A promise the test opens by hand. */
+function gate(): { opened: Promise<void>; open(): void } {
+  let open = (): void => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+describe("Reconciler.runPass after its signal aborted (#481)", () => {
+  it("U-rec-abort-1: an abort during the container listing ends the pass with one info line and no other call", async () => {
+    const { reconciler, runtime, info, warn } = setupByLevel([
+      invalidContainer("a", "running"),
+      invalidContainer("b", "running"),
+    ]);
+    runtime.holdCalls.add("listManaged");
+    const controller = new AbortController();
+
+    const isSettled = await settledOneTurnAfterAbort(
+      runtime,
+      controller,
+      reconciler.runPass(controller.signal),
+    );
+
+    expect(isSettled).toBe(true);
+    expect(runtime.heldCalls[0]?.signal).toBe(controller.signal);
+    expect(runtime.calls).toEqual(["listManaged"]);
+    expect(warn).toEqual([]);
+    expect(info).toEqual(["reconcile: pass aborted at listManaged"]);
+  });
+
+  it("U-rec-abort-2: an abort during a stop ends the pass naming that container, and the next one is not touched", async () => {
+    const { reconciler, runtime, mutex, info, warn } = setupByLevel([
+      invalidContainer("a", "running"),
+      invalidContainer("b", "running"),
+    ]);
+    runtime.holdCalls.add("stopContainer");
+    const controller = new AbortController();
+
+    const isSettled = await settledOneTurnAfterAbort(
+      runtime,
+      controller,
+      reconciler.runPass(controller.signal),
+    );
+
+    expect(isSettled).toBe(true);
+    expect(runtime.calls).toEqual(["listManaged", "stopContainer docker-invalid-a"]);
+    expect(mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual(["reconcile: pass aborted at stopContainer for docker-invalid-a"]);
+  });
+
+  it("U-rec-abort-3: an abort while the pass waits for a container's lock ends it without a call once the lock is free", async () => {
+    const first = invalidContainer("a", "running");
+    const { reconciler, runtime, mutex, info, warn } = setupByLevel([
+      first,
+      invalidContainer("b", "running"),
+    ]);
+    const holder = gate();
+    const held = mutex.run(first.name, () => holder.opened);
+    const controller = new AbortController();
+
+    const pass = reconciler.runPass(controller.signal);
+    await vi.waitFor(() => expect(mutex.keys).toEqual([first.name, first.name]));
+    controller.abort();
+    holder.open();
+    await held;
+    await pass;
+
+    expect(runtime.calls).toEqual(["listManaged"]);
+    expect(mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual(["reconcile: pass aborted at lock for docker-invalid-a"]);
+  });
+
+  it("U-rec-abort-4a: an abort during the course read ends the pass before the first container, which stays untracked", async () => {
+    const running = workspaceContainer(KEY, "running");
+    const read = gate();
+    let isReading = false;
+    const { reconciler, runtime, tracker, info, warn } = setupByLevel([running], async () => {
+      isReading = true;
+      await read.opened;
+      return readEveryCourse(FIXTURE_ROOT);
+    });
+    const controller = new AbortController();
+
+    const pass = reconciler.runPass(controller.signal);
+    await vi.waitFor(() => expect(isReading).toBe(true));
+    controller.abort();
+    read.open();
+    await pass;
+
+    expect(runtime.calls).toEqual(["listManaged"]);
+    expect(warn).toEqual([]);
+    expect(info).toEqual([`reconcile: pass aborted at apply for ${running.containerId}`]);
+    expect(tracker.isTracked(workspaceId(INSTANCE, KEY))).toBe(false);
+  });
+
+  it("U-rec-abort-4b: an abort during the course read with no container ends the pass before the volume listing", async () => {
+    const read = gate();
+    let isReading = false;
+    const { reconciler, runtime, info, warn } = setupByLevel([], async () => {
+      isReading = true;
+      await read.opened;
+      return readEveryCourse(FIXTURE_ROOT);
+    });
+    const controller = new AbortController();
+
+    const pass = reconciler.runPass(controller.signal);
+    await vi.waitFor(() => expect(isReading).toBe(true));
+    controller.abort();
+    read.open();
+    await pass;
+
+    expect(runtime.calls).toEqual(["listManaged"]);
+    expect(warn).toEqual([]);
+    expect(info).toEqual(["reconcile: pass aborted at list volumes"]);
   });
 });

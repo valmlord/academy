@@ -1,5 +1,6 @@
 import { type Duplex, duplexPair } from "node:stream";
-import { WorkspaceNotFoundError } from "../../src/errors.js";
+import { expect, vi } from "vitest";
+import { OperationAbortedError, WorkspaceNotFoundError } from "../../src/errors.js";
 import { type WorkspaceKey, workspaceId } from "../../src/identity.js";
 import type {
   CheckProcess,
@@ -62,6 +63,43 @@ export interface FakeSweep {
 /** A `sweepShells` call held by `holdSweeps`; `release` settles it with `result`, `nothing-owed` by default. */
 export interface HeldSweep extends FakeSweep {
   release(result?: ShellSweepResult): void;
+}
+
+/**
+ * A call of a method in `holdCalls`, waiting. `release` lets it go on to the fake's normal answer; an abort of
+ * `signal` rejects it with `OperationAbortedError` named after the method.
+ */
+export interface HeldCall {
+  method: string;
+  signal: AbortSignal | undefined;
+  release(): void;
+}
+
+/**
+ * The "held" row of the pass tests: `pass` was started with `controller`'s signal and one of its calls will be held.
+ * Waits for that call, aborts, and reports whether the pass settled one event-loop turn later. The `.then` is attached
+ * here, before the abort. Afterwards nothing is held any more and every held call is released, so a pass that ignored
+ * the abort still ends; the returned promise settles once the pass did.
+ */
+export async function settledOneTurnAfterAbort(
+  runtime: FakeRuntime,
+  controller: AbortController,
+  pass: Promise<void>,
+): Promise<boolean> {
+  let isSettled = false;
+  const ended = pass.then(() => {
+    isSettled = true;
+  });
+  try {
+    await vi.waitFor(() => expect(runtime.heldCalls).toHaveLength(1));
+    controller.abort();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return isSettled;
+  } finally {
+    runtime.holdCalls.clear();
+    for (const held of runtime.heldCalls) held.release();
+    await ended;
+  }
 }
 
 /** What a GC primitive answers for one container Id, or what it throws. */
@@ -165,9 +203,10 @@ export class FakeRuntime implements WorkspaceRuntime {
     return { outcome, workspace, recreated, start: { containerId, startedAt } };
   }
 
-  async stop(key: WorkspaceKey): Promise<WorkspaceInfo> {
+  async stop(key: WorkspaceKey, signal?: AbortSignal): Promise<WorkspaceInfo> {
     const id = this.#id(key);
     this.calls.push(`stop ${id}`);
+    await this.#hold("stop", signal);
     const failure = this.stopFailures.shift();
     if (failure !== undefined) throw failure;
     const existing = this.#workspaces.get(id);
@@ -202,29 +241,34 @@ export class FakeRuntime implements WorkspaceRuntime {
     return this.#workspaces.get(id) ?? null;
   }
 
-  async listManaged(): Promise<ManagedContainer[]> {
+  async listManaged(signal?: AbortSignal): Promise<ManagedContainer[]> {
     this.calls.push("listManaged");
+    await this.#hold("listManaged", signal);
     return this.#managed.map((container) => ({ ...container }));
   }
 
-  async listManagedVolumes(): Promise<ManagedVolume[]> {
+  async listManagedVolumes(signal?: AbortSignal): Promise<ManagedVolume[]> {
     this.calls.push("listManagedVolumes");
+    await this.#hold("listManagedVolumes", signal);
     return this.#volumes.map((volume) => ({ ...volume }));
   }
 
-  async stopContainer(containerId: string): Promise<GcResult> {
+  async stopContainer(containerId: string, signal?: AbortSignal): Promise<GcResult> {
     this.calls.push(`stopContainer ${containerId}`);
+    await this.#hold("stopContainer", signal);
     return this.#gc(containerId, "running", "exited");
   }
 
-  async removeContainer(containerId: string): Promise<GcResult> {
+  async removeContainer(containerId: string, signal?: AbortSignal): Promise<GcResult> {
     this.calls.push(`removeContainer ${containerId}`);
+    await this.#hold("removeContainer", signal);
     return this.#gc(containerId, "not-running", null);
   }
 
   /** Forced, so it acts in any state, unlike the two primitives above. */
-  async removeCaptureHelper(containerId: string): Promise<GcResult> {
+  async removeCaptureHelper(containerId: string, signal?: AbortSignal): Promise<GcResult> {
     this.calls.push(`removeCaptureHelper ${containerId}`);
+    await this.#hold("removeCaptureHelper", signal);
     const behaviour = this.#gcBehaviour.get(containerId);
     if (behaviour instanceof Error) throw behaviour;
     if (behaviour !== undefined) return behaviour;
@@ -319,11 +363,16 @@ export class FakeRuntime implements WorkspaceRuntime {
   holdOpenShells = false;
   readonly heldOpenShells: { release(): void }[] = [];
 
-  async sweepShells(key: WorkspaceKey, liveTags: readonly string[]): Promise<ShellSweepResult> {
+  async sweepShells(
+    key: WorkspaceKey,
+    liveTags: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ShellSweepResult> {
     const id = this.#id(key);
     this.calls.push(`sweepShells ${id}`);
     const sweep: FakeSweep = { id, liveTags: [...liveTags] };
     this.sweeps.push(sweep);
+    await this.#hold("sweepShells", signal);
     if (this.holdSweeps) {
       return new Promise<ShellSweepResult>((resolve) => {
         this.heldSweeps.push({
@@ -335,6 +384,31 @@ export class FakeRuntime implements WorkspaceRuntime {
     const behaviour = this.sweepBehaviour.get(id);
     if (behaviour instanceof Error) throw behaviour;
     return behaviour ?? { kind: "nothing-owed" };
+  }
+
+  /** Method names whose calls wait, after their `calls` entry, until released or until their signal aborts. */
+  readonly holdCalls = new Set<string>();
+  readonly heldCalls: HeldCall[] = [];
+
+  #hold(method: string, signal: AbortSignal | undefined): Promise<void> {
+    if (!this.holdCalls.has(method)) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = (): void => reject(new OperationAbortedError(method));
+      // Checked in the same step as the listener is added: a signal that aborted before it would never fire it.
+      if (signal?.aborted === true) {
+        onAbort();
+        return;
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.heldCalls.push({
+        method,
+        signal,
+        release: () => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        },
+      });
+    });
   }
 
   #id(key: WorkspaceKey): string {

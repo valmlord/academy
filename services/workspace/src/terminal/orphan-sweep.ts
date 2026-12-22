@@ -1,4 +1,4 @@
-import { DockerApiError } from "../errors.js";
+import { DockerApiError, OperationAbortedError, throwIfAborted } from "../errors.js";
 import type { WorkspaceKey } from "../identity.js";
 import type { KeyedMutex } from "../lock.js";
 import { errorKind } from "../log-fields.js";
@@ -25,6 +25,8 @@ export interface SweepOrphanShellsOptions {
   mutex: KeyedMutex;
   instance: string;
   log: ServiceLog;
+  /** The shutdown's: once it aborts, no further workspace is swept (#481). */
+  signal?: AbortSignal;
 }
 
 export interface SweepLogLine {
@@ -48,6 +50,7 @@ export const sweepLine = {
     `terminal sweep: listing containers failed: ${errorKind(error)}`,
   failed: (workspaceId: string, error: unknown): string =>
     `terminal sweep ${workspaceId}: failed (${failureDetail(error)})`,
+  aborted: (error: OperationAbortedError): string => `terminal sweep: ${error.message}`,
   result: (workspaceId: string, result: ShellSweepResult): SweepLogLine => {
     const prefix = `terminal sweep ${workspaceId}`;
     switch (result.kind) {
@@ -73,13 +76,26 @@ export const sweepLine = {
 /**
  * Sweeps every running workspace container of the instance that reconcile would adopt, one after another; never
  * rejects. A failure is logged and the next container is swept: a container that could not be swept may keep its
- * orphans until a later start or its stop.
+ * orphans until a later start or its stop. After `options.signal` aborted (#481) it sweeps no further workspace and
+ * ends with one info line.
  */
 export async function sweepOrphanShells(options: SweepOrphanShellsOptions): Promise<void> {
+  try {
+    await sweepEvery(options);
+  } catch (error: unknown) {
+    if (!(error instanceof OperationAbortedError)) throw error;
+    options.log.info(sweepLine.aborted(error));
+  }
+}
+
+async function sweepEvery(options: SweepOrphanShellsOptions): Promise<void> {
+  // First, so a sweep started after the shutdown sends nothing.
+  throwIfAborted(options.signal, "list containers");
   let containers: ManagedContainer[];
   try {
-    containers = await options.runtime.listManaged();
+    containers = await options.runtime.listManaged(options.signal);
   } catch (error: unknown) {
+    if (error instanceof OperationAbortedError) throw error;
     options.log.warn(sweepLine.listingFailed(error));
     return;
   }
@@ -97,15 +113,20 @@ async function sweepWorkspace(
   id: string,
   key: WorkspaceKey,
 ): Promise<void> {
-  const { runtime, terminals, workspaces, mutex, log } = options;
+  const { runtime, terminals, workspaces, mutex, log, signal } = options;
   let result: ShellSweepResult;
   try {
-    // The tag is read inside the lock, and the lock is held until `sweepShells` settled.
+    // The tag is read inside the lock, and the lock is held until `sweepShells` settled. The abort check comes
+    // first: the abort may have landed while the sweep waited for the lock.
     result = await mutex.run(workspaces.lockKey(key), () => {
+      throwIfAborted(signal, "lock");
       const liveTag = terminals.liveShellTag(id);
-      return runtime.sweepShells(key, liveTag === null ? [] : [liveTag]);
+      return runtime.sweepShells(key, liveTag === null ? [] : [liveTag], signal);
     });
   } catch (error: unknown) {
+    if (error instanceof OperationAbortedError) {
+      throw new OperationAbortedError(error.operation, id, { cause: error });
+    }
     log.warn(sweepLine.failed(id, error));
     return;
   }

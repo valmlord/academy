@@ -13,7 +13,7 @@ import { KeyedMutex } from "../../src/lock.js";
 import { type ServiceLog, type StopHooks, WorkspaceManager } from "../../src/manager.js";
 import type { ContainerStart, WorkspaceInfo } from "../../src/runtime.js";
 import type { StartTrust } from "../../src/start-records.js";
-import { FakeRuntime } from "../support/fake-runtime.js";
+import { FakeRuntime, settledOneTurnAfterAbort } from "../support/fake-runtime.js";
 
 // U-manager (design 12.1): the manager's rules against the in-memory runtime (T3).
 
@@ -23,6 +23,7 @@ const T0 = Date.parse("2026-11-03T10:00:00Z");
 const LESSON_IMAGE = "academy-workspace:dev";
 const KEY: WorkspaceKey = { userId: "user-1", courseId: "course-a", lessonId: "with-workspace" };
 const THEORY_KEY: WorkspaceKey = { ...KEY, lessonId: "theory-only" };
+const OTHER_USER_KEY: WorkspaceKey = { ...KEY, userId: "user-2" };
 const ID = workspaceId(INSTANCE, KEY);
 
 const COURSE = new CourseLessons([
@@ -50,7 +51,10 @@ interface Setup {
   clock: { now: number };
   courseReads: { count: number; courseIds: string[] };
   mutex: KeyedMutex;
+  /** Every line in order, both levels. */
   logged: string[];
+  info: string[];
+  warn: string[];
 }
 
 function setup(
@@ -69,9 +73,17 @@ function setup(
   const courseReads: Setup["courseReads"] = { count: 0, courseIds: [] };
   const mutex = new KeyedMutex();
   const logged: string[] = [];
+  const info: string[] = [];
+  const warn: string[] = [];
   const log: ServiceLog = {
-    info: (message) => logged.push(message),
-    warn: (message) => logged.push(message),
+    info: (message) => {
+      logged.push(message);
+      info.push(message);
+    },
+    warn: (message) => {
+      logged.push(message);
+      warn.push(message);
+    },
   };
   const manager = new WorkspaceManager({
     runtime,
@@ -90,7 +102,7 @@ function setup(
     now,
     stopHooks: options.stopHooks,
   });
-  return { manager, runtime, clock, courseReads, mutex, logged };
+  return { manager, runtime, clock, courseReads, mutex, logged, info, warn };
 }
 
 describe("WorkspaceManager.ensure and get", () => {
@@ -555,5 +567,54 @@ describe("WorkspaceManager.sweepIdle", () => {
 
     expect(logged).toEqual([`idle stop failed: ${ID}: Error`]);
     expect(() => manager.activity(KEY)).toThrow(WorkspaceNotRunningError);
+  });
+});
+
+describe("WorkspaceManager.sweepIdle after its signal aborted (#481)", () => {
+  it("U-idle-abort-1: an abort during a stop ends the sweep naming that workspace and keeps both entries", async () => {
+    const { manager, runtime, clock, mutex, info, warn } = setup();
+    await manager.ensure(KEY);
+    await manager.ensure(OTHER_USER_KEY);
+    clock.now = T0 + 30 * MINUTE;
+    runtime.holdCalls.add("stop");
+    const controller = new AbortController();
+
+    const isSettled = await settledOneTurnAfterAbort(
+      runtime,
+      controller,
+      manager.sweepIdle(controller.signal),
+    );
+
+    expect(isSettled).toBe(true);
+    expect(runtime.calls.filter((call) => call.startsWith("stop "))).toEqual([`stop ${ID}`]);
+    expect(mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual([`idle sweep: aborted at stop for ${ID}`]);
+    expect(() => manager.activity(KEY)).not.toThrow();
+    expect(() => manager.activity(OTHER_USER_KEY)).not.toThrow();
+  });
+
+  it("U-idle-abort-2: an abort while the sweep waits for a workspace's lock ends it without a stop once the lock is free", async () => {
+    const { manager, runtime, clock, mutex, info, warn } = setup();
+    await manager.ensure(KEY);
+    clock.now = T0 + 30 * MINUTE;
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const held = mutex.run(manager.lockKey(KEY), () => gate);
+    const controller = new AbortController();
+
+    const sweep = manager.sweepIdle(controller.signal);
+    controller.abort();
+    release();
+    await held;
+    await sweep;
+
+    expect(runtime.calls).not.toContain(`stop ${ID}`);
+    expect(mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual([`idle sweep: aborted at lock for ${ID}`]);
+    expect(() => manager.activity(KEY)).not.toThrow();
   });
 });
