@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   COMMAND_FAILED,
   COMMAND_ID,
@@ -12,7 +13,7 @@ import {
   stepCheckState,
   stepLesson,
 } from "@/test/lesson-steps-fixtures";
-import { isPracticeLocked } from "./gate";
+import { isPracticeLocked, practiceAccessOf } from "./gate";
 import { lessonSteps } from "./steps";
 
 const QUIZ_AND_PRACTICE = stepLesson("lesson", "TQP");
@@ -66,6 +67,17 @@ describe("isPracticeLocked", () => {
     ).toBe(false);
   });
 
+  it("never locks a practice-only lesson with no progress row and no attempt", () => {
+    const lesson = stepLesson("lesson", "TP");
+
+    const isLockedPractice = isPracticeLocked(
+      lessonSteps(lesson),
+      stepCheckState(lesson, { stored: null }),
+    );
+
+    expect(isLockedPractice).toBe(false);
+  });
+
   it.each(STEP_SHAPES.filter((shape) => shape !== "TQP"))(
     "never locks the %s lesson, which lacks a quiz or a practice step",
     (shape) => {
@@ -74,4 +86,33 @@ describe("isPracticeLocked", () => {
       expect(isPracticeLocked(lessonSteps(lesson), stepCheckState(lesson))).toBe(false);
     },
   );
+});
+
+describe("practiceAccessOf", () => {
+  const stateOf = (spec: StateSpec): CheckStateResult => ({
+    kind: "state",
+    state: stepCheckState(QUIZ_AND_PRACTICE, spec),
+  });
+
+  it.each<[string, CheckStateResult | null]>([
+    ["a failed read", { kind: "failed" }],
+    ["an unauthenticated read", { kind: "unauthenticated" }],
+    ["no read at all", null],
+  ])("is unknown for a gated lesson after %s", (_case, checkState) => {
+    expect(practiceAccessOf(STEPS, checkState)).toBe("unknown");
+  });
+
+  it("is open for a practice-only lesson whose read failed, which has no gate", () => {
+    const steps = lessonSteps(stepLesson("lesson", "TP"));
+
+    expect(practiceAccessOf(steps, { kind: "failed" })).toBe("open");
+  });
+
+  it("is locked for a gated lesson whose read shows an open quiz and no practice attempt", () => {
+    expect(practiceAccessOf(STEPS, stateOf({}))).toBe("locked");
+  });
+
+  it("is open for a gated lesson whose read shows a passed quiz", () => {
+    expect(practiceAccessOf(STEPS, stateOf({ attempts: [QUIZ_PASSED] }))).toBe("open");
+  });
 });
