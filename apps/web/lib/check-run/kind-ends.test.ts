@@ -8,6 +8,7 @@ import {
   commandCheck,
   hiddenTaskCheck,
   lessonWith,
+  quizCheck,
   rubricCheck,
 } from "@/test/progress-facts";
 import { endOfKind } from "./kind-ends";
@@ -39,6 +40,7 @@ const NO_VERDICT: GradedEnd = {
   rawError: "mentor: no-verdict",
   score: null,
   costUsd: null,
+  isBudgetExhausted: false,
 };
 
 function noVerdictRecord(checkId: string) {
@@ -64,10 +66,10 @@ describe("endOfKind fails closed on an exit end it cannot map", () => {
   it("stores error mentor: no-verdict, not passed, for exit 0 of a kind with no mapping", () => {
     const collected = collectingLog();
 
-    const end = endOfKind(runOf([hiddenTaskCheck("task", 2)]), "task", PASSING_EXIT, collected.log);
+    const end = endOfKind(runOf([quizCheck("q", { limit: 3 })]), "q", PASSING_EXIT, collected.log);
 
     expect(end).toEqual(NO_VERDICT);
-    expect(collected.records).toEqual([noVerdictRecord("task")]);
+    expect(collected.records).toEqual([noVerdictRecord("q")]);
   });
 });
 
@@ -135,5 +137,25 @@ describe("endOfKind maps a rubric check's exit end by the mentor's result", () =
     expect(collected.lines).toEqual([
       "web: check run mentor-failed course=course lesson=lesson check=review reason=budget-exceeded cost-micro-usd=1250000",
     ]);
+  });
+});
+
+describe("endOfKind maps a hidden-task check's exit end by the service's object (#39)", () => {
+  it("W-ke maps a hidden-task exit end through hiddenTaskEnd", () => {
+    const collected = collectingLog();
+    const stdout = JSON.stringify({
+      agent: "finished",
+      verify: { exitCode: 1, stdout: "probe 3 failed\n", truncated: false },
+    });
+
+    const end = endOfKind(
+      runOf([hiddenTaskCheck("task", 2)]),
+      "task",
+      { end: "exit", exitCode: 0, stdout },
+      collected.log,
+    );
+
+    expect(end).toEqual({ end: "exit", exitCode: 1, stdout: "probe 3 failed\n" });
+    expect(collected.records).toEqual([]);
   });
 });

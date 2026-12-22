@@ -7,7 +7,7 @@ import type { CourseTree } from "@/lib/course/read";
 import { type OutcomeTarget, recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
 import { recomputeOutcomesOnStartup } from "@/lib/progress/recompute";
 import type { CheckKind } from "@/lib/progress/shipped-kinds";
-import { commandCheck, quizCheck } from "@/test/progress-facts";
+import { commandCheck, hiddenTaskCheck, quizCheck, SHIPPED_BEFORE_39 } from "@/test/progress-facts";
 import { readyLesson, tree } from "./course-tree";
 import { type TestDatabase, testDatabase } from "./db";
 import {
@@ -393,6 +393,50 @@ describe("first start with the quiz counted (#36 design 5.5)", () => {
     await seedProgress(db.db, key("failed"));
     await failures(db.db, key("failed"), 2, "b");
     await recomputeLessonOutcome(db.db, target(FAILED), BEFORE_36);
+    const before = await statusOf(db, "failed");
+
+    const logs = await recompute(db, tree([DONE, FAILED]));
+
+    expect(before).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(await statusOf(db, "failed")).toBe("in-progress");
+  });
+});
+
+describe("first start with hidden-task counted (#39)", () => {
+  const DONE = readyLesson("done", [commandCheck("a"), hiddenTaskCheck("h", 2, { limit: 3 })]);
+  const FAILED = readyLesson("failed", [
+    commandCheck("b", { limit: 2 }),
+    hiddenTaskCheck("h", 2, { limit: 3 }),
+  ]);
+
+  function target(lesson: OutcomeTarget["lesson"]): OutcomeTarget {
+    return { userId: USER, courseId: COURSE_ID, lesson };
+  }
+
+  it("I-rh1 keeps a lesson completed before #39 completed with its completed_at although its hidden task is untouched", async () => {
+    database = await testDatabase();
+    const db = database;
+    await seedProgress(db.db, key("done"));
+    await finishedAttempt(db.db, key("done"), [{ checkId: "a", status: "passed" }]);
+    await recomputeLessonOutcome(db.db, target(DONE), SHIPPED_BEFORE_39);
+    const before = (await db.rows(PROGRESS)).find((row) => row.lesson_id === "done");
+
+    const logs = await recompute(db, tree([DONE, FAILED]));
+
+    const after = (await db.rows(PROGRESS)).find((row) => row.lesson_id === "done");
+    expect(before?.status).toBe("completed");
+    expect(logs.errors).toEqual([]);
+    expect(after?.status).toBe("completed");
+    expect(after?.completed_at).toBe(before?.completed_at);
+  });
+
+  it("I-rh2 moves a lesson not passed before #39 to in progress when its hidden task is untouched", async () => {
+    database = await testDatabase();
+    const db = database;
+    await seedProgress(db.db, key("failed"));
+    await failures(db.db, key("failed"), 2, "b");
+    await recomputeLessonOutcome(db.db, target(FAILED), SHIPPED_BEFORE_39);
     const before = await statusOf(db, "failed");
 
     const logs = await recompute(db, tree([DONE, FAILED]));

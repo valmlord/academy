@@ -14,7 +14,8 @@ import type { CheckRun, StartDeps } from "./start";
 
 /**
  * An end whose stored result is already decided (kind-ends.ts): the writer stores its fields as
- * they are and does not run classifyResult on it. Only this end sets `score` and `cost_usd`.
+ * they are and does not run classifyResult on it. Only this end sets `score`, `cost_usd` and
+ * `is_budget_exhausted`.
  */
 export interface GradedEnd {
   end: "graded";
@@ -24,6 +25,8 @@ export interface GradedEnd {
   score: number | null;
   /** numeric(12,6) as a decimal string, as pg returns the column. */
   costUsd: string | null;
+  /** True only for a hidden-task budget stop, with status `failed` (the column's check constraint). */
+  isBudgetExhausted: boolean;
 }
 
 /**
@@ -68,14 +71,16 @@ type ResultRow = Omit<CommittedResult, "finishedAt">;
 
 /**
  * Written to the row only, never into CommittedResult, so the registry, the stream and the browser
- * views never carry a score (ADR-0009 as amended by #101).
+ * views never carry a score or the budget flag (ADR-0009 as amended by #101); the stored read
+ * carries the flag.
  */
 interface GradedColumns {
   score: number | null;
   costUsd: string | null;
+  isBudgetExhausted: boolean;
 }
 
-const NOT_GRADED: GradedColumns = { score: null, costUsd: null };
+const NOT_GRADED: GradedColumns = { score: null, costUsd: null, isBudgetExhausted: false };
 
 type TryResult =
   | { kind: "committed"; finishedAt: Date }
@@ -138,9 +143,9 @@ export async function commitCheckResult(
   let row: ResultRow;
   let graded = NOT_GRADED;
   if (end.end === "graded") {
-    const { status, message, rawError, score, costUsd } = end;
+    const { status, message, rawError, score, costUsd, isBudgetExhausted } = end;
     row = { ...ids, status, isFormatError: false, message, rawError };
-    graded = { score, costUsd };
+    graded = { score, costUsd, isBudgetExhausted };
   } else {
     row = {
       ...ids,

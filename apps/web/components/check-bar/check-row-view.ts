@@ -117,12 +117,18 @@ export function latestKnownResult(
 
 function hasCheckPassed(check: CheckView, result: ResultView | null): boolean {
   if (check.hasPassed || result?.status === "passed") return true;
-  // A failure that did not count and is not a format error is taken as a sign of an earlier pass.
-  // In the run's entry that is an inference with two possible causes: the check passed before this
-  // result and the last read missed it (another tab, for example), or the check was renamed,
-  // removed or changed in kind after the run started, and then it may never have passed. The
-  // result does not say which.
-  return result?.status === "failed" && !result.isCounted && !result.isFormatError;
+  // A failure that did not count, is not a format error and is not a hidden-task budget stop is
+  // taken as a sign of an earlier pass. In the run's entry that is an inference with two possible
+  // causes: the check passed before this result and the last read missed it (another tab, for
+  // example), or the check was renamed, removed or changed in kind after the run started, and then
+  // it may never have passed. The result does not say which. A hidden-task budget stop is never
+  // taken as that sign (#424 note): it reads as the budget stop it is, whatever its count.
+  return (
+    result?.status === "failed" &&
+    !result.isCounted &&
+    !result.isFormatError &&
+    !result.isBudgetExhausted
+  );
 }
 
 /** The order of checks.md "Status of one check": the first that holds is the row's one word. */

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLessonCheckState } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import { idleState, stateResult } from "@/test/check-bar-machine";
-import { commandCheck, hiddenTaskCheck, lessonWith } from "@/test/progress-facts";
+import { commandCheck, lessonWith } from "@/test/progress-facts";
 import { CheckBar } from "./check-bar";
 import { CheckBarSlot, readFirstCheckState } from "./check-bar-slot";
 
@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe("readFirstCheckState", () => {
   it("SL1 reads nothing on a lesson without a counted check", async () => {
-    const lesson = lessonWith([hiddenTaskCheck("task", 2)]);
+    const lesson = lessonWith([]);
 
     const first = await readFirstCheckState({ lesson, courseId: "c1", lessonId: "l1" });
 

@@ -69,6 +69,7 @@ function failed(reason: MentorFailureReason, costUsd: number | undefined): Mento
       rawError: `mentor: ${reason}`,
       score: null,
       costUsd: costUsd === undefined ? null : costUsd.toFixed(COST_SCALE_DIGITS),
+      isBudgetExhausted: false,
     },
     failure: {
       reason,
@@ -114,6 +115,7 @@ export function mentorEnd(stdout: string, passScore: number): MentorEnd {
       rawError: null,
       score,
       costUsd: cost === undefined ? null : cost.toFixed(COST_SCALE_DIGITS),
+      isBudgetExhausted: false,
     },
     failure: null,
   };

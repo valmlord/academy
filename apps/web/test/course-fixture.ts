@@ -201,29 +201,22 @@ export function createCourseFixture(): CourseFixture {
 }
 
 /**
- * Rewrites `second-lesson` to keep its workspace and only a hidden-task check, which this release does
- * not count: a lesson with an environment and no counted check (AC103).
+ * Rewrites `second-lesson` as a theory lesson that keeps its workspace and has no check: a lesson with
+ * an environment and no counted check (AC103).
  */
 export function makeSecondLessonUncounted(fixture: CourseFixture): void {
   fixture.write(
     `${FIXTURE_COURSE_ID}/00-basics/02-second/lesson.yaml`,
     `id: second-lesson
 title: Second lesson
-type: artifact
+type: theory
 outcomes:
   - Builds the artifact.
 estimatedMinutes: 20
 status: ready
 ${SOURCES}workspace:
   image: CANARY-CHECKS-1-image
-checks:
-  - id: hidden-check
-    kind: hidden-task
-    title: Hidden check
-    task: checks/CANARY-CHECKS-4-file.yaml
-    verify: checks/verify.py
-    timeoutSec: 600
-    budgetUsd: 1
+checks: []
 `,
   );
 }

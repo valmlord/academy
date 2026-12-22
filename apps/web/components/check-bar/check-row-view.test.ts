@@ -553,6 +553,23 @@ describe("the grader message of a failed check", () => {
   });
 });
 
+describe("a hidden-task budget stop in the run (#39)", () => {
+  // The expectation is the row of the same stop counted, so this test adds no copy string of its own.
+  it("W-rv-1 does not read an uncounted budget stop as an earlier pass", () => {
+    const budgetStop = (isCounted: boolean): ResultView =>
+      failed({ isCounted, isBudgetExhausted: true, details: null });
+    const check = read(failed(), { kind: "hidden-task", ...NINE_OF_TEN });
+
+    const now = T2.getTime();
+
+    const uncounted = checkRowView({ check, attemptCheck: done(budgetStop(false)), now });
+    const counted = checkRowView({ check, attemptCheck: done(budgetStop(true)), now });
+
+    expect(uncounted.icon).toBe("destructive");
+    expect(uncounted).toEqual(counted);
+  });
+});
+
 describe('checkRowView for a quiz check (#36, quiz.md "Quiz check row in Проверки")', () => {
   const TAKE_QUIZ: RowPanelItem = { kind: "take-quiz", text: "Пройти квиз" };
   const QUIZ = { kind: "quiz", timeoutSec: null, isInNextRun: false, attemptLimit: 3 } as const;

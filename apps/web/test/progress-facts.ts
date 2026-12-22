@@ -7,6 +7,17 @@ import { type CheckKind, SHIPPED_CHECK_KINDS } from "@/lib/progress/shipped-kind
 // rules. Attempt n starts n minutes after BASE_TIME, so the list order is the attempt order.
 
 export const BASE_TIME = Date.UTC(2026, 10, 1, 9, 0, 0);
+
+/**
+ * The shipped set before #39; tests that need an unshipped kind pass it, because after #39 no kind of
+ * the lesson contract is unshipped.
+ */
+export const SHIPPED_BEFORE_39: ReadonlySet<CheckKind> = new Set<CheckKind>([
+  "command",
+  "bug-hunt",
+  "rubric",
+  "quiz",
+]);
 const ATTEMPT_SPACING_MS = 60_000;
 const ATTEMPT_DURATION_MS = 30_000;
 
