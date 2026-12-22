@@ -4,6 +4,8 @@
 // paths from route params, which Next hands over still percent-encoded (`/courses/a%3Fb` gives `a%3Fb`), so
 // such a path is valid as it stands; encoding it again would double every escape.
 
+import { LESSON_STEPS, type LessonStep } from "./lesson-steps/steps";
+
 export function catalogPath(courseId: string): string {
   return `/courses/${courseId}`;
 }
@@ -21,10 +23,21 @@ export function lessonTaskPath(courseId: string, lessonId: string): string {
   return `${lessonPath(courseId, lessonId)}?tab=task`;
 }
 
-// Exactly `/courses/<c>/lessons/<l>`: two non-empty segments and nothing after them.
-const LESSON_PATH = /^\/courses\/([^/]+)\/lessons\/[^/]+$/;
+// #531's block: the step pages (A525-2).
+export function lessonStepPath(courseId: string, lessonId: string, step: LessonStep): string {
+  return `${lessonPath(courseId, lessonId)}/${step}`;
+}
 
-/** The course segment of a lesson path, raw as Next passes it in params, or undefined for any other path. */
+// Exactly `/courses/<c>/lessons/<l>`, or one of its step pages: two non-empty segments, then at
+// most a step.
+const LESSON_PATH = new RegExp(
+  `^/courses/([^/]+)/lessons/[^/]+(?:/(?:${LESSON_STEPS.join("|")}))?$`,
+);
+
+/**
+ * The course segment of a lesson path or a lesson step path, raw as Next passes it in params, or
+ * undefined for any other path.
+ */
 export function lessonPathCourseId(pathname: string | null): string | undefined {
   if (pathname === null) return undefined;
   return LESSON_PATH.exec(pathname)?.[1];

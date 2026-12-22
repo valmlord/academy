@@ -122,6 +122,20 @@ describe("NotFound", () => {
     );
   });
 
+  it.each(["theory", "quiz", "practice"])(
+    "offers the course link on the %s step URL of a lesson the course lacks",
+    async (step) => {
+      requestPath(`/courses/${COURSE_ID}/lessons/no-such-lesson/${step}`);
+
+      render(await NotFound());
+
+      expect(screen.getByRole("link", { name: openCourseLabel })).toHaveAttribute(
+        "href",
+        `/courses/${COURSE_ID}`,
+      );
+    },
+  );
+
   it("titles the document with the text of its h1", async () => {
     render(await NotFound());
 
@@ -141,6 +155,7 @@ describe("NotFound", () => {
       ['listDirs ""', 'readText "broken-course/course.yaml"'],
     ],
     ["a catalog path", `/courses/${COURSE_ID}`, []],
+    ["a lesson path with an unknown step", `/courses/${COURSE_ID}/lessons/x/task`, []],
     ["an unmatched path", "/no/such/path", []],
     ["no pathname header", undefined, []],
   ])(
