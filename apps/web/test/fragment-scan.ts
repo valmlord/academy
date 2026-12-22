@@ -26,6 +26,7 @@ import {
   toLessonView,
   toMyCourseRows,
 } from "@/lib/course/view";
+import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep, lessonSteps, type StepSet } from "@/lib/lesson-steps/steps";
 import { catalogPath, lessonPath, lessonStepPath, moduleAnchorPath } from "@/lib/routes";
 import type { FragmentScanner } from "../e2e/leak-fragments";
@@ -187,7 +188,20 @@ function catalogPageStrings(view: CourseProgramView): string[] {
   ];
 }
 
-function lessonPageStrings(lesson: LessonView, steps: StepSet): string[] {
+// The rail rows of the lesson's module, each a title and its bare URL. Marks and statuses are fixed
+// copy, so first-run progress and no check state give the same learner strings as any other read.
+function railStrings(tree: CourseTree, lessonId: string): string[] {
+  const rail = toStepRailView({
+    tree,
+    lessonId,
+    step: "theory",
+    progress: FIRST_RUN_PROGRESS,
+    checkState: null,
+  });
+  return rail.lessons.flatMap((row) => [`${row.number}. ${row.title}`, row.href]);
+}
+
+function lessonPageStrings(tree: CourseTree, lesson: LessonView, steps: StepSet): string[] {
   return [
     catalogPath(lesson.courseId),
     moduleAnchorPath(lesson.courseId, lesson.module.id),
@@ -200,6 +214,14 @@ function lessonPageStrings(lesson: LessonView, steps: StepSet): string[] {
     ...(hasStep(steps, "quiz")
       ? [stepTitle("quiz", lesson.title), lessonStepPath(lesson.courseId, lesson.id, "quiz")]
       : []),
+    // The practice step's h1, `<title>` and URL.
+    ...(hasStep(steps, "practice")
+      ? [
+          stepTitle("practice", lesson.title),
+          lessonStepPath(lesson.courseId, lesson.id, "practice"),
+        ]
+      : []),
+    ...railStrings(tree, lesson.id),
     ...lesson.prerequisites.map((prerequisite) => lessonPath(lesson.courseId, prerequisite.id)),
     ...servedStrings(Sources({ sources: lesson.sources })),
   ];
@@ -222,7 +244,7 @@ async function lessonTexts(
     {
       ...at,
       source: "lesson page",
-      strings: lessonPageStrings(lesson, lessonSteps(found.node.lesson)),
+      strings: lessonPageStrings(tree, lesson, lessonSteps(found.node.lesson)),
     },
     {
       ...at,

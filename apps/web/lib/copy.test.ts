@@ -15,6 +15,7 @@ import {
   lessonPassedCountStatus,
   moduleUncountedLessonsNote,
   noCountedCheckNote,
+  openQuizLabel,
   practiceGatedReason,
   quizNextLabel,
   quizPreviousLabel,
@@ -165,6 +166,12 @@ describe("lesson checks tab copy", () => {
       constant: "practiceGatedReason",
       text: practiceGatedReason,
       row: "Практика откроется, когда квиз будет пройден или закрыт",
+    },
+    {
+      id: "U-copy-p1",
+      constant: "openQuizLabel",
+      text: openQuizLabel,
+      row: "Открыть квиз",
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);

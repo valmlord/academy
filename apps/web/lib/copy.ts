@@ -618,8 +618,10 @@ export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: s
 // The step links of the current lesson in "Уроки модуля".
 export const stepLinkLabels = STEP_TITLE_PREFIXES;
 export const stepNextLabel = "Далее";
-// The reason under a gated "Далее" on the quiz step (ADR-0015, A525-4).
+// ADR-0015, A525-4: the reason under a gated "Далее" on the quiz step, and the text of the
+// gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
 export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
+export const openQuizLabel = "Открыть квиз";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";

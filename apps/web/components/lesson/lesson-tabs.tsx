@@ -26,7 +26,8 @@ import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } fro
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
-  theory: ReactNode;
+  /** Absent on the practice step, where theory is a step of its own (A525-18). */
+  theory?: ReactNode;
   task: ReactNode;
   /** Only a lesson with an environment and a counted check has the checks tab (AC2, AC103). */
   hasChecksTab: boolean;
@@ -78,7 +79,7 @@ export function LessonTabs({
   return (
     <Tabs value={tab} onValueChange={select} activationMode="automatic">
       <TabsList variant="line" aria-label={lessonTabsLabel}>
-        <TabTrigger value="theory">{theoryTabLabel}</TabTrigger>
+        {theory === undefined ? null : <TabTrigger value="theory">{theoryTabLabel}</TabTrigger>}
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
           <TabTrigger value="checks">
@@ -92,13 +93,15 @@ export function LessonTabs({
           </TabTrigger>
         ) : null}
       </TabsList>
-      <TabsContent
-        value="theory"
-        id={LESSON_PANEL_IDS.theory}
-        aria-labelledby={LESSON_TRIGGER_IDS.theory}
-      >
-        {theory}
-      </TabsContent>
+      {theory === undefined ? null : (
+        <TabsContent
+          value="theory"
+          id={LESSON_PANEL_IDS.theory}
+          aria-labelledby={LESSON_TRIGGER_IDS.theory}
+        >
+          {theory}
+        </TabsContent>
+      )}
       <TabsContent
         value="task"
         id={LESSON_PANEL_IDS.task}

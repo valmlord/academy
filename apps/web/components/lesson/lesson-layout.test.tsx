@@ -225,6 +225,30 @@ describe("LessonLayout", () => {
     }
   });
 
+  it("U-layout inside the step frame's main renders a div root, so the page keeps one main and the pane events", () => {
+    render(
+      <main id="main" tabIndex={-1}>
+        <LessonLayout isInsideStepMain lesson={lessonPane} environment={environmentPane} />
+      </main>,
+    );
+    const root = main().querySelector(":scope > .lesson-layout");
+    if (!(root instanceof HTMLElement)) throw new Error("no layout root in main");
+
+    act(() => {
+      within(root)
+        .getByRole("button", { name: "environment" })
+        .dispatchEvent(
+          new CustomEvent(SHOW_PANE_EVENT, { bubbles: true, detail: { pane: "environment" } }),
+        );
+    });
+
+    expect(document.querySelectorAll("main")).toHaveLength(1);
+    expect(root.tagName).toBe("DIV");
+    expect(root).not.toHaveAttribute("id");
+    expect(root).not.toHaveAttribute("tabindex");
+    expect(root).toHaveAttribute("data-active-pane", "environment");
+  });
+
   it("disconnects its observer of main on unmount (LL3)", () => {
     const { unmount } = render(<LessonLayout lesson={lessonPane} environment={environmentPane} />);
     const element = main();

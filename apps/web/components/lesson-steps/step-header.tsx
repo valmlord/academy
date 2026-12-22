@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { cn } from "cn";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { OutcomesDisclosure } from "@/components/course/outcomes-disclosure";
@@ -31,6 +32,8 @@ export interface StepHeaderProps {
   moduleLessons: ReactNode;
   /** After the header's own items: the prerequisite Alert on the theory step. */
   children?: ReactNode;
+  /** Inside the practice step's lesson pane the tabs follow `space-6` below, not `space-8`. */
+  className?: string;
 }
 
 // The top of `main` on every step page (A525-16, proto.css `.step-header`): the breadcrumb, whose lesson crumb links
@@ -44,9 +47,10 @@ export function StepHeader({
   nextVariant,
   moduleLessons,
   children,
+  className,
 }: StepHeaderProps): ReactElement {
   return (
-    <div className="mb-8 flex flex-col gap-3">
+    <div className={cn("mb-8 flex flex-col gap-3", className)}>
       <Breadcrumb aria-label={breadcrumbLabel}>
         <BreadcrumbList>
           <BreadcrumbItem>

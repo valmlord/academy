@@ -27,10 +27,12 @@ import {
 import { LESSON_PANE_IDS, type LessonPane } from "./lesson-panels";
 import { clampSplit, type SplitRange, splitRange } from "./split";
 
-// The lesson page with an environment (#106 design 2.2): `main.lesson-layout`, a CSS grid whose columns and
-// one-pane rules live in the unlayered block of globals.css. Both panes stay mounted at every width, so the
-// terminal session survives the 64rem breakpoint; below it `data-active-pane` picks the pane shown. The split is
-// applied as `--split-left` by an effect, so the server render and the first client render are the same.
+// The lesson page with an environment (#106 design 2.2): `.lesson-layout`, a CSS grid whose
+// columns and one-pane rules live in the unlayered block of globals.css; a `div` box inside the
+// practice step's `main`, or a `main` of its own on the tabbed lesson page. Both panes stay mounted
+// at every width, so the terminal session survives the 64rem breakpoint; below it
+// `data-active-pane` picks the pane shown. The split is applied as `--split-left` by an effect, so
+// the server render and the first client render are the same.
 
 export interface LessonLayoutProps {
   lesson: ReactNode;
@@ -43,6 +45,11 @@ export interface LessonLayoutProps {
    * views do.
    */
   initialCheckState?: CheckStateResult | null;
+  /**
+   * The step frame's `main` already holds the layout, so its root is a `div`: one `main` per page,
+   * one target for the skip link.
+   */
+  isInsideStepMain?: boolean;
 }
 
 // lesson-environment.md F9.3: the split starts even and is not remembered.
@@ -158,10 +165,16 @@ export function LessonLayout({
   checks,
   environment,
   initialCheckState = null,
+  isInsideStepMain = false,
 }: LessonLayoutProps): ReactElement {
   const context = useLessonLayoutState(initialCheckState);
   const { activePane, showPane } = context;
-  const mainRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  // A callback, because a `div` takes no ref object typed for any HTMLElement; React calls it at
+  // the commit, before the effects below read the element.
+  const attachRoot = useCallback((root: HTMLElement | null): void => {
+    mainRef.current = root;
+  }, []);
   const [split, setSplit] = useState(DEFAULT_SPLIT_PERCENT);
   const [range, setRange] = useState<SplitRange>(UNMEASURED_RANGE);
 
@@ -199,27 +212,38 @@ export function LessonLayout({
 
   const layoutWidth = useCallback(() => mainRef.current?.getBoundingClientRect().width ?? 0, []);
 
+  const parts = (
+    <>
+      {lesson}
+      {checks}
+      <ResizableHandle
+        value={split}
+        range={range}
+        onValueChange={setSplit}
+        label={splitHandleLabel}
+        tooltip={splitHandleTooltip}
+        layoutWidth={layoutWidth}
+      />
+      {environment}
+    </>
+  );
   return (
     <LessonLayoutContext value={context}>
-      <main
-        ref={mainRef}
-        id="main"
-        tabIndex={-1}
-        className="lesson-layout"
-        data-active-pane={activePane}
-      >
-        {lesson}
-        {checks}
-        <ResizableHandle
-          value={split}
-          range={range}
-          onValueChange={setSplit}
-          label={splitHandleLabel}
-          tooltip={splitHandleTooltip}
-          layoutWidth={layoutWidth}
-        />
-        {environment}
-      </main>
+      {isInsideStepMain ? (
+        <div ref={attachRoot} className="lesson-layout" data-active-pane={activePane}>
+          {parts}
+        </div>
+      ) : (
+        <main
+          ref={attachRoot}
+          id="main"
+          tabIndex={-1}
+          className="lesson-layout"
+          data-active-pane={activePane}
+        >
+          {parts}
+        </main>
+      )}
     </LessonLayoutContext>
   );
 }

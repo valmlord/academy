@@ -199,6 +199,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
           courseId={lesson.courseId}
           lessonId={lesson.id}
           courseHref={catalogPath(lesson.courseId)}
+          gatePath={lessonPath(lesson.courseId, lesson.id)}
           // Read per request on the server; the startup check already refused an invalid value.
           reconnectAttempts={readIntegerSetting(
             { TERMINAL_RECONNECT_ATTEMPTS: process.env.TERMINAL_RECONNECT_ATTEMPTS },

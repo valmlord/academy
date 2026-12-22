@@ -16,19 +16,24 @@ import {
 } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import type { IdleActions } from "@/lib/environment/idle";
 import { navigationGates } from "@/lib/navigation-gate";
-import { lessonPath } from "@/lib/routes";
 import type { EnvironmentActions } from "@/lib/terminal/machine";
 import { EnvironmentPanel, type TerminalFactory } from "./environment-panel";
 
 // The real wiring of the environment panel: the lesson page's server actions, and an xterm
 // Terminal. Kept apart from the panel so its tests run in jsdom, which has no canvas for xterm.
-// Every action goes through the lesson's navigation gate: a call the terminal machine or the idle
-// watcher makes after a link away was clicked would otherwise hold that navigation until it ends (#451).
+// Every action goes through the rendering page's navigation gate: a call the terminal machine
+// or the idle watcher makes after a link away was clicked would otherwise hold that navigation
+// until it ends (#451).
 
 export interface EnvironmentRegionProps {
   courseId: string;
   lessonId: string;
   courseHref: string;
+  /**
+   * The path of the page that renders the region: its gate parks calls once a navigation to
+   * another path starts.
+   */
+  gatePath: string;
   /** `TERMINAL_RECONNECT_ATTEMPTS`, read on the server. */
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS`, read on the server (#32 Delta 2.1). */
@@ -41,13 +46,11 @@ export function EnvironmentRegion({
   courseId,
   lessonId,
   courseHref,
+  gatePath,
   reconnectAttempts,
   startSlowSeconds,
 }: EnvironmentRegionProps): ReactElement {
-  const gate = useMemo(
-    () => navigationGates.gateFor(lessonPath(courseId, lessonId)),
-    [courseId, lessonId],
-  );
+  const gate = useMemo(() => navigationGates.gateFor(gatePath), [gatePath]);
   useEffect(() => {
     gate.noteMounted(window.location.pathname);
     return () => gate.dropParked();
