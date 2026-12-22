@@ -19,6 +19,7 @@ import {
   sweepLine,
   sweepOrphanShells,
 } from "../../../src/terminal/orphan-sweep.js";
+import { settledOneTurnAfterAbort } from "../../support/fake-runtime.js";
 import {
   ID,
   INSTANCE,
@@ -236,5 +237,92 @@ describe("sweepOrphanShells (U-sweep)", () => {
     [new DockerUnavailableError("create exec", "ECONNRESET"), "DockerUnavailableError"],
   ])("names the failure %s as %s", (error, detail) => {
     expect(sweepLine.failed(ID, error)).toBe(`terminal sweep ${ID}: failed (${detail})`);
+  });
+});
+
+/** The pass with the shutdown's signal, its log split by level. */
+function runAbortablePass(
+  current: TerminalSetup,
+  signal: AbortSignal,
+): { pass: Promise<void>; info: string[]; warn: string[] } {
+  const info: string[] = [];
+  const warn: string[] = [];
+  // The setup's own ensure is not the pass's call.
+  current.runtime.calls.splice(0);
+  const pass = sweepOrphanShells({
+    runtime: current.runtime,
+    terminals: current.registry,
+    workspaces: current.manager,
+    mutex: current.mutex,
+    instance: INSTANCE,
+    log: { info: (text) => info.push(text), warn: (text) => warn.push(text) },
+    signal,
+  });
+  return { pass, info, warn };
+}
+
+describe("sweepOrphanShells after its signal aborted (#481)", () => {
+  it("U-sweep-abort-1: a sweep started after the abort sends nothing and logs one info line", async () => {
+    const current = await start();
+    current.runtime.setManaged([
+      workspaceContainer(KEY, "running"),
+      workspaceContainer(OTHER_KEY, "running"),
+    ]);
+    const controller = new AbortController();
+    controller.abort();
+
+    const { pass, info, warn } = runAbortablePass(current, controller.signal);
+    await pass;
+
+    expect(current.runtime.calls).toEqual([]);
+    expect(warn).toEqual([]);
+    expect(info).toEqual(["terminal sweep: aborted at list containers"]);
+  });
+
+  it("U-sweep-abort-2: an abort during a workspace's sweep ends the pass naming it, and the next one is not swept", async () => {
+    const current = await start();
+    current.runtime.setManaged([
+      workspaceContainer(KEY, "running"),
+      workspaceContainer(OTHER_KEY, "running"),
+    ]);
+    current.runtime.holdCalls.add("sweepShells");
+    const controller = new AbortController();
+
+    const { pass, info, warn } = runAbortablePass(current, controller.signal);
+    const isSettled = await settledOneTurnAfterAbort(current.runtime, controller, pass);
+
+    expect(isSettled).toBe(true);
+    expect(current.runtime.calls).toEqual(["listManaged", `sweepShells ${ID}`]);
+    expect(current.mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual([`terminal sweep: aborted at sweepShells for ${ID}`]);
+  });
+
+  it("U-sweep-abort-3: an abort while the sweep waits for a workspace's lock ends it without a sweep once the lock is free", async () => {
+    const current = await start();
+    current.runtime.setManaged([
+      workspaceContainer(KEY, "running"),
+      workspaceContainer(OTHER_KEY, "running"),
+    ]);
+    let releaseLock = (): void => {};
+    const lockFree = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    const held = current.mutex.run(current.manager.lockKey(KEY), () => lockFree);
+    const controller = new AbortController();
+
+    const { pass, info, warn } = runAbortablePass(current, controller.signal);
+    await vi.waitFor(() => expect(current.runtime.calls).toEqual(["listManaged"]));
+    // One turn more, so the sweep has queued its task behind the test's.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    controller.abort();
+    releaseLock();
+    await held;
+    await pass;
+
+    expect(current.runtime.calls).toEqual(["listManaged"]);
+    expect(current.mutex.size).toBe(0);
+    expect(warn).toEqual([]);
+    expect(info).toEqual([`terminal sweep: aborted at lock for ${ID}`]);
   });
 });

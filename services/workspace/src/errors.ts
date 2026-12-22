@@ -214,6 +214,36 @@ export class DockerApiError extends Error {
   }
 }
 
+/**
+ * A background pass's call was cut or refused because its shutdown signal aborted (#481). Deliberately neither a
+ * `DockerApiError` nor a `DockerUnavailableError`: no status branch may read it as Docker's answer. `operation` is the
+ * engine's operation or the pass step that checked the signal; `subject` is the container or workspace id the pass
+ * was working on, when the check or the per-item catch knew one.
+ */
+export class OperationAbortedError extends Error {
+  readonly operation: string;
+  readonly subject: string | undefined;
+
+  constructor(operation: string, subject?: string, options?: ErrorOptions) {
+    super(
+      subject === undefined ? `aborted at ${operation}` : `aborted at ${operation} for ${subject}`,
+      options,
+    );
+    this.name = "OperationAbortedError";
+    this.operation = operation;
+    this.subject = subject;
+  }
+}
+
+/** Throws `OperationAbortedError` when `signal` already aborted; no signal never aborts. */
+export function throwIfAborted(
+  signal: AbortSignal | undefined,
+  operation: string,
+  subject?: string,
+): void {
+  if (signal?.aborted === true) throw new OperationAbortedError(operation, subject);
+}
+
 /** The workspace image is not on the daemon (HTTP 409 `image-missing`); the service never pulls (design 4.3). */
 export class ImageMissingError extends Error {
   readonly image: string;

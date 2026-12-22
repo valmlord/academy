@@ -143,9 +143,11 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
     schema stays 1; a service before #462 parses a helper as invalid and removes it when it is not running. In the two
     runs measured, Docker finished a removal whose client had exited.
     Known limit, accepted: a shutdown waits for work that still talks to Docker (the header of the service's
-    main.ts, #466), so a helper removal still running in the background at SIGTERM, a capture queued in the helper
-    lock behind it, or a reconcile pass whose inspect or removal waits for a helper's read can keep the process past
-    Docker's 10 s stop timeout; SIGKILL then ends it with exit 137 instead of 0. The queued capture is lost, as before #462, when its inspect
+    main.ts, #466), so a helper removal still running in the background at SIGTERM or a capture queued in the helper
+    lock behind it can keep the process past Docker's 10 s stop timeout; SIGKILL then ends it with exit 137 instead
+    of 0. A reconcile pass no longer does (#481): the shutdown cuts its inspect or removal in flight, and a removal it
+    still has queued in the helper lock is not sent. Like a removal that failed after 30 s, a cut one may still be
+    performed by Docker when the read ends. The queued capture is lost, as before #462, when its inspect
     of the container waited for the same release of the container's lock. A capture that reads to the end also
     spends the helper's inspect, create and removal inside the shutdown's wait (the create and removal under 0.7 s
     measured; the inspect, of a name that usually does not exist, not measured), so one that ends within that much
