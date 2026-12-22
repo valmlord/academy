@@ -33,15 +33,44 @@ import { passQuiz } from "./quiz-pass";
 // The address of this test's own bucket, for the API requests of the tests that create a user.
 let bucketAddress = "";
 
+// The URLs of the server action POSTs this test sent to a practice page. The practice page's actions, such as
+// peek, start, openTerminal, restartEnvironment, readEnvironmentIdle, readLessonCheckState and readAgentKeyStatus,
+// post to the page's own URL, so the terminal machine's peek on mount, which comes before any start or terminal
+// socket, lands here (#205). Theory and quiz post their idle read to their own URLs, which are not counted.
+let practiceActionPosts: string[] = [];
+
+function isPracticePath(url: string): boolean {
+  return new URL(url).pathname.endsWith("/practice");
+}
+
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
 test.beforeEach(async ({ page }) => {
   bucketAddress = await useOwnBucket(page);
   trackLoadFailures(page);
+  practiceActionPosts = [];
+  page.on("request", (request) => {
+    const isAction = request.method() === "POST" && request.headers()["next-action"] !== undefined;
+    if (isAction && isPracticePath(request.url())) practiceActionPosts.push(request.url());
+  });
 });
 
-// Layer 2 of the leak defence (design 7.2): every same-origin text body a signed-in learner receives on
-// each page kind is scanned for grader fragments. Prefetch is never relied on: every lesson is visited.
+// Logged before the assert so that the run log shows the count of every test, green or red.
+test.afterEach(() => {
+  console.log(`practice actions posted: ${practiceActionPosts.length}`);
+  expect(practiceActionPosts, "a server action was posted to a practice page (#205)").toEqual([]);
+});
+
+// Layer 2 of the leak defence (design 7.2): the same-origin bodies a signed-in learner's pages receive whose
+// content type matches TEXT_TYPE (HTML, JavaScript, JSON, plain text, RSC and server action bodies) and that pass
+// the route below are scanned for grader fragments. Prefetch is not relied on: every lesson is visited. Since #205
+// the open practice step (tabs shown) is visited without JavaScript, because its terminal machine peeks and starts a
+// workspace on mount. The locked step (the ADR-0015 gate, no environment region) is also visited with JavaScript, by
+// the locked describe, as it starts no workspace. On the open step its HTML, with the initial check state in the
+// inline flight data, and the client chunks that HTML names are scanned; the bodies a JS-on learner receives there
+// after load are not: server action answers such as the environment peek and start, terminal open, agent-key
+// status, idle read and check-state reads. On any page this spec does not scan the check-run event
+// stream, terminal socket frames or CSS (before #205 too).
 
 const TEST_TIMEOUT_MS = 60_000;
 const TEXT_TYPE = /text\/html|javascript|json|text\/plain|text\/x-component/;
@@ -57,12 +86,24 @@ interface PendingBody {
 }
 
 // Chromium keeps no body for a streamed fetch the page has consumed, so an RSC response (request header
-// `rsc: 1`, a router navigation or prefetch) and a server action's response (header `next-action`, the
-// lesson's environment actions since #32, posted to the page's own URL) are read through a route: fetched by
-// the test, recorded, and fulfilled with the same response. Every other text response is read from the
+// `rsc: 1`, a router navigation or prefetch) and a server action's response (header `next-action`, posted to
+// the page's own URL, the theory and quiz steps' idle read (StepIdleWatch); practice posts none, as the open
+// step is opened without JavaScript and the locked step renders no environment region) are read through a route:
+// fetched by the test, recorded, and fulfilled with the same response. Every other text response is read from the
 // response event.
 function isReadThroughRoute(headers: Record<string, string>): boolean {
   return headers.rsc === "1" || headers["next-action"] !== undefined;
+}
+
+class ChunkFetchError extends Error {
+  constructor(url: string, status: number) {
+    super(`chunk ${url} named in the practice HTML answered ${status}`);
+    this.name = "ChunkFetchError";
+  }
+}
+
+function chunkPathname(chunkName: string): string {
+  return `/_next/static/chunks/${chunkName}`;
 }
 
 class BodyCapture {
@@ -101,8 +142,13 @@ class BodyCapture {
         settle = resolve;
       }),
     });
+    // A GET (RSC) is retried once on a connection reset, which Playwright detects by error code. The tester's trace
+    // showed resets on keep-alive sockets the server had closed as idle (its responses carried
+    // `keep-alive: timeout=5`). A second RSC GET has no side effect, while a server action may have run, so actions
+    // are never retried.
+    const isAction = request.headers()["next-action"] !== undefined;
     try {
-      const response = await route.fetch();
+      const response = await route.fetch({ maxRetries: isAction ? 0 : 1 });
       const text = await response.text();
       // Action responses are not counted: the navigation test's positive control is about RSC payloads.
       if (request.headers().rsc === "1") {
@@ -112,8 +158,17 @@ class BodyCapture {
       settle({ isRead: true, text });
       await route.fulfill({ response, body: text });
     } catch (error) {
-      // The page went away mid-request (a late prefetch at the end of a test): reported by settle().
+      // Any throw of the fetch, the body read or the fulfill lands here, such as the page going away mid-request, a
+      // server action that failed, or a GET whose retry failed too. settle() reports the unread body by its rules;
+      // the abort ends the browser request, so that networkidle can come.
       settle({ isRead: false, reason: String(error) });
+      try {
+        await route.abort();
+      } catch (abortError: unknown) {
+        // The page has gone, or fulfill handled the route before it threw: no browser request is left to end.
+        const abortReason = abortError instanceof Error ? abortError.message : String(abortError);
+        console.log(`could not abort ${request.url()}: ${abortReason.split("\n")[0]}`);
+      }
     }
   }
 
@@ -137,8 +192,8 @@ class BodyCapture {
 
   /**
    * Waits for the network to go quiet, then reads every body captured since the last settle. A body that
-   * cannot be read fails the test, except a prefetch fired after the previous settle and evicted by the
-   * navigation that followed (design 7.2, O N2).
+   * cannot be read fails the test, except a prefetch fired after the previous settle, whether the navigation that
+   * followed evicted it or it failed on the network (design 7.2, O N2).
    */
   async settle(page: Page): Promise<void> {
     await page.waitForLoadState("networkidle");
@@ -155,6 +210,30 @@ class BodyCapture {
         throw new Error(`could not read the body of ${entry.url}: ${read.reason.split("\n")[0]}`);
       }
     }
+  }
+
+  hasPathname(pathname: string): boolean {
+    return [...this.bodies.values()].some((entry) => new URL(entry.url).pathname === pathname);
+  }
+
+  /**
+   * Fetches each named chunk that no captured body has and records it, so that expectNoLeak scans every chunk the
+   * practice HTML names, whether or not Chromium fetched it with JavaScript off. Returns the number fetched.
+   */
+  async fetchMissingChunks(page: Page, chunkNames: string[]): Promise<number> {
+    let fetched = 0;
+    for (const chunkName of chunkNames) {
+      const pathname = chunkPathname(chunkName);
+      if (this.hasPathname(pathname)) continue;
+      const url = `${this.origin}${pathname}`;
+      // One retry for the same keep-alive reset as in onRoute; a chunk GET has no side effect.
+      const response = await page.request.get(url, { maxRetries: 1 });
+      if (!response.ok()) throw new ChunkFetchError(url, response.status());
+      const text = await response.text();
+      this.bodies.set(sha256(text), { url, body: text });
+      fetched += 1;
+    }
+    return fetched;
   }
 }
 
@@ -246,11 +325,81 @@ async function quizStepQuestionCount(lessonId: string): Promise<number | null> {
   return quiz.questions.length;
 }
 
+// On an open practice step the terminal machine peeks the lesson's workspace on mount and starts it when it is not
+// running (#205). The two practice describes that can show the tabs read this constant, so the red check flips one
+// line. The locked describe keeps JavaScript on: its gate renders no environment region.
+const IS_PRACTICE_JAVASCRIPT_ENABLED = false;
+
+// Bounded by delimiters rather than by an allowlist of name characters, because the built chunk names carry `-`
+// and `_`. In the JSON-escaped flight data the backslash before the closing quote ends the name.
+const CHUNK_REFERENCE = /static\/chunks\/([^"'\\\s?#<>]+?\.js)/g;
+const CSS_CHUNK_REFERENCE = /static\/chunks\/[^"'\\\s?#<>]+\.css/y;
+const CHUNK_REFERENCE_PREFIX = "static/chunks/";
+// Enough of a reference to name the chunk in a failure message.
+const QUOTED_REFERENCE_LENGTH = 60;
+
+function chunkNames(html: string): string[] {
+  return [...html.matchAll(CHUNK_REFERENCE)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
+}
+
+/** The text at every `static/chunks/` occurrence that is neither a CHUNK_REFERENCE match nor a `.css` name. */
+function unlistedChunkReferences(html: string): string[] {
+  const matchStarts = new Set([...html.matchAll(CHUNK_REFERENCE)].map((match) => match.index));
+  const unlisted: string[] = [];
+  for (
+    let at = html.indexOf(CHUNK_REFERENCE_PREFIX);
+    at !== -1;
+    at = html.indexOf(CHUNK_REFERENCE_PREFIX, at + 1)
+  ) {
+    if (matchStarts.has(at)) continue;
+    CSS_CHUNK_REFERENCE.lastIndex = at;
+    if (CSS_CHUNK_REFERENCE.test(html)) continue;
+    unlisted.push(html.slice(at, at + QUOTED_REFERENCE_LENGTH));
+  }
+  return unlisted;
+}
+
+/**
+ * The practice HTML is in the capture, and so is every .js chunk CHUNK_REFERENCE finds in it, fetched by the test
+ * when Chromium did not load it. The unlisted-reference assert goes red when CHUNK_REFERENCE misses a name, which the
+ * non-empty assert alone would let pass.
+ */
+async function capturePracticeChunks(page: Page, capture: BodyCapture): Promise<void> {
+  const practiceHtml = [...capture.bodies.values()]
+    .filter((entry) => isPracticePath(entry.url))
+    .map((entry) => entry.body);
+  expect(
+    practiceHtml.length,
+    "positive control: a captured body is a practice page",
+  ).toBeGreaterThan(0);
+  const names = [...new Set(practiceHtml.flatMap(chunkNames))];
+  expect(names.length, "the practice HTML names some .js chunk").toBeGreaterThan(0);
+  expect(
+    practiceHtml.flatMap(unlistedChunkReferences),
+    "a static/chunks/ reference in the practice HTML is neither a listed .js chunk nor .css",
+  ).toEqual([]);
+
+  const fetched = await capture.fetchMissingChunks(page, names);
+  console.log(`practice chunks: ${names.length} listed, ${fetched} fetched by the test`);
+  expect(
+    names.filter((name) => !capture.hasPathname(chunkPathname(name))),
+    "listed practice chunks missing from the capture",
+  ).toEqual([]);
+}
+
 /**
  * On the open practice step: the task tab, selected on arrival, then the checks tab with every check row of the lesson,
- * each state settled into the capture.
+ * each state settled into the capture. Without JavaScript the checks tab is a second visit of `?tab=checks`, which
+ * selects it on the server, not a click.
  */
-async function scanPracticeTabs(page: Page, capture: BodyCapture, lessonId: string): Promise<void> {
+async function scanPracticeTabs(
+  page: Page,
+  capture: BodyCapture,
+  practicePath: string,
+  lessonId: string,
+): Promise<void> {
   const taskTab = page.getByRole("tab", { name: taskTabLabel });
   await expect(taskTab).toHaveAttribute("aria-selected", "true");
   await capture.settle(page);
@@ -259,9 +408,8 @@ async function scanPracticeTabs(page: Page, capture: BodyCapture, lessonId: stri
   const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
   await expect(checksTab).toHaveCount(checkTitles.length === 0 ? 0 : 1);
   if (checkTitles.length === 0) return;
-  // networkidle also passes when a chunk failed; the click needs the Radix trigger's handler.
-  await waitForHydration(checksTab, "hydrated before the checks tab");
-  await checksTab.click();
+  await page.goto(`${practicePath}?tab=checks`);
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
   const rows = page.locator("[data-check-row]");
   // toContainText with a list passes when there are more rows than texts.
   await expect(rows).toHaveCount(checkTitles.length);
@@ -271,28 +419,16 @@ async function scanPracticeTabs(page: Page, capture: BodyCapture, lessonId: stri
 }
 
 for (const lesson of visibleLessons) {
-  test(`lesson ${lesson.id} serves no grader fragment on any step`, async ({ page, baseURL }) => {
+  test(`lesson ${lesson.id} serves no grader fragment on the steps before practice`, async ({
+    page,
+    baseURL,
+  }) => {
     test.setTimeout(TEST_TIMEOUT_MS);
-    const steps = stepsOf(lesson.id);
     const capture = await startCapture(page, baseURL);
 
     await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "theory"));
     await expect(page.getByRole("heading", { level: 1, name: lesson.title })).toBeVisible();
     await capture.settle(page);
-
-    // The seeded user's quizzes stay unsent, so a lesson with a quiz shows the gate here; a lesson without one shows
-    // its tabs, whatever runs other specs wrote. Each is scanned as it is shown.
-    if (hasStep(steps, "practice")) {
-      await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "practice"));
-      const gate = page.getByText(practiceGatedReason, { exact: true });
-      const taskTab = page.getByRole("tab", { name: taskTabLabel });
-      await expect(gate.or(taskTab)).toBeVisible();
-      if (await gate.isVisible()) {
-        await capture.settle(page);
-      } else {
-        await scanPracticeTabs(page, capture, lesson.id);
-      }
-    }
 
     // A sent quiz shows its explanations, which are grader fragments; the scan stays whole only
     // while every quiz of the seeded user is unsent, so the open question view is asserted first
@@ -323,10 +459,42 @@ for (const lesson of visibleLessons) {
   });
 }
 
+test.describe("the practice step without javascript", () => {
+  test.use({ javaScriptEnabled: IS_PRACTICE_JAVASCRIPT_ENABLED });
+
+  for (const lesson of visibleLessons.filter((visible) =>
+    hasStep(stepsOf(visible.id), "practice"),
+  )) {
+    test(`lesson ${lesson.id} serves no grader fragment on its practice step`, async ({
+      page,
+      baseURL,
+    }) => {
+      test.setTimeout(TEST_TIMEOUT_MS);
+      const capture = await startCapture(page, baseURL);
+      const practicePath = lessonStepPath(catalogForTests.id, lesson.id, "practice");
+
+      // The seeded user's quizzes stay unsent, so a lesson with a quiz shows the gate here; a lesson without one
+      // shows its tabs, whatever runs other specs wrote. Each is scanned as it is shown.
+      await page.goto(practicePath);
+      const gate = page.getByText(practiceGatedReason, { exact: true });
+      const taskTab = page.getByRole("tab", { name: taskTabLabel });
+      await expect(gate.or(taskTab)).toBeVisible();
+      if (await gate.isVisible()) {
+        await capture.settle(page);
+      } else {
+        await scanPracticeTabs(page, capture, practicePath, lesson.id);
+      }
+
+      await capturePracticeChunks(page, capture);
+      expectNoLeak(capture);
+    });
+  }
+});
+
 // The seeded user's quiz lessons show only the gate on practice, so their task text and check rows are scanned here,
 // as a fresh user whose quiz the server path passed (no exam UI is clicked). A fresh user per test keeps the tests
-// order-free and safe to re-run. It writes users and quiz records and starts each lesson's workspace, which the idle
-// stop and the disposable stack's cleanup remove, so only on a disposable stack.
+// order-free and safe to re-run. It writes users and quiz records, so it runs only on a disposable stack. It opens
+// practice without JavaScript, so it starts no workspace (#205).
 const openPracticeLessons = (await repoLessons()).filter(
   (lesson) =>
     hasStep(lesson.steps, "quiz") &&
@@ -336,7 +504,10 @@ const openPracticeLessons = (await repoLessons()).filter(
 
 test.describe("the open practice step of a quiz lesson", () => {
   test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({
+    storageState: { cookies: [], origins: [] },
+    javaScriptEnabled: IS_PRACTICE_JAVASCRIPT_ENABLED,
+  });
 
   test("some visible lesson has a quiz, a practice step and check rows", () => {
     expect(openPracticeLessons.length).toBeGreaterThan(0);
@@ -352,9 +523,10 @@ test.describe("the open practice step of a quiz lesson", () => {
       await passQuiz(user.email, lesson);
       const capture = await startCapture(page, baseURL);
 
-      await page.goto(lessonStepPath(lesson.view.courseId, lesson.view.id, "practice"));
+      const practicePath = lessonStepPath(lesson.view.courseId, lesson.view.id, "practice");
+      await page.goto(practicePath);
       await expect(page.getByRole("heading", { level: 1, name: lesson.view.title })).toBeVisible();
-      await scanPracticeTabs(page, capture, lesson.view.id);
+      await scanPracticeTabs(page, capture, practicePath, lesson.view.id);
 
       const controls = taskFragments.get(lesson.view.id) ?? [];
       const bodies = [...capture.bodies.values()].map((entry) => entry.body);
@@ -362,6 +534,7 @@ test.describe("the open practice step of a quiz lesson", () => {
         controls.some((fragment) => bodies.some((body) => body.includes(fragment))),
         "positive control: task.md fragments reach the open practice step",
       ).toBe(true);
+      await capturePracticeChunks(page, capture);
       expectNoLeak(capture);
     });
   }
@@ -455,16 +628,24 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
 
   await page.goto(catalogPath(catalogForTests.id));
   await capture.settle(page);
-  await page
+  const firstLessonLink = page
     .locator(`main a[href="${lessonPath(catalogForTests.id, first.id)}"]`)
-    .first()
-    .click();
+    .first();
+  await waitForHydration(
+    firstLessonLink,
+    "the catalog's first-lesson link is hydrated: an earlier click loads the lesson as a document and reads no RSC payload",
+  );
+  await firstLessonLink.click();
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
-  await page
+  const catalogCrumb = page
     .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-    .getByRole("link", { name: catalogForTests.title, exact: true })
-    .click();
+    .getByRole("link", { name: catalogForTests.title, exact: true });
+  await waitForHydration(
+    catalogCrumb,
+    "the breadcrumb's catalog link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",
+  );
+  await catalogCrumb.click();
   await expect(page.getByRole("heading", { level: 1, name: catalogForTests.title })).toBeVisible();
   await capture.settle(page);
 
