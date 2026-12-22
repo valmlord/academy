@@ -50,6 +50,35 @@ bash scripts/build-workspace-image.sh
 docker compose up -d --build --wait
 ```
 
+### Chromium on the same Linux host as Docker
+
+With Docker Engine installed on a Linux machine itself, every container start and stop adds or removes an IPv6
+link-local (`fe80::`) address on the container's `veth` interface on the host. On each such change Chromium and
+Chrome on that machine fail the requests still waiting for a connection, in every tab, with `ERR_NETWORK_CHANGED`
+(#204): a page, a terminal connection or a lesson action can fail once when a workspace starts or stops. Docker
+Desktop on macOS is not affected, its interfaces stay inside its VM; Docker Desktop on Windows or Linux was not
+checked. The VPS setup (`docs/deploy-vps.md`) is not affected either, because the browser runs on another machine.
+
+An opt-in udev rule takes IPv6 off every new `veth*` interface on the host.
+CI installs the same file on its Ubuntu 24.04 runner, where a netlink guard fails the e2e job if an interface
+address is added or removed while the browser tests run.
+The rule has not been tried on a desktop Linux machine. It needs a running systemd-udevd: without it nothing is
+applied. Check with `systemctl is-active systemd-udevd`, which prints `active`. The file is one rule line run as
+root by udevd; read it first with `cat scripts/udev/10-academy-veth-no-ipv6.rules`. The rule applies to interfaces
+created after it is loaded, so after installing it restart the stack and stop running workspaces (command under
+"Workspace service"):
+
+```bash
+sudo install -m 0644 scripts/udev/10-academy-veth-no-ipv6.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+docker compose restart
+```
+
+Side effect: no IPv6 on the host end of any `veth*` interface created on that host, whatever creates it: other
+Docker stacks, and possibly LXD, podman or other tools that route IPv6 through a veth. To remove the rule, run
+`sudo rm /etc/udev/rules.d/10-academy-veth-no-ipv6.rules && sudo udevadm control --reload`; interfaces that
+already exist keep IPv6 off until their container restarts.
+
 ## Web app
 
 `apps/web` applies the database migrations at startup and exits if the database is down or a migration
