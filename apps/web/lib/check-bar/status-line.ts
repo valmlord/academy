@@ -17,6 +17,7 @@ import {
   lessonPassedCountStatus,
   lessonPassedStatus,
   runnerErrorChecksNote,
+  signInAgainFirstReason,
   startEnvironmentFirstReason,
   waitForCheckReason,
 } from "../copy";
@@ -265,6 +266,10 @@ function runChecksReason(input: CheckBarInput): string | null {
     (view.phase === "session-expired" && view.attemptId !== null);
   if (isResultLost) return checkResultPendingReason;
   if (view.state !== null && isNothingToRun(view.state)) return checksFinishedReason;
+  // R1 order: after checksFinishedReason (signing in would not enable the button there either),
+  // before the environment reasons: before signing in nothing else enables it, so no environment
+  // button.
+  if (view.phase === "session-expired") return signInAgainFirstReason;
   if (input.environment === "starting") return environmentStartingReason;
   if (input.environment === "not-running") return startEnvironmentFirstReason;
   return null;

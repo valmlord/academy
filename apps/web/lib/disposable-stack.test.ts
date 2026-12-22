@@ -70,6 +70,7 @@ const CI_COURSE_UNREADABLE_ENV: Env = {
   ...SWITCH,
   E2E_COURSE_UNREADABLE: "1",
   E2E_COMPOSE_PROJECT: "academy-ci",
+  DATABASE_URL: "postgres://academy:academy@127.0.0.1:5432/academy",
   PLAYWRIGHT_JSON_OUTPUT_NAME: "test-results/course-unreadable.json",
 };
 

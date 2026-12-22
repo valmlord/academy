@@ -25,6 +25,7 @@ import {
   WorkspaceNotRunningError,
 } from "../errors.js";
 import { errorCode, errorKind } from "../log-fields.js";
+import { endIfRefusedUpgrade } from "./drain.js";
 
 // The closed error contract of design 7 and ADR-0010: every non-2xx answer is `{ error: { code, message } }`.
 // Our own classes carry messages built for this (no secret, file contents or Docker text, design 10); any other
@@ -132,6 +133,8 @@ export function frameworkErrors(
   const code: unknown =
     typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
   logFailure(request.log, BAD_REQUEST, error);
+  // No hook runs for these answers, so an upgrade refused here is ended from the answer's finish.
+  reply.raw.once("finish", () => endIfRefusedUpgrade(request.raw));
   void reply
     .code(BAD_REQUEST)
     .send(
