@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
+import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
 import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
@@ -73,13 +74,21 @@ export function LessonTabs({
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
           <TabTrigger value="checks">
-            {checksTabLabel}
             {isRunGoing ? (
+              // #464: the trigger is an inline-flex box, so each direct child is a blockified flex item,
+              // and Chromium puts a space between block siblings in the name, before the hidden comma. The
+              // label and the hidden words share one inline span, so the name joins them with no space;
+              // the icon stays outside it, so the trigger's `gap-2` still separates it from the label.
               <>
+                <span>
+                  {checksTabLabel}
+                  <span className={srOnlyInlineClassName}>{checksRunningTabSuffix}</span>
+                </span>
                 <StatusIcon kind="running" />
-                <span className="sr-only">{checksRunningTabSuffix}</span>
               </>
-            ) : null}
+            ) : (
+              checksTabLabel
+            )}
           </TabTrigger>
         ) : null}
       </TabsList>

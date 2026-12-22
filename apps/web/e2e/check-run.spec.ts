@@ -3,6 +3,8 @@ import {
   checkRunningStatus,
   checkStatusWords,
   checkStreamFailedStatus,
+  checksRunningTabSuffix,
+  checksTabLabel,
   failedAttemptsCounter,
   lessonPassedStatus,
   openResultsLabel,
@@ -214,6 +216,10 @@ test("E-check-gave-up: a tab that lost its result finds it when shown and keeps 
   await openCheckLesson(page, lesson);
   await runButton(page).click();
   await expect(statusLine(page)).toHaveText(checkRunningStatus, { timeout: ACTION_TIMEOUT_MS });
+  // The name as the browser computes it, which jsdom cannot check: no space before the hidden words (#464).
+  await expect(
+    page.getByRole("tab", { name: `${checksTabLabel}${checksRunningTabSuffix}`, exact: true }),
+  ).toBeVisible();
   // With no answer on its stream the page shows the run going, whatever the run does: "running" for 10 s, then
   // "reconnecting" for its tries. The reason read after the check is the same in both.
   await expectRunButtonHitAtEverySize(page, "a run going");
