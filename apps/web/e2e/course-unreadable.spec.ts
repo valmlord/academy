@@ -5,17 +5,18 @@ import {
   brandName,
   courseErrorTitle,
   homeTitle,
+  myCoursesTitle,
   notFoundTitle,
   openCourseLabel,
   retryLabel,
 } from "../lib/copy";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { sidebarLink } from "./frame";
+import { sidebar, sidebarLink } from "./frame";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -53,14 +54,11 @@ const COURSE_FILES = "/app/course/*/course.yaml";
 const COURSE_ERROR_TITLE_ID = "course-error-title";
 const NOT_FOUND_TITLE_ID = "not-found-title";
 const CATALOG_TITLE_ID = "course-title";
-// The course blocks only: each is a section labelled by its course-...-heading h2.
-const BLOCK = 'section[aria-labelledby^="course-"]';
 
 const [firstLesson] = await repoLessons();
 if (firstLesson === undefined) throw new Error("the course needs a visible lesson");
 const catalog = await repoCatalog();
-const courses = await repoCourses();
-const courseIds = courses.map((tree) => tree.id);
+const courseIds = (await repoCourses()).map((tree) => tree.id);
 
 let containerId: string | undefined;
 // Set before the chmod runs, so a chmod that failed halfway is still undone.
@@ -261,35 +259,40 @@ test("U3 Открыть курс after the retry on an unknown lesson opens the 
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
 });
 
-test("E1 the dashboard while every course.yaml is unreadable shows one static error block per course, in list order, each named by its course id (dashboard ES1, ES10)", async ({
+test("E1 while every course.yaml is unreadable the dashboard shows the course error, the sidebar names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
   page,
 }) => {
   await makeCourseUnreadable();
 
   await page.goto("/");
   await waitForHydration(
-    page.locator(`#course-${catalog.id}-error-title`),
-    "dashboard error block hydrated",
+    page.locator(`#${COURSE_ERROR_TITLE_ID}`),
+    "dashboard course error hydrated",
   );
 
   const main = page.getByRole("main");
   await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
-  await expect(main.locator(BLOCK).getByRole("heading", { level: 2 })).toHaveText(courseIds);
-  for (const tree of courses) {
-    const block = main.getByRole("region", { name: tree.id, exact: true });
-    const heading = block.getByRole("heading", { level: 2 });
-    await expect(heading).toHaveText(tree.id);
-    await expect(heading).not.toHaveText(tree.title);
-    await expect(block.getByRole("link")).toHaveCount(0);
-    await expect(
-      block.getByRole("heading", { level: 3, name: courseErrorTitle, exact: true }),
-    ).toHaveAttribute("tabindex", "-1");
-    const button = block.getByRole("button");
-    await expect(button).toHaveText([retryLabel]);
-    await expect(button).toHaveAccessibleDescription(tree.id);
-  }
+  await expect(
+    main.getByRole("heading", { level: 2, name: courseErrorTitle, exact: true }),
+  ).toHaveAttribute("tabindex", "-1");
+  await expect(main.getByRole("button")).toHaveText([retryLabel]);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expectEmptyDashboardStatus(main);
+  await expect(sidebar(page).getByRole("link")).toHaveText([
+    homeTitle,
+    myCoursesTitle,
+    ...courseIds,
+  ]);
+
+  await page.goto(MY_COURSES_PATH);
+
+  const rows = page.locator("main tbody tr");
+  await expect(rows.locator("td:first-child")).toHaveText(courseIds);
+  for (const row of await rows.all()) {
+    await expect(row.locator("td").nth(1)).toHaveText(courseErrorTitle);
+    await expect(row.getByRole("link")).toHaveCount(0);
+  }
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */

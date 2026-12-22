@@ -12,7 +12,7 @@ import {
   emailChangeSentMessage,
   emailLabel,
   exitSectionHeading,
-  myCoursesHeading,
+  myCoursesTitle,
   nameLabel,
   nameSavedMessage,
   newEmailLabel,
@@ -97,10 +97,11 @@ test("opens the account page from the user menu, which marks it current there", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(accountTitle);
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
     profileHeading,
-    myCoursesHeading,
     passwordSectionHeading,
     exitSectionHeading,
   ]);
+  // Account AC2 (#525): the course list moved to my courses.
+  await expect(page.getByRole("main").getByRole("region", { name: myCoursesTitle })).toHaveCount(0);
   await menuButton.click();
   await expect(page.getByRole("menuitem", { name: accountTitle })).toHaveAttribute(
     "aria-current",

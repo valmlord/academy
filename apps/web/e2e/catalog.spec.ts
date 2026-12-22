@@ -1,17 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { moduleHeading } from "../components/catalog/module-section";
+import { courseLineText } from "../components/course/course-line";
+import { lessonLineTitle } from "../components/course/lesson-line";
 import {
+  durationLabel,
   lessonNotStartedLabel,
-  lessonRowMeta,
   lessonTypeLabels,
-  moduleAvailableLabel,
-  modulePreparingLabel,
+  nextLessonHeading,
+  noCountedLessonsInCourseMessage,
   noModuleLessonsMessage,
+  noReadyLessonsMessage,
   outcomesHeading,
   prerequisiteNotePrefix,
   sessionExpiredMessage,
   signInAgainLabel,
 } from "../lib/copy";
-import { catalogPath } from "../lib/routes";
+import type { CourseLineView, CourseProgramView } from "../lib/course/view";
+import { catalogPath, lessonPath } from "../lib/routes";
 import { repoCatalog } from "./course";
 import { trackLoadFailures, useOwnBucket } from "./fixtures";
 
@@ -22,11 +27,35 @@ test.beforeEach(async ({ page }) => {
   trackLoadFailures(page);
 });
 
-function moduleHeading(module: { number: string; title: string }): string {
-  return `${module.number}. ${module.title}`;
+// #525 removed the catalog's other-courses section and its copy key; the spec still asserts its absence (A525-15).
+const REMOVED_OTHER_COURSES_HEADING = "Другие курсы";
+
+/** The stack under test lacks what a catalog spec needs. */
+class CatalogSpecSetupError extends Error {
+  constructor(needed: string) {
+    super(`the catalog spec needs ${needed}`);
+    this.name = "CatalogSpecSetupError";
+  }
 }
 
-test("lists every module with its status, sections, outcomes and lesson rows (AC1, AC3, AC4)", async ({
+/** The text of a course line that is not the progress error; the spec runs on a readable first-run database. */
+function courseLineCopy(line: CourseLineView | null): string {
+  if (line === null || line.kind === "progress-unavailable") {
+    throw new CatalogSpecSetupError("a readable progress store");
+  }
+  if (line.kind === "count") return courseLineText(line.passed, line.total);
+  return line.kind === "no-counted" ? noCountedLessonsInCourseMessage : noReadyLessonsMessage;
+}
+
+function lessonLines(catalog: CourseProgramView): CourseProgramView["modules"][number]["lessons"] {
+  return catalog.modules.flatMap((module) => module.lessons);
+}
+
+function moduleSection(page: Page, module: { number: string; title: string }): Locator {
+  return page.getByRole("region", { name: moduleHeading(module), exact: true });
+}
+
+test("C1 shows the course line, one section per module with closed outcomes and lesson lines, and one marker (AC1-AC4)", async ({
   page,
 }) => {
   const catalog = await repoCatalog();
@@ -35,62 +64,63 @@ test("lists every module with its status, sections, outcomes and lesson rows (AC
 
   await expect(page).toHaveTitle(catalog.title);
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
-  const moduleItems = page.locator("main ol > li");
-  await expect(moduleItems).toHaveCount(catalog.modules.length);
+  await expect(page.locator("main")).toContainText(courseLineCopy(catalog.line));
+  const sections = page.locator("main section");
+  await expect(sections).toHaveCount(catalog.modules.length);
   for (const [index, module] of catalog.modules.entries()) {
-    const item = moduleItems.nth(index);
-    const status = module.isAvailable ? moduleAvailableLabel : modulePreparingLabel;
+    const section = moduleSection(page, module);
+    await expect(sections.nth(index)).toHaveAttribute("id", module.id);
     await expect(
-      item.getByRole("link", { name: moduleHeading(module), exact: true }),
-    ).toHaveAttribute("href", `#${module.id}`);
-    await expect(item.getByText(status, { exact: true })).toBeVisible();
-
-    const section = page.getByRole("region", { name: moduleHeading(module), exact: true });
-    await expect(section.getByText(status, { exact: true })).toBeVisible();
-    await expect(section.getByText(module.summary, { exact: true })).toBeVisible();
-    await expect(section.getByRole("heading", { level: 3, name: outcomesHeading })).toHaveCount(
-      module.outcomes.length > 0 ? 1 : 0,
-    );
+      section.getByRole("heading", { level: 2, name: moduleHeading(module), exact: true }),
+    ).toBeVisible();
+    const trigger = section.getByRole("button", { name: outcomesHeading });
+    await expect(trigger).toHaveCount(module.outcomes.length > 0 ? 1 : 0);
+    if (module.outcomes.length > 0) await expect(trigger).toHaveAttribute("aria-expanded", "false");
     const lessonList = section.getByRole("list", { name: moduleHeading(module), exact: true });
     if (module.lessons.length === 0) {
       await expect(section.getByText(noModuleLessonsMessage, { exact: true })).toBeVisible();
       await expect(lessonList, "no list in a module without visible lessons").toHaveCount(0);
       continue;
     }
-    await expect(section.getByText(noModuleLessonsMessage, { exact: true })).toHaveCount(0);
     const rows = lessonList.getByRole("listitem");
     await expect(rows).toHaveCount(module.lessons.length);
     for (const [rowIndex, lesson] of module.lessons.entries()) {
-      const rowLink = rows.nth(rowIndex).getByRole("link").first();
-      await expect(rowLink).toContainText(`${lesson.number}. ${lesson.title}`);
-      await expect(rowLink).toContainText(
-        lessonRowMeta(lessonTypeLabels[lesson.type], lesson.estimatedMinutes),
-      );
-      await expect(rowLink).toContainText(lessonNotStartedLabel);
-      await expect(rowLink).toHaveAttribute(
-        "href",
-        `${catalogPath(catalog.id)}/lessons/${lesson.id}`,
-      );
+      const lineLink = rows.nth(rowIndex).getByRole("link").first();
+      await expect(lineLink).toContainText(lessonLineTitle(lesson));
+      await expect(lineLink).toContainText(durationLabel(lesson.estimatedMinutes));
+      await expect(lineLink).toContainText(lessonNotStartedLabel);
+      await expect(lineLink).toHaveAttribute("href", lessonPath(catalog.id, lesson.id));
     }
   }
+  const marked = lessonLines(catalog).filter((lesson) => lesson.isNext);
+  await expect(page.locator("main").getByText(nextLessonHeading, { exact: true })).toHaveCount(
+    marked.length,
+  );
+  for (const lesson of marked) {
+    await expect(
+      page
+        .locator("main li")
+        .filter({ hasText: lessonLineTitle(lesson) })
+        .first(),
+    ).toContainText(nextLessonHeading);
+  }
+  for (const typeLabel of Object.values(lessonTypeLabels)) {
+    await expect(page.locator("main section").getByText(typeLabel, { exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole("region", { name: REMOVED_OTHER_COURSES_HEADING })).toHaveCount(0);
 });
 
-test("a module link and a #<moduleId> arrival focus the module heading (AC2)", async ({ page }) => {
+test("C3 a #<moduleId> arrival focuses the module heading, and a malformed hash does nothing (AC6)", async ({
+  page,
+}) => {
   const catalog = await repoCatalog();
-  const [first, second] = catalog.modules;
-  if (first === undefined || second === undefined) throw new Error("the course needs two modules");
+  const [first] = catalog.modules;
+  if (first === undefined) throw new CatalogSpecSetupError("a course with a module");
   const pageErrors: Error[] = [];
   page.on("pageerror", (error) => pageErrors.push(error));
 
   await page.goto(`${catalogPath(catalog.id)}#${first.id}`);
   await expect(page.locator(`#${first.id}-heading`)).toBeFocused();
-
-  await page
-    .locator("main ol")
-    .getByRole("link", { name: moduleHeading(second) })
-    .click();
-  await expect(page.locator(`#${second.id}-heading`)).toBeFocused();
-  expect(new URL(page.url()).hash).toBe(`#${second.id}`);
 
   await page.goto(`${catalogPath(catalog.id)}#%E0%A4`);
   await page.reload();
@@ -98,30 +128,31 @@ test("a module link and a #<moduleId> arrival focus the module heading (AC2)", a
   expect(pageErrors.map(String), "page errors").toEqual([]);
 });
 
-test("a prerequisite note follows its row in the Tab order (AC5)", async ({ page }) => {
+test("C2 shows the prerequisite notes the view computes, each link right after its line in the Tab order (AC5)", async ({
+  page,
+}) => {
   const catalog = await repoCatalog();
-  const lesson = catalog.modules
-    .flatMap((module) => module.lessons)
-    .find((candidate) => candidate.prerequisites.length > 0);
-  if (lesson === undefined)
-    throw new Error("the course needs a visible lesson with a prerequisite");
-  const [firstPrerequisite] = lesson.prerequisites;
-  if (firstPrerequisite === undefined) throw new Error("unreachable: checked above");
+  const noted = lessonLines(catalog).filter((lesson) => lesson.prerequisites.length > 0);
+  expect(noted.length, "the first run shows at least one prerequisite note").toBeGreaterThan(0);
 
   await page.goto(catalogPath(catalog.id));
-  const row = page
-    .locator("main li")
-    .filter({ has: page.getByText(`${lesson.number}. ${lesson.title}`, { exact: true }) });
-  await expect(row.locator("p")).toHaveText(
-    prerequisiteNotePrefix + lesson.prerequisites.map((p) => p.title).join(", "),
-  );
-  await row.getByRole("link").first().focus();
-  await page.keyboard.press("Tab");
 
-  await expect(row.getByRole("link", { name: firstPrerequisite.title, exact: true })).toBeFocused();
-  await expect(
-    row.getByRole("link", { name: firstPrerequisite.title, exact: true }),
-  ).toHaveAttribute("href", `${catalogPath(catalog.id)}/lessons/${firstPrerequisite.id}`);
+  await expect(page.locator("main li > p")).toHaveCount(noted.length);
+  for (const lesson of noted) {
+    const row = page.locator("main li").filter({
+      has: page.getByText(lessonLineTitle(lesson), { exact: true }),
+    });
+    await expect(row.locator("p")).toHaveText(
+      prerequisiteNotePrefix + lesson.prerequisites.map((p) => p.title).join(", "),
+    );
+    await row.getByRole("link").first().focus();
+    for (const prerequisite of lesson.prerequisites) {
+      await page.keyboard.press("Tab");
+      const link = row.getByRole("link", { name: prerequisite.title, exact: true });
+      await expect(link).toBeFocused();
+      await expect(link).toHaveAttribute("href", lessonPath(catalog.id, prerequisite.id));
+    }
+  }
 });
 
 test("a rejected session fills the alert container without moving focus (AC10)", async ({
@@ -139,10 +170,10 @@ test("a rejected session fills the alert container without moving focus (AC10)",
   await page.goto(catalogPath(catalog.id));
   const alertContainer = page.locator('[data-notifications] > [role="alert"]');
   await expect(alertContainer).toBeEmpty();
-  const [first] = catalog.modules;
-  if (first === undefined) throw new Error("the course needs a module");
-  const moduleLink = page.locator("main ol").getByRole("link", { name: moduleHeading(first) });
-  await moduleLink.focus();
+  const [first] = lessonLines(catalog);
+  if (first === undefined) throw new CatalogSpecSetupError("a course with a visible lesson");
+  const lineLink = page.locator(`main a[href="${lessonPath(catalog.id, first.id)}"]`).first();
+  await lineLink.focus();
 
   release();
 
@@ -151,20 +182,21 @@ test("a rejected session fills the alert container without moving focus (AC10)",
     "href",
     `/sign-in?next=${encodeURIComponent(catalogPath(catalog.id))}`,
   );
-  await expect(moduleLink).toBeFocused();
+  await expect(lineLink).toBeFocused();
 });
 
-test("a lesson row draws the global focus ring, not a registry ring (E-ring)", async ({ page }) => {
+test("a lesson line draws the global focus ring, not a registry ring (E-ring)", async ({
+  page,
+}) => {
   const catalog = await repoCatalog();
-  const lastModule = catalog.modules.at(-1);
-  if (lastModule === undefined) throw new Error("the course needs a module");
+  const firstModule = catalog.modules.find((module) => module.lessons.length > 0);
+  if (firstModule === undefined) throw new CatalogSpecSetupError("a module with a visible lesson");
 
-  await page.goto(catalogPath(catalog.id));
-  await page
-    .locator("main ol")
-    .getByRole("link", { name: moduleHeading(lastModule) })
-    .focus();
+  await page.goto(`${catalogPath(catalog.id)}#${firstModule.id}`);
+  await expect(page.locator(`#${firstModule.id}-heading`)).toBeFocused();
+  // From the module heading, the next stops are its outcomes trigger (when it has outcomes) and the first line.
   await page.keyboard.press("Tab");
+  if (firstModule.outcomes.length > 0) await page.keyboard.press("Tab");
 
   const firstRow = page.locator("main ul[aria-labelledby] > li > a").first();
   // Read right after the key press, in one evaluate: a retrying assertion would wait out a fade of

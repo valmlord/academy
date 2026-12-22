@@ -8,10 +8,12 @@ import {
   checksRunningTabSuffix,
   checksTabLabel,
   closedChecksNote,
+  InvalidLessonCountError,
   type KeyHintPart,
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
+  moduleUncountedLessonsNote,
   noCountedCheckNote,
   regionKeyHint,
   regionKeyHintMac,
@@ -129,5 +131,33 @@ describe("lesson checks tab copy", () => {
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);
+  });
+});
+
+describe("moduleUncountedLessonsNote", () => {
+  const SINGULAR = "поэтому он не входит в прогресс модуля";
+  const PLURAL = "поэтому они не входят в прогресс модуля";
+
+  it.each<[number, string, string]>([
+    [1, "1 урок", SINGULAR],
+    [2, "2 урока", PLURAL],
+    [4, "4 урока", PLURAL],
+    [5, "5 уроков", PLURAL],
+    [11, "11 уроков", PLURAL],
+    [12, "12 уроков", PLURAL],
+    [14, "14 уроков", PLURAL],
+    [21, "21 урок", PLURAL],
+    [22, "22 урока", PLURAL],
+    [25, "25 уроков", PLURAL],
+    [101, "101 урок", PLURAL],
+    [111, "111 уроков", PLURAL],
+  ])("names %i lessons by the Russian plural rule", (count, lessons, tail) => {
+    expect(moduleUncountedLessonsNote(count)).toBe(
+      `Платформа пока не проверяет ${lessons}, ${tail}`,
+    );
+  });
+
+  it.each([0, -1, 1.5])("refuses a count of %d, for which no caption is shown", (count) => {
+    expect(() => moduleUncountedLessonsNote(count)).toThrow(InvalidLessonCountError);
   });
 });

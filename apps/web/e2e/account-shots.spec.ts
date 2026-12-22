@@ -6,7 +6,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { brandName, myCoursesHeading, sendLinkLabel, signInLabel, signUpLabel } from "../lib/copy";
+import { brandName, profileHeading, sendLinkLabel, signInLabel, signUpLabel } from "../lib/copy";
 import { ACCOUNT_PATH } from "../lib/routes";
 import { STORAGE_STATE } from "../playwright.config";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -65,11 +65,7 @@ const PAGES: ShotPage[] = [
     url: ACCOUNT_PATH,
     storageState: STORAGE_STATE,
     hydrated: (page) => page.getByRole("link", { name: brandName }),
-    revealed: (page) =>
-      page
-        .getByRole("region", { name: myCoursesHeading })
-        .getByRole("heading", { level: 3 })
-        .first(),
+    revealed: (page) => page.getByRole("region", { name: profileHeading }),
   },
 ];
 const WIDTHS = [375, 1280];

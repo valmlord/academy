@@ -1,22 +1,37 @@
+import Link from "next/link";
 import { type ReactElement, Suspense } from "react";
-import { CourseBlock } from "@/components/dashboard/course-block";
+import { CourseLine } from "@/components/course/course-line";
 import { EndCard } from "@/components/dashboard/end-card";
-import { DashboardFrame, DashboardStatus } from "@/components/dashboard/frame";
+import { DASHBOARD_MAIN_ID, DashboardFrame, DashboardStatus } from "@/components/dashboard/frame";
 import { LoadErrorAlert } from "@/components/dashboard/load-error";
 import { DashboardLoadingBody } from "@/components/dashboard/loading-body";
 import { NEXT_LESSON_HEADING_ID, NextLessonCard } from "@/components/dashboard/next-lesson-card";
-import { PROGRESS_ERROR_TITLE_ID, ProgressError } from "@/components/dashboard/progress-error";
-import { DashboardRetryFocus } from "@/components/dashboard/retry-focus";
-import { homeTitle, rootErrorTitle } from "@/lib/copy";
+import { Program } from "@/components/dashboard/program";
+import { FocusOnMount } from "@/components/focus-on-mount";
+import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
+import {
+  courseErrorTitle,
+  homeTitle,
+  myCoursesTitle,
+  noReadyLessonsMessage,
+  rootErrorTitle,
+} from "@/lib/copy";
 import { courseElementId } from "@/lib/course/element-id";
 import { getEveryCourse } from "@/lib/course/server";
-import { type DashboardCardView, type DashboardPageView, toDashboardPage } from "@/lib/course/view";
-import type { RetryFocusLayout } from "@/lib/dashboard-retry-focus";
+import {
+  type CourseProgramView,
+  type DashboardCardView,
+  type DashboardHomeView,
+  toDashboardHome,
+} from "@/lib/course/view";
 import { holdDashboardReadForE2e } from "@/lib/e2e-read-hold-request";
 import { getStoredProgress } from "@/lib/progress/server";
+import { MY_COURSES_PATH } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 
 const ROOT_ERROR_TITLE_ID = "root-error-title";
+const COURSE_ERROR_TITLE_ID = "course-error-title";
 
 // design/pages/dashboard: the shell (h1, the ES6 status container) streams in the first chunk of a document load and
 // of a client navigation, and the Suspense fallback shows the loading state until the data part streams. One
@@ -35,9 +50,9 @@ export default async function DashboardPage(): Promise<ReactElement> {
   );
 }
 
-// On a root failure of getEveryCourse the root error (ES2) stands alone in the Card's place; otherwise the content
-// is built from every listed course and the user's stored progress. One DashboardRetryFocus across both: see its
-// header.
+// A root failure of getEveryCourse is the root error in the Card's place; otherwise the page shows one course (Q1)
+// built from every listed course and the user's stored progress. Every error form's retry names the Card heading as
+// its success target, and every success form renders the FocusOnMount that takes it (dashboard AC8).
 async function DashboardData(): Promise<ReactElement> {
   // ADR-0008 item 9 as amended by #359: in a web whose environment holds ACADEMY_E2E_READ_HOLD=1,
   // an e2e spec can hold this read through a cookie; with the switch off this returns at once. Inside the boundary,
@@ -49,44 +64,59 @@ async function DashboardData(): Promise<ReactElement> {
     getEveryCourse(),
     getStoredProgress(session.user.id),
   ]);
-  const view = every.kind === "root-failure" ? null : toDashboardPage(every.courses, progress);
-  return (
-    <DashboardRetryFocus layout={retryFocusLayoutOf(view)}>
-      {view === null ? (
-        <LoadErrorAlert
-          titleId={ROOT_ERROR_TITLE_ID}
-          titleLevel={2}
-          title={rootErrorTitle}
-          successTargetId={NEXT_LESSON_HEADING_ID}
-        />
-      ) : (
-        <DashboardContent view={view} />
-      )}
-    </DashboardRetryFocus>
-  );
+  if (every.kind === "root-failure") {
+    return (
+      <LoadErrorAlert
+        titleId={ROOT_ERROR_TITLE_ID}
+        titleLevel={2}
+        title={rootErrorTitle}
+        successTargetId={NEXT_LESSON_HEADING_ID}
+      />
+    );
+  }
+  return <DashboardContent view={toDashboardHome(every.courses, progress)} />;
 }
 
-// The ids this render shows, which DashboardRetryFocus resolves a retry's focus against; null is the root error.
-function retryFocusLayoutOf(view: DashboardPageView | null): RetryFocusLayout {
-  if (view === null) {
-    return {
-      blocks: [],
-      cardHeadingId: null,
-      rootErrorTitleId: ROOT_ERROR_TITLE_ID,
-      progressErrorTitleId: null,
-    };
+function DashboardContent({ view }: { view: DashboardHomeView }): ReactElement {
+  if (view.kind === "course-error") {
+    return (
+      <LoadErrorAlert
+        titleId={COURSE_ERROR_TITLE_ID}
+        titleLevel={2}
+        title={courseErrorTitle}
+        successTargetId={NEXT_LESSON_HEADING_ID}
+      />
+    );
   }
-  return {
-    blocks: view.blocks.map((block) => ({
-      courseId: block.courseId,
-      headingId: courseElementId(block.courseId, "heading"),
-      errorTitleId: block.form === "error" ? courseElementId(block.courseId, "error-title") : null,
-      courseName: block.form === "error" ? block.courseName : block.courseTitle,
-    })),
-    cardHeadingId: view.card === null ? null : NEXT_LESSON_HEADING_ID,
-    rootErrorTitleId: null,
-    progressErrorTitleId: view.isProgressUnavailable ? PROGRESS_ERROR_TITLE_ID : null,
-  };
+  if (view.kind === "no-lessons") {
+    return (
+      <>
+        <FocusOnMount id={NEXT_LESSON_HEADING_ID} targetId={DASHBOARD_MAIN_ID} />
+        {/* proto.css `.empty`: title, description and link are its direct children, one gap apart. */}
+        <Empty>
+          {view.courseTitle === null ? null : <EmptyTitle>{view.courseTitle}</EmptyTitle>}
+          <EmptyDescription>{noReadyLessonsMessage}</EmptyDescription>
+          <Link href={MY_COURSES_PATH} className={inlineLinkClassName}>
+            {myCoursesTitle}
+          </Link>
+        </Empty>
+      </>
+    );
+  }
+  return (
+    <>
+      {view.card === null ? (
+        <FocusOnMount id={NEXT_LESSON_HEADING_ID} targetId={DASHBOARD_MAIN_ID} />
+      ) : (
+        <>
+          <FocusOnMount id={NEXT_LESSON_HEADING_ID} />
+          <DashboardCard card={view.card} />
+        </>
+      )}
+      <CourseSummary course={view.course} />
+      <Program course={view.course} />
+    </>
+  );
 }
 
 function DashboardCard({ card }: { card: DashboardCardView }): ReactElement {
@@ -109,18 +139,17 @@ function DashboardCard({ card }: { card: DashboardCardView }): ReactElement {
   );
 }
 
-// The Card, the progress error and the blocks, in this order, are DashboardFrame's gap-8 children: the error sits
-// space-8 from each, and the Tab order is the Card's button, the progress error's retry, then the blocks (ES12).
-function DashboardContent({ view }: { view: DashboardPageView }): ReactElement {
+// proto.css `.course-summary`: the course line, then the my courses link at its end, wrapping under it when
+// narrow (A525-14: the way to the other courses from the page that shows one).
+function CourseSummary({ course }: { course: CourseProgramView }): ReactElement {
   return (
-    <>
-      {view.card === null ? null : <DashboardCard card={view.card} />}
-      {view.isProgressUnavailable ? <ProgressError /> : null}
-      <div className="flex flex-col gap-8">
-        {view.blocks.map((block) => (
-          <CourseBlock key={block.courseId} block={block} />
-        ))}
+    <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+      <div className="flex-[1_1_18rem]">
+        <CourseLine id={courseElementId(course.id, "line")} line={course.line} />
       </div>
-    </>
+      <Link href={MY_COURSES_PATH} className={inlineLinkClassName}>
+        {myCoursesTitle}
+      </Link>
+    </div>
   );
 }

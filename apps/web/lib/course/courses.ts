@@ -36,16 +36,6 @@ export type EveryCourse =
   | { kind: "courses"; courses: ListedCourseRead[] }
   | { kind: "root-failure"; error: CourseRootReadError };
 
-export interface OtherCourse {
-  id: string;
-  /** The title of the course's own `course.yaml`; `undefined` when that file fails `readCourseFile`. */
-  title: string | undefined;
-}
-
-export type OtherCourseList =
-  | { kind: "courses"; courses: OtherCourse[] }
-  | { kind: "root-failure"; error: CourseRootReadError };
-
 export interface ListedCourseName {
   id: string;
   /** The title of the course's own `course.yaml`; `undefined` when that file fails `readCourseFile`. */
@@ -174,27 +164,6 @@ export async function readEveryCourse(source: CourseSource): Promise<EveryCourse
   const courses: ListedCourseRead[] = [];
   for (const name of listing.names) {
     courses.push(await readListedCourse(source.fs, listing.root, name));
-  }
-  return { kind: "courses", courses };
-}
-
-/**
- * The listed courses other than `courseId`, in list order, each with the title of its `course.yaml` when
- * `readCourseFile` accepts that file. One listing; a name not in the course id form is left out, and for every
- * other name `readCourseFile` opens that course's `course.yaml` alone, so no module of another course is read.
- * `courseId` is only compared with listed names.
- */
-export async function readOtherCourses(
-  source: CourseSource,
-  courseId: string,
-): Promise<OtherCourseList> {
-  const listing = await listRoot(source);
-  if (listing.kind === "root-failure") return listing;
-  const courses: OtherCourse[] = [];
-  for (const name of listing.names) {
-    if (name === courseId || !isCourseIdForm(name)) continue;
-    const read = await readCourseFile(source.fs, listing.root, name);
-    courses.push({ id: name, title: read.kind === "course-file" ? read.course.title : undefined });
   }
   return { kind: "courses", courses };
 }

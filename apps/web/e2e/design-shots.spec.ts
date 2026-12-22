@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { brandName, nextLessonHeading } from "../lib/copy";
-import { FIRST_RUN_PROGRESS, toCatalogView } from "../lib/course/view";
+import { FIRST_RUN_PROGRESS, toCourseProgram } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
@@ -35,7 +35,7 @@ test.skip(
 );
 
 const stub = await fixtureCourse("zz-stub-course");
-const [stubLesson] = toCatalogView(stub, FIRST_RUN_PROGRESS).modules.flatMap(
+const [stubLesson] = toCourseProgram(stub, FIRST_RUN_PROGRESS).modules.flatMap(
   (module) => module.lessons,
 );
 if (stubLesson === undefined)

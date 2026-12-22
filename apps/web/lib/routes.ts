@@ -19,11 +19,6 @@ export function lessonPath(courseId: string, lessonId: string): string {
   return `${catalogPath(courseId)}/lessons/${lessonId}`;
 }
 
-/** The lesson on its task tab (components/lesson/lesson-panels.ts reads `?tab=task`). */
-export function lessonTaskPath(courseId: string, lessonId: string): string {
-  return `${lessonPath(courseId, lessonId)}?tab=task`;
-}
-
 // Exactly `/courses/<c>/lessons/<l>`: two non-empty segments and nothing after them.
 const LESSON_PATH = /^\/courses\/([^/]+)\/lessons\/[^/]+$/;
 

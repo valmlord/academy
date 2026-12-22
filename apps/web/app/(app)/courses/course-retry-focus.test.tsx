@@ -21,14 +21,12 @@ import {
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
-import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
-import NotFound from "../not-found";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
 
-// The retry focus guard on the real catalog and lesson pages under the real (app) layout (catalog AC18, lesson
-// AC19): the refresh answer is held, so a test can move focus after the press and before the answer commits.
-// The top bar is outside `main`, the retry's block on both pages.
+// The retry focus guard on the real lesson page under the real (app) layout (lesson AC19; the catalog's guard is
+// in (frame)/courses/catalog-page.test.tsx): the refresh answer is held, so a test can move focus after the press
+// and before the answer commits. The top bar is outside `main`, the retry's block.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -38,11 +36,6 @@ const SESSION: SessionData = {
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
-);
-// The catalog reads stored progress, and the real module's server-only import throws outside Next.
-vi.mock(
-  "@/lib/progress/server",
-  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -88,10 +81,6 @@ function catalogPath(courseId: string): string {
   return `/courses/${courseId}`;
 }
 
-function catalogPage(courseId: string): Promise<ReactElement> {
-  return CatalogPage({ params: Promise.resolve({ courseId }), searchParams: Promise.resolve({}) });
-}
-
 function lessonPage(courseId: string): Promise<ReactElement> {
   return LessonPage({
     params: Promise.resolve({ courseId, lessonId: FIRST_LESSON_ID }),
@@ -120,118 +109,6 @@ async function pressRetry(): Promise<void> {
 function userMenuButton(): HTMLElement {
   return within(screen.getByRole("banner")).getByRole("button", { name: SESSION.user.email });
 }
-
-function fixtureCourseLink(): HTMLElement {
-  return within(screen.getByRole("main")).getByRole("link", { name: "Fixture course" });
-}
-
-describe("the catalog retry focus guard", () => {
-  beforeEach(async () => {
-    await renderRetried(catalogPath(BROKEN_COURSE_ID), await catalogPage(BROKEN_COURSE_ID));
-  });
-
-  it("keeps focus on a Другие курсы link that remains when the course loads", async () => {
-    makeBrokenCourseReadable(fixture);
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    const linkBefore = fixtureCourseLink();
-    linkBefore.focus();
-    await releaseRetryAnswer();
-
-    expect(screen.getByRole("heading", { level: 1, name: "Broken course" })).toBeInTheDocument();
-    expect(document.activeElement).toBe(linkBefore);
-  });
-
-  it("keeps focus on a Другие курсы link that remains when the course fails again", async () => {
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    const linkBefore = fixtureCourseLink();
-    linkBefore.focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(linkBefore);
-  });
-
-  it("moves focus to the course h1 when the course loads and the focused Другие курсы link is gone", async () => {
-    makeBrokenCourseReadable(fixture);
-    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    fixtureCourseLink().focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: "Broken course" }),
-    );
-  });
-
-  it("moves focus to the error h1 when the course fails again and the focused Другие курсы link is gone", async () => {
-    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    fixtureCourseLink().focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: courseErrorTitle }),
-    );
-  });
-
-  it("keeps focus in the top bar when the course loads", async () => {
-    makeBrokenCourseReadable(fixture);
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    userMenuButton().focus();
-    await releaseRetryAnswer();
-
-    expect(screen.getByRole("heading", { level: 1, name: "Broken course" })).toBeInTheDocument();
-    expect(document.activeElement).toBe(userMenuButton());
-  });
-
-  it("keeps focus in the top bar when the course fails again", async () => {
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    userMenuButton().focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(userMenuButton());
-  });
-
-  it("moves focus to the course h1 when focus moved to main itself before the course loads", async () => {
-    makeBrokenCourseReadable(fixture);
-    queueRetryAnswer(await catalogPage(BROKEN_COURSE_ID));
-    await pressRetry();
-
-    screen.getByRole("main").focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: "Broken course" }),
-    );
-  });
-
-  it("focuses the not-found h1 after a catalog retry that ends on not-found, although focus moved to the top bar", async () => {
-    rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
-    vi.mocked(headers).mockResolvedValue(
-      new Headers({ [PATHNAME_HEADER]: catalogPath(BROKEN_COURSE_ID) }),
-    );
-    queueRetryAnswer(await NotFound());
-    await pressRetry();
-
-    userMenuButton().focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: notFoundTitle }),
-    );
-  });
-});
 
 describe("the lesson retry focus guard", () => {
   let courseYaml: string;

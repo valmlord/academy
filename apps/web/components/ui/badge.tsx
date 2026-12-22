@@ -5,15 +5,15 @@ import type * as React from "react";
 // Mirrors design/system/proto.css `.badge`: no fixed height (22px from padding and the text-xs line), the
 // radius-md corner, a 1px transparent border. Never interactive in #30, so no hover, focus or invalid
 // styles; the registry's focus utilities would also override the global focus ring. Only the variants a
-// page state uses are kept: secondary (module available, lesson in progress), outline (lesson
-// type), outline with the muted tone (module being prepared, lesson not started; proto
-// `[data-tone="muted"]`), success (lesson passed) and outline with the destructive tone (lesson
-// not passed).
+// page state uses are kept: default (the next-lesson marker of a lesson line, #525), secondary,
+// outline (lesson type), outline with the muted tone (proto `[data-tone="muted"]`), success and outline
+// with the destructive tone.
 const badgeVariants = cva(
   "inline-flex w-fit shrink-0 items-center gap-1 rounded-md border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap",
   {
     variants: {
       variant: {
+        default: "bg-primary text-primary-foreground",
         secondary: "bg-secondary text-secondary-foreground",
         outline: "border-border bg-transparent text-foreground",
         success: "bg-success text-success-foreground",

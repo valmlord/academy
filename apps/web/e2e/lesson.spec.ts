@@ -93,8 +93,8 @@ test("open a module, open a lesson, see the theory (issue I3, AC6)", async ({ pa
   const [firstSection] = sectionsOf(firstLesson.theory);
   if (firstSection === undefined) throw new Error("the first lesson's theory needs a ## section");
 
-  await page.goto(catalogPath(catalog.id));
-  await page.locator(`main ol a[href="#${module.id}"]`).click();
+  await page.goto(`${catalogPath(catalog.id)}#${module.id}`);
+  await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
   await page
     .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
     .getByRole("listitem")
