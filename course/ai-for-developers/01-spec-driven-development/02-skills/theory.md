@@ -33,7 +33,7 @@ Anthropic по написанию скиллов: "All reference files should li
 - **Спецификация agentskills.io.** `name` обязателен: 1-64 символа, строчные буквы, цифры и дефис,
   без дефиса по краям и без `--`, совпадает с именем каталога. `description` обязателен, 1-1024
   символа. Ещё есть `license`, `compatibility`, `metadata`, `allowed-tools` (экспериментальное).
-- **Claude Code 2.1.312.** Все поля необязательны, `name` по умолчанию равен имени каталога. Сверху
+- **Claude Code 2.1.311.** Все поля необязательны, `name` по умолчанию равен имени каталога. Сверху
   поля Claude Code (`disable-model-invocation`, `user-invocable`, `context`, `hooks` и другие, всего
   в таблице 20). Незнакомое поле Claude Code молча игнорирует, так что опечатка в имени поля не даёт
   ошибки. Булевы поля принимают `yes`, `no`, `on`, `off`, `1`, `0` в любом регистре, помимо `true`
@@ -51,7 +51,7 @@ Anthropic по написанию скиллов: "All reference files should li
 `disable-model-invocation`. Вывод: поле Claude Code ставьте только туда, где оно нужно, а скилл,
 который должен переноситься, держите на полях спецификации.
 
-## Кто вызывает скилл (Claude Code 2.1.312)
+## Кто вызывает скилл (Claude Code 2.1.311)
 
 | Frontmatter | Вы | Claude | Что в контексте |
 |---|---|---|---|
@@ -77,7 +77,7 @@ Claude Code: личные `~/.claude/skills/<имя>/SKILL.md`, проектны
 расходятся.
 
 `.agents/skills/` в проекте читают Codex, Cursor, Gemini CLI и GitHub Copilot. На странице скиллов
-Claude Code 2.1.312 этот каталог не упомянут, поэтому для Claude Code скилл кладут в
+Claude Code 2.1.311 этот каталог не упомянут, поэтому для Claude Code скилл кладут в
 `.claude/skills/`.
 
 **Плагин** это устанавливаемый набор скиллов, хуков и команд. В README Matt Pocock сказано: "A plugin
@@ -101,7 +101,7 @@ CLAUDE.md, правило грузится сразу или при работе
 
 ## Мост к уроку 1: скилл `verify`
 
-Claude Code 2.1.312: "When a session starts with a skill named `verify` or `simplify` in place,
+Claude Code 2.1.311: "When a session starts with a skill named `verify` or `simplify` in place,
 Claude Code's commit instructions tell Claude to run it right before each commit, except for changes
 to docs or tests" (с v2.1.286). Проектный скилл `verify` заменяет встроенный. Это инструкция модели,
 а не ворота харнесса: детерминированной проверкой остаются Stop-хук и CI. С

@@ -19,7 +19,7 @@ makes you the test suite."
 
 ## Лестница строгости
 
-Те же рекомендации (Claude Code 2.1.312) называют четыре способа, по тому, кто решает, что работа
+Те же рекомендации (Claude Code 2.1.311) называют четыре способа, по тому, кто решает, что работа
 готова; пятую ступень добавляет курс (в таблице рекомендаций CI стоит среди детерминированных
 проверок):
 
@@ -37,7 +37,7 @@ makes you the test suite."
 Детерминированы тесты, Stop-хук с командой и CI. Хук типа `prompt` или `agent` "asks *another
 model* to decide".
 
-## Stop-хук в Claude Code 2.1.312
+## Stop-хук в Claude Code 2.1.311
 
 Событие `Stop` срабатывает, когда основной агент закончил ответ (не при прерывании пользователем).
 На stdin приходит JSON, в нём среди прочего `stop_hook_active` и `last_assistant_message`.
@@ -66,8 +66,8 @@ model* to decide".
 
 ### Две тихие ловушки
 
-Документация: на Stop, "when your hook exits 2 with nothing on stdout and its stderr says a file is
-missing, such as `No such file or directory`, Claude Code treats the run as a non-blocking error".
+Документация: на Stop, "when stdout is blank and stderr contains `No such file` or `can't open` in
+any letter case, Claude Code assumes a missing script, so exit 2 is a non-blocking error".
 Это бьёт в двух местах (проверено на Python 3.11 и 3.12):
 
 1. Опечатка в пути скрипта в форме `python3 <путь>`: Python печатает `can't open file '...': [Errno
@@ -155,7 +155,7 @@ Böckeler): ответы, захардкоженные под входы тес�
 
 ## Справка (читать по необходимости)
 
-Исходы Stop-хука в Claude Code 2.1.312. "Объект" здесь это ровно один JSON-объект на stdout, который
+Исходы Stop-хука в Claude Code 2.1.311. "Объект" здесь это ровно один JSON-объект на stdout, который
 проходит проверку схемы; без `continue: false` (о нём ниже):
 
 | Код | stdout | Исход | Причина |

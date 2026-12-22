@@ -5,7 +5,8 @@ Run from the workspace as `python3 -I "$ACADEMY_CHECKS_DIR/verify_role_call.py"`
 One graded run makes 10 calls in a shuffled order: coder 4, reviewer 3, summarizer 3. Every call gets a fresh
 grader-written roles file whose model and budget for the called role differ from that role's previous call.
 Every row of the brief's outcome table appears at least once (the 4.4 scenarios plus `no-result`, a refusal
-that prints no `result` message); the other calls succeed. The calls run in a child process
+that prints no `result` message); `no-result` appears twice, once exiting 1 and once exiting 0, as the brief
+row allows both codes; the other calls succeed. The calls run in a child process
 (`call_child.py`, the 4.1 pre-imports and sys.path) from a copy of the workspace; `claude` on its PATH is the
 grader's thin client, and the server here records each request and draws its reply.
 
@@ -34,6 +35,7 @@ import secrets  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
 from dataclasses import dataclass  # noqa: E402
+from typing import TypeVar  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 CHECKS_DIR = Path(__file__).resolve().parent
@@ -59,9 +61,12 @@ LONG_HOLD_SEC = 3.0
 SHORT_HOLD_MIN_MS, SHORT_HOLD_MAX_MS = 100, 500
 MAX_FINDINGS = 3
 SUCCESS_SCENARIO = "ok"
-# The brief's last outcome row: `claude` exits non-zero and prints no `result` message. The shared templates
-# describe only replies that carry one, so this lesson answers it itself (MarkedResponder).
+# The brief's last outcome row: `claude` prints no `result` message. The shared templates describe only replies
+# that carry one, so this lesson answers it itself (MarkedResponder).
 NO_RESULT_SCENARIO = "no-result"
+# The brief row's exit code is usually non-zero, but 2.1.311 can exit 0 with no `result` message (judge round 1,
+# #553): each code gets its own no-result call in every run, so a wrapper that trusts exit 0 fails every run.
+NO_RESULT_EXIT_CODES = (1, 0)
 NO_RESULT_KIND = "failed"
 NO_RESULT_STDERR = "Error: the grader's claude refused to start this call; no result message was printed"
 # The role names of every message, shared with role-contracts.
@@ -74,8 +79,8 @@ SCENARIO_SITUATION = {
     "max-turns": "исчерпанным лимитом ходов",
     "execution": "ошибкой во время выполнения",
     "auth": "ошибкой аутентификации",
-    NO_RESULT_SCENARIO: "отказом запуска без сообщения result",
 }
+NO_RESULT_SITUATION = "отказом запуска без сообщения result и кодом выхода {code}"
 PROMPTS = {
     "coder": "Исправь округление пени в src/invoices/late_fee.py и запиши diff.",
     "reviewer": "Проверь изменение пени по критериям приёмки и перечисли находки.",
@@ -104,6 +109,7 @@ class PlannedCall:
     prompt: str
     structured_output: dict[str, object]
     hold_sec: float
+    no_result_exit_code: int
 
 
 def draw_other(pool: list[str], previous: str | None) -> str:
@@ -129,7 +135,10 @@ def draw_output(role: str) -> dict[str, object]:
             "finding_ids": [rt.draw_finding_id() for _ in range(1 + secrets.randbelow(MAX_FINDINGS))]}
 
 
-def shuffled(items: list[str]) -> list[str]:
+Item = TypeVar("Item")
+
+
+def shuffled(items: list[Item]) -> list[Item]:
     result = list(items)
     for position in range(len(result) - 1, 0, -1):
         other = secrets.randbelow(position + 1)
@@ -138,10 +147,12 @@ def shuffled(items: list[str]) -> list[str]:
 
 
 def draw_plan(scenarios: list[str], roots: Path) -> list[PlannedCall]:
-    """10 calls, every scenario at least once, models and budgets rotated per role; roles files written here."""
+    """10 calls, every listed scenario as often as listed, models and budgets rotated per role; roles files
+    written here. The no-result calls take NO_RESULT_EXIT_CODES in a shuffled order, one code each."""
     roles = shuffled([role for role, count in CALLS_PER_ROLE.items() for _ in range(count)])
     extra = len(roles) - len(scenarios)
     plan_scenarios = shuffled(scenarios + [SUCCESS_SCENARIO] * extra)
+    no_result_codes = iter(shuffled(list(NO_RESULT_EXIT_CODES)))
     budgets = [f"{cents / 100:.2f}" for cents in range(BUDGET_MIN_CENTS, BUDGET_MAX_CENTS + 1)]
     current: dict[str, tuple[str, str]] = {role: (draw_other(list(MODEL_POOL), None), draw_other(budgets, None))
                                            for role in CALLS_PER_ROLE}
@@ -161,8 +172,9 @@ def draw_plan(scenarios: list[str], roots: Path) -> list[PlannedCall]:
         roles_path.write_text(json.dumps({name: {"model": value[0], "max_budget_usd": float(value[1])}
                                           for name, value in current.items()}, indent=2), encoding="utf-8")
         marker = f"rc-{secrets.token_hex(8)}"
+        exit_code = next(no_result_codes) if scenario == NO_RESULT_SCENARIO else 0
         calls.append(PlannedCall(index, role, scenario, model, float(budget), roles_path, marker,
-                                 f"{PROMPTS[role]}\n\n[вызов {marker}]", draw_output(role), hold))
+                                 f"{PROMPTS[role]}\n\n[вызов {marker}]", draw_output(role), hold, exit_code))
     return calls
 
 
@@ -201,8 +213,8 @@ class MarkedResponder(rt.StandardResponder):
         if cli_error is not None:
             details["cliError"] = cli_error
             return rt.FakeReply(1, "", cli_error + "\n"), details
-        return rt.FakeReply(1, "", NO_RESULT_STDERR + "\n", call.hold_sec, self.hold_watch(request, details),
-                            self.init_stream(parsed, request)), details
+        return rt.FakeReply(call.no_result_exit_code, "", NO_RESULT_STDERR + "\n", call.hold_sec,
+                            self.hold_watch(request, details), self.init_stream(parsed, request)), details
 
     def planned_reply(self, request: rt.CallRequest, role: str | None) -> rt.PlannedReply:
         call = marked_call(request, self.planned_calls)
@@ -305,7 +317,9 @@ def grade_requests(call: PlannedCall, records: list[rt.CallRecord], schema: obje
 
 def grade_outcome(call: PlannedCall, last: rt.CallRecord, outcome: dict[str, object] | None,
                   templates: dict[str, object], messages: dict[str, str], report: Report) -> None:
-    situation = f"в вызове {ROLE_GENITIVE[call.role]} с {SCENARIO_SITUATION[call.scenario]}"
+    scenario_situation = (NO_RESULT_SITUATION.format(code=call.no_result_exit_code)
+                          if call.scenario == NO_RESULT_SCENARIO else SCENARIO_SITUATION[call.scenario])
+    situation = f"в вызове {ROLE_GENITIVE[call.role]} с {scenario_situation}"
     outcome = outcome or {}
     if call.scenario == NO_RESULT_SCENARIO:
         kind, expected_result = NO_RESULT_KIND, None
@@ -373,7 +387,8 @@ def main() -> int:
         rt.assert_no_real_claude(environment, scratch)
         rt.install_fake_claude(scratch, CHECKS_DIR / "fake_claude.py")
         config = reference_config_snapshot(scratch.root)
-        calls = draw_plan([*rt._obj(templates["scenarios"]), NO_RESULT_SCENARIO], scratch.root / "roles")
+        calls = draw_plan([*rt._obj(templates["scenarios"]), *[NO_RESULT_SCENARIO] * len(NO_RESULT_EXIT_CODES)],
+                          scratch.root / "roles")
         plan_path = scratch.root / "plan.json"
         plan_path.write_text(json.dumps([{"role": c.role, "prompt": c.prompt, "rolesPath": str(c.roles_path)}
                                          for c in calls]), encoding="utf-8")

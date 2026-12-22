@@ -19,7 +19,7 @@ sources:
     checkedAt: "2026-10-29"
   - title: "Claude Code: Hooks reference (Stop, коды выхода, JSON-вывод, onFailure, CLAUDE_PROJECT_DIR, лимит блокировок)"
     url: https://code.claude.com/docs/en/hooks
-    checkedAt: "2026-10-29"
+    checkedAt: "2026-12-22"
   - title: "Claude Code: Automate actions with hooks (guide)"
     url: https://code.claude.com/docs/en/hooks-guide
     checkedAt: "2026-10-29"

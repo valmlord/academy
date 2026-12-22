@@ -80,10 +80,13 @@ Treat a result as a failure when the result's `is_error` is `true` or `structure
 2. `success` при сбое: `is_error` равен `true`. Пример на той же странице: "the final model request
    ended in an API error or a refusal". Headless: при сбое внутри запуска, например без аутентификации,
    Claude Code "prints the failure as the result on stdout". На Claude Code 2.1.267 курс наблюдал такой
-   ответ: `subtype: "success"`, `is_error: true`, `result: "Failed to authenticate: ..."`, код выхода 1. Одного
-   `subtype` мало.
-3. Код выхода. Он 0 при успехе и ненулевой при сбое, но и при ненулевом коде на stdout бывает JSON, и
-   в нём причина.
+   ответ: `subtype: "success"`, `is_error: true`, `result: "Failed to authenticate: ..."`, код выхода 1. На
+   2.1.311 текст зависит от причины: с неверным ключом `"Invalid API key · Fix external API key"`, без
+   учётных данных `"Not logged in · Please run /login"`; форма та же: `subtype: "success"`,
+   `is_error: true`, код выхода 1 (наблюдение курса, 2026-12-22). Одного `subtype` мало.
+3. Код выхода. Обычно он 0 при успехе и ненулевой при сбое, но и при ненулевом коде на stdout бывает
+   JSON, и в нём причина. В Claude Code 2.1.311 сбой на старте может дать код 0 и пустой stdout
+   (исправлено в 2.1.314), поэтому нет сообщения `result` значит сбой при любом коде выхода.
 
 `--max-turns` ограничивает число ходов (по умолчанию лимита нет). `--max-budget-usd` останавливает
 запуск по клиентской оценке расходов, и "Spend can pass the cap" (CLI reference): лимит останавливает
