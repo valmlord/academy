@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { moduleLessonsHeading } from "@/lib/copy";
+import { closeLabel, moduleLessonsHeading } from "@/lib/copy";
 import { LessonsSheet } from "./lessons-sheet";
 
 // jsdom follows no link; the press itself is what closes the Sheet.
@@ -60,5 +60,14 @@ describe("LessonsSheet", () => {
     });
 
     expect(screen.getByRole("dialog", { name: moduleLessonsHeading })).toBeInTheDocument();
+  });
+
+  it("ends the dialog with the shared Sheet's close button named by closeLabel, after the list (D8)", async () => {
+    const dialog = await open(renderSheet());
+
+    const focusable = dialog.querySelectorAll("a, button");
+    expect(focusable[focusable.length - 1]).toBe(
+      within(dialog).getByRole("button", { name: closeLabel }),
+    );
   });
 });

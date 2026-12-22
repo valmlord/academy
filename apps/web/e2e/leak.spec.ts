@@ -12,7 +12,7 @@ import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { hasStep, lessonSteps } from "../lib/lesson-steps/steps";
-import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
+import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { checkRowTitles, REPO_COURSE_ROOT, repoCatalog, repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
@@ -174,6 +174,20 @@ test("the catalog serves no grader fragment", async ({ page, baseURL }) => {
 
   await page.goto(catalogPath(catalog.id));
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
+  await capture.settle(page);
+
+  expectNoLeak(capture);
+});
+
+test("my courses serves no grader fragment", async ({ page, baseURL }) => {
+  test.setTimeout(TEST_TIMEOUT_MS);
+  const catalog = await repoCatalog();
+  const capture = await startCapture(page, baseURL);
+
+  await page.goto(MY_COURSES_PATH);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: catalog.title, exact: true }),
+  ).toBeVisible();
   await capture.settle(page);
 
   expectNoLeak(capture);

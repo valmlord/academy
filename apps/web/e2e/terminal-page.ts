@@ -13,6 +13,7 @@ import { lessonPath } from "../lib/routes";
 import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { type RepoLesson, repoLessons } from "./course";
 import { runningStatusPattern } from "./running-status";
+import { setTheme } from "./theme";
 
 // Shared by the specs that drive a lesson's terminal (#32 design 10.5). Not a spec file itself, so neither
 // Playwright project matches it.
@@ -184,15 +185,6 @@ export function dialogButton(dialog: Locator, name: string): Locator {
   return dialog.getByRole("button", { name, exact: true });
 }
 
-/** Waits until `<html>` carries the applied theme. */
-export async function expectTheme(page: Page, colorScheme: "light" | "dark"): Promise<void> {
-  if (colorScheme === "dark") {
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  } else {
-    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-  }
-}
-
 /** One screenshot per theme at the current viewport, each taken once `<html>` carries the applied theme. */
 async function screenshotThemes(
   page: Page,
@@ -200,10 +192,10 @@ async function screenshotThemes(
   prefix: string,
   width: number,
 ): Promise<void> {
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await expectTheme(page, colorScheme);
-    await page.screenshot({ path: join(directory, `${prefix}-${width}-${colorScheme}.png`) });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await page.screenshot({ path: join(directory, `${prefix}-${width}-${theme}.png`) });
   }
 }
 
@@ -225,7 +217,7 @@ export async function screenshotWidthsAndThemes(
     .getByRole("tab", { name: environmentPaneTabLabel })
     .click();
   await screenshotThemes(page, directory, prefix, 375);
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
-  await expectTheme(page, "light");
+  await page.emulateMedia({ reducedMotion: null });
+  await setTheme(page, "light");
   await page.setViewportSize({ width: 1280, height: 720 });
 }

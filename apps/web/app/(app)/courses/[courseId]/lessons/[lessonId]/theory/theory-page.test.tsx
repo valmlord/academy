@@ -1,14 +1,17 @@
 import { rmSync } from "node:fs";
 import { type BoundFunctions, type queries, render, screen, within } from "@testing-library/react";
+import { ContrastIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import {
   breadcrumbLabel,
   courseErrorTitle,
+  lessonInProgressLabel,
   lessonNotStartedLabel,
   lessonTextErrorTitle,
   moduleLessonsHeading,
   moduleNavigationLabel,
+  moduleUncountedLessonsNote,
   quizPassedMark,
   railLessonStatusText,
   stepLinkLabels,
@@ -159,6 +162,25 @@ describe("the theory step page", () => {
       "aria-current",
       "page",
     );
+  });
+
+  // The rail draws the course page's own status set and module line (components/course/), so an in-progress
+  // lesson has the half-filled icon and first-lesson, which has no counted check, gets the module's caption.
+  it("draws an in-progress lesson with the course page's status icon and the module line's uncounted caption", async () => {
+    useStoredProgress({
+      kind: "read",
+      progress: new Map([[FIXTURE_COURSE_ID, new Map([["second-lesson", "in-progress"]])]]),
+    });
+
+    await renderTheory();
+
+    const lessonLink = rail().getByRole("link", {
+      name: `02. Second lesson${railLessonStatusText(lessonInProgressLabel)}`,
+    });
+    expect(lessonLink.querySelector("svg")?.innerHTML).toBe(
+      render(<ContrastIcon />).container.querySelector("svg")?.innerHTML,
+    );
+    expect(rail().getByText(moduleUncountedLessonsNote(1))).toBeInTheDocument();
   });
 
   it("marks the quiz step passed from this lesson's check state", async () => {

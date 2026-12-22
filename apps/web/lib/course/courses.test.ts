@@ -15,8 +15,8 @@ import {
   type CourseLookup,
   type ListedCourseRead,
   readCourseById,
+  readCourseList,
   readEveryCourse,
-  readOtherCourses,
 } from "./courses";
 import { CourseReadError, describeCourseFailure } from "./errors";
 import { nodeCourseFs } from "./node-fs";
@@ -194,28 +194,38 @@ describe("readEveryCourse", () => {
   });
 });
 
-describe("readOtherCourses", () => {
-  it("names the other courses in list order by their course.yaml alone, a failing one by its id", async () => {
+describe("readCourseList", () => {
+  it("names every listed course in list order by its course.yaml alone, a failing one by no title", async () => {
     // A course.yaml whose one module does not exist: a read of its modules would fail this course.
     fixture.write(
       "aaa-course/course.yaml",
       "id: aaa-course\ntitle: Aaa course\ndescription: A course with no module directory.\nmodules:\n  - 00-missing\n",
     );
+    // A directory outside the course id form names no course and is not opened.
+    mkdirSync(fixture.path("Not A Course"));
     const { fs, calls } = recordingCourseFs();
 
-    const others = await readOtherCourses(fixtureSource(fixture.root, fs), FIXTURE_COURSE_ID);
+    const list = await readCourseList(fixtureSource(fixture.root, fs));
 
-    expect(others).toEqual({
+    expect(list).toEqual({
       kind: "courses",
       courses: [
         { id: "aaa-course", title: "Aaa course" },
         { id: BROKEN_COURSE_ID, title: undefined },
+        { id: FIXTURE_COURSE_ID, title: "Fixture course" },
       ],
     });
     expect(calls).toEqual([
       LISTING,
       'readText "aaa-course/course.yaml"',
       'readText "broken-course/course.yaml"',
+      'readText "fixture-course/course.yaml"',
     ]);
+  });
+
+  it("returns the root failure of a missing root", async () => {
+    const list = await readCourseList(fixtureSource(path.join(emptyRoot(), "absent")));
+
+    expect(list.kind).toBe("root-failure");
   });
 });

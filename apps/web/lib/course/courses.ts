@@ -36,14 +36,14 @@ export type EveryCourse =
   | { kind: "courses"; courses: ListedCourseRead[] }
   | { kind: "root-failure"; error: CourseRootReadError };
 
-export interface OtherCourse {
+export interface ListedCourseName {
   id: string;
   /** The title of the course's own `course.yaml`; `undefined` when that file fails `readCourseFile`. */
   title: string | undefined;
 }
 
-export type OtherCourseList =
-  | { kind: "courses"; courses: OtherCourse[] }
+export type CourseList =
+  | { kind: "courses"; courses: ListedCourseName[] }
   | { kind: "root-failure"; error: CourseRootReadError };
 
 type RootListing =
@@ -169,20 +169,16 @@ export async function readEveryCourse(source: CourseSource): Promise<EveryCourse
 }
 
 /**
- * The listed courses other than `courseId`, in list order, each with the title of its `course.yaml` when
- * `readCourseFile` accepts that file. One listing; a name not in the course id form is left out, and for every
- * other name `readCourseFile` opens that course's `course.yaml` alone, so no module of another course is read.
- * `courseId` is only compared with listed names.
+ * Every listed course in list order, each with the title of its `course.yaml` when `readCourseFile` accepts that
+ * file. One listing; a name not in the course id form is left out, and for every other name `readCourseFile` opens
+ * that course's `course.yaml` alone, so no module is read.
  */
-export async function readOtherCourses(
-  source: CourseSource,
-  courseId: string,
-): Promise<OtherCourseList> {
+export async function readCourseList(source: CourseSource): Promise<CourseList> {
   const listing = await listRoot(source);
   if (listing.kind === "root-failure") return listing;
-  const courses: OtherCourse[] = [];
+  const courses: ListedCourseName[] = [];
   for (const name of listing.names) {
-    if (name === courseId || !isCourseIdForm(name)) continue;
+    if (!isCourseIdForm(name)) continue;
     const read = await readCourseFile(source.fs, listing.root, name);
     courses.push({ id: name, title: read.kind === "course-file" ? read.course.title : undefined });
   }

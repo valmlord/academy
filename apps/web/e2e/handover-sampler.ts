@@ -78,7 +78,8 @@ export function installHandoverSampler({ key, windowMs }: SamplerOptions): void 
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
         return;
       const link = event.target instanceof Element ? event.target.closest("a") : null;
-      if (link === null || link.closest("header") === null) return;
+      // The home links are the brand in the header, the homeTitle link in the sidebar nav and in the menu Sheet's nav (#530).
+      if (link === null || link.closest("header, nav") === null) return;
       if (new URL(link.href).pathname !== "/") return;
       if ((link.target !== "" && link.target !== "_self") || link.hasAttribute("download")) return;
       const start = performance.now();

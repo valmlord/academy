@@ -6,6 +6,9 @@
 
 import { LESSON_STEPS, type LessonStep } from "./lesson-steps/steps";
 
+/** The my-courses page (design/flows/frame-and-steps.md A525-13). */
+export const MY_COURSES_PATH = "/courses";
+
 export function catalogPath(courseId: string): string {
   return `/courses/${courseId}`;
 }
@@ -16,11 +19,6 @@ export function moduleAnchorPath(courseId: string, moduleId: string): string {
 
 export function lessonPath(courseId: string, lessonId: string): string {
   return `${catalogPath(courseId)}/lessons/${lessonId}`;
-}
-
-/** The lesson on its task tab (components/lesson/lesson-panels.ts reads `?tab=task`). */
-export function lessonTaskPath(courseId: string, lessonId: string): string {
-  return `${lessonPath(courseId, lessonId)}?tab=task`;
 }
 
 // #531's block: the step pages (A525-2).

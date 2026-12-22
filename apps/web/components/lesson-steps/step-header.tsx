@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
+import { OutcomesDisclosure } from "@/components/course/outcomes-disclosure";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,7 +16,6 @@ import type { LessonStep } from "@/lib/lesson-steps/steps";
 import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
 import { LessonsSheet } from "./lessons-sheet";
 import { NextLink, type NextLinkVariant } from "./next-link";
-import { OutcomesDisclosure } from "./outcomes-disclosure";
 import { StepArrival } from "./step-arrival";
 
 /** The step h1: the focus target of a step change and of a course-error retry that reaches a step page. */

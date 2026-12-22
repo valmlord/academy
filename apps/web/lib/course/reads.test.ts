@@ -98,25 +98,28 @@ describe("createCourseReads", () => {
     ]);
   });
 
-  it("logs the root line for the other courses of a missing root", async () => {
+  it("logs the root line for the course list of a missing root", async () => {
     const { reads, lines } = readsOver({
       fs: nodeCourseFs,
       root: () => path.join(emptyRoot(), "absent"),
     });
 
-    await reads.otherCourses(FIXTURE_COURSE_ID);
+    await reads.courseList();
 
     expect(lines).toEqual(["web: course read failed: root: .: missing"]);
   });
 
-  it("logs nothing for a failing other course", async () => {
+  it("logs nothing for a failing course in the course list", async () => {
     const { reads, lines } = readsOver(fixtureSource(fixture.root));
 
-    const others = await reads.otherCourses(FIXTURE_COURSE_ID);
+    const list = await reads.courseList();
 
-    expect(others).toEqual({
+    expect(list).toEqual({
       kind: "courses",
-      courses: [{ id: BROKEN_COURSE_ID, title: undefined }],
+      courses: [
+        { id: BROKEN_COURSE_ID, title: undefined },
+        { id: FIXTURE_COURSE_ID, title: "Fixture course" },
+      ],
     });
     expect(lines).toEqual([]);
   });

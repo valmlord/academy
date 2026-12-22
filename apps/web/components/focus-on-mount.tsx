@@ -4,18 +4,23 @@ import { useEffect } from "react";
 import { takeAnyRetryFocus, takeRetryFocus } from "./retry-button";
 
 export interface FocusOnMountProps {
-  /** The element to focus. */
+  /** The success target id the retry left in its flag. */
   id: string;
+  /**
+   * The element to focus instead of `id`: the dashboard's retry names the Card heading, and a load that shows no
+   * Card moves focus to main (dashboard Interactions).
+   */
+  targetId?: string;
 }
 
 /**
  * Rendered next to a retry's success target: focuses it when a retry pressed on this pathname left its id in the
  * flag and the retry focus guard allows it.
  */
-export function FocusOnMount({ id }: FocusOnMountProps): null {
+export function FocusOnMount({ id, targetId }: FocusOnMountProps): null {
   useEffect(() => {
-    if (takeRetryFocus(id)) document.getElementById(id)?.focus();
-  }, [id]);
+    if (takeRetryFocus(id)) document.getElementById(targetId ?? id)?.focus();
+  }, [id, targetId]);
   return null;
 }
 

@@ -1,5 +1,11 @@
 import type { CourseTree } from "../course/read";
-import { findLesson, isLessonVisible, NO_LESSON_STATUSES, toDashboardView } from "../course/view";
+import {
+  findLesson,
+  isLessonVisible,
+  type ModuleLineView,
+  NO_LESSON_STATUSES,
+  toDashboardView,
+} from "../course/view";
 import type { CheckStateView } from "../progress/check-state";
 import { type LessonOutcome, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
@@ -11,16 +17,6 @@ import { type LessonStep, lessonSteps, StepOutsideCourseError } from "./steps";
 // status, and only the current lesson opens into its step links with marks from its own check
 // state, because no bulk read of other lessons' check states exists. A failed progress read shows
 // the rows without status and no module line.
-
-/**
- * Stand-in for #530's `ModuleLineView` (lib/course/view.ts there), same shape, so the merge of main
- * replaces it with the import: the count over the module's counted lessons and the number of
- * visible lessons with no counted check, or that number alone when the module has no counted
- * lesson.
- */
-export type ModuleLineView =
-  | { kind: "count"; passed: number; total: number; uncounted: number }
-  | { kind: "uncounted"; uncounted: number };
 
 /** Quiz: passed, or closed without a pass. Practice: passed only. */
 export type StepMark = "passed" | "not-passed";

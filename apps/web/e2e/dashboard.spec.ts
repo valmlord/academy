@@ -1,26 +1,31 @@
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   brandName,
+  darkSchemeLabel,
   durationLabel,
   homeTitle,
-  lessonTypeLabels,
-  modulePreparingLabel,
   moduleProgressLabel,
+  moduleUncountedLessonsNote,
+  myCoursesTitle,
   nextLessonHeading,
+  noModuleLessonsMessage,
   noPassedLessonsMessage,
   notificationsHeading,
+  programHeading,
   progressValueText,
   sessionExpiredMessage,
   signInAgainLabel,
   skipLinkLabel,
   startLessonLabel,
 } from "../lib/copy";
+import { lessonLineTitle, moduleHeading } from "../lib/course/line-text";
 import type { LessonNode, ModuleNode } from "../lib/course/read";
 import { isLessonVisible } from "../lib/course/view";
 import { countedCheckCount } from "../lib/progress/rules";
-import { catalogPath, lessonPath } from "../lib/routes";
-import { repoCourse, repoDashboard } from "./course";
+import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
+import { repoCatalog, repoCourse, repoCourses, repoDashboard } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebarLink } from "./frame";
 import {
   boundaryPrefetchOfRootEnded,
   failFullPrefetchAtNavigation,
@@ -44,12 +49,13 @@ function isCountedVisible(module: ModuleNode, node: LessonNode): boolean {
   return isLessonVisible(module, node) && countedCheckCount(node.lesson) >= 1;
 }
 
-test("the dashboard shows the first-run Card, course line and module rows (AC1, AC3, AC4)", async ({
+test("D1 the dashboard shows the first-run Card, the course line, Мои курсы and the program (AC1-AC4)", async ({
   page,
   baseURL,
 }) => {
   if (baseURL === undefined) throw new Error("baseURL is not configured in playwright.config.ts");
   const dashboard = await repoDashboard();
+  const program = await repoCatalog();
   // The expected Card comes from the course tree, not from toDashboardView, so a wrong choice of the next
   // lesson in the dashboard view cannot also move the expectation (AC1 as amended by D6: the first visible
   // lesson with a counted check).
@@ -76,28 +82,60 @@ test("the dashboard shows the first-run Card, course line and module rows (AC1, 
   const card = page.getByRole("region", { name: nextLessonHeading });
   await expect(card.getByText(course.title, { exact: true })).toBeVisible();
   await expect(card.getByText(next.title, { exact: true })).toBeVisible();
-  await expect(card.getByText(firstModule.module.title, { exact: true })).toBeVisible();
-  await expect(card.getByText(lessonTypeLabels[next.type], { exact: true })).toBeVisible();
+  await expect(card.getByText(next.outcomes[0] ?? "", { exact: true })).toBeVisible();
   await expect(card.getByText(durationLabel(next.estimatedMinutes), { exact: true })).toBeVisible();
   await expect(card.getByRole("link", { name: startLessonLabel })).toHaveAttribute(
     "href",
     lessonPath(dashboard.courseId, next.id),
   );
-  const courseBlock = page.getByRole("region", { name: course.title, exact: true });
-  await expect(courseBlock.getByText(noPassedLessonsMessage, { exact: true })).toBeVisible();
-  await expect(
-    courseBlock.getByRole("progressbar", { name: noPassedLessonsMessage }),
-  ).toHaveAttribute("aria-valuetext", progressValueText(0, dashboard.totalLessons));
-  const rows = courseBlock.locator("ul > li");
-  await expect(rows).toHaveCount(dashboard.modules.length);
-  for (const [index, module] of dashboard.modules.entries()) {
-    const link = rows.nth(index).getByRole("link");
-    await expect(link).toHaveAttribute("href", `${catalogPath(dashboard.courseId)}#${module.id}`);
-    await expect(link).toContainText(module.title);
-    await expect(link).toContainText(
-      module.isAvailable ? moduleProgressLabel(0, module.lessonCount) : modulePreparingLabel,
-    );
+  const main = page.locator("main");
+  await expect(main.getByText(noPassedLessonsMessage, { exact: true })).toBeVisible();
+  await expect(main.getByRole("progressbar", { name: noPassedLessonsMessage })).toHaveAttribute(
+    "aria-valuetext",
+    progressValueText(0, dashboard.totalLessons),
+  );
+  await expect(main.getByRole("link", { name: myCoursesTitle, exact: true })).toHaveAttribute(
+    "href",
+    MY_COURSES_PATH,
+  );
+  const programRegion = page.getByRole("region", { name: programHeading });
+  await expect(programRegion.getByRole("heading", { level: 3 })).toHaveText(
+    course.modules.map((module) =>
+      moduleHeading({ number: module.number, title: module.module.title }),
+    ),
+  );
+  for (const module of program.modules) {
+    const section = programRegion.getByRole("region", { name: moduleHeading(module), exact: true });
+    if (module.line === null) {
+      await expect(section.getByText(noModuleLessonsMessage, { exact: true })).toBeVisible();
+    } else {
+      if (module.line.kind === "count") {
+        await expect(
+          section.getByText(moduleProgressLabel(0, module.line.total), { exact: true }),
+        ).toBeVisible();
+      }
+      if (module.line.uncounted >= 1) {
+        await expect(
+          section.getByText(moduleUncountedLessonsNote(module.line.uncounted), { exact: true }),
+        ).toBeVisible();
+      } else {
+        await expect(section.locator("p")).toHaveCount(module.line.kind === "count" ? 1 : 0);
+      }
+    }
+    for (const lesson of module.lessons) {
+      await expect(
+        section.getByRole("link").filter({ hasText: lessonLineTitle(lesson) }),
+      ).toHaveAttribute("href", lessonPath(program.id, lesson.id));
+    }
   }
+  const marker = programRegion.getByText(nextLessonHeading, { exact: true });
+  await expect(marker).toHaveCount(1);
+  // `has` is queried inside each link, so the marker locator is page-relative there, not programRegion-relative.
+  await expect(
+    programRegion
+      .getByRole("link")
+      .filter({ has: page.getByText(nextLessonHeading, { exact: true }) }),
+  ).toHaveAttribute("href", lessonPath(dashboard.courseId, next.id));
   await expect(page.getByRole("button", { name: credentials().email, exact: true })).toBeVisible();
   const staticResponses = responses.filter((r) =>
     new URL(r.url()).pathname.startsWith("/_next/static/"),
@@ -112,22 +150,25 @@ test("the dashboard shows the first-run Card, course line and module rows (AC1, 
   expect(horizontalOverflow, "horizontal scroll at 375").toBeLessThanOrEqual(0);
 });
 
-test("Tab order runs through the top bar, the start button, the course heading link and the module rows", async ({
+test("D2 Tab order runs through the top bar, the sidebar, the start button, Мои курсы and the lesson lines", async ({
   page,
 }) => {
-  const dashboard = await repoDashboard();
-  const course = await repoCourse();
+  const program = await repoCatalog();
+  const courses = await repoCourses();
   await page.goto("/");
   // Not the h1: it is in the page shell, so the loading state shows it too (#334).
   await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
   const expected = [
     skipLinkLabel,
     brandName,
-    homeTitle,
+    darkSchemeLabel,
     credentials().email,
+    homeTitle,
+    myCoursesTitle,
+    ...courses.map((listed) => listed.title),
     startLessonLabel,
-    course.title,
-    ...dashboard.modules.map((module) => module.title),
+    myCoursesTitle,
+    ...program.modules.flatMap((module) => module.lessons.map(lessonLineTitle)),
   ];
 
   const visited: string[] = [];
@@ -140,40 +181,7 @@ test("Tab order runs through the top bar, the start button, the course heading l
   expect(visited).toEqual(expected);
 });
 
-test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
-  await waitForHydration(page.getByRole("link", { name: startLessonLabel }), "hydrated before F6");
-
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: startLessonLabel })).toBeFocused();
-  await page.keyboard.press("Shift+F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-});
-
-test("a ready module row opens its catalog section with the heading focused (AC5)", async ({
-  page,
-}) => {
-  const course = await repoCourse();
-  const dashboard = await repoDashboard();
-  const module = dashboard.modules.find((candidate) => candidate.isAvailable);
-  if (module === undefined) throw new Error("the course needs an available module");
-
-  await page.goto("/");
-  await page
-    .getByRole("region", { name: course.title, exact: true })
-    .locator("ul > li")
-    .filter({ hasText: module.title })
-    .getByRole("link")
-    .click();
-
-  await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
-  expect(new URL(page.url()).hash).toBe(`#${module.id}`);
-});
-
-test("a rejected session fills the existing alert container without moving focus (AC10)", async ({
+test("a rejected session fills the existing alert container without moving focus (F2.1)", async ({
   page,
 }) => {
   let release: () => void = () => undefined;
@@ -202,19 +210,6 @@ test("a rejected session fills the existing alert container without moving focus
     "/sign-in?next=%2F",
   );
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(focusedBefore);
-});
-
-test.describe("dark system", () => {
-  test.use({ colorScheme: "dark" });
-
-  test("follows the system colour scheme", async ({ page }) => {
-    await page.goto("/");
-    const html = page.locator("html");
-
-    await expect(html).toHaveClass(/(^|\s)dark(\s|$)/);
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  });
 });
 
 test("skip link is the first stop and moves focus to main, which draws the inset ring", async ({
@@ -255,7 +250,7 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
   await prefetchEnded;
 
   await holdDashboardRead(page.context(), LOADING_STATE_HOLD_MS);
-  const homeLink = page.getByRole("banner").getByRole("link", { name: homeTitle });
+  const homeLink = sidebarLink(page, homeTitle);
   await homeLink.click();
   const skeletons = page.locator('[data-slot="skeleton"]');
   await expect(skeletons.first()).toBeVisible();
@@ -280,7 +275,7 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
 // and whether an aria-hidden ancestor covers each one when the observer sees it.
 const SKELETON_RECORD = "__dashboardSkeletons";
 
-test("the first load shows seven aria-hidden Skeletons after the h1 and the empty status container until the dashboard renders (AC68, AC73)", async ({
+test("the first load shows seven aria-hidden Skeletons after the h1 and the empty status container until the dashboard renders (#334 AC68, #334 AC73)", async ({
   page,
 }) => {
   await page.addInitScript((key) => {
@@ -367,7 +362,8 @@ test("the Card and top bar walk announces the lesson title, then the home title 
   // cannot pass: no announcement yet, and the home title.
   await expect.poll(heard).toEqual({ announced: [next.title], title: next.title });
 
-  await page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }).click();
+  // A lesson page has no sidebar: the brand link is its one link to / in view.
+  await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();
   await page.waitForURL("/");
 
   await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
@@ -401,7 +397,7 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
     walkOn: async (page) => ({
       from: catalogPath((await repoCourse()).id),
       path: "/",
-      link: page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }),
+      link: sidebarLink(page, homeTitle),
       title: homeTitle,
     }),
   },

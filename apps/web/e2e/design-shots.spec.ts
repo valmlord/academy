@@ -1,8 +1,8 @@
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, homeTitle, nextLessonHeading } from "../lib/copy";
-import { FIRST_RUN_PROGRESS, toCatalogView } from "../lib/course/view";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { brandName, nextLessonHeading } from "../lib/copy";
+import { FIRST_RUN_PROGRESS, toCourseProgram } from "../lib/course/view";
+import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -11,8 +11,9 @@ import {
   holdDashboardRead,
   LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
+import { storeTheme } from "./theme";
 
-// Screenshots of the dashboard, catalog, lesson and not-found pages for the design conformance check
+// Screenshots of the dashboard, my courses, catalog, lesson and not-found pages for the design conformance check
 // (ADR-0006 item 5), against a stack whose web serves an export of tests/fixtures/course-root. A file of its
 // own, so the several-course run's report never counts these tests. Each shot comes from a fresh context
 // created with its colour scheme and viewport, after <html> was checked to carry the `dark` class in the dark
@@ -34,7 +35,7 @@ test.skip(
 );
 
 const stub = await fixtureCourse("zz-stub-course");
-const [stubLesson] = toCatalogView(stub, FIRST_RUN_PROGRESS).modules.flatMap(
+const [stubLesson] = toCourseProgram(stub, FIRST_RUN_PROGRESS).modules.flatMap(
   (module) => module.lessons,
 );
 if (stubLesson === undefined)
@@ -55,6 +56,7 @@ const PAGES: ShotPage[] = [
       what: "the next-lesson Card before the shot (absent while loading, on a root read error, or when no course has a next lesson)",
     },
   },
+  { slug: "my-courses", url: MY_COURSES_PATH },
   { slug: "catalog", url: catalogPath(stub.id) },
   { slug: "lesson", url: lessonPath(stub.id, stubLesson.id) },
   { slug: "not-found", url: lessonPath(stub.id, "no-such-lesson") },
@@ -69,11 +71,11 @@ for (const { slug, url, revealed } of PAGES) {
       test(`writes ${slug}/app-${width}-${theme}.png from ${url}`, async ({ browser }) => {
         if (shotsDir === undefined) throw new NoShotsDirError();
         const context = await browser.newContext({
-          colorScheme: theme,
           viewport: { width, height: SHOT_HEIGHT },
           storageState: STORAGE_STATE,
         });
         try {
+          await storeTheme(context, theme);
           const page = await context.newPage();
           await useOwnBucket(page);
           trackLoadFailures(page);
@@ -110,11 +112,11 @@ for (const width of WIDTHS) {
     }) => {
       if (shotsDir === undefined) throw new NoShotsDirError();
       const context = await browser.newContext({
-        colorScheme: theme,
         viewport: { width, height: SHOT_HEIGHT },
         storageState: STORAGE_STATE,
       });
       try {
+        await storeTheme(context, theme);
         const page = await context.newPage();
         await useOwnBucket(page);
         trackLoadFailures(page);
@@ -127,7 +129,7 @@ for (const width of WIDTHS) {
         await prefetchEnded;
         await holdDashboardRead(context, LOADING_STATE_HOLD_MS);
         const clickedAt = Date.now();
-        await page.getByRole("banner").getByRole("link", { name: homeTitle }).click();
+        await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();
         const skeletons = page.locator('[data-slot="skeleton"]');
         await expect(skeletons.first()).toBeVisible();
 

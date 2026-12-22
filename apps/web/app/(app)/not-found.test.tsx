@@ -4,9 +4,18 @@ import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseError } from "@/components/course-error";
 import { FocusOnMount } from "@/components/focus-on-mount";
+import { FrameCoursesProvider } from "@/components/frame/frame-courses";
 import { LESSON_TITLE_ID } from "@/components/lesson/lesson-header";
 import { takeAnyRetryFocus } from "@/components/retry-button";
-import { notFoundSentence, notFoundTitle, openCourseLabel, retryLabel } from "@/lib/copy";
+import {
+  homeTitle,
+  menuLabel,
+  myCoursesTitle,
+  notFoundSentence,
+  notFoundTitle,
+  openCourseLabel,
+  retryLabel,
+} from "@/lib/copy";
 import { PATHNAME_HEADER } from "@/lib/next-path";
 import { getSession } from "@/lib/session";
 import {
@@ -22,7 +31,11 @@ import NotFound from "./not-found";
 // same with a state update, so the transition ends in the commit that shows the new view.
 let refreshOutcome: () => void = () => undefined;
 const refresh = vi.fn(() => refreshOutcome());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+// The frame's sidebar reads the pathname; the tests set it through the history, as a navigation would.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+  usePathname: () => window.location.pathname,
+}));
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock(
   "@/lib/course/server",
@@ -31,7 +44,7 @@ vi.mock(
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 
 const COURSE_ID = FIXTURE_COURSE_ID;
-// The catalog page's h1 id (app/(app)/courses/[courseId]/page.tsx): a page file cannot export it.
+// The catalog page's h1 id (app/(app)/(frame)/courses/[courseId]/page.tsx): a page file cannot export it.
 const CATALOG_TITLE_ID = "course-title";
 
 let fixture: CourseFixture;
@@ -135,6 +148,23 @@ describe("NotFound", () => {
       );
     },
   );
+
+  it("draws the frame's sidebar with the provided courses and no current place (not-found AC5)", async () => {
+    const path = "/courses/no-such-course";
+    window.history.replaceState(null, "", path);
+    requestPath(path);
+    const courses = [{ id: COURSE_ID, name: "Fixture course" }];
+
+    render(<FrameCoursesProvider courses={courses}>{await NotFound()}</FrameCoursesProvider>);
+
+    const sidebar = screen.getByRole("navigation", { name: menuLabel });
+    expect(
+      within(sidebar)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([homeTitle, myCoursesTitle, ...courses.map((course) => course.name)]);
+    expect(sidebar.querySelector("[aria-current]")).toBeNull();
+  });
 
   it("titles the document with the text of its h1", async () => {
     render(await NotFound());

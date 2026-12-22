@@ -32,14 +32,8 @@ export function LessonsSheet({ children }: { children: ReactNode }): ReactElemen
       <SheetTrigger asChild>
         <Button variant="outline">{moduleLessonsHeading}</Button>
       </SheetTrigger>
-      {/* Radix would name the dialog by its own generated id; the title carries this one instead. The Sheet has a
-          title and no description. */}
-      <SheetContent
-        side="right"
-        aria-labelledby={titleId}
-        aria-describedby={undefined}
-        onOpenAutoFocus={focusFirstLink}
-      >
+      {/* Radix would name the dialog by its own generated id; the title carries this one instead. */}
+      <SheetContent side="right" aria-labelledby={titleId} onOpenAutoFocus={focusFirstLink}>
         <SheetHeader>
           <SheetTitle id={titleId}>{moduleLessonsHeading}</SheetTitle>
         </SheetHeader>

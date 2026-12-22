@@ -19,6 +19,7 @@ import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { REPO_COURSE_ROOT, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { storeTheme } from "./theme";
 
 // Screenshots of the lesson step pages for the design conformance check of #531
 // (design/pages/lesson-quiz), written to
@@ -208,11 +209,12 @@ async function withFreshUser(
   steps: (page: Page) => Promise<void>,
 ): Promise<void> {
   const context = await browser.newContext({
-    colorScheme: "light",
     viewport: { width, height: SHOT_HEIGHT },
     storageState: { cookies: [], origins: [] },
   });
   try {
+    // The app reads the stored choice, never the context's colorScheme (e2e/theme.ts); D1 keeps the shots light.
+    await storeTheme(context, "light");
     const page = await context.newPage();
     const address = await useOwnBucket(page);
     trackLoadFailures(page);

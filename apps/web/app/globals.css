@@ -910,3 +910,13 @@
     height: 12rem;
   }
 }
+
+/* proto.css `.app[data-shell="frame"] .topbar-menu`: the header's menu button shows on every lesson page, and on a
+   frame page only below 64rem (SIDEBAR_BREAKPOINT), where the sidebar is not rendered. Keyed on the frame's
+   presence, so the server HTML is right without hydration, after every client navigation, and on a not-found
+   page shown at a lesson URL. Unlayered, so it beats the button's display utility. */
+@media (width >= 64rem) {
+  [data-app-shell]:has([data-frame]) [data-frame-menu] {
+    display: none;
+  }
+}

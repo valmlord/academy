@@ -10,12 +10,7 @@ import {
   releaseRetryAnswer,
 } from "@/test/retried-page";
 import { FocusOnMount } from "./focus-on-mount";
-import {
-  type PendingRetry,
-  RetryButton,
-  takeAnyRetryFocus,
-  takePendingRetry,
-} from "./retry-button";
+import { RetryButton, takeAnyRetryFocus } from "./retry-button";
 
 // router.refresh re-renders the page from the server inside the button's transition; the mock does the
 // same with a state update, so the transition ends in the commit that shows the new view.
@@ -185,43 +180,6 @@ describe("the retry flag outside its own page", () => {
   });
 });
 
-describe("the pending retry for one taker", () => {
-  it("hands over both targets and the block, and leaves the button's own effect no flag", async () => {
-    render(<StagedPage />);
-    let taken: PendingRetry | null = null;
-    refreshOutcome = () => {
-      taken = takePendingRetry();
-      rerenderPage();
-    };
-
-    await pressRetry();
-
-    const button = screen.getByRole("button", { name: retryLabel });
-    expect(taken).toEqual({
-      successTargetId: "success-target",
-      errorTargetId: "error-target",
-      block: button,
-    });
-    expect(document.activeElement).toBe(button);
-  });
-
-  it("drops a pending retry set on another pathname and hands over nothing", async () => {
-    window.history.replaceState(null, "", "/courses/a");
-    render(<StagedPage />);
-    let taken: PendingRetry | null | undefined;
-    refreshOutcome = () => {
-      window.history.replaceState(null, "", "/courses/b");
-      taken = takePendingRetry();
-      rerenderPage();
-    };
-
-    await pressRetry();
-
-    expect(taken).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: retryLabel }));
-  });
-});
-
 describe("the retry focus guard", () => {
   const errorView = (
     <>
@@ -334,32 +292,6 @@ describe("the retry focus guard", () => {
     await releaseRetryAnswer();
 
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "error" }));
-  });
-
-  it("counts an element marked outside the guard as outside its block", async () => {
-    const markedView = (
-      <div id="guard-block">
-        <h1 id="error-target" tabIndex={-1}>
-          error
-        </h1>
-        <RetryButton
-          successTargetId="success-target"
-          errorTargetId="error-target"
-          guardBlockSelector="#guard-block"
-        />
-        <section data-retry-guard-outside="">
-          <a href="#marked">marked</a>
-        </section>
-      </div>
-    );
-    renderRetried(markedView);
-    queueRetryAnswer(markedView);
-    await pressRetry();
-
-    link("marked").focus();
-    await releaseRetryAnswer();
-
-    expect(document.activeElement).toBe(link("marked"));
   });
 
   it("guards with the button alone when no ancestor matches the block selector", async () => {
