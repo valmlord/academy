@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import { courseErrorTitle, nextLessonHeading, retryLabel, rootErrorTitle } from "@/lib/copy";
+import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -16,12 +17,14 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { useCourseRoot } from "@/test/course-server-fake";
+import { useStoredProgress } from "@/test/progress-server-fake";
 import {
   queueRetryAnswer,
   RetriedPage,
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
+import { resolveServerTree } from "@/test/server-tree";
 import DashboardPage from "./page";
 
 // The dashboard's retries on the real page with the refresh answer held: where focus lands when a block's retry
@@ -29,13 +32,17 @@ import DashboardPage from "./page";
 // Card shows after.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -56,11 +63,14 @@ let fixture: CourseFixture;
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   fixture = createCourseFixture();
+  vi.stubEnv("ACADEMY_E2E_READ_HOLD", undefined);
 });
 
 afterEach(() => {
   takeAnyRetryFocus();
   fixture.remove();
+  vi.unstubAllEnvs();
+  useStoredProgress(FIRST_RUN_PROGRESS);
 });
 
 /** Breaks `rel` and returns the step that writes its original text back. */
@@ -73,7 +83,7 @@ function breakFile(rel: string): () => void {
 async function renderDashboard(): Promise<void> {
   render(
     <DashboardMain>
-      <RetriedPage initial={await DashboardPage()} />
+      <RetriedPage initial={await resolveServerTree(await DashboardPage())} />
     </DashboardMain>,
   );
 }
@@ -84,7 +94,7 @@ async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
     <>
       <a href="/">Главная</a>
       <DashboardMain>
-        <RetriedPage initial={await DashboardPage()} />
+        <RetriedPage initial={await resolveServerTree(await DashboardPage())} />
       </DashboardMain>
     </>,
   );
@@ -93,7 +103,7 @@ async function renderDashboardAfterOutsideLink(): Promise<HTMLElement> {
 
 /** Queues the page as the fixture reads now; a retry's answer must be queued before its press. */
 async function queueDashboard(): Promise<void> {
-  queueRetryAnswer(await DashboardPage());
+  queueRetryAnswer(await resolveServerTree(await DashboardPage()));
 }
 
 function main(): HTMLElement {
@@ -366,6 +376,37 @@ describe("the dashboard retry focus judged before the result renders", () => {
   });
 });
 
+describe("the dashboard progress retry", () => {
+  /** broken-course's Card and the progress error (ES3): progress cannot be read. */
+  async function renderProgressFailed(): Promise<void> {
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    useStoredProgress({ kind: "failed" });
+    await renderDashboard();
+  }
+
+  it("focuses the Card heading when the progress retry loads progress (AC89, RO6)", async () => {
+    await renderProgressFailed();
+    useStoredProgress(FIRST_RUN_PROGRESS);
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("next-lesson-heading"));
+  });
+
+  it("focuses the progress error's h2 when the progress retry fails again (AC90, RO7)", async () => {
+    await renderProgressFailed();
+    await queueDashboard();
+
+    await pressRetry();
+    await releaseRetryAnswer();
+
+    expect(document.activeElement).toBe(byId("progress-unavailable-heading"));
+  });
+});
+
 // broken-course's own module: with its course.yaml readable, breaking it fails the course with the title known.
 const BROKEN_MODULE = `${BROKEN_COURSE_ID}/00-only/module.yaml`;
 
@@ -600,9 +641,11 @@ describe("the dashboard status container after a retry (AN1)", () => {
   it("announces nothing on an update without a retry (AN1, D3)", async () => {
     makeBrokenCourseReadable(fixture);
     useCourseRoot(fixture.root);
-    const { rerender } = render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
+    const { rerender } = render(
+      <DashboardMain>{await resolveServerTree(await DashboardPage())}</DashboardMain>,
+    );
     breakFile(BROKEN_MODULE);
-    const page = await DashboardPage();
+    const page = await resolveServerTree(await DashboardPage());
 
     act(() => {
       rerender(<DashboardMain>{page}</DashboardMain>);

@@ -1,15 +1,15 @@
 import path from "node:path";
-import { expect, test } from "@playwright/test";
-import { brandName, homeTitle } from "../lib/copy";
-import { toCatalogView } from "../lib/course/view";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { brandName, homeTitle, nextLessonHeading } from "../lib/copy";
+import { FIRST_RUN_PROGRESS, toCatalogView } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import {
   boundaryPrefetchOfRootEnded,
-  type HeldNavigation,
-  holdClientNavigationToRoot,
+  holdDashboardRead,
+  LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
 
 // Screenshots of the dashboard, catalog, lesson and not-found pages for the design conformance check
@@ -34,12 +34,27 @@ test.skip(
 );
 
 const stub = await fixtureCourse("zz-stub-course");
-const [stubLesson] = toCatalogView(stub).modules.flatMap((module) => module.lessons);
+const [stubLesson] = toCatalogView(stub, FIRST_RUN_PROGRESS).modules.flatMap(
+  (module) => module.lessons,
+);
 if (stubLesson === undefined)
   throw new Error(`the fixture course ${stub.id} needs a visible lesson`);
 
-const PAGES = [
-  { slug: "dashboard", url: "/" },
+interface ShotPage {
+  slug: string;
+  url: string;
+  revealed?: { locator: (page: Page) => Locator; what: string };
+}
+
+const PAGES: ShotPage[] = [
+  {
+    slug: "dashboard",
+    url: "/",
+    revealed: {
+      locator: (page) => page.getByRole("region", { name: nextLessonHeading, exact: true }),
+      what: "the next-lesson Card before the shot (absent while loading, on a root read error, or when no course has a next lesson)",
+    },
+  },
   { slug: "catalog", url: catalogPath(stub.id) },
   { slug: "lesson", url: lessonPath(stub.id, stubLesson.id) },
   { slug: "not-found", url: lessonPath(stub.id, "no-such-lesson") },
@@ -48,7 +63,7 @@ const WIDTHS = [375, 1280];
 const SHOT_HEIGHT = 800;
 const THEMES = ["light", "dark"] as const;
 
-for (const { slug, url } of PAGES) {
+for (const { slug, url, revealed } of PAGES) {
   for (const width of WIDTHS) {
     for (const theme of THEMES) {
       test(`writes ${slug}/app-${width}-${theme}.png from ${url}`, async ({ browser }) => {
@@ -67,6 +82,11 @@ for (const { slug, url } of PAGES) {
             page.getByRole("link", { name: brandName }),
             "hydrated before the shot",
           );
+          // On the dashboard the brand link can hydrate while the Suspense fallback is still shown:
+          // React reveals the streamed content on a timer after first paint. So the shot waits
+          // until the revealed next-lesson region is visible.
+          if (revealed !== undefined)
+            await expect(revealed.locator(page), revealed.what).toBeVisible();
 
           if (theme === "dark") await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
           else await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
@@ -82,7 +102,7 @@ for (const { slug, url } of PAGES) {
   }
 }
 
-// The loading state from a held client navigation to / (a first load cannot be held).
+// The loading state of a client navigation to / whose dashboard read the server holds (a first load cannot be held).
 for (const width of WIDTHS) {
   for (const theme of THEMES) {
     test(`writes dashboard/app-loading-${width}-${theme}.png from a held navigation to /`, async ({
@@ -94,7 +114,6 @@ for (const width of WIDTHS) {
         viewport: { width, height: SHOT_HEIGHT },
         storageState: STORAGE_STATE,
       });
-      let navigation: HeldNavigation | undefined;
       try {
         const page = await context.newPage();
         await useOwnBucket(page);
@@ -106,9 +125,11 @@ for (const width of WIDTHS) {
           "hydrated before the navigation",
         );
         await prefetchEnded;
-        navigation = await holdClientNavigationToRoot(page);
+        await holdDashboardRead(context, LOADING_STATE_HOLD_MS);
+        const clickedAt = Date.now();
         await page.getByRole("banner").getByRole("link", { name: homeTitle }).click();
-        await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
+        const skeletons = page.locator('[data-slot="skeleton"]');
+        await expect(skeletons.first()).toBeVisible();
 
         if (theme === "dark") await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
         else await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
@@ -116,8 +137,13 @@ for (const width of WIDTHS) {
           path: path.join(shotsDir, "dashboard", `app-loading-${width}-${theme}.png`),
           fullPage: true,
         });
+        // A shot taken after the hold ended would file the content as the loading state.
+        await expect(skeletons).toHaveCount(7);
+        test.info().annotations.push({
+          type: "ms from the click to the check after the screenshot",
+          description: String(Date.now() - clickedAt),
+        });
       } finally {
-        navigation?.release();
         await context.close();
       }
     });

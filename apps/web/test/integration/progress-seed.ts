@@ -53,6 +53,7 @@ export async function seedProgress(
 export interface AttemptSeed {
   status: "running" | "passed" | "failed" | "error";
   included: IncludedCheck[];
+  startedAt?: Date;
 }
 
 export async function insertAttempt(
@@ -65,6 +66,7 @@ export async function insertAttempt(
     .values({
       ...key,
       status: seed.status,
+      ...(seed.startedAt === undefined ? {} : { startedAt: seed.startedAt }),
       ...(seed.status === "running" ? {} : { finishedAt: new Date() }),
       includedCheckIds: seed.included.map((check) => check.checkId),
       includedCheckKinds: seed.included.map((check) => check.checkKind),

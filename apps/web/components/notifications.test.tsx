@@ -581,3 +581,125 @@ describe("Notifications idle warning (#106 design 5)", () => {
     expect(signIn).toHaveFocus();
   });
 });
+
+// #445: a check row and the check bar around Notifications, with the attributes the real ones carry
+// (checks-tab.test.tsx CW-12 pins them there).
+
+interface ChecksPageProps {
+  /** The controls a background change removes: the bar's own and the row's details button. */
+  areControlsRemoved?: boolean;
+  /** A new key draws the row anew, as a tab switch does. */
+  rowKey?: string;
+  hasRow?: boolean;
+  isLessonHidden?: boolean;
+}
+
+function ChecksPage({
+  areControlsRemoved = false,
+  rowKey = "row",
+  hasRow = true,
+  isLessonHidden = false,
+}: ChecksPageProps): ReactElement {
+  return (
+    <>
+      <Notifications />
+      <section
+        data-region
+        data-pane="lesson"
+        style={isLessonHidden ? { display: "none" } : undefined}
+      >
+        <button type="button">lesson 1</button>
+        {hasRow ? (
+          <div key={rowKey} data-focus-fallback="[data-check-row='cards']">
+            <button type="button" data-check-row="cards">
+              row
+            </button>
+            {areControlsRemoved ? null : <button type="button">details</button>}
+          </div>
+        ) : null}
+      </section>
+      <section data-region data-focus-fallback="[data-run-checks]">
+        <button type="button" data-run-checks aria-disabled="true">
+          run
+        </button>
+        {areControlsRemoved ? null : <button type="button">reconnect</button>}
+      </section>
+      <section data-region data-pane="environment">
+        <button type="button">environment 1</button>
+      </section>
+    </>
+  );
+}
+
+/** Enters the warning from `origin`, changes the page to `after` in the background, then continues. */
+async function continueAfterChange(origin: string, after: ChecksPageProps): Promise<void> {
+  const { rerender } = render(<ChecksPage />);
+  await act(async () => undefined);
+  showWarning();
+  focus(button(origin));
+  focus(continueButton());
+  rerender(<ChecksPage {...after} />);
+  clickCounting(continueButton());
+}
+
+interface GoneTargetRow {
+  id: string;
+  behaviour: string;
+  origin: string;
+  after: ChecksPageProps;
+  target: string;
+}
+
+describe("the return target's place in the checks (AC30, ia.md R2 items 2 and 3)", () => {
+  it.each<GoneTargetRow>([
+    {
+      id: "N20 a",
+      behaviour: "goes to the run button when a control of the check bar is gone",
+      origin: "reconnect",
+      after: { areControlsRemoved: true },
+      target: "run",
+    },
+    {
+      id: "N20 b",
+      behaviour: "goes to the row's button when the row's details button is gone",
+      origin: "details",
+      after: { areControlsRemoved: true },
+      target: "row",
+    },
+    {
+      id: "N20 c",
+      behaviour: "finds the row again when it was drawn anew without its details button",
+      origin: "details",
+      after: { areControlsRemoved: true, rowKey: "drawn anew" },
+      target: "row",
+    },
+    {
+      id: "N20 d",
+      behaviour: "goes to the row's pane when the whole row is gone",
+      origin: "details",
+      after: { hasRow: false },
+      target: "lesson 1",
+    },
+  ])("$behaviour ($id)", async ({ origin, after, target }) => {
+    await continueAfterChange(origin, after);
+
+    expect(button(target)).toHaveFocus();
+  });
+
+  it("returns to the details button itself while it is there (N21)", async () => {
+    await continueAfterChange("details", {});
+
+    expect(button("details")).toHaveFocus();
+  });
+
+  it("lands in the shown pane and shows no other when the row's pane is hidden (N22)", async () => {
+    const onShow = vi.fn();
+    document.addEventListener(SHOW_PANE_EVENT, onShow);
+
+    await continueAfterChange("details", { areControlsRemoved: true, isLessonHidden: true });
+
+    document.removeEventListener(SHOW_PANE_EVENT, onShow);
+    expect(button("environment 1")).toHaveFocus();
+    expect(onShow).not.toHaveBeenCalled();
+  });
+});

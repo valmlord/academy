@@ -1,0 +1,16 @@
+id: seven-twenty
+title: "Claude Certified Developer - Foundations: подготовка к экзамену"
+description: >
+  Подготовка к экзамену CCDV-F (Claude Certified Developer - Foundations). Восемь доменов по
+  официальному гайду v1.1 (действует с 7 декабря 2026), квизы в формате экзамена и практика на
+  коде, проходной масштабированный балл 720.
+modules:
+  - 01-exam-and-agents-workflows
+  - 02-applications-integration
+  - 03-prompt-context-engineering
+  - 04-model-selection-and-cost
+  - 05-tools-and-mcp
+  - 06-eval-testing-debugging
+  - 07-security-and-safety
+  - 08-claude-code
+  - 09-mock-exams

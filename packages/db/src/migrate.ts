@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { firstClientErrorLogger } from "./client.js";
 import { assertPostgresUrl } from "./connection-string.js";
 import {
   InvalidLockTimeoutError,
@@ -95,6 +96,10 @@ export async function migrateDatabase(
     // sslrootcert file it names, so a missing file is a connect-stage MigrationError, not a raw throw.
     client = new pg.Client({ connectionString, application_name: "academy-migrate" });
     await client.connect();
+    // After connect(), not before: pg emits a few connect-phase errors on the client without ever
+    // settling the connect promise, so a listener there would turn them into a log line and an
+    // unbounded wait. Every other connect failure rejects connect() and becomes a connect-stage error.
+    client.on("error", firstClientErrorLogger("migration client"));
     // A bind parameter, never SET (which takes none). is_local = false keeps it for the session;
     // true would expire with this statement's implicit transaction, before the lock call.
     await client.query("SELECT set_config('lock_timeout', $1, false)", [String(lockTimeoutMs)]);

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -9,11 +8,6 @@ import { getCourseById } from "@/lib/course/server";
 import { PATHNAME_HEADER } from "@/lib/next-path";
 import { catalogPath, lessonPathCourseId } from "@/lib/routes";
 import { getSession } from "@/lib/session";
-
-// Also set by every page that calls notFound(), so the title does not depend on this export.
-export const metadata: Metadata = {
-  title: notFoundTitle,
-};
 
 const TITLE_ID = "not-found-title";
 
@@ -30,6 +24,7 @@ export default async function NotFound(): Promise<ReactElement> {
   const courseId = session === null ? undefined : await openableCourseId();
   return (
     <main id="main" tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
+      <title>{notFoundTitle}</title>
       <div className="flex max-w-3xl flex-col items-start gap-4">
         <h1 id={TITLE_ID} tabIndex={-1} className="text-2xl font-semibold">
           {notFoundTitle}

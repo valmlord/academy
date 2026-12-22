@@ -58,6 +58,9 @@ export type SettingsAnswer = { kind: "settings"; hasAgentApiKey: boolean } | { k
 /** `DELETE W`'s answer: the contract's 204, the volume still in use (409 `workspace-busy`), or a failure. */
 export type RemoveAnswer = { kind: "removed" } | { kind: "busy" } | WorkspaceFailure;
 
+/** `DELETE /v1/users/:userId/transcripts`'s answer: the contract's 204, or a failure. */
+export type RemoveTranscriptsAnswer = { kind: "removed" } | WorkspaceFailure;
+
 /** `POST W/activity`'s answer; `not-running` is the 409 for a workspace the service does not track as running. */
 export type ActivityAnswer = { kind: "recorded" } | { kind: "not-running" } | WorkspaceFailure;
 
@@ -70,6 +73,8 @@ export interface WorkspaceClient {
   stop(key: WorkspaceKey): Promise<WorkspaceAnswer>;
   /** `DELETE W`: removes the container and the volume. */
   remove(key: WorkspaceKey): Promise<RemoveAnswer>;
+  /** `DELETE /v1/users/:userId/transcripts`: removes every transcript of the user. */
+  removeTranscripts(userId: string): Promise<RemoveTranscriptsAnswer>;
   /** `POST W/activity`: moves the idle window of a running workspace. */
   activity(key: WorkspaceKey): Promise<ActivityAnswer>;
   /** `GET /v1/settings`; answers `hasAgentApiKey` only. */
@@ -154,17 +159,28 @@ type Sent = { kind: "sent"; status: number; body: unknown } | { kind: "failed" }
 
 const NO_CONTENT = 204;
 
-/** Where a request goes: one workspace's route, or the service settings. */
+/** Where a request goes: one workspace's route, one user's transcripts, or the service settings. */
 type Target =
   | { kind: "workspace"; key: WorkspaceKey; suffix: "" | "/stop" | "/activity" }
+  | { kind: "user-transcripts"; userId: string }
   | { kind: "settings" };
 
-function pathOf(target: Target): string {
-  if (target.kind === "settings") return "/v1/settings";
-  const { key, suffix } = target;
+/**
+ * The path of one workspace's route. The key's parts are encoded here; `suffix` is appended as it is, so the caller
+ * encodes every dynamic segment it puts there.
+ */
+export function workspacePath(key: WorkspaceKey, suffix: string): string {
   return `/v1/users/${encodeURIComponent(key.userId)}/courses/${encodeURIComponent(
     key.courseId,
   )}/lessons/${encodeURIComponent(key.lessonId)}/workspace${suffix}`;
+}
+
+function pathOf(target: Target): string {
+  if (target.kind === "settings") return "/v1/settings";
+  if (target.kind === "user-transcripts") {
+    return `/v1/users/${encodeURIComponent(target.userId)}/transcripts`;
+  }
+  return workspacePath(target.key, target.suffix);
 }
 
 export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClient {
@@ -257,6 +273,22 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
     return failureOf(label, status, body);
   }
 
+  async function removeTranscripts(userId: string): Promise<RemoveTranscriptsAnswer> {
+    const label = "DELETE transcripts";
+    const sent = await send(
+      label,
+      "DELETE",
+      { kind: "user-transcripts", userId },
+      REMOVE_TIMEOUT_MS,
+    );
+    if (sent.kind === "failed") return sent;
+    const { status, body } = sent;
+    // As for DELETE W: only the contract's 204 proves the transcripts are gone.
+    if (status === NO_CONTENT) return { kind: "removed" };
+    if (status >= 200 && status < 300) return fail(label, `invalid response (${status})`);
+    return failureOf(label, status, body);
+  }
+
   async function activity(key: WorkspaceKey): Promise<ActivityAnswer> {
     const label = "POST activity";
     const sent = await send(
@@ -298,6 +330,7 @@ export function createWorkspaceClient(deps: WorkspaceClientDeps): WorkspaceClien
     ensure: (key) => workspaceRequest("PUT", "PUT", key, "", ensureTimeoutMs),
     stop: (key) => workspaceRequest("POST stop", "POST", key, "/stop", STOP_TIMEOUT_MS),
     remove,
+    removeTranscripts,
     activity,
     settings,
   };

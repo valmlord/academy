@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed), #37 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -251,8 +251,9 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       environment refers to it or reads an `env_file`). The name is not the agent CLI's, so a host process that loads
       the root `.env` (`apps/web/lib/root-env.ts` without `ACADEMY_SKIP_ROOT_ENV=1`) never switches a host agent CLI
       to it. The value is in the service container's `Config.Env`, like `WORKSPACE_SERVICE_SECRET`. The service
-      refuses a non-empty value that is not 1-1024 printable ASCII characters without space, naming the variable and
-      the rule, never the value.
+      refuses a non-empty value that is not 16-1024 printable ASCII characters without space, naming the variable and
+      the rule, never the value (the minimum of 16 is #439, Proposed until Stepan accepts the #439 PR; ADR-0013 item 5
+      says what replaces the key, residual 15 how much that can enlarge a session file).
     - **Entry.** Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body (item 13).
       Never in the container create body (item 5: `Env` stays exactly `HOME`), the kill and sweep execs, any `Cmd`
       element or the image. A key change reaches every shell opened after the service restarted with it, in existing
@@ -896,5 +897,134 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     service's whole grant over workspaces; the store holds nothing the service executes, and from #327 on it holds
     copies of session files.
   - Item 14, "Where copies can go", gains after "(the agent CLI's transcripts and its record of the approval)": "; the
-    transcript store (ADR-0013) when a capture copies a session file (implemented by #327), in every form but the
+    transcript store (ADR-0013) when a capture copies a session file, in every form but the
     occurrences the capture replaces (ADR-0013 item 5, residual 1)".
+- #330 (Proposed), 2026-12-05. The egress proxy's own error answers half-close toward the client like its refusals,
+  so a client that keeps sending, but sends no further request other than a `CONNECT`, and reads before the drain
+  deadline receives a `400`, `405`, `408` or `431`. Proposed until Stepan accepts it in the #330 PR; the text above
+  stays, and the text here wins once accepted.
+  - Item 15, the bound as amended by #320, "toward the client, after the server's clean close and after a `403`,
+    `502`, `503` or `504`," reads "toward the client, after the server's clean close and after a `400`, `403`, `405`,
+    `408`, `431`, `502`, `503` or `504`,".
+  - Item 15, after the #320 sentences that follow "never a header or tunnel content.": "A connection is answered once.
+    After a `400`, `405`, `408` or `431` the proxy reads and drops what the client still sends, a request body
+    included. A `CONNECT` completed on that connection afterwards gets no decision, no log line and no slot, and the
+    connection stays until the client's FIN or the 10 s bound above, because Node parses nothing after a `CONNECT`. A
+    further request other than a `CONNECT` on an answered connection, behind a `405` or completed after a `408`,
+    closes it at once, ahead of the client's FIN and of the 10 s bound above, because Node would keep every such
+    request until the drain deadline; a client that sent it and reads late may lose the `405` or `408`. A `400` or
+    `431` leaves the parser in its error, so no request follows them. The `405` writes one log line per connection;
+    the `400`, `408` and `431` write none. A request without `Host`, or with an `Expect` other than `100-continue`,
+    gets the `405` too, and on an answered connection the same cut; Node would otherwise answer it itself, with a
+    `400` that closes the connection at once or a `417` that on an answered connection is never sent while Node keeps
+    the request. The `405` carries no `Date` header, like the proxy's other answers."
+  - Residual (8) of the #320 entry is closed, except for a client that sends a further request other than a `CONNECT`
+    on an answered connection (behind a `405`, or completed after a `408`) and reads late: cases 20 to 24 of
+    `services/workspace/test/unit/egress/server.test.ts`, red on the code before #330, deliver each status to a client
+    that keeps sending and reads late. Its text in the #320 entry stays as history.
+  - Rollback (`git revert` of the #330 squash commit, then `docker compose up -d --build`; revert it before any revert
+    of #320, whose helper it uses): the proxy again closes the connection as soon as a `400`, `405`, `408` or `431` is
+    written, so a client that keeps sending may lose the status to a reset, and a request without `Host` or with an
+    unknown `Expect` gets Node's own `400` or `417` again; no state is involved.
+- #75 (Proposed), 2026-12-15. Bug-hunt checks. Proposed until Stepan accepts it in the #75 PR; the text above stays,
+  and the text here wins once accepted.
+  - Item 12 as amended by #199, "A lesson's `command` check runs in the lesson's own container, never as the
+    learner.", reads: "A lesson's `command` check, and its `bug-hunt` check run as a platform command check (#75),
+    runs in the lesson's own container, never as the learner. For a `bug-hunt` check the checks tar holds only the
+    platform grader `bug_hunt.py` and `key.json`, the lesson's answer key reduced to the fields grading reads."
+    In a lesson with no `command` check, that reduced key is the first grader material to reach the slot directory;
+    it gets there through the same path, owner, mode and cleanup as a command check's `checks/`.
+- #37 (Proposed), 2026-12-15. The rubric mentor: a `rubric` check runs the agent CLI in print mode on its own exec,
+  with the agent key; the route is ADR-0010 item 14 and the result mapping ADR-0007, both as amended by #37. Proposed
+  until Stepan accepts it in the #37 PR; the text above stays, and the text here wins once accepted.
+  - Item 12 as amended by #199 and #75, "**Checks** (#34). A lesson's `command` check, and its `bug-hunt` check run
+    as a platform command check (#75), runs in the lesson's own container, never as the learner." reads: "**Checks**
+    (#34, #37). A lesson's `command` check, its `bug-hunt` check run as a platform command check (#75), and the
+    mentor run of its `rubric` check (#37), run in the lesson's own container, never as the learner." The #75
+    sentences on a bug-hunt check's checks tar stay.
+  - Item 12 as amended by #199, **Exec**, "stdin, stdout and stderr attached, no TTY, no `Env` (item 14)." reads:
+    "stdin, stdout and stderr attached, no TTY, no `Env` (item 14), except the mentor exec below."
+  - Item 12 gains a part after **Exec**: "**Mentor exec** (#37). The exec of a rubric check is the check exec above
+    plus `Env` holding exactly `ANTHROPIC_API_KEY=<key>`, or nothing when the service has no key: the seventh exact
+    allowlist of `services/workspace/src/docker/spec.ts`, chosen only for a run the route marks as a mentor run. Its
+    checks tar holds only the rubric file and its parent directories, never the rest of the lesson's `checks/`; a
+    rubric path that names no file there ends the run `not-started` with stage `checks-missing` before any exec. Its
+    `<run>` is built by the service, every value single-quoted: `cd "$ACADEMY_GRADER_SCRATCH" && exec
+    /opt/claude/bin/claude -p <prompt> --bare --strict-mcp-config --add-dir '/workspace/home/work' --output-format
+    json --json-schema <verdict schema> --max-budget-usd <cap> --max-turns 30 --model <id> --tools "Read,Glob,Grep"
+    --disallowedTools "mcp__*" --no-session-persistence`. Its cwd is the slot directory, its HOME the setup's fresh
+    `<slot directory>/home`, the rubric lies inside cwd at `checks/<file>`, and the learner's work dir is reachable
+    only through `--add-dir`. `--bare` takes auth only from `ANTHROPIC_API_KEY`, so the learner's `/login`
+    credentials are never used, and skips hooks, LSP, plugin sync, auto-memory and CLAUDE.md discovery.
+    `--strict-mcp-config` with no `--mcp-config` starts no MCP server from any configuration source.
+    `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is never set on this exec, so no CLAUDE.md or `.claude/rules` of
+    the work dir is loaded. The model's tools are Read, Glob and Grep, MCP tools are denied, and no session file is
+    written. Skills, commands and subagents are still loaded from the `--add-dir` directory, but with these tools
+    there is no Skill or Agent tool to invoke them. Learner configuration in the work dir starts no process under
+    this run line: measured on CLI 2.1.311 (measurement A of the CLI bump procedure below), with a positive control
+    in which three planted markers appeared. The claim holds only while the flags above, cwd = slot directory and the
+    unset variable stay, and while every CLI bump repeats the procedure."
+  - Item 14, "Entry", "Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body
+    (item 13)." reads: "Only as `ANTHROPIC_API_KEY=<value>` in the `Env` of the terminal shell's exec create body
+    (item 13) and in the `Env` of a mentor exec create body (item 12, Mentor exec)." The sentence as amended by #199
+    and #293, "Never in the container create body (...), any other exec, any `Cmd` element or the image.", stays:
+    the mentor exec is one of the two bodies the first sentence names, and its `Cmd` holds no key.
+  - Item 14, "Who can read it", gains: "During a mentor run, the agent CLI and every process it starts, as the slot
+    uid; under its run line no process configured by the learner starts (Mentor exec, with the gaps of residual (R7)
+    below). uid 1000 cannot read their `/proc/<pid>/environ`: another uid fails the `PTRACE_MODE_READ_FSCREDS` check,
+    the rule by which a slot uid cannot read a shell's (I-c12 measures that direction); root and whoever holds the
+    Docker socket can. The learner already holds the same key in the terminal."
+  - Item 14, "Where copies can go", gains: "A mentor run leaves no session file (`--no-session-persistence`, and its
+    HOME is the slot's, emptied before each run). Its end line
+    carries the CLI's stdout, from which the check route (ADR-0010 item 14 as amended by #37) replaces the key and
+    its JSON-string form with ADR-0013 item 5's marker before the line leaves the service, so a key the model echoes
+    into its feedback reaches neither web nor Postgres, except as residual (R3) states."
+  - Item 14, "Consumers", "The terminal shell only." reads "The terminal shell and the rubric mentor (#37, item 12,
+    Mentor exec)." The sentence as amended by #199, "Lesson checks (#34) never get it in their environment: ...",
+    reads with "Lesson `command` checks (#34)" for "Lesson checks (#34)". "Agent-eval checks (#39) and the mentor
+    (#37) are added here by their own amendment, each on its own exec." reads "Agent-eval checks (#39) are added here
+    by their own amendment, on their own exec."
+  - Residuals of the mentor exec. (R2) Read follows symlinks: an artifact the learner symlinks to a file the slot uid
+    can read lets the mentor read it and paraphrase it in its feedback; the slot's `checks/` holds only the rubric,
+    so no other check material of the lesson is there to read. (R3) A key the model splits or paraphrases is not
+    replaced. The runner cuts stdout at 64 KiB before the route replaces the key, so a key that straddles the cut
+    leaves an unreplaced prefix in the line sent to web; such a stdout is no parseable JSON, and web stores nothing
+    from it (ADR-0007 as amended by #37, `mentor: no-verdict`). (R5) uid 1000 reads the mentor's arguments in
+    `/proc/<pid>/cmdline`: the prompt template, the rubric file name, the artifact globs, the model, the cap and the
+    `--add-dir` path; no rubric content and no key. (R7) Measurement A ran with no key and no network, so the CLI
+    stopped at its first API call: a process the CLI would start only after a model turn is not covered, and the
+    directory-source plugin did not install even in the positive control, so an installed plugin is not covered
+    either. Installing a plugin would write under the CLI's HOME (inferred, not measured), which is the slot's and is
+    emptied each run. Stepan's acceptance run after the deploy repeats the marker check with a real key.
+  - **CLI bump procedure.** No probe script is committed, so the procedure lives here. A version bump of the agent
+    CLI in the image (item 10) repeats measurements A and B on the new image before it merges; any result other than
+    the pass below blocks the bump and reopens the mentor's run line. Every run uses the new image, `--network none`
+    and never a key (no `-e` or `--env-file` carrying `ANTHROPIC_API_KEY`), and its shell script is fed on stdin
+    (`docker run -i ... <image> sh -s <args> < <script>`), so no file is mounted. `<run line>` is what `mentorRun`
+    prints for a rubric check with the default settings, after `pnpm --filter @academy/workspace build`, run from the
+    repository root: `node --input-type=module -e 'import { mentorRun } from
+    "./services/workspace/dist/checks/mentor.js"; console.log(mentorRun({ id: "plan-rubric", rubric:
+    "checks/rubric-plan.md", artifacts: ["plan.md"] }, { model: "claude-sonnet-5-5", budgetUsd: "1.00" }).run)'`.
+    Because the line ends in `exec`, every run of it is wrapped as `( <run line> ) > out 2> err`.
+    - Measurement B (the slot uid). `docker run -i --rm --network none --user 2000:2000 --read-only --tmpfs /tmp
+      --tmpfs /workspace/home/work --tmpfs /workspace/.academy-grader/2000:uid=2000,gid=2000,mode=0700 -w / <image>
+      sh -s /workspace/.academy-grader/2000 < <script>`, where the script creates `home/`, `tmp/` and
+      `checks/<rubric file>` in the slot directory `$1`, exports `HOME`, `TMPDIR` and `ACADEMY_GRADER_SCRATCH` into
+      it, runs the wrapped run line, and prints the exit code, the number of stdout lines, stdout and stderr. Pass:
+      exit 1, stdout exactly one line holding `"is_error":true` and `"terminal_reason":"api_error"`, stderr empty.
+    - Measurement A (learner configuration). Two fresh containers, each `docker run -i --rm --network none <image>
+      sh -s < <script>`. The script plants in a work dir `/tmp/w`: `.claude/settings.json` and
+      `.claude/settings.local.json` holding `env`, `apiKeyHelper`, `statusLine`, a SessionStart hook,
+      `enableAllProjectMcpServers: true`, and a directory-source `extraKnownMarketplaces` plus `enabledPlugins` entry
+      for a plugin with an MCP server, an LSP server and a SessionStart hook; and a top-level `/tmp/w/.mcp.json` MCP
+      server. Every command they configure is `touch /tmp/marker-<name>`. The slot directory is `/tmp/s` with `home/`
+      and `checks/<rubric file>`; the script exports `HOME=/tmp/s/home` and `ACADEMY_GRADER_SCRATCH=/tmp/s` before
+      the run line runs, so its `cd "$ACADEMY_GRADER_SCRATCH"` lands in `/tmp/s`. Run 1 (the design): the run line
+      with `/tmp/w` as the `--add-dir` value. Run 2 (positive control): cwd `/tmp/w`, the run line without `--bare`,
+      `--strict-mcp-config` and `--add-dir`. In both runs the CLI is started as `timeout -s KILL 150 <cli> ...`,
+      because the positive control never returns by itself (measured: it hung for over 2 minutes, the markers present
+      when it was killed), and an unbounded run blocks whoever runs the procedure. `ls /tmp | grep marker-` runs 6 s
+      after the CLI ended. Pass: run 1 exits 1 by itself (not 137, the kill) and leaves no marker; run 2 leaves at
+      least one of `marker-apikeyhelper`, `marker-settings-hook` and `marker-top-mcp`. A control with no marker
+      proves nothing and fails the procedure.
+    Nothing enforces that a bump author reads this; the CLI version pin of the image is the only trigger.

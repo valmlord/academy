@@ -31,13 +31,18 @@ import CatalogPage from "./[courseId]/page";
 // The top bar is outside `main`, the retry's block on both pages.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+// The catalog reads stored progress, and the real module's server-only import throws outside Next.
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
@@ -54,6 +59,13 @@ vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("@/components/lesson/lesson-text", () => ({ LessonText: () => null }));
 // Its server actions reach the auth and workspace clients; the fixture's lesson under test has no workspace.
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
+// The same for the check bar, whose server part reads the check state through those actions.
+vi.mock("@/components/check-bar/check-bar-slot", () => ({ CheckBarSlot: () => null }));
+// The page reads the quiz through the lesson actions, which reach the database.
+vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", () => ({
+  readLessonQuiz: vi.fn(async () => null),
+  sendQuizAnswers: vi.fn(),
+}));
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
 
 const FIRST_LESSON_ID = "first-lesson";

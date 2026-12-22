@@ -1,11 +1,24 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  checkStateErrorTitle,
+  checksEmptyText,
+  checksHeading,
+  checksPassedStatus,
+  checksRunningTabSuffix,
+  checksTabLabel,
+  closedChecksNote,
   type KeyHintPart,
+  lastAttemptChecksNote,
+  lessonNotPassedStatus,
+  lessonPassedCountStatus,
+  noCountedCheckNote,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
   regionKeyHintParts,
+  runnerErrorChecksNote,
+  signInAgainFirstReason,
 } from "./copy";
 
 // The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
@@ -22,5 +35,99 @@ describe("key hint parts", () => {
 
   it("join to the macOS key hint exactly", () => {
     expect(joined(regionKeyHintMacParts)).toBe(regionKeyHintMac);
+  });
+});
+
+// The expected strings are the examples of design/flows/checks.md "Check bar status line".
+describe("check bar status builders", () => {
+  it.each([
+    {
+      id: "U-copy-1a",
+      call: "checksPassedStatus(0, 1)",
+      text: checksPassedStatus(0, 1),
+      example: "Пройдено: 0 из 1",
+    },
+    {
+      id: "U-copy-1b",
+      call: "lessonPassedCountStatus(1, 2)",
+      text: lessonPassedCountStatus(1, 2),
+      example: "Урок пройден. Пройдено: 1 из 2",
+    },
+    {
+      id: "U-copy-1c",
+      call: "lessonNotPassedStatus(2, 3)",
+      text: lessonNotPassedStatus(2, 3),
+      example: "Урок завершён: не пройден. Пройдено: 2 из 3",
+    },
+    {
+      id: "U-copy-1d",
+      call: "closedChecksNote(1)",
+      text: closedChecksNote(1),
+      example: "Закрытых проверок: 1",
+    },
+    {
+      id: "U-copy-1e",
+      call: "lastAttemptChecksNote(2)",
+      text: lastAttemptChecksNote(2),
+      example: "Проверок на последней попытке: 2",
+    },
+    {
+      id: "U-copy-1f",
+      call: "runnerErrorChecksNote(1)",
+      text: runnerErrorChecksNote(1),
+      example: "Проверок со сбоем: 1",
+    },
+  ])("$id $call equals the checks.md example", ({ text, example }) => {
+    expect(text).toBe(example);
+  });
+});
+
+// The expected strings are the rows of design/pages/lesson/acceptance.md "Copy" (#409).
+describe("lesson checks tab copy", () => {
+  it.each([
+    {
+      id: "U-copy-2a",
+      constant: "checksTabLabel",
+      text: checksTabLabel,
+      row: "Проверки",
+    },
+    {
+      id: "U-copy-2b",
+      constant: "checksRunningTabSuffix",
+      text: checksRunningTabSuffix,
+      row: ", идёт проверка",
+    },
+    {
+      id: "U-copy-2c",
+      constant: "checksHeading",
+      text: checksHeading,
+      row: "Проверки",
+    },
+    {
+      id: "U-copy-2d",
+      constant: "noCountedCheckNote",
+      text: noCountedCheckNote,
+      row: "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса",
+    },
+    {
+      id: "U-copy-2e",
+      constant: "checksEmptyText",
+      text: checksEmptyText,
+      row: 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.',
+    },
+    {
+      id: "U-copy-2f",
+      constant: "checkStateErrorTitle",
+      text: checkStateErrorTitle,
+      row: "Не удалось загрузить результаты проверок",
+    },
+    {
+      id: "U-copy-2g",
+      constant: "signInAgainFirstReason",
+      text: signInAgainFirstReason,
+      row: "Сначала войдите снова",
+    },
+  ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
+    expect(text).toBe(row);
   });
 });

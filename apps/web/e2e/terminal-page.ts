@@ -29,7 +29,14 @@ export interface TerminalLessons {
   environmentActions: RepoLesson;
   /** The fourth from the end: volume-recreated.spec.ts, which removes that lesson's workspace container and volume. */
   volumeRecreated: RepoLesson;
+  /**
+   * check-run.spec.ts, which leaves its command check passed where the workspace has python3; the lesson stays in
+   * progress while its quiz is open. Chosen by id: its starter fails and its answer is one small file.
+   */
+  checkRun: RepoLesson;
 }
+
+const CHECK_RUN_LESSON_ID = "intro-cost-economics";
 
 export async function terminalLessons(): Promise<TerminalLessons> {
   const lessons = await repoLessons();
@@ -37,24 +44,29 @@ export async function terminalLessons(): Promise<TerminalLessons> {
   const regionKeys = lessons.at(-2);
   const environmentActions = lessons.at(-3);
   const volumeRecreated = lessons.at(-4);
+  const checkRun = lessons.find((lesson) => lesson.view.id === CHECK_RUN_LESSON_ID);
   if (
     terminal === undefined ||
     regionKeys === undefined ||
     environmentActions === undefined ||
-    volumeRecreated === undefined
+    volumeRecreated === undefined ||
+    checkRun === undefined
   ) {
-    throw new Error("the course needs at least four visible lessons for the terminal specs");
+    throw new Error(
+      `the terminal specs need at least four visible lessons and the lesson ${CHECK_RUN_LESSON_ID}`,
+    );
   }
   const ids = new Set([
     terminal.view.id,
     regionKeys.view.id,
     environmentActions.view.id,
     volumeRecreated.view.id,
+    checkRun.view.id,
   ]);
-  if (ids.size !== 4) {
-    throw new Error("the terminal specs need four different lessons");
+  if (ids.size !== 5) {
+    throw new Error("the terminal specs need five different lessons");
   }
-  return { terminal, regionKeys, environmentActions, volumeRecreated };
+  return { terminal, regionKeys, environmentActions, volumeRecreated, checkRun };
 }
 
 export function pathOf(lesson: RepoLesson): string {

@@ -113,6 +113,7 @@ describe("I-out applyLessonOutcome", () => {
 
   it("I-out-3b reopens a check whose kind changed and closes it again under the new kind", async () => {
     const db = await seeded();
+    // Quiz has shipped since #36; the set stays injected so the kind change does not hang on the real one.
     const shipped: ReadonlySet<CheckKind> = new Set<CheckKind>(["command", "quiz"]);
     await failures(db.db, KEY, 10, "x");
     await recomputeLessonOutcome(db.db, target([commandCheck("x", { limit: 10 })]), shipped);

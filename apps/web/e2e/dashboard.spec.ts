@@ -1,4 +1,4 @@
-import { expect, type Response, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   brandName,
   durationLabel,
@@ -21,7 +21,14 @@ import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { repoCourse, repoDashboard } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { boundaryPrefetchOfRootEnded, holdClientNavigationToRoot } from "./held-navigation";
+import {
+  boundaryPrefetchOfRootEnded,
+  failFullPrefetchAtNavigation,
+  HELD_TEST_TIMEOUT_MS,
+  HOLD_RELEASE_MARGIN_MS,
+  holdDashboardRead,
+  LOADING_STATE_HOLD_MS,
+} from "./held-navigation";
 import { expectFocusKept, STAY_WINDOW_MS } from "./held-refresh";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -76,12 +83,12 @@ test("the dashboard shows the first-run Card, course line and module rows (AC1, 
     "href",
     lessonPath(dashboard.courseId, next.id),
   );
-  await expect(page.getByText(noPassedLessonsMessage, { exact: true })).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: noPassedLessonsMessage })).toHaveAttribute(
-    "aria-valuetext",
-    progressValueText(0, dashboard.totalLessons),
-  );
-  const rows = page.locator("main ul > li");
+  const courseBlock = page.getByRole("region", { name: course.title, exact: true });
+  await expect(courseBlock.getByText(noPassedLessonsMessage, { exact: true })).toBeVisible();
+  await expect(
+    courseBlock.getByRole("progressbar", { name: noPassedLessonsMessage }),
+  ).toHaveAttribute("aria-valuetext", progressValueText(0, dashboard.totalLessons));
+  const rows = courseBlock.locator("ul > li");
   await expect(rows).toHaveCount(dashboard.modules.length);
   for (const [index, module] of dashboard.modules.entries()) {
     const link = rows.nth(index).getByRole("link");
@@ -111,7 +118,7 @@ test("Tab order runs through the top bar, the start button, the course heading l
   const dashboard = await repoDashboard();
   const course = await repoCourse();
   await page.goto("/");
-  // Not the h1: the loading fallback renders the same h1 (#270).
+  // Not the h1: it is in the page shell, so the loading state shows it too (#334).
   await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
   const expected = [
     skipLinkLabel,
@@ -149,12 +156,18 @@ test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", as
 test("a ready module row opens its catalog section with the heading focused (AC5)", async ({
   page,
 }) => {
+  const course = await repoCourse();
   const dashboard = await repoDashboard();
   const module = dashboard.modules.find((candidate) => candidate.isAvailable);
   if (module === undefined) throw new Error("the course needs an available module");
 
   await page.goto("/");
-  await page.locator("main ul > li").filter({ hasText: module.title }).getByRole("link").click();
+  await page
+    .getByRole("region", { name: course.title, exact: true })
+    .locator("ul > li")
+    .filter({ hasText: module.title })
+    .getByRole("link")
+    .click();
 
   await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
   expect(new URL(page.url()).hash).toBe(`#${module.id}`);
@@ -231,6 +244,7 @@ test("skip link is the first stop and moves focus to main, which draws the inset
 test("main keeps focus when the dashboard replaces the loading fallback of a held navigation to / (#309)", async ({
   page,
 }) => {
+  test.setTimeout(HELD_TEST_TIMEOUT_MS);
   const course = await repoCourse();
   const prefetchEnded = boundaryPrefetchOfRootEnded(page);
   await page.goto(catalogPath(course.id));
@@ -240,34 +254,40 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
   );
   await prefetchEnded;
 
-  const navigation = await holdClientNavigationToRoot(page);
-  try {
-    const homeLink = page.getByRole("banner").getByRole("link", { name: homeTitle });
-    await homeLink.click();
-    await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
-    await homeLink.focus();
-    await page.keyboard.press("F6");
-    const main = page.locator("main#main");
-    await expect(main).toBeFocused();
+  await holdDashboardRead(page.context(), LOADING_STATE_HOLD_MS);
+  const homeLink = page.getByRole("banner").getByRole("link", { name: homeTitle });
+  await homeLink.click();
+  const skeletons = page.locator('[data-slot="skeleton"]');
+  await expect(skeletons.first()).toBeVisible();
+  await homeLink.focus();
+  await page.keyboard.press("F6");
+  const main = page.locator("main#main");
+  await expect(main).toBeFocused();
+  await expect(
+    skeletons,
+    "still the loading state after F6: is the stack started with compose.e2e-hold.yaml?",
+  ).toHaveCount(7);
 
-    navigation.release();
-    await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible({
+    timeout: LOADING_STATE_HOLD_MS + HOLD_RELEASE_MARGIN_MS,
+  });
+  await expect(skeletons).toHaveCount(0);
 
-    await expectFocusKept(main, STAY_WINDOW_MS);
-  } finally {
-    navigation.release();
-  }
+  await expectFocusKept(main, STAY_WINDOW_MS);
 });
 
 // The fallback can be replaced before `goto` returns, so an init script records the Skeletons as they are added,
 // and whether an aria-hidden ancestor covers each one when the observer sees it.
 const SKELETON_RECORD = "__dashboardSkeletons";
 
-test("the first load shows seven aria-hidden Skeletons until the dashboard renders (AC68)", async ({
+test("the first load shows seven aria-hidden Skeletons after the h1 and the empty status container until the dashboard renders (AC68, AC73)", async ({
   page,
 }) => {
   await page.addInitScript((key) => {
-    const record = { added: 0, exposed: 0 };
+    const record: { added: number; exposed: number; isEmptyStatusAfterH1?: boolean } = {
+      added: 0,
+      exposed: 0,
+    };
     Reflect.set(window, key, record);
     const seen = new Set<Element>();
     new MutationObserver((mutations) => {
@@ -280,6 +300,10 @@ test("the first load shows seven aria-hidden Skeletons until the dashboard rende
           ];
           for (const skeleton of found) {
             if (seen.has(skeleton)) continue;
+            if (seen.size === 0) {
+              const status = document.querySelector("main h1 + #dashboard-status");
+              record.isEmptyStatusAfterH1 = status !== null && status.textContent === "";
+            }
             seen.add(skeleton);
             record.added += 1;
             if (skeleton.closest('[aria-hidden="true"]') === null) record.exposed += 1;
@@ -295,5 +319,108 @@ test("the first load shows seven aria-hidden Skeletons until the dashboard rende
   await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
-  expect(record).toEqual({ added: 7, exposed: 0 });
+  expect(record).toEqual({ added: 7, exposed: 0, isEmptyStatusAfterH1: true });
 });
+
+// #337: Next's route announcer speaks document.title, or the first h1 when the title is empty,
+// and both hold the page's title. The init script samples the announcer once per frame and
+// appends each non-empty text unlike the last one appended, so a wrong text it samples before
+// the last check passes still fails the walk.
+const ANNOUNCEMENTS_KEY = "__routeAnnouncements";
+
+// Runs in the page, so it uses nothing from this module's scope.
+function recordAnnouncements(key: string): void {
+  const shown: string[] = [];
+  Reflect.set(window, key, shown);
+  const sample = (): void => {
+    const text = document
+      .querySelector("next-route-announcer")
+      ?.shadowRoot?.querySelector("#__next-route-announcer__")?.textContent;
+    if (typeof text === "string" && text !== "" && text !== shown.at(-1)) shown.push(text);
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
+test("the Card and top bar walk announces the lesson title, then the home title (#337)", async ({
+  page,
+}) => {
+  const dashboard = await repoDashboard();
+  const { next } = dashboard;
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  await page.addInitScript(recordAnnouncements, ANNOUNCEMENTS_KEY);
+  // One read of both, so a poll waits for the pair and a failure prints the pair.
+  const heard = (): Promise<unknown> =>
+    page.evaluate(
+      (key): unknown => ({ announced: Reflect.get(window, key), title: document.title }),
+      ANNOUNCEMENTS_KEY,
+    );
+
+  await page.goto("/");
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  const start = card.getByRole("link", { name: startLessonLabel });
+  await waitForHydration(start, "the Card link hydrated before the click");
+  await start.click();
+  await page.waitForURL(lessonPath(dashboard.courseId, next.id));
+
+  // Polled: the announcer can speak frames after the commit (#400). The dashboard's own state
+  // cannot pass: no announcement yet, and the home title.
+  await expect.poll(heard).toEqual({ announced: [next.title], title: next.title });
+
+  await page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }).click();
+  await page.waitForURL("/");
+
+  await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
+});
+
+interface Walk {
+  from: string;
+  path: string;
+  link: Locator;
+  title: string;
+}
+
+const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }[] = [
+  {
+    name: "from the dashboard to the next lesson",
+    walkOn: async (page) => {
+      const { courseId, next } = await repoDashboard();
+      if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+      const card = page.getByRole("region", { name: nextLessonHeading });
+      return {
+        from: "/",
+        path: lessonPath(courseId, next.id),
+        link: card.getByRole("link", { name: startLessonLabel }),
+        title: next.title,
+      };
+    },
+  },
+  {
+    // From a document load of the catalog: a page reached from / sends no prefetch of / (#350).
+    name: "from the catalog to the dashboard",
+    walkOn: async (page) => ({
+      from: catalogPath((await repoCourse()).id),
+      path: "/",
+      link: page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }),
+      title: homeTitle,
+    }),
+  },
+];
+
+for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
+  test(`the page has its title when its prefetch fails during the navigation ${name} (#426)`, async ({
+    page,
+  }) => {
+    const { from, path, link, title } = await walkOn(page);
+    const prefetch = await failFullPrefetchAtNavigation(page, path);
+    await page.goto(from);
+    await expect
+      .poll(() => prefetch.isHeld(), { message: `the full prefetch of ${path} is held` })
+      .toBe(true);
+
+    await link.click();
+
+    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(title);
+  });
+}

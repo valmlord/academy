@@ -1,8 +1,9 @@
 import type { Auth } from "better-auth";
 
-// The seed creates, repairs or re-keys the platform's only user (ADR-0008 item 10). It writes through
-// Better Auth's internal adapter and password hash, so the email is lowercased and the hash format is
-// Better Auth's own. Every branch converges when rerun after a crash.
+// The seed creates, repairs or re-keys the owner, the SEED_EMAIL user; other users are left alone (ADR-0008 item 10
+// as amended by #223). Every branch leaves the owner's address confirmed, because sign-in refuses an unconfirmed
+// one. It writes through Better Auth's internal adapter and password hash, so the email is lowercased and the hash
+// format is Better Auth's own. Every branch converges when rerun after a crash.
 
 export type AuthContext = Awaited<Auth["$context"]>;
 
@@ -13,14 +14,6 @@ export interface SeedInput {
 }
 
 export type SeedResult = "created" | "repaired" | "updated";
-
-/** A different user exists: the seed manages exactly one. */
-export class SeedConflictError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SeedConflictError";
-  }
-}
 
 /** SEED_EMAIL or SEED_PASSWORD breaks a rule; the message names the variable and the rule only. */
 export class InvalidSeedInputError extends Error {
@@ -64,13 +57,8 @@ export async function seedUser(ctx: AuthContext, input: SeedInput): Promise<Seed
   const found = await adapter.findUserByEmail(email);
 
   if (found === null) {
-    if ((await adapter.countTotalUsers()) > 0) {
-      throw new SeedConflictError(
-        "another user already exists; the seed manages one user, the one in SEED_EMAIL",
-      );
-    }
     const user = await adapter.createUser(
-      { email, name, emailVerified: false },
+      { email, name, emailVerified: true },
       { method: "email-password" },
     );
     await adapter.linkAccount({
@@ -83,6 +71,7 @@ export async function seedUser(ctx: AuthContext, input: SeedInput): Promise<Seed
   }
 
   const userId = found.user.id;
+  await adapter.updateUser(userId, { emailVerified: true });
   // Re-keying (or linking) is the recovery path, so it ends every session of the old password.
   if ((await adapter.findCredentialAccount(userId)) === null) {
     // A previous run stopped between createUser and linkAccount.

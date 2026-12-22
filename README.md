@@ -16,6 +16,7 @@ docs/architecture.md      platform components
 docs/adr/                 architecture decisions
 docs/courses/<course-id>/ reference program of each course (reference.md)
 docs/check-exit-codes.md  how a command check's grader ends, for every course
+docs/deploy-vps.md        running the platform on a VPS inside a tailnet (ADR-0014)
 packages/lesson-schema/   lesson contract between the teams + validator
 course/                   course content (written by the methodologists)
 design/                   flows, design system and page prototypes (written by the design team, ADR-0006)
@@ -87,9 +88,10 @@ Always pass `--build` after a change: compose tags the images `academy-web:local
 ### Course content
 
 The catalog and lesson pages read `course/` at request time (ADR-0009). Every directory in it is a course
-named by its id, which its `course.yaml` must repeat. The image carries a copy of the learner-visible files of
-every course only, in `/app/course`: each `<course>/course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
-`theory.md`, `task.md` of every listed lesson; never `checks/`, `starter/` or `quiz.yaml`. So a content change
+named by its id, which its `course.yaml` must repeat. The image carries a copy of only the files the web may read of
+every course, in `/app/course`: each `<course>/course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
+`theory.md`, `task.md` of every listed lesson, plus `quiz.yaml` of every listed lesson with a quiz check, which
+only the server reads (it holds the answers); never `checks/` or `starter/`. So a content change
 shows up in the compose stack only after `docker compose up -d --build`; `pnpm dev` shows it on reload.
 `bash apps/web/scripts/check-image-course.sh` checks the image against the current `course/` and prints the
 lines `C1 OK` to `C4 OK`.
@@ -124,7 +126,9 @@ isolated compose run passes `BETTER_AUTH_SECRET` and `WORKSPACE_SERVICE_SECRET` 
 
 ### Signing in
 
-The platform has one user, created by a seed script; there is no sign-up. From the repository root:
+Learners sign up at `/sign-up` and confirm their address by a mailed link. The seed creates or re-keys the owner, the
+`SEED_EMAIL` user, with a confirmed address. Without SMTP (`.env.example`) no mail is sent and the confirmation and
+reset links are written to the web log (`docker compose logs web`). From the repository root:
 
 1. `ls .env`; if it is missing, `cp .env.example .env`.
 2. Append both secrets as above; `grep -c '^BETTER_AUTH_SECRET=' .env` and
@@ -144,7 +148,7 @@ The platform has one user, created by a seed script; there is no sign-up. From t
 To change the password, change `SEED_PASSWORD` in `.env`, stop workspaces, export
 `COMPOSE_FILE=docker-compose.yml:compose.db-port.yaml`, run `docker compose up -d --wait db` and then
 `pnpm seed` again: it prints `seed: updated` and ends every existing session. Afterwards `unset COMPOSE_FILE`
-and run `docker compose up -d --wait db` once more. The seed refuses to create a second user.
+and run `docker compose up -d --wait db` once more. The seed leaves every other user alone.
 
 End-to-end tests sign in with the same `SEED_EMAIL` / `SEED_PASSWORD` and run against the compose stack.
 A Playwright trace of a failed local run can hold the typed password; `test-results/` is git-ignored,
@@ -160,7 +164,10 @@ Plain `pnpm test:e2e` against your own stack skips the specs that type into a te
 opens lesson pages, which starts those lessons' workspaces and can take over a terminal you have open on one of
 them. `E2E_TERMINAL=1` runs the terminal specs; only CI and `isolated-stack.sh --e2e` set it, so do not set it
 against your own stack. `E2E_DISPOSABLE_STACK=1` is set only by CI and `isolated-stack.sh --e2e`; it allows
-`environment-actions.spec.ts`, which resets a working folder, and is ignored when it comes from `.env`.
+`environment-actions.spec.ts`, which resets a working folder, and `check-run.spec.ts`, which passes a lesson, and is
+ignored when it comes from `.env`. Run the suite once per stack: `check-run.spec.ts` expects the lesson's untouched
+files, and its passing run leaves the answers in them. That run needs python3 in the workspace: it is skipped with that
+reason on `isolated-stack.sh` and must run in CI.
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`, which makes
 `course.yaml` unreadable inside that stack's web container.
@@ -173,6 +180,9 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
+`E2E_HANDOVER=1` runs `handover.spec.ts`, the AC68 handovers (#334), against a web with the e2e read hold below;
+`E2E_HANDOVER_REPETITIONS` (1 to 10, default 10) sets the repetitions per case. CI's `e2e-handover` job and
+`isolated-stack.sh --handover` set them.
 `E2E_WEBKIT=1` adds the region-key spec in WebKit and `E2E_FIREFOX=1` in Firefox, as the last project (once:
 `pnpm --filter @academy/web exec playwright install chromium webkit firefox`). Playwright's Firefox does not
 launch on macOS 27 by itself ("Could not find profile folder.", measured with Playwright 1.64.1 and 1.65.1), so on
@@ -180,6 +190,18 @@ macOS the config starts it with `CFFIXED_USER_HOME` set to `academy-playwright-f
 folder (`/tmp` under `isolated-stack.sh`). That folder is reused by every run; `rm -rf` of it may stop at
 `Library/Application Support` with "Permission denied". Each switch is `1` or unset
 (any other value stops the run); export it in the shell, never in `.env`.
+
+`compose.e2e-hold.yaml` turns on web's e2e read hold (ADR-0008 item 9 as amended by #359): a signed-in request for
+`/` whose `academy-e2e-read-hold` cookie names 1 to 5000 milliseconds (decimal digits, no leading zero) waits that
+long right before the dashboard's course read, so a spec can see the dashboard's loading state. CI's e2e and
+`e2e-handover` jobs select the file in their job-level `COMPOSE_FILE` (the e2e job's fixture-root web runs without
+it), and `isolated-stack.sh --e2e` for the stack's web, the fixture-root web included; web then logs
+`web: e2e read hold on (ACADEMY_E2E_READ_HOLD, test stacks only)` at startup. Any web whose environment holds
+`ACADEMY_E2E_READ_HOLD=1` and an empty or unset `ACADEMY_PUBLIC_ORIGIN` runs the hold, however it got there: keep
+the file out of your own stack's file set, the variable out of `.env` (`next.config.ts` loads it into `next dev`
+and `next start` from the checkout, `pnpm dev` included, unless `ACADEMY_SKIP_ROOT_ENV=1` or the process already
+holds the variable) and out of the shell that starts a web without turbo, such as
+`pnpm --filter @academy/web dev`. Web refuses to start with it next to a non-empty `ACADEMY_PUBLIC_ORIGIN`.
 
 `apps/web/app/globals.css` carries `design/system/tokens.css` verbatim between the `design-tokens`
 markers, and `pnpm test` fails when they differ. When a DESIGN PR changes `tokens.css`, its CI goes red;
@@ -231,7 +253,7 @@ is its other member. A workspace that was running when you upgraded keeps its ol
 `docker compose up -d --remove-orphans` removes the orphaned `egress` container; then
 `docker network rm academy_egress`.
 
-`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--design-shots=<dir>]]` runs a throwaway compose stack next to
+`services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--handover] [--design-shots=<dir>]]` runs a throwaway compose stack next to
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
@@ -245,7 +267,11 @@ the seeded user and the stopped workspace service. It runs `several-courses.spec
 fails unless its JSON report counts no unexpected and no skipped test and more passed tests than the one setup
 test. It then checks the recreated web's log for a
 server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
-`--design-shots` needs `--e2e` and the absolute path of an existing directory.
+With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
+hold above).
+`--design-shots` needs `--e2e` and the absolute path of an existing directory. `--handover` (needs `--e2e`) runs
+`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 40 cases with
+`E2E_HANDOVER_REPETITIONS` repetitions each (passed through from your shell, 10 when unset), on two workers.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.
 
@@ -317,6 +343,10 @@ teardown failed=...)`, where `check status` covers the probes, the red runs and 
    The last line must print `1`. Then run `docker compose up -d --build --wait`. The `sed` line removes an older key
    line first, so there is never more than one. The leading `\n` is there because `.env` may not end with a newline:
    without it the key would be glued onto the value of the previous line, and nothing would fail.
+
+   The key must be 16 to 1024 printable ASCII characters without a space. If the workspace service receives a non-empty
+   value that breaks this rule, it exits at every start, and `docker compose logs workspace` names the rule, never the
+   key.
 
    Every terminal opened after that has the key; the agent CLI asks once per workspace whether to use it, and then
    uses it instead of `/login`. To check it without printing it, in a lesson terminal:

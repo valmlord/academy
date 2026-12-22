@@ -152,12 +152,20 @@ describe("real course guard", () => {
       .filter((lesson) => lesson.workspace !== null);
 
     expect(withWorkspace.length).toBeGreaterThan(0);
-    for (const lesson of withWorkspace) {
-      const starter = lesson.workspace?.starter ?? "";
-      const entries = await walkStarter(
-        await resolveStarter(REAL_COURSE, lesson.lessonDir, starter),
-      );
-      expect(entries.length).toBeGreaterThan(0);
+    // One lesson after another, resolving and walking the starters took up to 2.2 s under the
+    // combined load. Overlapping the lessons lets libuv's pool (four threads by default) serve four
+    // calls at once; each walk itself stays sequential.
+    const walked = await Promise.all(
+      withWorkspace.map(async (lesson) => {
+        const starter = lesson.workspace?.starter ?? "";
+        const entries = await walkStarter(
+          await resolveStarter(REAL_COURSE, lesson.lessonDir, starter),
+        );
+        return { lessonDir: lesson.lessonDir, count: entries.length };
+      }),
+    );
+    for (const { lessonDir, count } of walked) {
+      expect(count, lessonDir).toBeGreaterThan(0);
     }
   });
 });

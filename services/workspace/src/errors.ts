@@ -31,7 +31,8 @@ export class InvalidWorkspaceKeyError extends Error {
 /**
  * A course file the file layer refused or could not read. `file` is relative to the course root (`.` for the
  * root itself) and `reason` is a reason, a schema issue's path and code, or a duplicated lesson id, so
- * the message never carries a system error's text, which would hold the absolute path.
+ * the message never carries a system error's text, which would hold the absolute path. The transcript reader
+ * gets one for a store path too and converts it; it never leaves that module.
  */
 export class CourseFileError extends Error {
   readonly file: string;
@@ -89,8 +90,9 @@ export class CourseReadError extends Error {
 }
 
 /**
- * The lesson has no command check with the requested id (HTTP 404 `check-not-found`). It takes no argument, so
- * no caller can put the requested id into the message: the id is raw request text, unlike a validated slug.
+ * The lesson has no command or rubric check with the requested id (HTTP 404 `check-not-found`). It takes no
+ * argument, so no caller can put the requested id into the message: the id is raw request text, unlike a validated
+ * slug.
  */
 export class CheckNotFoundError extends Error {
   constructor() {
@@ -197,8 +199,8 @@ export class DockerUnavailableError extends Error {
 
 /**
  * Docker answered with an error status (HTTP 502 `docker-error`); `statusCode` is 0 when the failure had no
- * status. Docker's own message is never copied: it echoes request content, and the exec create body of a terminal
- * shell carries the agent API key (ADR-0002 item 14).
+ * status. Docker's own message is never copied: it echoes request content, and the exec create bodies of a terminal
+ * shell and of a mentor run carry the agent API key (ADR-0002 item 14).
  */
 export class DockerApiError extends Error {
   readonly operation: string;
@@ -351,11 +353,13 @@ export class CheckNotStartedError extends Error {
 }
 
 /** The store operation a `TranscriptStoreError` names. */
-export type TranscriptStoreOperation = "delete";
+export type TranscriptStoreOperation = "delete" | "capture" | "read";
 
 /**
- * The transcript store root is missing or not a directory, or a store file system call failed (HTTP 500
- * `transcript-store-failed`). `reason` is `root not-a-directory`, `root <errno code>` or an errno code, so the
+ * The transcript store root is missing or not a directory, a file system call on a store path failed, or a
+ * store path is not what it must be (HTTP 500 `transcript-store-failed`). `reason` is one of the closed list of
+ * ADR-0010 item 6: `root not-a-directory` or `root <errno code>`, a state of a store path (such as
+ * `not-a-directory`, `symlink` or `outside-root`), or an errno code, bare or as `unreadable (<code>)`. The
  * message never holds a path.
  */
 export class TranscriptStoreError extends Error {
@@ -367,5 +371,57 @@ export class TranscriptStoreError extends Error {
     this.name = "TranscriptStoreError";
     this.operation = operation;
     this.reason = reason;
+  }
+}
+
+/**
+ * No such attempt or session file under the route's user, or the path names another user (HTTP 404
+ * `transcript-not-found`). It takes no argument, so no caller can put the requested path into the message.
+ */
+export class TranscriptNotFoundError extends Error {
+  constructor() {
+    super("transcript not found");
+    this.name = "TranscriptNotFoundError";
+  }
+}
+
+/** The capture cap a `TranscriptTooLargeError` names (ADR-0013 item 3). */
+export type TranscriptLimit = "file" | "total" | "entries" | "archive";
+
+/**
+ * A capture went past one of its caps and was refused whole (HTTP 422 `transcript-too-large`). The
+ * message names the cap and its value only, never a name or a byte from the archive.
+ */
+export class TranscriptTooLargeError extends Error {
+  readonly limit: TranscriptLimit;
+  readonly max: number;
+
+  constructor(limit: TranscriptLimit, max: number) {
+    super(
+      `transcript too large: ${limit} over ${max} ${limit === "entries" ? "entries" : "bytes"}`,
+    );
+    this.name = "TranscriptTooLargeError";
+    this.limit = limit;
+    this.max = max;
+  }
+}
+
+/**
+ * The transcript routes' own parameters (ADR-0010 item 15): the capture's `attemptId` and `since`, the read's
+ * `path`.
+ */
+export type TranscriptRequestParameter = "attemptId" | "since" | "path";
+
+/**
+ * A transcript route's own parameter breaks its rule (HTTP 400 `invalid-transcript-request`). Names the
+ * parameter only: the value is request input.
+ */
+export class InvalidTranscriptRequestError extends Error {
+  readonly parameter: TranscriptRequestParameter;
+
+  constructor(parameter: TranscriptRequestParameter) {
+    super(`invalid transcript request: ${parameter}`);
+    this.name = "InvalidTranscriptRequestError";
+    this.parameter = parameter;
   }
 }

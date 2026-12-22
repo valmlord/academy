@@ -17,6 +17,7 @@ import { readLessonText } from "@/lib/course/text";
 import {
   type CatalogView,
   type DashboardPageView,
+  FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
   toCatalogView,
@@ -224,7 +225,7 @@ async function lessonTexts(
 function dashboardTexts(page: DashboardPageView): LearnerText[] {
   const texts: LearnerText[] = [];
   const { card } = page;
-  if (card !== null) {
+  if (card?.kind === "next") {
     texts.push({
       courseId: card.courseId,
       lessonId: null,
@@ -241,7 +242,7 @@ function dashboardTexts(page: DashboardPageView): LearnerText[] {
     if (block.form === "readable") {
       strings.push(
         courseElementId(courseId, "line"),
-        ...block.modules.map((module) => moduleAnchorPath(courseId, module.id)),
+        ...(block.progress?.modules ?? []).map((module) => moduleAnchorPath(courseId, module.id)),
       );
       if (block.nextLesson !== null) {
         strings.push(
@@ -268,7 +269,7 @@ export async function servedLearnerTexts(
 ): Promise<LearnerText[]> {
   const texts: LearnerText[] = [];
   for (const tree of trees) {
-    const view = toCatalogView(tree);
+    const view = toCatalogView(tree, FIRST_RUN_PROGRESS);
     const at = { courseId: tree.id, lessonId: null };
     texts.push({ ...at, source: "catalog view", strings: servedStrings(view) });
     texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(view) });
@@ -279,7 +280,7 @@ export async function servedLearnerTexts(
   // Which block links its next lesson depends on every course and their order, so the dashboard is built
   // once over all trees, as the page does.
   const reads = [...trees].sort(byId).map((tree): ListedCourseRead => ({ kind: "course", tree }));
-  texts.push(...dashboardTexts(toDashboardPage(reads)));
+  texts.push(...dashboardTexts(toDashboardPage(reads, FIRST_RUN_PROGRESS)));
   return texts;
 }
 

@@ -24,6 +24,8 @@
   --space-1: 0.25rem;
   --space-1-5: 0.375rem;
   --space-2: 0.5rem;
+  /* Tailwind size-2.5: the flag glyph in a navigator corner badge (README "Spacing scale"). */
+  --space-2-5: 0.625rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
@@ -73,6 +75,19 @@
   --hit-min: 1.5rem;
   --split-left: 50%;
   --progress-value: 0%;
+  /* The score bar pass-mark position, K / Q (#517), set inline like --progress-value. */
+  --mark-value: 0%;
+  /* Where the sticky quiz strip and the navigator rail stop (#517), from the scroll container's padding
+     edge: 0 by default; a scroll area with top padding sets minus that padding, so the strip sits flush at
+     the scrollport top; a page that scrolls under a fixed bar sets that bar's height. */
+  --quiz-sticky-top: 0px;
+  /* The rail layout (#517): the question column at most 46rem (a 70ch prose measure plus the card padding),
+     the navigator rail 17rem (five 2.25rem squares with four space-3 gaps, the space-5 padding and the
+     border: 16.9rem). */
+  --quiz-main-max: 46rem;
+  --quiz-rail-width: 17rem;
+  /* The rail quiz's full width: the column of a lesson with no environment, so its header lines up with it. */
+  --lesson-column-max: calc(var(--quiz-main-max) + var(--space-8) + var(--quiz-rail-width));
   /* The handle column is the full 24px target (WCAG 2.5.8), so the handle never overlaps a pane's
      scrollbar. */
   --handle-width: var(--hit-min);
@@ -245,20 +260,40 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
 .input[aria-invalid="true"] { border-color: var(--destructive); }
 .input[aria-invalid="true"]:focus-visible { outline-color: var(--destructive); }
 
-/* ---------- RadioGroup, Checkbox (shadcn radio-group, checkbox) ---------- */
-/* Native inputs drawn as shadcn's size-4 controls. The boundary is --input (3.641:1 / 3.606:1 on
-   --background), never --border (1.260:1); the radio dot and the checkbox fill and border are --primary
-   (17.928:1 / 15.717:1 on --background); a checked radio keeps its --input border, as upstream. The focus
-   ring is the global 2px --ring outline. Every departure from upstream is listed in README "Quiz panel".
-   .choice-indicator is the same drawing on an aria-hidden span, for the quiz review, which shows answers
-   without inputs. */
+/* ---------- RadioGroup, Checkbox (shadcn radio-group, checkbox) as option cards ---------- */
+/* Native inputs drawn as shadcn's size-4 controls, each inside a label drawn as an option card (shadcn's
+   "Choice Card" Field pattern, #517). The control's boundary is --input (3.641:1 / 3.606:1 on --background),
+   never --border (1.260:1). Checked, both controls are filled --primary with a --primary-foreground mark
+   (README "Quiz panel" lists every departure from upstream). The card's own border is --border, decorative:
+   the control inside it is the boundary that 1.4.11 needs. .choice-indicator is the same drawing on an
+   aria-hidden span, for the quiz review, which shows answers without inputs. */
 
 .choice-group { display: flex; flex-direction: column; gap: var(--space-3); }
-/* The whole label is the target: at least one text-base line (1.5rem, --hit-min) tall, as wide as its text. */
+/* The whole card is the target, full width, at least one text-base line plus padding tall. */
 .choice {
-  display: flex; align-items: flex-start; gap: var(--space-3); width: fit-content; max-width: 100%;
-  min-height: var(--hit-min); font-size: var(--text-base); line-height: var(--text-base-line); cursor: pointer;
+  display: flex; align-items: flex-start; gap: var(--space-3); width: 100%;
+  min-height: var(--hit-min); padding: var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--background); color: var(--foreground);
+  font-size: var(--text-base); line-height: var(--text-base-line); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
 }
+/* Hover: the --input boundary and a 60 % --muted tint. --input on the tint measures 3.458:1 light,
+   3.170:1 dark (README "Contrast runs"); the full --accent fill (2.757:1 dark) is not used. */
+.choice:hover {
+  border-color: var(--input); background: color-mix(in oklab, var(--muted) 60%, var(--background));
+}
+/* Checked: a 2px --primary edge (1px border plus a 1px inset shadow, so the text does not move) and a 10 %
+   --primary tint, the screen's focal point; with the filled control that is three cues, none of them colour
+   alone. --foreground on the tint 17.096:1 / 17.325:1 (README "Contrast runs"). */
+.choice:has(:checked) {
+  border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary);
+  background: color-mix(in oklab, var(--primary) 10%, var(--background));
+}
+/* Focus is drawn on the card, the target the learner sees, with the global ring; the input's own ring
+   would sit inside the card next to the text. */
+.choice:has(> :focus-visible) { outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset); }
+.choice > :is(.radio, .checkbox):focus-visible { outline: none; }
 /* Long inline code in an option wraps instead of widening the page at 320px (WCAG 1.4.10). */
 .choice-text { min-width: 0; overflow-wrap: anywhere; }
 .radio, .checkbox, .choice-indicator {
@@ -270,23 +305,26 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
 .radio, .choice-indicator[data-type="radio"] { border-radius: var(--radius-full); }
 .checkbox, .choice-indicator[data-type="checkbox"] { border-radius: var(--radius-sm); }
 .radio::before, .checkbox::before, .choice-indicator::before { content: ""; }
-.radio:checked::before, .choice-indicator[data-type="radio"][data-checked="true"]::before {
-  width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: currentColor;
-}
-.checkbox:checked, .choice-indicator[data-type="checkbox"][data-checked="true"] {
+.radio:checked, .checkbox:checked, .choice-indicator[data-checked="true"] {
   border-color: var(--primary); background: var(--primary); color: var(--primary-foreground);
+}
+.radio:checked::before, .choice-indicator[data-type="radio"][data-checked="true"]::before {
+  width: var(--space-1-5); height: var(--space-1-5); border-radius: var(--radius-full); background: currentColor;
 }
 .checkbox:checked::before, .choice-indicator[data-type="checkbox"][data-checked="true"]::before { content: "\2713"; }
 /* The glyph stands in for lucide CheckIcon size-3.5, which the app draws (no icon set in the prototype). */
 /* Locked while sending (aria-disabled on every option and its group, the change cancelled by proto.js):
-   the cursor changes and nothing else. A muted fill would drop the dark boundary to 2.757:1 (--input on
-   --muted), and the busy button, not the options, holds the reason (R1). */
+   the cursor changes and the hover look is dropped; the checked look stays. The busy button, not the
+   options, holds the reason (R1). */
 .choice-group[aria-disabled="true"] .choice, .choice:has(> [aria-disabled="true"]) { cursor: not-allowed; }
+.choice-group[aria-disabled="true"] .choice:not(:has(:checked)):hover,
+.choice:has(> [aria-disabled="true"]:not(:checked)):hover { border-color: var(--border); background: var(--background); }
 /* Forced colours paint every background Canvas, so a drawn dot would vanish: the inputs use the native
-   controls. The review's .choice-indicator has none; it is drawn in system colours with the status icons
-   (Status icon, below). */
+   controls, and the checked card keeps a system-colour edge. The review's .choice-indicator has none; it is
+   drawn in system colours with the status icons (Status icon, below). */
 @media (forced-colors: active) {
   .radio, .checkbox { appearance: auto; }
+  .choice:has(:checked) { border-width: 2px; border-color: Highlight; }
 }
 
 /* ---------- Alert ---------- */
@@ -307,6 +345,11 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
    every target meets WCAG 2.5.8 by its size, not by the spacing exception. */
 .alert-links { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .alert-links a { display: inline-flex; align-items: center; min-height: var(--hit-min); }
+/* A link Button entry (the pre-send error summary) wraps in a narrow pane instead of widening the Alert.
+   Such a list flows its entries into rows, as .quiz-summary-list, so 22 missing answers are not one long
+   column on a phone. */
+.alert-links > li > .button { white-space: normal; text-align: start; }
+.alert-links:has(> li > .button) { flex-direction: row; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
 .alert[data-variant="destructive"] { border-color: var(--destructive); }
 .alert[data-variant="destructive"] .alert-title { color: var(--destructive); }
 .alert[data-variant="warning"] { border-color: var(--warning); }
@@ -464,6 +507,24 @@ a.dropdown-item { text-decoration: none; }
   box-shadow: var(--shadow-sm);
 }
 .tabs-content { min-width: 0; }
+/* Line variant (shadcn TabsList variant="line", #517): the lesson pane's "Разделы урока". No track: the
+   triggers sit on a 1px --border rule, the selected one in --foreground with a 2px --foreground bar on the
+   rule (shadcn's after:h-0.5 after:bg-foreground), the others in --muted-foreground. The bar measures
+   19.798:1 / 18.968:1 on --background and is not the only cue: the selected text changes colour too. */
+.tabs:has(> .tabs-list[data-variant="line"]) { gap: var(--space-6); }
+.tabs-list[data-variant="line"] {
+  display: flex; width: 100%; gap: var(--space-1) var(--space-6); padding: 0;
+  border-bottom: 1px solid var(--border); border-radius: 0; background: transparent;
+}
+.tabs-list[data-variant="line"] > .tabs-trigger {
+  position: relative; min-height: var(--control-height); padding: 0; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; transition: color var(--duration-fast) var(--ease-standard);
+}
+.tabs-list[data-variant="line"] > .tabs-trigger:hover,
+.tabs-list[data-variant="line"] > .tabs-trigger[aria-selected="true"] { color: var(--foreground); }
+.tabs-list[data-variant="line"] > .tabs-trigger[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--foreground);
+}
 
 /* ---------- Progress ---------- */
 
@@ -670,7 +731,21 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 }
 
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.pane > .scroll-area { flex: 1; padding: var(--space-4); }
+.pane > .scroll-area { flex: 1; padding: var(--space-4); --quiz-sticky-top: calc(-1 * var(--space-4)); }
+/* The lesson pane reads as a page (#517): space-6 above the header and the space-4 page gutter below 1024px
+   (one pane, or a lesson with no environment), space-8 on every side from 1024px. Sticky offsets measure from
+   the padding edge, so --quiz-sticky-top cancels the top padding: a stuck strip leaves no band of content
+   above it. A lesson with no environment has the whole width: its column (header, tabs, reading view and
+   quiz) is at most --lesson-column-max and centred, so every block in it shares one left edge. */
+.pane[data-pane="lesson"] > .scroll-area { padding-top: var(--space-6); --quiz-sticky-top: calc(-1 * var(--space-6)); }
+@media (min-width: 64rem) {
+  .lesson-layout:not(.is-one-pane) > .pane[data-pane="lesson"] > .scroll-area {
+    padding: var(--space-8); --quiz-sticky-top: calc(-1 * var(--space-8));
+  }
+  .lesson-layout[data-environment="none"] > .pane[data-pane="lesson"] > .scroll-area {
+    padding-inline: max(var(--space-8), calc((100% - var(--lesson-column-max)) / 2));
+  }
+}
 /* The environment pane scrolls as a whole, like the lesson pane's .scroll-area: its terminal keeps a
    12rem minimum, so in a grid cell shorter than its content it must never paint over the check bar row. */
 .pane[data-pane="environment"] { background: var(--background); overflow-y: auto; overscroll-behavior: contain; }
@@ -678,7 +753,7 @@ main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .pane-switch .tabs-list { width: 100%; }
 .pane-switch .tabs-trigger { flex: 1; justify-content: center; }
 
-.lesson-header { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
+.lesson-header { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-6); }
 .lesson-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
 
 /* ---------- Resizable handle ---------- */
@@ -897,7 +972,7 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .prose h3 { font-size: var(--text-xl); line-height: var(--text-xl-line); margin-top: var(--space-8); }
 .prose h4 { font-size: var(--text-lg); line-height: var(--text-lg-line); margin-top: var(--space-6); }
 .prose ul, .prose ol { padding-left: var(--space-6); }
-.prose li + li { margin-top: var(--space-1); }
+.prose li + li { margin-top: var(--space-2); }
 .prose blockquote { margin-inline: 0; padding-left: var(--space-4); border-left: 2px solid var(--border); color: var(--muted-foreground); }
 .prose code, .choice-text code {
   padding: var(--space-0-5) var(--space-1); border-radius: var(--radius-sm); background: var(--muted); color: var(--foreground);
@@ -953,6 +1028,293 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .review-marks { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .review-mark { display: inline-flex; align-items: flex-start; gap: var(--space-1-5); }
 .explanation { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* ---------- Composition: exam screen (#517) ---------- */
+/* quiz.md "Views and navigation (#517)", "Review list (#517)". The panel is a query container, so the cards
+   tighten their padding in a narrow pane at any window width (one pane at 375, a narrow split at 1440). */
+
+.quiz { container: quiz / inline-size; }
+
+/* Header strip: "Отвечено D из Q" on the left, the clock on the right, the bar under both. Items align to the
+   top, and the label is one pill tall with its text centred, so it stays level with the first clock row when
+   the over clock adds its note under the pill. */
+.quiz-progress {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2) var(--space-4);
+}
+.quiz-progress-label {
+  display: flex; align-items: center; min-height: var(--control-height-sm);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 500; font-variant-numeric: tabular-nums;
+}
+.quiz-progress > .progress { grid-column: 1 / -1; }
+/* In a narrow quiz the over clock and its note do not fit beside the label: they go under it, left-aligned. */
+@container quiz (max-width: 30rem) {
+  .quiz-progress:has(> .quiz-clock-group:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .quiz-progress > .quiz-clock-group { align-items: flex-start; }
+  .quiz-progress > .quiz-clock-group > .quiz-clock-note { text-align: start; }
+}
+/* Sticky strip: it stays at the top of its scrollport (or under a fixed bar) while the question scrolls under
+   it. The opaque --background and the --border rule under it keep the content from showing through or running
+   into it. */
+.quiz-progress[data-sticky="true"] {
+  position: sticky; top: var(--quiz-sticky-top); z-index: 10;
+  padding-block: var(--space-3); border-bottom: 1px solid var(--border); background: var(--background);
+}
+/* What scrolls under the strip keeps clear of it when focus or a link scrolls it into view (WCAG 2.4.11).
+   Scroll margins measure from the scrollport top, where a negative --quiz-sticky-top puts the strip, so only a
+   positive one (a fixed bar) adds to the clearance. 6rem covers the tallest wide strip (the over clock with its note, space-3 padding, the bar); in a narrow
+   quiz the clock group sits under the label and the note may wrap, so 9.5rem. */
+.quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) { --quiz-strip-clearance: calc(var(--space-16) + var(--space-8)); }
+@container quiz (max-width: 30rem) {
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) { --quiz-strip-clearance: calc(var(--space-16) * 2 + var(--space-6)); }
+}
+.quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress),
+.quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress) * {
+  scroll-margin-top: calc(max(0px, var(--quiz-sticky-top)) + var(--quiz-strip-clearance));
+}
+
+/* The question view: one Card-like surface holding the question block and the footer bar. */
+.question-card {
+  display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-6);
+  border: 1px solid var(--border); border-radius: var(--radius-xl);
+  background: var(--card); color: var(--card-foreground); box-shadow: var(--shadow-sm);
+}
+@container quiz (max-width: 30rem) {
+  .question-card { gap: var(--space-5); padding: var(--space-4); }
+}
+.question-card > .question { gap: var(--space-4); }
+/* The h3 is the eyebrow "Вопрос 13 из 35": small, muted, above the prompt, which is the largest text. */
+.question-card > .question > :is(h3, h4) {
+  font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 500; color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.question-card > .question > :is(h3, h4) > .verdict { color: var(--foreground); }
+.question-card > .question > .prose:first-of-type { font-size: var(--text-lg); line-height: var(--text-lg-line); }
+.question-card > .question > .choice-group, .question-card > .question > .review-options { margin-top: var(--space-2); }
+/* Footer: "Отметить вопрос" first (DOM order), "Назад" and "Далее" / "К отправке" pushed to the right. */
+.quiz-footer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding-top: var(--space-5); border-top: 1px solid var(--border);
+}
+.quiz-footer-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+/* In a narrow panel the toggle takes the first row and "Назад" / "Далее" share the second, equal width. */
+@container quiz (max-width: 30rem) {
+  .quiz-footer-nav { flex: 1 1 100%; }
+  .quiz-footer-nav > .button { flex: 1; }
+}
+
+/* Icon: lucide `flag` (ISC), inline SVG, aria-hidden, stroke currentColor; [data-filled] fills it. */
+.icon { flex: none; width: var(--space-4); height: var(--space-4); }
+.icon[data-filled="true"] { fill: currentColor; }
+
+/* ---------- Toggle, ToggleGroup (shadcn toggle, toggle-group) ---------- */
+/* shadcn Toggle (registry toggle.tsx and its style): inline-flex, rounded-md, text-sm 500, hover:bg-muted,
+   outline variant border-input; height and padding as the Button (--control-height). Its on state
+   (aria-pressed:bg-muted) measures 1.090:1 on --background, so here the on look is a 2px --primary edge, the
+   --muted fill and the filled icon (README "Toggle and ToggleGroup"). */
+.toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control-height); min-width: var(--control-height); padding: 0 var(--space-3);
+  border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--foreground);
+  font: inherit; font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 500; white-space: nowrap;
+  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.toggle:hover { background: color-mix(in oklab, var(--muted) 60%, var(--background)); }
+.toggle[data-variant="outline"] { border-color: var(--input); background: var(--background); }
+.toggle[data-variant="outline"]:hover { background: color-mix(in oklab, var(--muted) 60%, var(--background)); }
+.toggle[aria-pressed="true"] {
+  border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--muted);
+}
+/* The flag is the learner's own mark: --warning, as the navigator's corner badge (5.664:1 / 7.960:1 on
+   --muted). */
+.toggle[aria-pressed="true"] > .icon-flag { color: var(--warning); fill: currentColor; }
+.toggle[aria-disabled="true"], .toggle[aria-disabled="true"]:hover { cursor: not-allowed; }
+
+/* ToggleGroup, single, spacing 0 inside a --muted track: the selected item is the Tabs pill (background,
+   1px --muted-foreground border, shadow-sm), measured there (4.816:1 / 5.857:1 on --muted). Radix renders
+   the items of a single group as role="radio" with aria-checked and data-state. */
+.toggle-group {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); width: fit-content; max-width: 100%;
+  padding: var(--space-1); border-radius: var(--radius-lg); background: var(--muted);
+}
+.toggle-group > .toggle {
+  min-height: var(--control-height-sm); color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+.toggle-group > .toggle:hover { background: transparent; color: var(--foreground); }
+.toggle-group > .toggle[aria-checked="true"] {
+  border-color: var(--muted-foreground); background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm);
+}
+
+/* ---------- Question navigator ---------- */
+/* A Card-like block: title "Вопросы" (the group's name), the grid of equal squares, then "К отправке", then
+   the legend. Answered: filled --primary. Unanswered: --input outline. Current (aria-current="step"): a 2px
+   --foreground ring 2px outside the square (on a --card gap). The focus ring of an item is drawn further out
+   (6px offset), so on the current item both show; the grid gap is space-3, so a ring never touches the next
+   square. Flagged: the corner badge. */
+.quiz-nav {
+  display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5);
+  border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); color: var(--card-foreground);
+}
+@container quiz (max-width: 30rem) {
+  .quiz-nav { padding: var(--space-4); }
+}
+.quiz-nav-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
+.quiz-nav-title { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; }
+.quiz-nav-grid { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.quiz-nav-item {
+  position: relative; display: inline-grid; place-content: center; flex: none;
+  width: var(--control-height); height: var(--control-height); padding: 0;
+  border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground);
+  font: inherit; font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 500; font-variant-numeric: tabular-nums;
+  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.quiz-nav-item:hover { background: color-mix(in oklab, var(--muted) 60%, var(--background)); }
+.quiz-nav-item[data-answered="true"] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.quiz-nav-item[data-answered="true"]:hover { background: color-mix(in oklab, var(--primary) 90%, var(--background)); }
+.quiz-nav-item[aria-current="step"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); font-weight: 600; }
+.quiz-nav-item:focus-visible { outline-offset: calc(var(--focus-offset) * 3); }
+.quiz-nav-item[aria-disabled="true"], .quiz-nav-item[aria-disabled="true"]:hover { cursor: not-allowed; }
+/* "К отправке" while the pre-send summary is shown: aria-current="step" with the square's current ring. */
+.quiz-nav-grid > .button[aria-current="step"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--foreground); font-weight: 600; }
+.quiz-nav-grid > .button:focus-visible { outline-offset: calc(var(--focus-offset) * 3); }
+/* The flag badge: --warning disc with the filled flag in --warning-foreground, cut out of the square by a
+   2px --card ring, at the top right corner. */
+.quiz-nav-flag {
+  display: inline-grid; place-content: center; flex: none; width: var(--space-4); height: var(--space-4);
+  border-radius: var(--radius-full); background: var(--warning); color: var(--warning-foreground);
+}
+.quiz-nav-flag > .icon { width: var(--space-2-5); height: var(--space-2-5); fill: currentColor; }
+.quiz-nav-item > .quiz-nav-flag {
+  position: absolute; top: calc(var(--space-1-5) * -1); right: calc(var(--space-1-5) * -1);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.quiz-nav-legend {
+  display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none;
+  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
+}
+.quiz-nav-legend > li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.quiz-nav-swatch {
+  flex: none; width: var(--space-5); height: var(--space-5);
+  border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background);
+}
+.quiz-nav-swatch[data-answered="true"] { border-color: var(--primary); background: var(--primary); }
+
+/* ---------- Quiz clock ---------- */
+/* A countdown, plain text, not live: a pill in the header strip. Words and digits in --foreground,
+   tabular-nums; warning and over: the --warning edge and tint with the warning .status-icon. */
+.quiz-clock {
+  display: inline-flex; align-items: center; gap: var(--space-1-5); width: fit-content;
+  min-height: var(--control-height-sm); padding: 0 var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--background); color: var(--foreground);
+  font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.quiz-clock-time { font-weight: 600; }
+.quiz-clock[data-tone="warning"] {
+  padding-left: var(--space-1-5); border-color: var(--warning);
+  background: color-mix(in oklab, var(--warning) 10%, var(--background));
+}
+.quiz-clock-group { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
+.quiz-clock-note { font-size: var(--text-xs); line-height: var(--text-xs-line); color: var(--muted-foreground); text-align: right; }
+
+/* ---------- Score bar and domain bars ---------- */
+/* The result's score: the line "Верно C из Q. Нужно K." large, then Progress (space-3 tall) with a
+   pass-mark at K: a 2px --foreground stroke on a 2px --background halo, so it shows on the fill and the
+   track in both themes, with "K" under it. aria-hidden: the line says every number. */
+.quiz-score { display: flex; flex-direction: column; gap: var(--space-3); }
+.quiz-score-line { font-size: var(--text-2xl); line-height: var(--text-2xl-line); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* "Нужно K." wraps as one unit, never between the word and the number. */
+.quiz-score-need { white-space: nowrap; }
+.score-bar { position: relative; padding: var(--space-1) 0 var(--space-5); }
+.score-bar > .progress { height: var(--space-3); }
+.score-bar[data-outcome="passed"] .progress-indicator { background: var(--success); }
+/* A failed score is not the accent: --muted-foreground, so it does not repeat the --primary progress strip
+   above it and does not read as a success colour. */
+.score-bar:not([data-outcome="passed"]) .progress-indicator { background: var(--muted-foreground); }
+.score-bar-mark {
+  position: absolute; top: 0; left: var(--mark-value); width: 2px; height: calc(var(--space-3) + var(--space-2));
+  margin-left: -1px; border-radius: var(--radius-full); background: var(--foreground); box-shadow: 0 0 0 2px var(--background);
+}
+.score-bar-mark-label {
+  position: absolute; top: calc(100% + var(--space-0-5)); left: 50%; transform: translateX(-50%);
+  font-size: var(--text-xs); line-height: var(--text-xs-line); font-weight: 500; color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* "По доменам": one row per domain, title left, "верно X из Y" right, a Progress under both. */
+.domain-bars { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.domain-bar { display: flex; flex-direction: column; gap: var(--space-2); }
+.domain-bar-text {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+.domain-bar-value { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* A thinner track than the score bar, so the breakdown reads as detail under the score. */
+.domain-bar > .progress { height: var(--space-1-5); }
+/* A domain below the pass share (data-tone="warning") fills --warning, the others --primary, so the weak
+   domain is the one that stands out; the "верно X из Y" text says the same without colour. */
+.domain-bar[data-tone="warning"] .progress-indicator { background: var(--warning); }
+
+/* ---------- Review options as cards, pre-send summary ---------- */
+/* The review list uses the option card frame. data-verdict="correct" (the "Верный ответ" option) takes a
+   2px --success edge, "wrong" (a chosen option that is not correct) a 2px --destructive edge; the marks'
+   words and icons stay the cue, the edge is the extra one. */
+.review-option {
+  padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--background);
+}
+.review-option[data-verdict="correct"] {
+  border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success);
+  background: color-mix(in oklab, var(--success) 6%, var(--background));
+}
+.review-option[data-verdict="wrong"] {
+  border-color: var(--destructive); box-shadow: inset 0 0 0 1px var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 6%, var(--background));
+}
+/* The pre-send summary on the question card surface: the heading with "Назад" on one row, then the retry
+   line, the lists and the send controls, each group the card's gap apart. */
+.quiz-summary-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.quiz-summary-head > :is(h3, h4) { font-size: var(--text-lg); line-height: var(--text-lg-line); }
+.quiz-summary-retry, .quiz-summary-send { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.quiz-summary-send:has(> .alert:not([hidden])) { align-items: stretch; }
+.quiz-summary-send > .button { align-self: flex-start; }
+.quiz-summary { display: flex; flex-direction: column; gap: var(--space-2); }
+.quiz-summary > :is(h4, h5) { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; }
+.quiz-summary-list {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Rail layout and loading skeleton (#517) ---------- */
+/* Without data-layout the parts stack (.quiz-body is a plain column). data-layout="rail" (an exam on a lesson
+   with no environment, desktop): the question column (.quiz-main, at most --quiz-main-max) and the navigator
+   rail (.quiz-rail, --quiz-rail-width) beside it; the .quiz is at most as wide as the two and starts at the
+   lesson column's left edge (the column, not the quiz, is centred), so the intro, the strip, the card and the
+   rail share the lesson header's edge. The stuck rail sits space-3 below
+   the strip's top, level with the strip's label. Below 64rem of quiz width (46 + 17 + the space-8 gap, rounded up) the rail falls under the
+   question. */
+.quiz-body, .quiz-main { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.quiz[data-layout="rail"] {
+  width: 100%; max-width: var(--lesson-column-max);
+}
+@container quiz (min-width: 64rem) {
+  .quiz[data-layout="rail"] .quiz-body {
+    display: grid; grid-template-columns: minmax(0, var(--quiz-main-max)) var(--quiz-rail-width);
+    align-items: start; gap: var(--space-8);
+  }
+  .quiz[data-layout="rail"] .quiz-rail { position: sticky; top: calc(var(--quiz-sticky-top) + var(--space-3)); }
+}
+
+/* Loading skeleton of the exam screen: the strip (label and bar) and one question card (eyebrow, two prompt
+   lines, four option cards, the footer), aria-hidden; the load status container says "Загружаем". */
+.quiz-skeleton { display: flex; flex-direction: column; gap: var(--space-6); }
+.quiz-skeleton-strip { display: flex; flex-direction: column; gap: var(--space-2); }
+.quiz-skeleton-lines { display: flex; flex-direction: column; gap: var(--space-3); }
+.quiz-skeleton .skeleton[data-shape="label"] { width: 30%; height: var(--text-sm-line); }
+.quiz-skeleton .skeleton[data-shape="bar"] { height: var(--space-2); border-radius: var(--radius-full); }
+.quiz-skeleton .skeleton[data-shape="eyebrow"] { width: 25%; height: var(--text-sm-line); }
+.quiz-skeleton .skeleton[data-shape="prompt"] { height: var(--text-lg-line); }
+.quiz-skeleton .skeleton[data-shape="prompt"] + .skeleton[data-shape="prompt"] { width: 70%; }
+/* One option card: its space-4 padding twice around one text-base line. */
+.quiz-skeleton .skeleton[data-shape="option"] { height: calc(var(--space-4) * 2 + var(--text-base-line)); border-radius: var(--radius-lg); }
+.quiz-skeleton .skeleton[data-shape="button"] { width: 25%; height: var(--control-height); }
+.quiz-skeleton .quiz-footer { justify-content: space-between; }
 
 /* ---------- Prototype chrome (state index, theme toggle): not part of the product ---------- */
 

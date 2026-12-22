@@ -1,6 +1,7 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
 
-// Every Russian UI string of apps/web lives here; nowhere else.
+// Every Russian UI string of apps/web lives here, except the two mail texts in lib/mail/texts.ts (#223
+// decision a); nowhere else.
 // The copy is closed: each string is quoted from design/flows/ia.md or from the Copy table of a ready
 // page's acceptance notes, never invented. Tests import these constants instead of repeating the text.
 
@@ -21,11 +22,86 @@ export const signInBusyLabel = "Входим...";
 export const emptyEmailError = "Введите почту";
 export const emptyPasswordError = "Введите пароль";
 export const wrongCredentialsMessage = "Неверная почта или пароль";
-export const noUserHint = "Пользователя создаёт скрипт seed, см. README";
 export const serverUnreachableMessage =
   "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.";
+// Sign-in only (AC7), its resend included; the other account forms use accountTooManyAttemptsMessage.
 export const tooManyAttemptsMessage = "Слишком много попыток входа. Подождите и попробуйте снова.";
 export const signedOutNote = "Вы вышли";
+
+// design/pages/sign-in/acceptance.md, Copy (#223): the links under the form, the arrival notices, the
+// not-confirmed message and the resend. The link errors are design/flows/accounts.md F24.
+export const forgotPasswordLabel = "Забыли пароль?";
+export const verifiedNotice = "Почта подтверждена. Войдите.";
+export const passwordResetNotice = "Пароль изменён. Войдите с новым паролем.";
+export const accountDeletedNotice = "Аккаунт удалён";
+export const notConfirmedMessage =
+  "Почта не подтверждена. Откройте ссылку из письма или отправьте письмо снова.";
+export const resendLabel = "Отправить письмо снова";
+export const resentMessage = "Письмо отправлено снова";
+export const linkExpiredMessage = "Ссылка устарела.";
+export const linkInvalidMessage = "Ссылка недействительна.";
+export const linkResendHint = "Введите почту и отправьте письмо снова.";
+
+// design/flows/accounts.md "Common to every form" and F23: the account forms' rate-limit message, the
+// password length errors and the malformed address.
+export const accountTooManyAttemptsMessage = "Слишком много попыток. Подождите и попробуйте снова.";
+export const passwordTooShortError = "Пароль короче 8 символов";
+export const passwordTooLongError = "Пароль длиннее 128 символов";
+export const malformedEmailError = "Введите почту в виде name@example.com";
+
+// design/pages/sign-up/acceptance.md, Copy (F23). signUpLabel is also sign-in's link to this page.
+export const signUpTitle = "Регистрация";
+export const nameLabel = "Имя";
+export const signUpLabel = "Зарегистрироваться";
+export const signUpBusyLabel = "Регистрируем...";
+export const emptyNameError = "Введите имя";
+export const checkEmailTitle = "Проверьте почту";
+export function signUpSentText(email: string): string {
+  return `Откройте ссылку из письма, отправленного на ${email}. Ссылка действует 1 час. Если письма нет, а адрес уже зарегистрирован, войдите или восстановите пароль.`;
+}
+export const toSignInLabel = "Ко входу";
+
+// design/pages/reset-password/acceptance.md, Copy (F25). sendingBusyLabel and savingBusyLabel are also the
+// account page's busy labels.
+export const resetPasswordTitle = "Восстановление пароля";
+export const sendLinkLabel = "Отправить ссылку";
+export const sendingBusyLabel = "Отправляем...";
+export function resetSentText(email: string): string {
+  return `Если адрес ${email} зарегистрирован, мы отправили на него ссылку. Она действует 1 час.`;
+}
+export const newPasswordLabel = "Новый пароль";
+export const savePasswordLabel = "Сохранить пароль";
+export const savingBusyLabel = "Сохраняем...";
+export const resetLinkInvalidMessage = "Ссылка устарела или недействительна. Запросите новую.";
+
+// design/pages/account/acceptance.md, Copy (F26-F29), and its "Not drawn" strings from accounts.md.
+// accountTitle is also the user menu item.
+export const accountTitle = "Аккаунт";
+export const profileHeading = "Профиль";
+export const myCoursesHeading = "Мои курсы";
+export const passwordSectionHeading = "Пароль";
+export const exitSectionHeading = "Выход и удаление";
+export const newEmailLabel = "Новая почта";
+export const currentPasswordLabel = "Текущий пароль";
+export const saveLabel = "Сохранить";
+export const changeEmailLabel = "Изменить почту";
+export const changePasswordLabel = "Сменить пароль";
+export const deleteAccountLabel = "Удалить аккаунт";
+export const deleteLabel = "Удалить";
+export const deleteBusyLabel = "Удаляем...";
+export const nameSavedMessage = "Имя сохранено";
+export function emailChangeSentMessage(newEmail: string): string {
+  return `Мы отправили ссылку на ${newEmail}. Почта сменится, когда вы её откроете. Ссылка действует 1 час.`;
+}
+export const passwordChangedMessage = "Пароль изменён. На других устройствах выполнен выход.";
+export const emailChangedMessage = "Почта изменена";
+export const emailLinkInvalidMessage = "Ссылка устарела или недействительна. Измените почту снова.";
+export const sameEmailError = "Это ваша текущая почта";
+export const wrongCurrentPasswordError = "Неверный текущий пароль";
+export const wrongPasswordError = "Неверный пароль";
+export const deleteDialogTitle = "Удалить аккаунт?";
+export const deleteDialogDescription =
+  "Удалятся прогресс, попытки, рабочие папки и разборы ментора. Восстановить их нельзя.";
 
 // design/flows/ia.md, table "Action labels": "sign in", "retry a failed load or start".
 export const signInLabel = "Войти";
@@ -115,8 +191,12 @@ export function lessonRowMeta(typeLabel: string, minutes: number): string {
   return `${typeLabel}, ${durationLabel(minutes)}`;
 }
 
-// design/flows/ia.md, closed set "lesson status": every lesson is "not started" until #35 reads progress.
+// design/flows/ia.md, closed set "lesson status" (masculine, agrees with "урок"); catalog Copy
+// "lesson status".
 export const lessonNotStartedLabel = "Не начат";
+export const lessonInProgressLabel = "В процессе";
+export const lessonPassedLabel = "Пройден";
+export const lessonNotPassedLabel = "Не пройден";
 
 // design/pages/catalog/acceptance.md, Copy "prerequisite note": the prefix before the lesson links.
 export const prerequisiteNotePrefix = "Сначала пройдите: ";
@@ -132,6 +212,120 @@ export const lessonTabsLabel = "Разделы урока";
 export const theoryTabLabel = "Теория";
 export const taskTabLabel = "Задание";
 
+// design/pages/lesson/acceptance.md, Copy "left tabs", "running tab name (hidden part)" and
+// "checks heading": the checks tab, the hidden words its name gains while a run is going (AC6),
+// and its panel's heading.
+export const checksTabLabel = "Проверки";
+export const checksRunningTabSuffix = ", идёт проверка";
+export const checksHeading = "Проверки";
+// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz tab, its header, results and
+// errors. Every number follows "из", a colon or a word that takes no plural form.
+export const quizTabLabel = "Квиз";
+export function quizRequiredLine(required: number, total: number): string {
+  return `Нужно ${required} из ${total}`;
+}
+export function quizAttemptLine(attempt: number, limit: number | null): string {
+  return limit === null ? `Попытка ${attempt}` : `Попытка ${attempt} из ${limit}`;
+}
+// The score line "Верно C из Q. Нужно K." in every result (#517 decision 6); the result block draws its two
+// parts apart, so the line breaks only before "Нужно K.".
+export function quizScoreCorrectPart(correct: number, total: number): string {
+  return `Верно ${correct} из ${total}.`;
+}
+export function quizScoreNeedPart(required: number): string {
+  return `Нужно ${required}.`;
+}
+export function quizScoreLine(correct: number, total: number, required: number): string {
+  return `${quizScoreCorrectPart(correct, total)} ${quizScoreNeedPart(required)}`;
+}
+export const quizKeptAnswersLine =
+  "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки.";
+export const quizKeptAnswersNoLimitLine =
+  "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения.";
+export const quizPassedTitle = "Квиз пройден";
+export const quizClosedTitle = "Квиз не пройден: попытки исчерпаны";
+export const quizReviewBelowLine = "Ниже верные ответы и пояснения.";
+export const quizRefusedTitle = "Ответы не приняты: квиз изменился в другой вкладке.";
+export function quizLastResultLine(scoreLine: string): string {
+  return `Последний результат: ${scoreLine}`;
+}
+export function quizUnansweredTitle(count: number): string {
+  return `Ответьте на все вопросы: осталось ${count}`;
+}
+export const quizSendErrorTitle = "Ответы не отправлены. Попробуйте снова.";
+export const quizLoadErrorTitle = "Не удалось загрузить квиз";
+export const quizSendLabel = "Отправить ответы";
+export const quizSendingLabel = "Отправляем...";
+export function quizQuestionHeading(index: number, total: number): string {
+  return `Вопрос ${index} из ${total}`;
+}
+export const quizExactSetNote = "Засчитывается только точный набор ответов";
+export const quizVerdictWords = { correct: "Верно", wrong: "Неверно" } as const;
+export const quizYourAnswerMark = "Ваш ответ";
+export const quizCorrectAnswerMark = "Верный ответ";
+export const quizExplanationHeading = "Пояснение";
+export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Views and navigation (#517)" and design/pages/lesson/acceptance.md Copy: the exam
+// screen's strip, footer, navigator and pre-send summary.
+export function quizAnsweredLine(answered: number, total: number): string {
+  return `Отвечено ${answered} из ${total}`;
+}
+export const quizFlagLabel = "Отметить вопрос";
+export const quizPreviousLabel = "Назад";
+export const quizNextLabel = "Далее";
+export const quizToSummaryLabel = "К отправке";
+export const quizNavigatorTitle = "Вопросы";
+export function quizNavItemLabel(index: number, isAnswered: boolean, isFlagged: boolean): string {
+  const state = isAnswered ? "отвечен" : "без ответа";
+  return `Вопрос ${index}, ${state}${isFlagged ? ", отмечен" : ""}`;
+}
+export const quizNavLegend = {
+  answered: "Отвечен",
+  unanswered: "Без ответа",
+  flagged: "Отмечен",
+} as const;
+export const quizSummaryHeading = "Перед отправкой";
+export const quizRetryLine =
+  "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
+export const quizToFirstLabel = "К вопросу 1";
+export function quizUnansweredListTitle(count: number): string {
+  return `Без ответа: ${count}`;
+}
+export function quizFlaggedListTitle(count: number): string {
+  return `Отмечены: ${count}`;
+}
+export const quizAllAnsweredNote = "Все вопросы отвечены.";
+export const quizQuestionMessages = {
+  single: "Выберите ответ",
+  multiple: "Выберите хотя бы один вариант",
+} as const;
+const quizErrorEntryTails = {
+  single: "выберите ответ",
+  multiple: "выберите хотя бы один вариант",
+} as const;
+export function quizErrorEntry(index: number, total: number, type: "single" | "multiple"): string {
+  return `Вопрос ${index} из ${total}: ${quizErrorEntryTails[type]}`;
+}
+export function quizPickLine(picked: number): string {
+  return `Выберите все верные. Выбрано ${picked}`;
+}
+// design/flows/quiz.md "Review list (#517)".
+export const quizReviewSwitchLabel = "Показать";
+export function quizReviewWrongLabel(wrong: number): string {
+  return `Неверные: ${wrong}`;
+}
+export function quizReviewAllLabel(total: number): string {
+  return `Все вопросы: ${total}`;
+}
+export const quizAnswerAndExplanationLabel = "Ответ и пояснение";
+// design/flows/quiz.md "Quiz check row in Проверки".
+export const quizNotSentWord = "Ответы не отправлялись";
+export const takeQuizLabel = "Пройти квиз";
+
+// design/pages/lesson/acceptance.md, Copy "check-state error (Проверки; #406)": the title of the
+// checks panel's Alert after a load that could not read the check state (B28).
+export const checkStateErrorTitle = "Не удалось загрузить результаты проверок";
+
 // design/pages/lesson/acceptance.md, Copy "one-pane switch label", "one-pane switch tabs" and "switch suffix
 // (hidden)": the switch shown in each pane below 64rem, and the hidden word after "Окружение".
 export const paneSwitchLabel = "Область";
@@ -146,6 +340,10 @@ export const splitHandleTooltip = "Перетащите или щёлкните,
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": the M0 line under the lesson header.
 export const m0LessonNote = "Окружение и проверки появятся в следующей версии платформы";
+
+// design/pages/lesson/acceptance.md, Copy "no counted check line (from #34)": AC103.
+export const noCountedCheckNote =
+  "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса";
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
 export const tableOfContentsHeading = "Содержание";
@@ -176,6 +374,19 @@ export function moduleProgressLabel(passed: number, total: number): string {
 export function progressValueText(passed: number, total: number): string {
   return `${passed} из ${total}`;
 }
+// design/pages/dashboard/acceptance.md, Copy "continue" (F4.3, R5): the Card's button for a started lesson.
+export const continueLessonLabel = "Продолжить";
+// Copy "course line": N completed counted lessons of M (ADR-0007 rule 8); N >= 1, else noPassedLessonsMessage.
+export function passedLessonsLine(passed: number, total: number): string {
+  return `Пройдено уроков: ${passed} из ${total}`;
+}
+// Copy "progress unavailable, card" and "progress error h2" (ES3); the h2's text is also AN1's status text.
+// The title is also catalog Copy "progress unavailable" (catalog AC9).
+export const progressUnavailableCardNote = "Прогресс недоступен, показан первый урок";
+export const progressUnavailableTitle = "Прогресс недоступен";
+// Copy "end Card" (#147, A218-2): every counted lesson completed, or every one finished with one not passed.
+export const allLessonsPassedTitle = "Все уроки, которые проверяет платформа, пройдены";
+export const allLessonsFinishedTitle = "Все уроки, которые проверяет платформа, завершены";
 
 // design/pages/lesson/acceptance.md, Copy: the environment region's hidden heading, its tab list label, the
 // tab and the terminal's accessible name.
@@ -266,12 +477,109 @@ export const cancelLabel = "Отмена";
 export const resetConfirmLabel = "Сбросить";
 
 // design/pages/lesson/acceptance.md, Copy "terminal connection" and "status actions".
+// reconnectLabel is also the check bar's: Copy "check bar"; design/flows/ia.md, table "Action
+// labels": "reconnect to the check result stream".
 export const connectionLostStatus = "Соединение с терминалом потеряно. Переподключаемся...";
 export const reconnectFailedStatus = "Не удалось переподключиться";
 export const shellExitedStatus = "Сеанс терминала завершён";
 export const reconnectLabel = "Переподключиться";
 export const openNewSessionLabel = "Открыть новый сеанс";
 export const startAgainLabel = "Запустить снова";
+
+// design/flows/ia.md, vocabulary "page region" and page copy "lesson, accessible names (#69)";
+// design/pages/lesson/acceptance.md, Copy "region headings (hidden)": the check bar's hidden
+// heading.
+export const checkRegionHeading = "Проверка";
+
+// design/flows/ia.md, table "Action labels": "run the checks", "open the results", "move focus to
+// the environment"; design/pages/lesson/acceptance.md, Copy "check bar".
+export const runChecksLabel = "Проверить";
+export const openResultsLabel = "Открыть результаты";
+export const toEnvironmentLabel = "К окружению";
+
+// design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
+// "disabled reasons" (the seventh is environmentNotRunningReason above).
+export const environmentStartingReason =
+  "Окружение запускается, проверка станет доступна после запуска";
+export const startEnvironmentFirstReason = "Сначала запустите окружение";
+export const waitForCheckReason = "Дождитесь окончания проверки";
+export const checkResultPendingReason = "Результат проверки ещё не получен";
+export const checksFinishedReason = "Проверки завершены";
+export const signInAgainFirstReason = "Сначала войдите снова";
+
+// design/flows/ia.md, closed set "check bar status line", summaries;
+// design/pages/lesson/acceptance.md, Copy "check bar status (summaries)". Every number follows a
+// colon, so no plural form is needed.
+export const checkRunningStatus = "Идёт проверка";
+export const checkStreamLostStatus = "Соединение с проверкой потеряно. Переподключаемся...";
+export const checkStreamFailedStatus = "Не удалось получить результат проверки";
+export const checkRunnerErrorStatus = "Сбой проверки, попытка не засчитана";
+export const checkMaintenanceStatus = "Проверка не началась: окружение перезапускается";
+export const lessonPassedStatus = "Урок пройден";
+export function checksPassedStatus(passed: number, counted: number): string {
+  return `Пройдено: ${passed} из ${counted}`;
+}
+export function lessonPassedCountStatus(passed: number, counted: number): string {
+  return `${lessonPassedStatus}. ${checksPassedStatus(passed, counted)}`;
+}
+export function lessonNotPassedStatus(passed: number, counted: number): string {
+  return `Урок завершён: не пройден. ${checksPassedStatus(passed, counted)}`;
+}
+
+// design/flows/ia.md, closed set "check bar status line", notes; design/pages/lesson/acceptance.md,
+// Copy "check bar status (notes ...)". The ". " that joins them to a summary is the status line's,
+// not copy.
+export function closedChecksNote(count: number): string {
+  return `Закрытых проверок: ${count}`;
+}
+// Also a check row's meta item (checks.md "Attempt limits"): one string for one fact.
+export const lastAttemptNote = "Осталась 1 попытка";
+export function lastAttemptChecksNote(count: number): string {
+  return `Проверок на последней попытке: ${count}`;
+}
+export function runnerErrorChecksNote(count: number): string {
+  return `Проверок со сбоем: ${count}`;
+}
+
+// design/flows/ia.md, closed set "check status"; design/pages/lesson/acceptance.md, Copy "check
+// statuses". `runnerError` has the words of checkRunnerErrorStatus but is an entry of its own,
+// because the register keeps two sets: this one is about one check, that one about a whole run.
+export const checkStatusWords = {
+  notRun: "Не запускалась",
+  queued: "В очереди",
+  running: "Идёт",
+  passed: "Пройдено",
+  failed: "Не пройдено",
+  timedOut: "Время вышло",
+  timedOutNotCounted: "Время вышло, попытка не засчитана",
+  formatError: "Ошибка формата, попытка не засчитана",
+  runnerError: "Сбой проверки, попытка не засчитана",
+  closed: "Закрыта: не пройдено",
+} as const;
+
+// design/pages/lesson/acceptance.md, Copy "row meta": both times are M:SS. The row's third meta
+// item is lastAttemptNote above.
+export function checkRunningTime(elapsed: string, limit: string): string {
+  return `${elapsed} из ${limit}`;
+}
+export function checkTimeoutLimit(limit: string): string {
+  return `лимит ${limit}`;
+}
+
+// design/pages/lesson/acceptance.md, Copy "row notes". Every number follows a colon or "из", so no
+// plural form is needed.
+export const checkClosedNote =
+  "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.";
+export const passedThenFailedNote = "Проверка уже засчитана. Последний результат: не пройдено";
+export const passedThenRunnerErrorNote =
+  "Проверка уже засчитана. Последний результат: сбой проверки";
+export function failedAttemptsCounter(failedCount: number, attemptLimit: number | null): string {
+  const counter = `Неудачных попыток: ${failedCount}`;
+  return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
+}
+
+// design/pages/lesson/acceptance.md, Copy "checks empty".
+export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).

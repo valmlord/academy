@@ -1,0 +1,786 @@
+import { describe, expect, it } from "vitest";
+import type { CheckStateView } from "@/lib/progress/check-state";
+import type { TerminalStatus } from "@/lib/terminal/state";
+import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
+import type { CheckBarPhase, CheckBarStatus, CheckBarView, RefusalReread } from "./machine";
+import {
+  type CheckBarDisplay,
+  type CheckBarEnvironment,
+  type CheckBarInput,
+  checkBarDisplay,
+  checkBarEnvironment,
+  endLine,
+  firstReadLine,
+  initialStatusLine,
+  isNothingToRun,
+  type LineChange,
+  type LineSummary,
+  type StatusLine,
+  sessionExpiredLine,
+  statusLineChange,
+} from "./status-line";
+
+// Expected texts are copied from design/flows/ia.md and checks.md, not imported from copy.ts, so a
+// wrong copy string fails here.
+const RUNNING = "Идёт проверка";
+const RECONNECTING = "Соединение с проверкой потеряно. Переподключаемся...";
+const RESULT_UNAVAILABLE = "Не удалось получить результат проверки";
+const RUNNER_ERROR = "Сбой проверки, попытка не засчитана";
+const MAINTENANCE = "Проверка не началась: окружение перезапускается";
+const WAIT = "Дождитесь окончания проверки";
+const PENDING = "Результат проверки ещё не получен";
+const FINISHED = "Проверки завершены";
+const ENV_STARTING = "Окружение запускается, проверка станет доступна после запуска";
+const ENV_FIRST = "Сначала запустите окружение";
+const ENV_NOT_RUNNING = "Доступно, когда окружение работает";
+
+function lesson(fields: Partial<CheckStateView>): CheckStateView {
+  return { ...idleState(), ...fields };
+}
+
+/** The latest finished run: `included` checks, `errors` of them ended in a runner error. */
+function lastRun(included: number, errors: number): CheckStateView["latestFinishedAttempt"] {
+  return {
+    attemptId: "a0",
+    finishedAt: T1,
+    includedCheckIds: Array.from({ length: included }, (_, index) => `c${index}`),
+    errorCheckCount: errors,
+  };
+}
+
+const S3 = lesson({ outcome: "not-passed", passedCount: 0, countedCount: 1, closedCount: 1 });
+const S12 = lesson({ outcome: "passed", passedCount: 1, countedCount: 1, hasNextRun: false });
+const NO_COUNTED = lesson({ outcome: "passed", countedCount: 0, hasNextRun: false });
+const NOT_PASSED_TEXT = "Урок завершён: не пройден. Пройдено: 0 из 1";
+
+function line(summary: LineSummary, text = ""): StatusLine {
+  return { summary, text };
+}
+
+function barView(phase: CheckBarPhase, fields: Partial<CheckBarView> = {}): CheckBarView {
+  return {
+    phase,
+    attemptId: null,
+    runStartedAt: null,
+    state: idleState(),
+    attemptChecks: [],
+    isStateUnreadable: false,
+    ...fields,
+  };
+}
+
+function change(summary: LineSummary, text: string, isReannounce = false): LineChange {
+  return { line: { summary, text }, isReannounce };
+}
+
+describe("statusLineChange", () => {
+  const ended: CheckBarStatus = {
+    kind: "ended",
+    attemptId: "a1",
+    state: lesson({ latestFinishedAttempt: lastRun(1, 0) }),
+  };
+
+  it.each<{ id: string; status: CheckBarStatus; expected: LineChange }>([
+    { id: "U-line-1", status: { kind: "running" }, expected: change("running", RUNNING) },
+    {
+      id: "U-line-2",
+      status: { kind: "reconnecting" },
+      expected: change("reconnecting", RECONNECTING),
+    },
+    {
+      id: "U-line-3a",
+      status: { kind: "stream-failed", cause: "too-many-streams" },
+      expected: change("result-unavailable", RESULT_UNAVAILABLE),
+    },
+    {
+      id: "U-line-3b",
+      status: { kind: "stream-not-found" },
+      expected: change("result-unavailable", RESULT_UNAVAILABLE),
+    },
+    {
+      id: "U-line-3c",
+      status: { kind: "end-unreadable", attemptId: "a1" },
+      expected: change("result-unavailable", RESULT_UNAVAILABLE),
+    },
+    {
+      id: "U-line-4",
+      status: { kind: "start-failed" },
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+    {
+      id: "U-line-8",
+      status: { kind: "start-refused", reason: "environment-maintenance" },
+      expected: change("environment-maintenance", MAINTENANCE, true),
+    },
+    { id: "U-line-E", status: ended, expected: change("checks-count", "Пройдено: 0 из 1") },
+    {
+      id: "U-line-E2",
+      status: { ...ended, isReannounce: true },
+      expected: change("checks-count", "Пройдено: 0 из 1", true),
+    },
+    {
+      id: "U-line-R1",
+      status: { kind: "restored", state: lesson({ ...S3, latestFinishedAttempt: lastRun(1, 1) }) },
+      expected: change("lesson-not-passed", NOT_PASSED_TEXT),
+    },
+    {
+      id: "U-line-R2",
+      status: { kind: "restored", state: lesson({ latestFinishedAttempt: lastRun(1, 0) }) },
+      expected: change("empty", ""),
+    },
+  ])("$id maps $status.kind to its line", ({ status, expected }) => {
+    const decided = statusLineChange(status);
+
+    expect(decided).toEqual(expected);
+  });
+
+  it.each<{ id: string; why: string; reread: RefusalReread | undefined; expected: LineChange }>([
+    {
+      id: "U-line-B31a",
+      why: "nothing to run in S3, from the outcome even when the last run errored",
+      reread: {
+        kind: "nothing-to-run",
+        state: lesson({ ...S3, latestFinishedAttempt: lastRun(1, 1) }),
+      },
+      expected: change("lesson-not-passed", NOT_PASSED_TEXT, true),
+    },
+    {
+      id: "U-line-B31b",
+      why: "nothing to run in S12",
+      reread: { kind: "nothing-to-run", state: S12 },
+      expected: change("lesson-passed", "Урок пройден", true),
+    },
+    {
+      id: "U-line-B31c",
+      why: "a state with something to run",
+      reread: { kind: "state", state: S3 },
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+    {
+      id: "U-line-B31d",
+      why: "a read that failed",
+      reread: { kind: "failed" },
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+    {
+      id: "U-line-B31e",
+      why: "no re-read",
+      reread: undefined,
+      expected: change("runner-error", RUNNER_ERROR, true),
+    },
+  ])("$id answers a press refused with nothing to run, for $why (B31)", ({ reread, expected }) => {
+    const decided = statusLineChange({
+      kind: "start-refused",
+      reason: "no-check-in-next-run",
+      reread,
+    });
+
+    expect(decided).toEqual(expected);
+  });
+});
+
+describe("firstReadLine", () => {
+  const unread = barView("idle", { state: null, isStateUnreadable: true });
+
+  it.each<{ id: string; why: string; previous: CheckBarView; next: CheckBarView }>([
+    {
+      id: "U-first-2",
+      why: "an earlier read succeeded",
+      previous: barView("idle", { state: S3 }),
+      next: barView("idle", { state: S3 }),
+    },
+    {
+      id: "U-first-3",
+      why: "the read failed",
+      previous: unread,
+      next: unread,
+    },
+    {
+      id: "U-first-4",
+      why: "the read answers a refused press",
+      previous: barView("starting", { state: null }),
+      next: barView("idle", { state: S3 }),
+    },
+    {
+      id: "U-first-5",
+      why: "the read found a run going",
+      previous: unread,
+      next: barView("following", { attemptId: "a1", state: { ...S12, runningAttemptId: "a1" } }),
+    },
+    {
+      id: "U-first-6",
+      why: "something is left to run",
+      previous: unread,
+      next: barView("idle", { state: lesson({ latestFinishedAttempt: lastRun(1, 0) }) }),
+    },
+  ])("$id sets nothing when $why", ({ previous, next }) => {
+    const decided = firstReadLine(previous, next);
+
+    expect(decided).toBeNull();
+  });
+
+  it.each([
+    { id: "U-first-1a", state: S3, expected: line("lesson-not-passed", NOT_PASSED_TEXT) },
+    { id: "U-first-1b", state: S12, expected: line("lesson-passed", "Урок пройден") },
+  ])(
+    "$id sets the nothing-to-run text from the first read that succeeds in idle (B29)",
+    ({ state, expected }) => {
+      const decided = firstReadLine(unread, barView("idle", { state }));
+
+      expect(decided).toEqual(expected);
+    },
+  );
+});
+
+// The examples of checks.md "Check bar status line", plus the order rules around them.
+describe("endLine", () => {
+  it.each<{ id: string; state: CheckStateView; summary: LineSummary; text: string }>([
+    {
+      id: "U-end-1",
+      state: lesson({ latestFinishedAttempt: lastRun(1, 0) }),
+      summary: "checks-count",
+      text: "Пройдено: 0 из 1",
+    },
+    {
+      id: "U-end-2",
+      state: lesson({ lastAttemptCount: 1, latestFinishedAttempt: lastRun(1, 0) }),
+      summary: "checks-count",
+      text: "Пройдено: 0 из 1. Осталась 1 попытка",
+    },
+    {
+      id: "U-end-3",
+      state: lesson({ ...S3, latestFinishedAttempt: lastRun(1, 0) }),
+      summary: "lesson-not-passed",
+      text: "Урок завершён: не пройден. Пройдено: 0 из 1",
+    },
+    {
+      id: "U-end-4",
+      state: lesson({
+        passedCount: 1,
+        countedCount: 4,
+        closedCount: 1,
+        lastAttemptCount: 2,
+        latestFinishedAttempt: lastRun(3, 1),
+      }),
+      summary: "checks-count",
+      text:
+        "Пройдено: 1 из 4. Закрытых проверок: 1. " +
+        "Проверок на последней попытке: 2. Проверок со сбоем: 1",
+    },
+    {
+      id: "U-end-5",
+      state: lesson({
+        outcome: "not-passed",
+        passedCount: 2,
+        countedCount: 3,
+        closedCount: 1,
+        latestFinishedAttempt: lastRun(2, 0),
+      }),
+      summary: "lesson-not-passed",
+      text: "Урок завершён: не пройден. Пройдено: 2 из 3",
+    },
+    {
+      id: "U-end-6",
+      state: lesson({ outcome: "passed", passedCount: 1, latestFinishedAttempt: lastRun(1, 0) }),
+      summary: "lesson-passed",
+      text: "Урок пройден",
+    },
+    {
+      id: "U-end-7",
+      state: lesson({
+        outcome: "passed",
+        passedCount: 1,
+        countedCount: 2,
+        closedCount: 1,
+        latestFinishedAttempt: lastRun(1, 0),
+      }),
+      summary: "lesson-passed",
+      text: "Урок пройден. Пройдено: 1 из 2. Закрытых проверок: 1",
+    },
+    {
+      id: "U-end-8",
+      state: lesson({
+        outcome: "passed",
+        passedCount: 1,
+        countedCount: 2,
+        lastAttemptCount: 1,
+        latestFinishedAttempt: lastRun(2, 0),
+      }),
+      summary: "lesson-passed",
+      text: "Урок пройден. Пройдено: 1 из 2. Осталась 1 попытка",
+    },
+    {
+      id: "U-end-9",
+      state: lesson({ latestFinishedAttempt: lastRun(1, 1) }),
+      summary: "runner-error",
+      text: RUNNER_ERROR,
+    },
+    {
+      id: "U-end-10",
+      state: lesson({ outcome: "passed", passedCount: 1, latestFinishedAttempt: lastRun(2, 2) }),
+      summary: "runner-error",
+      text: RUNNER_ERROR,
+    },
+    {
+      id: "U-end-11",
+      state: lesson({
+        ...S3,
+        closedCount: 1,
+        lastAttemptCount: 0,
+        latestFinishedAttempt: lastRun(2, 1),
+      }),
+      summary: "lesson-not-passed",
+      text: "Урок завершён: не пройден. Пройдено: 0 из 1",
+    },
+  ])("$id reads $text", ({ state, summary, text }) => {
+    const ended = endLine(state);
+
+    expect(ended).toEqual({ summary, text });
+  });
+});
+
+describe("initialStatusLine", () => {
+  it.each([
+    {
+      id: "U-init-1",
+      why: "the check state could not be read (B28)",
+      initial: { kind: "failed" as const },
+    },
+    { id: "U-init-2", why: "the session ended", initial: { kind: "unauthenticated" as const } },
+    {
+      id: "U-init-3",
+      why: "no run is going and runs are left (B1)",
+      initial: stateResult(lesson({})),
+    },
+    {
+      id: "U-init-4",
+      why: "a run is going on a nothing-to-run lesson (B3)",
+      initial: stateResult(lesson({ ...S3, runningAttemptId: "a1" })),
+    },
+    {
+      id: "U-init-5",
+      why: "a passed lesson still has a run to make",
+      initial: stateResult(lesson({ outcome: "passed", passedCount: 1 })),
+    },
+    {
+      id: "U-init-6",
+      why: "a passed lesson has no counted check",
+      initial: stateResult(NO_COUNTED),
+    },
+  ])("$id is empty when $why", ({ initial }) => {
+    const initialLine = initialStatusLine(initial);
+
+    expect(initialLine).toEqual({ summary: "empty", text: "" });
+  });
+
+  it("U-init-7 holds summary 6 in S3, also when the last run errored (B2)", () => {
+    const initialLine = initialStatusLine(
+      stateResult(lesson({ ...S3, latestFinishedAttempt: lastRun(1, 1) })),
+    );
+
+    expect(initialLine).toEqual({
+      summary: "lesson-not-passed",
+      text: "Урок завершён: не пройден. Пройдено: 0 из 1",
+    });
+  });
+
+  it("U-init-8 holds summary 5 in S12 (B2)", () => {
+    const initialLine = initialStatusLine(stateResult(S12));
+
+    expect(initialLine).toEqual({ summary: "lesson-passed", text: "Урок пройден" });
+  });
+});
+
+describe("sessionExpiredLine", () => {
+  it("U-exp-1 sets summary 3 when a followed run's result is lost (B35)", () => {
+    const expired = sessionExpiredLine(barView("session-expired", { attemptId: "a1" }));
+
+    expect(expired).toEqual({ summary: "result-unavailable", text: RESULT_UNAVAILABLE });
+  });
+
+  it("U-exp-2 leaves the line when no run was followed", () => {
+    const expired = sessionExpiredLine(barView("session-expired"));
+
+    expect(expired).toBeNull();
+  });
+});
+
+describe("checkBarEnvironment", () => {
+  const starting: TerminalStatus = {
+    kind: "starting",
+    copy: "starting",
+    startedAt: 0,
+    isSlow: false,
+  };
+  const stopped: TerminalStatus = { kind: "stopped", isMemoryLimit: false };
+  const running: TerminalStatus = { kind: "running" };
+
+  it.each<{ id: string; status: TerminalStatus | null; environment: CheckBarEnvironment }>([
+    { id: "U-env-1", status: null, environment: "starting" },
+    { id: "U-env-2", status: starting, environment: "starting" },
+    { id: "U-env-3", status: running, environment: "running" },
+    { id: "U-env-4", status: { kind: "taken-over" }, environment: "running" },
+    { id: "U-env-5", status: stopped, environment: "not-running" },
+    {
+      id: "U-env-6",
+      status: { kind: "failed", failure: { kind: "docker-down" } },
+      environment: "not-running",
+    },
+    {
+      id: "U-env-7",
+      status: { kind: "failed", failure: { kind: "reconnect-failed" } },
+      environment: "running",
+    },
+    {
+      id: "U-env-8",
+      status: { kind: "session-expired", shown: starting },
+      environment: "starting",
+    },
+    {
+      id: "U-env-9",
+      status: { kind: "session-expired", shown: stopped },
+      environment: "not-running",
+    },
+  ])("$id reads $status.kind as $environment", ({ status, environment }) => {
+    const read = checkBarEnvironment(status);
+
+    expect(read).toBe(environment);
+  });
+});
+
+type ShownControl = "environment" | "reconnect" | "results" | "spinner" | "timer";
+
+function shown(
+  runChecksReason: string | null,
+  actionsReason: string | null,
+  ...controls: ShownControl[]
+): CheckBarDisplay {
+  return {
+    runChecksReason,
+    actionsReason,
+    isToEnvironmentShown: controls.includes("environment"),
+    isReconnectShown: controls.includes("reconnect"),
+    isOpenResultsShown: controls.includes("results"),
+    isSpinnerShown: controls.includes("spinner"),
+    isTimerShown: controls.includes("timer"),
+  };
+}
+
+interface BarRow {
+  id: string;
+  behaviour: string;
+  view: CheckBarView;
+  line: StatusLine;
+  environment: CheckBarEnvironment;
+  expected: CheckBarDisplay;
+}
+
+function bar(
+  id: string,
+  behaviour: string,
+  view: CheckBarView,
+  summary: LineSummary,
+  environment: CheckBarEnvironment,
+  expected: CheckBarDisplay,
+): BarRow {
+  return { id, behaviour, view, line: line(summary), environment, expected };
+}
+
+const IDLE = barView("idle");
+const FOLLOWING = barView("following", { attemptId: "a1", runStartedAt: T1 });
+const RESULT_LOST = { attemptId: "a1", runStartedAt: T1 };
+
+describe("checkBarDisplay", () => {
+  it.each<BarRow>([
+    bar(
+      "U-bar-1",
+      "enables both controls with no run and the environment running",
+      IDLE,
+      "empty",
+      "running",
+      shown(null, null),
+    ),
+    bar(
+      "U-bar-2",
+      "gives the environment-starting reasons and no environment button while it starts",
+      IDLE,
+      "empty",
+      "starting",
+      shown(ENV_STARTING, ENV_NOT_RUNNING),
+    ),
+    bar(
+      "U-bar-3",
+      "offers the environment button and the results after an end text, environment stopped",
+      IDLE,
+      "checks-count",
+      "not-running",
+      shown(ENV_FIRST, ENV_NOT_RUNNING, "environment", "results"),
+    ),
+    bar(
+      "U-bar-4",
+      "says the checks are finished in S3 and offers the results",
+      barView("idle", { state: S3 }),
+      "lesson-not-passed",
+      "not-running",
+      shown(FINISHED, ENV_NOT_RUNNING, "results"),
+    ),
+    bar(
+      "U-bar-5",
+      "says the checks are finished in S12 with the environment running",
+      barView("idle", { state: S12 }),
+      "lesson-passed",
+      "running",
+      shown(FINISHED, null, "results"),
+    ),
+    bar(
+      "U-bar-6",
+      "keeps run checks enabled on a passed lesson with no counted check",
+      barView("idle", { state: NO_COUNTED }),
+      "empty",
+      "running",
+      shown(null, null),
+    ),
+    bar(
+      "U-bar-7",
+      "disables run checks with the wait reason while a start answer is pending",
+      barView("starting"),
+      "checks-count",
+      "running",
+      shown(WAIT, null, "results"),
+    ),
+    bar(
+      "U-bar-8",
+      "shows the spinner and the timer with the wait reason on both controls while following",
+      FOLLOWING,
+      "running",
+      "running",
+      shown(WAIT, WAIT, "spinner", "timer"),
+    ),
+    bar(
+      "U-bar-9",
+      "hides the timer while the run's start time is unknown",
+      barView("following", { attemptId: "a1" }),
+      "running",
+      "running",
+      shown(WAIT, WAIT, "spinner"),
+    ),
+    bar(
+      "U-bar-10",
+      "puts the wait reason before the stopped environment while reconnecting",
+      barView("reconnecting", RESULT_LOST),
+      "reconnecting",
+      "not-running",
+      shown(WAIT, WAIT, "spinner", "timer"),
+    ),
+    bar(
+      "U-bar-11",
+      "keeps the run shown going while the end read is pending",
+      barView("ending", RESULT_LOST),
+      "running",
+      "running",
+      shown(WAIT, WAIT, "spinner", "timer"),
+    ),
+    bar(
+      "U-bar-12",
+      "puts the wait reason before the finished checks while following",
+      barView("following", { ...RESULT_LOST, state: S3 }),
+      "running",
+      "running",
+      shown(WAIT, WAIT, "spinner", "timer"),
+    ),
+    bar(
+      "U-bar-13",
+      "offers reconnect with the result-pending reason after the stream failed",
+      barView("stream-failed", RESULT_LOST),
+      "result-unavailable",
+      "running",
+      shown(PENDING, null, "reconnect"),
+    ),
+    bar(
+      "U-bar-14",
+      "offers reconnect with the result-pending reason after the stream was not found",
+      barView("stream-not-found", RESULT_LOST),
+      "result-unavailable",
+      "running",
+      shown(PENDING, null, "reconnect"),
+    ),
+    bar(
+      "U-bar-15",
+      "puts result pending before the finished checks and the environment after an unreadable end",
+      barView("end-unreadable", { ...RESULT_LOST, state: S3 }),
+      "result-unavailable",
+      "not-running",
+      shown(PENDING, ENV_NOT_RUNNING, "reconnect"),
+    ),
+    bar(
+      "U-bar-16",
+      "gives the result-pending reason and no reconnect after the session expired during a run",
+      barView("session-expired", RESULT_LOST),
+      "result-unavailable",
+      "running",
+      shown(PENDING, null),
+    ),
+    bar(
+      "U-bar-17",
+      "follows the environment reasons after the session expired with no run followed",
+      barView("session-expired"),
+      "checks-count",
+      "not-running",
+      shown(ENV_FIRST, ENV_NOT_RUNNING, "environment", "results"),
+    ),
+    bar(
+      "U-bar-18",
+      "keeps run checks enabled and offers the results after summary 8",
+      IDLE,
+      "environment-maintenance",
+      "running",
+      shown(null, null, "results"),
+    ),
+    bar(
+      "U-bar-19",
+      "keeps run checks enabled and offers the results after summary 4",
+      IDLE,
+      "runner-error",
+      "running",
+      shown(null, null, "results"),
+    ),
+    bar(
+      "U-bar-20",
+      "enables run checks with no results button when the check state could not be read",
+      barView("idle", { state: null, isStateUnreadable: true }),
+      "empty",
+      "running",
+      shown(null, null),
+    ),
+  ])("$id $behaviour", ({ view, line: decided, environment, expected }) => {
+    const display = checkBarDisplay({ view, line: decided, environment });
+
+    expect(display).toEqual(expected);
+  });
+});
+
+const PHASES: readonly CheckBarPhase[] = [
+  "idle",
+  "starting",
+  "following",
+  "reconnecting",
+  "ending",
+  "stream-failed",
+  "stream-not-found",
+  "end-unreadable",
+  "session-expired",
+];
+const SUMMARIES: readonly LineSummary[] = [
+  "empty",
+  "running",
+  "reconnecting",
+  "result-unavailable",
+  "runner-error",
+  "lesson-passed",
+  "lesson-not-passed",
+  "checks-count",
+  "environment-maintenance",
+];
+// The display reads the state only through null and nothing-to-run: these four cover both.
+const STATES: readonly (CheckStateView | null)[] = [null, idleState(), S3, S12];
+const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
+// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 9 lines
+// x 3 environments.
+const EVERY_BAR_INPUT_COUNT = 7776;
+
+function everyBarView(): CheckBarView[] {
+  return PHASES.flatMap((phase) =>
+    [null, "a1"].flatMap((attemptId) =>
+      [null, T1].flatMap((runStartedAt) =>
+        STATES.flatMap((state) =>
+          [false, true].map((isStateUnreadable) =>
+            barView(phase, { attemptId, runStartedAt, state, isStateUnreadable }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+const EVERY_BAR_INPUT: readonly CheckBarInput[] = everyBarView().flatMap((view) =>
+  SUMMARIES.flatMap((summary) =>
+    ENVIRONMENTS.map((environment) => ({ view, line: line(summary), environment })),
+  ),
+);
+
+function violations(holds: (display: CheckBarDisplay) => boolean): CheckBarInput[] {
+  return EVERY_BAR_INPUT.filter((input) => !holds(checkBarDisplay(input)));
+}
+
+describe("checkBarDisplay over every input", () => {
+  it("U-bar-P0 enumerates every combination of the listed values", () => {
+    const count = EVERY_BAR_INPUT.length;
+
+    expect(count).toBe(EVERY_BAR_INPUT_COUNT);
+  });
+
+  it("U-bar-P1 never shows the environment button and the reconnect button together", () => {
+    const found = violations(
+      (display) => !(display.isToEnvironmentShown && display.isReconnectShown),
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it("U-bar-P2 shows the reconnect button only with the result-pending reason", () => {
+    const found = violations(
+      (display) => !display.isReconnectShown || display.runChecksReason === PENDING,
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it("U-bar-P3 makes the run reason win on both controls while the run is shown going", () => {
+    const found = violations(
+      (display) =>
+        !display.isSpinnerShown ||
+        (display.runChecksReason === WAIT && display.actionsReason === WAIT),
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it("U-bar-P4 shows the timer only with the spinner", () => {
+    const found = violations((display) => !display.isTimerShown || display.isSpinnerShown);
+
+    expect(found).toEqual([]);
+  });
+});
+
+describe("isNothingToRun", () => {
+  // FU8 corner (#36): the run check is closed and the quiz, counted but never in a run, is open, so the
+  // stored outcome is in progress and a run would include no check.
+  const QUIZ_OPEN_RUN_CLOSED = lesson({
+    outcome: "in-progress",
+    passedCount: 0,
+    countedCount: 2,
+    closedCount: 1,
+    hasNextRun: false,
+  });
+
+  it("U-line-FU8 answers the refused press in the quiz corner with the counts, not a runner error", () => {
+    const isNothing = isNothingToRun(QUIZ_OPEN_RUN_CLOSED);
+    const decided = statusLineChange({
+      kind: "start-refused",
+      reason: "no-check-in-next-run",
+      reread: isNothing
+        ? { kind: "nothing-to-run", state: QUIZ_OPEN_RUN_CLOSED }
+        : { kind: "state", state: QUIZ_OPEN_RUN_CLOSED },
+    });
+
+    expect(isNothing).toBe(true);
+    expect(decided.line.text).toBe("Пройдено: 0 из 2. Закрытых проверок: 1");
+  });
+
+  it("keeps something to run while a run would include a check, and nothing before the start", () => {
+    const inProgress = lesson({ outcome: "in-progress", countedCount: 2, hasNextRun: true });
+    const notStarted = lesson({ outcome: "not-started", countedCount: 2, hasNextRun: false });
+
+    expect([isNothingToRun(inProgress), isNothingToRun(notStarted)]).toEqual([false, false]);
+  });
+});

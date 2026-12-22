@@ -1,0 +1,1348 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { type ReactElement, useEffect } from "react";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
+import { SHOW_PANE_EVENT } from "@/components/region-cycle";
+import type { CheckBarActions } from "@/lib/check-bar/machine";
+import type { OpenCheckStream } from "@/lib/check-bar/protocol";
+import type { CheckStateResult } from "@/lib/check-run/reads";
+import type { StartCheckResult } from "@/lib/check-run/start-entry";
+import {
+  checkRunningTime,
+  checkStateErrorTitle,
+  checkStatusWords,
+  checksEmptyText,
+  checksHeading,
+  checksRunningTabSuffix,
+  checksTabLabel,
+  detailsLabel,
+  failedAttemptsCounter,
+  lastAttemptNote,
+  openResultsLabel,
+  passedThenRunnerErrorNote,
+  reconnectLabel,
+  retryLabel,
+  runChecksLabel,
+  signInAgainFirstReason,
+} from "@/lib/copy";
+import type {
+  AttemptCheckView,
+  CheckStateView,
+  CheckView,
+  ResultView,
+} from "@/lib/progress/check-state";
+import {
+  FakeStream,
+  finishedState,
+  idleState,
+  passedResult,
+  queuedRow,
+  runningState,
+  stateResult,
+  T1,
+} from "@/test/check-bar-machine";
+import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { Deferred } from "@/test/terminal-machine";
+import { LessonLayout } from "./lesson-layout";
+import { useLessonLayout } from "./lesson-layout-context";
+import {
+  LESSON_PANE_IDS,
+  LESSON_PANEL_IDS,
+  LESSON_TRIGGER_IDS,
+  type LessonTab,
+} from "./lesson-panels";
+import { LessonTabs } from "./lesson-tabs";
+
+// CT (#409): the checks tab in the real lesson layout beside a real check bar (CheckBarPanel over a
+// real machine, with fake server actions and streams). The tab's name and its running icon follow
+// the bar's view, and the bar's results button opens the tab.
+// CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
+// CE (#425): the check-state error in place of the rows, its retry and where focus goes.
+
+const LESSON_URL = "/courses/c/lessons/l?tab=theory#part-one";
+const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
+const RUNNING_ICON = 'svg[data-status="running"]';
+// Not the default (5), so the give-up row counts its own tries.
+const RECONNECT_ATTEMPTS = 2;
+// machine.ts RECONNECT_DELAY_MS: the wait before each retry of a reconnect cycle.
+const RECONNECT_DELAY_MS = 2000;
+
+let readIdCount = 0;
+
+/** A read id no earlier render of this file used: a load, not a restored page (#419). */
+function freshReadId(): string {
+  readIdCount += 1;
+  return `read-${readIdCount}`;
+}
+
+/** S3: finished, not passed, a check closed: the results button is there from load (AC21). */
+function closedState(): CheckStateView {
+  return { ...finishedState("a0"), outcome: "not-passed", closedCount: 1 };
+}
+
+interface PageOptions {
+  initial?: CheckStateResult;
+  initialTab?: LessonTab;
+  hasChecksTab?: boolean;
+  /** An earlier page's id makes this one a page restored from Next's client router cache. */
+  readId?: string;
+  /** Puts the server's HTML of the page in a container, which the page then hydrates. */
+  prerender?: (tree: ReactElement) => HTMLElement;
+}
+
+interface Page {
+  reads: Deferred<CheckStateResult>[];
+  starts: Deferred<StartCheckResult>[];
+  streams: FakeStream[];
+  hydrationErrors: unknown[];
+  rerender(hasChecksTab: boolean): void;
+  /** router.refresh: the same mount gets a new server read with its own id. */
+  refresh(read: CheckStateResult): void;
+  unmount(): void;
+}
+
+/** The environment as running, so the run button is enabled. */
+function RunningEnvironment(): ReactElement {
+  const setCheckEnvironment = useLessonLayout()?.setCheckEnvironment;
+  useEffect(() => setCheckEnvironment?.("running"), [setCheckEnvironment]);
+  return <section id={LESSON_PANE_IDS.environment} data-region data-pane="environment" />;
+}
+
+function renderPage({
+  initial = stateResult(idleState()),
+  initialTab = "theory",
+  hasChecksTab = true,
+  // One id per page: a rerender keeps the same mount, so it keeps the same server read.
+  readId = freshReadId(),
+  prerender,
+}: PageOptions = {}): Page {
+  const reads: Deferred<CheckStateResult>[] = [];
+  const starts: Deferred<StartCheckResult>[] = [];
+  const streams: FakeStream[] = [];
+  const hydrationErrors: unknown[] = [];
+  const actions: CheckBarActions = {
+    readCheckState: () => {
+      const deferred = new Deferred<CheckStateResult>();
+      reads.push(deferred);
+      return deferred.promise;
+    },
+    startCheck: () => {
+      const deferred = new Deferred<StartCheckResult>();
+      starts.push(deferred);
+      return deferred.promise;
+    },
+  };
+  const openStream: OpenCheckStream = (attemptId, handlers) => {
+    const stream = new FakeStream(attemptId, handlers);
+    streams.push(stream);
+    return stream;
+  };
+  const tree = (isTabShown: boolean, read = initial, id = readId): ReactElement => (
+    <LessonLayout
+      lesson={
+        <section id={LESSON_PANE_IDS.lesson} data-region data-pane="lesson">
+          <LessonTabs
+            initialTab={initialTab}
+            hasChecksTab={isTabShown}
+            quiz={null}
+            hasEnvironment={true}
+            theory={<p>theory text</p>}
+            task={<p>task text</p>}
+          />
+        </section>
+      }
+      checks={
+        <CheckBarPanel
+          actions={actions}
+          openStream={openStream}
+          initial={read}
+          readId={id}
+          gapMs={150}
+          reconnectAttempts={RECONNECT_ATTEMPTS}
+        />
+      }
+      environment={<RunningEnvironment />}
+      initialCheckState={read}
+    />
+  );
+  const view =
+    prerender === undefined
+      ? render(tree(hasChecksTab))
+      : render(tree(hasChecksTab), {
+          container: prerender(tree(hasChecksTab)),
+          hydrate: true,
+          onRecoverableError: (error) => hydrationErrors.push(error),
+        });
+  return {
+    reads,
+    starts,
+    streams,
+    hydrationErrors,
+    rerender: (isTabShown) => view.rerender(tree(isTabShown)),
+    refresh: (read) => view.rerender(tree(hasChecksTab, read, freshReadId())),
+    unmount: () => view.unmount(),
+  };
+}
+
+function lastStream(page: Page): FakeStream {
+  const stream = page.streams.at(-1);
+  if (stream === undefined) throw new Error("no stream opened");
+  return stream;
+}
+
+async function answerRead(page: Page, value: CheckStateResult): Promise<void> {
+  const pending = page.reads.at(-1);
+  if (pending === undefined) throw new Error("no read to answer");
+  await act(async () => pending.resolve(value));
+}
+
+function endRun(page: Page): void {
+  act(() => lastStream(page).event({ type: "end", status: "failed", finishedAt: T1 }));
+}
+
+function main(): HTMLElement {
+  const element = document.getElementById("main");
+  if (element === null) throw new Error("no main");
+  return element;
+}
+
+function showEnvironmentPane(): void {
+  act(() => {
+    main().dispatchEvent(new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }));
+  });
+}
+
+function pressOpenResults(): void {
+  fireEvent.click(screen.getByRole("button", { name: openResultsLabel }));
+}
+
+let listeners = new AbortController();
+
+/** Records the shown pane at the moment the checks heading receives focus. */
+function watchPaneAtHeadingFocus(): { pane: string | null } {
+  const seen: { pane: string | null } = { pane: null };
+  document.addEventListener(
+    "focus",
+    (event) => {
+      if (!(event.target instanceof HTMLElement) || event.target.id !== "checks-heading") return;
+      seen.pane = main().getAttribute("data-active-pane");
+    },
+    { capture: true, signal: listeners.signal },
+  );
+  return seen;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  listeners = new AbortController();
+  RecordingResizeObserver.instances.length = 0;
+  vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+  window.history.replaceState(null, "", LESSON_URL);
+});
+
+afterEach(() => {
+  listeners.abort();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+interface NameRow {
+  id: string;
+  behaviour: string;
+  initial: CheckStateResult;
+  arrange(page: Page): Promise<void> | void;
+  name: string;
+}
+
+describe("the checks tab's name (AC6)", () => {
+  it.each<NameRow>([
+    {
+      id: "CT-name-1",
+      behaviour: "says a run is going while the bar follows a run found on load",
+      initial: stateResult(runningState("a1")),
+      arrange: () => undefined,
+      name: RUNNING_NAME,
+    },
+    {
+      id: "CT-name-2",
+      behaviour: "still says a run is going while the bar reconnects to its stream",
+      initial: stateResult(runningState("a1")),
+      arrange: (page) => {
+        act(() => lastStream(page).open());
+        act(() => lastStream(page).serverClose());
+      },
+      name: RUNNING_NAME,
+    },
+    {
+      id: "CT-name-3",
+      behaviour: "still says a run is going while the end read is pending",
+      initial: stateResult(runningState("a1")),
+      arrange: endRun,
+      name: RUNNING_NAME,
+    },
+    {
+      id: "CT-name-4",
+      behaviour: "drops the icon and the hidden words once the end read answers",
+      initial: stateResult(runningState("a1")),
+      arrange: async (page) => {
+        endRun(page);
+        await answerRead(page, stateResult(finishedState("a1")));
+      },
+      name: checksTabLabel,
+    },
+    {
+      id: "CT-name-5",
+      behaviour: "drops the icon and the hidden words when the stream gives up",
+      initial: stateResult(runningState("a1")),
+      arrange: (page) => {
+        act(() => lastStream(page).open());
+        act(() => lastStream(page).serverClose());
+        for (let attempt = 0; attempt < RECONNECT_ATTEMPTS; attempt += 1) {
+          act(() => vi.advanceTimersByTime(RECONNECT_DELAY_MS));
+          act(() => lastStream(page).fail());
+        }
+      },
+      name: checksTabLabel,
+    },
+    {
+      id: "CT-name-6",
+      behaviour: "drops the icon and the hidden words when the session ends during the run",
+      initial: stateResult(runningState("a1")),
+      arrange: (page) => {
+        act(() => lastStream(page).refuse(401));
+      },
+      name: checksTabLabel,
+    },
+    {
+      id: "CT-name-7",
+      behaviour: "has no icon and no hidden words with no run",
+      initial: stateResult(idleState()),
+      arrange: () => undefined,
+      name: checksTabLabel,
+    },
+  ])("$id $behaviour", async ({ initial, arrange, name }) => {
+    const page = renderPage({ initial });
+
+    await arrange(page);
+
+    const tab = screen.getByRole("tab", { name });
+    expect(tab).toHaveAttribute("id", "tab-checks");
+    expect(tab.querySelectorAll(RUNNING_ICON), "running icons in the tab").toHaveLength(
+      name === RUNNING_NAME ? 1 : 0,
+    );
+  });
+
+  it("CT-name-8 adds a running icon, then hidden words, after the label while a run goes", () => {
+    renderPage({ initial: stateResult(runningState("a1")) });
+
+    const tab = screen.getByRole("tab", { name: RUNNING_NAME });
+
+    // Nodes, not elements: the label is a text node, so `children` cannot see an icon before it.
+    expect(tab.childNodes, "the label, the icon and the hidden words only").toHaveLength(3);
+    const [label, icon, hiddenWords] = tab.childNodes;
+    expect(label?.nodeType, "the label is a text node").toBe(Node.TEXT_NODE);
+    expect(label?.textContent).toBe(checksTabLabel);
+    expect(icon).toBe(tab.querySelector(RUNNING_ICON));
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    // jsdom applies no CSS: in a browser the `sr-only` class is what keeps the words unseen.
+    expect(hiddenWords).toHaveClass("sr-only");
+    expect(hiddenWords?.textContent).toBe(checksRunningTabSuffix);
+  });
+});
+
+describe("the check bar's results button (AC7, B25)", () => {
+  it("CT-open-1 selects the checks tab, writes ?tab=checks in place, focuses its heading", () => {
+    renderPage({ initial: stateResult(closedState()) });
+    const lengthBefore = window.history.length;
+
+    pressOpenResults();
+
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: checksHeading });
+    expect(heading).toHaveAttribute("id", "checks-heading");
+    expect(document.activeElement).toBe(heading);
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      "/courses/c/lessons/l?tab=checks#part-one",
+    );
+    expect(window.history.length, "history length").toBe(lengthBefore);
+  });
+
+  it.each<{ id: string; from: LessonTab }>([
+    { id: "CT-open-2a", from: "theory" },
+    { id: "CT-open-2b", from: "checks" },
+  ])("$id from the $from tab shows the lesson pane before the heading takes focus", ({ from }) => {
+    renderPage({ initial: stateResult(closedState()), initialTab: from });
+    showEnvironmentPane();
+    const seen = watchPaneAtHeadingFocus();
+
+    pressOpenResults();
+
+    expect(main()).toHaveAttribute("data-active-pane", "lesson");
+    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
+    expect(seen.pane, "the pane shown when the heading took focus").toBe("lesson");
+  });
+
+  it("CT-open-3 is not drawn on a lesson without the checks tab", () => {
+    renderPage({ initial: stateResult(closedState()), hasChecksTab: false });
+
+    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+    expect(screen.queryByRole("tab", { name: checksTabLabel })).toBeNull();
+  });
+
+  it("CT-open-4 goes away when a refresh renders the lesson without the checks tab", () => {
+    const page = renderPage({ initial: stateResult(closedState()) });
+    expect(screen.getByRole("button", { name: openResultsLabel })).toBeInTheDocument();
+
+    page.rerender(false);
+
+    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+  });
+});
+
+// The cards check is the one the tests act on, and it is the second row: focus sent to the first
+// row of the page is then seen to be wrong.
+const TESTS = "tests";
+const CARDS = "cards";
+const RAW_ERROR = "exec: grader: not found";
+const LIMIT_TEXT = "0:30";
+const ROW_SELECTOR = "[data-check-row]";
+// Longer than any one-shot timer a click or a tab switch leaves behind.
+const SHORT_TIMERS_MS = 1000;
+
+function checkOf(checkId: string, fields: Partial<CheckView> = {}): CheckView {
+  return {
+    checkId,
+    kind: "command",
+    title: `Title of ${checkId}`,
+    timeoutSec: 30,
+    isCounted: true,
+    spendsTokens: false,
+    maxSpendUsd: null,
+    failedCount: 2,
+    attemptLimit: 10,
+    mentorAfter: null,
+    hasPassed: false,
+    isClosed: false,
+    isInNextRun: true,
+    latestResult: null,
+    ...fields,
+  };
+}
+
+function failure(attemptId: string): ResultView {
+  return { ...passedResult(attemptId), status: "failed", details: "2 of 6 are wrong" };
+}
+
+function runnerError(attemptId: string, rawError = RAW_ERROR): ResultView {
+  return { ...passedResult(attemptId), status: "error", isCounted: false, rawError };
+}
+
+function runningRow(checkId: string): AttemptCheckView {
+  return { checkId, state: "running", runningStartedAt: T1, result: null };
+}
+
+function withChecks(
+  state: CheckStateView,
+  checks: CheckView[] = [checkOf(TESTS), checkOf(CARDS)],
+): CheckStateResult {
+  return stateResult({ ...state, checks });
+}
+
+/** `attemptId` is the latest finished run, and `latestResult` is what it left on the cards check. */
+function finishedWith(attemptId: string, latestResult: ResultView): CheckStateResult {
+  return withChecks(finishedState(attemptId), [checkOf(TESTS), checkOf(CARDS, { latestResult })]);
+}
+
+/** A run going since T1 with the cards check running and the tests check queued. */
+function runGoing(): CheckStateResult {
+  return withChecks(runningState("a1", { checks: [queuedRow(TESTS), runningRow(CARDS)] }));
+}
+
+function row(checkId: string): HTMLElement {
+  const button = document.querySelector<HTMLElement>(`[data-check-row='${checkId}']`);
+  if (button === null) throw new Error(`no row of the check ${checkId}`);
+  return button;
+}
+
+function panelOf(rowButton: HTMLElement): HTMLElement {
+  const panel = document.getElementById(rowButton.getAttribute("aria-controls") ?? "");
+  if (panel === null) throw new Error("the row controls no panel");
+  return panel;
+}
+
+function rawErrorButton(): HTMLElement {
+  return screen.getByRole("button", { name: detailsLabel });
+}
+
+function rowsHtml(): string {
+  return row(CARDS).closest("ul")?.outerHTML ?? "";
+}
+
+function advance(ms: number): void {
+  act(() => vi.advanceTimersByTime(ms));
+}
+
+/** Draws the rows again, or a time that should have stopped would stand still with no tick. */
+function redrawRows(): void {
+  fireEvent.click(row(TESTS));
+}
+
+function selectTab(tab: LessonTab): void {
+  const trigger = document.getElementById(LESSON_TRIGGER_IDS[tab]);
+  if (trigger === null) throw new Error(`no ${tab} tab`);
+  fireEvent.mouseDown(trigger, { button: 0 });
+}
+
+function showBrowserTabAgain(): void {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+}
+
+function pressRun(): void {
+  fireEvent.click(screen.getByRole("button", { name: runChecksLabel }));
+}
+
+async function answerStart(page: Page, value: StartCheckResult): Promise<void> {
+  const pending = page.starts.at(-1);
+  if (pending === undefined) throw new Error("no start to answer");
+  await act(async () => pending.resolve(value));
+}
+
+/** The stream held since T1 drops 18 s into the run, and both tries fail: gave up at 0:22. */
+function giveUpAt22Seconds(page: Page): void {
+  act(() => lastStream(page).open());
+  advance(18_000);
+  act(() => lastStream(page).serverClose());
+  for (let attempt = 0; attempt < RECONNECT_ATTEMPTS; attempt += 1) {
+    advance(RECONNECT_DELAY_MS);
+    act(() => lastStream(page).fail());
+  }
+}
+
+describe("the check rows", () => {
+  it("CW-1 lists the counted checks in lesson order, the run's words on them (AC28)", () => {
+    vi.setSystemTime(T1.getTime() + 12_000);
+    const checks = [checkOf(CARDS), checkOf("quiz", { isCounted: false }), checkOf(TESTS)];
+    const state = runningState("a1", { checks: [queuedRow(TESTS), runningRow(CARDS)] });
+
+    renderPage({ initial: withChecks(state, checks), initialTab: "checks" });
+
+    const rows = Array.from(document.querySelectorAll(ROW_SELECTOR));
+    expect(rows.map((element) => element.getAttribute("data-check-row"))).toEqual([CARDS, TESTS]);
+    expect(row(CARDS)).toHaveTextContent(checkOf(CARDS).title);
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.running);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:12", LIMIT_TEXT));
+    expect(row(CARDS).querySelector("svg")).toHaveAttribute("data-status", "running");
+    expect(row(TESTS)).toHaveTextContent(checkStatusWords.queued);
+    const list = row(CARDS).closest("ul");
+    expect(list?.querySelector("[role], [aria-live], h1, h2, h3, h4, h5, h6")).toBeNull();
+  });
+
+  it("CW-2 puts a going run's words, without a time, in the HTML and hydrates it cleanly", () => {
+    vi.setSystemTime(T1.getTime() + 12_000);
+    let serverText = "";
+
+    const page = renderPage({
+      initial: runGoing(),
+      initialTab: "checks",
+      prerender: (tree) => {
+        const container = document.body.appendChild(document.createElement("div"));
+        container.innerHTML = renderToString(tree);
+        serverText = container.textContent ?? "";
+        vi.setSystemTime(T1.getTime() + 14_000);
+        return container;
+      },
+    });
+
+    expect(serverText).toContain(checkStatusWords.running);
+    expect(serverText).toContain(checkStatusWords.queued);
+    expect(serverText).not.toContain(LIMIT_TEXT);
+    expect(serverText).not.toContain(checksEmptyText);
+    expect(page.hydrationErrors).toEqual([]);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:14", LIMIT_TEXT));
+  });
+
+  it.each<{ id: string; initial: CheckStateResult }>([
+    { id: "CW-3a", initial: { kind: "failed" } },
+    { id: "CW-3b", initial: { kind: "unauthenticated" } },
+  ])("$id has no rows and no empty text after a load answered $initial.kind", ({ initial }) => {
+    renderPage({ initial, initialTab: "checks" });
+
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+  });
+
+  it("CW-4 has no rows while a run started after an unreadable load streams (B18, B28)", async () => {
+    const page = renderPage({ initial: { kind: "failed" }, initialTab: "checks" });
+    pressRun();
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+  });
+
+  it("CW-5 keeps old words and the empty text until the first event; a later 404 leaves the text gone", async () => {
+    const page = renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+    const expectAsBeforeTheRun = (when: string): void => {
+      expect(screen.queryByText(checksEmptyText), when).toBeInTheDocument();
+      expect(row(CARDS), when).toHaveTextContent(checkStatusWords.notRun);
+    };
+    expectAsBeforeTheRun("on load");
+
+    pressRun();
+    expectAsBeforeTheRun("while the start is pending");
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+    expectAsBeforeTheRun("before the first event");
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.queued);
+    act(() => lastStream(page).refuse(404));
+
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+  });
+
+  it("CW-6 has no empty text once a run has finished", () => {
+    renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+  });
+
+  it.each<{ id: string; answer: StartCheckResult; behaviour: string }>([
+    { id: "CW-7a", answer: { kind: "failed" }, behaviour: "fails" },
+    {
+      id: "CW-7b",
+      answer: { kind: "refused", reason: "no-check-in-next-run" },
+      behaviour: "is refused",
+    },
+  ])("$id leaves the rows exactly as they were when a start $behaviour", async ({ answer }) => {
+    const page = renderPage({
+      initial: finishedWith("a0", runnerError("a0")),
+      initialTab: "checks",
+    });
+    fireEvent.click(row(CARDS));
+    fireEvent.click(rawErrorButton());
+    const before = rowsHtml();
+
+    pressRun();
+    expect(rowsHtml(), "after the press").toBe(before);
+    await answerStart(page, answer);
+    if (answer.kind === "refused") await answerRead(page, { kind: "failed" });
+
+    expect(rowsHtml(), "after the answer").toBe(before);
+  });
+
+  it("CW-8 draws an open row's items in order, the counter last (AC9, AC25, AC26)", () => {
+    const latestResult = { ...runnerError("a0"), details: "the grader's message" };
+    const checks = [checkOf(CARDS, { latestResult, hasPassed: true })];
+    renderPage({ initial: withChecks(finishedState("a0"), checks), initialTab: "checks" });
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "false");
+    expect(panelOf(row(CARDS))).not.toBeVisible();
+
+    fireEvent.click(row(CARDS));
+
+    const panel = panelOf(row(CARDS));
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+    expect(panel).toBeVisible();
+    expect(Array.from(panel.children).map((item) => item.textContent)).toEqual([
+      passedThenRunnerErrorNote,
+      "the grader's message",
+      detailsLabel,
+      RAW_ERROR,
+      failedAttemptsCounter(2, 10),
+    ]);
+    expect(rawErrorButton()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(RAW_ERROR)).not.toBeVisible();
+    fireEvent.click(rawErrorButton());
+    expect(rawErrorButton()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(RAW_ERROR)).toBeVisible();
+    fireEvent.click(rawErrorButton());
+    expect(screen.getByText(RAW_ERROR)).not.toBeVisible();
+  });
+
+  it("CW-9 shows markup in a grader message and in a raw error as text", () => {
+    const details = "<img src=x> <b>message</b>";
+    const rawError = "<img src=x> <b>raw</b>";
+    const latestResult = { ...runnerError("a0", rawError), details };
+    renderPage({ initial: finishedWith("a0", latestResult), initialTab: "checks" });
+
+    fireEvent.click(row(CARDS));
+
+    const panel = panelOf(row(CARDS));
+    expect(Array.from(panel.querySelectorAll("pre")).map((pre) => pre.textContent)).toEqual([
+      details,
+      rawError,
+    ]);
+    expect(panel.querySelector("img, b")).toBeNull();
+  });
+
+  it("CW-10 draws the last-attempt words with a warning icon", () => {
+    const checks = [checkOf(CARDS, { failedCount: 9, latestResult: failure("a0") })];
+
+    renderPage({ initial: withChecks(finishedState("a0"), checks), initialTab: "checks" });
+
+    const note = screen.getByText(lastAttemptNote);
+    expect(row(CARDS)).toContainElement(note);
+    expect(note.querySelector("svg")).toHaveAttribute("data-status", "warning");
+  });
+
+  it("CW-11 keeps open rows and an expanded raw error through a tab switch, with no timer", () => {
+    vi.setSystemTime(T1);
+    const checks = [checkOf(CARDS), checkOf(TESTS, { latestResult: runnerError("a0") })];
+    const state = runningState("a1", { checks: [runningRow(CARDS)] });
+    const page = renderPage({ initial: withChecks(state, checks), initialTab: "checks" });
+    act(() => lastStream(page).open());
+    fireEvent.click(row(TESTS));
+    fireEvent.click(rawErrorButton());
+    // Both counts wait: the clicks, the status text and Radix's tab switch leave one-shot timers,
+    // and only the timers that repeat are compared.
+    advance(SHORT_TIMERS_MS);
+    const repeatingTimers = vi.getTimerCount();
+
+    selectTab("theory");
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+    advance(SHORT_TIMERS_MS);
+    expect(vi.getTimerCount(), "the rows' timer went with them").toBe(repeatingTimers - 1);
+    advance(3000);
+    selectTab("checks");
+
+    expect(row(TESTS)).toHaveAttribute("aria-expanded", "true");
+    expect(rawErrorButton()).toHaveAttribute("aria-expanded", "true");
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "false");
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:05", LIMIT_TEXT));
+  });
+
+  it("CW-12 names its button for the notifications, and the bar names the run button (AC30)", () => {
+    renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+    const standInOf = (element: HTMLElement): Element | null => {
+      const selector = element
+        .closest("[data-focus-fallback]")
+        ?.getAttribute("data-focus-fallback");
+      return selector == null ? null : document.querySelector(selector);
+    };
+
+    const runButton = screen.getByRole("button", { name: runChecksLabel });
+    expect(standInOf(panelOf(row(CARDS)))).toBe(row(CARDS));
+    expect(standInOf(runButton)).toBe(runButton);
+  });
+
+  it("CW-13 follows the run, not the newer read a refresh of the page brings", () => {
+    vi.setSystemTime(T1);
+    const page = renderPage({ initial: runGoing(), initialTab: "checks" });
+    advance(5000);
+
+    page.refresh(finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.running);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:05", LIMIT_TEXT));
+    expect(screen.getByRole("tab", { name: RUNNING_NAME })).toBeInTheDocument();
+  });
+
+  it("CW-14 shows a restored page's old read first, then what its re-read found", async () => {
+    const readId = freshReadId();
+    const initial = withChecks(idleState());
+    renderPage({ initial, initialTab: "checks", readId }).unmount();
+
+    const page = renderPage({ initial, initialTab: "checks", readId });
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.notRun);
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+  });
+
+  it("CW-15 keeps a row's panel and raw error independent of the other row's", () => {
+    const checks = [TESTS, CARDS].map((checkId) =>
+      checkOf(checkId, { latestResult: runnerError("a0", `${checkId} error`) }),
+    );
+    renderPage({ initial: withChecks(finishedState("a0"), checks), initialTab: "checks" });
+
+    for (const checkId of [TESTS, CARDS]) {
+      fireEvent.click(row(checkId));
+      const panel = within(panelOf(row(checkId)));
+      fireEvent.click(panel.getByRole("button", { name: detailsLabel }));
+    }
+
+    expect(screen.getByText("tests error")).toBeVisible();
+    expect(screen.getByText("cards error")).toBeVisible();
+    fireEvent.click(within(panelOf(row(TESTS))).getByRole("button", { name: detailsLabel }));
+    expect(screen.getByText("tests error")).not.toBeVisible();
+    expect(screen.getByText("cards error"), "the other raw error").toBeVisible();
+    fireEvent.click(row(TESTS));
+    expect(row(TESTS)).toHaveAttribute("aria-expanded", "false");
+    expect(row(CARDS), "the other row").toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-16 stays on the read it loaded with when a refresh brings an idle page a newer one", () => {
+    const page = renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+
+    page.refresh(closedByRun("a1"));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.notRun);
+    expect(screen.getByRole("button", { name: runChecksLabel })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+  });
+
+  it("CW-17 keeps the tab, the URL and the history length on a row and a details press (AC18)", () => {
+    renderPage({ initial: finishedWith("a0", runnerError("a0")) });
+    selectTab("checks");
+    const urlBefore = window.location.href;
+    const lengthBefore = window.history.length;
+
+    for (const button of [() => row(CARDS), rawErrorButton]) {
+      fireEvent.click(button());
+
+      expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(button()).toHaveAttribute("aria-expanded", "true");
+      expect(window.location.href).toBe(urlBefore);
+      expect(window.history.length, "history length").toBe(lengthBefore);
+    }
+  });
+
+  it("CW-18 draws the rows at the first read that succeeds after an unreadable load (AC113)", async () => {
+    const page = renderPage({ initial: { kind: "failed" }, initialTab: "checks" });
+
+    showBrowserTabAgain();
+    await answerRead(page, { kind: "failed" });
+    expect(document.querySelectorAll(ROW_SELECTOR), "after a failed re-read").toHaveLength(0);
+    expect(screen.queryByText(checksEmptyText), "after a failed re-read").toBeNull();
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+  });
+
+  it("CW-19 keeps a closed row's word, with no time, while another check runs (AC22)", () => {
+    vi.setSystemTime(T1.getTime() + 12_000);
+    // A timeout, whose time limit an open check's row would show.
+    const latestResult: ResultView = { ...failure("a0"), status: "timeout" };
+    const closed = checkOf(CARDS, {
+      isClosed: true,
+      isInNextRun: false,
+      failedCount: 10,
+      latestResult,
+    });
+    const state = runningState("a1", { checks: [runningRow(TESTS)] });
+
+    renderPage({ initial: withChecks(state, [checkOf(TESTS), closed]), initialTab: "checks" });
+
+    expect(row(TESTS)).toHaveTextContent(checkRunningTime("0:12", LIMIT_TEXT));
+    expect(row(CARDS).textContent).toBe(`${closed.title}${checkStatusWords.closed}`);
+  });
+});
+
+describe("a running row's time (F13.3)", () => {
+  beforeEach(() => {
+    vi.setSystemTime(T1);
+  });
+
+  it("CW-time-1 runs while the page reconnects and stops when it gives up", () => {
+    const page = renderPage({ initial: runGoing(), initialTab: "checks" });
+    act(() => lastStream(page).open());
+    advance(18_000);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:18", LIMIT_TEXT));
+
+    act(() => lastStream(page).serverClose());
+    advance(1000);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:19", LIMIT_TEXT));
+    advance(1000);
+    act(() => lastStream(page).fail());
+    advance(RECONNECT_DELAY_MS);
+    act(() => lastStream(page).fail());
+    advance(10_000);
+    expect(vi.getTimerCount(), "timers left after the give-up").toBe(0);
+    redrawRows();
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.running);
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:22", LIMIT_TEXT));
+  });
+
+  it.each([
+    { id: "CW-time-2a", status: 404 },
+    { id: "CW-time-2b", status: 401 },
+  ])("$id stops when the stream is answered $status", ({ status }) => {
+    const page = renderPage({ initial: runGoing(), initialTab: "checks" });
+    advance(5000);
+
+    act(() => lastStream(page).refuse(status));
+    advance(10_000);
+    redrawRows();
+
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:05", LIMIT_TEXT));
+  });
+
+  it("CW-time-3 keeps the first instant when the session ends after the page gave up", async () => {
+    const page = renderPage({ initial: runGoing(), initialTab: "checks" });
+    giveUpAt22Seconds(page);
+    advance(5000);
+
+    showBrowserTabAgain();
+    await answerRead(page, { kind: "unauthenticated" });
+    redrawRows();
+
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:22", LIMIT_TEXT));
+  });
+
+  it("CW-time-4 jumps to the real time on a reconnect and stops again at the next give-up", () => {
+    const page = renderPage({ initial: runGoing(), initialTab: "checks" });
+    giveUpAt22Seconds(page);
+    advance(10_000);
+
+    fireEvent.click(screen.getByRole("button", { name: reconnectLabel }));
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:32", LIMIT_TEXT));
+    act(() => lastStream(page).fail());
+    advance(RECONNECT_DELAY_MS);
+    act(() => lastStream(page).fail());
+    advance(5000);
+    redrawRows();
+
+    expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:34", LIMIT_TEXT));
+  });
+});
+
+interface FocusRow {
+  id: string;
+  change: string;
+  initial: CheckStateResult;
+  arrange(page: Page): Promise<void>;
+}
+
+/** Run a1 goes on, and its cards check already ended in a runner error. */
+function runGoingWithError(): CheckStateResult {
+  const done: AttemptCheckView = {
+    checkId: CARDS,
+    state: "done",
+    runningStartedAt: null,
+    result: runnerError("a1"),
+  };
+  return withChecks(runningState("a1", { checks: [done] }));
+}
+
+function closedByRun(attemptId: string): CheckStateResult {
+  const state = { ...finishedState(attemptId), outcome: "not-passed", closedCount: 1 } as const;
+  return withChecks(state, [
+    checkOf(TESTS),
+    checkOf(CARDS, { isClosed: true, failedCount: 10, latestResult: failure(attemptId) }),
+  ]);
+}
+
+describe("focus in an open check row (ia.md R2 item 2)", () => {
+  it.each<FocusRow>([
+    {
+      id: "CW-focus-1a",
+      change: "a run found going includes the check (B8)",
+      initial: finishedWith("a0", runnerError("a0")),
+      arrange: async (page) => {
+        showBrowserTabAgain();
+        await answerRead(page, runGoing());
+      },
+    },
+    {
+      id: "CW-focus-1b",
+      change: "a newer run failed (B9)",
+      initial: finishedWith("a0", runnerError("a0")),
+      arrange: async (page) => {
+        showBrowserTabAgain();
+        await answerRead(page, finishedWith("a1", failure("a1")));
+      },
+    },
+    {
+      id: "CW-focus-1c",
+      change: "a newer run closed the check (B10)",
+      initial: finishedWith("a0", runnerError("a0")),
+      arrange: async (page) => {
+        showBrowserTabAgain();
+        await answerRead(page, closedByRun("a1"));
+      },
+    },
+    {
+      id: "CW-focus-1d",
+      change: "the end read holds another run's result (B14, B17)",
+      initial: runGoingWithError(),
+      arrange: async (page) => {
+        endRun(page);
+        await answerRead(page, finishedWith("a2", passedResult("a2")));
+      },
+    },
+    {
+      id: "CW-focus-1e",
+      change: "a refused press finds the check closed (B31)",
+      initial: finishedWith("a0", runnerError("a0")),
+      arrange: async (page) => {
+        pressRun();
+        await answerStart(page, { kind: "refused", reason: "no-check-in-next-run" });
+        await answerRead(page, closedByRun("a1"));
+      },
+    },
+  ])("$id moves from a removed details button to its row: $change", async (focusRow) => {
+    const page = renderPage({ initial: focusRow.initial, initialTab: "checks" });
+    fireEvent.click(row(CARDS));
+    rawErrorButton().focus();
+
+    await focusRow.arrange(page);
+
+    expect(screen.queryByRole("button", { name: detailsLabel })).toBeNull();
+    expect(row(CARDS)).toHaveFocus();
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-focus-2 stays on the details button, collapsed, when a new runner error comes", async () => {
+    const page = renderPage({
+      initial: finishedWith("a0", runnerError("a0")),
+      initialTab: "checks",
+    });
+    fireEvent.click(row(CARDS));
+    const details = rawErrorButton();
+    fireEvent.click(details);
+    details.focus();
+    const onRowFocus = vi.fn();
+    row(CARDS).addEventListener("focus", onRowFocus);
+
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", runnerError("a1", "another error")));
+
+    expect(details).toHaveFocus();
+    expect(onRowFocus).not.toHaveBeenCalled();
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("another error")).not.toBeVisible();
+    fireEvent.click(details);
+    expect(screen.getByText("another error"), "after one click").toBeVisible();
+  });
+
+  it.each<FocusRow>([
+    {
+      id: "CW-focus-3a",
+      change: "the end read fails (B34)",
+      initial: runGoingWithError(),
+      arrange: async (page) => {
+        endRun(page);
+        await answerRead(page, { kind: "failed" });
+      },
+    },
+    {
+      id: "CW-focus-3b",
+      change: "the session ends with no run followed (B35)",
+      initial: finishedWith("a0", runnerError("a0")),
+      arrange: async (page) => {
+        showBrowserTabAgain();
+        await answerRead(page, { kind: "unauthenticated" });
+      },
+    },
+  ])("$id stays on the expanded details button when $change", async ({ initial, arrange }) => {
+    const page = renderPage({ initial, initialTab: "checks" });
+    fireEvent.click(row(CARDS));
+    fireEvent.click(rawErrorButton());
+    rawErrorButton().focus();
+
+    await arrange(page);
+
+    expect(rawErrorButton()).toHaveFocus();
+    expect(rawErrorButton()).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-focus-4 does not move when the removed details button did not hold it", async () => {
+    const page = renderPage({
+      initial: finishedWith("a0", runnerError("a0")),
+      initialTab: "checks",
+    });
+    fireEvent.click(row(CARDS));
+    row(TESTS).focus();
+    // React gives focus back to an element that is still there after a commit, so the final focus
+    // alone would hide a move.
+    const onRowFocus = vi.fn();
+    row(CARDS).addEventListener("focus", onRowFocus);
+
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(screen.queryByRole("button", { name: detailsLabel })).toBeNull();
+    expect(row(TESTS)).toHaveFocus();
+    expect(onRowFocus).not.toHaveBeenCalled();
+  });
+
+  it("CW-focus-5 stays on the same row button from the found run to its end (AC27)", async () => {
+    const page = renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+    const button = row(CARDS);
+    button.focus();
+
+    showBrowserTabAgain();
+    await answerRead(page, runGoing());
+    expect(button).toHaveTextContent(checkStatusWords.running);
+    expect(button).toHaveFocus();
+    act(() => lastStream(page).event({ type: "result", checkId: CARDS, result: failure("a1") }));
+    expect(button).toHaveTextContent(checkStatusWords.failed);
+    expect(button).toHaveFocus();
+    endRun(page);
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toBe(button);
+    expect(button).toHaveFocus();
+  });
+
+  it("CW-focus-6 moves to the row when a refused press finds a run going with the check (AC114)", async () => {
+    const page = renderPage({
+      initial: finishedWith("a0", runnerError("a0")),
+      initialTab: "checks",
+    });
+    fireEvent.click(row(CARDS));
+    pressRun();
+    rawErrorButton().focus();
+
+    await answerStart(page, { kind: "refused", reason: "no-check-in-next-run" });
+    await answerRead(page, runGoing());
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.running);
+    expect(screen.queryByRole("button", { name: detailsLabel })).toBeNull();
+    expect(row(CARDS)).toHaveFocus();
+  });
+
+  it("CW-focus-7 stays on the details button when the end read is answered 401 (AC115 f)", async () => {
+    const page = renderPage({ initial: runGoingWithError(), initialTab: "checks" });
+    fireEvent.click(row(CARDS));
+    const details = rawErrorButton();
+    details.focus();
+
+    endRun(page);
+    await answerRead(page, { kind: "unauthenticated" });
+
+    expect(row(TESTS)).toBeInTheDocument();
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.runnerError);
+    expect(details).toHaveFocus();
+  });
+});
+
+const UNREADABLE: CheckStateResult = { kind: "failed" };
+
+function retryButton(): HTMLElement {
+  return screen.getByRole("button", { name: retryLabel });
+}
+
+function errorTitle(): HTMLElement {
+  return screen.getByRole("heading", { level: 3, name: checkStateErrorTitle });
+}
+
+function panelHeading(): HTMLElement {
+  return screen.getByRole("heading", { level: 2, name: checksHeading });
+}
+
+function checksPanel(): HTMLElement {
+  const panel = document.getElementById(LESSON_PANEL_IDS.checks);
+  if (panel === null) throw new Error("no checks panel");
+  return panel;
+}
+
+function runButton(): HTMLElement {
+  return screen.getByRole("button", { name: runChecksLabel });
+}
+
+async function answerNth(page: Page, index: number, value: CheckStateResult): Promise<void> {
+  const pending = page.reads[index];
+  if (pending === undefined) throw new Error(`no read ${index}`);
+  await act(async () => pending.resolve(value));
+}
+
+describe("the check-state error (B28, AC113)", () => {
+  it("CE-1 replaces the rows under the heading with a static Alert, its h3 and retry", () => {
+    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+
+    const alert = errorTitle().closest('[data-slot="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert).not.toHaveAttribute("role");
+    expect(alert).toHaveAttribute("data-focus-fallback", "#checks-heading");
+    expect(panelHeading().nextElementSibling).toBe(alert);
+    expect(errorTitle()).toHaveAttribute("tabindex", "-1");
+    expect(retryButton()).toHaveAccessibleDescription(checkStateErrorTitle);
+    expect(retryButton()).not.toHaveAttribute("aria-disabled");
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  // Stepan's answer on #425: a 401 on load is no read failure, and the tab keeps only its heading.
+  it("CE-2 shows only the heading after a load answered 401", async () => {
+    renderPage({ initial: { kind: "unauthenticated" }, initialTab: "checks" });
+    await act(async () => undefined);
+
+    expect(within(checksPanel()).getAllByRole("heading")).toEqual([panelHeading()]);
+    expect(within(checksPanel()).queryByRole("button")).toBeNull();
+    expect(checksPanel().querySelector('[data-slot="alert"]')).toBeNull();
+  });
+
+  it("CE-3 a press focuses the retry button and reads once; a second press reads nothing", () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    runButton().focus();
+
+    fireEvent.click(retryButton());
+    expect(retryButton()).toHaveFocus();
+    runButton().focus();
+    fireEvent.click(retryButton());
+
+    expect(retryButton()).toHaveFocus();
+    expect(page.reads).toHaveLength(1);
+    expect(errorTitle()).toBeInTheDocument();
+  });
+
+  it("CE-4a draws the rows when the retry loads and focuses the panel heading", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(panelHeading()).toHaveFocus();
+  });
+
+  it("CE-4b moves focus from the panel itself to its heading when the retry loads", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    checksPanel().focus();
+
+    await answerRead(page, stateResult(closedState()));
+
+    expect(panelHeading()).toHaveFocus();
+  });
+
+  it("CE-5 focuses the error heading each time the retry fails; the Alert stays", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const button = retryButton();
+
+    for (const attempt of [1, 2]) {
+      fireEvent.click(button);
+      expect(button, `press ${attempt}`).toHaveFocus();
+      await answerRead(page, UNREADABLE);
+      expect(errorTitle(), `answer ${attempt}`).toHaveFocus();
+    }
+
+    expect(retryButton()).toBe(button);
+    expect(page.reads).toHaveLength(2);
+  });
+
+  it.each<{ id: string; answer: CheckStateResult }>([
+    { id: "CE-6a", answer: finishedWith("a1", failure("a1")) },
+    { id: "CE-6b", answer: UNREADABLE },
+  ])("$id leaves focus where the learner moved it out of the panel", async ({ answer }) => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    runButton().focus();
+
+    await answerRead(page, answer);
+
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CE-7 moves no focus for a retry answered after the learner went to another tab", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    const theoryTab = screen.getByRole("tab", { name: "Теория" });
+    theoryTab.focus();
+    selectTab("theory");
+
+    await answerRead(page, UNREADABLE);
+    expect(theoryTab).toHaveFocus();
+    selectTab("checks");
+
+    expect(errorTitle()).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveFocus();
+  });
+
+  it("CE-8 keeps the retry and its focus after a 401, aria-disabled with the reason", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const button = retryButton();
+    fireEvent.click(button);
+
+    await answerRead(page, { kind: "unauthenticated" });
+
+    expect(retryButton()).toBe(button);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(`${signInAgainFirstReason} ${checkStateErrorTitle}`);
+    panelHeading().focus();
+    fireEvent.click(button);
+    expect(panelHeading()).toHaveFocus();
+    expect(page.reads).toHaveLength(1);
+  });
+
+  it.each<{ id: string; focused: () => HTMLElement; target: () => HTMLElement }>([
+    { id: "CE-9a", focused: retryButton, target: panelHeading },
+    { id: "CE-9b", focused: errorTitle, target: panelHeading },
+    { id: "CE-9c", focused: runButton, target: runButton },
+  ])(
+    "$id moves focus to the heading only from inside the error when another read replaces it",
+    async ({ focused, target }) => {
+      const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+      focused().focus();
+
+      showBrowserTabAgain();
+      await answerRead(page, finishedWith("a1", failure("a1")));
+
+      expect(row(CARDS)).toBeInTheDocument();
+      expect(target()).toHaveFocus();
+    },
+  );
+
+  it("CE-10 keeps the error and focus on its retry through a run started from it", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    retryButton().focus();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+    await answerRead(page, UNREADABLE);
+
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+    expect(retryButton()).toHaveFocus();
+    act(() => lastStream(page).refuse(404));
+
+    expect(retryButton()).toHaveFocus();
+    expect(errorTitle()).toBeInTheDocument();
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+  });
+
+  it("CE-11 moves no focus for a retry answered after another read left the error", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    showBrowserTabAgain();
+    fireEvent.click(retryButton());
+    await answerNth(page, 0, finishedWith("a1", failure("a1")));
+    expect(panelHeading()).toHaveFocus();
+    row(CARDS).focus();
+
+    await answerNth(page, 1, finishedWith("a2", failure("a2")));
+
+    expect(row(CARDS)).toHaveFocus();
+  });
+
+  // A failed read after a good one keeps the state and sets isStateUnreadable (B30, B34).
+  it.each<{ id: string; read: string; initial: CheckStateResult; arrange(page: Page): void }>([
+    {
+      id: "CE-12a",
+      read: "the end read of a run",
+      initial: runGoingWithError(),
+      arrange: (page) => endRun(page),
+    },
+    {
+      id: "CE-12b",
+      read: "a visibility read in idle",
+      initial: finishedWith("a1", failure("a1")),
+      arrange: () => showBrowserTabAgain(),
+    },
+  ])("$id keeps the rows and draws no error when $read fails", async ({ initial, arrange }) => {
+    const page = renderPage({ initial, initialTab: "checks" });
+    arrange(page);
+
+    await answerRead(page, UNREADABLE);
+
+    expect(document.querySelectorAll(ROW_SELECTOR).length).toBeGreaterThan(0);
+    expect(checksPanel().querySelector('[data-slot="alert"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: retryLabel })).toBeNull();
+  });
+});

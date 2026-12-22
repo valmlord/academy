@@ -62,7 +62,7 @@ afterEach(() => {
 beforeEach(() => {
   refresh.mockClear();
   vi.mocked(getSession).mockResolvedValue({
-    user: { id: "user-1", email: "learner@example.com" },
+    user: { id: "user-1", email: "learner@example.com", name: "Learner" },
     session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
   });
 });
@@ -120,6 +120,13 @@ describe("NotFound", () => {
       "href",
       `/courses/${COURSE_ID}`,
     );
+  });
+
+  it("titles the document with the text of its h1", async () => {
+    render(await NotFound());
+
+    expect(document.title).toBe(notFoundTitle);
+    expect(document.querySelector("h1")?.textContent).toBe(document.title);
   });
 
   // The page cannot tell the proxy's header from a client's, so each row is also a spoofed header on a path

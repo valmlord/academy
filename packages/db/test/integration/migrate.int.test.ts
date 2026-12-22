@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MigrationError } from "../../src/errors.js";
 import { MIGRATION_LOCK_KEY, MIGRATIONS_FOLDER, migrateDatabase } from "../../src/migrate.js";
 import { causeCodes, rejectionOf } from "../assertions.js";
@@ -14,7 +14,10 @@ import {
   journalEntryCount,
   openClient,
   queryRows,
+  terminateOtherSessions,
   testPassword,
+  uncaughtErrors,
+  waitForSleepingStatement,
 } from "./helpers.js";
 
 const BROKEN_MIGRATIONS = fileURLToPath(new URL("./fixtures/broken-migrations", import.meta.url));
@@ -32,6 +35,9 @@ const SCHEMA_TABLES = [
 ];
 const LOCK_WAIT_POLL_MS = 100;
 const LOCK_WAIT_LIMIT_MS = 10_000;
+// Journal `when` of the slow migration. Drizzle applies an entry whose `when` is later than the last
+// recorded migration; the test database is fresh, so any fixed value is applied.
+const SLOW_MIGRATION_WHEN = 1_793_281_564_975;
 
 let databases: FreshDatabase[] = [];
 
@@ -78,6 +84,7 @@ async function waitForLockWaiter(url: string): Promise<void> {
 
 const PRE_101_MIGRATIONS = ["0000_init", "0001_auth"];
 const PRE_162_MIGRATIONS = [...PRE_101_MIGRATIONS, "0002_check_limits"];
+const PRE_223_MIGRATIONS = [...PRE_162_MIGRATIONS, "0003_attempt_arrays"];
 const CONSTRAINTS_OF_162 = [
   "attempts_included_check_ids_dims_check",
   "attempts_included_check_ids_empty_check",
@@ -93,6 +100,8 @@ const COLUMNS_OF_101 = [
   "message",
   "raw_error",
 ];
+// Left out of the same comparison: 0004_verify_existing_users sets it on every existing user (#223).
+const COLUMNS_OF_223 = ["email_verified"];
 const SEEDED_TABLES = ["users", "enrollments", "lesson_progress", "attempts", "check_results"];
 
 /**
@@ -121,7 +130,26 @@ async function migrationsFolderWith(tags: readonly string[]): Promise<string> {
   return folder;
 }
 
-/** Every row of the seeded tables as jsonb text (timestamps as text), without the #101 columns. */
+/** A migrations folder whose one migration sleeps for 30 s, so a test can terminate it mid-apply. */
+async function slowMigrationsFolder(): Promise<string> {
+  const folder = await mkdtemp(path.join(tmpdir(), "academy-migrations-"));
+  await mkdir(path.join(folder, "meta"));
+  await writeFile(path.join(folder, "0000_slow.sql"), "SELECT pg_sleep(30);\n");
+  const entry = {
+    idx: 0,
+    version: "7",
+    when: SLOW_MIGRATION_WHEN,
+    tag: "0000_slow",
+    breakpoints: true,
+  };
+  await writeFile(
+    path.join(folder, "meta/_journal.json"),
+    JSON.stringify({ version: "7", dialect: "postgresql", entries: [entry] }),
+  );
+  return folder;
+}
+
+/** Every row of the seeded tables as jsonb text (timestamps as text), without the #101 and #223 columns. */
 async function seededRows(url: string): Promise<Record<string, unknown>[]> {
   const rows: Record<string, unknown>[] = [];
   for (const table of SEEDED_TABLES) {
@@ -130,7 +158,7 @@ async function seededRows(url: string): Promise<Record<string, unknown>[]> {
       ...(await queryRows(
         url,
         `SELECT '${table}' AS source, (to_jsonb(t) - $1::text[])::text AS row FROM ${table} t ORDER BY 2`,
-        [COLUMNS_OF_101],
+        [[...COLUMNS_OF_101, ...COLUMNS_OF_223]],
       )),
     );
   }
@@ -302,6 +330,29 @@ describe("migrateDatabase", () => {
     expect(await journalRows(url)).toHaveLength(journalEntryCount());
   });
 
+  it("I-upgrade-223 marks every existing user confirmed across 0004", async () => {
+    const url = await database();
+    const folder = await migrationsFolderWith(PRE_223_MIGRATIONS);
+    try {
+      await migrateDatabase(url, { migrationsFolder: folder });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+    await queryRows(
+      url,
+      `INSERT INTO users (id, name, email, email_verified)
+       VALUES ('u-unconfirmed', 'A', 'a@example.invalid', false), ('u-confirmed', 'B', 'b@example.invalid', true)`,
+    );
+
+    await migrateDatabase(url);
+
+    expect(await queryRows(url, "SELECT id, email_verified FROM users ORDER BY id")).toEqual([
+      { id: "u-confirmed", email_verified: true },
+      { id: "u-unconfirmed", email_verified: true },
+    ]);
+    expect(await journalRows(url)).toHaveLength(journalEntryCount());
+  });
+
   it("I-upgrade-162 keeps existing valid included arrays across 0003", async () => {
     const url = await pre162WithAttempts([
       ["{}", "{}"],
@@ -337,6 +388,33 @@ describe("migrateDatabase", () => {
       ),
     ).toEqual([{ n: 0 }]);
     expectNoSecret(error, testPassword());
+  });
+
+  it("survives a migration session terminated mid-apply and logs one line without the connection string", async () => {
+    const url = await database();
+    const migrationsFolder = await slowMigrationsFolder();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { escaped, restore } = uncaughtErrors();
+    try {
+      const failure = rejectionOf(migrateDatabase(url, { migrationsFolder }), MigrationError);
+      await waitForSleepingStatement(url);
+      await terminateOtherSessions(url);
+      const error = await failure;
+
+      expect(escaped).toEqual([]);
+      expect(error.stage).toBe("apply");
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const call = consoleError.mock.calls[0] ?? [];
+      expect(call).toHaveLength(1);
+      const [line] = call;
+      expect(line).toMatch(/^@academy\/db: migration client error \(/);
+      expect(line).not.toContain(testPassword());
+      expect(line).not.toContain(url);
+    } finally {
+      vi.restoreAllMocks();
+      restore();
+      await rm(migrationsFolder, { recursive: true, force: true });
+    }
   });
 
   it("I12 reports a wrong password as stage connect without either password", async () => {

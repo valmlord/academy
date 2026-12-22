@@ -1,13 +1,14 @@
 import { createDb } from "@academy/db";
-import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EveryCourse } from "@/lib/course/courses";
 import { CourseReadError, CourseRootReadError } from "@/lib/course/errors";
 import type { CourseTree } from "@/lib/course/read";
-import { recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
+import { type OutcomeTarget, recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
 import { recomputeOutcomesOnStartup } from "@/lib/progress/recompute";
-import { commandCheck, lessonWith } from "@/test/progress-facts";
+import type { CheckKind } from "@/lib/progress/shipped-kinds";
+import { commandCheck, quizCheck } from "@/test/progress-facts";
+import { readyLesson, tree } from "./course-tree";
 import { type TestDatabase, testDatabase } from "./db";
 import {
   COURSE_ID,
@@ -30,38 +31,6 @@ const USER = "user_a";
 // A lock held longer than this bound means the recompute waited for it instead of timing out.
 const LOCKED_CALL_BOUND_MS = 10_000;
 
-function readyLesson(id: string, checks: Check[], status: Lesson["status"] = "ready"): Lesson {
-  return { ...lessonWith(checks), id, status };
-}
-
-function tree(lessons: Lesson[], courseId = COURSE_ID): CourseTree {
-  return {
-    id: courseId,
-    title: "Course",
-    description: "A course.",
-    dir: courseId,
-    modules: [
-      {
-        dir: "00-module",
-        number: "00",
-        module: {
-          id: "module",
-          title: "Module",
-          summary: "S.",
-          outcomes: [],
-          status: "ready",
-          lessons: lessons.map((_, index) => `0${index + 1}-lesson`),
-        },
-        lessons: lessons.map((lesson, index) => ({
-          dir: `00-module/0${index + 1}-lesson`,
-          number: `0${index + 1}`,
-          lesson,
-        })),
-      },
-    ],
-  };
-}
-
 function key(lessonId: string, userId = USER): SeededLesson {
   return { userId, courseId: COURSE_ID, lessonId };
 }
@@ -71,7 +40,11 @@ interface Logs {
   errors: string[];
 }
 
-async function recompute(db: TestDatabase, course: CourseTree | EveryCourse): Promise<Logs> {
+async function recompute(
+  db: TestDatabase,
+  course: CourseTree | EveryCourse,
+  shippedKinds?: ReadonlySet<CheckKind>,
+): Promise<Logs> {
   const every: EveryCourse =
     "kind" in course ? course : { kind: "courses", courses: [{ kind: "course", tree: course }] };
   const logs: Logs = { info: [], errors: [] };
@@ -80,6 +53,7 @@ async function recompute(db: TestDatabase, course: CourseTree | EveryCourse): Pr
     readCourses: async () => every,
     logInfo: (line) => logs.info.push(line),
     logError: (line) => logs.errors.push(line),
+    shippedKinds,
   });
   return logs;
 }
@@ -93,6 +67,59 @@ const CLOSURES = `SELECT lesson_id, check_id, check_kind, attempt_limit, failed_
 
 async function statusOf(db: TestDatabase, lessonId: string): Promise<unknown> {
   return (await db.rows(PROGRESS)).find((row) => row.lesson_id === lessonId)?.status;
+}
+
+// Injected instead of the real set, which counts quiz since #36, so the quiz checks of (f) and (g)
+// stay uncounted and their lessons keep no counted check; the real set is guarded by
+// shipped-kinds.test.ts and by I-rq1, I-rq2.
+const COMMAND_ONLY: ReadonlySet<CheckKind> = new Set<CheckKind>(["command"]);
+
+type ProgressRow = Record<string, unknown> | undefined;
+
+interface DoneAndFailedRows {
+  done: ProgressRow;
+  failed: ProgressRow;
+}
+
+async function doneAndFailedRows(db: TestDatabase): Promise<DoneAndFailedRows> {
+  const rows = await db.rows(PROGRESS);
+  return {
+    done: rows.find((row) => row.lesson_id === "done"),
+    failed: rows.find((row) => row.lesson_id === "failed"),
+  };
+}
+
+/**
+ * Brings lesson `done` to completed and lesson `failed` to not-passed through the writer under
+ * their original command checks, then runs the startup recompute over `changed` and returns its logs.
+ */
+async function recomputeAfterLosingCountedChecks(
+  db: TestDatabase,
+  changed: CourseTree,
+): Promise<{ before: DoneAndFailedRows; after: DoneAndFailedRows; logs: Logs }> {
+  await seedProgress(db.db, key("done"));
+  await finishedAttempt(db.db, key("done"), [{ checkId: "a", status: "passed" }]);
+  await recomputeLessonOutcome(
+    db.db,
+    { userId: USER, courseId: COURSE_ID, lesson: readyLesson("done", [commandCheck("a")]) },
+    COMMAND_ONLY,
+  );
+  await seedProgress(db.db, key("failed"));
+  await failures(db.db, key("failed"), 2, "b");
+  await recomputeLessonOutcome(
+    db.db,
+    {
+      userId: USER,
+      courseId: COURSE_ID,
+      lesson: readyLesson("failed", [commandCheck("b", { limit: 2 })]),
+    },
+    COMMAND_ONLY,
+  );
+  const before = await doneAndFailedRows(db);
+
+  const logs = await recompute(db, changed, COMMAND_ONLY);
+
+  return { before, after: await doneAndFailedRows(db), logs };
 }
 
 describe("I-recompute recomputeOutcomesOnStartup", () => {
@@ -186,7 +213,8 @@ describe("I-recompute recomputeOutcomesOnStartup", () => {
     for (const lessonId of ["l1", "l2"]) {
       await finishedAttempt(db.db, key(lessonId), [{ checkId: "a", status: "passed" }]);
     }
-    const holder = createDb(db.url);
+    // Longer than the release timer, so the server never ends the hold first.
+    const holder = createDb(db.url, { idleInTransactionTimeoutMs: 2 * LOCKED_CALL_BOUND_MS });
     let release: () => void = () => undefined;
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -228,6 +256,42 @@ describe("I-recompute recomputeOutcomesOnStartup", () => {
       await holder.close();
     }
   }, 30_000);
+
+  it("(f) keeps a completed row completed with its first completed_at and moves a not-passed row to in-progress when every counted check is removed from the lesson", async () => {
+    database = await testDatabase();
+    const changed = tree([
+      readyLesson("done", [quizCheck("q", { limit: 3 })]),
+      readyLesson("failed", [quizCheck("q", { limit: 3 })]),
+    ]);
+
+    const { before, after, logs } = await recomputeAfterLosingCountedChecks(database, changed);
+
+    expect(before.done?.status).toBe("completed");
+    expect(before.done?.completed_at).toEqual(expect.any(String));
+    expect(before.failed?.status).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(after.done?.status).toBe("completed");
+    expect(after.done?.completed_at).toBe(before.done?.completed_at);
+    expect(after.failed?.status).toBe("in-progress");
+  });
+
+  it("(g) keeps a completed row completed with its first completed_at and moves a not-passed row to in-progress when the lesson's only check changes to an unshipped kind", async () => {
+    database = await testDatabase();
+    const changed = tree([
+      readyLesson("done", [quizCheck("a", { limit: 2 })]),
+      readyLesson("failed", [quizCheck("b", { limit: 2 })]),
+    ]);
+
+    const { before, after, logs } = await recomputeAfterLosingCountedChecks(database, changed);
+
+    expect(before.done?.status).toBe("completed");
+    expect(before.done?.completed_at).toEqual(expect.any(String));
+    expect(before.failed?.status).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(after.done?.status).toBe("completed");
+    expect(after.done?.completed_at).toBe(before.done?.completed_at);
+    expect(after.failed?.status).toBe("in-progress");
+  });
 
   it("logs the root failure and writes nothing when the course root fails", async () => {
     database = await testDatabase();
@@ -290,5 +354,51 @@ describe("I-recompute recomputeOutcomesOnStartup", () => {
     expect(logs.info[0]).toMatch(
       /^web: lesson outcomes recomputed: 3 rows, 1 changed, 2 skipped, 0 failed in \d+ ms$/,
     );
+  });
+});
+
+describe("first start with the quiz counted (#36 design 5.5)", () => {
+  // The shipped set before #36, under which the stored statuses below were written.
+  const BEFORE_36: ReadonlySet<CheckKind> = new Set<CheckKind>(["command", "bug-hunt", "rubric"]);
+  const DONE = readyLesson("done", [commandCheck("a"), quizCheck("q", { limit: 3 })]);
+  const FAILED = readyLesson("failed", [
+    commandCheck("b", { limit: 2 }),
+    quizCheck("q", { limit: 3 }),
+  ]);
+
+  function target(lesson: OutcomeTarget["lesson"]): OutcomeTarget {
+    return { userId: USER, courseId: COURSE_ID, lesson };
+  }
+
+  it("I-rq1 keeps a lesson completed before #36 completed with its completed_at although its quiz is untouched", async () => {
+    database = await testDatabase();
+    const db = database;
+    await seedProgress(db.db, key("done"));
+    await finishedAttempt(db.db, key("done"), [{ checkId: "a", status: "passed" }]);
+    await recomputeLessonOutcome(db.db, target(DONE), BEFORE_36);
+    const before = (await db.rows(PROGRESS)).find((row) => row.lesson_id === "done");
+
+    const logs = await recompute(db, tree([DONE, FAILED]));
+
+    const after = (await db.rows(PROGRESS)).find((row) => row.lesson_id === "done");
+    expect(before?.status).toBe("completed");
+    expect(logs.errors).toEqual([]);
+    expect(after?.status).toBe("completed");
+    expect(after?.completed_at).toBe(before?.completed_at);
+  });
+
+  it("I-rq2 moves a lesson not passed before #36 to in progress when its quiz is untouched", async () => {
+    database = await testDatabase();
+    const db = database;
+    await seedProgress(db.db, key("failed"));
+    await failures(db.db, key("failed"), 2, "b");
+    await recomputeLessonOutcome(db.db, target(FAILED), BEFORE_36);
+    const before = await statusOf(db, "failed");
+
+    const logs = await recompute(db, tree([DONE, FAILED]));
+
+    expect(before).toBe("not-passed");
+    expect(logs.errors).toEqual([]);
+    expect(await statusOf(db, "failed")).toBe("in-progress");
   });
 });

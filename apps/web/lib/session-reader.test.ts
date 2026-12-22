@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { serialised } from "@/test/serialised";
+import { failedSessionRead, sessionReadRejecting } from "@/test/session-read-failure";
 import { createSessionReader, type GetSession, SessionReadError } from "./session-reader";
 
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -27,6 +28,32 @@ describe("createSessionReader", () => {
     expect(error).toBeInstanceOf(SessionReadError);
     expect(error instanceof Error ? error.cause : "not an error").toBeUndefined();
     expect(serialised([[error]])).not.toContain("canary-token-dal");
+  });
+
+  it("keeps the code of Better Auth's rejection, two causes down, and still no cause or canary", async () => {
+    const read = sessionReadRejecting(failedSessionRead("ECONNREFUSED", "canary-token-depth2"));
+
+    const error = await rejectionOf(read());
+
+    expect(error).toBeInstanceOf(SessionReadError);
+    expect(error instanceof SessionReadError ? error.code : "not a SessionReadError").toBe(
+      "ECONNREFUSED",
+    );
+    expect(error instanceof Error ? error.cause : "not an error").toBeUndefined();
+    expect(serialised([[error]])).not.toContain("canary-token-depth2");
+  });
+
+  it("keeps no code that fails the code pattern", async () => {
+    const read = sessionReadRejecting(
+      failedSessionRead("canary-token-badcode", "canary-token-badcode"),
+    );
+
+    const error = await rejectionOf(read());
+
+    expect(
+      error instanceof SessionReadError ? error.code : "not a SessionReadError",
+    ).toBeUndefined();
+    expect(serialised([[error]])).not.toContain("canary-token-badcode");
   });
 
   it("returns null when there is no session", async () => {

@@ -190,7 +190,10 @@ export const attempts = pgTable(
     courseId: text("course_id").notNull(),
     lessonId: text("lesson_id").notNull(),
     status: text("status", { enum: ATTEMPT_STATUSES }).notNull().default("running"),
-    /** Relative to the transcript store root (#38); NULL means no transcript. */
+    /**
+     * Relative to the transcript store root (#38). NULL: no transcript is recorded for the attempt;
+     * the store may still hold one (ADR-0007 item 7).
+     */
     transcriptPath: text("transcript_path"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -279,7 +282,10 @@ export const checkResults = pgTable(
     isBudgetExhausted: boolean("is_budget_exhausted").notNull().default(false),
     /** The learner-facing grader message; its content rule is not expressible in SQL, so no CHECK. */
     message: text("message"),
-    /** Only on an `error` result: the `pre-start: ...` or `platform-stop: ...` label, never tool output. */
+    /**
+     * Only on an `error` result: the `pre-start: ...`, `platform-stop: ...` or `mentor: ...` label,
+     * never tool output.
+     */
     rawError: text("raw_error"),
     /** The result's finishedAt: #34 inserts each result in a transaction opened when its check ends. */
     createdAt: createdAt(),

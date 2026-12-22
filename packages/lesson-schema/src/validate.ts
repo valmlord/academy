@@ -16,6 +16,8 @@ import {
   HIDDEN_DIR,
   Lesson,
   Module,
+  QUIZ_FILE,
+  QuizFile,
   REQUIRED_LESSON_FILES,
   requiredCorrect,
 } from "./schema.js";
@@ -162,13 +164,13 @@ interface QuizQuestions {
 }
 
 type QuestionCountRead =
-  | { readonly ok: true; readonly questionCount: number }
+  | { readonly ok: true; readonly questionCount: number; readonly value: unknown }
   | { readonly ok: false; readonly reason: string | undefined };
 
 /**
- * The question count of a quiz check: the length of its file's top-level `questions` list. A
- * missing file gives no reason, because the referenced-file check already reports it. Nothing else
- * in the file is read: its shape is the quiz server's (#36).
+ * The question count of a quiz check: the length of its file's top-level `questions` list, with the
+ * parsed file for the `QuizFile` check that follows. A missing file gives no reason, because the
+ * referenced-file check already reports it.
  */
 function readQuestionCount(lessonDir: string, check: QuizCheck): QuestionCountRead {
   const file = join(lessonDir, check.file);
@@ -194,7 +196,7 @@ function readQuestionCount(lessonDir: string, check: QuizCheck): QuestionCountRe
       reason: `${label}: "questions" is an empty list, and a quiz needs at least one question; task.md's threshold was not compared`,
     };
   }
-  return { ok: true, questionCount: questions.length };
+  return { ok: true, questionCount: questions.length, value: read.value };
 }
 
 function requirementText(check: QuizCheck, questionCount: number): string {
@@ -285,9 +287,11 @@ function missingSentenceIssue(quiz: QuizQuestions): string {
 }
 
 /**
- * Issues for the quiz thresholds of a ready lesson (ADR-0001 item 6): quiz files without a usable
- * question count (check order), then each task.md statement that disagrees with the server's
- * required count or cannot be read (text order), then each quiz check without its own sentence.
+ * Issues for the quiz files and thresholds of a ready lesson (ADR-0001 item 6): quiz files without a
+ * usable question count or that do not match `QuizFile` (check order), then each task.md statement that
+ * disagrees with the server's required count or cannot be read (text order), then each quiz check without
+ * its own sentence. A file without a usable count is reported once, for that, and not matched against
+ * `QuizFile`, whose issues would only restate it.
  */
 function quizThresholdIssues(
   lessonDir: string,
@@ -299,8 +303,13 @@ function quizThresholdIssues(
   for (const check of lesson.checks) {
     if (check.kind !== "quiz") continue;
     const read = readQuestionCount(lessonDir, check);
+    const quizFile = join(lessonDir, check.file);
     if (!read.ok && read.reason !== undefined) {
-      issues.push({ file: join(lessonDir, check.file), message: read.reason });
+      issues.push({ file: quizFile, message: read.reason });
+    }
+    if (read.ok) {
+      const parsed = QuizFile.safeParse(read.value);
+      if (!parsed.success) issues.push(...zodIssues(quizFile, parsed.error));
     }
     quizzes.push({ check, questionCount: read.ok ? read.questionCount : undefined });
   }
@@ -324,6 +333,28 @@ function quizThresholdIssues(
     }
   }
   return issues;
+}
+
+/**
+ * Issue messages for the quiz checks of a lesson in any status. The web ships and reads one quiz file per
+ * lesson, `quiz.yaml` at the lesson root, so a quiz check naming another file would have no file in the
+ * image, and a second quiz check could only share the first one's questions.
+ */
+function quizCheckIssues(checks: readonly Check[]): string[] {
+  const quizzes = checks.filter((check): check is QuizCheck => check.kind === "quiz");
+  const messages = quizzes
+    .filter((check) => check.file !== QUIZ_FILE)
+    .map(
+      (check) =>
+        `check "${check.id}" (quiz): file is "${check.file}", and a quiz check's file must be ${QUIZ_FILE}`,
+    );
+  if (quizzes.length > 1) {
+    const ids = quizzes.map((check) => check.id).join(", ");
+    messages.push(
+      `lesson has ${quizzes.length} quiz checks (${ids}), and a lesson may have at most one`,
+    );
+  }
+  return messages;
 }
 
 /** Files under dir. With includeLinks, symlinks are returned (not followed) so callers can reject them. */
@@ -530,6 +561,8 @@ export function validateCourses(root: string): ValidationResult {
         for (const f of REQUIRED_LESSON_FILES[l.status]) {
           if (!existsSync(join(lessonDir, f))) issue(lessonDir, `status ${l.status} requires ${f}`);
         }
+
+        for (const message of quizCheckIssues(l.checks)) issue(lessonFile, message);
 
         const referenced: string[] = [];
         for (const c of l.checks) {

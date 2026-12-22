@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager, nullcontext
 from unittest import mock
 
 from academyvps.config import DEFAULTS, ORIGIN_CASE_FILE, ROOT_UID, RULES, VALUE_RULE_TEXT, is_valid_origin, load_config
-from test_support.harness import CONFIG_PASSWORD, FULL_CONFIG, SECRET, ToolTestCase
+from test_support.harness import CONFIG_PASSWORD, FULL_CONFIG, SECRET, ToolTestCase, host_rows
 
 # #331's case file contract (its design 3.1): a JSON array whose rows are exactly {"input", "accepted": true, "host"}
 # or {"input", "accepted": false, "rule"}.
@@ -16,7 +16,7 @@ REFUSED_ROW_FIELDS = frozenset({CASE_INPUT_FIELD, CASE_ACCEPTED_FIELD, CASE_RULE
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFUSED_TEXT = "is refused (set by the tool or never kept at rest)"
 UNSHOWN_KEY_TEXT = "(not shown: not an upper-case name before =)"
-HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD")
+HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD", "SMTP_PASSWORD")
 # The positional fields of os.stat_result, in order.
 STAT_FIELDS = (
     "st_mode", "st_ino", "st_dev", "st_nlink", "st_uid", "st_gid", "st_size", "st_atime", "st_mtime", "st_ctime"
@@ -58,14 +58,21 @@ class ConfigTest(ToolTestCase):
         port_ends = {"privileged": "1023", "above the TCP range": "65536", "with a leading zero": "03080"}
         origins = ("http://academy.example.com", "https://academy.example.com:443", "https://a.example.com:65536")
         rows: dict[str, tuple[dict[str, str | None], str]] = {
-            **{f"{character!r} in a value": ({"WORKSPACE_AGENT_API_KEY": f"key{character}value"}, VALUE_RULE_TEXT)
-               for character in ("$", '"', "'", "#", "\\", " ")},
+            **{
+                f"{character!r} in a value": (
+                    {"WORKSPACE_AGENT_API_KEY": f"agent-key{character}long-value"}, VALUE_RULE_TEXT
+                )
+                for character in ("$", '"', "'", "#", "\\", " ")
+            },
             # Split on \v, the second half would replace the WEB_PORT line left out here and pass.
             "vertical tab in a value": (
-                {"WEB_PORT": None, "WORKSPACE_AGENT_API_KEY": "key\vWEB_PORT=3080"}, VALUE_RULE_TEXT
+                {"WEB_PORT": None, "WORKSPACE_AGENT_API_KEY": "agent-key-long-value\vWEB_PORT=3080"}, VALUE_RULE_TEXT
             ),
             "short secret": ({"BETTER_AUTH_SECRET": "s" * 31}, ""),
             "short password": ({"POSTGRES_PASSWORD": "P" * 31}, ""),
+            "agent key of 15 characters": (
+                {"WORKSPACE_AGENT_API_KEY": "canary-".ljust(15, "x")}, "must be at least 16 characters"
+            ),
             "empty required value": ({"ACADEMY_PROXY_CONTAINER": ""}, ""),
             "option-like proxy container": ({"ACADEMY_PROXY_CONTAINER": "-x"}, ""),
             **{f"origin {origin}": ({"ACADEMY_PUBLIC_ORIGIN": origin}, "") for origin in origins},
@@ -76,6 +83,7 @@ class ConfigTest(ToolTestCase):
             "instance local": ({"WORKSPACE_INSTANCE": "local"}, ""),
             "proxy address off loopback": ({"ACADEMY_PROXY_LOCAL_ADDRESS": "0.0.0.0:8443"}, ""),
             **{f"web port {title}": ({"WEB_PORT": port}, "") for title, port in port_ends.items()},
+            **{f"smtp port {port}": ({"SMTP_PORT": port}, "") for port in ("0", "65536", "0587", "x")},
             "upper-case database user": ({"POSTGRES_USER": "Academy"}, ""),
             "database name of 55 characters": ({"POSTGRES_DB": "d" * 55}, ""),
             **{f"database {name}": ({"POSTGRES_DB": name}, "") for name in ("postgres", "template0", "template1")},
@@ -85,6 +93,12 @@ class ConfigTest(ToolTestCase):
             "memory in gigabytes spelled gb": ({"WORKSPACE_MEMORY_LIMIT": "2gb"}, ""),
             "shell not an absolute path": ({"TERMINAL_SHELL": "bash"}, ""),
             "integer of 7 digits": ({"WORKSPACE_PIDS_LIMIT": "1234567"}, ""),
+            # The two cent bounds pass the pattern, the shape rows pass the cent range.
+            "budget 0.00": ({"WORKSPACE_MENTOR_BUDGET_USD": "0.00"}, ""),
+            "budget 20.01": ({"WORKSPACE_MENTOR_BUDGET_USD": "20.01"}, ""),
+            "budget with three decimals": ({"WORKSPACE_MENTOR_BUDGET_USD": "1.001"}, ""),
+            "budget with a leading zero": ({"WORKSPACE_MENTOR_BUDGET_USD": "01"}, ""),
+            "model of 65 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 65}, ""),
             "relative root": ({"ACADEMY_ROOT": "relative/root"}, ""),
             # x exists, so the path resolves to the backup dir and only the normalized-path clause refuses it.
             "backup dir with ..": ({"ACADEMY_BACKUP_DIR": os.path.join(self.tmp, "x", "..", "backups")}, ""),
@@ -236,10 +250,13 @@ class ConfigTest(ToolTestCase):
                 self.write_config(ACADEMY_BACKUP_DIR=backup_dir)
                 self.assert_refused(f"{self.config_path}: {message}")
 
-    def test_check_config_reads_only_the_file(self) -> None:
+    def test_check_config_reads_the_file_then_only_reads_docker(self) -> None:
+        self.script(host_rows())
+
         code, out, err = self.run_cli("check-config")
+
         self.assertEqual((code, out, err), (0, "academy-vps: config OK\n", ""))
-        self.assert_no_docker()
+        self.assert_read_only()
 
     def test_the_test_config_sets_every_allowed_key(self) -> None:
         self.assertEqual(set(FULL_CONFIG) | {"ACADEMY_ROOT", "ACADEMY_BACKUP_DIR"}, set(RULES))
@@ -249,11 +266,19 @@ class ConfigTest(ToolTestCase):
             "database named user": ({"POSTGRES_DB": "user"}, "\n", nullcontext()),
             "empty web port": ({"WEB_PORT": ""}, "\n", nullcontext()),
             "empty project": ({"ACADEMY_PROJECT": ""}, "\n", nullcontext()),
+            "agent key of 16 characters": ({"WORKSPACE_AGENT_API_KEY": "canary-".ljust(16, "x")}, "\n", nullcontext()),
+            **{
+                f"budget {budget}": ({"WORKSPACE_MENTOR_BUDGET_USD": budget}, "\n", nullcontext())
+                for budget in ("0.01", "20.00", "20")
+            },
+            "empty budget": ({"WORKSPACE_MENTOR_BUDGET_USD": ""}, "\n", nullcontext()),
+            "model of 64 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 64}, "\n", nullcontext()),
             "lines ending in CRLF": ({}, "\r\n", nullcontext()),
             "config dir owned by root": ({}, "\n", self.lstat_reporting(self.cfg_dir, st_uid=ROOT_UID)),
         }
         for title, (overrides, line_end, patch) in rows.items():
             with self.subTest(title), patch:
+                self.script(host_rows())
                 self.write_config(None, (), line_end, **overrides)
                 self.assertEqual(self.run_cli("check-config"), (0, "academy-vps: config OK\n", ""))
                 self.assertEqual(load_config(self.config_path).project, DEFAULTS["ACADEMY_PROJECT"])

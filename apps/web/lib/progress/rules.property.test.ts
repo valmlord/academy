@@ -210,6 +210,8 @@ function withoutRunning(scenario: Scenario): Scenario {
 // trait of a kind in KINDS turns P6 red. P6 draws kinds only from KINDS, so a new kind is checked
 // only once it is added there, and to this set if it spends tokens.
 const TOKEN_SPENDING_KINDS: ReadonlySet<CheckKind> = new Set<CheckKind>(["rubric", "hidden-task"]);
+// Restates the kinds whose isRun trait is false, for the same reason (ADR-0007 as amended by #36).
+const NEVER_RUN_KINDS: ReadonlySet<CheckKind> = new Set<CheckKind>(["quiz"]);
 
 // scenarioArb alone yields a counted, passed, open token-spending check in 1.235% of scenarios (20000
 // samples at seed 42, #148 research), about a 71% chance per 100-run property, so P6 also draws from
@@ -369,21 +371,29 @@ describe("rules properties", () => {
     );
   });
 
-  it("P6 puts only counted open checks in the next run, re-runs a passed check unless it spends tokens, and refuses an empty run", () => {
+  it("P6 puts only counted open checks of run kinds in the next run, re-runs a passed check unless it spends tokens, and refuses an empty run", () => {
     fc.assert(
       fc.property(fc.oneof(scenarioArb, tokenPassedScenarioArb), (scenario) => {
         const evaluation = evaluateScenario(scenario);
 
         for (const check of evaluation.checks) {
           const isTokenSpending = TOKEN_SPENDING_KINDS.has(check.kind);
+          const isNeverRun = NEVER_RUN_KINDS.has(check.kind);
           expect(check.spendsTokens).toBe(isTokenSpending);
           if (check.isInNextRun) {
+            expect(isNeverRun).toBe(false);
             expect(check.isCounted).toBe(true);
             expect(check.isClosed).toBe(false);
             expect(scenario.shippedKinds).toContain(check.kind);
             expect(isTokenSpending && check.hasPassed).toBe(false);
           }
-          if (check.isCounted && !check.isClosed && check.hasPassed && !isTokenSpending) {
+          if (
+            check.isCounted &&
+            !check.isClosed &&
+            check.hasPassed &&
+            !isTokenSpending &&
+            !isNeverRun
+          ) {
             expect(check.isInNextRun).toBe(true);
           }
         }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { lessonRegionHeading } from "../lib/copy";
+import { checkRegionHeading } from "../lib/copy";
 import { useOwnBucket } from "./fixtures";
 import { pathOf, terminalLessons, waitForShell } from "./terminal-page";
 
@@ -31,13 +31,13 @@ function focusedRegion(page: Page): Promise<string | null> {
   });
 }
 
-// The environment region is the last of the cycle (top bar, lesson, environment), so "next" wraps to the top
-// bar and "previous" is the lesson region.
+// The environment region is the last of the cycle (top bar, lesson, check bar, environment), so
+// "next" wraps to the top bar and "previous" is the check bar (#416).
 for (const { key, expected } of [
   { key: "F6", expected: "header" },
-  { key: "Shift+F6", expected: lessonRegionHeading },
+  { key: "Shift+F6", expected: checkRegionHeading },
   { key: "Control+Shift+Period", expected: "header" },
-  { key: "Control+Shift+Comma", expected: lessonRegionHeading },
+  { key: "Control+Shift+Comma", expected: checkRegionHeading },
 ]) {
   test(`E-keys: ${key} moves focus out of the terminal`, async ({ page }) => {
     await page.keyboard.press(key);

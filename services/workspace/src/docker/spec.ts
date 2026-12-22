@@ -1,6 +1,7 @@
 import type { WorkspaceLimits } from "../config.js";
 import { EGRESS_PORT } from "../egress/policy.js";
 import {
+  captureHelperLabels,
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
@@ -95,8 +96,8 @@ function hardenedBody(input: ContainerSpecInput): Omit<ContainerCreateBody, "Ima
   return {
     // Numeric, so no passwd entry in the image is needed or trusted.
     User: `${LEARNER_UID}:${LEARNER_GID}`,
-    // Constants only: no value from the service's config enters this `Env`; of the bodies sent to Docker, only a
-    // terminal shell's exec `Env` carries the agent key (ADR-0002 item 14).
+    // Constants only: no value from the service's config enters this `Env`; of the bodies sent to Docker, only the
+    // `Env` of a terminal shell's exec and of a mentor exec carries the agent key (ADR-0002 item 14).
     Env: [...WORKSPACE_ENV],
     WorkingDir: WORK_DIR,
     Cmd: [...KEEPER_COMMAND],
@@ -146,6 +147,86 @@ export function buildContainerSpec(input: ContainerSpecInput): ContainerCreateBo
   };
 }
 
+// The capture helper (ADR-0013 item 10): a container that is never started, from which a capture reads the
+// workspace volume's session tree, so the read holds the helper's lock in Docker, not the workspace container's.
+// Another exact allowlist, pinned whole by U-helper-spec.
+
+/** An empty entrypoint, so the image's own one never runs, also if something starts the helper. */
+const HELPER_ENTRYPOINT: readonly string[] = [];
+/** A started helper exits at once. */
+const HELPER_COMMAND = ["true"];
+
+export interface CaptureHelperCreateBody {
+  Image: string;
+  Entrypoint: string[];
+  Cmd: string[];
+  User: string;
+  Env: string[];
+  NetworkDisabled: boolean;
+  Labels: Record<string, string>;
+  HostConfig: {
+    NanoCpus: number;
+    Memory: number;
+    MemorySwap: number;
+    PidsLimit: number;
+    OomScoreAdj: number;
+    CapDrop: string[];
+    SecurityOpt: string[];
+    ReadonlyRootfs: boolean;
+    RestartPolicy: { Name: "no" };
+    NetworkMode: string;
+    Mounts: Array<{
+      Type: "volume";
+      Source: string;
+      Target: string;
+      ReadOnly: boolean;
+      VolumeOptions: { NoCopy: boolean; Labels: Record<string, string> };
+    }>;
+  };
+}
+
+/**
+ * `input.image` is the image Id of the inspected workspace container. The workspace's own limits apply should
+ * anything start the helper; with a read-only root and a read-only mount it can then write nowhere.
+ */
+export function buildCaptureHelperSpec(input: ContainerSpecInput): CaptureHelperCreateBody {
+  return {
+    Image: input.image,
+    Entrypoint: [...HELPER_ENTRYPOINT],
+    Cmd: [...HELPER_COMMAND],
+    User: `${LEARNER_UID}:${LEARNER_GID}`,
+    // No value of the service: the image's own `ENV` is all a helper has.
+    Env: [],
+    NetworkDisabled: true,
+    Labels: captureHelperLabels(input.instance, input.key),
+    HostConfig: {
+      NanoCpus: input.limits.nanoCpus,
+      Memory: input.limits.memoryBytes,
+      MemorySwap: input.limits.memoryBytes,
+      PidsLimit: input.limits.pidsLimit,
+      OomScoreAdj: OOM_SCORE_ADJ,
+      CapDrop: ["ALL"],
+      SecurityOpt: ["no-new-privileges:true"],
+      ReadonlyRootfs: true,
+      RestartPolicy: { Name: "no" },
+      NetworkMode: "none",
+      Mounts: [
+        {
+          Type: "volume",
+          Source: input.names.volume,
+          Target: WORKSPACE_MOUNT,
+          ReadOnly: true,
+          // The labels reach Docker only when the volume is missing at the create, which then makes it with them.
+          VolumeOptions: {
+            NoCopy: true,
+            Labels: workspaceLabels(input.instance, input.key, "volume"),
+          },
+        },
+      ],
+    },
+  };
+}
+
 // The exec of a terminal shell (design 3.2, ADR-0002 item 13): exact allowlists like the container create
 // body, pinned by U-exec-body. No `Privileged`, no `DetachKeys`: the shell gets no privilege the container lacks.
 // The kill exec (#110) is a second exact allowlist: no TTY, nothing attached. The sweep exec (#125) is a third, with
@@ -159,8 +240,8 @@ const EXEC_CONSOLE_SIZE: [number, number] = [24, 80];
  */
 const EXEC_SHELL = "/bin/sh";
 /**
- * The variable the agent CLI reads its API key from (smoke row K1 proves it). One constant beside `agentKeyEnv`, so a
- * later consumer of the key (ADR-0002 item 14) uses the same rule instead of retyping the name.
+ * The variable the agent CLI reads its API key from (smoke row K1 proves it). One constant beside `agentKeyEnv`, so
+ * both consumers of the key (ADR-0002 item 14), the terminal shell and the mentor, use the same rule.
  */
 const AGENT_API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
 
@@ -428,6 +509,27 @@ export function checkExecCreateBody(uid: number, run: string): CheckExecCreateBo
 
 export function checkExecStartBody(): CheckExecStartBody {
   return { Detach: false, Tty: false };
+}
+
+// The exec of a rubric check (#37): a seventh exact allowlist, pinned by U-exec-check. The check body plus `Env`,
+// started with the check's start body; the runtime picks it only for a target that asks for the agent key.
+
+export interface MentorExecCreateBody extends CheckExecCreateBody {
+  /** Exactly the agent key, or nothing when the service has none. */
+  Env: string[];
+}
+
+/**
+ * The check body with the agent key in `Env`: the mentor runs the agent CLI and no learner code (its tools only read),
+ * so the key goes to that CLI on its own exec (ADR-0002 item 14 as amended by #37). Never in `Cmd`, which exec inspect
+ * shows. As the slot uid, so the learner's uid 1000 cannot read this exec's environment.
+ */
+export function mentorExecCreateBody(
+  uid: number,
+  run: string,
+  agentApiKey: string | null,
+): MentorExecCreateBody {
+  return { ...checkExecCreateBody(uid, run), Env: agentKeyEnv(agentApiKey) };
 }
 
 // The cleanup exec of a check: a fifth exact allowlist, pinned by U-exec-check. Nothing attached and no TTY; it is

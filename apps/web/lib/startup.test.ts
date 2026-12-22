@@ -2,6 +2,7 @@
 import { inspect } from "node:util";
 import { MigrationError, type MigrationStage } from "@academy/db";
 import { describe, expect, it, vi } from "vitest";
+import { READ_HOLD_ON_LINE } from "./e2e-read-hold";
 import { connectHint, migrateOnStartup, type StartupDeps } from "./startup";
 
 // The real exit never returns; the fake throws so the code after it does not run either.
@@ -23,7 +24,19 @@ const UNSET_WORKSPACE_ENV = {
   TERMINAL_RECONNECT_ATTEMPTS: undefined,
   TERMINAL_RELAY_MAX_SECONDS: undefined,
   ENVIRONMENT_START_SLOW_SECONDS: undefined,
+  CHECK_STREAM_RECONNECT_ATTEMPTS: undefined,
+  CHECK_STATUS_TEXT_GAP_MS: undefined,
 };
+
+const UNSET_SMTP_ENV = {
+  SMTP_HOST: undefined,
+  SMTP_PORT: undefined,
+  SMTP_USER: undefined,
+  SMTP_PASSWORD: undefined,
+  SMTP_FROM: undefined,
+};
+
+const SMTP_NOT_CONFIGURED_LINE = "web: SMTP not configured; mail links are written to this log";
 
 function fakeDeps(
   databaseUrl: string | undefined,
@@ -31,12 +44,16 @@ function fakeDeps(
   authEnv: StartupDeps["authEnv"] = VALID_AUTH_ENV,
   workspaceEnv: StartupDeps["workspaceEnv"] = UNSET_WORKSPACE_ENV,
   publicOriginEnv: StartupDeps["publicOriginEnv"] = { ACADEMY_PUBLIC_ORIGIN: undefined },
+  readHoldEnv: StartupDeps["readHoldEnv"] = { ACADEMY_E2E_READ_HOLD: undefined },
+  smtpEnv: StartupDeps["smtpEnv"] = UNSET_SMTP_ENV,
 ) {
   const deps = {
     databaseUrl,
     authEnv,
     workspaceEnv,
     publicOriginEnv,
+    smtpEnv,
+    readHoldEnv,
     migrate: vi.fn(migrate),
     exit: vi.fn((code: number): never => {
       throw new ExitCalled(code);
@@ -201,6 +218,8 @@ describe("migrateOnStartup with the workspace service settings", () => {
     TERMINAL_RECONNECT_ATTEMPTS: "5",
     TERMINAL_RELAY_MAX_SECONDS: "900",
     ENVIRONMENT_START_SLOW_SECONDS: "10",
+    CHECK_STREAM_RECONNECT_ATTEMPTS: "5",
+    CHECK_STATUS_TEXT_GAP_MS: "150",
   };
   const URL_U = "postgres://academy:secret@db:5432/academy";
 
@@ -258,6 +277,16 @@ describe("migrateOnStartup with the workspace service settings", () => {
       change: { ENVIRONMENT_START_SLOW_SECONDS: value },
       line: "web: InvalidWorkspaceServiceConfigError: ENVIRONMENT_START_SLOW_SECONDS must be an integer from 1 to 120",
     })),
+    ...["0", "21", "x"].map((value) => ({
+      case: `CHECK_STREAM_RECONNECT_ATTEMPTS=${value}`,
+      change: { CHECK_STREAM_RECONNECT_ATTEMPTS: value },
+      line: "web: InvalidWorkspaceServiceConfigError: CHECK_STREAM_RECONNECT_ATTEMPTS must be an integer from 1 to 20",
+    })),
+    ...["49", "1001", "x"].map((value) => ({
+      case: `CHECK_STATUS_TEXT_GAP_MS=${value}`,
+      change: { CHECK_STATUS_TEXT_GAP_MS: value },
+      line: "web: InvalidWorkspaceServiceConfigError: CHECK_STATUS_TEXT_GAP_MS must be an integer from 50 to 1000",
+    })),
   ])("exits with 1 before migrating for $case, naming the variable", async ({ change, line }) => {
     const deps = fakeDeps(URL_U, async () => {}, VALID_AUTH_ENV, {
       ...COMPOSE_WORKSPACE_ENV,
@@ -279,6 +308,10 @@ describe("migrateOnStartup with the workspace service settings", () => {
     ["TERMINAL_RELAY_MAX_SECONDS", "3600"],
     ["ENVIRONMENT_START_SLOW_SECONDS", "1"],
     ["ENVIRONMENT_START_SLOW_SECONDS", "120"],
+    ["CHECK_STREAM_RECONNECT_ATTEMPTS", "1"],
+    ["CHECK_STREAM_RECONNECT_ATTEMPTS", "20"],
+    ["CHECK_STATUS_TEXT_GAP_MS", "50"],
+    ["CHECK_STATUS_TEXT_GAP_MS", "1000"],
   ])("accepts %s=%s at the edge of its range", async (name, value) => {
     const deps = fakeDeps(URL_U, async () => {}, VALID_AUTH_ENV, {
       ...COMPOSE_WORKSPACE_ENV,
@@ -322,4 +355,150 @@ describe("migrateOnStartup with ACADEMY_PUBLIC_ORIGIN (U-startup-origin)", () =>
       expect(deps.exit).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("migrateOnStartup with ACADEMY_E2E_READ_HOLD (#359)", () => {
+  const URL_H = "postgres://academy:secret@db:5432/academy";
+
+  it("exits with 1 before migrating when the read hold is on next to a public origin, naming the rule and not the origin", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "https://academy.example" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidReadHoldConfigError: ACADEMY_E2E_READ_HOLD is refused: public-origin",
+    );
+    expect(printed(deps)).not.toContain("academy.example");
+  });
+
+  it("exits with 1 before migrating for a non-empty switch value other than 1, naming the rule and not the value", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: undefined },
+      { ACADEMY_E2E_READ_HOLD: "canary-hold-u" },
+    );
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidReadHoldConfigError: ACADEMY_E2E_READ_HOLD is refused: value",
+    );
+    expect(printed(deps)).not.toContain("canary-hold-u");
+  });
+
+  it("starts with the read hold on and an empty public origin and says so before migrating", async () => {
+    // An empty origin is compose's form of an unset ${ACADEMY_PUBLIC_ORIGIN:-}.
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(deps.logInfo.mock.calls).toEqual([
+      [SMTP_NOT_CONFIGURED_LINE],
+      [READ_HOLD_ON_LINE],
+      ["web: database migrations applied"],
+    ]);
+    expect(deps.exit).not.toHaveBeenCalled();
+  });
+
+  it("reports an invalid public origin before the read hold", async () => {
+    const deps = fakeDeps(
+      URL_H,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: "http://academy.example" },
+      { ACADEMY_E2E_READ_HOLD: "1" },
+    );
+
+    await run(deps);
+
+    expect(errorLine(deps)).toBe(
+      "web: InvalidPublicOriginError: ACADEMY_PUBLIC_ORIGIN is invalid: scheme",
+    );
+  });
+});
+
+describe("migrateOnStartup with the SMTP settings (#223)", () => {
+  const URL_S = "postgres://academy:secret@db:5432/academy";
+  const FULL_SMTP_ENV = {
+    SMTP_HOST: "smtp.canary-host.example",
+    SMTP_PORT: "587",
+    SMTP_USER: "canary-smtp-user",
+    SMTP_PASSWORD: "canary-smtp-password",
+    SMTP_FROM: "academy@canary-from.example",
+  };
+
+  function withSmtp(smtpEnv: StartupDeps["smtpEnv"]): ReturnType<typeof fakeDeps> {
+    return fakeDeps(
+      URL_S,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: undefined },
+      { ACADEMY_E2E_READ_HOLD: undefined },
+      smtpEnv,
+    );
+  }
+
+  it("exits with 1 before migrating for a partial configuration, naming the missing variable and no value", async () => {
+    const deps = withSmtp({ ...FULL_SMTP_ENV, SMTP_FROM: "" });
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidSmtpConfigError: SMTP_FROM is missing; SMTP_HOST, SMTP_PORT and SMTP_FROM are required together",
+    );
+    expect(printed(deps)).not.toContain("canary");
+  });
+
+  it("says once that mail links go to the log when every SMTP variable is empty, then migrates", async () => {
+    const deps = withSmtp({
+      SMTP_HOST: "",
+      SMTP_PORT: "",
+      SMTP_USER: "",
+      SMTP_PASSWORD: "",
+      SMTP_FROM: "",
+    });
+
+    await run(deps);
+
+    expect(deps.exit).not.toHaveBeenCalled();
+    expect(deps.logInfo.mock.calls).toEqual([
+      [SMTP_NOT_CONFIGURED_LINE],
+      ["web: database migrations applied"],
+    ]);
+  });
+
+  it("starts without the not-configured line for a full configuration and prints no value", async () => {
+    const deps = withSmtp(FULL_SMTP_ENV);
+
+    await run(deps);
+
+    expect(deps.exit).not.toHaveBeenCalled();
+    expect(deps.logInfo.mock.calls).toEqual([["web: database migrations applied"]]);
+    expect(printed(deps)).not.toContain("canary");
+  });
 });

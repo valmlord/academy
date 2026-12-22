@@ -10,7 +10,7 @@ import {
   FIXTURE_COURSE_ID,
   fixtureSource,
 } from "@/test/course-fixture";
-import { fakeWorkspaceClient, NO_SLEEP } from "@/test/workspace-fakes";
+import { fakeWorkspaceClient, NO_SLEEP, PROCEED_GUARD } from "@/test/workspace-fakes";
 import { APP_HOST, createCredentialUser, sessionCookieOf, signIn, testAuth } from "./auth";
 import { type TestDatabase, testDatabase } from "./db";
 
@@ -70,6 +70,7 @@ describe("I-revoked", () => {
       readStarted: async () => false,
       log: () => {},
       sleep: NO_SLEEP,
+      decideMaintenance: PROCEED_GUARD,
     });
 
     const first = await actions.openTerminal(readSession, FIXTURE_COURSE_ID, LESSON);

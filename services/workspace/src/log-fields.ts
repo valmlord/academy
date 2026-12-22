@@ -1,10 +1,11 @@
 // A thrown value is outside data: an error that is not one of ours may carry any text in its name, its
-// constructor's name or its `code`, and a getter on any of them may throw. A field of a thrown value that is not
-// one of our error classes reaches a log line only through these functions, and none of them throws, because
-// their callers run inside catch blocks that must not. Our own classes' messages and fields are built for
-// logging (design 10) and are printed directly: http/errors.ts, CourseReadError and CourseRootReadError in
-// reconcile.ts, InvalidConfigError in main.ts, and checks/lines.ts, which prints CheckNotStartedError's stage
-// and reason and ChecksRefusedError's reason, never its path.
+// constructor's name or its `code`, and a getter on any of them may throw. In the lines this service's code writes,
+// a field of a thrown value that is not one of our error classes appears only through these functions, and none of
+// them throws, because their callers run inside catch blocks that must not. Fastify can write one such error
+// itself, whole: a transcript body's read error that can no longer be answered (ADR-0010 item 6). Our own classes'
+// messages and fields are built for logging (design 10) and are printed directly: http/errors.ts, CourseReadError
+// and CourseRootReadError in reconcile.ts, InvalidConfigError in main.ts, and checks/lines.ts, which prints
+// CheckNotStartedError's stage and reason and ChecksRefusedError's reason, never its path.
 
 // The pattern of web's relay (apps/web/server/relay.ts), restated because the two share no package.
 const ERROR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;

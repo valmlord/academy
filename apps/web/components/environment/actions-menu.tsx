@@ -22,7 +22,6 @@ import {
 import {
   actionsMenuLabel,
   cancelLabel,
-  environmentNotRunningReason,
   resetConfirmLabel,
   resetDialogDescription,
   resetDialogTitle,
@@ -36,7 +35,8 @@ import {
 // technology (acceptance.md AC52), which #36's quiz relies on.
 
 export interface ActionsMenuProps {
-  isEnvironmentRunning: boolean;
+  /** Why restart and reset are unavailable (ia.md R1), or null when they are available. */
+  disabledReason: string | null;
   isScreenReaderMode: boolean;
   onRestart(): void;
   onReset(): void;
@@ -45,13 +45,8 @@ export interface ActionsMenuProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
-/** Why restart and reset are unavailable, or `null` when they are available. #34 adds its own reason here. */
-export function actionsDisabledReason(isEnvironmentRunning: boolean): string | null {
-  return isEnvironmentRunning ? null : environmentNotRunningReason;
-}
-
 export function ActionsMenu({
-  isEnvironmentRunning,
+  disabledReason,
   isScreenReaderMode,
   onRestart,
   onReset,
@@ -61,18 +56,18 @@ export function ActionsMenu({
   const [isResetOpen, setIsResetOpen] = useState(false);
   // Set by the reset item; the dialog opens once the menu has closed, so the two modal layers never overlap.
   const isDialogPendingRef = useRef(false);
-  // Radix calls the menu's close handler a tick after the select, from the last render's closure; a stop in that
-  // tick must still keep the dialog shut, so the handler reads the status through this ref.
-  const isEnvironmentRunningRef = useRef(isEnvironmentRunning);
+  const isUnavailable = disabledReason !== null;
+  // Radix calls the menu's close handler a tick after the select, from the last render's closure; a stop or a
+  // check run in that tick must still keep the dialog shut, so the handler reads this ref.
+  const isUnavailableRef = useRef(isUnavailable);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const reason = actionsDisabledReason(isEnvironmentRunning);
 
-  // A stop while the dialog is open (idle, another tab) would leave a reset button that does nothing (the machine
-  // resets only a running environment): close it, and the dialog's close handler puts focus on the trigger (R2).
+  // A stop or a check run the page learns of while the dialog is open would leave a reset button that does nothing
+  // or is refused: close it, and the dialog's close handler puts focus on the trigger (R2).
   useEffect(() => {
-    isEnvironmentRunningRef.current = isEnvironmentRunning;
-    if (!isEnvironmentRunning) setIsResetOpen(false);
-  }, [isEnvironmentRunning]);
+    isUnavailableRef.current = isUnavailable;
+    if (isUnavailable) setIsResetOpen(false);
+  }, [isUnavailable]);
 
   return (
     <>
@@ -87,13 +82,17 @@ export function ActionsMenu({
           onCloseAutoFocus={() => {
             if (!isDialogPendingRef.current) return;
             isDialogPendingRef.current = false;
-            if (isEnvironmentRunningRef.current) setIsResetOpen(true);
+            if (!isUnavailableRef.current) setIsResetOpen(true);
           }}
         >
-          <ActionItem label={restartEnvironmentLabel} reason={reason} onSelect={onRestart} />
+          <ActionItem
+            label={restartEnvironmentLabel}
+            reason={disabledReason}
+            onSelect={onRestart}
+          />
           <ActionItem
             label={resetWorkspaceLabel}
-            reason={reason}
+            reason={disabledReason}
             onSelect={() => {
               isDialogPendingRef.current = true;
             }}
@@ -115,7 +114,8 @@ export function ActionsMenu({
             event.preventDefault();
             cancelRef.current?.focus();
           }}
-          // Esc, Cancel, Reset and a close by a stop all end on the trigger (AC11), whatever Radix recorded.
+          // Esc, Cancel, Reset and a close by a stop or a check run all end on the trigger (AC11), whatever Radix
+          // recorded.
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             triggerRef.current?.focus();

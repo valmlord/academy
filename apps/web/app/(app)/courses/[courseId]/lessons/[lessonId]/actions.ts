@@ -1,13 +1,31 @@
 "use server";
 
 import { getDb } from "@/lib/auth";
-import { getCourseById } from "@/lib/course/server";
+import { launchCheckRun } from "@/lib/check-run/driver";
+import { getCheckRunRegistry } from "@/lib/check-run/process-registry";
+import {
+  type AttemptResult,
+  type CheckStateResult,
+  createCheckReads,
+  lookupCheckTarget,
+} from "@/lib/check-run/reads";
+import {
+  createCheckStartAction,
+  productionCheckStartDeps,
+  type StartCheckResult,
+} from "@/lib/check-run/start-entry";
+import { getCourseById, getQuizFile } from "@/lib/course/server";
+import { readAttempt, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
 } from "@/lib/progress/lesson-started";
+import { createQuizRead } from "@/lib/quiz/read";
+import { createQuizSend } from "@/lib/quiz/send";
+import { type QuizAnswer, type QuizView, toQuizAnswer, toQuizView } from "@/lib/quiz/view";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
+import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
 import { workspaceClient } from "@/lib/workspace/client";
 import {
   type ActivityResult,
@@ -16,11 +34,15 @@ import {
   type EnvironmentResult,
   type IdleResult,
   type LessonStartedResult,
+  type MaintenanceResult,
   type OpenTerminalResult,
 } from "@/lib/workspace/environment";
+import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
+import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1). Each passes the data access layer's session
-// read in, which the logic calls first; the arguments are typed unknown because a browser can send anything.
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, check start and quiz send. Each
+// passes the data access layer's session read in, which the logic calls first; the arguments are
+// typed unknown because a browser can send anything.
 
 const environment = createEnvironmentActions({
   getCourseById,
@@ -31,7 +53,37 @@ const environment = createEnvironmentActions({
   readStarted: (lesson) => readLessonStarted(getDb(), lesson),
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
 });
+
+// The registry is the live source, so a running check shows as running; results still come only from
+// the database (R34-17).
+const checkReads = createCheckReads({
+  lookupTarget: (userId, courseId, lessonId) =>
+    lookupCheckTarget(getCourseById, userId, courseId, lessonId),
+  readState: (target) => readCheckState(getDb(), target, { live: getCheckRunRegistry() }),
+  readAttempt: (target) => readAttempt(getDb(), target, { live: getCheckRunRegistry() }),
+  log: (line) => console.error(line),
+});
+
+const checkStart = createCheckStartAction({
+  getCourseById,
+  db: getDb,
+  startDeps: productionCheckStartDeps,
+  port: workspaceCheckRunPort,
+  capturePort: workspaceTranscriptCapturePort,
+  launch: launchCheckRun,
+  log: (line) => console.error(line),
+});
+
+const quizDeps = {
+  getCourseById,
+  getQuizFile,
+  db: getDb,
+  log: (line: string) => console.error(line),
+};
+const quizSend = createQuizSend(quizDeps);
+const quizRead = createQuizRead(quizDeps);
 
 export async function peekEnvironment(
   courseId: unknown,
@@ -64,14 +116,14 @@ export async function recordLessonStarted(
 export async function restartEnvironment(
   courseId: unknown,
   lessonId: unknown,
-): Promise<EnvironmentResult> {
+): Promise<MaintenanceResult> {
   return environment.restartEnvironment(() => getSession(), courseId, lessonId);
 }
 
 export async function resetEnvironment(
   courseId: unknown,
   lessonId: unknown,
-): Promise<EnvironmentResult> {
+): Promise<MaintenanceResult> {
   return environment.resetEnvironment(() => getSession(), courseId, lessonId);
 }
 
@@ -91,4 +143,43 @@ export async function recordEnvironmentActivity(
 
 export async function readAgentKeyStatus(): Promise<AgentKeyResult> {
   return environment.readAgentKeyStatus(() => getSession());
+}
+
+export async function readLessonCheckState(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<CheckStateResult> {
+  return checkReads.readCheckState(() => getSession(), courseId, lessonId);
+}
+
+export async function readCheckAttempt(
+  courseId: unknown,
+  lessonId: unknown,
+  attemptId: unknown,
+): Promise<AttemptResult> {
+  return checkReads.readAttempt(() => getSession(), courseId, lessonId, attemptId);
+}
+
+export async function startLessonCheck(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<StartCheckResult> {
+  return checkStart(() => getSession(), courseId, lessonId);
+}
+
+export async function sendQuizAnswers(
+  courseId: unknown,
+  lessonId: unknown,
+  body: unknown,
+): Promise<QuizAnswer> {
+  return toQuizAnswer(await quizSend(() => getSession(), courseId, lessonId, body));
+}
+
+/** The quiz as the page shows it on load; null when it cannot be read, which the panel shows as its load error. */
+export async function readLessonQuiz(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<QuizView | null> {
+  const result = await quizRead(() => getSession(), courseId, lessonId);
+  return result.kind === "view" ? toQuizView(result.view) : null;
 }

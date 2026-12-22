@@ -2,7 +2,7 @@
 
 import "@xterm/xterm/css/xterm.css";
 import { Terminal } from "@xterm/xterm";
-import { type ReactElement, useMemo } from "react";
+import { type ReactElement, useEffect, useMemo } from "react";
 import {
   openTerminal,
   peekEnvironment,
@@ -15,11 +15,15 @@ import {
   startEnvironment,
 } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import type { IdleActions } from "@/lib/environment/idle";
+import { navigationGates } from "@/lib/navigation-gate";
+import { lessonPath } from "@/lib/routes";
 import type { EnvironmentActions } from "@/lib/terminal/machine";
 import { EnvironmentPanel, type TerminalFactory } from "./environment-panel";
 
 // The real wiring of the environment panel: the lesson page's server actions, and an xterm
 // Terminal. Kept apart from the panel so its tests run in jsdom, which has no canvas for xterm.
+// Every action goes through the lesson's navigation gate: a call the terminal machine or the idle
+// watcher makes after a link away was clicked would otherwise hold that navigation until it ends (#451).
 
 export interface EnvironmentRegionProps {
   courseId: string;
@@ -40,19 +44,28 @@ export function EnvironmentRegion({
   reconnectAttempts,
   startSlowSeconds,
 }: EnvironmentRegionProps): ReactElement {
+  const gate = useMemo(
+    () => navigationGates.gateFor(lessonPath(courseId, lessonId)),
+    [courseId, lessonId],
+  );
+  useEffect(() => {
+    gate.noteMounted(window.location.pathname);
+    return () => gate.dropParked();
+  }, [gate]);
   const actions = useMemo<EnvironmentActions & IdleActions>(
     () => ({
-      peekEnvironment: () => peekEnvironment(courseId, lessonId),
-      startEnvironment: () => startEnvironment(courseId, lessonId),
-      openTerminal: () => openTerminal(courseId, lessonId),
-      recordLessonStarted: () => recordLessonStarted(courseId, lessonId),
-      restartEnvironment: () => restartEnvironment(courseId, lessonId),
-      resetEnvironment: () => resetEnvironment(courseId, lessonId),
-      readEnvironmentIdle: () => readEnvironmentIdle(courseId, lessonId),
-      recordEnvironmentActivity: () => recordEnvironmentActivity(courseId, lessonId),
-      readAgentKeyStatus: () => readAgentKeyStatus(),
+      peekEnvironment: () => gate.run(() => peekEnvironment(courseId, lessonId)),
+      startEnvironment: () => gate.run(() => startEnvironment(courseId, lessonId)),
+      openTerminal: () => gate.run(() => openTerminal(courseId, lessonId)),
+      recordLessonStarted: () => gate.run(() => recordLessonStarted(courseId, lessonId)),
+      restartEnvironment: () => gate.run(() => restartEnvironment(courseId, lessonId)),
+      resetEnvironment: () => gate.run(() => resetEnvironment(courseId, lessonId)),
+      readEnvironmentIdle: () => gate.run(() => readEnvironmentIdle(courseId, lessonId)),
+      recordEnvironmentActivity: () =>
+        gate.run(() => recordEnvironmentActivity(courseId, lessonId)),
+      readAgentKeyStatus: () => gate.run(() => readAgentKeyStatus()),
     }),
-    [courseId, lessonId],
+    [gate, courseId, lessonId],
   );
   return (
     <EnvironmentPanel

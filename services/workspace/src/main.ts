@@ -16,9 +16,24 @@ import { TranscriptStore } from "./transcripts/store.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
-// (#125). SIGTERM and SIGINT clear the timers, close the check runner, end terminal sessions with 1001, then close
-// the server. Every check response is ended before the server closes, though a client that stops reading can
-// still hold the close.
+// (#125). SIGTERM and SIGINT clear the timers, close the check runner, which ends the response of
+// every running check, end terminal sessions with 1001, then close the server.
+//
+// The close waits for the response to every request the service has begun to handle, also while
+// that request's body is still arriving, until the response is handed to the system or its
+// connection is gone. A connection whose upgrade request got past the onRequest hooks, a terminal's
+// or any other one, such as an ordinary route reached with upgrade headers, is left to the
+// websocket plugin, or ws under it, which closes it. When no response is left on the other
+// connections, the close ends the service's side of each one still open and waits for the client to
+// end its own (http/drain.ts): what a client has not received yet is lost when a container stops
+// with the process. A connection that Node or the websocket plugin closes itself gets no such wait,
+// for example one that is idle when the close begins or whose response says `Connection: close`, so
+// the end of its last response can be lost. The wait has no bound of its own: a client that stops
+// reading, never ends its request body or keeps its side open can hold it until it disconnects,
+// Node's keep-alive timeout closes its connection or the stop timeout kills the process (ADR-0013
+// item 9). A terminal's socket is waited for separately, until its peer answers the close frame or
+// leaves, or ws gives up. Work that still talks to Docker can keep the process alive after the
+// close.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
@@ -125,8 +140,18 @@ async function main(): Promise<void> {
     },
     limits: config.limits,
     terminals,
-    checks: { runner: checks, readCourse },
-    transcripts: new TranscriptStore(config.transcriptStoreRoot),
+    checks: {
+      runner: checks,
+      readCourse,
+      agentApiKey: config.agentApiKey,
+      mentor: { model: config.mentorModel, budgetUsd: config.mentorBudgetUsd },
+    },
+    transcripts: {
+      store: new TranscriptStore(config.transcriptStoreRoot),
+      source: runtime,
+      agentApiKey: config.agentApiKey,
+      instance: config.instance,
+    },
   });
   logTarget.current = app.log;
 

@@ -1,7 +1,7 @@
 import { expect, type Page, type Response, type Route, test } from "@playwright/test";
-import { breadcrumbLabel, notFoundTitle, taskTabLabel } from "../lib/copy";
+import { breadcrumbLabel, checksTabLabel, notFoundTitle, taskTabLabel } from "../lib/copy";
 import { catalogPath, lessonPath } from "../lib/routes";
-import { repoCatalog, repoDashboard } from "./course";
+import { checkRowTitles, repoCatalog, repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
 
@@ -168,10 +168,17 @@ test("the catalog serves no grader fragment", async ({ page, baseURL }) => {
 });
 
 const catalogForTests = await repoCatalog();
+const courseForTests = await repoCourse();
 const visibleLessons = catalogForTests.modules.flatMap((module) => module.lessons);
 
+// Without it, an emptied SHIPPED_CHECK_KINDS would send every lesson below to its no-tab branch.
+test("some visible lesson has check rows to open", () => {
+  const titles = visibleLessons.flatMap((lesson) => checkRowTitles(courseForTests, lesson.id));
+  expect(titles.length).toBeGreaterThan(0);
+});
+
 for (const lesson of visibleLessons) {
-  test(`lesson ${lesson.id} serves no grader fragment on either tab`, async ({ page, baseURL }) => {
+  test(`lesson ${lesson.id} serves no grader fragment on any tab`, async ({ page, baseURL }) => {
     test.setTimeout(TEST_TIMEOUT_MS);
     const capture = await startCapture(page, baseURL);
 
@@ -189,6 +196,19 @@ for (const lesson of visibleLessons) {
       "true",
     );
     await capture.settle(page);
+
+    const checkTitles = checkRowTitles(courseForTests, lesson.id);
+    const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
+    await expect(checksTab).toHaveCount(checkTitles.length === 0 ? 0 : 1);
+    if (checkTitles.length > 0) {
+      await checksTab.click();
+      const rows = page.locator("[data-check-row]");
+      // toContainText with a list passes when there are more rows than texts.
+      await expect(rows).toHaveCount(checkTitles.length);
+      await expect(rows).toContainText(checkTitles);
+      await expect(rows.first()).toBeVisible();
+      await capture.settle(page);
+    }
 
     const controls = theoryFragments.get(lesson.id) ?? [];
     const bodies = [...capture.bodies.values()].map((entry) => entry.body);

@@ -6,6 +6,7 @@ import type {
   AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
+  MaintenanceResult,
   OpenTerminalResult,
 } from "@/lib/workspace/environment";
 
@@ -122,13 +123,14 @@ export interface Harness {
   starts: Deferred<EnvironmentResult>[];
   opens: Deferred<OpenTerminalResult>[];
   records: Deferred<LessonStartedResult>[];
-  restarts: Deferred<EnvironmentResult>[];
-  resets: Deferred<EnvironmentResult>[];
+  restarts: Deferred<MaintenanceResult>[];
+  resets: Deferred<MaintenanceResult>[];
   agentKeyReads: Deferred<AgentKeyResult>[];
   /** For each agent key read: how many start and openTerminal calls were issued before it. */
   agentKeyReadIssuedAfter: number[];
   statuses: TerminalStatus[];
   sessionExpired: ReturnType<typeof vi.fn>;
+  checkRunning: ReturnType<typeof vi.fn>;
   size: TerminalSize;
   lastSocket(): FakeSocket;
   lastOpen(): Deferred<OpenTerminalResult>;
@@ -148,12 +150,13 @@ export function harness(options: HarnessOptions = {}): Harness {
   const starts: Deferred<EnvironmentResult>[] = [];
   const opens: Deferred<OpenTerminalResult>[] = [];
   const records: Deferred<LessonStartedResult>[] = [];
-  const restarts: Deferred<EnvironmentResult>[] = [];
-  const resets: Deferred<EnvironmentResult>[] = [];
+  const restarts: Deferred<MaintenanceResult>[] = [];
+  const resets: Deferred<MaintenanceResult>[] = [];
   const agentKeyReads: Deferred<AgentKeyResult>[] = [];
   const agentKeyReadIssuedAfter: number[] = [];
   const statuses: TerminalStatus[] = [];
   const sessionExpired = vi.fn();
+  const checkRunning = vi.fn();
   const size: TerminalSize = { cols: 120, rows: 40 };
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
@@ -189,6 +192,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     },
     onSessionExpired: sessionExpired,
     onStatus: (status) => statuses.push(status),
+    onCheckRunning: checkRunning,
     reconnectAttempts: options.reconnectAttempts ?? 5,
     startSlowSeconds: options.startSlowSeconds ?? 7,
   };
@@ -207,6 +211,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     agentKeyReadIssuedAfter,
     statuses,
     sessionExpired,
+    checkRunning,
     size,
     lastSocket: () => last(sockets, "socket"),
     lastOpen: () => last(opens, "openTerminal call"),

@@ -20,6 +20,7 @@
         "E2E_WEBKIT",
         "E2E_FIREFOX",
         "E2E_DISPOSABLE_STACK",
+        "E2E_DESIGN_SHOTS_DIR",
         "CI",
         "DATABASE_URL"
       ]
@@ -37,7 +38,10 @@
         "WORKSPACE_SERVICE_SECRET",
         "TERMINAL_RECONNECT_ATTEMPTS",
         "TERMINAL_RELAY_MAX_SECONDS",
-        "ENVIRONMENT_START_SLOW_SECONDS"
+        "ENVIRONMENT_START_SLOW_SECONDS",
+        "CHECK_STREAM_RECONNECT_ATTEMPTS",
+        "CHECK_STATUS_TEXT_GAP_MS",
+        "SMTP_*"
       ]
     },
     "seed": {
@@ -47,12 +51,14 @@
     },
     "@academy/workspace#test": {
       "dependsOn": ["^build"],
+      "env": ["ACADEMY_TEST_PYTHON"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/course/**",
         "$TURBO_ROOT$/docker-compose.yml",
         "$TURBO_ROOT$/compose.fixture-course-root.yaml",
         "$TURBO_ROOT$/compose.db-port.yaml",
+        "$TURBO_ROOT$/compose.e2e-hold.yaml",
         "$TURBO_ROOT$/.env.example",
         "$TURBO_ROOT$/images/workspace/test/smoke.sh"
       ]

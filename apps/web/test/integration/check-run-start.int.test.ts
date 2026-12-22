@@ -3,11 +3,12 @@ import type { Check } from "@academy/lesson-schema/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkRunLockKey, lockCheckRunLesson, START_LOCK_TIMEOUT_MS } from "@/lib/check-run/lock";
 import { CheckRunRegistry } from "@/lib/check-run/registry";
-import { type StartDeps, type StartOutcome, startCheckRun } from "@/lib/check-run/start";
+import { type StartCheckRunDeps, type StartOutcome, startCheckRun } from "@/lib/check-run/start";
 import type { OutcomeTarget } from "@/lib/progress/outcome-writer";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { type CollectingLog, collectingLog, expectNoSecretInLog } from "@/test/log-absence";
 import { commandCheck, lessonWith, quizCheck } from "@/test/progress-facts";
-import { backendPid, waitUntilBlockedBy } from "./check-run-helpers";
+import { backendPid, LOWER_BOUND_MARGIN_MS, waitUntilBlockedBy } from "./check-run-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import {
   COURSE_ID,
@@ -34,8 +35,6 @@ const KEY: SeededLesson = { userId: USER_ID, courseId: COURSE_ID, lessonId: less
 const LOCK_HASH = String(checkRunLockKey(KEY)[1]);
 // The start must settle within this after its call: the lock_timeout bounds its wait.
 const START_SETTLE_LIMIT_MS = 5_000;
-// Absorbs timer granularity between performance.now() and the server's lock_timeout.
-const LOWER_BOUND_MARGIN_MS = 100;
 
 const ATTEMPTS = `SELECT id, status, included_check_ids, included_check_kinds FROM attempts`;
 
@@ -43,10 +42,18 @@ function target(checks: Check[]): OutcomeTarget {
   return { userId: USER_ID, courseId: COURSE_ID, lesson: lessonWith(checks) };
 }
 
-function startDeps(): { deps: StartDeps; registry: CheckRunRegistry; collected: CollectingLog } {
-  const registry = new CheckRunRegistry();
+function startDeps(): {
+  deps: StartCheckRunDeps;
+  registry: CheckRunRegistry;
+  collected: CollectingLog;
+} {
   const collected = collectingLog();
-  return { deps: { registry, log: collected.log }, registry, collected };
+  const registry = new CheckRunRegistry(collected.log);
+  return {
+    deps: { registry, log: collected.log, maintenance: new MaintenanceMarkers() },
+    registry,
+    collected,
+  };
 }
 
 async function fresh(): Promise<TestDatabase> {
@@ -184,6 +191,7 @@ describe("startCheckRun", () => {
     await seedUser(db.db, USER_ID);
     const { deps, collected } = startDeps();
 
+    // A quiz is counted but never in a run (#36), so its lesson has nothing to run.
     const outcome = await startCheckRun(db.db, target([quizCheck("q")]), deps);
 
     expect(outcome).toEqual({ kind: "refused", reason: "no-check-in-next-run" });
@@ -210,5 +218,24 @@ describe("startCheckRun", () => {
       { id: running, status: "running" },
     ]);
     expectNoSecretInLog(collected.lines, [USER_ID, running, LOCK_HASH]);
+  });
+
+  it("I-start-M refuses a start while the lesson is under restart or reset and starts once it was released", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER_ID);
+    const markers = new MaintenanceMarkers();
+    const { deps, collected } = startDeps();
+    const lesson = target([commandCheck("a")]);
+    const release = markers.begin(KEY);
+
+    const refused = await startCheckRun(db.db, lesson, { ...deps, maintenance: markers });
+    const rowsWhileMarked = await db.rows("SELECT id FROM attempts");
+    release();
+    const started = await startCheckRun(db.db, lesson, { ...deps, maintenance: markers });
+
+    expect(refused).toEqual({ kind: "start-failed", reason: "environment-maintenance" });
+    expect(rowsWhileMarked).toEqual([]);
+    expect(collected.records).toEqual([]);
+    expect(started.kind).toBe("started");
   });
 });

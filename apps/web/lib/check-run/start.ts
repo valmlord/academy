@@ -5,9 +5,11 @@ import { type DbTransaction, type LessonKey, loadLessonFacts } from "../progress
 import { insertLessonStarted } from "../progress/lesson-started";
 import type { OutcomeTarget } from "../progress/outcome-writer";
 import {
+  type AttemptFact,
   composeRun,
   evaluateLesson,
   type IncludedCheck,
+  isRunAttempt,
   type LessonEvaluation,
 } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
@@ -23,13 +25,21 @@ export interface CheckRun {
   lesson: Lesson;
   includedChecks: readonly IncludedCheck[];
   startedAt: Date;
+  /**
+   * The latest `started_at` among the lesson's earlier runs, whatever their status, read under the
+   * lesson lock: the `since` of the run's transcript capture. A quiz send's record is not a run and is
+   * skipped, so a quiz answered between two runs does not shrink the window. Null for the first run.
+   */
+  previousStartedAt: Date | null;
 }
 
 export type StartOutcome =
   | { kind: "started"; run: CheckRun }
   | { kind: "check-running"; runningAttemptId: string }
   | { kind: "refused"; reason: "no-check-in-next-run" }
-  | { kind: "start-failed" };
+  | { kind: "start-failed"; reason?: StartFailureReason };
+
+export type StartFailureReason = "environment-maintenance";
 
 export type AttemptPlan =
   | { kind: "insert"; includedCheckIds: string[]; includedCheckKinds: CheckKind[] }
@@ -40,6 +50,16 @@ export interface StartDeps {
   log: CheckRunLog;
   shippedKinds?: ReadonlySet<CheckKind>;
 }
+
+export interface MaintenanceView {
+  /**
+   * Whether a restart or reset of the lesson is in progress in this process
+   * (lib/workspace/maintenance.ts).
+   */
+  isSet(key: LessonKey): boolean;
+}
+
+export type StartCheckRunDeps = StartDeps & { maintenance: MaintenanceView };
 
 /** The lesson schema refuses duplicate check ids at parse; the writer refuses them again. */
 export class DuplicateIncludedCheckError extends Error {
@@ -58,6 +78,15 @@ class AttemptNotReturnedError extends Error {
     super(`the attempt insert for ${courseId}/${lessonId} returned no row`);
     this.name = "AttemptNotReturnedError";
   }
+}
+
+/**
+ * The start of the newest earlier run, the `since` of the next run's transcript capture. The attempts come
+ * in started_at order, as loadLessonFacts reads them. A quiz send's record is skipped: it is not a run, and
+ * taking its start would leave the terminal input typed before it out of the next run's transcript.
+ */
+export function previousRunStartedAt(attempts: readonly AttemptFact[]): Date | null {
+  return attempts.findLast(isRunAttempt)?.startedAt ?? null;
 }
 
 /** The included set of the next run in composeRun's order, or its refusal. */
@@ -80,7 +109,8 @@ type StartDecision =
   | { kind: "inserted"; run: CheckRun }
   | { kind: "check-running"; runningAttemptId: string }
   | { kind: "refused"; reason: "no-check-in-next-run" }
-  | { kind: "running-attempt-gone" };
+  | { kind: "running-attempt-gone" }
+  | { kind: "maintenance" };
 
 function lessonKey(target: OutcomeTarget): LessonKey {
   return { userId: target.userId, courseId: target.courseId, lessonId: target.lesson.id };
@@ -90,9 +120,13 @@ async function decideInTransaction(
   tx: DbTransaction,
   target: OutcomeTarget,
   shippedKinds: ReadonlySet<CheckKind>,
+  maintenance: MaintenanceView,
 ): Promise<StartDecision> {
   const key = lessonKey(target);
   await lockCheckRunLesson(tx, key);
+  // Under the lock, because the restart or reset guard marks the lesson before its COMMIT, so a start
+  // granted the lock after that COMMIT sees the mark (#377 design D1).
+  if (maintenance.isSet(key)) return { kind: "maintenance" };
   const facts = await loadLessonFacts(tx, key);
   // hasProgressRow only feeds derivedOutcome, which the start does not read.
   const evaluation = evaluateLesson({
@@ -134,6 +168,8 @@ async function decideInTransaction(
       lesson: target.lesson,
       includedChecks,
       startedAt: row.startedAt,
+      // loadLessonFacts ran before this run's insert.
+      previousStartedAt: previousRunStartedAt(facts.attempts),
     },
   };
 }
@@ -158,11 +194,13 @@ async function decideStart(
   db: Database,
   target: OutcomeTarget,
   shippedKinds: ReadonlySet<CheckKind>,
+  maintenance: MaintenanceView,
 ): Promise<StartDecision> {
   try {
-    return await db.transaction((tx) => decideInTransaction(tx, target, shippedKinds), {
-      isolationLevel: "read committed",
-    });
+    return await db.transaction(
+      (tx) => decideInTransaction(tx, target, shippedKinds, maintenance),
+      { isolationLevel: "read committed" },
+    );
   } catch (error: unknown) {
     const { failure, constraint } = classifyFailure(error);
     if (failure !== "unique-violation" || constraint !== "attempts_one_running_idx") throw error;
@@ -178,16 +216,25 @@ async function decideStart(
 
 /**
  * Starts a run in one READ COMMITTED transaction under the lesson lock. Every failure ends in one
- * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress row.
+ * start-failed record and the start-failed outcome; the rollback leaves no attempt and no progress
+ * row, unless the COMMIT applied although the transaction rejected: the attempt is then `running`
+ * with no run driver and no run deadline until the startup sweep of a later web start at which its
+ * lesson is visible, or until it is finished by hand (ADR-0007, #454 residual). A lesson under
+ * restart or reset answers start-failed with reason environment-maintenance and writes no record.
  */
 export async function startCheckRun(
   db: Database,
   target: OutcomeTarget,
-  deps: StartDeps,
+  deps: StartCheckRunDeps,
 ): Promise<StartOutcome> {
   let decision: StartDecision;
   try {
-    decision = await decideStart(db, target, deps.shippedKinds ?? SHIPPED_CHECK_KINDS);
+    decision = await decideStart(
+      db,
+      target,
+      deps.shippedKinds ?? SHIPPED_CHECK_KINDS,
+      deps.maintenance,
+    );
   } catch (error: unknown) {
     deps.log({
       event: "start-failed",
@@ -205,6 +252,9 @@ export async function startCheckRun(
     case "running-attempt-gone":
       // The conflicting attempt left running before the read: nothing failed, so no record.
       return { kind: "start-failed" };
+    case "maintenance":
+      // A start that cannot happen (R34-12): nothing failed, so no record.
+      return { kind: "start-failed", reason: "environment-maintenance" };
     default:
       return decision;
   }

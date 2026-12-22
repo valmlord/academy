@@ -12,7 +12,7 @@ import {
 import { catalogPath, lessonPath } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
-import { repoCatalog, repoLessons } from "./course";
+import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
@@ -58,6 +58,8 @@ const BLOCK = 'section[aria-labelledby^="course-"]';
 const [firstLesson] = await repoLessons();
 if (firstLesson === undefined) throw new Error("the course needs a visible lesson");
 const catalog = await repoCatalog();
+const courses = await repoCourses();
+const courseIds = courses.map((tree) => tree.id);
 
 let containerId: string | undefined;
 // Set before the chmod runs, so a chmod that failed halfway is still undone.
@@ -258,7 +260,7 @@ test("U3 Открыть курс after the retry on an unknown lesson opens the 
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
 });
 
-test("E1 the dashboard while every course.yaml is unreadable shows one static error block named by the course id (dashboard ES1, ES10)", async ({
+test("E1 the dashboard while every course.yaml is unreadable shows one static error block per course, in list order, each named by its course id (dashboard ES1, ES10)", async ({
   page,
 }) => {
   await makeCourseUnreadable();
@@ -271,18 +273,20 @@ test("E1 the dashboard while every course.yaml is unreadable shows one static er
 
   const main = page.getByRole("main");
   await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
-  await expect(main.locator(BLOCK)).toHaveCount(1);
-  const block = main.getByRole("region", { name: catalog.id, exact: true });
-  const heading = block.getByRole("heading", { level: 2 });
-  await expect(heading).toHaveText(catalog.id);
-  await expect(heading).not.toHaveText(catalog.title);
-  await expect(block.getByRole("link")).toHaveCount(0);
-  await expect(
-    block.getByRole("heading", { level: 3, name: courseErrorTitle, exact: true }),
-  ).toHaveAttribute("tabindex", "-1");
-  const button = block.getByRole("button");
-  await expect(button).toHaveText([retryLabel]);
-  await expect(button).toHaveAccessibleDescription(catalog.id);
+  await expect(main.locator(BLOCK).getByRole("heading", { level: 2 })).toHaveText(courseIds);
+  for (const tree of courses) {
+    const block = main.getByRole("region", { name: tree.id, exact: true });
+    const heading = block.getByRole("heading", { level: 2 });
+    await expect(heading).toHaveText(tree.id);
+    await expect(heading).not.toHaveText(tree.title);
+    await expect(block.getByRole("link")).toHaveCount(0);
+    await expect(
+      block.getByRole("heading", { level: 3, name: courseErrorTitle, exact: true }),
+    ).toHaveAttribute("tabindex", "-1");
+    const button = block.getByRole("button");
+    await expect(button).toHaveText([retryLabel]);
+    await expect(button).toHaveAccessibleDescription(tree.id);
+  }
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expectEmptyDashboardStatus(main);
 });

@@ -63,16 +63,17 @@ questions:
       Какие утверждения поддерживает источник, на который они ссылаются? Выберите все верные.
     options:
       - { id: a, text: "Hallucination Cascade показала, что в цепочках доработки из трёх агентов галлюцинации к концу усиливаются" }
-      - { id: b, text: "Snowball опубликован в архивном рецензируемом издании" }
+      - { id: b, text: "Snowball показал, что проверка лишь в конце почти ничего не дала против полного отсутствия проверок" }
       - { id: c, text: "MAST, Insight 3: полагаться только на низкоуровневые проверки в конце недостаточно" }
       - { id: d, text: "Snowball показал, что проверки на каждой границе лучше проверки в конце, на пайплайнах ревью кода" }
-    correct: [c]
+    correct: [b, c]
     explanation: |
       MAST v3: "Insight 3. Multi-Level Verification is Needed. Current verifier implementations are often
-      insufficient; sole reliance on final-stage, low-level checks is inadequate." Hallucination Cascade по
-      аннотации нашла "net attenuation": к концу цепочки галлюцинаций меньше, не больше. Snowball это
-      препринт на arXiv; принятие на FAGEN заявили авторы, а сайт воркшопа говорит "This is a non-archival
-      venue". И измерен он на одном финансовом пайплайне из четырёх агентов на FinanceBench, а не на ревью кода.
+      insufficient; sole reliance on final-stage, low-level checks is inadequate." Snowball в аннотации пишет,
+      что "end-checking alone achieves merely 2.3 pp improvement over no verification". Но измерен он на
+      "a 4-agent financial analysis pipeline on FinanceBench", а не на ревью кода, так что d приписывает ему
+      то, чего он не мерил. Hallucination Cascade по аннотации нашла "net attenuation": к концу цепочки
+      галлюцинаций меньше, не больше.
 
   - id: finding-without-citation
     type: single

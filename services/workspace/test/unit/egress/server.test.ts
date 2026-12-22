@@ -15,6 +15,9 @@ const CONNECT_ALLOWED =
 const PIECE_BYTES = 16_384;
 // Any byte that reaches a closed fd draws the reset, and at this size what a client sends in the cases below fits in the loopback buffers, so a proxy that stops reading shows as a missing close, not a stalled client.
 const CLIENT_PIECE_BYTES = 1_024;
+// An unread body stops the proxy's socket reading only once the request stream holds more than its high-water mark
+// (the socket's, 65_536 on Node 22), so case 23 sends more than that and mutant M5 shows.
+const BODY_PREFIX_BYTES = 80 * 1_024;
 
 const cleanups: Array<() => Promise<void>> = [];
 let logLines: string[] = [];
@@ -142,13 +145,17 @@ interface Proxy {
   readonly port: number;
   /** The proxy's own client sockets, in the order their CONNECTs arrived. */
   readonly connectSockets: Duplex[];
+  /** The proxy's accepted sockets, in accept order. */
+  readonly accepted: Socket[];
 }
 
 async function startProxy(options: EgressServerOptions): Promise<Proxy> {
   const server = createEgressServer(options);
   const connectSockets: Duplex[] = [];
   server.on("connect", (_request, socket) => connectSockets.push(socket));
-  return { port: await listen(server), connectSockets };
+  const accepted: Socket[] = [];
+  server.on("connection", (socket: Socket) => accepted.push(socket));
+  return { port: await listen(server), connectSockets, accepted };
 }
 
 interface Client {
@@ -242,6 +249,63 @@ async function fillThenEnd(options: EgressServerOptions): Promise<Filled> {
   writePiece();
   server.end();
   return { client, proxyClient, written: Buffer.concat(pieces), upstreamClosed, proxy };
+}
+
+const ZEROS = (): Buffer => Buffer.alloc(CLIENT_PIECE_BYTES);
+
+const TIMEOUT_408 = {
+  headersTimeoutMs: 300,
+  requestTimeoutMs: 600,
+  connectionsCheckingIntervalMs: 100,
+};
+
+const GET_ABS = "GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\n\r\n";
+const EXPECT_GET =
+  "GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\nExpect: x-unknown\r\n\r\n";
+const CONNECT_BEHIND_405 = `${GET_ABS}CONNECT api.anthropic.com:443 HTTP/1.1\r\n\r\n`;
+
+interface AnsweredReadLate {
+  readonly client: Client;
+  readonly proxy: Proxy;
+  readonly seam: Seams;
+}
+
+/**
+ * Sends `request` from a paused client, keeps sending `nextPiece` every 5 ms, reads only 300 ms after the proxy
+ * finished writing its answer, and waits for both sides to close.
+ */
+async function answerReadLate(
+  options: EgressServerOptions,
+  request: string,
+  nextPiece: (isAnswered: boolean) => string | Buffer | null,
+): Promise<AnsweredReadLate> {
+  const upstream = await startUpstream();
+  const seam = seams(answering([PUBLIC]), upstream.port);
+  const proxy = await startProxy({ ...seam.options, drainDeadlineMs: 5_000, ...options });
+  const client = await openClient(proxy.port, request);
+  client.socket.pause();
+  const sender = setInterval(() => {
+    if (!client.socket.writable) return;
+    const piece = nextPiece(proxy.accepted[0]?.writableFinished === true);
+    if (piece !== null) client.socket.write(piece);
+  }, 5);
+  cleanups.push(async () => clearInterval(sender));
+
+  await waitFor(
+    () => proxy.accepted[0]?.writableFinished === true,
+    2_000,
+    "the proxy did not finish writing its answer",
+  );
+  await delay(300);
+  client.socket.resume();
+  await waitFor(() => client.isClosed(), 5_000, "client not closed");
+  clearInterval(sender);
+  await waitFor(
+    () => proxy.accepted[0]?.destroyed === true,
+    1_000,
+    "the proxy's socket did not close after the client's FIN",
+  );
+  return { client, proxy, seam };
 }
 
 describe("I-egress", () => {
@@ -675,4 +739,260 @@ describe("I-egress", () => {
       expect.objectContaining({ decision: "deny", reason: "lookup" }),
     ]);
   }, 5_000);
+
+  it("case 20: delivers the 400 to a client that keeps sending and reads late", async () => {
+    const { client } = await answerReadLate({}, "HELLO\r\n\r\n", ZEROS);
+
+    expect(client.text()).toMatch(/^HTTP\/1\.1 400 /);
+    expect(client.errors).toEqual([]);
+    expect(linesOf("egress")).toEqual([]);
+  }, 10_000);
+
+  it("case 21: delivers the 431 to a client that keeps sending and reads late", async () => {
+    const request = `CONNECT api.anthropic.com:443 HTTP/1.1\r\nX-Pad: ${"a".repeat(2_048)}\r\n\r\n`;
+
+    const { client } = await answerReadLate({ maxHeaderSize: 1_024 }, request, ZEROS);
+
+    expect(client.text()).toMatch(/^HTTP\/1\.1 431 /);
+    expect(client.errors).toEqual([]);
+    expect(linesOf("egress")).toEqual([]);
+  }, 10_000);
+
+  it("case 22: delivers the 408 to a client that was sending when it fired and reads late", async () => {
+    const trickleThenZeros = (isAnswered: boolean): string | Buffer => (isAnswered ? ZEROS() : "a");
+
+    const { client } = await answerReadLate(
+      TIMEOUT_408,
+      "CONNECT api.anthropic.com:443 HTTP/1.1\r\nX-Slow: ",
+      trickleThenZeros,
+    );
+
+    expect(client.text()).toMatch(/^HTTP\/1\.1 408 /);
+    expect(client.errors).toEqual([]);
+    expect(linesOf("egress")).toEqual([]);
+  }, 10_000);
+
+  it("case 23: delivers the 405 to a client that keeps sending a request body and reads late", async () => {
+    const request =
+      "POST http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\nContent-Length: 100000000\r\n\r\n" +
+      "\0".repeat(BODY_PREFIX_BYTES);
+
+    const { client, proxy } = await answerReadLate({}, request, ZEROS);
+
+    expect(client.text()).toMatch(/^HTTP\/1\.1 405 /);
+    expect(client.errors).toEqual([]);
+    expect(linesOf("egress")).toEqual([
+      expect.objectContaining({ reason: "method", method: "POST" }),
+    ]);
+    const answered = proxy.accepted[0];
+    if (answered === undefined) throw new Error("the proxy accepted no socket");
+    expect(BODY_PREFIX_BYTES).toBeGreaterThan(answered.readableHighWaterMark);
+  }, 10_000);
+
+  it.each([
+    ["24a", "an absolute-form GET", GET_ABS],
+    ["24b", "a GET without Host", "GET http://api.anthropic.com/ HTTP/1.1\r\n\r\n"],
+    ["24c", "a GET with an unknown Expect", EXPECT_GET],
+  ])(
+    "case %s: delivers the 405 for %s to a client that keeps sending and reads late",
+    async (_id, _what, request) => {
+      const { client } = await answerReadLate({}, request, ZEROS);
+
+      expect(client.text()).toMatch(/^HTTP\/1\.1 405 /);
+      expect(client.errors).toEqual([]);
+      expect(linesOf("egress")).toEqual([
+        expect.objectContaining({ reason: "method", method: "GET" }),
+      ]);
+    },
+    10_000,
+  );
+
+  it("case 25: logs one decision and closes a connection that pipelines a request behind its 405", async () => {
+    const upstream = await startUpstream();
+    const proxy = await startProxy({
+      ...seams(answering([PUBLIC]), upstream.port).options,
+      drainDeadlineMs: 5_000,
+    });
+    // A paused client does not answer the FIN, so only the proxy's own destroy can close the connection.
+    const client = await openClient(proxy.port, `${GET_ABS}${GET_ABS}`);
+    client.socket.pause();
+
+    await waitFor(() => linesOf("egress").length >= 1, 2_000, "no method decision");
+    const isDestroyedInTime = await waitFor(
+      () => proxy.accepted[0]?.destroyed === true,
+      1_000,
+      "the proxy did not close the connection",
+    ).then(
+      () => true,
+      () => false,
+    );
+
+    expect(linesOf("egress")).toEqual([expect.objectContaining({ reason: "method" })]);
+    expect(isDestroyedInTime).toBe(true);
+  }, 5_000);
+
+  it("case 25b: closes a connection that completes a request after its 408, with no decision", async () => {
+    const upstream = await startUpstream();
+    const proxy = await startProxy({
+      ...seams(answering([PUBLIC]), upstream.port).options,
+      drainDeadlineMs: 5_000,
+      ...TIMEOUT_408,
+    });
+    // A paused client neither reads the 408 nor answers the FIN, so only the proxy's own destroy can close the
+    // connection.
+    const client = await openClient(
+      proxy.port,
+      "GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\nX-Slow: a",
+    );
+    client.socket.pause();
+    await waitFor(
+      () => proxy.accepted[0]?.writableFinished === true,
+      2_000,
+      "the proxy did not finish writing its 408",
+    );
+    const answered = proxy.accepted[0];
+    if (answered === undefined) throw new Error("the proxy accepted no socket");
+    // Open before the request completes, so the destroy that follows is the cut and not an earlier close.
+    expect(answered.destroyed).toBe(false);
+
+    client.socket.write("\r\n\r\n");
+    const isDestroyedInTime = await waitFor(
+      () => answered.destroyed,
+      1_000,
+      "the proxy did not close the connection",
+    ).then(
+      () => true,
+      () => false,
+    );
+
+    expect(linesOf("egress")).toEqual([]);
+    expect(isDestroyedInTime).toBe(true);
+  }, 5_000);
+
+  it("case 25c: logs one decision and closes a connection that pipelines a request with an unknown Expect behind its 405", async () => {
+    const upstream = await startUpstream();
+    const proxy = await startProxy({
+      ...seams(answering([PUBLIC]), upstream.port).options,
+      drainDeadlineMs: 5_000,
+    });
+    const client = await openClient(proxy.port, `${GET_ABS}${EXPECT_GET}`);
+    client.socket.pause();
+
+    await waitFor(() => linesOf("egress").length >= 1, 2_000, "no method decision");
+    const isDestroyedInTime = await waitFor(
+      () => proxy.accepted[0]?.destroyed === true,
+      1_000,
+      "the proxy did not close the connection",
+    ).then(
+      () => true,
+      () => false,
+    );
+
+    expect(linesOf("egress")).toEqual([expect.objectContaining({ reason: "method" })]);
+    expect(isDestroyedInTime).toBe(true);
+  }, 5_000);
+
+  it("case 25d: closes a connection that completes a request with an unknown Expect after its 408, with no decision", async () => {
+    const upstream = await startUpstream();
+    const proxy = await startProxy({
+      ...seams(answering([PUBLIC]), upstream.port).options,
+      drainDeadlineMs: 5_000,
+      ...TIMEOUT_408,
+    });
+    const client = await openClient(
+      proxy.port,
+      "GET http://api.anthropic.com/ HTTP/1.1\r\nHost: api.anthropic.com\r\nExpect: x-unknown\r\nX-Slow: a",
+    );
+    client.socket.pause();
+    await waitFor(
+      () => proxy.accepted[0]?.writableFinished === true,
+      2_000,
+      "the proxy did not finish writing its 408",
+    );
+    const answered = proxy.accepted[0];
+    if (answered === undefined) throw new Error("the proxy accepted no socket");
+    expect(answered.destroyed).toBe(false);
+
+    client.socket.write("\r\n\r\n");
+    const isDestroyedInTime = await waitFor(
+      () => answered.destroyed,
+      1_000,
+      "the proxy did not close the connection",
+    ).then(
+      () => true,
+      () => false,
+    );
+
+    expect(linesOf("egress")).toEqual([]);
+    expect(isDestroyedInTime).toBe(true);
+  }, 5_000);
+
+  const connectAfterAnswerRows: ReadonlyArray<
+    readonly [string, string, string, EgressServerOptions, number, readonly string[]]
+  > = [
+    [
+      "26a",
+      "finished after a 408",
+      "CONNECT api.anthropic.com:443 HTTP/1.1\r\nX-Slow: a",
+      TIMEOUT_408,
+      408,
+      [],
+    ],
+    ["26b", "pipelined behind a 405", CONNECT_BEHIND_405, {}, 405, ["method"]],
+  ];
+  it.each(connectAfterAnswerRows)(
+    "case %s: a CONNECT %s gets no decision and no lookup, and the status reaches a client that reads late",
+    async (id, _what, request, options, status, reasons) => {
+      // 26a completes its CONNECT once, right after the 408; both then keep sending garbage.
+      let hasCompletedConnect = id !== "26a";
+      const nextPiece = (isAnswered: boolean): string | Buffer | null => {
+        if (hasCompletedConnect) return ZEROS();
+        if (!isAnswered) return null;
+        hasCompletedConnect = true;
+        return "\r\n\r\n";
+      };
+
+      const { client, proxy, seam } = await answerReadLate(options, request, nextPiece);
+
+      expect(client.text()).toMatch(new RegExp(`^HTTP/1\\.1 ${status} `));
+      expect(client.errors).toEqual([]);
+      expect(proxy.connectSockets).toHaveLength(1);
+      expect(seam.lookupCalls).toEqual([]);
+      const loggedReasons = linesOf("egress").map((line) =>
+        typeof line === "object" && line !== null ? Reflect.get(line, "reason") : undefined,
+      );
+      expect(loggedReasons).toEqual(reasons);
+    },
+    10_000,
+  );
+
+  it("case 27: survives a client reset after a CONNECT pipelined behind a 405", async () => {
+    const upstream = await startUpstream();
+    const proxy = await startProxy({
+      ...seams(answering([PUBLIC]), upstream.port).options,
+      drainDeadlineMs: 5_000,
+    });
+    // Unpaused, the client would read the 405 and the FIN and end at once, and the reset would reach no live proxy
+    // socket.
+    const client = await openClient(proxy.port, CONNECT_BEHIND_405);
+    client.socket.pause();
+    await waitFor(
+      () =>
+        proxy.connectSockets.length === 1 &&
+        (proxy.accepted[0]?.writableFinished === true || proxy.accepted[0]?.destroyed === true),
+      2_000,
+      "the CONNECT did not reach the server, or the 405 did not finish",
+    );
+    expect(proxy.accepted[0]?.destroyed).toBe(false);
+
+    client.socket.resetAndDestroy();
+    await waitFor(
+      () => proxy.accepted[0]?.destroyed === true,
+      1_000,
+      "the proxy's socket did not close after the client's reset",
+    );
+    const nextStatus = await connectStatus(proxy.port, "CONNECT example.com:443 HTTP/1.1\r\n\r\n");
+
+    expect(nextStatus).toBe(403);
+  }, 10_000);
 });

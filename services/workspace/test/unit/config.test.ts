@@ -41,6 +41,8 @@ describe("loadConfig", () => {
       terminalShell: "/bin/bash",
       terminalScrollbackLines: 1000,
       agentApiKey: null,
+      mentorModel: "claude-sonnet-5-5",
+      mentorBudgetUsd: "1.00",
     });
   });
 
@@ -157,6 +159,14 @@ describe("loadConfig", () => {
     expect(config.agentApiKey).toBe(AGENT_KEY);
   });
 
+  it("accepts a WORKSPACE_AGENT_API_KEY of 16 characters, the shortest allowed", () => {
+    const shortestKey = "canary-".padEnd(16, "x");
+
+    const config = loadConfig({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: shortestKey });
+
+    expect(config.agentApiKey).toBe(shortestKey);
+  });
+
   it("reads an empty WORKSPACE_AGENT_API_KEY as no key", () => {
     const config = loadConfig({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: "" });
 
@@ -164,14 +174,72 @@ describe("loadConfig", () => {
   });
 
   it.each([
+    ["15 characters", "canary-".padEnd(15, "x")],
     ["a space", "t115-fake-canary key"],
     ["a newline", "t115-fake-canary\n"],
     ["1025 characters", `t115-fake-canary-${"x".repeat(1008)}`],
-  ])("refuses a WORKSPACE_AGENT_API_KEY with %s and never prints its value", (_case, value) => {
-    const error = configError({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: value });
+  ])(
+    "refuses a WORKSPACE_AGENT_API_KEY with %s, naming the bounds and never its value",
+    (_case, value) => {
+      const error = configError({ ...REQUIRED, WORKSPACE_AGENT_API_KEY: value });
 
-    expect(error.variable).toBe("WORKSPACE_AGENT_API_KEY");
-    expect(inspect(error, { depth: Number.POSITIVE_INFINITY })).not.toContain("canary");
+      expect(error.variable).toBe("WORKSPACE_AGENT_API_KEY");
+      expect(error.message).toBe(
+        "WORKSPACE_AGENT_API_KEY: printable ASCII without space, 16 to 1024 characters",
+      );
+      expect(inspect(error, { depth: Number.POSITIVE_INFINITY })).not.toContain("canary");
+    },
+  );
+
+  describe("the mentor settings (#37)", () => {
+    const BUDGET_RULE =
+      "WORKSPACE_MENTOR_BUDGET_USD: matches ^(0|[1-9][0-9]?)(\\.[0-9]{1,2})?$, from 0.01 to 20";
+    const MODEL_RULE = "WORKSPACE_MENTOR_MODEL: matches ^[a-z0-9][a-z0-9.-]{0,63}$";
+
+    it.each([
+      ["unset", {}],
+      ["empty", { WORKSPACE_MENTOR_MODEL: "", WORKSPACE_MENTOR_BUDGET_USD: "" }],
+    ])("gives the defaults when %s", (_case, env) => {
+      const config = loadConfig({ ...REQUIRED, ...env });
+
+      expect(config.mentorModel).toBe("claude-sonnet-5-5");
+      expect(config.mentorBudgetUsd).toBe("1.00");
+    });
+
+    it("accepts a model id of 64 characters, the longest allowed", () => {
+      const model = "m".repeat(64);
+
+      expect(loadConfig({ ...REQUIRED, WORKSPACE_MENTOR_MODEL: model }).mentorModel).toBe(model);
+    });
+
+    it("refuses a model id of 65 characters, naming the rule and never the value", () => {
+      const canary = `canary-${"m".repeat(58)}`;
+      expect(canary).toHaveLength(65);
+
+      const error = configError({ ...REQUIRED, WORKSPACE_MENTOR_MODEL: canary });
+
+      expect(error.message).toBe(MODEL_RULE);
+      expect(inspect(error, { depth: Number.POSITIVE_INFINITY })).not.toContain("canary");
+    });
+
+    it.each(["0.01", "20", "20.00"])("accepts the budget %s as written", (budget) => {
+      const config = loadConfig({ ...REQUIRED, WORKSPACE_MENTOR_BUDGET_USD: budget });
+
+      expect(config.mentorBudgetUsd).toBe(budget);
+    });
+
+    // The message is asserted whole, so it holds no part of the value beyond the fixed rule text.
+    it.each([
+      ["0.00, just under the range", "0.00"],
+      ["20.01, just over the range", "20.01"],
+      ["three decimals", "1.001"],
+      ["a leading zero", "01"],
+    ])("refuses the budget with %s, naming the variable and the rule only", (_case, budget) => {
+      const error = configError({ ...REQUIRED, WORKSPACE_MENTOR_BUDGET_USD: budget });
+
+      expect(error.variable).toBe("WORKSPACE_MENTOR_BUDGET_USD");
+      expect(error.message).toBe(BUDGET_RULE);
+    });
   });
 
   it("lists a default only for variables it reads", () => {

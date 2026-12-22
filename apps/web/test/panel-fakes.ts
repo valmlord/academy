@@ -9,6 +9,7 @@ import type {
   EnvironmentResult,
   IdleResult,
   LessonStartedResult,
+  MaintenanceResult,
   OpenTerminalResult,
 } from "@/lib/workspace/environment";
 import { Deferred } from "./terminal-machine";
@@ -106,8 +107,8 @@ export interface PanelActions {
   starts: Deferred<EnvironmentResult>[];
   opens: Deferred<OpenTerminalResult>[];
   records: Deferred<LessonStartedResult>[];
-  restarts: Deferred<EnvironmentResult>[];
-  resets: Deferred<EnvironmentResult>[];
+  restarts: Deferred<MaintenanceResult>[];
+  resets: Deferred<MaintenanceResult>[];
   idleReads: Deferred<IdleResult>[];
   activities: Deferred<ActivityResult>[];
   agentKeyReads: Deferred<AgentKeyResult>[];
@@ -119,8 +120,8 @@ export function fakePanelActions(): PanelActions {
   const starts: Deferred<EnvironmentResult>[] = [];
   const opens: Deferred<OpenTerminalResult>[] = [];
   const records: Deferred<LessonStartedResult>[] = [];
-  const restarts: Deferred<EnvironmentResult>[] = [];
-  const resets: Deferred<EnvironmentResult>[] = [];
+  const restarts: Deferred<MaintenanceResult>[] = [];
+  const resets: Deferred<MaintenanceResult>[] = [];
   const idleReads: Deferred<IdleResult>[] = [];
   const activities: Deferred<ActivityResult>[] = [];
   const agentKeyReads: Deferred<AgentKeyResult>[] = [];

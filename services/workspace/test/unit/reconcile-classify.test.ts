@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CourseLessons } from "../../src/course/lessons.js";
 import { CourseReadError } from "../../src/errors.js";
 import {
+  captureHelperLabels,
+  captureHelperName,
   LABEL,
   type WorkspaceKey,
   workspaceId,
@@ -27,6 +29,7 @@ const LESSONS = new CourseLessons([
     lessonDir: "course-a/01-basics/01-with-workspace",
     workspace: { image: "academy-workspace:dev", starter: "starter" },
     commandChecks: [],
+    rubricChecks: [],
   },
   {
     courseId: "course-a",
@@ -34,6 +37,7 @@ const LESSONS = new CourseLessons([
     lessonDir: "course-a/01-basics/02-theory-only",
     workspace: null,
     commandChecks: [],
+    rubricChecks: [],
   },
 ]);
 
@@ -62,6 +66,16 @@ function invalidContainer(state: string): ManagedContainer {
     containerId: "docker-invalid",
     name: "wks-local-0000000000000000000a",
     labels: { [LABEL.managed]: "true", [LABEL.instance]: INSTANCE, [LABEL.schema]: "1" },
+    state,
+  };
+}
+
+function captureHelper(state: string, schema = "1"): ManagedContainer {
+  const id = workspaceId(INSTANCE, KEY);
+  return {
+    containerId: `docker-${id}-capture`,
+    name: captureHelperName(workspaceNames(INSTANCE, id).container),
+    labels: { ...captureHelperLabels(INSTANCE, KEY), [LABEL.schema]: schema },
     state,
   };
 }
@@ -215,5 +229,29 @@ describe("classifyContainer", () => {
       kind: "remove",
       why: "dead",
     });
+  });
+
+  it.each(["created", "running"])(
+    "U-classify-helper: removes a capture helper with courses read, whatever its state (%s)",
+    (state) => {
+      expect(classifyContainer(captureHelper(state), INSTANCE, COURSE)).toEqual({
+        kind: "remove-capture-helper",
+      });
+    },
+  );
+
+  it("U-classify-helper: keeps a capture helper when the course root could not be read", () => {
+    expect(classifyContainer(captureHelper("created"), INSTANCE, null)).toEqual({ kind: "keep" });
+  });
+
+  it("U-classify-helper: keeps a capture helper of label schema 2 as other-schema", () => {
+    expect(classifyContainer(captureHelper("created", "2"), INSTANCE, COURSE)).toEqual({
+      kind: "other-schema",
+      schema: "2",
+    });
+  });
+
+  it("U-classify-helper: never adopts a running capture helper in the orphan sweep's call", () => {
+    expect(classifyContainer(captureHelper("running"), INSTANCE, null).kind).not.toBe("adopt");
   });
 });

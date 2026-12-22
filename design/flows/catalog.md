@@ -74,6 +74,11 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
   lesson list. It is the common case today (five of the six modules of `ai-for-developers`, research §3).
 - A module that is `ready` but has no `ready` lesson: the same text, module status "Готовится".
 
+**Loading:** none: the catalog draws no loading state, of the page or of a part of it (catalog acceptance, "No
+loading state (#336)"); a client navigation keeps the page left until the catalog's arrival frame ([NV2](ia.md#NV2)),
+and "Повторить" in the course error stays rendered while its retry runs, with no busy sign drawn (`ia.md` R2,
+page-level retry table; catalog acceptance draws none).
+
 **Exit:** F5.4; or the dashboard via the top bar; from #220 also a "Другие курсы" link into F5 of that
 course (`ia.md` A218-14).
 

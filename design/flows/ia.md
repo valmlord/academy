@@ -32,6 +32,7 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | progress error (#222) | progress error | "Прогресс недоступен" | from #220: [ES3](#ES3) |
 | dashboard status container (#222) | dashboard status container | no label of its own (visually hidden) | from #220: [ES6](#ES6), [AN1](#AN1) |
 | handover (#302) | handover: from an activation to its end; activation, end, press left to the browser, previous page, the dashboard's `main`, content and loading state are all defined in [Loading on arrival (#302)](#loading-302); the e2e of AC68 repeats a handover, and each repeat is a "repetition" | no word of its own | never "run" (row "run"). Other senses of "activation" in `design/` are not this concept: "automatic activation" of a tab list, "an activated control" (R2), the Квиз panel's activation in `quiz.md`, and the counts of control activations in test reports. The section's "content" is not content readiness (row "visible lesson") |
+| navigation interval (#335) | navigation interval: from the start of a link navigation or a traversal to its end; path, shown URL, fragment link, link navigation, press of NV5, traversal, in-page traversal, NV4 traversal, document load, start, end, arrives, page left, target page and arrival frame are all defined in [Between a navigation and its response (#335)](#nav-335) | no word of its own | not a handover (row "handover (#302)"), which keeps its own end: a handover's navigation interval ends at its arrival frame, the handover at the content; a link navigation to `/` is a handover. "Page left" and the handover's "previous page" both name the page shown at the start, each inside its own section. "Document load" is the same concept in both sections. The #302 section's fourth end reads the tab's URL ("while the tab's URL is `/`"), the #335 terms read the shown URL; the two name different pages only from a traversal's start until a `main` other than the page left's appears (term "shown URL") |
 | end Card | end Card | until #220 "Все доступные уроки пройдены"; from #220 "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены" (#147) | [A218-2](#A218-2) |
 | next-lesson link (#218) | next-lesson link | "Следующий урок: <lesson title>" | [A218-4](#A218-4) |
 | root error (#218) | root error | "Не удалось загрузить курсы" | "Rules (#218)" |
@@ -49,11 +50,12 @@ One term per concept, in docs and in UI copy. Sources: `course/`, `docs/learning
 | attempt (one check's result) | attempt in per-check compounds only: "attempt limit", "last attempt" / "last-attempt warning", "attempts left" / "remain" / "leaves one attempt", "counted" / "uncounted" / "failed attempt", "spends an attempt", "attempt counter", a quiz attempt (one sent quiz as one result of the quiz check, `quiz.md`; its record is a "quiz attempt record", row above); fields `attemptLimit`, `lastAttemptCount`, `failedCount`. These count one check's results (ADR-0007 `check_results` rows), never runs: `failedCount >= attemptLimit` compares counted failed results of that check | попытка, in every check-row, limit and quiz string: "Неудачных попыток: N", "Неудачных попыток: N из M", "Осталась 1 попытка", "Проверок на последней попытке: N", "..., попытка не засчитана" (three check statuses and status-line summary 4, where it says no result of the run counts), "Проверок с незасчитанной попыткой: N" (attempt summary note, #72), "Стоимость попытки: $N", "Проверка закрыта: попытки исчерпаны. ...", "Счётчики попыток не обнулятся." (reset dialog), "Попытка A из M", "Попытка A" (quiz) | the unit an attempt limit counts. Not this concept and not the run: sign-in attempts ("Слишком много попыток входа...", `auth.md`) and the reconnect tries `CHECK_STREAM_RECONNECT_ATTEMPTS` / `TERMINAL_RECONNECT_ATTEMPTS` (parameter names, no UI text). Course quotes ("Попытки и подсказки", "Квиз: не больше 3 попыток") are task.md text, rendered as written |
 | attempt limit | attempt limit (one check's results, row above) | no word of its own: "из M" in the counter and "Осталась 1 попытка" (R7) | from #68 |
 | closed check | closed | "Закрыта: не пройдено", "Проверка закрыта" | final: nothing reopens it (S2) |
-| counted and uncounted check, counted and uncounted lesson (#147) | counted: a check whose kind is in `SHIPPED_CHECK_KINDS` (ADR-0007 "Amended by #101", rule 1; v1 `command`); a visible lesson with at least one counted check (rule 8). Uncounted: a check whose kind is not shipped yet; a visible lesson with no counted check (v1: 01/06, 02/05, 05/01). In this sense docs write "counted" / "uncounted" next to its noun ("counted check", "uncounted lesson", or "a lesson with no counted check") or as the predicate of a sentence whose subject is that check or lesson ("a lesson that is not counted", "every visible lesson, counted or not"), never as a noun of its own ("the uncounted ones", "being uncounted", "none counted"). The rule is about this sense only: "counted" / "uncounted" next to "attempt", "result", "timeout" or a status variant ("an uncounted timeout", "the uncounted variant", "it went uncounted") is the per-check sense below and stays as written. "Counted result" (rule 2) and the compounds "counted attempt" / "uncounted attempt" are the per-check sense of row "attempt (one check's result)" (whether one result counts toward the attempt limit, "попытка не засчитана") and are not this concept: an uncounted lesson has no result at all, an uncounted attempt is a result of a counted check | no word of its own; the copy says what the platform does: "Платформа пока не проверяет ни один урок курса", "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены", "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" | never "готов" / "готовится", which mean content readiness (`status: ready`, "Готовится", "В курсе пока нет готовых уроков", "Уроки модуля готовятся"); never "засчитан", which counts one check's results ("попытка не засчитана") or a check's pass ("Проверка уже засчитана"). "Проверяет" names the same act as the button "Проверить": running a lesson's checks |
+| counted and uncounted check, counted and uncounted lesson (#147) | counted: a check whose kind is in `SHIPPED_CHECK_KINDS` (ADR-0007 "Amended by #101", rule 1; v1 `command`); a visible lesson with at least one counted check (rule 8). Uncounted: a check whose kind is not shipped yet; a visible lesson with no counted check (v1: 01/06, 02/05, 05/01). In this sense docs write "counted" / "uncounted" next to its noun ("counted check", "uncounted lesson", or "a lesson with no counted check") or as the predicate of a sentence whose subject is that check or lesson ("a lesson that is not counted", "every visible lesson, counted or not"), never as a noun of its own ("the uncounted ones", "being uncounted", "none counted"). The rule is about this sense only: "counted" / "uncounted" next to "attempt", "result", "timeout" or a status variant ("an uncounted timeout", "the uncounted variant", "it went uncounted") is the per-check sense below and stays as written. "Counted result" (rule 2) and the compounds "counted attempt" / "uncounted attempt" are the per-check sense of row "attempt (one check's result)" (whether one result counts toward the attempt limit, "попытка не засчитана") and are not this concept: an uncounted lesson has no result at all, an uncounted attempt is a result of a counted check | no word of its own; the copy says what the platform does: "Платформа пока не проверяет ни один урок курса", "Все уроки, которые проверяет платформа, пройдены", "Все уроки, которые проверяет платформа, завершены", "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса", "Платформа пока не проверяет N уроков, поэтому они не входят в прогресс модуля" (the module row caption, from #34; one of its four forms by N, all four in page copy "dashboard (F4, F18, F20, F21)") | never "готов" / "готовится", which mean content readiness (`status: ready`, "Готовится", "В курсе пока нет готовых уроков", "Уроки модуля готовятся"); never "засчитан", which counts one check's results ("попытка не засчитана") or a check's pass ("Проверка уже засчитана"). "Проверяет" names the same act as the button "Проверить": running a lesson's checks |
 | runner error (the platform could not grade) | runner error | "Сбой проверки" | ADR-0007 `error`; never "ошибка проверки", because "ошибка формата" is the learner's |
 | cost of one check's result | cost | "Стоимость попытки" | per check row, from that check's latest result, never a run total; from #37 / #39. A run total has its own label: the row "cost of one attempt record (#72)" |
 | tokens (what a rubric or hidden-task check spends from the learner's API key) | tokens | токены, as in "Эта проверка расходует токены:" | learning-process §2 "Agent checks ... spend tokens"; only in the budget confirmation (#69) |
 | quiz | quiz | квиз | |
+| отметка (#517) | flag: the learner's own marker on a quiz question, set and cleared with "Отметить вопрос", kept in the browser with the unsent answers (`sessionStorage`, `quiz.md` QV4) and never sent or recorded | отметка; the toggle "Отметить вопрос", the state "Отмечен" / ", отмечен", the list "Отмечены: F" | never "проверка" (row "check" and row "run"); a new attempt starts with none (`quiz.md` "Which view shows") |
 | quiz question | question | вопрос, only as "Вопрос I из Q" and in the quiz strings | the hint level "Вопрос" (row "hint") is another concept with the same word: it is a level name in the hint ladder in Проверки (F17, D3) and never carries a number, while the quiz word always does and shows only in the Квиз tab, so the two never stand in one panel (#70) |
 | mentor | mentor | ментор | also the grader of a rubric check ("оценка ментора"); never called "агент" |
 | agent | agent | агент | Claude Code (or another coding agent) the learner runs in the terminal, as in the key note "Ключ API для агента не задан: агент в терминале работает после входа командой /login..." (`/login` is the agent CLI's own command, shown as is); also the agent a hidden-task check runs on the learner's files, named only in check titles (data). Never the rubric grader (that is the mentor). Lesson type "оценка агента" keeps this meaning. Check copy names no agent: the budget confirmation names the spend, not the spender (#69) |
@@ -83,13 +85,13 @@ one meaning each, `quiz.md` "Placeholders"; the mentor set also `S` and `P`, [A7
 | Set | Labels (Russian, exact) | Where | When |
 |-----|-------------------------|-------|------|
 | lesson status (masculine, agrees with "урок") | "Не начат", "В процессе", "Пройден", "Не пройден" | catalog rows (F5.3), dashboard (F4, F18) | v1; "Не пройден" only once the server reports a lesson finished and not passed (ADR-0007 "Amended by #101", rule 4; F14, R5, assumption A9); a lesson with no counted check "Не начат" or "В процессе" (rule 8), or "Пройден" when it was passed before a deploy left it with no counted check (rule 4, sticky; R5). The lesson page never shows a lesson status; its check bar says "Урок пройден" (or its second form "Урок пройден. Пройдено: N из M", #147) or "Урок завершён: не пройден. Пройдено: N из M" from the same server status, and so does the quiz result block after a send that changes it (`quiz.md`, "Lesson outcome after a send") |
-| module status (masculine, agrees with "модуль") | "Доступен", "Готовится" | catalog module list (F5.1), dashboard module rows (F18.2) | v1. "Доступен": has `ready` lessons; "Готовится": `planned`, or `ready` with no `ready` lesson. Content status only, counted or not, the same word on both pages (#147). On the dashboard a row with one or more counted lessons shows "N из M уроков" and no status; "Доступен" shows there only for a module with visible lessons and no counted lesson, with no count and no bar (`progress.md` F18.2) |
+| module status (masculine, agrees with "модуль") | "Доступен", "Готовится" | catalog module list (F5.1), dashboard module rows (F18.2) | v1. "Доступен": has `ready` lessons; "Готовится": `planned`, or `ready` with no `ready` lesson. Content status only, counted or not, the same word on both pages (#147). On the dashboard a row with one or more counted lessons shows "N из M уроков" and no status, and from #34 ends with the module row caption when its module has visible lessons with no counted check (page copy "dashboard (F4, F18, F20, F21)", `progress.md` "Module row caption (#308)"); "Доступен" shows there only for a module with visible lessons and no counted lesson, with no count, no bar and no caption (`progress.md` F18.2) |
 | lesson type | "теория", "квиз", "артефакт", "оценка агента", "поиск багов", "проект" | lesson header (F7.1), dashboard card (F4.1), catalog rows (F5.3) | v1; the schema `type` values |
 | check status (one check; neuter "пройдено" as in task.md) | base: "Не запускалась", "В очереди", "Идёт", "Пройдено", "Не пройдено", "Время вышло", "Ошибка формата, попытка не засчитана", "Сбой проверки, попытка не засчитана", "Закрыта: не пройдено"; variants: "Время вышло, попытка не засчитана", "Не пройдено: исчерпан бюджет $N" | check rows in Проверки (F13.3, F14.3), quiz check row (F15: only "Пройдено", "Не пройдено", "Закрыта: не пройдено"; `quiz.md`), attempt history panels (F19.2; a quiz result only "Пройдено" or "Не пройдено", `progress.md` A72-17), "Где трудно" rows (F18.4), "Закрыта: не пройдено" only | v1 (#34 with the ADR-0007 amendment); the budget variant from #39. The table in `checks.md` maps each to its token, icon, counting and release. "Не удалось запустить проверку" (#50) is replaced by "Сбой проверки, попытка не засчитана" (#69) |
 | check row meta (collapsed row, after the status word) | running timer "M:SS из M:SS"; "лимит M:SS"; "Осталась 1 попытка" | collapsed check row (F13.3, F14.1) | v1 the timer and "лимит M:SS"; "Осталась 1 попытка" only with a known limit (R7, from #68). Each item only next to the status words of `checks.md` "Row meta by status word": the timer only with "Идёт", "лимит M:SS" only with the two "Время вышло" words, "Осталась 1 попытка" never with "Пройдено" or "Закрыта: не пройдено" |
 | check row note (open row panel, in this order) | "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.", "Проверка уже засчитана. Последний результат: не пройдено", "Проверка уже засчитана. Последний результат: сбой проверки", "Стоимость попытки: $N", "Неудачных попыток: N", "Неудачных попыток: N из M" | open check row (F13.5, F14.3), "Где трудно" rows (F18.4), "Неудачных попыток: N" and "Неудачных попыток: N из M" only | v1 except "Стоимость попытки: $N" (from #37 / #39) and "из M" (R7, from #68). Which note shows with which status word: `checks.md` "Open panel by status word". In the sticky-pass note "не пройдено" is a group word for every latest result that is not a pass and not a runner error (failed, budget spent, timeout counted or not, format error); "сбой проверки" is the runner error |
-| check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M"; notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
-| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Действия" items (F11), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
+| check bar status line (summary, then notes joined with ". ") | summaries: "Идёт проверка", "Соединение с проверкой потеряно. Переподключаемся...", "Не удалось получить результат проверки", "Сбой проверки, попытка не засчитана", "Урок пройден", "Урок пройден. Пройдено: N из M" (a passed lesson with a counted check that is not passed, #147), "Урок завершён: не пройден. Пройдено: N из M", "Пройдено: N из M", "Проверка не началась: окружение перезапускается" (summary 8: a press of "Проверить" answered that a restart or reset of the environment is under way, #406); notes only after the summary "Пройдено: N из M" and after "Урок пройден. Пройдено: N из M", never after summary 6: "Закрытых проверок: N", "Осталась 1 попытка", "Проверок на последней попытке: N", "Проверок со сбоем: N" | check bar (F13, F14); only on a lesson with a counted check (`checks.md` "A lesson with no counted check"); empty on load except in the nothing-to-run state (S3, or S12, `checks.md` "Run composition"), and emptied silently by a quiz send that makes its text untrue or leaves nothing to run (`quiz.md`, P7, P8) | v1; the two last-attempt notes only with a known limit (R7). Composition and order: `checks.md` "Check bar status line" |
+| disabled reason (R1 description, never a status line) | "Окружение запускается, проверка станет доступна после запуска", "Сначала запустите окружение", "Дождитесь окончания проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова", "Доступно, когда окружение работает", "Откроется, когда проверка будет закрыта", "Ключ API для ментора не задан", "Дождитесь ответа ментора" | "Проверить" (F13, F14), "Повторить" of the check-state error (F13), "Действия" items (F11), "Отправить ответы" (F15, from #36; only "Сначала войдите снова", #456), mentor controls (F16, F17); the mentor reasons: [A71-6](#A71-6), [A71-7](#A71-7) | v1 except the last three (from #37); "Сначала войдите снова" (#444, #456) is not in the app until FU38 ("Проверить"), FU39 (the "Действия" items) and #36 ("Отправить ответы"). "Проверка уже идёт в другой вкладке" (#50) is dropped: the UI cannot tell another tab's run from its own after a reload (#69) |
 | check kind (hidden in v1; registered for later) | "команда", "квиз", "оценка ментора", "скрытая задача", "поиск багов" (`command`, `quiz`, `rubric`, `hidden-task`, `bug-hunt`) | check row, after the title | not shown in any release designed so far; showing it is its own DESIGN task once a lesson lists a second kind (#36 or #37), `checks.md` "Check kind" |
 | environment status (status bar) | base: "Создаём окружение", "Запускаем окружение", "Окружение работает", "Окружение остановлено. Файлы в рабочей папке сохранены. Запущенные процессы завершены."; variants: "Окружение остановлено: превышен лимит памяти. Файлы сохранены.", "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".", "Нет образа окружения academy-workspace. Соберите его (см. README) и нажмите "Повторить".", "Нет доступа к этому окружению.", "Не удалось запустить окружение."; appended notes: "Запуск идёт дольше обычного", "Рабочая папка сброшена", "Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", "Ключ API для агента не задан: агент в терминале работает после входа командой /login, в каждом уроке отдельно. Чтобы не входить, добавьте ключ в .env и перезапустите платформу." (from #170, `lesson-environment.md` [A108-4](lesson-environment.md#A108-4)) | environment status bar (F8, F10, F11) | v1 |
 | terminal connection (status bar) | "Соединение с терминалом потеряно. Переподключаемся...", "Не удалось переподключиться", "Терминал открыт в другой вкладке.", "Сеанс терминала завершён" | environment status bar (F9) | v1 |
@@ -110,8 +112,9 @@ text only from this list or from the two tables above and below. Quotes of cours
 
 | Page | Copy (Russian, exact) |
 |------|----------------------|
-| sign-in (F1, F3) | "Вход" (`<title>` and h1), field labels "Почта" and "Пароль", "Входим..." (busy label of "Войти"), "Неверная почта или пароль", "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.", "Введите почту", "Введите пароль", "Слишком много попыток входа. Подождите и попробуйте снова.", "Пользователя создаёт скрипт seed, см. README", "Вы вышли" |
-| dashboard (F4, F18, F20, F21) | "Следующий урок", "около N мин", "Не удалось загрузить курс" (the course error's title: until #220 an h2 in the Card's place, R2 page-level retry table; from #220 [ES1](#ES1)), "Прогресс недоступен, показан первый урок", "Все доступные уроки пройдены" and "Новые модули появятся в каталоге" (until #220), "В курсе пока нет готовых уроков" (no visible lesson), "Пройдено уроков: N из M", "N из M уроков", "N из M", "Пока нет пройденных уроков", "Прогресс недоступен" (until #220 the progress section's; from #220 [ES3](#ES3)); from #220 (#218): "Не удалось загрузить курсы", "Следующий урок: <lesson title>", the course name (data); from #220 (#218, #147) the end Card titles ([A218-2](#A218-2)) "Все уроки, которые проверяет платформа, пройдены" and "Все уроки, которые проверяет платформа, завершены", and "Платформа пока не проверяет ни один урок курса" (a block in the empty form whose course has visible lessons and no counted lesson, "Rules (#218)" row "course block"); from #220 (#222) the dashboard status container texts ([AN1](#AN1)), among them "Не удалось загрузить курс: <course name>"; F18.3-F18.5: the row "dashboard, progress (#72)" |
+| sign-in (F1, F3) | "Вход" (`<title>` and h1), field labels "Почта" and "Пароль", "Входим..." (busy label of "Войти"), "Неверная почта или пароль", "Не удалось связаться с сервером. Проверьте, что платформа запущена (docker compose up), и попробуйте снова.", "Введите почту", "Введите пароль", "Слишком много попыток входа. Подождите и попробуйте снова.", "Пользователя создаёт скрипт seed, см. README" (until the accounts build, #223), "Вы вышли"; from #223 the links "Забыли пароль?", "Зарегистрироваться" and the sign-in strings of `accounts.md` F24, F25, F29 |
+| sign-up, reset-password, account (F23-F29, #223) | every string `accounts.md` quotes; it is their list |
+| dashboard (F4, F18, F20, F21) | "Следующий урок", "около N мин", "Не удалось загрузить курс" (the course error's title: until #220 an h2 in the Card's place, R2 page-level retry table; from #220 [ES1](#ES1)), "Прогресс недоступен, показан первый урок", "Все доступные уроки пройдены" and "Новые модули появятся в каталоге" (until #220), "В курсе пока нет готовых уроков" (no visible lesson), "Пройдено уроков: N из M", "N из M уроков", "N из M", "Пока нет пройденных уроков", "Прогресс недоступен" (until #220 the progress section's; from #220 [ES3](#ES3)); from #220 (#218): "Не удалось загрузить курсы", "Следующий урок: <lesson title>", the course name (data); from #220 (#218, #147) the end Card titles ([A218-2](#A218-2)) "Все уроки, которые проверяет платформа, пройдены" and "Все уроки, которые проверяет платформа, завершены", and "Платформа пока не проверяет ни один урок курса" (a block in the empty form whose course has visible lessons and no counted lesson, "Rules (#218)" row "course block"); from #34 (#308) the module row caption (a module row in the count form whose module has visible lessons with no counted check, `progress.md` "Module row caption (#308)"; the noun by the CLDR plural category of N, the pronoun and verb singular only for N = 1): "Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля" (N = 1), "Платформа пока не проверяет N урок, поэтому они не входят в прогресс модуля" (N in CLDR category one, N not 1: 21, 31, 101), "Платформа пока не проверяет N урока, поэтому они не входят в прогресс модуля" (category few), "Платформа пока не проверяет N уроков, поэтому они не входят в прогресс модуля" (category many); from #220 (#222) the dashboard status container texts ([AN1](#AN1)), among them "Не удалось загрузить курс: <course name>"; F18.3-F18.5: the row "dashboard, progress (#72)" |
 | dashboard, progress (#72) | F18.3 (from #35): section h2 "Последние попытки" (also the name of its `ul`, `aria-labelledby`), the empty text "Попыток пока нет"; each row one link whose name is its fields joined by ". " (`progress.md` A72-19): lesson title (data), date and time (data, format below), the attempt summary (set "attempt summary"), from #37 the attempt cost (set "cost"), for example "Закрытый контур. 3 ноября, 18:40. Пройдено проверок: 1 из 1". F18.4 (from #35): section h2 "Где трудно" (also the name of its `ul`), the empty text "Пока нет проверок, которые не удаются"; each row one link whose name is its fields joined by ". ": check title (data), lesson title (data), and "Закрыта: не пройдено" (set "check status") or "Неудачных попыток: N" / "Неудачных попыток: N из M" (set "check row note", one check's results). An empty section holds its empty text in place of the `ul`. F18.5 (from #37): h2 the total (set "cost"), the note "Расход агента в терминале сюда не входит"; its `section` has no accessible name (`progress.md` F18 keyboard path). Date and time format (both pages): day, month name in the genitive, hours and minutes in the learner's local time, "4 ноября, 14:05"; the year after the month when it is not the current year, "4 ноября 2025, 14:05"; in `<time datetime="<ISO 8601>">`. The #50 strings "Слабые темы" and "Слабых тем пока нет" are dropped (vocabulary, "checks where the learner struggles") |
 | lesson, attempt history (F19; #72) | from #35, below the check list of the Проверки tab: section h3 "История попыток" (also the name of its `ul`); in the error state the h3 reads "История попыток недоступна" with "Повторить", and when the re-read started by the first attempt record (the first run's end, the first answered quiz send, or a visibility re-read that finds a record this page has not shown: sent in another browser tab, or this page's own timed-out send the server recorded) fails the same text is written once into the visually hidden history status container (R2, `progress.md` F19 error states); the empty text "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (in place of the `ul`), and "Попыток пока нет" alone from the moment the first run disables "Проверить" ("Дождитесь окончания проверки", "Результат проверки ещё не получен") until the history re-read after that run returns, and in place of the long text on a lesson whose check bar has no "Проверить" (a quiz-only lesson, from #36, not drawn) (`progress.md` F19 empty states); each attempt row a disclosure button whose name is its fields joined by ". " (`progress.md` A72-19): "№ N" (vocabulary, "attempt number"), date and time (format in the row above), the attempt summary, from #37 the attempt cost, for example "№ 3. 4 ноября, 14:05. Пройдено проверок: 1 из 2. Проверок с незасчитанной попыткой: 1"; an attempt with no check result a plain list item (`li`, `tabindex="-1"`, not a button) whose text holds the same fields, joins and order and the summary "Сбой проверки, попытка не засчитана", for example "№ 2. 4 ноября, 13:50. Сбой проверки, попытка не засчитана"; in an open panel per result: check title (data) or check id (data) with "Этой проверки больше нет в уроке", the result's status word (set "check status", result words only, `progress.md` F19.2), the grader message (data), for a quiz result "Верно C из Q." (set "quiz") in its place, "Подробности" with the raw error (data), from #37 / #39 "Стоимость попытки: $N" (set "check row note", #69), from #37 the review block (set "mentor"). The panel's list has no name of its own; the section has none either (no `region` landmark inside "Урок", `progress.md` F19 keyboard path). The three strings "История попыток", "Попыток пока нет. ..." and "История попыток недоступна" are also in the row "lesson (F6-F13, F19)" below, marked "(from #35, F19)" there |
 | catalog (F5, F6) | "Не удалось загрузить курс" (the course error's title, the page h1, R2 page-level retry table), "Прогресс недоступен", "Уроки модуля готовятся", "Сначала пройдите: <lesson title>"; from #220 (#218) "Другие курсы" and its links (data) |
@@ -119,8 +122,8 @@ text only from this list or from the two tables above and below. Quotes of cours
 | lesson tabs | left pane "Теория", "Задание", "Проверки", "Квиз" (D2); environment "Терминал", "Редактор" (from #40, F12); one-pane switch "Урок", "Окружение" |
 | lesson (F6-F13, F19) | "Не удалось загрузить курс" (`<title>` and h1 when the course cannot be read, F7 error states), "около N мин", "Чему научитесь", "Содержание", "Источники", "проверено <date>", "Не удалось загрузить текст урока" (the text load error's title, an h2 in the tab panel, R2 page-level retry table), "Не скопировано, выделите текст вручную", "Блок кода" (accessible name of a Теория, Задание or quiz explanation code block that overflows and so takes Tab, #136; `lesson-environment.md` "Code blocks that scroll"), "Окружение и проверки появятся в следующей версии платформы" (M0 lesson only), "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" (from #34, a lesson with a `workspace` and no counted check, `checks.md` "A lesson with no counted check"; #147), the key hint "`F6` или Ctrl+Shift+. (клавиша Ю): следующая область" (macOS: "`F6` (Fn+`F6`) или Ctrl+Shift+. (клавиша Ю): следующая область"); from #40, only in a browser where the region keys cannot leave the editor, the hint ends with "; из редактора: Ctrl+M, затем Tab" (macOS: "; из редактора: Ctrl+Shift+M, затем Tab"; `lesson-environment.md` F12, keyboard path), the split handle's accessible name "Граница панелей" and its tooltip "Перетащите или щёлкните, чтобы сменить ширину" (F9.3), the reset dialog "Сбросить рабочую папку?" with "Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.", the tab name "Проверки, идёт проверка" (visually hidden part during a run), "История попыток", "Попыток пока нет. Нажмите "Проверить", когда будете готовы.", "История попыток недоступна" (from #35, F19). The Задание tab renders task.md's own headings ("Что в рабочей папке", "Что сделать", "Что значит "готово"", "Как проверяется", "Попытки и подсказки") as written |
 | lesson, accessible names (#69) | "Навигация" (breadcrumb `nav` label), "Область" (one-pane switch tab list label), "Разделы урока" (left-pane tab list label), "Окружение" (environment tab list label), "Терминал" (terminal frame name), "Редактор" (editor frame name, from #40, F12), the visually hidden region headings "Урок", "Проверка", "Окружение", "Уведомления" (the page region row of the vocabulary). The user menu is named by its trigger, the email (data, not copy) |
-| lesson, checks (F13, F14; #69) | the Проверки tab panel heading "Проверки"; the tab's visually hidden running part ", идёт проверка"; every check status, row meta, row note, status line text, disabled reason and the budget confirmation copy are in the closed sets above, and every button in Action labels. Grader messages and raw errors under "Подробности" are data, shown verbatim, not copy |
-| lesson, quiz (F15; #70, from #36) | the tab label "Квиз" with no state suffix (unlike "Проверки, идёт проверка", nothing in the quiz changes while the learner is on another tab); the panel heading is the quiz check `title` (data); the question heading "Вопрос I из Q", which is also the accessible name of its radio group or checkbox group (the prompt is the group's description); "Код к вопросу" (accessible name of a prompt's code block that overflows and so takes Tab); "Засчитывается только точный набор ответов" (note under every `multiple` prompt); per-question errors "Выберите ответ" (`single`) and "Выберите хотя бы один вариант" (`multiple`); error-summary links "Вопрос I из Q: выберите ответ" and "Вопрос I из Q: выберите хотя бы один вариант"; "Отправляем..." (busy label of "Отправить ответы"); result descriptions "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." (limit known), "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." (limit unknown), never after a refused send, and "Ниже верные ответы и пояснения." (pass, close, and a refusal that finds the quiz passed or closed); the explanation heading "Пояснение"; a fenced block in an explanation that overflows is named "Блок кода" (the row "lesson (F6-F13, F19)"; #136), not "Код к вопросу"; the result block's lesson line reuses the check bar's "Урок пройден" (from #69 also "Урок завершён: не пройден. Пройдено: N из M"). Prompts, options and explanations, including "Выберите все верные.", are quiz content (data), not copy |
+| lesson, checks (F13, F14; #69) | the Проверки tab panel heading "Проверки"; the tab's visually hidden running part ", идёт проверка"; the check-state error title "Не удалось загрузить результаты проверок" (an h3 under the panel heading, with "Повторить", when the check state cannot be read, `checks.md` B28; R2 page-level retry table; #406); every check status, row meta, row note, status line text, disabled reason and the budget confirmation copy are in the closed sets above, and every button in Action labels. Grader messages and raw errors under "Подробности" are data, shown verbatim, not copy |
+| lesson, quiz (F15; #70, from #36) | the tab label "Квиз" with no state suffix (unlike "Проверки, идёт проверка", nothing in the quiz changes while the learner is on another tab); the panel heading is the quiz check `title` (data); the question heading "Вопрос I из Q", which is also the accessible name of its radio group or checkbox group (the prompt is the group's description); "Код к вопросу" (accessible name of a prompt's code block that overflows and so takes Tab); "Засчитывается только точный набор ответов" (note under every `multiple` prompt); per-question errors "Выберите ответ" (`single`) and "Выберите хотя бы один вариант" (`multiple`); error-summary links "Вопрос I из Q: выберите ответ" and "Вопрос I из Q: выберите хотя бы один вариант"; "Отправляем..." (busy label of "Отправить ответы"); result descriptions "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." (limit known), "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." (limit unknown), never after a refused send, and "Ниже верные ответы и пояснения." (pass, close, and a refusal that finds the quiz passed or closed); the explanation heading "Пояснение"; a fenced block in an explanation that overflows is named "Блок кода" (the row "lesson (F6-F13, F19)"; #136), not "Код к вопросу"; the result block's lesson line reuses the check bar's "Урок пройден" (from #69 also "Урок завершён: не пройден. Пройдено: N из M"). Prompts, options and explanations, including "Выберите все верные.", are quiz content (data), not copy. From #517 (`quiz.md` "Views and navigation (#517)", "Review list (#517)"): "Отвечено D из Q" (progress line); the navigator group name "Вопросы", its button names "Вопрос I" with ", отвечен" / ", без ответа" and ", отмечен", its legend "Отвечен", "Без ответа", "Отмечен"; the pre-send summary heading "Перед отправкой", its lists "Без ответа: U" and "Отмечены: F" with entries "Вопрос I из Q", and "Все вопросы отвечены."; after a failed attempt the summary's line "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку." with "К вопросу 1"; the pick line "Выбрано P из S", or "Выберите все верные" (copy, QV3) with "Выбрано P"; the timer "Осталось MM:SS", "Время вышло: +MM:SS" with the line "Ответы ещё можно отправить." at zero (the overtime is only shown, never recorded or sent), and its one announcement "Осталось 5 минут" (QV1; the quiz timer's "Время вышло" is not the check status of the same words: it never shows in a check row and counts nothing); the review switch "Показать" with "Неверные: W" and "Все вопросы: Q"; the disclosure "Ответ и пояснение"; the domain breakdown heading "По доменам" and rows "<domain title>: верно X из Y" (domain titles are data, QV2) |
 
 ### Action labels
 
@@ -136,10 +139,21 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | open a course's next lesson (course block) | "Следующий урок: <lesson title>" | F20 | from #220 ([A218-4](#A218-4)) |
 | sign in | "Войти" | F1 | yes |
 | sign in again after expiry | "Войти снова" | F2 | yes |
-| sign out | "Выйти" | F3 | yes |
+| sign out | "Выйти" | F3; account page F26 | yes |
+| sign up (sign-in link, sign-up submit) | "Зарегистрироваться" | F23 | from #223 |
+| open the reset page | "Забыли пароль?" | F25 | from #223 |
+| back to sign-in (sign-up, reset-password) | "Ко входу" | F23, F25 | from #223 |
+| send the confirmation mail again | "Отправить письмо снова" | F23, F24 | from #223 |
+| request a reset link | "Отправить ссылку" | F25 | from #223 |
+| set the new password after a reset | "Сохранить пароль" | F25 | from #223 |
+| open the account page (user menu) | "Аккаунт" | F26 | from #223 |
+| save the name | "Сохранить" | F27 | from #223 |
+| change the email | "Изменить почту" | F27 | from #223 |
+| change the password | "Сменить пароль" | F28 | from #223 |
+| delete the account | "Удалить аккаунт"; dialog buttons "Удалить" / "Отмена" | F29 | from #223 |
 | open the next lesson | "Начать" (lesson not started, R5) / "Продолжить" (started) | F4 | yes |
 | open its course's catalog | "Открыть курс" | F4, F5, F7, F8; from #220 F20, F22 | yes, from #30 (R6, "Before the catalog ships"); on the not-found page not while the course id is unknown (R6, "Course id unknown"); from #220 [A218-12](#A218-12) |
-| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F15, F16, F18, F19, F21 | yes where its flow is v1 (F1, F4, F5, F7, F8, F18); F15 D2; F16 D3; F19 from #35; F21 from #220. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states) |
+| retry a failed load or start | "Повторить" | F1, F4, F5, F7, F8, F13, F15, F16, F18, F19, F21; from #223 F23-F29 (server unreachable, as F1) | yes where its flow is v1 (F1, F4, F5, F7, F8, F13, F18); F15 D2; F16 D3; F19 from #35; F21 from #220. A check run is retried with "Проверить", never "Повторить" (#69, S7, `checks.md` F13 error states); F13's "Повторить" re-reads the check state only (the check-state error, `checks.md` B28; #406) |
 | expand / collapse the outcomes | "Показать все" / "Свернуть" | F7 | yes |
 | copy a code block | "Копировать" | F7 | yes |
 | start a stopped environment | "Запустить снова" | F8, F10 | yes |
@@ -158,6 +172,9 @@ whether the control is shown in v1; a hidden control appears only when its issue
 | confirm a run that spends tokens | "Запустить" / "Отмена" (budget confirmation) | F13 | no, from #37 / #39 |
 | take the quiz | "Пройти квиз"; send "Отправить ответы" | F13, F15 | no, D2 (#36) |
 | open the quiz outcome from the quiz notice | "Открыть квиз" | F15 | no, D2 (#36) |
+| move between quiz questions | "Назад", "Далее"; open the pre-send summary "К отправке" | F15 | no, #517 |
+| set or clear the отметка of a quiz question | "Отметить вопрос" (a toggle; its state in words: "Отмечен") | F15 | no, #517 |
+| open question 1 from the pre-send summary after a failed attempt | "К вопросу 1" | F15 | no, #517 |
 | ask for a review | "Разобрать с ментором" | F13, F14, F15, F16 | no, from #37 ([A71-12](#A71-12)) |
 | ask for a hint | "Попросить подсказку"; next level "Следующая подсказка"; a level by name "Скелет", "Скажи прямо" | F13, F14, F17 | no, from #37 ([A71-12](#A71-12)) |
 | reload the editor | "Перезагрузить редактор" (in the Редактор tab panel, not the status bar) | F12 | no, from #40 |
@@ -181,19 +198,21 @@ are the "disabled reason" set above. Every disabled control in v1:
 | "Проверить" (F13) | the environment is being created or started (F8.1) | "Окружение запускается, проверка станет доступна после запуска" | - |
 | "Проверить" (F13) | the environment is stopped or failed to start (F8 errors, F10.3) | "Сначала запустите окружение" | "К окружению", right after it in the Tab order; then "Открыть результаты" if a run ended on this page (F13.4) |
 | "Проверить" (F13) | a run of this lesson is going, started in this tab, another tab or before a reload, or its result stream is reconnecting, automatically or after "Переподключиться" (F13.2, F13 error states) | "Дождитесь окончания проверки" | "Открыть результаты" only after the run |
-| "Проверить" (F13) | reconnecting the result stream failed (F13 error states) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order |
+| "Проверить" (F13) | the run's result could not be received: reconnecting the result stream failed, the stream was answered 404, the check-state read after the run's end failed, or a request of the bar was answered 401 while it followed the run (F13 error states; `checks.md` B15, B34, B35) | "Результат проверки ещё не получен" | "Переподключиться", right after it in the Tab order; none after a 401 (B35), where F2's "Войти снова" is the way on |
 | "Проверить" (F13, F14) | nothing to run (`checks.md` "Run composition"), only on a lesson with a counted check: the server reports the lesson "Не пройден", no counted check open and at least one closed (S3, F14.4; a "Пройден" lesson whose added check closed is not S3, #147); or, from #37 / #39, the lesson is passed and a run would include no check (S12, following from S11 and S2) | "Проверки завершены" | "Открыть результаты", from page load |
+| "Проверить" (F13) with no run followed; "Повторить" of the check-state error (F13, #406) | a request of the check bar was answered 401 (`checks.md` B35; FU38) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления"; after "Проверить", "Открыть результаты" if it was shown |
+| "Отправить ответы" (F15, from #36) | its send was answered 401 (R2 "A press answered 401", [B36](#B36)) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления" |
+| "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the request of either item was answered 401 (R2 "A press answered 401", [B37](#B37); FU39) | "Сначала войдите снова" | F2's "Войти снова" in "Уведомления" |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | a run is going, once this page knows of it (its own run, or attached after a refusal, F11 error states) | "Дождитесь окончания проверки" | - |
 | "Перезапустить окружение", "Сбросить рабочую папку" (F11) | the environment is not running (creating, starting, stopped, an F8 error) | "Доступно, когда окружение работает" | the status bar's own action ("Повторить", "Запустить снова") |
 | "Войти" (F1.3) | the form is being sent | none: the busy label "Входим..." replaces the label and is the reason | - |
 
 One reason at a time, in this order: "Дождитесь окончания проверки", "Результат проверки ещё не получен",
-"Проверки завершены", then the environment reasons. While a run is going, "Дождитесь окончания проверки"
+"Проверки завершены", "Сначала войдите снова", then the environment reasons. While a run is going, "Дождитесь окончания проверки"
 wins over every environment reason, on "Проверить" and on the "Действия" items, because the run is the next
 thing to end and the learner can do nothing until it does; when it ends (with a result, or a runner error
-if the environment stopped under it), the next row that holds applies. "Проверки завершены" wins over the
-environment reasons, and "К окружению" is not offered with it, because starting the environment would not
-enable "Проверить".
+if the environment stopped under it), the next row that holds applies. "Проверки завершены" wins over "Сначала войдите снова" and the
+environment reasons, and "К окружению" is not offered with it, because neither signing in nor starting the environment would enable "Проверить". "Сначала войдите снова" wins over the environment reasons, on "Проверить" (also without "К окружению") and on the "Действия" items, and from #37 over "Дождитесь ответа ментора", because nothing else would enable the control before the learner signs in.
 
 "Проверки завершены" is the one R1 case that never acts later while the lesson's checks and the shipped
 kinds stay as they are: a closed check never reopens (S2) and a passed check that spends tokens is not re-run
@@ -254,8 +273,9 @@ A menu item in "Действия" carries its reason as a second line inside the
   because its text is the run's outcome (`checks.md` "Live regions") and the history error would replace
   it. From #36 (#99), on a lesson with a quiz check, the quiz load status container (`role="status"`,
   visually hidden, inside the Квиз tab panel right after its heading), present and empty whenever the panel
-  is rendered, from the moment a load starts, before any text is set. One case only writes it, once per
-  failed load, with "Не удалось загрузить квиз": a quiz load (the first, or "Повторить") fails while the
+  is rendered, from the moment a load starts, before any text is set. It is written by the quiz timer's
+  warning "Осталось 5 минут" (#517, `quiz.md` "Views and navigation (#517)", Timer), once per attempt, and,
+  once per failed load, with "Не удалось загрузить квиз": a quiz load (the first, or "Повторить") fails while the
   Квиз panel is shown and no focus move announces it (the first load always; a "Повторить" when focus has
   left the panel and is not on `body`, the retry focus guard below), because the error then replaces the
   Skeletons in view, a status message (WCAG 4.1.3); set after the panel's `aria-busy` is removed and no
@@ -280,7 +300,9 @@ A menu item in "Действия" carries its reason as a second line inside the
   "Уведомления" containers only; from #220 the dashboard also holds [ES6](#ES6).
   Sign-in has no live container: every error after "Войти" moves focus to its message, and a submit with
   an empty field moves focus to the first empty field (`auth.md` F1, keyboard path), so a screen reader
-  reads the error at the focus point.
+  reads the error at the focus point. From #223 the forms of sign-up, reset-password and the account page
+  do the same with every error and result (`accounts.md`); the account page keeps the "Уведомления"
+  containers for F2.
 - Every elapsed-time display is outside every live container and is not announced: a standalone one
   (the check bar timer) is `role="timer"`; one inside a button (a check row's running time) is part of the
   button's name, because a button's children are presentational and a role there is dropped (`checks.md`
@@ -288,6 +310,54 @@ A menu item in "Действия" carries its reason as a second line inside the
 - "Уведомления" is a wrapper that always holds all its containers. It becomes a `region` landmark with a
   visually hidden heading "Уведомления" only while a container holds text, and drops both when they are
   empty; the containers themselves are never removed. An empty wrapper is no landmark and no `F6` stop.
+- <a id="press-401"></a>**A press answered 401** (#444, #456; the one rule, every flow points here). A press
+  on the lesson page whose own request is answered 401 (the session ended, `auth.md` F2): the request the press
+  sent, or a later request whose answer the press still waits for (the read after a refused start, `checks.md`
+  B31). F2.1 is the answer. When F2.1 did not show at the press, it shows now, announced by its own `role="alert"`
+  container, set once, also when another request brought it while the press was pending. When F2.1 already
+  showed at the press (read at the press, not at the answer), its Alert title is emptied and its text set
+  again at least one rendered frame later, so it is announced again; the Alert and "Войти снова" stay the
+  same elements and focus does not move for it (as the quiz notice's equal text, `quiz.md` "Announced once,
+  never twice"). A re-set asked for while an earlier one still waits for its frame is that same re-set. The
+  one exception is row B35: a new text of the check bar status line (summary 3, a run followed) answers the
+  press instead of the re-set. Every other row sets F2.1 again when it showed at the press, B37 and B38 too:
+  their status bar change says nothing of the session ([A456-2](lesson-environment.md#A456-2)).
+  <a id="press-401-order"></a>**Two live texts from one 401** (B37, B38, when the status bar changes from the
+  press's starting or connecting text to the text of the current state at the answer): the alert first, the
+  status bar second. The status text, the current state's text when it is set, is set no sooner than
+  `CHECK_STATUS_TEXT_GAP_MS` after the alert's text was set (its first show at this 401, or the set one
+  rendered frame after the emptied title), and until then the bar keeps the press's starting text. Because an
+  assertive message set after a polite one can cut it (VoiceOver, JAWS), while a polite message set after an
+  assertive one waits behind it, so in this order both are heard. The text that may still be lost is the
+  status text, on a screen reader that drops a polite message queued behind assertive speech; that is
+  accepted, because the alert is the answer to the press and the status text is the text of the current
+  state, still readable in the status bar (`F6` to "Окружение"). The alert is never the text that
+  may be lost. The acceptance notes carry this as a screen-reader check (VoiceOver with Safari, NVDA with
+  Firefox): B37 and B38 with F2.1 already shown at the press, and with F2.1 first shown at that 401; both
+  texts heard, the alert first (author phase). A 401 that answers no press never sets F2.1 again. Such a
+  401 is named by what sent its request, not by the endpoint, because a press uses the same endpoints: the
+  terminal's connect when the page opens or when the environment becomes running with no press on this page,
+  the renewal timer's ticket, the tries of a reconnect cycle that a dropped connection started (F9; the cycle
+  "Переподключиться" starts is that press's, B38), the idle watcher's scheduled read, and the check bar's
+  stream connections and visibility re-reads. The notifications mount read is not in this list because it
+  acts on no 401: it shows F2.1 only on a 200 with a `null` session (`apps/web/components/notifications.tsx`
+  `readSessionIsGone`), which answers no press either and so never sets F2.1 again. The reason "Сначала
+  войдите снова" is never the answer: R1 reasons are not live. Each control learns of the ended session only
+  from its own requests: while F2.1 shows because another part of the page found it, a control acts as
+  before and its press sends its request (`checks.md` "Which tabs re-read"); after its own 401 it stays as its
+  row says until the page is loaded again, because F2.1 stays until then. The rows:
+
+  | Row | Control | Its request | The control after the 401 | The rest of the page | Focus | In the app |
+  |-----|---------|-------------|---------------------------|----------------------|-------|------------|
+  | B35 | "Проверить", "Повторить" of the check-state error (F13); from #37 / #39 "Запустить" of the budget confirmation | the start, the read after a refused start, the check-state read | `checks.md` B35 and "The 401 rule" | `checks.md` B35; a new status line text (summary 3, a run followed) answers the press instead of the re-set | `checks.md` B35 | FU38 (#458) |
+  | <a id="B36"></a>B36 | "Отправить ответы" (F15) | the send | the busy state and the lock end as at every answer; the button is `aria-disabled` "Сначала войдите снова" (R1) | answers kept for the round trip (`quiz.md` F15 error states, "Session expired while answering"); no send error, no quiz notice | stays on the button; a learner away (`quiz.md` "Away") keeps focus where it is | from #36 |
+  | <a id="B37"></a>B37 | "Перезапустить окружение", "Сбросить" in the dialog of "Сбросить рабочую папку" (F11) | the restart or the reset; after a call that succeeded, the ticket that opens the new session | both "Действия" items `aria-disabled` "Сначала войдите снова" (R1), whichever was pressed | the call answered 401: nothing is restarted or reset; the status bar, which showed "Запускаем окружение" or "Создаём окружение" from the press (F11.2, F11.4), shows the text of the terminal connection's current state at the answer (not a copy taken at the press: the connection is kept through the call and may attach, drop, reconnect or be taken over meanwhile) without its status action, by the notes rule of [A456-2](lesson-environment.md#A456-2) (a note shown until the next status change does not come back), announced after the alert ("Two live texts from one 401" above); the Терминал panel was never made busy for the call and follows that connection ([A456-3](lesson-environment.md#A456-3)); "Проверить" has the reason of that current state. The ticket after a call that succeeded answered 401: the environment was restarted or reset, so the bar keeps the text it shows ([A108-7](lesson-environment.md#A108-7)). In both F2.1 is set again when it showed at the press | stays on "Действия", where the menu or the dialog returned it at the press | FU39 |
+  | <a id="B38"></a>B38 | the status bar actions "Повторить", "Запустить снова" (F8, F10), "Переподключиться", "Открыть здесь", "Открыть новый сеанс" (F9) | "Повторить", "Запустить снова": the start, and after a start that succeeded the ticket; "Переподключиться": the ticket and the tries of the reconnect cycle it starts; "Открыть здесь", "Открыть новый сеанс": the ticket | stays removed: it went at the press with the state it started, and A108-7 shows none in the session-expired state | the start, or the ticket of "Переподключиться", "Открыть здесь" or "Открыть новый сеанс", answered 401: the status bar shows the text of the current state at the answer, "Подробности" included, without its status action, by the notes rule of [A456-2](lesson-environment.md#A456-2), announced after the alert ("Two live texts from one 401" above); nothing was started or connected, so that is the state whose action was pressed (failed, stopped, reconnect-failed, taken-over, shell-exited), unless another request changed it while the press was pending; "Проверить" has the reason of that state; after "Повторить" or "Запустить снова" "К окружению" comes back after "Проверить" when the environment does not run at the answer, because B22 removed it at the press (`checks.md` "Background changes and focus", B38). The ticket after a start that succeeded answered 401: the environment runs, so the bar keeps "Окружение работает" ([A108-7](lesson-environment.md#A108-7)) and "К окружению" does not come back. In both F2.1 is set again when it showed at the press | where "Focus when an activated control removes itself" (below) put it at the press; not moved by the 401 | FU39 |
+
+  Pointing here with no row yet: "Продолжить работу" (F10.2; the warning goes at the press, so the re-set is
+  the whole answer, and FU39 builds it), the quiz load's "Повторить" (#36), the mentor controls (#37,
+  [A71-7](#A71-7)) and "Повторить" of the attempt history (F19, #35): the re-set above binds each now; what
+  the control shows after its 401 is its row, added when that flow is built.
 - **Focus after a background change** (the one rule; every flow points here). When a change the learner did not
   make on the focused element (a quiz send's answer, a run's end or a check's result, a re-read when the
   browser tab becomes visible, attaching to a running run, a stream drop or reconnect, the environment
@@ -297,7 +367,10 @@ A menu item in "Действия" carries its reason as a second line inside the
   1. the Квиз panel: the quiz result block, or the send error after a failed send (`quiz.md`); the focus move
      into the panel also removes the quiz notice;
   2. an open check row panel in Проверки ("Пройти квиз" after a pass or close, "Подробности"): that row's own
-     disclosure button, which is never removed (the rows are the lesson's counted checks);
+     disclosure button, which is never removed (the rows are the lesson's counted checks); the check-state
+     error in Проверки ("Повторить" or its heading, replaced when a check-state read succeeds, `checks.md` B29;
+     #406): the Проверки panel heading "Проверки" (`tabindex="-1"`), which is rendered with the panel in every
+     state;
   3. "Проверка" ("К окружению", "Переподключиться", "Открыть результаты"): its R3 landing as it now is,
      "Проверить", which R1 never removes;
   4. "Окружение": the R3 table row for its new state; from #40, when the editor frame held focus and the
@@ -316,7 +389,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   next reached. A change that removes nothing focused moves no focus. When the budget confirmation closes
   because of such a change, focus moves to "Проверить" first and the status text is set after (#69's
   `checks.md` B6, B23), because the page behind an open modal is inert. Every such transition of the checks
-  is listed with its focus target in `checks.md` "Background changes and focus" (B1-B26), from #37 the
+  is listed with its focus target in `checks.md` "Background changes and focus" (B1-B35), from #37 the
   mentor controls' in [A71-7](#A71-7) and [A71-8](#A71-8). The same order
   resolves a return target that is gone (next bullet).
 - Focus when a focused alert disappears: after "Продолжить работу" (F10.2) focus returns to the element
@@ -332,9 +405,12 @@ A menu item in "Действия" carries its reason as a second line inside the
   The quiz notice disappears, silently, when the Квиз panel becomes shown, when focus or a pointer press
   moves into the shown panel, or when "Отправить ответы" starts a send; a later away-answer replaces it in
   the same container (only its title text, so focus on "Открыть квиз" stays). If focus is in it when it
-  goes (read at `pointerdown`): a press on a focusable element in the panel (`tabindex="-1"` targets
-  included) moves focus to that element by script ("Отправить ответы": the busy button); any other trigger
-  moves focus to the quiz result block or send error ("Открыть квиз"'s target, `quiz.md` "Quiz notice
+  goes (read at `pointerdown`): a press on any focusable element in the panel keeps that element's own focus
+  rule: a control that changes the view ("Назад", "Далее", "К отправке", "К вопросу 1", a navigator question
+  button, a summary entry) moves focus where it always does (the new question's heading or first option, or
+  "Перед отправкой"), and every other element ("Отметить вопрос", an option, the review switch, "Ответ и
+  пояснение", "Отправить ответы", `tabindex="-1"` targets included) takes focus by script ("Отправить ответы":
+  the busy button); only a trigger that is not such a press moves focus to the quiz result block or send error ("Открыть квиз"'s target, `quiz.md` "Quiz notice
   (P9)").
 - Focus when an activated control removes itself (R1 and R2 share this rule; R1 keeps a blocked control in
   place, so this is only about a control the new state replaces): a status-bar action ("Повторить",
@@ -356,13 +432,14 @@ A menu item in "Действия" carries its reason as a second line inside the
   | catalog course error | the course h1; `<title>` the course title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson course error | the lesson h1; `<title>` the lesson title | the error h1; `<title>` "Не удалось загрузить курс" | the not-found h1; `<title>` "Страница не найдена" |
   | lesson text load error | the reloaded tab panel; `<title>` unchanged | the error heading "Не удалось загрузить текст урока" (h2, `tabindex="-1"`, the Alert title, in the tab panel); `<title>` unchanged | - (the course was read) |
+  | lesson check state (Проверки tab, from #34; #406) | the Проверки panel heading "Проверки" (h2, `tabindex="-1"`, B25's target); `<title>` unchanged | the error heading "Не удалось загрузить результаты проверок" (h3, `tabindex="-1"`, the Alert title, under the panel heading); `<title>` unchanged; a 401 is not a failure here: `checks.md` B35 | - (the course was read) |
   | lesson attempt history (F19, from #35; #72) | the history heading "История попыток" (h3, `tabindex="-1"`); `<title>` unchanged | the error heading "История попыток недоступна" (h3, `tabindex="-1"`) | - (the course was read) |
   | quiz load error (from #36) | the quiz panel heading (the check title); `<title>` unchanged | the error heading "Не удалось загрузить квиз" (h3, `tabindex="-1"`, the Alert title, under the panel heading); when the guard keeps focus where it is and the Квиз panel is shown, the quiz load status container says "Не удалось загрузить квиз" (list above, `quiz.md` "Loading"); `<title>` unchanged | - (the course was read) |
 
   The not-found h1 (`tabindex="-1"`) is the target in the last column because it is the heading of what
   replaced the block and it is read before "Открыть курс" (from #220 where [A218-12](#A218-12) shows it); the not-found page reached any other way does not
   move focus. Every "Fails again" target is a heading with `tabindex="-1"` that names the error (in the
-  course, text and quiz load errors the Alert title itself, in the catalog `#state-course-error`
+  course, text, quiz load and check-state errors the Alert title itself, in the catalog `#state-course-error`
   composition, `.alert-title` sized `text-sm`; in the progress and history rows the section heading; from
   #220 the targets of [RO2](#RO2), [RO5](#RO5) and [RO7](#RO7)), and
   never "Повторить" itself, because focus on an element that already has it fires no focus event (HTML focusing steps), so a screen
@@ -384,7 +461,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   When it is judged:
   [RG1](#RG1). The block: until #220 the dashboard course error's Alert and the dashboard progress section;
   `main` for the catalog and lesson course errors (from #220 the dashboard and catalog blocks: [RG2](#RG2));
-  the text load error's tab panel, the F19 history section, and for the quiz the Квиз tab panel (its
+  the text load error's tab panel, the Проверки tab panel for the check-state error (#406), the F19 history section, and for the quiz the Квиз tab panel (its
   heading, which the loading state focuses, included). Because a learner who moved on before the answer must not be pulled back: two panes,
   "Повторить" pressed, then a click into the terminal; a Shift+Tab to the top bar or the Квиз tab, whose arrow
   keys then keep working; an open menu, whose focus trap (Radix `FocusScope`) would fight a script focus move
@@ -396,7 +473,7 @@ A menu item in "Действия" carries its reason as a second line inside the
   load status container says it (list above); a dashboard re-read from #220: [AN1](#AN1). The guard covers the "Loads" and "Fails again" columns; the
   not-found column keeps its statement here and is #95's (FU1). Sign-in's "Повторить" sends the form, so focus moves to "Войти", which reads "Входим..." (R1
   row).
-- Focus never falls back to `body`.
+- Focus never falls back to `body` inside a page; across a navigation to another page: [NV6](#NV6).
 
 ### R3: the `F6` cycle and where focus lands
 
@@ -453,7 +530,7 @@ below) is no stop.
 | Окружение | two panes: taken over | "Открыть здесь" |
 | Окружение | two panes: reconnect failed | "Переподключиться" |
 | Окружение | two panes: shell exited | "Открыть новый сеанс" |
-| Окружение | two panes: session expired (F2.1) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
+| Окружение | two panes: session expired (F2.1 after a 401 to a request of this region: F9 error states, R2 [B37](#B37), [B38](#B38)) | the landing of the state whose text the status bar keeps, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` [A108-7](lesson-environment.md#A108-7)) |
 | Окружение | the M0 lesson; a lesson without the `workspace` field | no stop: the region does not exist |
 
   In the status bar the order is status action, "Подробности", "Действия", then the tab list Терминал /
@@ -475,14 +552,15 @@ below) is no stop.
   "Открыть курс", until #220; from #220 the "Rules (#218)" row "Tab order in `main`, `F6`"; catalog: the first module link or "Повторить"; not-found: "Открыть курс"); with nothing
   focusable in `main` ("В курсе пока нет готовых уроков"; not-found while the course id is unknown), on
   `main` itself (`tabindex="-1"`). The lesson page whose course cannot be read follows this bullet too:
-  its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in has no top bar and no
+  its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in, sign-up and reset-password have no top bar and no
   cycle; `F6` keeps its browser meaning there. Tab order alone also reaches everything on these pages.
 
 ### R4: landmarks, skip link and Tab order
 
 - Every page has one `main` (in a handover of [Loading on arrival (#302)](#loading-302), [LD2](#LD2) bounds the
-  frames with none; on a document load and after every other navigation this bullet holds as written, and FU31
-  measures what other client navigations show); "Верхняя панель" and "Уведомления" are outside it. On the lesson page `main`
+  frames with none, and in an NV4 traversal LD2 as [NV4](#NV4) reads it; in every other navigation interval of
+  [Between a navigation and its response (#335)](#nav-335), [NV1](#NV1) bounds them; on a document load this
+  bullet holds as written); "Верхняя панель" and "Уведомления" are outside it. On the lesson page `main`
   holds the regions "Урок", "Проверка" and "Окружение" (regions inside `main`), except when the course
   cannot be read: then `main` holds only the course error (F7 error states) and none of the three regions
   exists (R3).
@@ -567,12 +645,14 @@ attempts, weak topics and attempt history (#35; every member by release: "Progre
 no shipped runner is not listed, not run and not counted in "Пройдено: N из M" or in the lesson status
 (assumption A19, now ADR-0007 "Amended by #101", rule 1: such a check is "reported as not counted, never run
 and part of no count"; the check-state read lists it with `isCounted: false`, and the UI leaves it out): v1
-runs `command` checks only (#34); `quiz` arrives with #36, `rubric` with #37, `hidden-task` with #39,
-`bug-hunt` with an issue not yet filed (P3 in the #50 design notes). A lesson with no check the platform
+runs `command` checks (#34) and `bug-hunt` checks (#75); `quiz` arrives with #36, `rubric` with #37,
+`hidden-task` with #39. A lesson with no check the platform
 runs (no counted check) renders as a lesson with no checks: no check bar, no Проверки tab; from #34 it shows
 the line "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса" under the header
 (`checks.md` "A lesson with no counted check"). The dashboard skips it (#101 D6, `dashboard.md` "Rule for "next
-lesson""), and the catalog lists it like any lesson. Release states
+lesson""), except that from #34, when its module's row is in the count form, that row's module row caption
+includes it in the number of the module's lessons the platform does not check yet (`progress.md` "Module row
+caption (#308)", "When it shows"); the catalog lists it like any lesson. Release states
 of the lesson page (the M0 lesson, v1): `lesson-environment.md`, "Lesson page by release".
 
 **Before the catalog ships (#30).** No control whose target is a `/courses/...` route is shown until #30
@@ -595,6 +675,7 @@ The one exception is a course state, not a page: "Course id unknown" below.
 | before #30 (as #29 shipped) | dashboard | "Академия", "Главная", user menu | "Верхняя панель" ("Академия"); "Уведомления" ("Войти снова", only with the alert); `main` (`main` itself, nothing focusable) |
 | from #30 until #220 | dashboard, catalog, lesson, not-found | "Академия", "Главная", "Курс" (left out on all four while the course id is unknown), user menu | R3: lesson page regions; other pages "Верхняя панель" ("Академия"), "Уведомления", `main` |
 | from #220 (#218) | dashboard, catalog, lesson, not-found | [A218-3](#A218-3) | as from #30 |
+| from #223 | the above and account | [A218-3](#A218-3); the user menu also holds "Аккаунт" | as from #30; account `main` lands on the "Имя" field |
 
 "Главная" carries `aria-current="page"` on the dashboard, "Курс" on the catalog; the lesson page and
 not-found put `aria-current` on neither top-bar link. `F6` lands on "Академия" in "Верхняя панель" in
@@ -729,7 +810,7 @@ depends on the course, so "Several courses (#218)" is unchanged.
   "Повторить" and the ladder's controls. During a run that includes the check, none of its mentor controls,
   block or ladder is rendered, as its grader message is not (`checks.md` "Open panel by status word"); when
   one of them held focus: R2 "Focus after a background change". A call and a run never overlap: while a
-  call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа ментора" (after "Результат проверки ещё не получен" in R1's order,
+  call runs on a check that is not closed, "Проверить" is `aria-disabled` with "Дождитесь ответа ментора" (after "Результат проверки ещё не получен" and "Сначала войдите снова" in R1's order,
   and winning over the environment reasons as "Дождитесь окончания проверки" does; it never meets that
   reason or "Проверки завершены", which leave no such check), and the server refuses a run then, and such a
   call during a run (A71-13 item 3). So the result a call answers stays its check's latest until the call
@@ -807,7 +888,8 @@ ones.
 ### Decisions
 
 - <a id="A218-1"></a>**A218-1. The dashboard is the course list.** `/` shows one course block per course
-  of the root; no other page or route lists courses, except "Другие курсы" ([A218-14](#A218-14)). Because
+  of the root; no other page or route lists courses, except "Другие курсы" ([A218-14](#A218-14)) and,
+  from #223, "Мои курсы" on the account page (`accounts.md` F26.3), which Stepan asked for. Because
   for few courses the dashboard already answers "what next", as on Coursera and Open edX (#218 research
   §5).
 - <a id="A218-2"></a>**A218-2. The Card course.** At most one "Следующий урок" Card: the next lesson of the
@@ -831,7 +913,7 @@ ones.
   course keeps one layout (FU21).
 - <a id="A218-7"></a>**A218-7. The course name.** `course.yaml` `title`, as is, wherever one course is
   named: the Card, the block heading, the course crumb, the catalog h1 and `<title>`, the "Другие курсы"
-  links, the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
+  links, the "Мои курсы" lines (from #223), the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
   [ES10](#ES10).
 - <a id="A218-8"></a>**A218-8. The course crumb.** The breadcrumb reads course name / module title / lesson
   title, with no "Главная" crumb, because the top bar already links home (NN/g, #218 research §5).
@@ -862,7 +944,7 @@ ones.
 | Tab order in `main`, `F6` | the Card's button ("Начать" / "Продолжить", or "Открыть курс" in the end Card); per block in list order (readable and empty forms) its heading link, next-lesson link, module rows; from #35 the "Последние попытки" rows, then the "Где трудно" rows; error states: [ES12](#ES12). `F6` to `main` lands on the first of these; a block is no `F6` stop |
 | course of each control | dashboard: the Card's controls the Card course, a block's controls its course, an F18.3 or F18.4 row its lesson's course; catalog, lesson and not-found (the environment-rejected "Открыть курс" included): the URL's course, except the "Другие курсы" links |
 | course crumb landing | the R3 table's "the breadcrumb "Курс"" is the course crumb ([A218-8](#A218-8)): `F6` to "Урок" lands on it in two panes or full width; in one-pane mode `F6` lands on the switch tab "Урок" and the course crumb is the next Tab |
-| ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
+| ways to a catalog (WCAG 2.4.5) | its block heading link, and the course crumb of its lessons or "Другие курсы" ([A218-14](#A218-14)); from #223 also its "Мои курсы" line; one course with no `ready` lesson: the small-site note of Understanding 2.4.5; error form: [ES1](#ES1) |
 | URLs | routes unchanged (`/courses/[courseId]`, `/courses/[courseId]/lessons/[lessonId]`); the course id is the directory name (`courses.md` Q1); no `/courses` route (not-found way (1), `courses.md` Q8); the not-found ways: page inventory |
 
 ### Loading on arrival (#302)
@@ -913,15 +995,17 @@ ones.
   `main` and the first Tab after the skip link land on `main` itself in `loading` and `attempts-loading`; R3:
   nothing focusable) and the document-load check of AC68: seven Skeletons (#270 E1, until #35; from #35 also for
   F18.3-F18.5, `loading` and `attempts-loading`), each under `aria-hidden`, until the content.
-  `dashboard-loading.test.tsx` already checks the h1, the empty container, no Tab stop and the seven hidden
-  Skeletons of `loading.tsx`. LD1-LD5 are not required there, each for its reason. LD1 asks for the loading state
-  per activation, and the document load already streams it (#270 E1). LD2, LD3 and LD5 bound what a client
+  The Skeletons are `DashboardLoadingBody` (`components/dashboard/loading-body.tsx`), the Suspense fallback in the
+  dashboard page since #334, which removed `loading.tsx`; `dashboard-loading.test.tsx` checks the h1, the empty
+  container, no Tab stop and the seven hidden Skeletons of that fallback. LD1-LD5 are not required there, each for
+  its reason. LD1 asks for the loading state per activation, and the document load already streams it (the page's
+  Suspense fallback; #270 E1 checks it). LD2, LD3 and LD5 bound what a client
   navigation does between two pages, so they have nothing to bound here. LD4's h1, status container, `aria-hidden`
   and nothing focusable are the rules just named, in force already; its `<title>` clause serves the route announcer,
   which speaks only at a router tree change and so never on a document load (the browser takes the new document's
   own title). Only the clause of LD4 that would be new there, one set of Skeletons that stays the same elements
-  until the content with no other state between, is measured by nobody yet; it is FU31's question, together with
-  focus and announcement after a document load.
+  until the content with no other state between, was FU31's question, together with focus and announcement after a
+  document load; #335 settled that clause as [NV8](#NV8), which FU35 checks on #334's build.
 - Back or Forward to `/`: FU31, because the press is in the browser's own controls, so no page handler marks the
   activation's time and AC68 could not time a handover, and Next may answer it from its router cache (#302
   research, spike S9, unmeasured).
@@ -930,15 +1014,130 @@ ones.
   Skeletons over the learner's own dashboard) is a choice that needs the measurement. "Повторить" is a refresh,
   not an activation.
 
-FU30 builds what the app does not meet yet.
+FU30 (#334) built what AC68 checks, and names a handover outside it in which the app can still miss [LD3](#LD3).
 
 | Id | Rule | Why |
 |----|------|-----|
-| <a id="LD1"></a>LD1 | The loading state shows in every handover until its end, unless the content renders first, whether or not the link's prefetch of `/` has ended before the activation. "Shows" means [LD2](#LD2)-[LD5](#LD5) hold for the handover. A change that only makes one kind of handover rarer (an earlier, longer or renewed prefetch) does not meet the rule, because the rule holds per activation | AC68's "while the dashboard loads" names no trigger, so it already covered every activation; #270 met it after the prefetch and showed a page with no `main` when the click comes before the prefetch ended. That handover may be the usual keyboard path: per the Next 16.4.3 source a prefetch entry expires after 5 min and only hover or touch renews it, not focus, and every "Повторить" (a router refresh) drops it (#302 research, section 1; unmeasured, FU30 measures it). Scoped to "after the prefetch ended", the rule would leave that path with no loading state and no test |
+| <a id="LD1"></a>LD1 | The loading state shows in every handover until its end, unless the content renders first, whether or not the link's prefetch of `/` has ended before the activation. "Shows" means [LD2](#LD2)-[LD5](#LD5) hold for the handover. A change that only makes one kind of handover rarer (an earlier, longer or renewed prefetch) does not meet the rule, because the rule holds per activation | AC68's "while the dashboard loads" names no trigger, so it already covered every activation. The early case is an activation while the page prefetch of `/` (AC68 defines it) is in flight. #270 met the rule after the prefetch and, in #270's runs, showed a page with no `main` in the early case; from #309 until #334 that state was an empty `main` (#334 research, section 1, on the build #334 started from). #334's shipped shape showed the loading state in the early case (#334 research, section 3), with the known limit in FU30 "Settled by #334". #302 feared the early case was the usual keyboard path, because it read that a prefetch entry expires after 5 min, that focus does not renew it and that a "Повторить" drops it (#302 research, section 1). #334 measured that it is not: after an expiry, Tab to "Главная" sends no request and Enter sends only the navigation, and the loading state came at 22 to 26 ms (a #334 trial build with an in-page Suspense that kept `loading.tsx`, read not held); a "Повторить" starts a new page prefetch of `/` that ended 14 to 24 ms later, so only an activation inside that window is early. The early case comes with the first viewport entry after a load, a hover, or right after a refresh (#334 research, sections 2 and 5). Scoped to "after the prefetch ended", the rule would leave the early case with no loading state and no test |
 | <a id="LD2"></a>LD2 | At most one `main` (R4) in every frame of a handover: the previous page's, or the dashboard's in the loading state or with the content. Frames with the top bar and no `main` total at most 100 ms per handover | without `main` the skip link has no target (R4), `F6` finds only "Верхняя панель" (R3), the dashboard status container is absent ([ES6](#ES6)), and the page is a frame-only skeleton, which NN/g advises against (#302 research, section 5). 100 ms is Nielsen's limit for a response felt as instantaneous (research, section 5): a shorter gap reads as the swap itself, too short to read or to act on by choice. A bound of zero would forbid even one frame of the router's swap, which nobody can see, and would make the rule untestable at a 16.7 ms frame |
 | <a id="LD3"></a>LD3 | The first frame of the loading state or the content comes at most 1 s after the activation; until then the previous page's `main` may stay, and no later frame of the handover shows it | Nielsen's 1 s limit keeps the flow of thought, and under 1 s no loading indicator is needed (NN/g, research, section 5); past it, a page that does not change gives no sign that the press worked, because the top bar links give no pending feedback (not designed here, FU31). Once the dashboard has shown, the previous page coming back would read as the press undone |
 | <a id="LD4"></a>LD4 | In a handover, the loading state's `main` holds the h1 "Главная", the dashboard status container ([ES6](#ES6)), empty, and the Skeletons (`aria-hidden`), nothing focusable, so the skip link and `F6` to `main` land on `main` itself (R3, AC66). The page `<title>` is "Главная" in every frame of a handover's loading state. Every frame of the handover with the dashboard's `main` shows the loading state or the content, and from the first frame of the loading state until the content the Skeletons are the same elements, in the same number and boxes: no Skeleton replaced, no other state between | [ES6](#ES6) puts the container in every state, so [AN1](#AN1) never writes into a container inserted with its text (R2); a swap from one set of Skeletons to another shows nothing new, restarts the pulse and reads as a flash. The title names the page shown (WCAG 2.4.2): the previous page's title would name a page that is gone, and the router announces the title only when it has changed at a router tree change ([LD5](#LD5)), so a title that changes only with the content may never be announced |
-| <a id="LD5"></a>LD5 | Nothing on the page moves focus during a handover. Until the learner moves focus, `document.activeElement` stays the element the activation left it on, and becomes `body` only when that element leaves the document with the previous page's `main`. After Enter or a click in Chromium that element is the activated link; a mouse click in Safari or Firefox does not focus a link, so there it is whatever had focus before (R2's retry text, MDN "Clicking and focus"). After a learner's move (Tab, `F6`, the skip link) focus stays where the learner put it, or `body` once that element has left the document with the previous page's `main`, including on `main` across the swap from the loading state to the content (#309). The page adds no announcement: the Skeletons are hidden and the status container stays empty ([AN1](#AN1) writes it only after a re-read). In a handover that shows the loading state or the content, the router's route announcer says "Главная" once, no later than the frame after [LD3](#LD3)'s first frame of the loading state or the content, so at most 1 s plus one frame after the activation, and nothing else from the activation until the later of the handover's end and 1 s plus one frame after the activation, also when that announcement comes after the handover's end | the top bar is shared by every page, so the link stays mounted, and the app moves focus on no client navigation (#302 research, section 2); a focus move on the dashboard alone would make it unlike every other page, and focus after a navigation on every page is FU31's question. A learner's own move is not the page's: the skip link and `F6` land on `main` itself in the loading state ([LD4](#LD4), AC66), and main's e2e "main keeps focus when the dashboard replaces the loading fallback of a held navigation to / (#309)" checks that `main` keeps that focus when the content replaces the loading state. With focus kept and nothing added, the announcer is the only sign without sight that the press worked (WCAG 4.1.3). Per Next 16.4.3 `client/components/app-router-announcer.js` it reads `document.title` in an effect on each router tree change and, when that title differs from the one it read at the last tree change, sets it as its text; setting the text it already holds changes nothing, so nothing is spoken. [LD4](#LD4)'s title therefore gives exactly one announcement when, at the activation, neither the title the announcer last read nor the text it holds is "Главная". This design cannot guarantee that. It holds when the previous page's title reached the announcer at a tree change, but Next 16.4.3 streams metadata on client navigations too (`server/base-server.js`, `shouldServeStreamingMetadata`, true for every user agent that is not an HTML-limited bot), and the catalog and lesson titles come from async `generateMetadata`, so after a client navigation from `/` (the dashboard, the Card, a lesson) that title may land after the tree change and the announcer may still hold "Главная". The requirement stays: AC68 reaches the previous page by a document load and by a client navigation from `/`, FU30 stops if no mechanism meets it there (stop item 2), and the cause, outside the dashboard, is FU33. The announcement is bounded from [LD3](#LD3)'s first frame and by time, not by the handover's frames: the announcer reads the title in an effect after the tree change and renders its text on the next commit, which the rule allows one frame for, so a loading frame at LD3's 1 s limit allows the announcement at 1 s plus one frame; when the read is fast enough that the content comes with no loading frame, it lands after the content frame that ends the handover |
+| <a id="LD5"></a>LD5 | Nothing on the page moves focus during a handover. Until the learner moves focus, `document.activeElement` stays the element the activation left it on, and becomes `body` only when that element leaves the document with the previous page's `main`. After Enter or a click in Chromium that element is the activated link; a mouse click in Safari or Firefox does not focus a link, so there it is whatever had focus before (R2's retry text, MDN "Clicking and focus"). After a learner's move (Tab, `F6`, the skip link) focus stays where the learner put it, or `body` once that element has left the document with the previous page's `main`, including on `main` across the swap from the loading state to the content (#309). The page adds no announcement: the Skeletons are hidden and the status container stays empty ([AN1](#AN1) writes it only after a re-read). In a handover that shows the loading state or the content, the router's route announcer says "Главная" once, at most 1 s plus one frame after the activation, and nothing else from the activation until the later of the handover's end and 1 s plus one frame after the activation, also when that announcement comes after the handover's end. This time bound, not [NV7](#NV7)'s bound of the frame after the arrival frame, binds the announcement in a handover and in an [NV4](#NV4) traversal | the top bar is shared by every page, so the link stays mounted, and the app moves focus on no client navigation (#302 research, section 2); a focus move on the dashboard alone would make it unlike every other page, and focus after a navigation on every page is FU31's question. A learner's own move is not the page's: the skip link and `F6` land on `main` itself in the loading state ([LD4](#LD4), AC66), and main's e2e "main keeps focus when the dashboard replaces the loading fallback of a held navigation to / (#309)" checks that `main` keeps that focus when the content replaces the loading state. With focus kept and nothing added, the announcer is the only sign without sight that the press worked (WCAG 4.1.3). Per Next 16.4.5 `client/components/app-router-announcer.js` it reads `document.title` in an effect on each router tree change and, when that title differs from the one it read at the last tree change, sets it as its text; setting the text it already holds changes nothing, so nothing is spoken. [LD4](#LD4)'s title therefore gives exactly one announcement when, at the activation, neither the title the announcer last read nor the text it holds is "Главная". This design cannot guarantee that. It holds when the previous page's title reached the announcer at a tree change, but Next 16.4.5 streams metadata on client navigations too (`server/base-server.js`, `shouldServeStreamingMetadata`, true for every user agent that is not an HTML-limited bot), and the catalog and lesson titles come from async `generateMetadata`, so after a client navigation from `/` (the dashboard, the Card, a lesson) that title may land after the tree change and the announcer may still hold "Главная". The requirement stays: AC68 reaches the previous page by a document load and by a client navigation from `/`, FU30 stops if no mechanism meets it there (stop item 2), and the cause, outside the dashboard, is FU33. The announcement is bounded by time only, not by [LD3](#LD3)'s first frame or by the handover's frames, because no number of frames is guaranteed: React runs the effect that reads the title in a task of its own after the commit of the tree change, and the render of the text it sets in another, and the browser can render a frame before each, so #400 recorded the text two frames after LD3's first frame and found nothing in React or Chromium that limits the count (#400 research, sections 2 and 3, on Next 16.4.5). The same reason holds against [NV7](#NV7)'s bound of the frame after the arrival frame, so in a handover and an [NV4](#NV4) traversal the announcement meets LD5's time bound instead. The bound is LD3's 1 s, because the announcement is the sign without sight that the press worked, which LD3 gives on screen within 1 s; #400 measured it at most 254 ms after the activation in 408 handovers, a 4x CPU throttle included. "Plus one frame" because the rule is checked on rendered frames, and a text set just before 1 s shows first in the frame after it. The content can come before the announcement, with or without a loading frame, so "nothing else" runs to the later of the handover's end and 1 s plus one frame |
+
+### Between a navigation and its response (#335)
+
+<a id="nav-335"></a>What every page with the top bar shows from a navigation until the target page has rendered,
+and where focus and announcements go on every arrival. Each rule is stated only here; R2, R4, `dashboard.md` F4,
+FU31 and the follow-up drafts name it by id. "Research §n" and the Next facts N1-N10 cite
+`plans/335-nav-loading-research.md` (a working note like the #50 ones), read on Next 16.4.5, the version `main` pins
+since #329. FU34 and FU35 build what the app does not meet yet. Terms (Vocabulary row "navigation interval (#335)"):
+
+- The **path** of a URL is that URL with its query and its fragment removed. Two URLs name the same page when their
+  paths are equal; the query and the fragment name a view or a place inside it (a lesson's tab, a heading).
+- The **shown URL** is the URL of the page whose `main` is shown, with its fragment removed and its query kept
+  ("Войти снова" and a reload need the lesson's tab), so its query always names the view shown. It is set in each
+  frame in which a `main` other than the last one shown appears (a document load's first frame with a `main`, an
+  arrival frame) to the tab's URL (`location.href`) in that frame, fragment removed; after that only the page shown
+  changes it, by changing its own view: in v1 only a lesson tab selection (the only control of the app that writes
+  the URL itself, research §2), which sets the shown URL's `tab` to the tab selected in the frame that shows its
+  panel, whether or not [NV9](#NV9) binds, and writes that URL into the tab's URL only while NV9 does not bind. A
+  fragment, a `popstate`, the start of a navigation and a "Повторить" never change it. The path of the tab's URL
+  differs from the shown URL's path only from a traversal's start until a `main` other than the page left's appears,
+  because the browser changes the tab's URL at `popstate` and the target page shows later, while a link navigation
+  changes the tab's URL with the frame that shows the target (research N5). With equal paths, the tab's URL, fragment
+  removed, differs from the shown URL only after an in-page traversal to an entry with another query (a tab selected
+  while NV9 bound included), until the frame after its `popstate`, by which [NV5](#NV5) has the page write the shown
+  URL's query onto that entry.
+- A **fragment link** is a link whose `href` attribute is `#` and an id: in v1 the skip link (`app/layout.tsx`), the
+  catalog's module links and the lesson's table of contents, all plain anchors. It names a place in the page shown.
+  A press on it is no navigation: focus and scroll go where that page's rule sends them (R4 for the skip link,
+  catalog AC2 for a module link, the table of contents its section heading). While [NV9](#NV9) does not bind, the
+  URL and history change as the browser changes them: the skip link and a module link add an entry with the fragment
+  (after the skip link on `/` the tab's URL is `/#main`); the table of contents adds none once hydrated. While NV9
+  binds: [NV9](#NV9).
+- A press, not left to the browser ([Loading on arrival (#302)](#loading-302)), on any link other than a fragment
+  link and "Выйти" (below) is one of the following, by the path of the link's URL against the shown URL's path. A `Link` whose URL has the path of the page
+  shown and a query or a fragment is not designed here: none in v1 points to the page it is on.
+
+  | Path of the link's URL against the shown URL's path | a Next `Link` that has hydrated | a plain anchor, or a `Link` before it has hydrated |
+  |---|---|---|
+  | different | link navigation (a client navigation, research N1, N2) | the browser loads the URL as a new document: a document load when that page has the top bar ("Войти снова" loads sign-in) |
+  | equal | press of [NV5](#NV5) | as in the row above |
+
+  So "Академия" or "Главная" (`/`), once hydrated, pressed while the dashboard is shown (the tab's URL `/` or
+  `/#main`) is a press of NV5, and pressed while any other page is shown a link navigation, also while the tab's URL
+  is already `/` (a traversal to `/` that has not arrived); before hydration either press is a document load. The
+  dashboard's module rows (`course-progress.tsx`) and the lesson's module crumb (`lessons/[lessonId]/page.tsx`) are
+  `Link`s to `/courses/<id>#<moduleId>`, a catalog, pressed on another page: link navigations like any other, whose
+  target page is the catalog and whose arrival frame is the first with the catalog's `main`; the shown URL after it
+  is the catalog's URL without the fragment, and the module heading focus of catalog AC2 is its arrival move
+  ([NV6](#NV6)). Every link the app renders in v1 falls in one category (grep of `apps/web` for `<Link`, `<a `
+  and `href=`): fragment links (the skip link, the catalog's module list, the lesson's table of contents); `Link`s
+  by the table ("Академия", "Главная"; the dashboard's block heading, next-lesson link, module rows and Card; the
+  catalog's rows, prerequisite links and "Другие курсы"; the lesson's course and module crumbs, prerequisite alert
+  and the environment panel's "Открыть курс" when the environment is rejected; the not-found page's "Открыть
+  курс"), each to another page's path except "Академия" and "Главная" on the dashboard; plain anchors by the table's last column ("Войти снова", the lesson's sources and the
+  links of lesson Markdown, which in v1 all leave the app: no lesson text in `course/` links to an app path or
+  a fragment). "Выйти" is none of them: its handler cancels the default and a server action redirects to sign-in,
+  which has no top bar and is not designed here. A link navigation's **start** is the link's `click` event time
+  (Enter dispatches `click` too). In v1 the only links to `/` are "Академия" and "Главная" (research §2), so every
+  link navigation to `/` is a handover.
+- A **traversal** is a Back or Forward (the browser's buttons, Alt+Left, Cmd+[, a swipe) to an entry of the same
+  document whose URL's path differs from the shown URL's path, whatever way the entry was made (a link navigation, a
+  fragment link, a tab selection that rewrote it). Its **start** is the `popstate` event's time; [NV3](#NV3) requires it
+  to show that entry's page. Every other Back or Forward is no traversal:
+  - to an entry of the same document whose URL's path equals the shown URL's path: an **in-page traversal**, no
+    navigation, bound by [NV5](#NV5). In v1: between `/#main` and `/` while the dashboard is shown; between two
+    entries of one lesson that differ in `?tab=` (the skip link adds an entry, a tab selection then rewrites its
+    `?tab=`); between two of a catalog's module entries; a second Back or a Forward during a traversal that has not
+    arrived, to an entry of the page left (the Forward back to the entry the held Back left);
+  - to an entry of another document: a document load when the browser loads it anew, or a restore from the
+    browser's own back-forward cache (`pageshow` with `persisted`, research N5), which is not designed here (FU34, stop 6).
+- An **NV4 traversal** is a traversal to `/` from another page whose `popstate` comes after the app has hydrated.
+  One whose `popstate` comes before hydration can show its target only after hydration, if at all (research N5);
+  [NV4](#NV4) says what binds each.
+- A **document load** is a page with the top bar appearing in a new document: sign-in's return to `next`, a reload,
+  an address typed or opened, a press the press table gives to the browser, a Back or Forward to an entry of another
+  document that the browser loads anew (not a restore from its back-forward cache). The browser replaces the whole
+  document.
+- A **navigation interval** lasts from the start of a link navigation or a traversal to its **end**. The **page
+  left** is the page shown at the start, known by its `main` element; the **target page** is the page at the link's
+  or the entry's URL. The **arrival frame** is the first frame after the start that has a `main` other than the page
+  left's. Every page renders its own `main` (the dashboard's in its layout, research §1), so the target page's is a
+  new element (FU34, stop 3). The interval ends at the first of: its arrival frame; the first frame of Next's own
+  error page, known by its own element as in [Loading on arrival (#302)](#loading-302); the start of another link
+  navigation or traversal of this tab; for a traversal, an in-page traversal that [NV5](#NV5) says ends it; the page
+  left's `pagehide` event (a document load, or any other navigation of this tab to a new document). An interval
+  **arrives** when it ends at its arrival frame; one that ends any other way has no arrival. A handover's interval
+  and an NV4 traversal's arrive at the first frame with a `main` other than the previous page's, which is
+  [LD3](#LD3)'s first frame of the loading state or the content when the dashboard's `main` comes first; the handover
+  goes on to its own end, the content. A press left to the browser, a fragment link, a press of [NV5](#NV5), a lesson
+  tab selection (a URL write that adds no history entry), the query write of [NV5](#NV5) after an in-page traversal,
+  a "Повторить" (a re-read of the page shown) and the learner's own focus moves (Tab, `F6`) start no navigation and never end one; an
+  in-page traversal starts none and ends only what NV5 says.
+
+| Id | Rule | Why |
+|----|------|-----|
+| <a id="NV1"></a>NV1 | In every navigation interval other than a handover and an NV4 traversal: no frame has more than one `main`; frames with the top bar and no `main` total at most 100 ms; and from the arrival frame on, no frame shows the page left's `main` until the first of the start of this tab's next link navigation or traversal and the document's `pagehide` | the reasons of [LD2](#LD2) and [LD3](#LD3), which set the same bounds for a handover and do not depend on the target page: without `main` the skip link has no target (R4), `F6` finds only "Верхняя панель" (R3), and the page is a frame-only skeleton, which NN/g advises against (research §3); 100 ms is Nielsen's limit for a response felt as instantaneous, and a bound of zero would fail one frame of the router's swap that nobody can see; the page left coming back after the target has shown reads as the press undone |
+| <a id="NV2"></a>NV2 | In a navigation interval whose target page is not `/`, the page left stays shown until the end, except the frames with no `main` that [NV1](#NV1) bounds, and keeps working as it does on its own, except what [NV9](#NV9) stops: nothing replaces or covers it because of the navigation, no loading state and no pending sign on the pressed link or anywhere else. The arrival frame shows whatever the target page renders first: its content, its error state, or a loading state of a part of that page (the lesson's quiz, terminal or editor panels); no target page of this rule has a page-level loading state (the catalog since #336, FU32). No time bound is set; a wait past 1 s returns to design by FU34 stop 2 | the old page, not a page-level loading state, because the lesson has none by design (lesson acceptance: "No v1 state of this page draws a loading skeleton: the text loads with the route"; the busy states of its quiz, terminal and editor panels, `quiz.md` "Loading", `lesson-environment.md` F8.2 and F12.2, are parts of the page and stay as their own rules draw them), the not-found page has none, and the catalog has none since #336 (catalog acceptance, "No loading state (#336)": its course read decides the 404 and must end before any fallback renders), so a rule that gave each target a page-level loading state would design three pages here; and Skeletons that flash on a navigation under 1 s are what NN/g says is not needed (research §3). Keeping the page left is what Next aims at, per the #335 research (N2): a link navigation runs in one React Transition, which keeps revealed content instead of hiding it (research §3); whether the app gets it is FU34 stop 1. No pending sign, because a sign of waiting is a status message (WCAG 4.1.3 names "the waiting state of an application", research §4), so a visual sign alone is not enough, and a non-visual one needs a live container that R2 does not give these pages (a text in "Уведомления" makes it a landmark and an `F6` stop); that cost pays only for waits past Nielsen's 1 s, which nobody has measured, so FU34 stop 2 brings it back with the measurement. No upper bound, because nothing but a frame-only page could replace the page left, which [NV1](#NV1) bounds to 100 ms. "Keeps working as it does on its own" includes a lesson tab selection during a link navigation from that lesson: the navigation still arrives, and the lesson's entry gets the `?tab=` as it would with no navigation under way (FU34 builds it) |
+| <a id="NV3"></a>NV3 | Every traversal shows its target page, whatever way its entry was made, by a client navigation (never a reload of the document), bound by the rules of a navigation interval ([NV1](#NV1), [NV2](#NV2), [NV6](#NV6), [NV7](#NV7), [NV9](#NV9); to `/`, [NV4](#NV4)). A target page with the top bar shows as a read made after the traversal's start renders it at the entry's URL (on a lesson, the tab its `?tab=` names), never a copy kept from an earlier visit (research N6) | the learner cannot see which entries a fragment link added, so a Back that changes the URL and shows nothing reads as a broken button, and leaves the page shown under a URL that names another page. A reload instead is a document load, which [NV6](#NV6) and [NV7](#NV7) bind otherwise (focus where the browser starts it, no route announcement), so that one Back would behave unlike every other. The entry's URL decides the view because the shown URL's query names the view shown, so a reload and "Войти снова" reopen what the learner saw. Today's app misses this rule in three cases: [Known defects (#335)](#nav-335-defects); the mechanism is dev's (ADR-0006). The copy is the page as last rendered: after the learner passes a check, Back to `/` shows a Card naming the lesson just passed, and the catalog a status the server no longer holds, against `dashboard.md` "Rule for "next lesson"" (the dashboard, the catalog and the check bar show one status); F4's loop (the Card, the lesson, a pass, Back) meets it every time, and after "Выйти" a Back may show a signed-in page with no request (research §5, unmeasured). A re-read after showing the copy would change content under the learner with no focus rule (R2's cover changes inside a page, [RR1](#RR1) a "Повторить") and no announcement rule ([AN1](#AN1) says errors only). Cost accepted: Back is no longer instant; the page left stays until the target renders ([NV2](#NV2)), or `/` shows its loading state ([NV4](#NV4)). The prior art on Back as "where I was" (research §5, the Navigation API restoring scroll on a revisit) is about the scroll position, which this rule does not set: FU34 stop 5 |
+| <a id="NV4"></a>NV4 | An NV4 traversal meets [LD1](#LD1)-[LD5](#LD5) as a handover does, read with: the `popstate` event's time for the activation's time; the page left for the previous page; `document.activeElement` at `popstate` for the element the activation left focus on; LD1's prefetch clause and LD5's sentence on Enter and clicks name a link and do not apply. It ends as a handover ends ([Loading on arrival (#302)](#loading-302)), its content comes from a read after the start ([NV3](#NV3)), and [NV9](#NV9) binds the page left as it binds every page shown. A traversal to `/` from another page whose `popstate` comes before the app has hydrated is bound by [NV1](#NV1), [NV3](#NV3), [NV6](#NV6) and [NV7](#NV7), not by LD1-LD5 and not by NV9 | arriving at `/` by Back is the same arrival as by "Главная", so the learner meets one behaviour, and AC68's sampler serves both once it starts at `popstate`, the first event a Back press gives the page (it has no page handler, research §5). A traversal whose `popstate` came before hydration can show its target only after hydration, which is the document load's time, not the navigation's, so LD3's 1 s from `popstate` would fail on correct behaviour; NV1's frames, NV3's read and the focus and announcement of NV6 and NV7 do not depend on that time. NV9 needs a script of the page left, and before hydration none has started |
+| <a id="NV5"></a>NV5 | A press of NV5 (the press table in the terms) and an in-page traversal keep the page shown as it is: no request, no re-read, no history entry, no announcement, and no focus move beyond what the browser does to the pressed link ([NV6](#NV6)) or, after an in-page traversal, what the page shown's own rule for its new fragment does (catalog AC2 on a hash change). A press of NV5 leaves the tab's URL, its fragment included, and the scroll position as they are; an in-page traversal changes them as the browser does for its entry, and when that entry's query differs from the shown URL's (on a lesson: the skip link, a tab selection, Back), the page shown keeps the view it shows (a lesson keeps the tab shown) and writes the shown URL's query (the tab shown, one selected while [NV9](#NV9) bound included) onto that entry, its fragment kept and no entry added, by the frame after `popstate`, so that a later "Повторить" leaves that query in the tab's URL. An in-page traversal replaces no element of the page shown (not its `main`, not a lesson's tab buttons), so focus stays where it was, except catalog AC2's move on a hash change, and never falls to `body` because of it. An in-page traversal ends a traversal under way that has not arrived, which then has no arrival; neither ends anything else. Everything after either (frames, focus, announcements) is what the rules binding the page shown require had it not come: on its own, that page's rules; in a handover under way, or an [NV4](#NV4) traversal that has arrived, [LD1](#LD1)-[LD5](#LD5) as they bind it (an NV4 traversal as NV4 reads them) up to the end it would have had; in another link navigation under way, that interval's rules up to its arrival | the learner is already on the page the link names ("Главная" carries `aria-current="page"` there, [A218-3](#A218-3)), and `/#main` is that page too: the fragment names a place in it, and dropping it would be a history write that shows nothing. The dashboard is read anew on every arrival (handovers, [NV3](#NV3)), and nothing done on `/` itself changes progress. A re-read in place would replace the Card and the blocks under the learner's focus with no focus rule and needs a measurement first (research §5, S8); Skeletons over the learner's own dashboard were rejected by [Loading on arrival (#302)](#loading-302). An in-page traversal goes back or forward over a fragment, a query, or a traversal not yet shown, never to another page, so the same holds for it. On a lesson it keeps the tab shown because a tab selection adds no history entry and "Back leaves the lesson as before" (lesson acceptance, "Left-pane tab selection writes `?tab=`"): showing the entry's tab would make Back undo a tab choice, which Back never does, and a new `main` would drop focus to `body` with nothing announced, the title being the same ([NV7](#NV7)). Writing the shown query onto the entry keeps the tab's URL, fragment removed, equal to the shown URL, whose query names the tab shown, a tab selected during a held Back included (term "shown URL"), so a reload and "Войти снова" (lesson AC17) reopen the tab the learner chose, and a later tab selection writes `?tab=` as it does on its own. A later "Повторить" must keep that query because a re-read that put the old one back (research N5 shows how one can) would make the next reload reopen a tab the learner did not choose. It ends a traversal not arrived because one it left behind would, arriving later, show its page under the URL of the page shown, which [NV3](#NV3) exists to prevent, while a link navigation under way adds its own entry when it arrives, so the page then shown is the tab's entry's page. Not a dead end in R6's sense: R6 hides controls whose feature has not shipped, and this link's target is the page shown. Cost: no refresh but the browser's reload, as on every page the app does not re-read by itself. Second cost, accepted: while a link navigation or a traversal from `/` has not arrived, the dashboard is still shown ([NV2](#NV2)), so a press of "Главная" there does nothing and cancels nothing; the learner comes back by Back or Forward once the target has shown. A press that cancelled would make one link do two things by a wait the learner cannot see, for a wait that stays under 1 s unless FU34 stop 2 fires. The handover clause is needed because the #302 section's fourth end ends a handover at this press and at any Back or Forward, which would leave the rest of the dashboard's loading unbound. Today's app differs from this rule for in-page traversals in ways read from the source and not measured; the FU34 issue lists them and builds the rule whatever way the entry was made, and FU35 builds it for a press |
+| <a id="NV6"></a>NV6 | From the first frame of a document load of a page with the top bar, and from the start of every navigation interval, until the first of the start of this tab's next link navigation or traversal and the document's `pagehide`, the page moves focus only by a rule of `design/` that names the move and its trigger: the arrival moves, the module heading for a catalog URL with `#<moduleId>` (catalog acceptance AC2) and the lesson's attempt deep link (`progress.md` A72-18, Navigation model "Attempt deep link"); and the moves that R2, R3 and the page acceptance files make on the page shown on their own triggers (a learner's action, a change inside that page), except in a handover and an NV4 traversal up to the handover's end, where [LD5](#LD5) allows none. A move no rule names breaks it, such as an h1 or a `main` focused on arrival or after hydration. The removal of a notice that leaves with the page left ([NV7](#NV7)) is no change inside the page shown, so R2's moves after a background change do not apply to it. In an interval `document.activeElement` stays the element that held focus at the start, or, after a later move by the learner (Tab, `F6`, the skip link) or by a rule of the page left itself (R2), where that move put it. The element at the start: after Enter on a link, the link; after a mouse click on a link, the link in Chromium and in Firefox on Windows and Linux, and whatever held focus before in Safari and in Firefox on macOS, which do not focus a clicked link (MDN "Clicking and focus"); after a traversal, whatever held focus at `popstate`. Focus becomes `body` when its element leaves the document with the page left: from the page left's `main`, from a menu or dialog the page left opened, or from a notice of the page left in "Уведомления" (in v1 the idle warning and its "Продолжить работу", [NV7](#NV7)). An element that stays across the navigation keeps focus: the skip link, the top bar, a notice that stays in "Уведомления" ([NV7](#NV7)). The next Tab from that `body` focuses one of: the skip link; an element of the top bar; an element of "Уведомления"; the first focusable element of the target page's `main`, when that `main` exists and holds one. On a document load focus starts where the browser starts it. In a handover and an NV4 traversal [LD5](#LD5) states focus until the handover's end; where the element LD5 names leaves the document with the previous page outside its `main` (the idle warning, a menu), LD5 names no outcome and this rule's `body` applies; the arrival and Tab clauses here bind them too | one policy for every way of arriving: [LD5](#LD5) already makes the page move no focus in a handover, and a rule that focused the h1 on other arrivals would make `/` reached by Back ([NV4](#NV4)), or the catalog reached by a link, behave unlike `/` reached by "Главная". The two listed moves exist because the learner asked for a place inside the page. The window ends at an event that comes after the page's scripts have run, not at a frame, so a move made after hydration or in a late effect falls inside it; it ends where the next navigation's own window starts. The route announcer names the page instead ([NV7](#NV7)), which it does for every target only once #337 has shipped: that is this rule's premise, and FU34, which waits for #337, returns this rule to design by its stop 7 if a title is still not announced on its build. Prior art against it: Sutton's user testing found focus on a heading the best experience (research §6); accepted, because LD5 rules it out on the dashboard and two policies would be worse. The `body` fallback is the one place R2's "never `body`" does not hold: that sentence is about changes inside a page, and here the page that held focus is gone with no element of the target in its place. The removal of the idle warning is the page left's going, not a background change on a page that stays, so R2's move to the shown pane's landing would put focus inside the target page, a page move this rule rules out (read from the app's code, unmeasured: today that removal would focus the target's `main`; FU34 checks and builds it). The Tab clause bounds the cost of that `body`: the learner restarts at the top or at the target's first control, never past it. Where Tab goes from such a `body` differs by engine and is unmeasured: FU34 stop 4 |
+| <a id="NV7"></a>NV7 | The page adds no announcement because of a navigation, and the navigation writes into no live container. "Уведомления" is rendered by the shell (`(app)/layout.tsx`) and stays mounted, with its two containers, across every navigation between pages with the top bar: the session alert stays, with its "Войти снова" ([NV9](#NV9) for its URL); every notice of the page left leaves with it, in v1 the idle warning, no later than the frame after the first frame without the page left's `main`, and its removal is not announced. The target page's own live containers (R2; the dashboard's [ES6](#ES6)) mount empty with it, except the check bar's nothing-to-run text, which R2 renders as part of the page; what a page writes after it has mounted follows that page's own rules (R2), as after a document load. In a navigation interval that arrives, the route announcer (N4) says the target page's `<title>` once, no later than the frame after the arrival frame, when that title differs from the one it last read; an interval that does not arrive adds nothing of its own (the next navigation's rules apply; Next's error page is not designed here, as in #302). On a document load the announcer says nothing (N4), and the browser's own reading of the new document stands. A handover and an [NV4](#NV4) traversal: [LD5](#LD5) | with focus not moved ([NV6](#NV6)) the announcer is the only sign without sight that the page changed (WCAG 4.1.3; the title names the page, WCAG 2.4.2); per the #335 research (N4) it reads the title when the page changes, which the arrival frame shows, and speaks it with the next render, hence the frame after the arrival frame. The session alert stays because an ended session ends on every page (dashboard AC10), so it belongs to the tab, not to a page; the idle warning leaves because it names the lesson's environment, which only the lesson's panel watches (R2; `environment-panel.tsx` stops the watcher when it unmounts), so on another page it would name an environment nothing shows; a removal from a live container is not spoken, and nothing new is owed for it, because the page it belonged to is gone. Residual, until #337 (FU33) ships: the announcement is not guaranteed on any link navigation or traversal whose target's title comes from async `generateMetadata` (the catalog and a lesson page), the first client navigation after a document load included (from `/` to a lesson by the Card or a next-lesson link, from `/` to a catalog by a block heading). Per the #335 research (N9) that title can arrive after the page has changed, so the announcer reads the page left's title and says nothing or names another page: nothing when it already holds that title from its last read (on a document load it takes the title without speaking it, N4), the page left's title when its last read is older because an earlier navigation was itself silent, while focus may be on `body` ([NV6](#NV6)). That is NV6's premise, so it has a stop: FU34 waits for #337 and, on its own build, returns NV6 and NV7 to design by its stop 7 (research §6, F3, focus on the target's h1) if any such title is still not announced, whether #337 closed with a change or without one. Two targets with one title (the catalog's and the lesson's "Не удалось загрузить курс") are said once only, by N4's comparison; accepted, because both pages say the same thing |
+| <a id="NV8"></a>NV8 | On a document load of `/`, from the document's first frame until the first of the start of this tab's next link navigation or traversal and the document's `pagehide` (a test observes it until its own window ends): every frame whose `main` is the dashboard's shows the loading state ("Rules (#218)" row "loading") or the content (the term of [Loading on arrival (#302)](#loading-302)); every frame of the loading state before the first frame of the content holds the same Skeleton elements, in the same number, as the first frame of the loading state: none replaced, no other state between; and no frame after the first frame of the content shows the loading state. Their number and `aria-hidden`: AC68's document-load check | [LD4](#LD4)'s reason for the same clause in a handover does not depend on how the dashboard was reached: a second set of Skeletons restarts the pulse and reads as a flash, and the document load is the arrival after every sign-in and reload. Without the clause a double swap passes AC68, which counts the Skeletons. Boxes are not required as LD4 requires them in a handover, because a document load can still move a box as styles and fonts arrive with no Skeleton replaced. A new clause, so LD4 and AC68 stay as they are; it may constrain #334 (FU30), whose in-page Suspense, tried first, can stream the route's loading state and then the page's own set: FU35 checks it on #334's build |
+| <a id="NV9"></a>NV9 | While the page shown has hydrated and the path of the tab's URL differs from the shown URL's path (in the terms: from a traversal's start until a `main` other than the page left's appears, also after a link navigation pressed in that time has ended the traversal), the page shown and "Уведомления" act on the shown URL, never on the tab's URL, and nothing of theirs writes the tab's URL or history, so the tab's history keeps the entries and URLs it had at `popstate` until the target page shows. In v1 this means: a lesson tab selection shows its panel, sets the shown URL's `tab` (term "shown URL") and writes no `?tab=`; a fragment link moves focus and scroll on the page shown as its rule says (the skip link to that page's `main`, R4; a module link to its heading, catalog AC2; the table of contents to its section) and adds no history entry; "Войти снова" in "Уведомления" (built from the URL, lesson AC17) names the shown URL, a tab selected during the hold included; the catalog's module heading focus (AC2) acts on its own page's arrival, never on a `hashchange` of the traversal; a "Повторить" of the page shown makes no request, moves no focus and empties no container ([AN1](#AN1)), and a retry pressed before `popstate` moves no focus after it. Everything else of the page shown keeps working ([NV2](#NV2)) | bound by the paths of the two URLs, not by a navigation interval, because a link pressed on the page left during a held Back (the lesson's course crumb during a Back to `/`) ends that traversal while the page left is still shown under the target's URL. During a traversal the page left stays for a whole server read ([NV3](#NV3)) under the target's URL, and the URL and the history entry are the target's. Code that reads `location` there acts on the wrong page: the lesson's tab list builds the URL it writes from the tab's URL, so today a tab click writes `?tab=` onto the catalog's or `/`'s entry; a fragment link resolves against the target's URL, so the skip link adds an entry with the target's URL and `#main` and drops the Forward entries; the retry flag records the target's path (`retry-button.tsx`, its comment on Back and Forward). The shown URL keeps what the learner sees and what the controls do on one page; "Войти снова" returns the learner to the page they saw when they pressed it. Not the page left made `inert`: an inert element loses focus at once, so focus would fall to `body` at `popstate`, against [LD5](#LD5) as [NV4](#NV4) reads it (focus stays until its element leaves with the previous page) and against [NV6](#NV6). The lost "Повторить" is accepted: its page is leaving within the wait (FU34 stop 2 bounds the wait at 1 s), and a re-read racing the traversal's own read would have no rule for which lands first. Checked against LD1-LD5 for an NV4 traversal: a tab panel switch changes only the inside of the previous page's `main`, which LD3 lets stay, and the skip link still puts focus on `main`, LD5's learner move, the page left's until it leaves, then `body`. A press of any fragment link (the skip link, a module link, the table of contents) is a learner's move in LD5's sense, like the skip link: the learner asked for that place, so the focus it gives is the learner's, not the page's, and stays until its element leaves with the page left. The tab selected during the hold goes into the shown URL, not the tab's URL, so that when the hold ends with the lesson still shown (Forward to its entry, or a second Back to another of its entries, [NV5](#NV5)) the query written names the tab the learner chose, not the one shown before the hold. When the hold arrives instead, that choice leaves with the lesson and the lesson's entry keeps the tab it had: accepted, a choice made on a page that is leaving, and a later Forward opens the lesson at the tab its entry names, as a reload of that entry would. Before hydration no script of the page has started, so the browser follows a fragment link as it does: accepted, the window is the hydration time (NV4) |
+
+<a id="nav-335-defects"></a>**Known defects (#335), open, owned by FU34.** Read from the source of the app and of the
+Next version `main` pins, not measured. Today the app does not meet [NV3](#NV3) in three cases: (i) a Back or Forward
+to an entry a fragment link added (the skip link, a catalog module link) does not show that entry's page: the skip
+link on `/`, the Card, Back leaves the lesson shown under `/#main`; (ii) a Back or Forward from another page to a
+lesson's entry whose tab was changed after the skip link can reload the whole document instead of showing the lesson
+by a client navigation; (iii) after a tab selection on a lesson (from "Задание" to "Теория"), leaving the lesson (by
+the course crumb, for one) and coming back with Back, or with Forward to such an entry, can show "Задание" under
+`?tab=theory`. FU34 builds NV3 for all three, and
+its issue holds the walks that reach each case and the other places, each unmeasured, where today's app may differ
+from NV1-NV9.
 
 ## Error and focus states (#222)
 
@@ -1018,9 +1217,14 @@ flowchart TD
   lesson --> catalog
   lesson --> dash
   catalog --> dash
+  signin --> signup["/sign-up  Регистрация"]
+  signin --> reset["/reset-password  Восстановление пароля"]
+  dash --> account["/account  Аккаунт"]
 ```
 
-The sitemap is the one from #30; from #220 also [A218-14](#A218-14). Before #30 only sign-in and the dashboard exist, and no link leads to a
+The sitemap is the one from #30; from #220 also [A218-14](#A218-14); from #223 sign-up, reset-password and
+account (the account page is reached from the user menu on every page with the top bar, drawn from the
+dashboard only). Before #30 only sign-in and the dashboard exist, and no link leads to a
 `/courses/...` route (R6, "Before the catalog ships").
 
 Module pages are sections of their course's catalog (`/courses/[courseId]#[moduleId]`), not routes
@@ -1032,10 +1236,10 @@ and `mentor.md`).
 
 ## Navigation model
 
-- **Top bar on every page except sign-in** (the not-found page included): product name "Академия"
+- **Top bar on every page except sign-in, sign-up and reset-password** (the not-found page included): product name "Академия"
   (link to the dashboard), "Главная", "Курс" (from #30; the bar by release: R6, "Before the catalog
   ships"; not while the course id is unknown: R6, "Course id unknown"), and a user menu (shows the email)
-  with "Выйти" (F3). No
+  with "Аккаунт" (F26, from #223) and "Выйти" (F3). No
   sidebar anywhere, because the app has four pages, a sidebar costs the lesson page the width its two
   panes need, and shadcn's sidebar toggle Ctrl+B is the key Claude Code uses for background tasks inside
   the terminal (research §8; decision A3).
@@ -1076,7 +1280,7 @@ and `mentor.md`).
   | 3 | an attempt of this lesson and user still running (a dashboard row "Идёт проверка" clicked before the run ended); history read, holding earlier attempts or empty | nothing expanded; the run is in the check rows and the check bar (#69 attaches on load); an empty history reads "Попыток пока нет" alone, because "Проверить" is disabled by this run (`progress.md` F19 empty states) | the heading "История попыток" (h3, `tabindex="-1"`), where the attempt will appear |
   | 4 | any value; the history cannot be read (the check state was read) | h3 "История попыток недоступна" and "Повторить" | the error heading (h3, `tabindex="-1"`), because no attempt can be shown and the learner asked for one |
   | 5 | an id the dashboard does not emit for this lesson: malformed, unknown, another user's (ADR-0007 item 8 owner check), another lesson's; history read | nothing expanded | not moved, as any load (A72-18) |
-  | 6 | any value; the check state cannot be read | no history section (`progress.md` F19 error states); the tab's state is #69's (FU13, Q1) | not moved until #69 answers Q1 |
+  | 6 | any value; the check state cannot be read | the check-state error in Проверки: h3 "Не удалось загрузить результаты проверок" and "Повторить", no check rows, no history section (`checks.md` B28; `progress.md` F19 error states) | the error heading (h3, `tabindex="-1"`), because no attempt can be shown and the learner asked for one (as row 4) |
   | 7 | any value; the Проверки tab is not shown (before #35, or a lesson with no check the platform runs, R6) | the `tab` fallback (Теория, or Задание) | not moved |
   | 8 | any value; the URL is not-found way (4), from #220 way (3) or (4) (page inventory) | the not-found page | the not-found rules (focus not moved on arrival) |
   | 9 | any value; the course cannot be read (from #220 [ES8](#ES8), [ES9](#ES9)) | the lesson course error (F7) | its rules (R2, R3) |
@@ -1084,8 +1288,8 @@ and `mentor.md`).
 
   An id of a finished attempt of this lesson and user is always in the read history (F19.1 lists every
   finished attempt, A72-5), so "history empty" occurs only with rows 3 and 5. A background re-read
-  (F19 loading) never moves focus, and "Повторить" after row 4 follows R2 (row "lesson attempt history")
-  without applying `attempt` again, because the one focus move on load has happened. When more than one
+  (F19 loading) never moves focus, and "Повторить" after row 4 follows R2 (row "lesson attempt history"), and after
+  row 6 R2 (row "lesson check state"), without applying `attempt` again, because the one focus move on load has happened. When more than one
   row applies, the first in the order 10, 9, 8, 7, 6, 4 wins, because each of them describes a page state
   that hides or replaces what the rows after it need (the session, the course read, the URL's course and
   lesson, the tab, the check state, the history); if none of these applies, exactly one of rows 1, 2, 3 and 5 does, because they
@@ -1101,14 +1305,18 @@ Flows column: every flow whose Entry line or steps happen on the page.
 
 | Slug | Route | Russian title (`<title>` / h1) | Purpose | Flows | Prototype in #50 |
 |------|-------|-------------------------------|---------|-------|------------------|
-| sign-in | `/sign-in` | "Вход" | email and password for the single local user | F1, F2 (F2.2-F2.3), F3 (F3.3) | yes |
-| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21 | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
-| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)) | F2, F3, F5, F6, F20, F22 | yes |
-| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22 | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
-| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains. From #220 (#218): (2) a catalog URL and (3) a lesson URL whose course id names no course of the root; (4) a lesson URL of a readable course whose lesson id names no `ready` lesson of it; (2) and (3) need the root read and (4) also that course; while they cannot be read: [ES7](#ES7), [ES8](#ES8), [ES9](#ES9) (HTTP 200) | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown"); from #220 [A218-12](#A218-12) | F2, F3, F5, F7, F22 | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
+| sign-in | `/sign-in` | "Вход" | email and password; from #223 the links to sign-up and reset-password and the notices and link errors of F24, F25, F29 | F1, F2 (F2.2-F2.3), F3 (F3.3), F23 (entry), F24, F25 (entry, F25.6), F29 (F29.4) | yes |
+| sign-up | `/sign-up`, public | "Регистрация" | a new account; states form and sent (F23.4) | F23 | no, #223 |
+| reset-password | `/reset-password`, public; Better Auth's mail link returns here with `?token=` or `?error=INVALID_TOKEN` | "Восстановление пароля" | one page for the request (F25.1-F25.3) and, with a token, the new password (F25.4-F25.5) | F25 | no, #223 |
+| account | `/account` | "Аккаунт" | name, email, password, "Мои курсы", sign out, delete the account | F2, F3, F26-F29 | no, #223 |
+| dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21, F26 (F26.1) | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
+| catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)) | F2, F3, F5, F6, F20, F22, F26 (F26.1) | yes |
+| lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22, F26 (F26.1) | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel |
+| not-found | the ways into the not-found page, each HTTP 404, stated only here: (1) a path no route matches; (2) a catalog URL whose course id is not the course's; (3) a lesson URL whose course id is not the course's; (4) a lesson URL whose lesson id names no `ready` lesson of the course (unknown, or not `ready`). (2)-(4) need the course read: while it cannot be read, those URLs show the course error (HTTP 200), so only (1) remains. From #220 (#218): (2) a catalog URL and (3) a lesson URL whose course id names no course of the root; (4) a lesson URL of a readable course whose lesson id names no `ready` lesson of it; (2) and (3) need the root read and (4) also that course; while they cannot be read: [ES7](#ES7), [ES8](#ES8), [ES9](#ES9) (HTTP 200) | "Страница не найдена" | says in one sentence that the address leads nowhere; while the course id is known it links to the catalog ("Открыть курс"), while it is unknown it shows only the sentence and the top bar's "Главная" is the way on (R6, "Course id unknown"); from #220 [A218-12](#A218-12) | F2, F3, F5, F7, F22, F26 (F26.1) | yes, in #83: `design/pages/not-found/`, states default, no-course, session-expired, user-menu |
 
 Every page is reachable from a catalog: each catalog links to every `ready` lesson of its course and through the top bar to the dashboard; sign-in is the entry before any page and is reached by sign-out (F3) or an
-expired session (F2). Release: sign-in and the dashboard from #29; catalog, lesson and not-found from #30.
+expired session (F2); sign-up and reset-password are reached from sign-in, the account page from the user
+menu (#223). Release: sign-in and the dashboard from #29; catalog, lesson and not-found from #30.
 Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog ships").
 
 ## Flow registry
@@ -1137,8 +1345,15 @@ Before #30 the dashboard is in its "before #30" state (R6, "Before the catalog s
 | F20 | `courses.md` | Choose a course on the dashboard | 4 |
 | F21 | `courses.md` | Retry a course that cannot be read | 3 |
 | F22 | `courses.md` | Tell which course a lesson belongs to and go back to it | 2 |
+| F23 | `accounts.md` | Sign up | 4 |
+| F24 | `accounts.md` | Confirm the email | 3 |
+| F25 | `accounts.md` | Reset a forgotten password | 6 |
+| F26 | `accounts.md` | Open the account page | 3 |
+| F27 | `accounts.md` | Change the name or the email | 5 |
+| F28 | `accounts.md` | Change the password | 3 |
+| F29 | `accounts.md` | Delete the account | 4 |
 
-A new flow takes the next free number (F23). An existing flow keeps its id even if it moves to another
+A new flow takes the next free number (F30). An existing flow keeps its id even if it moves to another
 file.
 
 ## Open follow-ups
@@ -1186,8 +1401,9 @@ filed and linked here, or when it is done.
   (Numbered FU8 on the #72 branch before #70 merged and took FU7-FU11.)
 - **FU13. design: questions #72 hands to #69, #39 and #36** (design; each answered in that task, or in #72's
   author phase if that task has merged; numbered FU9 before the merge with #70). Q1 (#69): what the
-  Проверки tab shows, and where focus lands on load, when the check state cannot be read; F19 renders
-  nothing then (`progress.md` F19 error states) and the deep link's row 6 waits for the answer. Q4 (#69 and
+  Проверки tab shows, and where focus lands on load, when the check state cannot be read; closed by #406:
+  the check-state error (`checks.md` B28), and the deep link's row 6 moves focus to its heading; F19 renders
+  nothing then (`progress.md` F19 error states). Q4 (#69 and
   #39): the word of a budget-spent result the server reports as not counted; #69 gives it "Не пройдено:
   исчерпан бюджет $N" "as the server reports", which does not say "попытка не засчитана", so until it is
   named the attempt summary leaves it out of its note (`progress.md` A72-6) and the result reads like a
@@ -1351,23 +1567,44 @@ filed and linked here, or when it is done.
   Skeletons (a page with no `main` has none) and never only for hydration of the top bar (#314), so neither a
   second boundary nor the frame-only page can make it pass before the content; #314 stays its own issue, and
   neither waits for the other.
+  **Settled by #334:** an in-page Suspense boundary in the dashboard page, `loading.tsx` removed because two boundaries
+  replace the Skeletons ([LD4](#LD4)). Stop 1 came back as #350, for a known limit that AC68 does not check: the page
+  prefetch of `/` (AC68 defines it) is in flight at the activation of "Главная" or "Академия" and still in flight 1 s
+  after it. Until it ends the previous page can stay, even after the dashboard has answered, with nothing announced. So
+  [LD3](#LD3)'s 1 s, and with it [LD1](#LD1) and [LD5](#LD5)'s announcement bound, can be missed; none of the three is
+  relaxed. Measured by #334: with the page prefetch released 1 s after the click, the first frame of the dashboard's
+  `main` came at 1013 to 1060 ms, on the build before its change and on two trial builds; with it never released, on
+  the build before its change only, the previous page stayed after the dashboard had answered. Expected, not measured:
+  the build that shipped, not timed with either hold, waits the same way, and on every build the announcement waits
+  too. `prefetch={false}` on the two links was not tried with such a hold.
 - **FU31. design: what every page shows between a navigation and its response** (design, from #302).
   [LD1](#LD1)-[LD5](#LD5) bind only the handovers of [Loading on arrival (#302)](#loading-302). The catalog and the
-  lesson page have no loading state that a client navigation shows (the lesson by design, the catalog drawn but
-  not built, FU32), and what they show between the click and the response (the old page kept, or the top bar over
-  an empty page) is not measured (#302 research, spike S7). Decide one rule for every page with the top bar: the
-  old page kept within a bound, or the target's loading state; whether a pending indicator on the activated link
-  is needed (`useLinkStatus` in Next 16.4.3, with its live text under R2); what Back or Forward to `/` and a press
+  lesson page have no page-level loading state that a client navigation shows (the lesson by design, the catalog drawn
+  but not built, FU32, dropped by #336), and what they show between the click and the response (the old page kept, or
+  the top bar over an empty page) is not measured (#302 research, spike S7). Decide one rule for every page with the top
+  bar: the old page kept within a bound, or the target's loading state; whether a pending indicator on the activated
+  link is needed (`useLinkStatus` in Next 16.4.3, with its live text under R2); what Back or Forward to `/` and a press
   of "Академия" or "Главная" while on `/` show, which [Loading on arrival (#302)](#loading-302) leaves out with its
-  reasons; focus and announcement after a document load and after Back or Forward; and whether the document
-  load's loading state must also hold [LD4](#LD4)'s one set of Skeletons that stays the same elements until the
-  content with no other state between (the loading state's h1, status container, `aria-hidden` and nothing focusable
-  already bind the document load through [ES6](#ES6), AC73, AC66 and AC68, as before #302). Measure S7, S8 and S9 first.
+  reasons; focus and announcement after a document load and after Back or Forward; and whether the document load's
+  loading state must also hold [LD4](#LD4)'s one set of Skeletons that stays the same elements until the content with no
+  other state between (the loading state's h1, status container, `aria-hidden` and nothing focusable already bind the
+  document load through [ES6](#ES6), AC73, AC66 and AC68, as before #302). Measure S7, S8 and S9 first.
+  **Settled by #335:** [Between a navigation and its response (#335)](#nav-335), [NV1](#NV1)-[NV9](#NV9). What needs
+  a measurement or dev work went to FU34 (the link navigations, the traversals) and FU35 (the press on `/`, the
+  document load's Skeletons); the same-URL press's measurement (S8) is not needed, because [NV5](#NV5) keeps the page as it is. A pending sign returns to design only by
+  FU34 stop 2. #336 (FU32) and #337 (FU33) stay separate. Kept here because the #302 section (its document-load and
+  Back / Forward bullets, [LD3](#LD3), [LD5](#LD5)) cites FU31.
 - **FU32. design: the catalog's loading state is drawn but not built** (design, then dev, from #302). The
   catalog acceptance draws `#state-loading` with Skeletons, but the app has no loading boundary under
   `app/(app)/courses/`, and a route boundary there would turn the catalog's `notFound()` into a 200 (the
   #259 / #270 constraint), so only an in-page boundary could build it. Decide whether the state stays (and
   is built that way, with its own arrival rules after FU31) or leaves the acceptance.
+  **Settled by #336:** the state leaves the catalog acceptance (its "No loading state (#336)"; [NV2](#NV2)). An in-page
+  boundary cannot build it as drawn either, unless the not-found check moves before the response starts: the course read
+  that decides the 404 must end before any fallback renders, so a fallback could cover only what follows that read, not
+  the h1 that arrives with it. No dev issue, because the app never built the state (read from code: no `loading.tsx` or
+  `Suspense` under `app/(app)/courses/`). A catalog arrival more than 1 s after the start returns the page to design by
+  FU34 stop 2.
 - **FU33. fix(web): the route announcer can miss a page title streamed after the tree change** (dev, from #302). Next
   16.4.3's route announcer reads `document.title` at each router tree change and speaks it only when it differs from
   the title it read last and from the text it holds (`client/components/app-router-announcer.js`). Next streams
@@ -1379,7 +1616,117 @@ filed and linked here, or when it is done.
   every client navigation's title reach the announcer (candidates, unjudged: metadata not streamed for these routes
   through `htmlLimitedBots`, or titles that need no read) and say which navigations it changes. Until then
   [LD5](#LD5)'s one announcement is not guaranteed when the previous page was reached by a client navigation from `/`.
-  Issue draft: `plans/302-followup-issue.md`, heading "FU33".
+  Issue draft: `plans/302-followup-issue.md`, heading "FU33". From #335: [NV6](#NV6) rests on it, so FU34 waits for
+  it and checks the announcement on FU34's own build (FU34 stop 7), whether this issue closes with a change or
+  without one.
+- **FU34. feat(web): client navigations between pages meet NV1-NV4, NV5 for an in-page traversal, NV6, NV7 and NV9**
+  (dev, from #335; blocked by #334 and #337). Builds [NV3](#NV3) on every traversal, whatever way its entry was made
+  ([Known defects (#335)](#nav-335-defects) (i)-(iii) included), [NV4](#NV4) on #334's loading state, [NV5](#NV5)
+  for an in-page traversal whatever way its entry was made (the query write after one across a lesson's `?tab=`, a
+  tab selected while NV9 bound included, kept by a later "Повторить"), [NV9](#NV9) (a tab selection that sets the
+  shown URL and writes nothing; "Войти снова" from the shown URL), [NV2](#NV2) for a lesson tab selection during a
+  link navigation from the lesson (the navigation still arrives), and whatever a spike on the production build shows
+  that [NV1](#NV1), [NV2](#NV2), [NV6](#NV6) (the idle warning's removal included) and [NV7](#NV7) need, with the
+  e2e of the acceptance checks #335's author phase adds. The spike, its cases and what the app does today (read from
+  the source, unmeasured) live in the issue; draft: `plans/335-followup-issue.md`, heading "FU34". Back to design,
+  not a silent trade, when:
+  1. in a link navigation or a traversal to the catalog, a lesson page or the not-found page, frames with the top
+     bar and no `main` total more than 100 ms ([NV1](#NV1)), and no change that adds no loading state to those pages
+     meets [NV1](#NV1);
+  2. in the spike's repetitions with no request held (with [NV3](#NV3)'s mechanism in place), 10 per link trigger and
+     per Back or Forward case of the spike, on the production build with the real course, an arrival frame comes more
+     than 1 s after the start in any repetition of any link navigation or traversal of the spike ([NV2](#NV2): a pending
+     sign or a loading state is then needed);
+  3. a `main` element survives a navigation to another page's path, so that the arrival frame never comes;
+  4. in Chromium, WebKit or Firefox (Safari with its setting "Press Tab to highlight each item on a webpage" both on
+     and off), the next Tab from `body` after a navigation interval in which focus fell to `body` focuses an element
+     outside [NV6](#NV6)'s set (the spike records with it the DOM order of "Уведомления" and `main`);
+  5. no mechanism gives [NV3](#NV3) on every traversal, or [NV5](#NV5) for an in-page traversal, without breaking
+     [LD1](#LD1)-[LD5](#LD5), [NV4](#NV4), a 404 of a not-found way, the 307 of an unsigned request, or the scroll
+     position that a traversal to the catalog restores on `origin/main` before the change (if it restores one);
+  6. a Back or Forward in the spike fires `pageshow` with `persisted` true in any engine;
+  7. on FU34's own build, which has whatever #337 changed (or nothing, if #337 closed without a change), a link
+     navigation or traversal of the spike whose target title differs from the page left's gives no announcement of
+     it by the frame after its arrival frame ([NV7](#NV7)): [NV6](#NV6) and [NV7](#NV7) return to design (research
+     §6, F3: focus on the target's h1);
+  8. no mechanism meets [NV9](#NV9) without moving focus at `popstate` ([NV6](#NV6), [LD5](#LD5) as [NV4](#NV4)
+     reads it).
+- **FU35. fix(web): dashboard same-URL press and document-load Skeletons** (dev, from #335; blocked by #334).
+  Builds [NV5](#NV5) for a press of NV5 (FU34 builds it for an in-page traversal) and checks [NV8](#NV8) on #334's build, with the e2e of the acceptance checks #335's author
+  phase adds; method: `plans/335-followup-issue.md`, heading "FU35". Back to design, not a silent trade, when:
+  1. #334's build breaks [NV8](#NV8) and no change meets both [LD1](#LD1)-[LD5](#LD5) and [NV8](#NV8);
+  2. no way to meet [NV5](#NV5) keeps a press left to the browser opening `/` in another tab or window, or keeps
+     what NV5 requires after the press in a handover, an NV4 traversal or another navigation interval under way.
+- **FU36. design/dev: questions #406 leaves open** (from #406; each a question, none blocks the lesson
+  acceptance). Q1 (#408): a connection to the result stream that held and then goes silent without closing
+  (packets dropped by a network change) is not detected, so "Идёт проверка" can stay after the run ended until
+  a reload, since a tab holding a stream does not re-read on visibility (`checks.md` "Which tabs re-read"); the
+  keepalive comment every 15 s (`apps/web/lib/check-run/stream.ts:22-26`) is the one sign a page could read.
+  Should a silence longer than some bound count as a drop (B12), and with which bound? Q2 (#410): a run the
+  server will not finish (its record stays `running`, for example dropped by its run deadline) gives summaries
+  1, 2 and 3 on every return to the tab (B8, then B12 and B15), each announced. Should B8 set summary 1 only once
+  the first connection holds ("Result stream connections")? Q3 (#408, #409, #410): which of them builds B28-B35,
+  the check-state error and the connection rule. Q4 (#408), what the check bar shows when F2 starts from a
+  trigger other than its own stream: closed by #444. A 401 to any of the bar's own requests is `checks.md` B35;
+  an expiry that the terminal or another part of the page finds first changes nothing in the bar ("Which tabs re-read").
+- **FU37. feat(web): module row caption for lessons the platform does not check yet** (dev, #351, from #308;
+  blocked by #34). Builds `progress.md` "Module row caption (#308)" (#308 D1-D7) and dashboard AC100-AC104:
+  per module the number D of its visible lessons with no counted check, from the course tree
+  (`countedCheckCount`, as the lesson line), in the dashboard view model; the caption inside the row link
+  after the count and the bar, only on a row in the count form with D at least 1; copy from page copy
+  "dashboard (F4, F18, F20, F21)" into `apps/web/lib/copy.ts`. Kept here with its number, as FU20 and FU21,
+  until #351 is done, because `progress.md` F18.2 and "Module row caption (#308)" cite it.
+- **FU38. fix(web): answer a press of "Проверить" after the session ended** (dev, #458, from #444). Builds R2 "A press answered 401"
+  (row B35, with `checks.md` "The 401 rule" for the bar's data) for "Проверить": F2's alert set again for a press answered 401 when it already showed at the press (today it is not set again,
+  `apps/web/components/notifications.tsx:66`, so nothing is announced), and the R1 row "Сначала войдите снова" for
+  "Проверить" (B35, no run followed). Today the app gives no reason there: while the
+  environment runs and there is something to run, "Проверить" looks enabled and a press does nothing
+  (`apps/web/lib/check-bar/status-line.ts:254-266`, `machine.ts:258`); otherwise it shows "Проверки завершены" or an
+  environment reason. The same reason and re-set for "Повторить" of the check-state error come with that error, which the app
+  does not draw yet (#424, #425). From #456 the re-set is R2 "A press answered 401", one rule for every press
+  that rule lists, so the re-set in `notifications.tsx` is not the check bar's alone: the expiry report says
+  whether it answers a press and whether F2.1 showed at that press (read at the press), and only such a report
+  sets F2.1 again; a report without it (a request no press sent or waits for, named by its trigger in R2: the
+  terminal's connect at page open or when the environment runs with no press here, the renewal timer's ticket,
+  the tries of a reconnect cycle a dropped connection started, the idle watcher's scheduled read, the check
+  bar's stream connections and visibility re-reads) never does; the notifications mount read sends no report,
+  because it acts only on a `null` session, never on a 401. #458 builds the report and the re-set and
+  sends it from the check bar (B35); FU39 sends it from the terminal machine (B37, B38) and the idle watcher
+  ("Продолжить работу"); #36 from the quiz (B36, its load "Повторить"); #37 and #35 from the mentor controls
+  and the history "Повторить".
+- **FU39. fix(web): answer a press of "Действия" or a status bar action after the session ended** (dev, #486,
+  from #456; the re-set itself comes with FU38). Builds R2 "A press answered 401" rows
+  [B37](#B37) and [B38](#B38) and its press "Продолжить работу":
+  1. after a 401 to a restart, a reset or a status action the status bar shows the text of the current state
+     at the answer (for a restart or reset the kept terminal connection's state, item 2), not a copy taken at
+     the press. Today `#enterSessionExpired` keeps `#baseStatus()` of the state the press started
+     (`apps/web/lib/terminal/machine.ts:396-401`, `:545-549`, `:556-587`, `:614-621`, `:623-648`), so the bar
+     stays on "Запускаем окружение", "Создаём окружение" or the connecting text until a reload, and "Проверить"
+     shows the false "Окружение запускается, проверка станет доступна после запуска"
+     (`apps/web/lib/check-bar/status-line.ts:246-251`). A note shown until the next status change (the
+     reset note, the recreated note) does not come back with that text; the key note does while its condition
+     holds ([A456-2](lesson-environment.md#A456-2)). The change back is set no sooner than
+     `CHECK_STATUS_TEXT_GAP_MS` after the alert's text (R2 "Two live texts from one 401"); after "Повторить" or
+     "Запустить снова" the check bar shows "К окружению" again (B38);
+  2. restart and reset no longer drop the terminal connection before the call (today `#releaseConnection` at
+     `machine.ts:562`, defined at `:589-595`), so a 401 or a 409 leaves a working terminal working. The reason
+     the code drops it first (the service's stop closes the socket with 4002, which must not show "stopped" in
+     between, G2) is kept by another means while the call is pending. The Терминал panel
+     ([A456-3](lesson-environment.md#A456-3)) gets no busy state for the call: while it is pending the
+     status bar shows the press's starting text as today (`apps/web/components/environment/status-view.ts:81-88`),
+     and the panel's `aria-busy`, cursor and frame (`apps/web/components/environment/environment-panel.tsx:332-346`)
+     follow the kept connection, not that text, so keys reach the shell while it is attached. On success: F8.2
+     until the new session attaches, as today. On a 401 or a 409 (today the 409 opens the connection again,
+     `machine.ts:572-576`): the status bar and the panel show the connection's current state at the answer,
+     by the notes rule of A456-2, focus not moved. On a start failure: F8 error states, as today
+     (`machine.ts:577-579`, `:585`);
+  3. both "Действия" items `aria-disabled` "Сначала войдите снова" after a 401 of either, until a reload
+     (today enabled whenever the shown status runs, `status-line.ts:272-278`, `apps/web/lib/terminal/state.ts:54-55`);
+  4. the terminal machine (restart, reset, the status actions) and the idle watcher ("Продолжить работу",
+     `apps/web/lib/environment/idle.ts:111-121`, the read after the activity call, `:176-179`) send the expiry report of FU38 with the press and "F2.1 showed
+     at the press".
+  Back to design, not a silent trade, when no way to keep the connection through the call can tell the
+  service's 4002 close from a real stop.
 
 Decided, no follow-up: the ring on the first mouse click on a tab (#30 test report F3) is accepted (R4,
 "Focus ring after a mouse click on a tab").

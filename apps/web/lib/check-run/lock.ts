@@ -3,8 +3,8 @@ import { sql } from "drizzle-orm";
 import type { DbTransaction, LessonKey } from "../progress/facts";
 
 // The lesson lock of a check run: a transaction-level advisory lock per (user, course, lesson). The
-// start takes it before it reads the running attempt, and #164's restart/reset takes the same lock
-// through lockCheckRunLesson, so the key must stay identical for both.
+// start takes it before it reads the running attempt, and restart and reset take the same lock
+// through lockCheckRunLesson (lib/workspace/maintenance.ts), so the key must stay identical for both.
 //
 // The two-int form, because the migration lock (MIGRATION_LOCK_KEY in packages/db/src/migrate.ts)
 // uses the single-bigint form, and Postgres keeps the two key spaces apart: no hash value can
@@ -17,9 +17,12 @@ import type { DbTransaction, LessonKey } from "../progress/facts";
 export const CHECK_RUN_LOCK_CLASS = 0x63686b72;
 
 /**
- * Every holder of the lock is a short DB-only transaction. One that hangs (a stuck idle session)
- * would otherwise park every start of the lesson on a pool connection without bound. The same 2 s
- * bound as the startup recompute's row lock (STARTUP_ROW_LOCK_TIMEOUT_MS), for the same kind of holder.
+ * Every holder of the lock is a short DB-only transaction. One that hangs would otherwise park
+ * every start of the lesson on a pool connection: for up to 10 s when it is idle (createDb's
+ * idle-in-transaction timeout), and, when its statement does not end, until the waiting statement
+ * gives up after createDb's query timeout (20 s) and its rollback after the same again. The same
+ * 2 s bound as the startup recompute's row lock (STARTUP_ROW_LOCK_TIMEOUT_MS), for the same kind
+ * of holder.
  */
 export const START_LOCK_TIMEOUT_MS = 2000;
 

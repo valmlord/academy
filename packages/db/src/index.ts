@@ -3,9 +3,15 @@ export {
   InvalidConnectionStringError,
   InvalidLockTimeoutError,
   InvalidMigrationsFolderError,
+  InvalidTimeoutError,
   InvalidVocabularyValueError,
   MigrationError,
   type MigrationStage,
+  PoolClientTimeoutError,
+  PoolConnectTimeoutError,
+  QueryTimeoutError,
+  StatementConnectionLostError,
+  TransactionConnectionLostError,
 } from "./errors.js";
 export {
   MAX_LOCK_TIMEOUT_MS,

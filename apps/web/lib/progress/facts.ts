@@ -69,7 +69,7 @@ function checkKindOf(value: unknown, row: string, column: string): CheckKind {
   return value;
 }
 
-function includedChecks(
+export function includedChecks(
   attemptId: string,
   ids: readonly string[],
   kinds: readonly string[],

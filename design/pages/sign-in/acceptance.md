@@ -8,6 +8,11 @@ sign-in"). The lesson's "Войти снова" sends the lesson path with its c
 whole visit: an empty-field error, a server error and "Повторить" keep it, and the redirect after success
 uses it.
 
+From #223 the page also reads (only the exact value `1` shows a notice; `error` wins over `verified`):
+`?signed-out=1` (F3.3), `?verified=1` (F24.2, the verification mail's callback), `?reset=1` (F25.6),
+`?deleted=1` (F29.4), and Better Auth's verify-email errors `?error=TOKEN_EXPIRED` (link expired) and
+`?error=INVALID_TOKEN` or `?error=USER_NOT_FOUND` (link invalid).
+
 ## Prototype
 
 `design/pages/sign-in/prototype.html`. States by `#state-<name>`; the "Prototype states" bar at the bottom
@@ -33,6 +38,9 @@ returns to; Back from sign-in leaves the page, as in the app.
 | F2.2 | the hidden `next` input, sent only when the page was reached with `?next=` (state `with-next`), kept through every later state |
 | F2.3 | the card footer holding "Войти": the same submit, which then lands on `next` |
 | F3.3 | the muted note "Вы вышли" under the h1 (state `signed-out`) |
+| F23, F25 entry | the links "Зарегистрироваться" and "Забыли пароль?" under the form (part of F1.1) |
+| F24.2, F25.6, F29.4 | the three texts of the arrival notice (state `notice`, one shown per query) |
+| F24.3 | the F1.2-F1.4 elements; F24.1 happens on the server and has no element |
 
 ## Status
 
@@ -40,7 +48,8 @@ Status: ready
 
 ## Purpose
 
-Email and password for the single local user (#29). No sign-up, no password reset (`auth.md`).
+Email and password (#29); from #223 the way to sign-up and password reset, the arrival notices and the
+email-confirmation errors (`auth.md` F1, `accounts.md` F24).
 
 ## Layout and breakpoints
 
@@ -50,6 +59,7 @@ padding `space-12` (`space-6` below 30rem), page gutter `space-4`.
 - 768: same as 1280.
 - 375: card spans the width minus the `space-4` gutters; "Войти" is full width at every size; the long
   server message wraps inside the Alert; no horizontal scroll (checked at 375).
+- From #223 the two links sit in one row under the form, at the two ends; they wrap at narrow widths.
 
 No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` cycle; `F6` keeps its browser meaning).
 
@@ -59,8 +69,9 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 |--------|-------|
 | Card | the form container; `CardTitle` is the page h1 "Вход"; `CardDescription` is "Вы вышли" |
 | Field, Label, Input | "Почта" (`type="email"`, `autocomplete="username"`), "Пароль" (`type="password"`, `autocomplete="current-password"`); error text under the field |
-| Alert | the one message place above the form: `destructive` (wrong credentials, no user), `warning` (server unreachable, too many attempts) |
-| Button | "Войти" (default, full width); "Повторить" (secondary, sm) inside the server Alert |
+| Alert | the one message place above the form: `destructive` (wrong credentials, no user, not confirmed, link errors), `warning` (server unreachable, too many attempts), default with a success icon (arrival notice) |
+| Button | "Войти" (default, full width); "Повторить" and "Отправить письмо снова" (secondary, sm) inside their Alerts |
+| link | "Забыли пароль?" (`/reset-password`) and "Зарегистрироваться" (`/sign-up`), one row under the form, `text-sm` |
 | Spinner | inside "Войти" while sending |
 
 ## States
@@ -75,23 +86,28 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 | wrong credentials | `#state-wrong-credentials` | destructive Alert "Неверная почта или пароль"; email kept, password cleared; focus on the Alert |
 | server unreachable | `#state-server-unreachable` | warning Alert with the server message and "Повторить"; both fields kept; focus on the Alert |
 | too many attempts | `#state-too-many-attempts` | warning Alert with the neutral message (no duration); password cleared; focus on the Alert |
-| no user, seed hint (F1 empty) | `#state-no-user` | the wrong-credentials Alert plus the muted line "Пользователя создаёт скрипт seed, см. README" inside it |
+| no user, seed hint (F1 empty, until #223) | `#state-no-user` | the wrong-credentials Alert plus the muted line "Пользователя создаёт скрипт seed, см. README" inside it; dropped by #223 |
 | signed out (F3.3) | `#state-signed-out` | default form plus "Вы вышли" under the h1 |
+| arrival notice (#223) | `#state-notice` | a default Alert with a success icon above the form, not focused: "Почта подтверждена. Войдите." (`?verified=1`, F24.2); the prototype shows "Пароль изменён. Войдите с новым паролем." with `?reset=1` (F25.6) and "Аккаунт удалён" with `?deleted=1` (F29.4) |
+| email not confirmed (#223, F24) | `#state-not-confirmed` | destructive Alert with "Отправить письмо снова"; password cleared; focus on the Alert. Resend adds "Письмо отправлено снова" (any address) and refocuses the Alert. The link errors use the same Alert form: "Ссылка устарела." (`TOKEN_EXPIRED`) or "Ссылка недействительна." (`INVALID_TOKEN`, `USER_NOT_FOUND`), each with "Введите почту и отправьте письмо снова." and the same button; resend with "Почта" empty shows "Введите почту" under it |
 
 ## Interactions and keyboard
 
-- Focus starts in "Почта". Tab: skip link "К содержимому" (first), "Почта", "Пароль", "Войти". Enter
+- Focus starts in "Почта". Tab: skip link "К содержимому" (first), "Почта", "Пароль", "Войти", from #223 "Забыли пароль?",
+  "Зарегистрироваться". Enter
   submits from any field.
 - Submit with an empty field: the form is not sent; focus moves to the first empty field (its label and
   error are read).
 - Submit with both fields: "Войти" becomes "Входим..." and stays focusable with `aria-disabled="true"`
   (R1 row "Войти": the busy label is the reason); a second press does nothing.
 - An F1.3 error: the message is set in the message place and focus moves to it (`tabindex="-1"`); the next
-  Tab reaches "Повторить" (server unreachable) or "Почта".
+  Tab reaches "Повторить" (server unreachable), "Отправить письмо снова" (F24 errors) or "Почта".
 - "Повторить" sends the form again, `next` included; focus moves to "Войти", which reads "Входим..." (R2,
   focus when a control removes itself).
 - Success: navigate to `next` when it is a same-origin path, otherwise to the dashboard (F1.4).
 - Paste and password-manager autofill are never blocked (WCAG 3.3.8).
+- Arrival notices are not focused: focus starts in "Почта". "Отправить письмо снова" sends for the
+  address in "Почта"; no mail goes out by itself.
 
 ## Copy
 
@@ -111,6 +127,10 @@ No top bar, no "Уведомления" region (`ia.md` R3: sign-in has no `F6` 
 | retry | Повторить |
 | too many attempts | Слишком много попыток входа. Подождите и попробуйте снова. |
 | signed out note | Вы вышли |
+| links | Забыли пароль?; Зарегистрироваться |
+| notices | Почта подтверждена. Войдите.; Пароль изменён. Войдите с новым паролем.; Аккаунт удалён |
+| not confirmed | Почта не подтверждена. Откройте ссылку из письма или отправьте письмо снова. |
+| resend, its result | Отправить письмо снова; Письмо отправлено снова |
 
 Sample data (not copy): `learner@example.com`.
 
@@ -154,6 +174,9 @@ Sample data (not copy): `learner@example.com`.
 - AC10: paste into both fields works and autofill fills them; no `onpaste` blocking.
 - AC11: no horizontal scroll at 375, 768, 1280; light and dark match the prototype.
 - AC12: the skip link is the first Tab stop and moves focus to `main`.
+- AC13 (#223): "Забыли пароль?" opens `/reset-password`, "Зарегистрироваться" opens `/sign-up`.
+- AC14 (#223): `?verified=1`, `?reset=1`, `?deleted=1` show their notice above the form, not focused.
+- AC15 (#223): the correct password of an unconfirmed account, or a verify link error (`?error=`), shows its destructive Alert and no session; "Отправить письмо снова" sends a mail for the address in "Почта" and shows "Письмо отправлено снова".
 
 ## Open questions
 

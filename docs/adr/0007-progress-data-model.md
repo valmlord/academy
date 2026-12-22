@@ -690,14 +690,545 @@ The ADR's status stays Accepted. The store is ADR-0013.
   user id, so no path is collected first. ADR-0013 residual 7 states what this does not cover."
 - Item 7: the transcript store root is the workspace service's store (ADR-0013 item 1). A stored path is
   `user-<userId>/attempt-<attemptId>`, a directory of session files (ADR-0013 item 2). Web writes exactly the
-  `transcriptPath` of a capture answer for the attempt it captured, and leaves the column NULL for every other
-  answer and for every capture that failed or was not made (implemented by #165). The reader obligation
+  `transcriptPath` of a capture answer for the attempt it captured. The column stays NULL when the answer holds
+  none, when no capture was made, when web got no answer it could accept, and when its write did not apply. So NULL
+  does not prove that the store holds nothing for the attempt. The reader obligation
   ("resolves `realpath(root + path)` and refuses anything outside the root") is unchanged and is met by #324
   (ADR-0013 item 9).
 - Item 8, "Requirement on the workspace API (#31): it returns ... the transcript path to `apps/web`": the capture
-  answer is that return (implemented by #327).
+  answer is that return.
 
 Checked and unchanged: the Consequences bullet "Transcripts survive the database cascade; the account-deletion flow
 (#78) deletes them." (ADR-0013 residual 7), item 6 of the #101 amendment (the cascade covers Postgres rows only), item 8 "Every route or
 API that takes an attempt id checks `attempts.user_id` against the session user" (web checks before it calls the
 service; the service does not know attempts).
+
+### Amended by #345 (Proposed), 2026-12-06
+
+Item 10: changes item 8 for the host tool of ADR-0014. Proposed until Stepan accepts it in the #345 PR; the ADR's
+status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins once accepted.
+
+Item 8, first sentence, "`apps/web` is the only process that connects to Postgres and the only writer." reads:
+"`apps/web` is the only process that connects to Postgres and the only writer, except the host tool of ADR-0014
+(`scripts/vps/academy_vps.py`), an operator maintenance client allowed as this paragraph states." This is the change
+item 8 asks of "a command in another package". The tool connects only through `docker exec` into the db container. It
+reads (existence, sessions, the migrations table, table counts), dumps (`pg_dump`), creates a temporary database and
+restores a dump into it (`pg_restore` writes every row of that database), swaps it in for the live one by two renames
+in one transaction, and drops the replaced database and the temporary databases an earlier run left. It never runs
+migrations and never writes into the live database; it replaces it only after stopping every web container and
+finding no other client session connected to it (ADR-0014 item 8). After a swap the live database holds what the dump
+held; `apps/web` migrates it forward at its next start (item 8).
+
+### Amended by #342 (Accepted), 2026-12-06
+
+Item 10: changes R34-14, R34-15 and S13 (the startup sweep and the run deadline of #34, built by #342). Accepted by
+Stepan on 2026-12-06 in the #342 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original
+stays above and this text wins.
+
+- R34-15, "is finished by the live process": an attempt that no call can finish is left `running`, and the call
+  writes nothing (the deadline answers `attempt-unfinishable`). There are two such causes. No included check: only
+  a hand-seeded row has none (the start refuses an empty run, R34-2); deleting it, or setting it final by hand,
+  clears it, and the next start's recompute (rule 7(b)) converges its progress row. A stored check kind the running
+  code does not know: a migration that drops a kind fails while any row holds it, so this is reached only when an
+  older web image runs against a database a newer image migrated and wrote that kind into (a rollback); starting a
+  web image that knows the kind again clears it, and the next call there finishes the attempt.
+- R34-14, "for each attempt still `running`", and S13's replacement, "At startup every attempt still `running`
+  gets ...": they apply to each attempt still `running` whose lesson is visible (ADR-0009 item 5) in a course that
+  reads. An attempt of another lesson (not visible, its course failing, unlisted or the course root failing) is
+  left `running` with its rows unchanged and is swept at the first start that shows its lesson; it blocks only
+  starts of that lesson, which cannot be reached while it is not visible. An attempt whose sweep transaction fails
+  (a lock held longer than `lock_timeout` 2 s, any other error) is logged, left `running` and retried at the next
+  start, as rule 7(b) does for a failed row. An attempt that no call can finish (the R34-15 point above) is logged
+  at every start with its recovery and left `running` until that recovery.
+
+### Amended by #377 (Accepted), 2026-12-07
+
+Item 10: changes R34-18 and R34-19 and records two residuals of rule 3. Accepted by Stepan on 2026-12-07 in the #377
+PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- R34-18 gains: "While a restart or reset of a lesson is between its decision and the answer of its last workspace
+  service call, the web process marks the lesson in memory, as a count, so overlapping restarts and resets keep it
+  marked. The decision sets the mark under the lesson lock before its transaction commits. A check start that takes
+  the lock while the lesson is marked is a start that cannot happen (R34-12), with reason
+  `environment-maintenance`, and writes no attempt row."
+- R34-19, "(idle stop, restart, shutdown)", reads "(idle stop, restart, reset, shutdown)": the service ends a running
+  check `service-stop` when it removes the workspace as when it stops it (ADR-0010 item 14).
+- Residuals of rule 3. The mark ends when web has the answer of its last call, or gives up on it (any client
+  failure), or when the web process restarts; the service may still carry out a stop or removal it received. That
+  late call cannot end a started grader once the service has queued it: the service runs a workspace's stop,
+  removal and check exec start on one first-in, first-out lock (ADR-0010 item 8 as amended by #199 and #273: calls
+  on one workspace queue on its lock behind earlier calls), a stop or removal takes it before
+  any other work, and a check takes it after its checks read and writes `started` only after the exec and its
+  setup. So a check that a later start sends ends before `started` (`service-stop` or `not-started`), uncounted,
+  with no learner code run under the grader. What stays open is a stop or removal the service received but has not
+  yet queued when a later check takes the lock: a stalled service or a platform fault, not learner input. Such a
+  check can end `platform-stop: service-stop` after `started`, spending no attempt and recording no failure (a free
+  probe). Accepted. A change that makes the stop or removal route wait on anything before it takes the lock makes
+  this order depend on timing and reopens the residual.
+
+### Amended by #383 (Accepted), 2026-12-07
+
+Item 10: changes rule 3 (first bullet as amended by S199-5, fourth bullet as amended by S199-4), S199-9, R34-3 and
+R34-15 (its sentence "Because of R34-4 ...", and a new point), and states how rule 3's first, second and last
+bullets, S2, S3, S13, R34-15, R34-17, R34-19 as amended by S199-6 and the #101 amendment's Consequences bullet on
+platform faults read a start, for web's run driver of #34. Accepted by Stepan on 2026-12-07 in the #383 PR; the
+ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- Rule 3, first bullet: `service-unreachable` is the pre-start stage that web records itself; the workspace service
+  does not send it. Web records it for a check when it read no end line and no `started` line for it from the
+  workspace service, because web has no usable service configuration, its request failed, the service answered with
+  a status other than 200, or the stream ended, failed, carried a line web cannot read (not JSON, not a line of
+  ADR-0010 item 14, out of their order, or longer than web's line cap) or sent nothing for web's inactivity bound.
+  The result is `error` and is not counted. Web knows of a start from the `started` line it read, so a stream that
+  fails after the service sent `started` and before web read it is recorded the same way although the grader
+  started (S199-1). That is a free probe, proposed as a residual: learner code cannot cause it, because the service
+  writes the stream's lines, escapes and caps the grader's output, and sends its keepalives from its own timer; a
+  fault between the two processes can.
+- Web's view of a start. Web's records follow the `started` line web read (S199-8), not the one the service sent
+  (S199-1). In rule 3's first, second and last bullets ("Before the grader started", "After it", "after the start"),
+  S2 and S13 ("after a grader started"), S3 ("no grader process of the check started"), R34-15 ("for a check whose
+  grader started", "for a check whose grader never started"), R34-17 ("a check enters it when its grader started"),
+  R34-19 as amended by S199-6 ("after a grader started") and the #101 amendment's Consequences bullet "A platform
+  fault after a grader started that is not a recorded platform stop spends the attempt.", "the grader started" reads
+  "web read the check's `started` line" and "never started" reads "web read no `started` line for it". The two
+  differ for a check whose `started` line the service sent and web did not read, because its stream failed first
+  (the point above) or the run deadline stopped the run first (the R34-15 points below): it is recorded as not
+  started although its grader started.
+- Rule 3, fourth bullet as amended by S199-4, "The run deadline (R34-15) is not such a stop for a check whose grader
+  started: it stops no grader (the workspace service's timer at `timeoutSec` already did, R34-4), so a started check
+  it finds without a row has lost its result to a fault in web's runner, and that result is a counted `failed`
+  (`no-result`). Only an included check whose grader never started gets `error` with `raw_error` `platform-stop:
+  run-deadline`, never counted." reads: "The run deadline (R34-15) is not such a stop for a check whose `started`
+  line web read. Such a check that the deadline finds without a row lost its result to a fault in web's runner or to
+  a row deleted by hand, or had its grader ended because the deadline stopped the run while the check ran, or had its
+  end dropped because the deadline stopped the run after the run's driver read that end and before it committed it
+  (R34-15). Either way its grader started, and the result is a counted `failed` (`no-result`). Only an included check
+  whose `started` line web did not read gets `error` with `raw_error` `platform-stop: run-deadline`, never counted: a
+  check whose grader never started, and a check whose `started` line the service sent but web did not read, although
+  its grader started (R34-15)."
+- S199-9, "and `container-ended`, `no-result` and a stream that ends with no end line are counted `failed`" reads
+  "and `container-ended`, `no-result`, and a stream that, after web read `started`, ends, fails, carries a line web
+  cannot read or sends nothing for web's inactivity bound before its end line, are counted `failed` (web stores the
+  last four as `no-result`)".
+- R34-3, "23505 on `check_results_pkey` means the deadline or a sweep already recorded that check: the result is
+  discarded and never streamed." reads: "23505 on `check_results_pkey` means the check's row is already stored, by
+  the deadline or a sweep, or by the writer's own first try whose COMMIT applied but whose answer was lost. The
+  stored row stands, the result is discarded and sent as no `result` event, and the run goes on with its next
+  check. When another writer finished the attempt, each later result of the run is discarded the same way and the
+  finish ends with the stored end. A row the writer stored itself is shown by `readAttempt`, and by a live stream at
+  its next event."
+- R34-3 gains: "The run calls its included checks one at a time in their stored order, and calls each one also after
+  an earlier check ended `not-started` or `service-stop`, so each row records what the service reported for that
+  check. When a result's commit and its retry both fail, the run calls no later check and does not finish. A finish
+  whose transaction fails is tried once more at once; when that try fails too, or when an included check has no row,
+  the run is left to the deadline (R34-15)."
+- R34-15, "Because of R34-4 a started check reaches the deadline without a row only when web's runner itself failed,
+  and that spends the attempt." reads: "Because of R34-4, a check in the record of started checks below reaches the
+  deadline without a row when web's runner itself failed, when its row was deleted by hand, when the deadline
+  stopped the run while that check ran, or when the deadline stopped the run after the run's driver read the
+  check's end and before it committed it; either way it spends the attempt. A rowless check outside that record
+  whose `started` line the service sent spends none (rule 3, fourth bullet, as amended by #383)."
+- R34-15 gains: "Once the run deadline has stopped a run, the run's driver starts no further write for it. A write
+  the driver had already started (a result's commit with its retry, or a finish) completes, and the deadline's
+  transaction runs after it. An end the driver had read but not yet committed is dropped. The deadline's transaction
+  then writes a row for each included check that has none, labelled by whether web read that check's `started` line:
+  a counted `no-result` if it did, an uncounted `platform-stop: run-deadline` if not. Stopping the run closes the
+  request of the check in progress, if there is one; the workspace service then ends that check without an end line
+  and ends its grader through the cleanup (ADR-0010 item 14). When the service had sent the grader's exec start and
+  that cleanup does not resolve `clean`, the container's start is untrusted: the service stops the container, which
+  also ends the terminal session in it, and runs no check in it until it has started again (ADR-0002 item 12, Slot
+  trust; S199-10). That stop need not follow at once: after a cleanup that rejects, or while the service shuts down,
+  it comes when the next check start in that container is refused, and a container started again in between needs
+  none. Two residuals follow. When the deadline stops the run after the service sent a check's `started` line and
+  before web read it, that check is stored uncounted although its grader started; the deadline's margin decides how
+  often the deadline falls inside a check's run. When the stop comes after the driver read a check's end and before
+  it committed it, the deadline's label replaces that end, and for a started check that is a counted `failed`
+  (`no-result`): a pass, a format error (exit 3) or a `service-stop` after `started` becomes a counted failure. The
+  client hands over an end and the driver checks for the stop in one run of microtasks, so a stop from a timer
+  cannot fall between them; a stop made by code that runs inside that window can."
+
+Checked (every sentence of this ADR, amendments included, on the deadline, a grader's stop, started or rowless
+checks and `run-deadline`). Replaced above: rule 3 fourth bullet, R34-15 "Because of R34-4 ...". Read by "Web's view
+of a start": rule 3 first, second and last bullets, S2, S3, S13, R34-15's labels, R34-17 "enters it", R34-19 as
+amended by S199-6, the #101 Consequences bullet. Unchanged:
+- the Words paragraph as amended by S199-1: it says when the grader starts, which web's view builds on;
+- rule 3 opening ("an uncounted end there would be a free probe"): learner code causes neither residual;
+- rule 3 third bullet: the deadline is not added to the recorded stops; S199-5: it names no other check;
+- R34-4 as amended by S199-2 ("cannot push a started check past the deadline"): the service's timer still ends a
+  started check; a deadline falls inside a check's run through start time outside `timeoutSec`;
+- R34-3 "it stays recorded as started": a check web read `started` for; R34-15's record, first sentence and test,
+  and #342's R34-15 point: they hold for the record as read above;
+- R34-17 "leaves it only after a row for it committed": the driver writes no row after the stop, the deadline does;
+- rule 2 "writers never leave such a gap": the driver sets no attempt final; the deadline fills each rowless check;
+- item 4 `message` "NULL on an `error` result": web read no output for a check it read no `started` line for;
+- the #101 Consequences bullet on a web restart, and R34-14: a restart labels every rowless check alike;
+- R34-4 (every end through `classifyResult`), R34-6, S199-10, the #377 residuals (service stops and removals, not
+  the deadline), ADR-0010 item 14 ("When web closes the response, the service ends the check the
+  same way and writes nothing more").
+
+### Amended by #382 (Accepted), 2026-12-07
+
+Item 10: changes R34-3 (its sentence "the run is left to the deadline (R34-15), which commits it ..."), R34-15 (its
+margin, its first sentence as amended by #342, and its record of started checks) and R34-17, and adds the deadline's
+timer, wait records, retry and end to R34-15. Accepted by Stepan on 2026-12-07; the ADR's status stays
+Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- R34-15, "plus a margin #34 names" reads "plus 70 s for each included check; a check whose kind has no `timeoutSec`
+  counts 3600 s, the largest `timeoutSec` the lesson schema allows". The workspace service ends a check that has not
+  sent `started` 60 s after it took the check's slot, and a started check at its `timeoutSec` (R34-4; ADR-0010 item
+  14), so a check within those bounds ends within its `timeoutSec` plus 60 s. The other 10 s per included check are,
+  in total over the run, for web's requests and writes: each result's commit with its retry, and the finish after
+  the last check with its second try. A run whose checks stay within those bounds, and whose requests and writes take
+  under that total, is finished by its driver before its deadline; the residuals of the #383 point need a slower run.
+  The live process takes each `timeoutSec` from the lesson it parsed at the start; the workspace service bounds a
+  check by its own copy of the course, so the margin holds only while both read the same course version.
+- R34-15 gains: "The live process measures "older than" with a timer it arms when it launches the run's driver, after
+  the start's commit, and reads no clock. `started_at` is the start transaction's `now()`, taken before that commit,
+  so when the timer fires the attempt is older than its deadline whatever the offset between the web and database
+  clocks. A web restart drops the timer, and the startup sweep (R34-14) finishes the attempt. When the timer fires,
+  the deadline's transaction waits for the run's driver to end, with no bound of its own (the #383 point): a write
+  that waits on a row lock holds or waits for a lock that transaction also takes, and one that waits for a
+  connection waits on the pool that transaction draws from, so a bound would not finish the attempt sooner. A write
+  that never settles keeps the attempt `running` until the next web start. When the driver has not ended 60 s after
+  the stop, the live process logs that once for the lesson and goes on waiting; it does the same for each try of the
+  deadline's transaction below that has not answered after 60 s."
+- R34-15 gains: "A deadline transaction that fails is tried again every 30 s, 20 tries in all, and each failed try is
+  logged once. A try that finds the attempt no longer `running` ends the deadline with the stored end: an earlier try's
+  commit applied with its answer lost, or another writer finished the attempt. After the 20th failed try the deadline
+  gives up and logs it once. The attempt then stays `running` until the startup sweep of the next web start finishes
+  it, or it is finished or deleted by hand, unless a try's commit applied with its answer lost, or another writer
+  finished it: then it is finished, and the give-up record overstates. A deadline that finds the attempt deleted, or
+  one no call can finish (the #342 point; through the timer only a hand change of the attempt row during the run
+  reaches it), is not tried again. When the live process's log output fails on a record of the deadline's
+  transaction (a failed try, a deleted or unfinishable attempt, or a failed listener during its emits) or on the
+  give-up record, the deadline stops there with no further try; a failure on the 60 s wait record is ignored and the
+  deadline goes on. In these ends the process stops tracking the attempt (when the log output failed, as far as it
+  can): it drops its record of the attempt's started and running checks and ends every open stream of it, and a
+  stream opened later reads the attempt from the database as any stream of an attempt not live in this process."
+- R34-15, "is finished by the live process, so the unique index never blocks a learner until the next restart" (with
+  the #342 point on it) reads: "is finished by the live process, so the unique index blocks a learner until the next
+  restart only while the live process cannot finish the attempt. With the deadline of #382 that is: no call can
+  finish the attempt (#342); the deadline gave up and none of its tries committed; a write of the run's driver or a
+  try of the deadline's transaction never settles; or the live process's log output failed on a record of the
+  deadline's transaction or on the give-up record, and none of its tries committed. The first three are logged (the
+  unfinishable record, the give-up record, the 60 s wait record); the last is not, because the log output is what
+  failed."
+- R34-15, "kept for the attempt until it has left `running`" reads "kept for the attempt until it has left `running`
+  or the deadline stopped tracking it; no writer of this process labels its rows after that".
+- R34-17, "leaves it only after a row for it committed (its R34-3 row, or the deadline's, R34-15)" reads "leaves it
+  after a row for it committed (its R34-3 row, or the deadline's, R34-15), or when the deadline stops tracking its
+  attempt (R34-15 as amended by #382); readers then show the attempt's rowless checks as not running".
+- R34-3, "the run is left to the deadline (R34-15), which commits it as a counted `failed` (`no-result`)" reads "the
+  run is left to the deadline (R34-15), which commits it as a counted `failed` (`no-result`) when the deadline's
+  transaction commits. When it does not (R34-15 as amended by #382, for example: the deadline gave up, a wait never
+  settled, or the log output failed on a record of the deadline's transaction or on the give-up record), the startup
+  sweep of the next web start labels that check `platform-stop: web-restart`, uncounted, like every rowless check it
+  finds (R34-14), although its grader started. Accepted as a residual: it needs a database fault or a hung database
+  call outlasting the deadline's retries, which learner code cannot cause."
+
+Checked: every sentence of this ADR, amendments included, that says what the deadline does or when an attempt stays
+`running` (grep `deadline`, `blocks a learner`, `left to`, `running`). The "only while" list above is the set of ends
+of the timer's state machine that may leave the attempt `running` (#382 design, section 3), plus a wait that never
+ends; a web restart before the fire is the sweep's case. Replaced above: R34-3 "which commits it as a counted
+`failed`", R34-15 "plus a margin #34 names", "is finished by the live process, so ...", "kept for the attempt until
+it has left `running`", R34-17 "leaves it only after a row for it committed" (also as the #383 amendment's checked
+list reads it). Unchanged:
+- rule 2 "set final by the finish, a sweep or the deadline" and "writers never leave such a gap (R34-3, R34-14,
+  R34-15)": the deadline sets an attempt final only in its transaction, which fills each rowless check; a deadline
+  that does not commit sets nothing final, and the sweep fills the gap;
+- rule 3 fourth bullet as amended by #383 and the #383 "Web's view of a start": how the deadline labels when its
+  transaction commits; after a give-up the sweep labels instead (the R34-3 point above);
+- R34-3 "23505 ... means the deadline or a sweep already recorded" (as amended by #383), "0 rows: the deadline or a
+  sweep finished it", and the #383 point "the run is left to the deadline": the driver's side, unchanged;
+- R34-4 and S199-2 "cannot push a started check past the deadline": the service's timer; the margin keeps the
+  deadline after it while both read one course version;
+- R34-15's transaction, labels and #34's test: what the transaction writes when it commits; the test's run reaches
+  the deadline with the database up;
+- the #383 R34-15 points ("Because of R34-4 ...", the stop, "the deadline's transaction runs after it", "then writes a
+  row", the cleanup and both residuals): they hold when the transaction runs and commits; the wait record adds a log
+  line, not a bound; the margin above only sets how often the residuals happen;
+- S2 "Every writer that sets an attempt final (the finish, the sweep, the deadline)": unchanged;
+- R34-14, the #101 Consequences bullet on a web restart, and the #342 points: the sweep finishes, at the next start,
+  what the deadline gave up on or dropped, and logs an unfinishable attempt at every start with its recovery.
+
+### Amended by #393 (Proposed), 2026-12-08
+
+Item 10: changes R34-15 as amended by #382 (what the deadline's wait waits on). Proposed until Stepan accepts it in
+the #393 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this
+text wins.
+
+- R34-15 as amended by #382, "a write that waits on a row lock holds or waits for a lock that transaction also
+  takes, and one that waits for a connection waits on the pool that transaction draws from, so a bound would not
+  finish the attempt sooner" reads: "a write that waits on a row lock holds or waits for a lock that transaction
+  also takes, so a bound would not finish the attempt sooner. A write of the run's driver, or a try of the
+  deadline's transaction, that waits for a pool connection fails after the pool's connection timeout of 5 s
+  (`@academy/db` createDb, #393): the write fails like any other failed write of the driver, and the try fails, is
+  logged and is tried again 30 s later."
+
+Checked and unchanged: the #382 "only while" list ("a write of the run's driver or a try of the deadline's
+transaction never settles") and the R34-3 residual ("a hung database call outlasting the deadline's retries"): a row
+lock wait or a statement on a connection whose server does not answer still has no bound (#376); ADR-0008 item 11
+("Pool errors log the code only"): this change adds no pool log line.
+
+### Amended by #376 (Proposed), 2026-12-14
+
+Item 10: changes what a writer's wait for a row lock can last (R34-15 as amended by #382 and #393). Proposed until
+Stepan accepts it in the #376 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays
+above and this text wins.
+
+- New: every session `@academy/db` createDb opens sets Postgres's `idle_in_transaction_session_timeout`, 10 s by
+  default. The server ends a session that waits that long inside a transaction for its client's next statement: the
+  transaction is rolled back and its locks are freed, whether the client is paused, unreachable or never sends its
+  COMMIT. In web the transaction rejects with TransactionConnectionLostError (08006), like any lost connection, once web
+  has learned of the loss and the transaction's callback has settled; its caller then does what it does for any failed
+  transaction. A result whose first try rejects this way is retried with no grader message (R34-3).
+- The #393 checked list, "a row lock wait or a statement on a connection whose server does not answer still has no bound
+  (#376)" reads: "a wait for a row lock held by a createDb transaction that is idle ends when the server ends that
+  transaction, after at most 10 s for each such holder. A wait of a write of the run's driver for any other holder, and
+  a statement on a connection whose server does not answer, still have no bound set by this project; a try of the
+  deadline's transaction waits at most 2 s for each lock."
+
+Residuals, not bounded by this:
+- a holder whose statement is running, a lock wait included, or that keeps sending short statements: the server counts
+  only the idle time between two statements;
+- a server blocked on sending a result to a client that does not read it;
+- the web side of a half-open connection: the server frees the lock, but web's statement stays pending and keeps its
+  pool client. If it was never acknowledged, it rejects at the latest when web's TCP gives up (about 15 minutes with
+  Linux defaults, not measured), and the run's driver and the deadline go on as #382 describes, its give-up included. If
+  it was acknowledged and its answer was lost, nothing bounds it. The attempt stays `running` while a write of the run's
+  driver or a try of the deadline's transaction is pending this way; if that one never settles, until the next web start
+  (R34-15 as amended by #382);
+- a transaction callback that never settles: its lock is freed, but its call does not reject and its pool client is not
+  released. No transaction of web awaits anything but SQL;
+- sessions createDb does not open, for example migrations (`migrateDatabase`) and a hand-run psql. A connection URL that
+  sets the same parameter also wins over createDb's value.
+
+A call that waits for a pool client gives up after 5 s (#393), so when stalled holders and the writers behind them keep
+every client, such calls fail before the server ends the holders. After that the writers behind them get the lock and
+release their clients.
+
+Checked and unchanged: the #382 "only while" list and the R34-3 residual ("a hung database call outlasting the
+deadline's retries"), because of the residuals above; the #382 sentence that the deadline waits for the driver "with no
+bound of its own"; ADR-0008 item 11 ("Pool errors log the code only"): this change adds no log line.
+
+### Amended by #344 (Proposed), 2026-12-14
+
+Item 10: adds to item 7 (as amended by #38) when web captures. Proposed until Stepan accepts it in the #344 PR; the
+ADR's status stays Accepted.
+
+- Item 7 gains: "Web asks the workspace service for a capture of an attempt it ran once the finish of the run driver
+  (R34-3) or of the run deadline (R34-15) has answered that the attempt is finished, by that finish or before it. It
+  asks for none without such an answer: when the deadline found the attempt deleted or unfinishable, gave up, or ended
+  because the log output failed; while a write of the driver or a try of the deadline has not settled (R34-15 as
+  amended by #382), also when its commit applied; and when web stopped first. The startup sweep (R34-14) asks for none.
+  The column then stays NULL. `since` is the latest `started_at` among the attempts of the same user, course and lesson
+  that the start's transaction read under the lesson lock, whatever their status, or 1970-01-01T00:00:00Z when there is
+  none. Web gives a try up after 120 s. It tries a second time, at once, after a 5xx or when a request it sent ended
+  without a complete answer. Any other end of a try is final, for example another status, a 200 that breaks the
+  contract or is longer than 16 KiB, and a missing or invalid service configuration. Web writes the path with one
+  UPDATE by attempt id and user id, outside a transaction, and does not repeat it. The attempt's `end` event, the answer
+  of the check start, the transaction of a next start and the run deadline do not wait for the capture or the UPDATE.
+  When the last try or the UPDATE fails, web logs one record with the course and lesson id, unless its log output
+  fails; when the UPDATE had applied and only its answer was lost, the path is stored although the record says it
+  failed."
+- Residual: a capture after the deadline's finish can also hold sessions the learner worked on after the run, because
+  the route has no upper bound.
+- Closed by #462 (Proposed until Stepan accepts it in the #462 PR): this was the residual "while Docker streams a
+  capture's archive it holds the container's lock". A capture now reads its archive through a helper container
+  (ADR-0013 item 10), so no Docker call on the workspace's container, a check's included, waits for a capture's
+  read, and neither the 5 s nor the 30 s limit of that residual runs out because of one. Waits like the ones it
+  listed (an exec create 0.01-12.4 s, a container inspect 0.10-4.91 s) now meet only calls about the same workspace's
+  helper, each in the helper lock or in an inspect of the helper: its `DELETE W`, whose inspect of the helper waits
+  for the read as its inspect of the container did, and through that workspace's lock whatever waits for the reset,
+  as before; a capture of that workspace and reconcile's removal of its helper, which wait in the helper lock behind
+  such a `DELETE W` or behind a removal after an early end (1.1-2.9 s with 100 MiB left, 7.5-19.0 s with about 1 GiB
+  left; before #462 the container's lock in the same case 12.3-16.2 s, and #327's 0.3-0.4 s and 8-11 s); and
+  reconcile's inspect or removal of the helper, which waits for the read and makes the rest of that pass late
+  (ADR-0010 item 8 as amended by #462). No check call names the helper. Web gives a reset and a capture 120 s each.
+
+Checked and unchanged: rule 3 (its mapping; the residual that named one more cause of two of its ends is closed),
+R34-3, R34-14 and R34-15 (what finishes an attempt and when), R34-8 (what `end` carries), the #376 sentence "No
+transaction of web awaits anything but SQL" (the capture runs outside a transaction), S2, item 8 (apps/web stays the
+writer), and the #38 amendment's checked list.
+
+### Amended by #454 (Proposed), 2026-12-15
+
+Item 10: bounds a statement whose answer does not come back (the #376 half-open residual) and changes what the #382
+"only while" list and R34-15 say about a write that never settles. Proposed until Stepan accepts it in the #454 PR;
+the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins.
+
+- New: every pool `@academy/db` createDb makes sets pg's `query_timeout` (the `queryTimeoutMs` option, 20 s by
+  default, which web keeps). pg starts it for each statement when the statement is issued, time spent queued behind
+  another statement on the same connection included. A statement outside a transaction whose answer has not come
+  back 20 s after it was issued rejects with QueryTimeoutError (code QUERY_TIMEOUT) in its cause chain, and the pool
+  closes that connection and opens a new one for the next call. In a db.transaction the rollback is queued behind
+  the statement that gave up and gives up 20 s after it was issued, so the transaction rejects with QueryTimeoutError
+  up to 40 s
+  after its last statement was issued, on top of the time its earlier statements took, and the pool closes its
+  connection, unless its COMMIT answered before the rollback gave up (the next call on that connection then waits
+  behind the rollback); a transaction whose begin got no answer rejects 20 s after the begin. A statement of the
+  transaction callback that ends after its 20 s, and whose rollback then answers within its own 20 s, rejects with
+  its own error and no code; a COMMIT that ends after its 20 s but within its rollback's 20 s rejects with
+  QueryTimeoutError although it applied. In both the connection is kept. Web logs
+  query-timeout for a rejection with QueryTimeoutError in its chain. A result whose first try rejects this way is
+  retried with no grader message (R34-3); a finish is tried a second time.
+- New: the server is not told. It may still run the statement, keep its place in a lock queue and apply an
+  autocommit write after the call rejected; a write inside a transaction is rolled back when the server finds the
+  connection closed, or after 10 s idle in that transaction (#376). A COMMIT that rejected with QueryTimeoutError may
+  have applied, whether its answer was lost or came after 20 s.
+- New: the bound also cuts a statement that waits for a lock longer than 20 s on a live connection. A writer with no
+  `lock_timeout` behind one createDb transaction that stalls gets the row after at most 10 s (#376); behind two such
+  holders in a row, or behind a statement or session createDb does not bound, it is cut 20 s after it was issued and
+  fails like any failed write.
+- The #376 point "In web the transaction rejects with TransactionConnectionLostError (08006), like any lost
+  connection, once web has learned of the loss and the transaction's callback has settled" gains: "When web does not
+  learn of it, as on a half-open connection, its next statement gets no answer and the transaction rejects with
+  QueryTimeoutError instead (#454)."
+- The #376 point on the #393 checked list, "A wait of a write of the run's driver for any other holder, and a
+  statement on a connection whose server does not answer, still have no bound set by this project; a try of the
+  deadline's transaction waits at most 2 s for each lock." reads: "Every statement of a write of the run's driver,
+  its wait for any other holder included, and a statement on a connection whose server does not answer, settle
+  within the pool's query timeout of 20 s after they were issued, and a rollback queued behind one that gave up within
+  20 s more (#454); a try of the deadline's transaction waits at most 2 s for each lock."
+- The #376 residual "the web side of a half-open connection: ... If it was acknowledged and its answer was lost,
+  nothing bounds it. The attempt stays `running` while a write of the run's driver or a try of the deadline's
+  transaction is pending this way; if that one never settles, until the next web start" reads: "the web side of a
+  half-open connection: the server frees the lock; web's statement rejects 20 s after it was issued, acknowledged or
+  not, a transaction's rollback queued behind it 20 s later, and the pool closes the connection. The run's driver and
+  the deadline then go on as #382 describes."
+- R34-15 as amended by #382, "A write that never settles keeps the attempt `running` until the next web start." reads:
+  "Every statement of a write settles within the pool's query timeout of being issued (#454), the rollback after one
+  that gave up within the same again, and a wait for a connection within 5 s (#393), so a write settles unless its
+  transaction callback never settles. A write whose transaction callback never settles, or a start whose COMMIT
+  applied while the start rejected (its answer lost or later than the query timeout), keeps the attempt `running`
+  until the startup sweep of a later web start at which its lesson is visible finishes it (R34-14 as amended by
+  #342)."
+- The #382 "only while" list, "a write of the run's driver or a try of the deadline's transaction never settles" reads
+  "a write of the run's driver or a try of the deadline's transaction never settles, which needs a transaction
+  callback that never settles (#376 residual); a start whose COMMIT applied while the start rejected (its answer lost
+  or later than the query timeout), so the attempt has no run driver and no deadline (#454)". Its "The first three
+  are logged" reads "The first three are logged, and so is the start's case, as a start-failed record
+  (query-timeout, or connection-failure when the loss reached the socket), which does not say the COMMIT applied".
+- Where this ADR says a write's COMMIT applied "with its answer lost" or "but whose answer was lost" (R34-3 as amended
+  by #382, the #382 R34-15 point on the deadline's tries) or that an UPDATE applied and "only its answer was lost"
+  (the #344 transcript point), read: it applied although the call rejected. With #454 a COMMIT also does so when its
+  answer comes after the query timeout, and an autocommit UPDATE when the server applies it after the call gave up
+  (the second New point above).
+
+Residuals, not bounded by this:
+- the session on the server of a statement web gave up on, when the pool closed its connection, stays there outside
+  every pool's 10 connections: in a lock queue until the lock comes, and on a half-open connection until the
+  server's TCP gives up (not measured; such sessions were still there 2 min 43 s later). Such sessions add up, across
+  events and writes, toward the server's `max_connections` ("typically 100" by default per the Postgres 17
+  documentation; `docker-compose.yml` sets none). When none is left, web's new connections and the migrations of the
+  next start fail with 53300, and restarting web frees none of them. Before #454 a statement that
+  waited kept its pool connection, so web's sessions stayed within its pools;
+- the statement web gave up on keeps running on the server and can still apply an autocommit write (above);
+- a start whose COMMIT applied while the start rejected (its answer lost or later than the query timeout): the start
+  answers start-failed, the attempt is `running` with no run driver and no deadline, and the next start, restart and
+  reset answer check-running until the startup sweep of a later web start at which its lesson is visible finishes it
+  (R34-14 as amended by #342), or it is finished or deleted by hand. Before #454 a start whose COMMIT answer was
+  lost on a half-open connection never settled, and one whose loss the kernel reported rejected with
+  TransactionConnectionLostError (08006, logged connection-failure) and left the same attempt, as it still does;
+  the late-answer case is new, since before #454 such a start succeeded. Follow-up: #485;
+- migrations (`migrateDatabase`) use their own connection with no such bound; a statement of theirs on a half-open
+  connection holds web's start until the kernel gives up (951.95 s measured with Linux's default `tcp_retries2` in a
+  Docker Desktop VM; the VPS value was not read);
+- a transaction callback that never settles (#376 residual, unchanged);
+- a `query_timeout` parameter in the connection URL wins over createDb's value.
+
+Checked and unchanged: R34-3's residual "a hung database call outlasting the deadline's retries" (a call that gives
+up is a failed try; a database fault can still outlast 20 tries); the R34-3 point "a wait never settled" (still
+possible through a transaction callback that never settles); the #382 sentence that the deadline waits for the
+driver "with no bound of its own" (the wait itself has none; the statements it waits for now have one each); the #382
+60 s wait record (a log line); the #393 point (the 5 s connection timeout runs before a statement is issued, so the
+two add up); the #393 checked list "still has no bound (#376)" (already replaced by the #376 point above, which this
+amendment replaces in turn); the #376 setting, its other residuals and its checked list; the #344 item 7 point "while
+a write of the driver or a try of the deadline has not settled" (it names no bound); ADR-0008 item 11 ("Pool errors
+log the code only"): this change adds no log line, only the class query-timeout of existing records.
+
+### Amended by #75 (Proposed), 2026-12-15
+
+`bug-hunt` checks are counted: the workspace service runs them as platform command checks (ADR-0002 item 12 and
+ADR-0010 item 14, both as amended by #75), so their results reach web as a command check's do. Proposed until Stepan
+accepts it in the #75 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above
+and this text wins.
+
+- Item 5 rule 1: "v1: `command`" reads "v1: `command`; `bug-hunt` from #75", and "the bug-hunt issue" reads "#75
+  bug-hunt".
+- Item 4 additions, `is_format_error`: "for a `command` check set exactly when the grader exited with code 3" reads
+  "for a `command` or `bug-hunt` check set exactly when the grader exited with code 3".
+- Item 4 additions, `message`: "for a command check its stdout" reads "for a command or bug-hunt check its stdout".
+- R34-5: "The jsonb `details` of a `command` result is NULL" reads "The jsonb `details` of a
+  `command` or `bug-hunt` result is NULL".
+
+### Amended by #37 (Proposed), 2026-12-15
+
+Item 5 and item 11: ships the `rubric` kind and says how web stores the end of a rubric check, which the workspace
+service runs as the mentor (ADR-0010 item 14 and ADR-0002 item 12, both as amended by #37). Proposed until Stepan
+accepts it in the #37 PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays
+above and this text wins once accepted. No schema change: `score` and `cost_usd` exist.
+
+- Rule 1, "(`apps/web/lib/progress/shipped-kinds.ts`; v1: `command`)", as amended by #75, reads
+  "(`apps/web/lib/progress/shipped-kinds.ts`: `command`, `bug-hunt` from #75, and `rubric` from #37)".
+- R34-4, "Every grader end is mapped with `classifyResult` (rule 3); #34 never builds a status or `raw_error` itself."
+  reads: "Every grader end of a `command` or `bug-hunt` check, and every end of a `rubric` check other than `exit`, is
+  mapped with
+  `classifyResult` (rule 3). The `exit` end of a `rubric` check is mapped by `mentorEnd`
+  (`apps/web/lib/check-run/mentor-end.ts`), through the one per-kind seam `endOfKind`
+  (`apps/web/lib/check-run/kind-ends.ts`). An `exit` end whose check id is not in the run's lesson, or whose kind has
+  no mapping there, is stored as `error` with `raw_error` `mentor: no-verdict`, never classified by its exit code. No
+  other code builds a status or `raw_error`." S199-9's "after it, `exit` goes by its `exitCode`" holds for a `command`
+  or `bug-hunt` check only.
+- Rule 3 gains a bullet: "A `rubric` check's `exit` end is read from the CLI's result JSON in its `stdout`, never from
+  its exit code (the CLI exits 1 with the whole JSON on stdout on an API error). In this order: a stdout that is not
+  that result (empty, cut at 64 KiB, not JSON) is `error` `mentor: no-verdict`; the subtype `error_max_budget_usd` is
+  `error` `mentor: budget-exceeded`; `is_error` with `terminal_reason` `api_error` or an integer `api_error_status` is
+  `error` `mentor: api-error`; `stop_reason` `refusal` is `error` `mentor: no-verdict`; any other `is_error`, a subtype
+  other than `success`, or a `structured_output` that is missing or not the verdict (ADR-0010 item 14 as amended by
+  #37) is `error` `mentor: no-verdict`; a verdict with `passed` true and `score >= passScore` is `passed`; any other
+  verdict is `failed`. These three `error` labels are uncounted although the run started, which departs from the last
+  bullet above (D11): that rule exists because learner code runs inside the grader after the start, and the mentor
+  runs none (its tools only read, and learner configuration in the work dir starts no process under its run line,
+  ADR-0002 item 12 as amended by #37), so a provider outage, the platform's budget cap or a CLI fault is not the
+  learner's doing, and an uncounted result shows no score or message, so a retry probes nothing. A `timeout-kill` of
+  a rubric check stays a counted `timeout`."
+- Item 4 additions, `raw_error`: "exactly the `rawError` that `classifyResult` returns (`pre-start: <stage>` or
+  `platform-stop: <reason>`, closed sets in rule 3)" reads "exactly the `rawError` that `classifyResult` or, for a
+  `rubric` check's `exit` end, `mentorEnd` returns (`pre-start: <stage>`, `platform-stop: <reason>`, closed sets in
+  rule 3, or `mentor: budget-exceeded`, `mentor: api-error`, `mentor: no-verdict`)".
+- Item 4 additions, `message`: "(for a command check its stdout as #34 captures and normalises it, R34-5)", as
+  amended by #75, reads "(for a command or bug-hunt check its stdout as #34 captures and normalises it, R34-5; for a
+  rubric check the verdict's `feedback`, normalised by the same function)".
+- New: a `rubric` result writes `score` (the verdict's score, on `passed` and `failed` only) and `cost_usd` (the
+  result's `total_cost_usd` as `numeric(12,6)` when the result JSON was read and holds it, on `error` rows too; NULL
+  otherwise).
+  The cost can exceed the configured cap, because the CLI may pass it by its last response. Neither is part of the
+  committed result the registry, the stream or a browser view carries (ADR-0009 as amended by #101).
+- Item 11, "The reader that ships them is #37 (with #35's queries), because no writer stores a cost before #37." reads:
+  "#37 writes `check_results.cost_usd`; the readers are not shipped by #37 (Stepan's scope, 2026-12-15) and stay
+  unassigned."
+
+Checked and unchanged: rule 2 (an `error` is never counted, a `timeout` is), rule 5 (inclusion), R34-3 (the commit
+and its retry), R34-15 (the deadline treats a started rubric check like a command check), and S199-10 (the mentor's
+`checks/` copy holds only the rubric file, ADR-0002 item 12 as amended by #37).
+
+### Amended by #36 (Proposed), 2026-12-17
+
+Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stays Accepted. No schema change.
+
+- Rule 1, as amended by #37, reads "(`apps/web/lib/progress/shipped-kinds.ts`: `command`, `bug-hunt` from #75,
+  `rubric` from #37, and `quiz` from #36)".
+- Rule 5: a quiz send is not a run. It creates its own attempt, outside `composeRun`.
+- Rule 7 step b: on the first start with quiz counted, a stored `not-passed` lesson whose quiz is untouched
+  derives `in-progress` and is written so; `completed` stays.
+
+1. The quiz kind is counted. A quiz check is never in a run: its kind has the trait isRun false,
+   and a quiz record never becomes the newest finished attempt that the check bar compares with.
+2. Each answered quiz send writes one finished attempt with the quiz check as its only check and one
+   check_results row for it (item 5). A send that is refused or invalid writes nothing.
+3. Score: a question is correct when the sent options equal its correct set. The score is the share of
+   correct questions; the check passes when it is at least passScore.
+4. The attempts limit of ADR-0001 item 8 applies. After the last failed attempt the quiz is a closed
+   check, and the existing rules decide the lesson status.
+5. Lessons completed before this change stay completed.

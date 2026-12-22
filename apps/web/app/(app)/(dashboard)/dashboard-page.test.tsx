@@ -1,21 +1,32 @@
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import type { LessonProgressStatus } from "@academy/db";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { type ReactElement, Suspense, use } from "react";
+import { cookies } from "next/headers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardMain } from "@/components/dashboard/frame";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
+  allLessonsFinishedTitle,
+  allLessonsPassedTitle,
+  continueLessonLabel,
   courseErrorTitle,
   modulePreparingLabel,
   nextLessonHeading,
   nextLessonLinkLabel,
   noPassedLessonsMessage,
   noReadyLessonsMessage,
+  openCourseLabel,
+  progressUnavailableCardNote,
+  progressUnavailableTitle,
   retryLabel,
   rootErrorTitle,
   startLessonLabel,
 } from "@/lib/copy";
+import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
+import { READ_HOLD_COOKIE } from "@/lib/e2e-read-hold";
+import type { ProgressRead } from "@/lib/progress/stored-progress";
+import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import {
   BROKEN_COURSE_ID,
@@ -27,8 +38,9 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
+import { useStoredProgress } from "@/test/progress-server-fake";
+import { holdServerTree, resolveServerTree } from "@/test/server-tree";
 import DashboardLayout from "./layout";
-import DashboardLoading from "./loading";
 import DashboardPage from "./page";
 
 // The dashboard page over fixture roots, through the real every-course read: the Card of the first course with
@@ -36,7 +48,7 @@ import DashboardPage from "./page";
 // root error alone when the root cannot be read or holds no course.
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
@@ -44,9 +56,24 @@ vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
 );
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
+);
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),
+}));
+// The cookies a request carries; the fake cookie store reads from it.
+const jar = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+  })),
 }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -63,11 +90,15 @@ let fixture: CourseFixture;
 
 beforeEach(() => {
   fixture = createCourseFixture();
+  // vitest inherits the shell's environment: an ACADEMY_E2E_READ_HOLD exported there would reach the page's hold.
+  vi.stubEnv("ACADEMY_E2E_READ_HOLD", undefined);
 });
 
 afterEach(() => {
   fixture.remove();
   takeAnyRetryFocus();
+  vi.unstubAllEnvs();
+  useStoredProgress(FIRST_RUN_PROGRESS);
 });
 
 /** List order: the theory-only course, then both fixture courses, each read. */
@@ -78,7 +109,7 @@ function useThreeCourses(): void {
 }
 
 async function renderDashboard(): Promise<HTMLElement> {
-  render(<DashboardMain>{await DashboardPage()}</DashboardMain>);
+  render(<DashboardMain>{await resolveServerTree(await DashboardPage())}</DashboardMain>);
   return screen.getByRole("main");
 }
 
@@ -519,38 +550,222 @@ describe("the dashboard page", () => {
   );
 });
 
-describe("the dashboard layout around the loading fallback and the page", () => {
-  function Revealed({ view }: { view: Promise<ReactElement> }): ReactElement {
-    return use(view);
-  }
+/** A read holding one row of fixture-course's only counted lesson. */
+function secondLessonRead(status: LessonProgressStatus): ProgressRead {
+  return {
+    kind: "read",
+    progress: new Map([[FIXTURE_COURSE_ID, new Map([["second-lesson", status]])]]),
+  };
+}
 
-  it("keeps focus on main when the page replaces the loading fallback (#309)", async () => {
+const SECOND_LESSON_TASK_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson?tab=task`;
+
+describe("the dashboard page over stored progress", () => {
+  it("names the Card's button continue and links the task tab when the lesson is started (AC2)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("in-progress"));
+
+    await renderDashboard();
+
+    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
+    expect(card.getByRole("link", { name: continueLessonLabel })).toHaveAttribute(
+      "href",
+      SECOND_LESSON_TASK_PATH,
+    );
+  });
+
+  it("links a block's started next lesson on its task tab (AC2)", async () => {
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("in-progress"));
+
+    const main = await renderDashboard();
+
+    const block = within(blockOf(main, FIXTURE_COURSE_ID));
+    expect(block.getByRole("link", { name: nextLessonLinkLabel("Second lesson") })).toHaveAttribute(
+      "href",
+      SECOND_LESSON_TASK_PATH,
+    );
+  });
+
+  it("shows the end Card as passed and the course counts when every counted lesson is completed (AC4, AC64, AC72)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("completed"));
+
+    const main = await renderDashboard();
+
+    const card = screen.getByRole("region", { name: allLessonsPassedTitle });
+    expect(within(card).getByRole("heading", { level: 2 })).toHaveAttribute("tabindex", "-1");
+    expect(within(card).getByRole("link", { name: openCourseLabel })).toHaveAttribute(
+      "href",
+      `/courses/${FIXTURE_COURSE_ID}`,
+    );
+    const block = within(blockOf(main, FIXTURE_COURSE_ID));
+    const bar = block.getByRole("progressbar", { name: "Пройдено уроков: 1 из 1" });
+    expect(bar).toHaveAttribute("aria-valuetext", "1 из 1");
+    expect(block.getByRole("link", { name: /Basics/ })).toHaveTextContent("1 из 1 уроков");
+    expect(within(main).queryByRole("link", { name: /^Следующий урок: / })).toBeNull();
+  });
+
+  it("shows the end Card as finished when the only counted lesson is not passed (AC4, AC64)", async () => {
+    useCourseRoot(fixture.root);
+    useStoredProgress(secondLessonRead("not-passed"));
+
+    const main = await renderDashboard();
+
+    expect(screen.getByRole("region", { name: allLessonsFinishedTitle })).toBeInTheDocument();
+    const bar = within(blockOf(main, FIXTURE_COURSE_ID)).getByRole("progressbar", {
+      name: noPassedLessonsMessage,
+    });
+    expect(bar).toHaveAttribute("aria-valuetext", "0 из 1");
+  });
+
+  it("shows the first lesson with a note, the progress error and heading-only blocks when progress cannot be read (AC76, AC79, ES3)", async () => {
     useThreeCourses();
-    let reveal = (_page: ReactElement): void => {};
-    const view = new Promise<ReactElement>((resolve) => {
-      reveal = resolve;
-    });
-    const tree = await DashboardLayout({
-      children: (
-        <Suspense fallback={<DashboardLoading />}>
-          <Revealed view={view} />
-        </Suspense>
-      ),
-      params: Promise.resolve({}),
-    });
+    useStoredProgress({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
+    expect(card.getByRole("link", { name: startLessonLabel })).toBeInTheDocument();
+    expect(card.getByText(progressUnavailableCardNote)).toBeInTheDocument();
+    expect(
+      within(main).getByRole("heading", { level: 2, name: progressUnavailableTitle }),
+    ).toHaveAttribute("tabindex", "-1");
+    for (const block of blocks(main)) {
+      expect(within(block).queryByRole("progressbar")).toBeNull();
+      expect(within(block).queryByRole("link", { name: /^Следующий урок: / })).toBeNull();
+    }
+    expect(tabOrder(main)).toEqual([
+      startLessonLabel,
+      retryLabel,
+      THEORY_COURSE_TITLE,
+      "Broken course",
+      "Fixture course",
+    ]);
+  });
+
+  it("shows no progress error when progress cannot be read and no Card is shown (AC77, ES4)", async () => {
+    // Only the theory course: fixture-course counts a lesson and would bring a Card.
+    writeTheoryOnlyCourse(fixture, THEORY_COURSE_ID);
+    rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    useCourseRoot(fixture.root);
+    useStoredProgress({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    expect(screen.queryByRole("region", { name: nextLessonHeading })).toBeNull();
+    expect(main).not.toHaveTextContent(progressUnavailableTitle);
+  });
+});
+
+describe("the dashboard layout around the page's loading state and content (#309, #334)", () => {
+  it("keeps main, focus on main and the status element when the content replaces the loading state (#309, AC73)", async () => {
+    useThreeCourses();
+    const { tree, reveal } = holdServerTree(await DashboardPage());
+    const layout = await DashboardLayout({ children: tree, params: Promise.resolve({}) });
     await act(async () => {
-      render(tree);
+      render(layout);
     });
     const main = screen.getByRole("main");
     expect(main.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    const status = main.querySelector("#dashboard-status");
+    expect(status).not.toBeNull();
+    const h1 = main.querySelector("h1");
     act(() => main.focus());
     expect(document.activeElement).toBe(main);
 
-    const page = await DashboardPage();
-    await act(async () => reveal(page));
+    await reveal();
 
     await screen.findByRole("link", { name: startLessonLabel });
     expect(screen.getByRole("main")).toBe(main);
     expect(document.activeElement).toBe(main);
+    expect(main.querySelector("#dashboard-status")).toBe(status);
+    expect(h1?.nextElementSibling).toBe(status);
+    expect(main.querySelector('[data-slot="skeleton"]')).toBeNull();
+  });
+});
+
+// Under vitest's default 5 s test timeout, so a data part that never settles fails with this test's own message;
+// an unheld fixture read settles within milliseconds.
+const DATA_PART_DEADLINE_MS = 2_000;
+
+class DataPartDeadlineError extends Error {
+  constructor(ms: number) {
+    super(`the dashboard's data part did not settle within ${ms} ms after its hold ended`);
+    this.name = "DataPartDeadlineError";
+  }
+}
+
+async function settlesWithin<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    deadline = setTimeout(() => reject(new DataPartDeadlineError(ms)), ms);
+  });
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+describe("the e2e read hold (#359)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    jar.clear();
+    vi.mocked(cookies).mockClear();
+    vi.mocked(requireSession).mockReset().mockResolvedValue(SESSION);
+  });
+
+  it("never reads the cookie with the switch unset", async () => {
+    useCourseRoot(fixture.root);
+
+    await renderDashboard();
+
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("asks for the session before it reads the read hold cookie", async () => {
+    vi.stubEnv("ACADEMY_E2E_READ_HOLD", "1");
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", undefined);
+    const sessionError = new Error("redirect to sign-in");
+    vi.mocked(requireSession).mockRejectedValueOnce(sessionError);
+
+    await expect(DashboardPage()).rejects.toBe(sessionError);
+
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it("streams the shell at once and holds only the data part for the cookie's milliseconds", async () => {
+    useCourseRoot(fixture.root);
+    vi.stubEnv("ACADEMY_E2E_READ_HOLD", "1");
+    vi.stubEnv("ACADEMY_PUBLIC_ORIGIN", undefined);
+    jar.set(READ_HOLD_COOKIE, "3000");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const tick = (): Promise<"tick"> =>
+      new Promise((resolve) => {
+        setImmediate(() => resolve("tick"));
+      });
+
+    const page = DashboardPage();
+    const firstToSettle = await Promise.race([page.then((): "page" => "page"), tick()]);
+    // Checked before the page is awaited below: a page that holds would keep that await waiting on the faked timer.
+    expect(firstToSettle).toBe("page");
+    const data = resolveServerTree(await page);
+    // One macrotask lets the data part read the cookie and arm its hold, the only faked timer the page starts. The
+    // effect is what counts: the course root is not listed until that timer fires, and is listed once it has.
+    await tick();
+    expect(cookies).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(fsCalls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.useRealTimers();
+    await expect(settlesWithin(data, DATA_PART_DEADLINE_MS)).resolves.toBeDefined();
+    expect(fsCalls).toContain('listDirs ""');
   });
 });

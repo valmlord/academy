@@ -1,6 +1,6 @@
 # ADR-0015: The quiz as a gate between theory and practice
 
-- Status: Proposed
+- Status: Accepted (2026-12-22)
 - Date: 2026-12-05
 - Issue: #224
 
@@ -13,14 +13,14 @@ Rules in force that a gate touches:
 - ADR-0001 item 8: a quiz check's limit is at most 3 at every status. In a `ready` lesson every quiz check
   declares limit. The check accepts at most `limit` counted failed results, and the result that reaches it closes
   the check as not passed.
-- `design/flows/quiz.md` specifies the quiz that #36 is to build (no quiz is shown today): before the first pass
-  an attempt shows the score only (F15.4); the key and the explanations appear after the pass or the closing
-  failure (F15.5).
+- #36 built the quiz that `design/flows/quiz.md` specifies, as a counted check in its own tab, not yet a gate:
+  before the first pass an attempt shows the score only (F15.4); the key and the explanations appear after the
+  pass or the closing failure (F15.5).
 - ADR-0007, as amended by #101 (Proposed): a quiz check is counted once its kind is in `SHIPPED_CHECK_KINDS`
   (rule 1, from #36); a closure is final and nothing reopens it (rule 6); a lesson never becomes `completed` while
   a counted check is closed, and it is `not-passed` when no counted check is open and at least one is closed
-  (rule 4); a check run includes every counted check that is not closed, except a passed check that spends
-  tokens (rule 5), so as written it would include a counted quiz.
+  (rule 4); a quiz send is not a run and creates its own attempt outside `composeRun` (rule 5 as amended by #36,
+  Proposed).
 - ADR-0001 item 6: the pass threshold is K of Q, K = `requiredCorrect(passScore, Q)`.
 
 So a gate that opened only on a pass would lock a learner out of practice for good after the third failure.
@@ -34,8 +34,9 @@ The cap of 3 rests on a private learner analysis (#15). Its model: a learner who
 question; a `single` key of 1 option and a `multiple` key of 2 or 3, so a guesser who knows that picks among 4 and
 10 sets; exact-set scoring; a fixed question set and option order; score-only feedback between sends. Its bar: a
 random-guess pass below 1% per scored send, with the rate over the cap recorded. The rates for the quiz shapes in
-the course, recomputed from that model (p per send = P(at least K of the questions guessed right) for one random
-guess; over 3 independent guesses = 1 - (1 - p)^3, three random-guess sends that ignore the scores shown):
+the ai-for-developers course, recomputed from that model (p per send = P(at least K of the questions guessed right)
+for one random guess; over 3 independent guesses = 1 - (1 - p)^3, three random-guess sends that ignore the scores
+shown):
 
 | Questions (single + multiple), K | Quizzes | Per send | Over 3 independent guesses |
 |---|---|---|---|
@@ -48,13 +49,16 @@ The first three rows are that analysis's figures; the last is new (module 05 les
 A guesser who adapts each send to the score shown does somewhat better: a simulation in a private learner
 analysis (#15) measured up to about 1.5% over 3 sends. The bar is per random-guess send, so it still holds.
 
-Two quizzes of the first row (module 03 lessons 04 and 05) each have one `multiple` question whose key is a single
-option, outside the model's format. A guesser who goes by the format never picks that key, so for that guesser
-these two quizzes are harder to pass than the row says. A guesser who knows that this question's key is one option
-has 1 chance in 4 on it, as on a `single` question, so the quiz then has the last row's shape: 0.24% per send,
-0.73% over 3 independent guesses. Either way every quiz in the course stays under the per-send bar. Item 8 makes
-the format a rule; a follow-up issue adds its check to `pnpm content:validate`, after those two questions are
-rewritten to follow it. Until then nothing checks the format.
+The second course, seven-twenty, added after that analysis, has 34 quizzes in eight shapes, from 6 questions with
+K 5 to 35 with K 27, all in the key format. The highest per-send random-guess rate among them is 0.14% (8
+questions, 6 + 2, K 6), 0.42% over 3 independent guesses, so every one is under the bar.
+
+Two quizzes of the first row (module 03 lessons 04 and 05) each had one `multiple` question whose key was a single
+option, outside the model's format; #353 rewrote both to the format. Before that fix, a guesser who knew that the
+key was one option had 1 chance in 4 on that question, as on a `single` question, so those two quizzes had the
+last row's shape at worst: 0.24% per send, 0.73% over 3 independent guesses. Every quiz in both courses stays under
+the per-send bar. Item 8 makes the format a rule; #354 adds its check to `pnpm content:validate`. Until it merges
+nothing checks the format.
 
 The same analysis shows why the feedback is score-only: if a failed send marked which questions are wrong, a
 guesser who keeps the answers marked right and tries an untried option set on each wrong question would pass the
@@ -91,9 +95,8 @@ first row within 3 sends with probability 19.93%.
    A quiz send is its own path, not the check run start: it is never refused as `practice-locked`, and the
    attempt it writes includes the quiz check alone, one record per answered send (`design/flows/quiz.md`
    "Requirements for #36" item 11). A practice run never includes the quiz check (`design/flows/checks.md` "Run
-   composition"). This needs ADR-0007 rule 5's composition to exclude the quiz check, which rule 5 as written
-   does not: without that change a practice run would include a counted, not-closed quiz, and its missing quiz
-   result would count as a failed one (ADR-0007 rule 2).
+   composition"). ADR-0007 rule 5 as amended by #36 says so: a quiz send is not a run, and a quiz check is never
+   in one.
 4. **What passes the quiz** is unchanged: every question scored as an exact set, no partial credit, the pass at
    K of Q with K from `requiredCorrect` (ADR-0001 item 6). The gate uses this pass, not "every question correct".
 5. **Attempts.** A quiz check's limit is at most 3 at every status. In a ready lesson every quiz check declares
@@ -112,8 +115,9 @@ first row within 3 sends with probability 19.93%.
 8. **One quiz per lesson, and the key format the rates assume.** A lesson has at most one `quiz` check, because
    the gate is defined over the lesson's quiz. In a `ready` lesson every question of the quiz file has 4 options,
    a `single` key of exactly 1 option and a `multiple` key of 2 or 3 options, because every rate in Context is
-   computed for that format. A follow-up issue adds both checks to `pnpm content:validate` and amends ADR-0001
-   item 6 to name them, as ADR-0001 item 7 requires of a format change; until it merges nothing checks them.
+   computed for that format. `pnpm content:validate` checks the one-quiz rule in every lesson since #36 (ADR-0001
+   item 6); #354 adds the key-format check and names it in ADR-0001 item 6, as ADR-0001 item 7 requires of a
+   format change; until it merges nothing checks the format.
 9. **What the learner is told.** Before the first send the Quiz step states, from the server's values: K of Q,
    the limit, that a failed send shows only the total, that the pass or the last failure opens the answers and the
    practice, and that a closed quiz leaves the lesson not passed. The `task.md` threshold and attempt sentences
@@ -152,8 +156,8 @@ first row within 3 sends with probability 19.93%.
 
 ## Consequences
 - Each rate in Context still holds as computed, for the guessing strategy it names: the gate changes none of the
-  model's inputs. The per-send random-guess rate of every quiz in the course, the two with a question outside the
-  key format included, stays under the bar (Context).
+  model's inputs. The per-send random-guess rate of every quiz in both courses, the two that had a question
+  outside the key format until #353 included, stays under the bar (Context).
 - No learner is locked out for good: Practice unlocks after at most `limit` counted sends, and the gate never
   depends on the mentor or on any service but the web server and its database.
 - A learner can reach Practice by failing the quiz on purpose. It is never hidden: the quiz stays closed and the
@@ -162,12 +166,10 @@ first row within 3 sends with probability 19.93%.
 - A quiz added to a lesson, or a renamed quiz check id, can lock Practice again for a learner who has not run the
   practice yet. Content must not rename the quiz check of a `ready` lesson; nothing checks this, the content
   review does.
-- Work that follows (Proposed until Stepan accepts; each item lands in its own issue): the two `multiple`
-  questions with a one-option key are rewritten to the format of item 8; then the lesson schema gets the one-quiz
-  rule and the key-format rule (item 8) and a quiz limit rule separate from bug-hunt's (item 5), with the course
-  already compliant, and ADR-0001 item 6 is amended to name the new checks, as ADR-0001 item 7 requires;
-  ADR-0007 rule 5 is amended so that a check run never includes the quiz check (item 3); #36 implements items 2,
-  3, 5 and 6 on the server; #225 designs the steps and the Quiz step text of item 9; the course's `theory.md`
-  and `task.md` texts that place the quiz after the practice (the steps that say to take the quiz, the time
-  budgets that list it after the practice, the theory lines) are rewritten.
+- Work that follows, each item in its own issue. Done: #353 (the two `multiple` keys rewritten to the format of
+  item 8), #36 (the quiz counted, never in a run, at most one quiz check per lesson). Open: #354 (the key-format
+  rule, named in ADR-0001 item 6, and a quiz limit rule separate from bug-hunt's, item 5); #225 (the steps and the
+  Quiz step text of item 9); #528 (items 2, 3 and 9 on the server); #355 (the course's `theory.md` and `task.md`
+  texts that place the quiz after the practice: the steps that say to take the quiz, the time budgets that list it
+  after the practice, the theory lines).
 - `design/flows/quiz.md` P1 (the quiz as a tab) is superseded by #225; P2, P3 and P5 stand.

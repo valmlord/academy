@@ -2,8 +2,7 @@
 
 Pages: sign-in, and every protected page for F2 and F3. Source of the model: #29 (email and password,
 protected routes, redirect to sign-in, sign-out, seed creates the local user), ADR-0003 (Better Auth),
-research §5. There is no sign-up and no password reset page: the seed creates the only user (#29, issue
-#50 excludes multi-user features).
+research §5. Sign-up, email confirmation, password reset and the account page: `accounts.md` (#223).
 
 ## F1: Sign in
 
@@ -15,7 +14,8 @@ opens `/sign-in` directly.
 
 **Steps (4):**
 
-1. F1.1 Learner sees the page heading "Вход" and the form: fields "Почта" and "Пароль", "Войти".
+1. F1.1 Learner sees the page heading "Вход" and the form: fields "Почта" and "Пароль", "Войти"; under
+   it the links "Забыли пароль?" (F25) and "Зарегистрироваться" (F23).
 2. F1.2 Learner fills email and password (typing, paste or a password manager all work).
 3. F1.3 Learner submits; the button shows a busy state "Входим..." and is not pressable twice: it stays
    focusable with `aria-disabled="true"`, the busy label being its reason (rule R1 in `ia.md`).
@@ -38,10 +38,12 @@ opens `/sign-in` directly.
   Подождите и попробуйте снова." in the same message place; focus moves to it. No duration in the copy,
   because the window comes from the auth config and may change; a number in the text would lie the day
   it does.
+- At F1.3, the correct password of an unconfirmed account: F24 error states.
 
-**Empty states:** no user exists (seed not run): the error reads the same as wrong credentials; the
-message adds a muted line "Пользователя создаёт скрипт seed, см. README" inside it, so it is read with the
-focused message. Because the learner is also the operator and this is the most likely first-run failure.
+**Empty states:** until the accounts build (#223), no user exists (seed not run): the wrong-credentials
+message adds a muted line "Пользователя создаёт скрипт seed, см. README". From #223 none. A notice from another flow sits in the message place on arrival, not focused:
+"Почта подтверждена. Войдите." (F24.2), "Пароль изменён. Войдите с новым паролем." (F25.6), "Аккаунт
+удалён" (F29.4). "Вы вышли" (F3.3) stays the muted note under the h1. A link error of F24 is focused.
 
 **Exit:** F1.4; or closing the tab.
 
@@ -80,6 +82,9 @@ while the learner is on a protected page.
   (#34); on return the Проверки tab shows it. If the server could not save it, the attempt list does not
   show it and nothing pretends otherwise.
 - Sign-in fails: F1 error states.
+- A press on the lesson page whose request is answered 401: `ia.md` R2
+  ["A press answered 401"](ia.md#press-401), which holds every case, its one exception and every 401 that
+  does not set the alert again.
 
 **Empty states:** none.
 
@@ -87,7 +92,8 @@ while the learner is on a protected page.
 
 **Keyboard path:** the alert text is inserted into the always-present `role="alert"` container of
 "Уведомления" (R2), so it is announced wherever focus is; it never takes focus by itself, because focus
-may be in the terminal or in a half-typed quiz answer. It is reached with `F6` (region "Уведомления",
+may be in the terminal or in a half-typed quiz answer. A press answered 401: `ia.md` R2
+["A press answered 401"](ia.md#press-401). The alert is reached with `F6` (region "Уведомления",
 second in the cycle, R3) or with Tab after the top bar; focus lands on "Войти снова", Enter. Quiz answers survive the round trip (`quiz.md`).
 
 **Time limits:** session lifetime 7 days rolling (research §5). No countdown warning: a 7-day rolling
@@ -97,7 +103,8 @@ session almost never expires during use, and a warning for it would be noise.
 
 **Goal:** end the session. Source: #29 AC "e2e: sign-in, sign-out".
 
-**Entry:** user menu in the top bar on any page except sign-in.
+**Entry:** user menu in the top bar on every page except sign-in, sign-up and reset-password; from #223
+also "Выйти" on the account page (`accounts.md` F26).
 
 **Steps (3):**
 

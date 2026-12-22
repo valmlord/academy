@@ -9,12 +9,15 @@ import {
   DockerResponseShapeError,
   DockerUnavailableError,
   ImageMissingError,
+  InvalidTranscriptRequestError,
   InvalidWorkspaceKeyError,
   LessonHasNoWorkspaceError,
   LessonNotFoundError,
   StarterRefusedError,
   StarterTooLargeError,
+  TranscriptNotFoundError,
   TranscriptStoreError,
+  TranscriptTooLargeError,
   WorkspaceBusyError,
   WorkspaceIdentityMismatchError,
   WorkspaceNetworkNotIsolatedError,
@@ -24,9 +27,11 @@ import {
 import { errorCode, errorKind } from "../log-fields.js";
 
 // The closed error contract of design 7 and ADR-0010: every non-2xx answer is `{ error: { code, message } }`.
-// Our own classes carry messages built for this (no secret, file contents or Docker text, design 10); anything
-// else becomes 500 `internal` and is logged by constructor name and code only, because its message may hold
-// anything.
+// Our own classes carry messages built for this (no secret, file contents or Docker text, design 10); any other
+// error that reaches these handlers is logged by constructor name and code only, because its message may hold
+// anything, and answers 500 `internal`, or a 4xx `bad-request` when it is Fastify's own client error. A
+// transcript body's read error that can no longer be answered does not reach them: Fastify ends that response and
+// may log the whole error itself (ADR-0010 item 6).
 
 export interface ErrorBody {
   error: { code: string; message: string; image?: string };
@@ -42,13 +47,16 @@ type ErrorClass = abstract new (...args: never[]) => Error;
 /** Our classes, in the order checked; each answer's status and code are ADR-0010's. */
 const CLASS_MAP: ReadonlyArray<readonly [ErrorClass, number, string]> = [
   [InvalidWorkspaceKeyError, 400, "invalid-workspace-key"],
+  [InvalidTranscriptRequestError, 400, "invalid-transcript-request"],
   [LessonNotFoundError, 404, "lesson-not-found"],
   [CheckNotFoundError, 404, "check-not-found"],
   [WorkspaceNotFoundError, 404, "workspace-not-found"],
+  [TranscriptNotFoundError, 404, "transcript-not-found"],
   [ImageMissingError, 409, "image-missing"],
   [WorkspaceNotRunningError, 409, "workspace-not-running"],
   [WorkspaceBusyError, 409, "workspace-busy"],
   [LessonHasNoWorkspaceError, 422, "lesson-has-no-workspace"],
+  [TranscriptTooLargeError, 422, "transcript-too-large"],
   [StarterRefusedError, 500, "starter-invalid"],
   [StarterTooLargeError, 500, "starter-invalid"],
   [CourseRootReadError, 500, "course-unreadable"],

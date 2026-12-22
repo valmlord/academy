@@ -3,7 +3,7 @@ import os
 import re
 import stat
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 DEFAULT_CONFIG_PATH = "/etc/academy/academy.env"
 GROUP_OTHER_BITS = 0o077
@@ -21,9 +21,23 @@ HTTPS_DEFAULT_PORT = 443
 MAX_TCP_PORT = 65535
 FIRST_UNPRIVILEGED_PORT = 1024
 SECRET_MIN_LENGTH = 32
+# The same number as AGENT_API_KEY_MIN_LENGTH in services/workspace/src/config.ts, which says why. Without this rule a
+# deploy would stop web before the service refused a shorter key.
+AGENT_API_KEY_MIN_LENGTH = 16
+# The mentor's two settings (#37), with the grammar and range of services/workspace/src/config.ts: a value accepted
+# here and refused by the service would stop the service at deploy, after web was stopped.
+MENTOR_MODEL_PATTERN = r"[a-z0-9][a-z0-9.-]{0,63}"
+MENTOR_BUDGET_PATTERN = r"(0|[1-9][0-9]?)(\.[0-9]{1,2})?"
+# 0.01 to 20 USD, compared in whole cents as the service does, never as a float.
+MENTOR_BUDGET_CENTS_MIN = 1
+MENTOR_BUDGET_CENTS_MAX = 2000
+CENTS_PER_DOLLAR = 100
 ORIGIN_CASE_FILE = "apps/web/server/public-origin.cases.json"
 RESERVED_DATABASES = frozenset({"postgres", "template0", "template1"})
-TEMPORARY_SUFFIXES = ("__restore", "__old")
+# The restore's working names beside <db> (backup.replace_database); no configured database may end with them.
+RESTORE_SUFFIX = "__restore"
+OLD_SUFFIX = "__old"
+TEMPORARY_SUFFIXES = (RESTORE_SUFFIX, OLD_SUFFIX)
 # At most 54 characters, so the name with __restore still fits Postgres' 63-byte limit.
 DATABASE_NAME_PATTERN = r"[a-z_][a-z0-9_]{0,53}"
 LOCAL_PROJECT = "academy"
@@ -78,6 +92,13 @@ class Config:
     backup_dir: str
     postgres_user: str
     postgres_db: str
+    proxy_container: str
+    proxy_local_address: str
+    web_port: int
+    public_origin: str
+    # Kept out of repr, so no traceback or debug print of a Config shows them.
+    postgres_password: str = field(repr=False)
+    better_auth_secret: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -114,6 +135,11 @@ def _web_port(value: str) -> bool:
     return re.fullmatch(r"[1-9][0-9]{3,4}", value) is not None and FIRST_UNPRIVILEGED_PORT <= int(value) <= MAX_TCP_PORT
 
 
+def _smtp_port(value: str) -> bool:
+    # No leading zero and no sign. An SMTP port may be below 1024 (25, 465, 587), unlike WEB_PORT.
+    return re.fullmatch(r"[1-9][0-9]{0,4}", value) is not None and int(value) <= MAX_TCP_PORT
+
+
 def is_valid_origin(value: str) -> bool:
     match = ORIGIN_PATTERN.fullmatch(value)
     if match is None:
@@ -125,7 +151,17 @@ def is_valid_origin(value: str) -> bool:
     return not host.endswith(".localhost")
 
 
-_SECRET_RULE = Rule(lambda v: len(v) >= SECRET_MIN_LENGTH, f"must be at least {SECRET_MIN_LENGTH} characters")
+def _budget_cents(value: str) -> int:
+    """The whole part times 100 plus the fraction right-padded to two digits; the pattern has checked the shape."""
+    whole, _, fraction = value.partition(".")
+    return int(whole) * CENTS_PER_DOLLAR + int(fraction.ljust(2, "0"))
+
+
+def _min_length_rule(minimum: int) -> Rule:
+    return Rule(lambda value: len(value) >= minimum, f"must be at least {minimum} characters")
+
+
+_SECRET_RULE = _min_length_rule(SECRET_MIN_LENGTH)
 _PATH_RULE = Rule(_normalized_absolute, "must be an absolute path with no . or .. segment, no // and no trailing /")
 _INTEGER_RULE = _pattern_rule(r"[0-9]{1,6}")
 _NOT_RESERVED_DATABASE = Rule(
@@ -152,10 +188,25 @@ RULES: dict[str, Rule] = {
     "WEB_PORT": Rule(_web_port, f"must be a port from {FIRST_UNPRIVILEGED_PORT} to {MAX_TCP_PORT}"),
     "POSTGRES_USER": _pattern_rule(r"[a-z_][a-z0-9_]{0,62}"),
     "POSTGRES_DB": _pattern_rule(DATABASE_NAME_PATTERN, _NOT_RESERVED_DATABASE),
-    "WORKSPACE_AGENT_API_KEY": Rule(lambda v: True, "has no rule beyond the value characters"),
+    "WORKSPACE_AGENT_API_KEY": _min_length_rule(AGENT_API_KEY_MIN_LENGTH),
+    # Both mirror services/workspace/src/config.ts (see MENTOR_MODEL_PATTERN above).
+    "WORKSPACE_MENTOR_MODEL": _pattern_rule(MENTOR_MODEL_PATTERN),
+    "WORKSPACE_MENTOR_BUDGET_USD": _pattern_rule(
+        MENTOR_BUDGET_PATTERN,
+        Rule(
+            lambda v: MENTOR_BUDGET_CENTS_MIN <= _budget_cents(v) <= MENTOR_BUDGET_CENTS_MAX,
+            "be from 0.01 to 20",
+        ),
+    ),
     "WORKSPACE_CPU_LIMIT": Rule(_within_cpu_count, "must be a number no larger than this host's CPU count"),
     "WORKSPACE_MEMORY_LIMIT": _pattern_rule(r"[0-9]+[mg]"),
     "TERMINAL_SHELL": _pattern_rule(r"/[A-Za-z0-9/_.-]+"),
+    # Optional (ADR-0008 as amended by #223); web itself refuses a partial set at startup.
+    "SMTP_HOST": _pattern_rule(r"[A-Za-z0-9.-]{1,253}"),
+    "SMTP_PORT": Rule(_smtp_port, f"must be a port from 1 to {MAX_TCP_PORT}"),
+    "SMTP_USER": _min_length_rule(1),
+    "SMTP_PASSWORD": _min_length_rule(1),
+    "SMTP_FROM": _pattern_rule(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+"),
     **{key: _INTEGER_RULE for key in INTEGER_KEYS},
 }
 
@@ -271,4 +322,10 @@ def load_config(path: str) -> Config:
         backup_dir=values["ACADEMY_BACKUP_DIR"],
         postgres_user=values["POSTGRES_USER"],
         postgres_db=values["POSTGRES_DB"],
+        proxy_container=values["ACADEMY_PROXY_CONTAINER"],
+        proxy_local_address=values["ACADEMY_PROXY_LOCAL_ADDRESS"],
+        web_port=int(values["WEB_PORT"]),
+        public_origin=values["ACADEMY_PUBLIC_ORIGIN"],
+        postgres_password=values["POSTGRES_PASSWORD"],
+        better_auth_secret=values["BETTER_AUTH_SECRET"],
     )

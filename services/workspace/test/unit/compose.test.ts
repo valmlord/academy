@@ -74,6 +74,8 @@ const EXPECTED_ENVIRONMENT: Readonly<Record<ConfigVariable | "DOCKER_HOST", stri
   TERMINAL_SHELL: "${TERMINAL_SHELL:-/bin/bash}",
   TERMINAL_SCROLLBACK_LINES: "${TERMINAL_SCROLLBACK_LINES:-1000}",
   WORKSPACE_AGENT_API_KEY: "${WORKSPACE_AGENT_API_KEY:-}",
+  WORKSPACE_MENTOR_MODEL: "${WORKSPACE_MENTOR_MODEL:-claude-sonnet-5-5}",
+  WORKSPACE_MENTOR_BUDGET_USD: "${WORKSPACE_MENTOR_BUDGET_USD:-1.00}",
   DOCKER_HOST: "unix:///var/run/docker.sock",
 };
 
@@ -149,7 +151,7 @@ describe("docker-compose.yml (U-compose)", () => {
       compared += 1;
     }
 
-    expect(compared).toBe(10);
+    expect(compared).toBe(12);
   });
 
   it("refuses to start without the secret (the :? form)", () => {
@@ -177,6 +179,8 @@ describe("docker-compose.yml, web and the service (#32)", () => {
       TERMINAL_RECONNECT_ATTEMPTS: "${TERMINAL_RECONNECT_ATTEMPTS:-5}",
       TERMINAL_RELAY_MAX_SECONDS: "${TERMINAL_RELAY_MAX_SECONDS:-900}",
       ENVIRONMENT_START_SLOW_SECONDS: "${ENVIRONMENT_START_SLOW_SECONDS:-10}",
+      CHECK_STREAM_RECONNECT_ATTEMPTS: "${CHECK_STREAM_RECONNECT_ATTEMPTS:-5}",
+      CHECK_STATUS_TEXT_GAP_MS: "${CHECK_STATUS_TEXT_GAP_MS:-150}",
     });
   });
 });
@@ -363,6 +367,67 @@ describe("compose.db-port.yaml (U-compose)", () => {
   it("adds only the loopback db port", () => {
     expect(readYaml("compose.db-port.yaml")).toEqual({
       services: { db: { ports: ["127.0.0.1:${DB_PORT:-5432}:5432"] } },
+    });
+  });
+});
+
+// ADR-0008 item 9 as amended by #359: among the root compose files, only compose.e2e-hold.yaml sets
+// ACADEMY_E2E_READ_HOLD, and only on web. The other two overlays are pinned whole above (U6, U-compose).
+describe("the e2e read hold (#359)", () => {
+  it("sets ACADEMY_E2E_READ_HOLD to 1 on web and nothing else in compose.e2e-hold.yaml", () => {
+    expect(readYaml("compose.e2e-hold.yaml")).toEqual({
+      services: { web: { environment: { ACADEMY_E2E_READ_HOLD: "1" } } },
+    });
+  });
+
+  it("passes ACADEMY_E2E_READ_HOLD to no service of docker-compose.yml and gives none an env_file", () => {
+    const services = Object.entries(compose.services);
+
+    const holders = services
+      .filter(
+        ([, definition]) =>
+          definition.environment?.ACADEMY_E2E_READ_HOLD !== undefined ||
+          definition.env_file !== undefined,
+      )
+      .map(([name]) => name);
+
+    expect(Object.keys(compose.services).length).toBeGreaterThan(0);
+    expect(holders).toEqual([]);
+  });
+});
+
+// ADR-0014 item 2: the VPS overlay, pinned whole. Its instance and CPU defaults are the host tool's
+// (scripts/vps/academyvps/config.py DEFAULTS), which differ from docker-compose.yml's laptop ones.
+describe("compose.vps.yaml (#313)", () => {
+  it("caps db, web and the service, rotates their logs, checks db over TCP and sets the VPS defaults", () => {
+    const logging = { driver: "json-file", options: { "max-size": "10m", "max-file": "3" } };
+    expect(readYaml("compose.vps.yaml")).toEqual({
+      services: {
+        db: {
+          mem_limit: "512m",
+          cpus: 1,
+          logging,
+          healthcheck: {
+            test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"],
+          },
+        },
+        web: { mem_limit: "768m", cpus: 1, logging },
+        workspace: {
+          mem_limit: "384m",
+          cpus: 1,
+          logging,
+          environment: {
+            WORKSPACE_INSTANCE: "${WORKSPACE_INSTANCE:-vps}",
+            WORKSPACE_CPU_LIMIT: "${WORKSPACE_CPU_LIMIT:-1.5}",
+          },
+        },
+      },
+      networks: {
+        workspaces: {
+          name: "wks-${WORKSPACE_INSTANCE:-vps}-internal",
+          labels: { "academy.workspace.instance": "${WORKSPACE_INSTANCE:-vps}" },
+        },
+      },
     });
   });
 });

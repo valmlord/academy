@@ -19,7 +19,7 @@ export const IDLE_TIMEOUT_MS = 900_000;
 /** 100 times the slowest measured drain of the at most 64 KiB queued for a pausing reader; it also bounds the wait for the client's FIN after the proxy ended its side. */
 export const DRAIN_DEADLINE_MS = 10_000;
 export const MAX_SLOTS = 128;
-/** The slots plus 64 sockets that hold none: header phase, a 405, or a 403 target or 503. The 403 and 503 wait for the client's FIN, at most until the drain deadline. */
+/** The slots plus 64 sockets that hold none: header phase, a 400, 405, 408 or 431, or a 403 target or 503. Each of these answers waits for the client's FIN, at most until the drain deadline. */
 export const MAX_CONNECTIONS = 192;
 
 // The request-target of a non-CONNECT request is never logged (an absolute URL can carry a query secret); only a
@@ -90,6 +90,10 @@ export function createEgressServer(options: EgressServerOptions = {}): Server {
   const idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const drainDeadlineMs = options.drainDeadlineMs ?? DRAIN_DEADLINE_MS;
   let slotsUsed = 0;
+  // Node keeps parsing a connection the proxy has answered: each later chunk raises clientError again (a parse error
+  // is sticky), a timeout or a request can follow, and a CONNECT can still complete. Later events write and log
+  // nothing; a further request other than a CONNECT cuts the connection (answerMethod).
+  const answeredSockets = new WeakSet<Duplex>();
 
   const flushOrCut = (socket: Socket): void => {
     if (socket.destroyed) return;
@@ -279,7 +283,33 @@ export function createEgressServer(options: EgressServerOptions = {}): Server {
     });
   }
 
+  const answerMethod = (request: IncomingMessage): void => {
+    const socket = request.socket;
+    if (answeredSockets.has(socket)) {
+      // A request on an answered connection, pipelined behind a 405 or completed after a 408. No response there ever
+      // finishes, and Node keeps every request it parses until one does, so the connection is cut. A client that sent
+      // it and reads late may lose the answer.
+      socket.destroy();
+      return;
+    }
+    // Drops a body: unread, it stops the socket reading, and the client's FIN is not seen.
+    request.resume();
+    answeredSockets.add(socket);
+    const method = request.method ?? "";
+    logLine({
+      event: "egress",
+      decision: "deny",
+      reason: "method",
+      method: METHOD.test(method) ? method : "invalid",
+    });
+    // Not through the response: one ended with Connection: close makes Node close the socket at once, which resets a
+    // client that is still sending.
+    refuse(socket, 405);
+  };
+
   const server = createServer({
+    // Without Host, Node would answer 400 itself and close at once; such a request gets the 405 instead.
+    requireHostHeader: false,
     maxHeaderSize: options.maxHeaderSize ?? MAX_HEADER_SIZE,
     headersTimeout: options.headersTimeoutMs ?? HEADERS_TIMEOUT_MS,
     requestTimeout: options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
@@ -288,32 +318,35 @@ export function createEgressServer(options: EgressServerOptions = {}): Server {
   });
   server.maxConnections = MAX_CONNECTIONS;
 
-  server.on("connect", handleConnect);
-
-  server.on("request", (request, response) => {
-    const method = request.method ?? "";
-    logLine({
-      event: "egress",
-      decision: "deny",
-      reason: "method",
-      method: METHOD.test(method) ? method : "invalid",
-    });
-    response.writeHead(405, { Connection: "close", "Content-Length": 0 });
-    response.end();
+  // A CONNECT completed after the answer (behind a 405, or finished after a 408) gets no decision and no slot. It is
+  // not cut: Node freed the parser at the upgrade, so nothing after it is parsed. Before emitting connect Node reset
+  // the flow and removed its own error listener, on a 405-answered socket the only one, so both are put back.
+  server.on("connect", (request, socket, head) => {
+    if (answeredSockets.has(socket)) {
+      socket.on("error", () => undefined);
+      socket.resume();
+      return;
+    }
+    handleConnect(request, socket, head);
   });
+
+  server.on("request", answerMethod);
+  // A request with an Expect other than 100-continue is emitted here instead of as request. Left to Node it gets a
+  // 417 that on an answered connection is never sent, and Node keeps the request until the drain deadline.
+  server.on("checkExpectation", answerMethod);
 
   // With a `clientError` listener Node answers nothing itself, the request timeout included.
   server.on("clientError", (error, socket) => {
     const code = errorCode(error);
-    if (code === "ECONNRESET" || !socket.writable) {
+    if (answeredSockets.has(socket)) return;
+    if (code === "ECONNRESET" || !socket.writable || !(socket instanceof Socket)) {
       socket.destroy();
       return;
     }
     const status =
       code === "HPE_HEADER_OVERFLOW" ? 431 : code === "ERR_HTTP_REQUEST_TIMEOUT" ? 408 : 400;
-    socket.write(responseHead(status));
-    if (socket instanceof Socket) socket.destroySoon();
-    else socket.destroy();
+    answeredSockets.add(socket);
+    refuse(socket, status);
   });
 
   return server;

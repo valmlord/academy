@@ -2,6 +2,7 @@ import type {
   AgentKeyResult,
   EnvironmentResult,
   LessonStartedResult,
+  MaintenanceResult,
   OpenTerminalResult,
 } from "../workspace/environment";
 import { chunkInput } from "./chunk";
@@ -44,8 +45,8 @@ export interface EnvironmentActions {
   startEnvironment(): Promise<EnvironmentResult>;
   openTerminal(): Promise<OpenTerminalResult>;
   recordLessonStarted(): Promise<LessonStartedResult>;
-  restartEnvironment(): Promise<EnvironmentResult>;
-  resetEnvironment(): Promise<EnvironmentResult>;
+  restartEnvironment(): Promise<MaintenanceResult>;
+  resetEnvironment(): Promise<MaintenanceResult>;
   readAgentKeyStatus(): Promise<AgentKeyResult>;
 }
 
@@ -83,6 +84,8 @@ export interface MachineOptions {
   /** Dispatches `academy:session-expired` (state.ts `SESSION_EXPIRED_EVENT`). */
   onSessionExpired: () => void;
   onStatus: (status: TerminalStatus) => void;
+  /** The check run that made the server refuse a restart or a reset (F11, checks.md B7). */
+  onCheckRunning: (attemptId: string) => void;
   /** `TERMINAL_RECONNECT_ATTEMPTS` (N). */
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS` (Delta 2 section 2.1). */
@@ -552,7 +555,7 @@ export class TerminalMachine {
    */
   #maintain(
     copy: "creating" | "starting",
-    call: () => Promise<EnvironmentResult>,
+    call: () => Promise<MaintenanceResult>,
     isReset: boolean,
   ): void {
     if (!this.#isMounted || !isEnvironmentRunning(this.status)) return;
@@ -563,6 +566,14 @@ export class TerminalMachine {
     this.#call(
       call,
       (result) => {
+        // Refused because a check runs (R34-18): nothing was restarted, and the connection was dropped
+        // before the call, so it opens again. The callback goes last: no step of the machine
+        // runs after it.
+        if (result.kind === "check-running") {
+          this.#openTerminal();
+          this.#options.onCheckRunning(result.runningAttemptId);
+          return;
+        }
         if (result.kind !== "running") {
           this.#onStartFailure(result);
           return;

@@ -1,0 +1,216 @@
+version: 1
+questions:
+  - id: ccd-res-invalid-request
+    type: single
+    prompt: |
+      A wrapper retries every exception three times. A structured-output request whose schema uses
+      `minimum` returns 400 on each try.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Fall back to Message Batches on a 400" }
+      - { id: b, text: "Fall back to another model on a 400" }
+      - { id: c, text: "Stop retrying `invalid_request_error` and fix the request" }
+      - { id: d, text: "Retry with another API key from the pool" }
+    correct: [c]
+    explanation: |
+      400 `invalid_request_error` значит, что не так сам запрос: повтор, другой ключ и другая модель
+      получат тот же ответ. Числовые ограничения вроде `minimum` structured outputs не поддерживают, и
+      "If you use an unsupported feature, you'll receive a 400 error with details." Исправление: убрать
+      ключевое слово из схемы и проверить границу в коде после разбора. Батч ошибку не обходит: API
+      проверяет `params` асинхронно, и такой запрос вернётся с результатом `errored`.
+      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing
+
+  - id: ccd-res-retry-after
+    type: single
+    prompt: |
+      A 429 response carries `retry-after: 20`. The code backs off 0.5, 1 and 2 seconds, then gives up.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Lower `max_tokens` on the retried requests" }
+      - { id: b, text: "Retry at the start of the next clock minute" }
+      - { id: c, text: "Move the call to Message Batches at once and poll for the result" }
+      - { id: d, text: "Wait `retry-after` seconds, then retry" }
+    correct: [d]
+    explanation: |
+      "When the response has a `retry-after` header, wait that many seconds before retrying." Лимиты
+      работают как token bucket: "your capacity is continuously replenished up to your maximum limit,
+      rather than being reset at fixed intervals", поэтому сброса в начале минуты нет. "The `max_tokens`
+      parameter does not factor into OTPM rate limit calculations", так что меньший `max_tokens` лимит не
+      освобождает. Перенос в Batches меняет сам режим работы (результат придёт асинхронно) и не чинит
+      логику повтора, которая игнорирует `retry-after`.
+      Источник: Rate limits, https://platform.claude.com/docs/en/api/rate-limits
+
+  - id: ccd-res-not-retryable
+    type: multiple
+    prompt: |
+      Which TWO responses should not be retried as they are? Select TWO.
+    options:
+      - { id: a, text: "A 529 `overloaded_error` that arrives during a traffic peak" }
+      - { id: b, text: "A 429 with `error_code: enforced_spend_limit_reached`" }
+      - { id: c, text: "A 504 `timeout_error`" }
+      - { id: d, text: "A 500 with `x-should-retry: false`" }
+    correct: [b, d]
+    explanation: |
+      429 со spend cap имеет тот же тип `rate_limit_error`, но "has no `retry-after` header and keeps
+      failing until access resumes"; отличить его можно по `error.details.error_code`. Про 500 страница
+      ошибок говорит: "Don't retry if the response's `x-should-retry` header is `false`", и SDK тоже
+      следует этому заголовку. 529 `overloaded_error` при пиковой нагрузке и 504 `timeout_error`
+      временные: SDK повторяет 429 и статусы 500 и выше с backoff от 0.5 до 8 секунд.
+      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors; Handle errors, https://platform.claude.com/docs/en/api/handle-errors
+
+  - id: ccd-res-long-request
+    type: single
+    prompt: |
+      A worker generates reports of up to 60,000 output tokens with a non-streaming `messages.create` call
+      and default client settings. The Python SDK raises `ValueError` before sending anything, and the
+      retry wrapper repeats the call.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Send the request with streaming instead of a non-streaming call" }
+      - { id: b, text: "Set `max_retries=0` on the client used by the worker" }
+      - { id: c, text: "Stream the request and read the report from the `message_start` event" }
+      - { id: d, text: "Submit the reports as a Message Batch with `stream: true` on each request" }
+    correct: [a]
+    explanation: |
+      "The SDK raises a `ValueError` if a non-streaming request is expected to take longer than
+      approximately 10 minutes." Запрос даже не уходит, поэтому каждый повтор обёртки повторяет ту же
+      ошибку, а `max_retries` касается только собственных повторов SDK. Страница ошибок советует:
+      "Consider using the streaming Messages API or Message Batches API for long-running requests,
+      especially those over 10 minutes." Со стримингом текст приходит в событиях `content_block_delta`:
+      `message_start` "contains a `Message` object with empty `content`". Batches тоже подходят, когда
+      никто не ждёт ответа, но без `stream: true`: в батче этот параметр не принимается.
+      Источник: Python SDK, https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python, раздел Long requests; Claude API errors, https://platform.claude.com/docs/en/api/errors, раздел Long requests; Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing; Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
+
+  - id: ccd-res-overloaded-503
+    type: single
+    prompt: |
+      A Python service branches on `status == 529` to detect overload, and it never matches a 503 whose
+      body has `overloaded_error`.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Treat every 5xx as non-retryable" }
+      - { id: b, text: "Classify the error by its `error.type` instead of one status code" }
+      - { id: c, text: "Add 503 to the hard-coded list of fatal statuses next to 400 and 401" }
+      - { id: d, text: "Catch the SDK's `OverloadedError` instead of comparing status codes" }
+    correct: [b]
+    explanation: |
+      "A 503 with `overloaded_error` counts as a 5xx, not as a 529." В Python SDK 529 ловит
+      `OverloadedError`, а любой 5xx `InternalServerError`, поэтому такой 503 до `OverloadedError` не
+      дойдёт. Перегрузка временная, и делать её фатальной или запрещать повторы 5xx неверно: SDK
+      повторяет статусы 500 и выше. Надёжный признак это `error.type`; если у ошибки нет кода, её
+      обрабатывают "by its `type` or HTTP status".
+      Источник: Handle errors, https://platform.claude.com/docs/en/api/handle-errors; Claude API errors, https://platform.claude.com/docs/en/api/errors
+
+  - id: ccd-res-docx-ingest
+    type: multiple
+    prompt: |
+      A pipeline sends .docx files to Claude, and some of them contain diagrams that matter for the answer.
+
+      Which TWO steps follow the docs? Select TWO.
+    options:
+      - { id: a, text: "Convert text-only .docx files to plain text" }
+      - { id: b, text: "Upload the .docx as it is and reference it in a `document` block" }
+      - { id: c, text: "Convert .docx files with images to PDF first" }
+      - { id: d, text: "Add the Files beta header" }
+    correct: [a, c]
+    explanation: |
+      "For file types that the `document` block doesn't support (for example, .docx and .xlsx), convert
+      the files to plain text and include the content directly in your message." Для документов с
+      картинками: "For .docx files containing images, convert them to PDF format first", тогда работает
+      разбор изображений в PDF и цитаты. "The Files API is out of beta and needs no beta header."
+      До августа 2026 (выход Files API из beta): запросы к Files API несли заголовок
+      `anthropic-beta: files-api-2025-04-14`.
+      Источник: Files API, https://platform.claude.com/docs/en/build-with-claude/files
+
+  - id: ccd-res-bedrock-files
+    type: single
+    prompt: |
+      Code that references uploaded images by `file_id` moves to Amazon Bedrock and fails.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Add the `files-api-2025-04-14` beta header to the requests" }
+      - { id: b, text: "Use another Bedrock region" }
+      - { id: c, text: "Reference the files by URL source" }
+      - { id: d, text: "Send the images inline as base64 data" }
+    correct: [d]
+    explanation: |
+      На Bedrock в списке "Features not supported" есть "Input sources (URL sources for images and
+      documents, Files API)". Ни заголовок, ни другой регион не добавят то, чего на платформе нет, и
+      ссылка по URL там тоже не работает. Остаётся передать изображения прямо в запросе в base64.
+      Источник: Claude in Amazon Bedrock, https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock; Files API, https://platform.claude.com/docs/en/build-with-claude/files
+
+  - id: ccd-res-max-tokens-stop
+    type: single
+    prompt: |
+      A non-streaming summary request returns `stop_reason: "max_tokens"`, and the retry wrapper resends
+      the same request three times with backoff.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Resend the same request as a streaming call with the same `max_tokens`" }
+      - { id: b, text: "Raise `max_tokens` or continue the cut-off response" }
+      - { id: c, text: "Switch to a fallback model after the first `max_tokens`" }
+      - { id: d, text: "Mark the summary complete and store it as is" }
+    correct: [b]
+    explanation: |
+      `max_tokens` это не ошибка, а предсказуемая остановка: "The response reached your `max_tokens`
+      limit", и таблица говорит "Raise `max_tokens` or continue the response". Тот же запрос упрётся в тот
+      же лимит при любом backoff, стриминг лимит не меняет, а другая модель с тем же `max_tokens` тоже
+      остановится на нём (fallback-модель документация предлагает для `refusal`). Сохранить обрезанное
+      резюме как готовое значит выдать неполный ответ за полный.
+      Источник: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+
+  - id: ccd-res-except-order
+    type: single
+    prompt: |
+      A Python service handles errors like this:
+
+      ```python
+      try:
+          response = client.messages.create(**request)
+      except RateLimitError:
+          backoff_and_retry(request)
+      except EnforcedSpendLimitReachedError:
+          alert_ops()
+      ```
+
+      The ops alert never fires, and retries never end once the spend cap is reached. What is the fix?
+    options:
+      - { id: a, text: "Add `max_retries=5`" }
+      - { id: b, text: "Catch `APIStatusError` first" }
+      - { id: c, text: "Put the narrow `EnforcedSpendLimitReachedError` handler first" }
+      - { id: d, text: "Read `retry-after` in the spend handler" }
+    correct: [c]
+    explanation: |
+      "A class also catches its subclasses, so put the narrower class first. For example, `RateLimitError`
+      also catches `EnforcedSpendLimitReachedError`." Здесь первая ветка забирает и spend cap, поэтому
+      вторая не выполняется никогда. Больше повторов не помогут: такой 429 "keeps failing until access
+      resumes". `APIStatusError` ловит любой ответ с ошибкой и спрячет обе ветки, а `retry-after` у spend
+      cap нет вовсе.
+      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors
+
+  - id: ccd-res-csv-ingest
+    type: single
+    prompt: |
+      A 40-row CSV price list is uploaded as `text/csv` and referenced in a `document` block, and the
+      request is rejected. The model must quote prices from it.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Inline it as text or upload it with an explicit `text/plain` content type" }
+      - { id: b, text: "Send it as an image block" }
+      - { id: c, text: "Convert it to .xlsx and upload it in a `document` block with the .xlsx MIME type" }
+      - { id: d, text: "Add the Files beta header" }
+    correct: [a]
+    explanation: |
+      Блок `document` принимает PDF и `text/plain`. "Files that are already plain text, such as .csv and
+      .md files, can either be read in this way or uploaded through the Files API with an explicit
+      `text/plain` content type." Блок `image` принимает только изображения, а .xlsx `document` тоже не
+      поддерживает. Files API вышел из beta и заголовка не требует.
+      До августа 2026: Files API требовал заголовок `files-api-2025-04-14`, но тип файла он не менял.
+      Источник: Files API, https://platform.claude.com/docs/en/build-with-claude/files

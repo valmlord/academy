@@ -30,19 +30,22 @@ counted check, a check whose kind the platform runs (`SHIPPED_CHECK_KINDS`, ADR-
 `command` only). Finished means the lesson status the server stores is "Пройден" or "Не пройден" (`ia.md`
 R5); the page never derives it from the checks, because the dashboard, the catalog and the check bar must
 show one status. A lesson with no counted check is skipped, whatever its status, because while it has none
-it cannot become finished and would hold the Card for ever (#101 D6); the catalog still lists it, and its
-lesson page says why it does not count (`checks.md`, "A lesson with no counted check"). A "Не пройден"
+it cannot become finished and would hold the Card for ever (#101 D6); the catalog still lists it, its
+lesson page says why it does not count (`checks.md`, "A lesson with no counted check"), and from #34 its
+module row on this page says how many of the module's lessons do not count and why (`progress.md` F18.2,
+"Module row caption (#308)"). A "Не пройден"
 lesson does not block the queue (assumption A9 in the #50 design notes). Before #35 no page reads
 progress, so nothing is finished and the Card shows the first counted lesson (`apps/web/lib/course/view.ts`,
 `toDashboardView`). Prerequisites do not change the order, because the catalog order already respects
 them in module 00 (`course/ai-for-developers/00-introduction/*/lesson.yaml`).
 
-Counted lessons of `ai-for-developers`: 34 of the 37 visible lessons count in v1, while only `command` is
-shipped; the three that do not are 01/06 `sdd-pipeline-bug-hunt` and 02/05 `patterns-anti-patterns`
-(`bug-hunt` only, lessons with no counted check until the bug-hunt runner ships) and 05/01 `legacy-analysis` (`bug-hunt` and
-`quiz`, counted once #36 ships `quiz`, then 35 of 37). Per module in v1: 00 6 of 6, 01 6 of 7, 02 4 of 5,
-03 6 of 6, 04 8 of 8, 05 4 of 5 (`plans/147-uncounted-lessons-research.md` §6). The set changes only with a
-new web process (ADR-0007 rule 7), so no state below changes while a page is open.
+Counted lessons of `ai-for-developers`: since #75 shipped `bug-hunt`, all 37 visible lessons count (before it
+34: 01/06 `sdd-pipeline-bug-hunt`, 02/05 `patterns-anti-patterns` and 05/01 `legacy-analysis` had no shipped
+kind, `plans/147-uncounted-lessons-research.md` §6). Per module: 00 6 of 6, 01 7 of 7, 02 5 of 5, 03 6 of 6,
+04 8 of 8, 05 5 of 5. The module rows count the first number (F18.2); with no uncounted lesson in today's
+course, no module row carries the module row caption (dashboard acceptance Copy row "module row caption (#34,
+#308)"). The set changes only with a new web process (ADR-0007 rule 7), so no state below changes while a page
+is open.
 
 Why Задание for "Продолжить" (assumption A18 in the #50 design notes): the button reads "Продолжить" only for
 a started lesson (R5: an attempt or terminal input), so the learner has practised, not only opened the
@@ -90,7 +93,9 @@ or #34 ships no lesson can be started, so the card always reads "Начать" (
   catalog that lists them. Data: today the app shows "В курсе пока нет готовых уроков" in both cases; the
   block needs to tell them apart (`ia.md` FU27), accepted until then because no course reaches the state.
 
-**Loading:** from #220 `ia.md` "Rules (#218)" row "loading"; [LD1](ia.md#LD1)-[LD5](ia.md#LD5).
+**Loading:** from #220 `ia.md` "Rules (#218)" row "loading"; [LD1](ia.md#LD1)-[LD5](ia.md#LD5); Back or Forward
+to `/`: [NV4](ia.md#NV4); a press of NV5 and an in-page traversal: [NV5](ia.md#NV5); a document load:
+[NV8](ia.md#NV8).
 
 **Exit:** F4.3; or the catalog via the top bar (F5, from #30).
 
@@ -128,4 +133,8 @@ Each release state is one named state (rule R6 in `ia.md`, "Before the catalog s
 - **From #37**: as from #35, plus the attempt cost in each "Последние попытки" row that can spend and the
   total F18.5 "Потрачено на проверки и разборы: $N" with its note (ADR-0007 item 11, Proposed). Every
   member each release renders: `ia.md` R6, "Progress by release (#72)".
-- **From #220**: the page of `ia.md` "Several courses (#218)".
+- **From #220**: the page of `ia.md` "Several courses (#218)". From #34 its module rows add the module row
+  caption where F18.2 shows it (`progress.md` "Module row caption (#308)"), and no Tab stop. It is named
+  in this item only, because #220 has shipped before #34, so the caption only ever meets the from-#220
+  page (the until-#220 form never meets #34); the #35 and #37 items add F18.3-F18.5 and leave the module
+  rows as they are.

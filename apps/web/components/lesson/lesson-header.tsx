@@ -10,7 +10,7 @@ export const LESSON_TITLE_ID = "lesson-title";
 // design/pages/lesson F7.1: the h1, the meta line (type Badge, duration) and the outcomes.
 export function LessonHeader({ lesson }: { lesson: LessonView }): ReactElement {
   return (
-    <div className="mb-4 flex flex-col gap-2">
+    <div className="mb-6 flex flex-col gap-3">
       <h1
         id={LESSON_TITLE_ID}
         tabIndex={-1}

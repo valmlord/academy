@@ -381,7 +381,11 @@ by keyboard.
   terminal frame stays solid with the cursor shown ([A108-5](#A108-5)); keys typed into it go nowhere.
   "Открыть здесь" takes the session back with its output, and the other tab now shows this state.
 - Session expired: F2. The status bar keeps the text it showed, notes included, without its status action
-  ([A108-7](#A108-7)).
+  ([A108-7](#A108-7)). When the 401 answers the call or the ticket of a status action or a "Действия" item
+  before anything was started, restarted or reset, that text is the text of the current state at the answer
+  (the terminal connection is kept through a restart or reset call), not the starting or connecting text the
+  press set, and a note shown until the next status change does not come back ([A456-2](#A456-2); `ia.md` R2
+  "A press answered 401", B37, B38; FU39).
 - The shell process exits (`exit`, Ctrl+D): "Сеанс терминала завершён" with "Открыть новый сеанс"; the
   environment keeps running.
 
@@ -431,6 +435,9 @@ the stopped state says so.
 wiped): "Рабочая папка не найдена, создано новое окружение из исходных файлов урока." appended to
 "Окружение работает" in the status text after F8.2 until the next status change (it wraps as F8 error
 states (intro) say), because silently giving the learner starter files would look like lost work with no explanation.
+"Продолжить работу" answered 401 (the session ended): F2; the warning went at the press, so F2's alert is the
+whole answer, set again when it already showed (`ia.md` R2 "A press answered 401"; not in the app until
+FU39).
 
 **Empty states:** none.
 
@@ -483,10 +490,23 @@ environment is not running (creating, starting, stopped, an F8 error): both are 
 A run this page does not know of is going (started in another tab, #34 lock): the server refuses the
 action, the dialog (if open) closes, nothing is restarted or reset, and the page attaches to the run as in
 `checks.md` F13 error states: the check bar announces "Идёт проверка", both items become `aria-disabled`
-with "Дождитесь окончания проверки", and focus returns to "Действия". No new text is needed, because the
+with "Дождитесь окончания проверки", and focus returns to "Действия". The terminal connection open at the
+press was kept through the call, so the status bar and the Терминал panel show its current state at the
+answer, by the notes rule of [A456-2](#A456-2) ([A456-3](#A456-3); not in the app until FU39, today the
+connection is dropped at the press and opened again at the refusal). No new text is needed, because the
 status line already says why. Recreate or restart fails: F8 error states, whose action starts what is left
 (the old folder, if the reset failed before it was deleted); the text does not say whether the folder was
-reset ([A108-9](#A108-9)).
+reset ([A108-9](#A108-9)). The session ended (the restart or the reset is answered 401): nothing is restarted
+or reset; both items become `aria-disabled` with "Сначала войдите снова" (R1) until the page is loaded
+again; F2's alert answers the press, set again when it already showed; then, no sooner than
+`CHECK_STATUS_TEXT_GAP_MS` after the alert's text, the status bar shows the text of the terminal
+connection's current state at the answer, without its status action and without "Рабочая папка сброшена"
+or the recreated note, which ended at the press's status change ([A456-2](#A456-2)); the connection open at
+the press was kept through the call and the Терминал panel, never made busy for it, shows that same current
+state ([A456-3](#A456-3)); focus stays on "Действия" (`ia.md` R2 "A press answered 401", B37, "Two live texts
+from one 401"; not in the app until FU39). A restart or reset that succeeded and whose ticket is then
+answered 401: F9 "Session expired"; the bar keeps the text it shows ([A108-7](#A108-7)), because the
+restart or reset happened.
 
 **Empty states:** none.
 
@@ -686,8 +706,8 @@ A108-11 were decided for #108 by the orchestrator on Stepan's behalf, from the s
   without "Окружение". Stated in: "Lesson page by release".
 - <a id="A108-7"></a>**A108-7. Two shipped details accepted.** The cursor hidden and the panel busy until
   the terminal is attached, because keys sent then would be lost; session expired keeps the status text
-  without its action, because the action would fail without a session. Stated in: F8.2; F9 error states;
-  `ia.md` R3.
+  without its action, because the action would fail without a session (after a press answered 401, the text
+  of the current state at the answer, [A456-2](#A456-2)). Stated in: F8.2; F9 error states; `ia.md` R3.
 - <a id="A108-8"></a>**A108-8. Activity is what the service counts.** Because the service owns the idle
   stop (ADR-0010 item 9 as amended). The case left: an agent working with every tab of the lesson closed can
   be stopped. Stated in: F10 time limits.
@@ -810,3 +830,61 @@ of ADR-0012 settle. Each record holds the decision's reason only. Its behaviour 
   Because with trust turned off, task and debug settings in files the agent wrote run without a prompt; with
   A73-9 no extension is lost to restricted mode. Left to #40's security review and Stepan. Stated in:
   ADR-0012 item 3.
+
+## Decisions (#456)
+
+#456: a press on the lesson page whose request is answered 401 while F2's alert already shows was silent,
+and a "Действия" item left the status bar on a false "Запускаем окружение". Decided by the orchestrator on
+Stepan's answer "по рекомендациям" (research `plans/456-research.md`, section 4, option C). The rule is stated
+once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#458) and FU39.
+
+- <a id="A456-1"></a>**A456-1. Every press answered 401 is answered by F2's alert, as "Проверить" is (#444).**
+  When the alert already showed at the press it is set again; when it first appeared while the press was
+  pending it is set once. A pressed control that stays in place then shows "Сначала войдите снова" (R1)
+  until a reload; a status bar action stays removed (A108-7).
+  Because every press must be answered and an R1 reason is not live, and one rule for the page keeps a
+  quiz send, a "Действия" item and "Проверить" alike. Stated in: `ia.md` R2 "A press answered 401", R1;
+  `auth.md` F2; `checks.md` "The 401 rule"; `quiz.md` "Sending".
+- <a id="A456-2"></a>**A456-2. After a 401 the status bar shows the text of the current state.** The
+  starting or connecting text a restart, a reset or a status action set at the press is replaced by the
+  text of the current state at the answer, without the status action (A108-7), and "Проверить" gets the
+  reason of that state (after "Повторить" or "Запустить снова", when the environment does not run, with
+  "К окружению" again, `checks.md` B38). For a restart or reset that is the kept terminal connection's state
+  ([A456-3](#A456-3)), which may differ from the state at the press: the connection may attach, drop,
+  reconnect or be taken over while the call is pending. A 409 refusal of a restart or reset (F11 error
+  states) ends the same way, because it too restarted and reset nothing. Notes: a note that
+  holds while its condition holds is shown when its condition holds at the answer (the key note with
+  "Окружение работает"; "Подробности" of an error state); a note shown until the next status change (the reset note "Рабочая
+  папка сброшена", F11.4; the recreated note, F10 error states) does not, because the press's starting text
+  was that next status change and the note had ended with it. The slow start note is never in that text: no
+  press of these controls is offered while the environment starts. Because nothing was restarted, reset or
+  reconnected (the service checks the session first), so the starting text would stay false until a reload
+  and would give "Проверить" the false reason "Окружение запускается, проверка станет доступна после
+  запуска", and a returned reset note would say "Рабочая папка сброшена" after a reset that did nothing;
+  and because a copy of the text taken at the press would be false whenever the connection changed during
+  the call. The change is a status change, announced by the status container after the alert (`ia.md` R2 "Two live
+  texts from one 401": the alert first, the status text no sooner than `CHECK_STATUS_TEXT_GAP_MS` later); it
+  says nothing of the session, so F2's alert is still set again when it showed at the press. Stated in: F9
+  and F11 error states; `ia.md` R2 rows B37, B38.
+- <a id="A456-3"></a>**A456-3. A restart or reset keeps the terminal connection until it is answered.** A
+  connection open at the press stays open while the call is pending, and a reconnect under way goes on (F9).
+  The Терминал panel gets no busy state for the call: it stays as the connection makes it (`aria-busy`, the
+  cursor and the keys as they were, and as they change if the connection attaches, drops or is taken over
+  meanwhile); the status bar shows the press's starting text (F11.2, F11.4), as today. This keeps today's
+  pending window for the panel (not busy), with the connection kept instead of dropped (today main drops it
+  at the press, `machine.ts:562`; FU39 changes that). On success: F8.2 as today, busy until the new session
+  attaches. On a 401 (B37) or a 409 refusal (F11 error states) nothing was restarted or reset, so the status
+  bar and the panel show the connection's current state at the answer, by the notes rule of
+  [A456-2](#A456-2); focus is not moved. On a start failure: F8 error states, as today. Because a working
+  terminal cut by a press that did nothing would lose the learner's running processes for no reason, and a
+  busy window would need an exit for every answer and a state to go back to, which the kept connection can
+  change while the call is pending. The accepted cost: keys typed while the call is pending reach a shell that a
+  successful restart or reset then ends, as keys typed just before the press do; the starting text in the
+  status bar says the restart is under way. Stated in: F11 error states; `ia.md` R2 row B37, FU39.
+- <a id="A456-4"></a>**A456-4. Both "Действия" items take "Сначала войдите снова" after a 401 of either.**
+  Because they share every R1 reason, both call the service with the same session, and a second item left
+  enabled would only reach the same 401. Stated in: F11 error states; `ia.md` R1, R2 row B37.
+- <a id="A456-5"></a>**A456-5. Scope.** Rows now: the check bar (B35, #444), the quiz send (B36), the
+  "Действия" items (B37), the status bar actions (B38). "Продолжить работу", the quiz load's "Повторить",
+  the mentor controls (#37) and the history "Повторить" (F19) point to R2 and get their rows when their
+  flows are built. Not here: getting the page back without a page load (#444), the check rows (#472).

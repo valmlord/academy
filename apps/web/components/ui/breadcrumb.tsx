@@ -6,8 +6,11 @@ import type * as React from "react";
 // page that forgets its label fails visibly instead of shipping "breadcrumb"; the page passes
 // the label from lib/copy.ts. The current crumb is a plain span with aria-current (ia.md: not a link), without the
 // registry's role="link" aria-disabled pair (lesson AC5: every aria-disabled control has a reason).
-// Separators are "/" as in the prototype's `li + li::before`, hidden from the reading. The link's hover fade
-// names its properties, as `Item` does, so the focus ring appears at once.
+// Separators are "/" as in the prototype's `li + li::before`: an aria-hidden span that opens the item it leads,
+// beside its link or page, never inside them, so it wraps with that crumb and stays out of the reading. The item is
+// a block, not a flex row, so a crumb that wraps keeps the "/" on its first line and starts later lines at the
+// item's edge, like the prototype. The link's hover fade names its properties, as `Item` does, so the focus ring
+// appears at once.
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">): React.JSX.Element {
   return <nav data-slot="breadcrumb" className={cn(className)} {...props} />;
@@ -27,13 +30,7 @@ function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">): Re
 }
 
 function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">): React.JSX.Element {
-  return (
-    <li
-      data-slot="breadcrumb-item"
-      className={cn("inline-flex items-center", className)}
-      {...props}
-    />
-  );
+  return <li data-slot="breadcrumb-item" className={cn("block", className)} {...props} />;
 }
 
 function BreadcrumbLink({
@@ -68,17 +65,16 @@ function BreadcrumbPage({ className, ...props }: React.ComponentProps<"span">): 
 function BreadcrumbSeparator({
   className,
   ...props
-}: React.ComponentProps<"li">): React.JSX.Element {
+}: React.ComponentProps<"span">): React.JSX.Element {
   return (
-    <li
+    <span
       data-slot="breadcrumb-separator"
-      role="presentation"
       aria-hidden="true"
-      className={cn("text-muted-foreground", className)}
+      className={cn("mr-1.5 text-muted-foreground", className)}
       {...props}
     >
       /
-    </li>
+    </span>
   );
 }
 

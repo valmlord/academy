@@ -1,11 +1,13 @@
 import { readdir } from "node:fs/promises";
 import { Course, Lesson, Module } from "@academy/lesson-schema/schema";
+import { BUG_HUNT_RUN, BUG_HUNT_TIMEOUT_SEC } from "../checks/bug-hunt.js";
 import {
   CourseFileError,
   CourseReadError,
   CourseRootReadError,
   LessonNotFoundError,
 } from "../errors.js";
+import type { BugHuntAnswers } from "./answer-key.js";
 import { COURSE_ROOT_NAME, fsFailureReason, readCourseFile } from "./files.js";
 import { parseYamlFile } from "./yaml.js";
 
@@ -15,11 +17,25 @@ export interface LessonWorkspace {
   starter: string;
 }
 
-/** What a `kind: command` check gives the service: the shell text it runs and its time limit. */
+/**
+ * A check the service runs in the lesson's container: the shell text it runs and its time limit. A `kind: command`
+ * check gives both; a `kind: bug-hunt` check gets the platform grader's and carries `bugHunt`.
+ */
 export interface CommandCheck {
   id: string;
   run: string;
   timeoutSec: number;
+  bugHunt?: BugHuntAnswers;
+}
+
+/**
+ * What a `kind: rubric` check gives the service: the rubric file, relative to the lesson directory,
+ * and the artifact globs the mentor grades. `passScore` stays web's: the service decides no pass.
+ */
+export interface RubricCheck {
+  id: string;
+  rubric: string;
+  artifacts: string[];
 }
 
 export interface CourseLesson {
@@ -29,8 +45,13 @@ export interface CourseLesson {
   lessonDir: string;
   /** `null` for a lesson without a workspace (HTTP 422 `lesson-has-no-workspace`). */
   workspace: LessonWorkspace | null;
-  /** The lesson's command checks in lesson order; the other check kinds are not the service's. */
+  /** The lesson's command and bug-hunt checks in lesson order. */
   commandChecks: CommandCheck[];
+  /**
+   * The lesson's rubric checks in lesson order, graded by the mentor (#37). The other check kinds
+   * (quiz, hidden-task) are not the service's.
+   */
+  rubricChecks: RubricCheck[];
 }
 
 /** Every lesson of the course by `(courseId, lessonId)`, so a caller tells "no such lesson" from "no workspace". */
@@ -90,12 +111,25 @@ async function parseFile<T>(root: string, file: string, schema: Schema<T>): Prom
 function commandChecksOf(lesson: Lesson): CommandCheck[] {
   const checks: CommandCheck[] = [];
   for (const check of lesson.checks) {
-    if (check.kind !== "command") continue;
-    checks.push({
-      id: check.id,
-      run: check.run,
-      timeoutSec: check.timeoutSec,
-    });
+    if (check.kind === "command") {
+      checks.push({ id: check.id, run: check.run, timeoutSec: check.timeoutSec });
+    } else if (check.kind === "bug-hunt") {
+      checks.push({
+        id: check.id,
+        run: BUG_HUNT_RUN,
+        timeoutSec: BUG_HUNT_TIMEOUT_SEC,
+        bugHunt: { answers: check.answers, minFound: check.minFound },
+      });
+    }
+  }
+  return checks;
+}
+
+function rubricChecksOf(lesson: Lesson): RubricCheck[] {
+  const checks: RubricCheck[] = [];
+  for (const check of lesson.checks) {
+    if (check.kind !== "rubric") continue;
+    checks.push({ id: check.id, rubric: check.rubric, artifacts: [...check.artifacts] });
   }
   return checks;
 }
@@ -129,6 +163,7 @@ async function readLessons(
         workspace:
           workspace === null ? null : { image: workspace.image, starter: workspace.starter },
         commandChecks: commandChecksOf(lesson),
+        rubricChecks: rubricChecksOf(lesson),
       });
     }
   }

@@ -1,0 +1,34 @@
+[
+  {
+    "sku": "KTL-2041",
+    "quantity": 37,
+    "location": "B-07",
+    "supplier_note": "Electric kettle, 1.7 l, brushed steel. Supplier ships in cartons of 6; damaged cartons are credited only when reported within 48 hours of delivery with photos of the outer packaging. Lead time 12 working days, 21 in December.",
+    "unit_cost": 18.4,
+    "last_audit": "2026-11-28T09:14:00Z"
+  },
+  {
+    "sku": "MUG-0310",
+    "quantity": 0,
+    "location": "A-02",
+    "supplier_note": "Stoneware mug, 350 ml, matte glaze in four colours. The supplier discontinued the grey glaze; remaining grey stock is sold first. Pallets hold 480 mugs, minimum order is one pallet per colour.",
+    "unit_cost": 2.15,
+    "last_audit": "2026-12-01T15:40:00Z"
+  },
+  {
+    "sku": "TRY-7782",
+    "quantity": 214,
+    "location": "D-11",
+    "supplier_note": "Bamboo serving tray, 45 x 30 cm. Seasonal item; the supplier accepts returns of unsold units until the end of February at 60 percent of the invoice price. Store flat, away from the heating vents.",
+    "unit_cost": 6.9,
+    "last_audit": "2026-11-15T11:02:00Z"
+  },
+  {
+    "sku": "PAN-5126",
+    "quantity": 12,
+    "location": "C-03",
+    "supplier_note": "Cast iron frying pan, 28 cm, pre-seasoned. Heavy: two per carton, max four cartons per shelf. Warranty claims go to the manufacturer directly; keep the batch number from the carton label.",
+    "unit_cost": 24.0,
+    "last_audit": "2026-12-09T08:30:00Z"
+  }
+]

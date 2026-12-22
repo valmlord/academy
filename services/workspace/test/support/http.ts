@@ -30,6 +30,7 @@ export const TEST_COURSE = new CourseLessons([
     lessonDir: "course-a/01-basics/01-with-workspace",
     workspace: { image: LESSON_IMAGE, starter: "starter" },
     commandChecks: [{ id: "verify", run: "sh verify.sh", timeoutSec: 30 }],
+    rubricChecks: [],
   },
   {
     courseId: "course-a",
@@ -37,6 +38,7 @@ export const TEST_COURSE = new CourseLessons([
     lessonDir: "course-a/01-basics/02-theory-only",
     workspace: null,
     commandChecks: [],
+    rubricChecks: [],
   },
 ]);
 
@@ -68,7 +70,7 @@ export interface TestAppOverrides extends Partial<Pick<AppDeps, "manager">> {
   runner?: AppDeps["checks"]["runner"];
   /** The clock of the default manager and its idle tracker. */
   now?: () => number;
-  /** Registers the transcript routes over this store; without it they answer 404. */
+  /** Registers the transcript routes over these deps; without them the routes answer 404. */
   transcripts?: AppDeps["transcripts"];
 }
 
@@ -141,7 +143,12 @@ export function testApp(overrides: TestAppOverrides = {}): TestApp {
     },
     limits: { nanoCpus: 2_000_000_000, memoryBytes: 2 * 1024 ** 3, pidsLimit: 512 },
     terminals,
-    checks: { runner: overrides.runner ?? runner, readCourse },
+    checks: {
+      runner: overrides.runner ?? runner,
+      readCourse,
+      agentApiKey: null,
+      mentor: { model: "claude-sonnet-5-5", budgetUsd: "1.00" },
+    },
     transcripts: overrides.transcripts,
     logStream,
   });

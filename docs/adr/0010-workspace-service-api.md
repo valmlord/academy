@@ -474,3 +474,181 @@ contract between them is costly to change once #32 builds its client on it, so i
 Checked and unchanged: item 6's `invalid-workspace-key` row ("a path parameter breaks its rule") covers the delete
 route's `userId`; item 11 (the service never connects to Postgres); item 14's log rules (the delete line holds no
 path).
+
+- #327 (Proposed), 2026-12-09. The transcript capture (ADR-0013 items 3-5). Proposed until Stepan accepts it in the
+  #432 PR. Additive within `/v1` (item 2): one route and two error codes.
+  - Item 3, table, new row: `POST W/transcripts/:attemptId?since=<instant>` | 200 `{ "outcome", "transcriptPath" }`
+    (item 15) | 400 `invalid-workspace-key` / `invalid-transcript-request`, 401, 404 `workspace-not-found`, 422
+    `transcript-too-large`, 500 `workspace-identity-mismatch` / `transcript-store-failed`, 502 `docker-error` /
+    `docker-response-invalid`, 503 `docker-unavailable`.
+  - Item 6, the `invalid-workspace-key` row, "a path parameter breaks its rule" reads "a key parameter (`userId`,
+    `courseId`, `lessonId`) breaks its rule", so no parameter answers two codes.
+  - Item 6, new rows: 400 `invalid-transcript-request` (the capture's `attemptId` or `since` breaks its rule, item 15;
+    the message names the parameter, `invalid transcript request: since`); 422 `transcript-too-large` (a capture went
+    past one of its bounds and kept nothing, ADR-0013 item 3; the message names the bound and its value,
+    `transcript too large: file over 67108864 bytes`).
+  - Item 6, the `transcript-store-failed` row added by #38: its reasons also include `not-a-directory` (a store path
+    that must be a directory is a link or a file).
+  - Item 8 gains at its end: "A capture takes no workspace lock: it makes at most a container inspect, a volume
+    inspect and one archive read, under the transcript store's user lock (ADR-0013 item 7). While the archive
+    streams, Docker holds the container's lock, so other calls on that container (inspect, exec create, start, stop,
+    remove) wait for the read. On Docker Desktop, after a client closed the stream before Docker sent the whole
+    archive (as a capture can when a bound refuses it or it fails while the archive still streams), the lock was
+    released up to 11 s later (two runs: 0.3-0.4 s and 8-11 s); after a read to the end, an inspect answered within
+    0.1 s (two runs: 0.03 s and 0.07 s); native Linux not measured. A routed call that waits 30 s with no byte
+    answers 503 `docker-unavailable`; idle stop and reconcile, which have no route, fail and log. The capture's
+    archive read has the same 30 s inactivity bound, which counts time in which the socket receives no byte, not the
+    capture's progress: a capture whose disk writes leave the socket unread that long answers 503. A capture that
+    ends before Docker sent the whole archive destroys the stream, and Docker may log a write error on its side. A
+    capture has no overall deadline: after the stream ended, its syncs and its rename run under no timer."
+  - Item 15 gains: "`POST W/transcripts/:attemptId?since=<instant>` copies the workspace's agent CLI sessions into
+    the store (ADR-0013 items 3-5). `attemptId` is the attempt's lowercase UUID; `since` is
+    `YYYY-MM-DDTHH:MM:SS`, an optional fraction of one to three digits, and `Z`, and must be a real date and time
+    (`2026-02-30T00:00:00Z` is refused). The key, `attemptId` and `since` are checked in that order before any store
+    or Docker call; the first that breaks its rule answers 400. The body is `{ "outcome": "captured" | "existing" |
+    "no-sessions" | "no-container", "transcriptPath": string | null }`: `captured` when this call kept at least one
+    session file, `existing` when an earlier capture of the attempt did (no Docker call), `no-sessions` when no
+    session file passed ADR-0013 item 3 or the workspace has no session tree, `no-container` when only the volume
+    exists. `transcriptPath` is the stored path `user-<userId>/attempt-<attemptId>` for `captured` and `existing`,
+    `null` otherwise. A bound past which the capture keeps nothing answers 422 and a store failure 500
+    `transcript-store-failed`, also when the archive stream failed as well. Any other failure after Docker answered
+    the archive request with the archive (its stream, or a tar the service cannot read) answers 503
+    `docker-unavailable` when its error carries `ECONNRESET`, `ENOENT`, `ECONNREFUSED` or `EACCES`, 502
+    `docker-error` when it carries another system error code, and 502 `docker-response-invalid` otherwise. The
+    inspect and the archive request themselves answer as on every route, apart from the 404s above (a missing
+    container answers `no-container` when the volume exists and 404 `workspace-not-found` when it does not; a
+    missing session tree answers `no-sessions`); as item 6 says, an error status other than those 404s is 502
+    `docker-error`, a refused or cut connection 503 `docker-unavailable`, an unexpected shape 502
+    `docker-response-invalid`. A capture runs to its end when its caller goes away."
+
+Checked and unchanged: item 3's "Routes take no request body" and "Only `PUT` reads the course" (the capture takes
+no body and reads no course); item 11 (no Postgres); item 6's closing rules on bodies and logs (the capture's
+answers and log lines hold no file contents, no Docker text and no key).
+
+- #324 (Proposed), 2026-12-14. Reading a stored transcript (ADR-0013 item 9). Proposed until Stepan accepts it in the
+  #324 PR. Additive within `/v1` (item 2): one route and one error code.
+  - Item 1 as amended by #32: "except `GET W/terminal`, which sets `exposeHeadRoute: false`; a `HEAD` on it answers 404
+    `route-not-found` like any unknown route" reads "except `GET W/terminal` and
+    `GET /v1/users/:userId/transcripts/<path>`, which set `exposeHeadRoute: false`; a `HEAD` on either answers 404
+    `route-not-found` like any unknown route".
+  - Item 3, table, new row: `GET /v1/users/:userId/transcripts/<path>` | 200 `{ "files": [{ "name", "bytes" }] }` or
+    the file's bytes as `application/x-ndjson` (item 15) | 400 `invalid-workspace-key` / `invalid-transcript-request`,
+    401, 404 `transcript-not-found`, 500 `transcript-store-failed`.
+  - Item 6, new row: 404 `transcript-not-found` (no such attempt or session file under the route's user, or the path
+    names another user; message `transcript not found`, the same for each).
+  - Item 6, the `invalid-transcript-request` row added by #327: "the capture's `attemptId` or `since` breaks its rule,
+    item 15" reads "the capture's `attemptId` or `since`, or the read's `path`, breaks its rule, item 15".
+  - Item 6, the `transcript-store-failed` row added by #38 and extended by #327: for a read below the root its reasons
+    are `outside-root` (the path's real location is not below the store root), `symlink`, `not-a-directory`,
+    `not-a-regular-file`, `changed-during-read` (the opened file is not the one the reader walked to) and `unreadable
+    (<errno code>)`, in place of a bare errno code. A failure while the body of a file is read is not this code: before
+    the first byte it answers 500 `internal`, with the JSON body but the file's media type, so a client decides by the
+    status; after it the response is cut with no error body.
+  - Item 6, closing rules: "file contents" reads "file contents (a transcript file read answers that file's bytes as
+    its 200 body, item 15, and logs none of them)". After "An unlisted error is logged by constructor name and `code`
+    only." add "One exception: a read error of a transcript's body that can no longer be answered (the response has
+    started, or the client has gone) is Fastify's to log, at `warn` and with the whole error, its message and stack
+    included; an error from reading an open file names no path." Which request lines hold a read's URL is ADR-0013
+    item 8.
+  - Item 15 gains: "`GET /v1/users/:userId/transcripts/<path>` reads the store. `<path>` is a `transcriptPath` exactly
+    as a capture returned it, or that path, `/` and a `name` from its list. Checked in this order: `userId` (400
+    `invalid-workspace-key`), the shape of `<path>` (400 `invalid-transcript-request`), the user it names against
+    `userId` (404), the store root (500), then the files. A `transcriptPath` answers `{ "files": [{ "name":
+    "<uuid>.jsonl", "bytes": number }] }`, sorted by name; an entry of another name, or that is no regular file, is
+    left out. With a name it answers that file's stored bytes, streamed as `application/x-ndjson`; there is no range
+    and no paging. The service sets no caching or content-sniffing header: a route of web that passes these bytes to a
+    browser sets its own. The service does not know attempts, so web first checks the attempt against the session user
+    (ADR-0007 item 8)."
+
+Checked and unchanged: item 3's "Routes take no request body" and the sentence on which routes read course files (the
+read reads no course); item 8 (a read takes no lock and makes no Docker call); item 11 (no Postgres).
+
+- #344 (Proposed), 2026-12-14. Web calls the capture of item 15. Proposed until Stepan accepts it in the #344 PR. No
+  route, field or code changes.
+  - Item 7 gains: "`POST W/transcripts/:attemptId` may be repeated. The call runs after the user's earlier captures
+    that have not ended (the user lock); it answers `existing` when the attempt's directory exists and otherwise starts
+    a new capture. Web repeats it once, at once, after a 5xx or when its request ended without a complete answer, at
+    the latest after 120 s."
+  - Item 8 as amended by #327, after "idle stop and reconcile, which have no route, fail and log." gains: "A check (item
+    14) ends by its own bounds instead. A decision that waits past them ends `no-result` or `timeout-kill`, which web
+    counts (ADR-0007 rule 3). A start ends `not-started` when one call waits 30 s or when its 60 s run out. When a call
+    of a cleanup, or the exec start of a check, waits 30 s, the service stops the container as item 14 says. Until
+    #462, an archive could stream while a check of that container decided or was cleaned up; #462 closed this."
+  - Item 10 as amended by #32, "Web calls the service only on demand (the environment actions and the terminal relay)
+    and shows an unreachable service as the Terminal tab's 'start failed' state" reads "Web calls the service for the
+    environment actions, the terminal relay, a lesson's check run (item 14) and the transcript capture after a run's
+    finish (item 15). An environment start that cannot reach it shows the Terminal tab's 'start failed' state; a check
+    that cannot reach it ends as ADR-0007 says; a capture whose last try cannot reach it leaves the attempt's path NULL
+    (ADR-0007 item 7)."
+
+Checked and unchanged: items 3, 6, 11, 14 and 15.
+- #75 (Proposed), 2026-12-15. A lesson's `bug-hunt` check runs through the check route as a platform command check
+  (ADR-0002 item 12 as amended by #75). Proposed until Stepan accepts it in the #75 PR; the text above stays, and the
+  text here wins once accepted.
+  - Item 6, the row added by #199, "404 `check-not-found`, the lesson has no command check with that id" reads "404
+    `check-not-found`, the lesson has no command or bug-hunt check with that id".
+  - Item 14 as added by #199: "`check-not-found` when the lesson has no command check of that id" reads
+    "`check-not-found` when the lesson has no command or bug-hunt check of that id"; "`checks-missing` (the lesson's
+    `checks/` could not be read or was refused)" reads "`checks-missing` (the lesson's `checks/` or, for a bug-hunt
+    check, its answer key or the platform grader could not be read or was refused)"; "the check, `timeoutSec` from
+    `started`" reads "the check, `timeoutSec` from `started` (30 s for a bug-hunt check, which has no
+    `timeoutSec`)".
+- #37 (Proposed), 2026-12-15. A rubric check runs the mentor through the check route of item 14; how its exec runs is
+  ADR-0002 item 12 as amended by #37, how web maps its end ADR-0007 as amended by #37. Proposed until Stepan accepts it
+  in the #37 PR. The contract below is costly to change: web parses the `stdout` of a rubric check's `exit` line, so
+  a change to its shape or to the three verdict fields needs a matching change in web and an amendment here.
+  - Item 6, the #199 row "404 `check-not-found`, the lesson has no command check with that id", as amended by #75,
+    reads "404 `check-not-found`, the lesson has no command, bug-hunt or rubric check with that id".
+  - Item 14 as amended by #199, "the check (404 `check-not-found` when the lesson has no command check of that id)",
+    as amended by #75, reads "the check (404 `check-not-found` when the lesson has no command, bug-hunt or rubric
+    check of that id; a command or bug-hunt check of the id is taken before a rubric check of it)".
+  - Item 14 gains, after the list of lines: "A rubric check id (#37) is a valid `:checkId`. Its run is the mentor
+    (ADR-0002 item 12, Mentor exec): the same slot, lock, keepalive, `started` line, bounds, cleanup and slot trust as
+    a command check, with these differences. Its `timeoutSec` is the service's 600 s, not a lesson value. Its checks
+    tar holds only the lesson's rubric file; a rubric path that names no file of `checks/` ends `not-started` with
+    stage `checks-missing`. The `stdout` of its `exit` line is the agent CLI's one result JSON (`--output-format
+    json`), with every occurrence of the agent key and of the key's JSON-string form replaced by ADR-0013 item 5's
+    marker before the line leaves the service. Its `exitCode` is the CLI's and may be non-zero with the full JSON on
+    stdout (1 on an API error, measured on CLI 2.1.311), so web reads the JSON, not the code. The CLI puts the verdict
+    into the result's `structured_output`, validated against the JSON schema the service passes: an object with
+    exactly `passed` (boolean), `score` (number from 0 to 1) and `feedback` (string of 1 to 2000 characters). The
+    other ends (`timeout-kill`, `no-result`, `container-ended`, `service-stop`, `not-started`) are the same as for a
+    command check."
+  - Item 14 as amended by #199, "Beyond the `stdout` of an `exit` line, no line carries stderr, `checks/` content,
+    the `run` text, Docker's text or a path (item 6)." stays: for a rubric check that `stdout` is the CLI's result
+    JSON as above, whose free text the model writes; the service changes nothing in it but the key.
+
+Checked and unchanged: item 3 (the route and its errors are the same), item 8 (a mentor run takes the lock as a
+command check does), item 9 (the run moves the idle window the same way), item 11 (the service records no result).
+
+- #462 (Proposed), 2026-12-15. A capture reads through a helper container (ADR-0013 item 10). Proposed until
+  Stepan accepts it in the #462 PR. No route, field or error code changes. The last sentence of #344's item 8 text
+  is edited in place to say that #462 closed what it named.
+  - Item 8 as amended by #327 and #344: the text from "A capture takes no workspace lock" to "run under no timer."
+    reads: "A capture takes no workspace lock. Under the transcript store's user lock (ADR-0013 item 7) and its
+    workspace's capture helper lock (ADR-0013 item 10) it inspects the workspace's container and volume, creates the
+    capture helper and requests the helper's archive; it reads the archive outside the helper lock and then removes
+    the helper. While the archive streams, Docker holds the helper's lock, not the container's, so no call of the
+    service on the workspace's container waits for a capture (measured on Docker Desktop 29.9.2: a container inspect,
+    an exec create, an exec create with a detached start, a put archive, an attached exec start and an exec resize
+    answered within 0.05 s during a paused helper read, where the first four waited 8.2-9.4 s on the container's own
+    archive; native Linux in CI). An inspect of the helper waits for the read as an inspect of the container did
+    (13.81 s during a read of 300 MB paused 6 s, where a container list answered in 0.08 s). `DELETE` inspects the
+    helper before it removes anything, so it waits for a capture of its workspace as before, now on the helper, and
+    then removes the container, the helper and the volume; the read is not cut. A capture that ends its read before
+    Docker sent the whole archive (a bound refuses it, a store call fails, the stream breaks) answers without waiting
+    for the helper's removal; Docker answers that removal only when it has stopped sending: 1.1-2.9 s with 100 MiB
+    left and 7.5-19.0 s with about 1 GiB left (six runs each, host load 17-28; the container's own lock in the second
+    case, before #462: 12.3-16.2 s, three runs; #327 measured 0.3-0.4 s and 8-11 s for the container), and the next
+    capture, the `DELETE` and reconcile's removal of that workspace's helper wait for it. After a read to the end the
+    removal answered in 14-32 ms and the capture waits for it. A routed call that waits 30 s with no byte answers
+    503 `docker-unavailable`: `DELETE` does when a capture's own disk writes stall its read, because its inspect of
+    the helper fails, and it then removes nothing, as before #462. Reconcile, which has no route, fails and logs, and
+    its pass, which handles one object after another, is late by every such wait. Every Docker call of a capture has
+    the same 30 s inactivity bound, which counts time in which the socket receives no byte, not the capture's
+    progress: a capture whose disk writes leave the socket unread that long answers 503. A capture has no overall
+    deadline: after the stream ended, its syncs and its rename run under no timer. A check (item 14) ends by its own
+    bounds; no capture brings a check near them."
+  - Item 14's Lock protocol as amended by #273, (c): after "and the stop hooks, which end checks synchronously
+    without waiting for their cleanups;" it gains "`DELETE` also waits for its workspace's capture helper lock
+    (ADR-0013 item 10), whose holders make only Docker calls and wait for no other lock;".

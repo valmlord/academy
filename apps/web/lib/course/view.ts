@@ -1,13 +1,14 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
-import { countedCheckCount } from "../progress/rules";
+import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
+import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import type { ListedCourseRead } from "./courses";
 import type { CourseTree, LessonNode, ModuleNode } from "./read";
 
 // View models are built field by field from the parsed tree (ADR-0009 item 3): they never carry checks,
 // workspace, file names or directory paths, because everything a page renders can reach the browser.
-// Progress is not read in #30: every lesson is "not started" and every prerequisite counts as not passed
-// (Stepan, 2026-10-30; #35 replaces this).
+// The dashboard and the catalog read the learner's stored progress; when that read fails the
+// catalog shows no lesson status and no prerequisite note (catalog AC9).
 // The dashboard counts only visible lessons with at least one counted check, and only such a lesson can be
 // next (ADR-0007 rule 8 as amended by #101, D6): a lesson with nothing to check can never be finished, so
 // it would hold the course bar below 100% for ever. The catalog still lists those lessons.
@@ -30,7 +31,12 @@ export interface CatalogLessonView {
   title: string;
   type: LessonType;
   estimatedMinutes: number;
-  /** Visible prerequisites in `lesson.yaml` order; none is passed before #35. */
+  /** The stored outcome (ADR-0007 rule 8); null when progress cannot be read (catalog AC9). */
+  status: LessonOutcome | null;
+  /**
+   * Visible prerequisites in `lesson.yaml` order that are not stored as completed (catalog AC5);
+   * empty when progress cannot be read (AC9).
+   */
   prerequisites: LessonLink[];
 }
 
@@ -50,6 +56,7 @@ export interface CatalogView {
   title: string;
   description: string;
   modules: CatalogModuleView[];
+  isProgressUnavailable: boolean;
 }
 
 export interface NextLessonView {
@@ -58,6 +65,8 @@ export interface NextLessonView {
   type: LessonType;
   estimatedMinutes: number;
   moduleTitle: string;
+  /** Dashboard R5: the lesson has a stored row. */
+  isStarted: boolean;
 }
 
 export interface DashboardModuleView {
@@ -65,31 +74,47 @@ export interface DashboardModuleView {
   title: string;
   isAvailable: boolean;
   lessonCount: number;
+  /** Completed counted lessons (ADR-0007 rule 8). */
+  passedCount: number;
 }
 
 export interface DashboardView {
   courseId: string;
   next: NextLessonView | null;
+  passedLessons: number;
   totalLessons: number;
   modules: DashboardModuleView[];
 }
 
-/** The Card's course and its next lesson. */
-export interface DashboardCardView {
-  courseId: string;
-  courseTitle: string;
-  lesson: NextLessonView;
+export interface CourseProgressView {
+  passedLessons: number;
+  totalLessons: number;
+  modules: DashboardModuleView[];
 }
+
+/** The Card: a course's next lesson, or the end Card when no course has one. */
+export type DashboardCardView =
+  | {
+      kind: "next";
+      courseId: string;
+      courseTitle: string;
+      lesson: NextLessonView;
+      isProgressUnavailable: boolean;
+    }
+  | { kind: "end"; courseId: string; courseTitle: string; isAllPassed: boolean };
 
 export type CourseBlockView =
   | {
       form: "readable";
       courseId: string;
       courseTitle: string;
-      /** Null exactly in the Card course's block. */
+      /**
+       * Null in the Card course's block, when every counted lesson is finished, and while progress is
+       * unavailable.
+       */
       nextLesson: NextLessonView | null;
-      totalLessons: number;
-      modules: DashboardModuleView[];
+      /** Null while progress is unavailable (ES3): the block shows its heading only. */
+      progress: CourseProgressView | null;
     }
   | { form: "empty"; courseId: string; courseTitle: string }
   | {
@@ -101,6 +126,8 @@ export type CourseBlockView =
 
 export interface DashboardPageView {
   card: DashboardCardView | null;
+  /** ES3: the read failed and a Card is shown; with no Card (ES4) the error is not shown. */
+  isProgressUnavailable: boolean;
   /** One block per course, in list order. */
   blocks: CourseBlockView[];
 }
@@ -122,6 +149,8 @@ export interface LessonView {
   module: { id: string; title: string };
   prerequisites: LessonLink[];
   sources: SourceView[];
+  /** ia.md FU27: the lesson has a counted check (rules.ts rule 8); a boolean, never the checks. */
+  hasCountedCheck: boolean;
 }
 
 export interface FoundLesson {
@@ -160,12 +189,17 @@ export function courseIdentity(tree: CourseTree): CourseIdentity {
   return { id: tree.id, title: tree.title };
 }
 
-export function toCatalogView(tree: CourseTree): CatalogView {
+export function toCatalogView(tree: CourseTree, progress: ProgressRead): CatalogView {
   const titles = visibleLessonTitles(tree);
+  const statuses =
+    progress.kind === "read" ? (progress.progress.get(tree.id) ?? NO_LESSON_STATUSES) : null;
+  const outcomeOf = (read: LessonStatuses, id: string): LessonOutcome =>
+    storedOutcome(read.get(id) ?? null);
   return {
     id: tree.id,
     title: tree.title,
     description: tree.description,
+    isProgressUnavailable: statuses === null,
     modules: tree.modules.map((module) => {
       const lessons = visibleLessons(module).map(
         (node): CatalogLessonView => ({
@@ -174,7 +208,13 @@ export function toCatalogView(tree: CourseTree): CatalogView {
           title: node.lesson.title,
           type: node.lesson.type,
           estimatedMinutes: node.lesson.estimatedMinutes,
-          prerequisites: prerequisiteLinks(node.lesson, titles),
+          status: statuses === null ? null : outcomeOf(statuses, node.lesson.id),
+          prerequisites:
+            statuses === null
+              ? []
+              : prerequisiteLinks(node.lesson, titles).filter(
+                  (link) => outcomeOf(statuses, link.id) !== "passed",
+                ),
         }),
       );
       return {
@@ -190,31 +230,47 @@ export function toCatalogView(tree: CourseTree): CatalogView {
   };
 }
 
+export const NO_LESSON_STATUSES: LessonStatuses = new Map();
+/** A read that found no row: the first run. */
+export const FIRST_RUN_PROGRESS: ProgressRead = { kind: "read", progress: new Map() };
+
+// Dashboard AC1: a lesson whose stored outcome is passed or not passed is finished, and never the next one.
+function isLessonFinished(statuses: LessonStatuses, lessonId: string): boolean {
+  const outcome = storedOutcome(statuses.get(lessonId) ?? null);
+  return outcome === "passed" || outcome === "not-passed";
+}
+
 /**
- * The next lesson is the first counted lesson in course order: without progress nothing is finished.
- * `next` and `totalLessons` come from the same counted lessons, so `next !== null` iff `totalLessons >= 1`;
- * the page relies on that to never render a progress bar over 0 lessons (D12).
+ * The next lesson is the first counted lesson in course order that is not finished, started iff it has a row.
+ * Only counted lessons are looked up, so a row of a lesson that is not counted now counts nowhere (rule 8).
  */
 export function toDashboardView(
   tree: CourseTree,
+  statuses: LessonStatuses,
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): DashboardView {
   let next: NextLessonView | null = null;
+  let passedLessons = 0;
   let totalLessons = 0;
   const modules = tree.modules.map((module): DashboardModuleView => {
     const lessons = visibleLessons(module).filter(
       (node) => countedCheckCount(node.lesson, shippedKinds) >= 1,
     );
-    const [first] = lessons;
-    if (next === null && first !== undefined) {
+    const unfinished = lessons.find((node) => !isLessonFinished(statuses, node.lesson.id));
+    if (next === null && unfinished !== undefined) {
       next = {
-        id: first.lesson.id,
-        title: first.lesson.title,
-        type: first.lesson.type,
-        estimatedMinutes: first.lesson.estimatedMinutes,
+        id: unfinished.lesson.id,
+        title: unfinished.lesson.title,
+        type: unfinished.lesson.type,
+        estimatedMinutes: unfinished.lesson.estimatedMinutes,
         moduleTitle: module.module.title,
+        isStarted: statuses.has(unfinished.lesson.id),
       };
     }
+    const passedCount = lessons.filter(
+      (node) => statuses.get(node.lesson.id) === "completed",
+    ).length;
+    passedLessons += passedCount;
     totalLessons += lessons.length;
     return {
       id: module.module.id,
@@ -223,22 +279,44 @@ export function toDashboardView(
       // shown like one being prepared rather than as "0 of 0".
       isAvailable: lessons.length > 0,
       lessonCount: lessons.length,
+      passedCount,
     };
   });
-  return { courseId: tree.id, next, totalLessons, modules };
+  return { courseId: tree.id, next, passedLessons, totalLessons, modules };
+}
+
+type ReadableCourse = { tree: CourseTree; view: DashboardView };
+
+function endCardOf(readable: readonly ReadableCourse[]): DashboardCardView | null {
+  const [first] = readable;
+  if (first === undefined) return null;
+  const { tree, view } = first;
+  return {
+    kind: "end",
+    courseId: tree.id,
+    courseTitle: tree.title,
+    isAllPassed: view.passedLessons === view.totalLessons,
+  };
 }
 
 /**
- * The Card course is the first course in list order with a next lesson (A218-2 without an activity read). A
- * block is readable iff its course has a next lesson, which by the invariant of `toDashboardView` is iff it
- * counts a lesson. The Card course's block has no next-lesson link, because the Card holds it. A failing read
- * is an error block in its list place and is never the Card course.
+ * The Card course is the first course in list order with a next lesson (A218-2 without an activity read). With
+ * none and progress read, the end Card names the first course that counts a lesson; with none at all, no Card.
+ * A block is readable iff its course counts a lesson, so no bar is drawn over 0 lessons (D12) and a course whose
+ * lessons are all finished keeps its course line and rows. The Card course's block has no next-lesson link,
+ * because the Card holds it. A failing read is an error block in its list place and is never the Card course.
+ * When progress cannot be read (ES3) every lesson counts as not started, so the Card shows the first counted
+ * lesson of the first readable course, the blocks show their headings only, and the progress error is shown
+ * only beside a Card (ES4 without one).
  */
 export function toDashboardPage(
   reads: readonly ListedCourseRead[],
+  progress: ProgressRead,
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): DashboardPageView {
+  const isProgressRead = progress.kind === "read";
   let card: DashboardCardView | null = null;
+  const readable: ReadableCourse[] = [];
   const blocks: CourseBlockView[] = [];
   for (const read of reads) {
     if (read.kind === "course-failure") {
@@ -251,23 +329,42 @@ export function toDashboardPage(
       continue;
     }
     const { tree } = read;
-    const view = toDashboardView(tree, shippedKinds);
-    if (view.next === null) {
+    const statuses = isProgressRead
+      ? (progress.progress.get(tree.id) ?? NO_LESSON_STATUSES)
+      : NO_LESSON_STATUSES;
+    const view = toDashboardView(tree, statuses, shippedKinds);
+    if (view.totalLessons === 0) {
       blocks.push({ form: "empty", courseId: tree.id, courseTitle: tree.title });
       continue;
     }
-    const isCardCourse = card === null;
-    if (isCardCourse) card = { courseId: tree.id, courseTitle: tree.title, lesson: view.next };
+    readable.push({ tree, view });
+    const { next } = view;
+    const isCardCourse = card === null && next !== null;
+    if (isCardCourse) {
+      card = {
+        kind: "next",
+        courseId: tree.id,
+        courseTitle: tree.title,
+        lesson: next,
+        isProgressUnavailable: !isProgressRead,
+      };
+    }
     blocks.push({
       form: "readable",
       courseId: tree.id,
       courseTitle: tree.title,
-      nextLesson: isCardCourse ? null : view.next,
-      totalLessons: view.totalLessons,
-      modules: view.modules,
+      nextLesson: isCardCourse || !isProgressRead ? null : next,
+      progress: isProgressRead
+        ? {
+            passedLessons: view.passedLessons,
+            totalLessons: view.totalLessons,
+            modules: view.modules,
+          }
+        : null,
     });
   }
-  return { card, blocks };
+  if (card === null && isProgressRead) card = endCardOf(readable);
+  return { card, isProgressUnavailable: !isProgressRead && card !== null, blocks };
 }
 
 /** A visible lesson by id; an invisible one does not exist for the learner (ADR-0009 item 5). */
@@ -305,5 +402,6 @@ export function toLessonView(tree: CourseTree, { module, node }: FoundLesson): L
     sources: lesson.sources
       .filter((source) => isLinkableUrl(source.url))
       .map((source) => ({ title: source.title, url: source.url, checkedAt: source.checkedAt })),
+    hasCountedCheck: countedCheckCount(lesson) >= 1,
   };
 }

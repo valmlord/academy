@@ -14,9 +14,12 @@ import { type CheckKind, SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 // not, so nothing here exits the process.
 
 /**
- * A finish holds the row lock for milliseconds; a lock held by an overlapping process (pnpm dev against
- * the same database) would otherwise hold register(), and every request, without bound until compose
- * marks web unhealthy with no log line.
+ * A finish holds the row lock for milliseconds; a lock held by an overlapping process (pnpm dev
+ * against the same database) would otherwise hold register(), and every request: for up to 10 s per
+ * row when that process is idle in a transaction (createDb's idle-in-transaction timeout), and,
+ * when its statement does not end, up to 40 s per row after the waiting statement was issued
+ * (createDb's query timeout on that statement, then on its rollback), each such row logged as
+ * failed.
  */
 export const STARTUP_ROW_LOCK_TIMEOUT_MS = 2000;
 

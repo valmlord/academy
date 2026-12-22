@@ -51,12 +51,17 @@ declare module "dockerode" {
     start(): Promise<unknown>;
     /** `t`: seconds between SIGTERM and SIGKILL. */
     stop(options: { t: number }): Promise<unknown>;
-    /** `force` kills a running container first; `v` is never passed, so a remove never takes a volume. */
-    remove(options: { force: boolean }): Promise<unknown>;
+    /**
+     * `force` kills a running container first; `v` also removes the container's anonymous volumes, never a named one;
+     * set to true only for a capture helper.
+     */
+    remove(options: { force: boolean; v?: boolean }): Promise<unknown>;
     /** `PUT /archive`: extracts the tar at `path`; a Buffer body is sent with its length. */
     putArchive(file: Buffer, options: { path: string }): Promise<unknown>;
     /** `HEAD /archive`: resolves with the open response stream, which the caller must destroy. */
     infoArchive(options: { path: string }): Promise<unknown>;
+    /** `GET /archive`: resolves with the response stream (a tar of `path`), which the caller must read to its end or destroy. */
+    getArchive(options: { path: string }): Promise<unknown>;
     /**
      * `POST /exec`: the create body goes as JSON (docker-modem sends `_body` when present, `modem.js:208`; the
      * path has no `?`, so no query is built). Resolves with a handle whose `id` is the exec's Id.
