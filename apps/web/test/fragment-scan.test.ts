@@ -197,7 +197,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
   },
   {
     id: "F7",
-    name: "reports a run that the catalog and the dashboard program join from the lesson number and title",
+    name: "reports a run that the catalog, the step rail of every lesson of the module and the dashboard program join from the lesson number and title",
     grader: 'ROW = "01. First lesson of the basics"',
     fragment: "01. First lesson of the basics",
     arrange: async (fixture) => {
@@ -214,6 +214,8 @@ const FIXTURE_ROWS: FixtureRow[] = [
     },
     expected: [
       ...findings("catalog page", null, ALL_FORMS, "01. First lesson of the basics"),
+      ...findings("lesson page", "first-lesson", ALL_FORMS, "01. First lesson of the basics"),
+      ...findings("lesson page", "second-lesson", ALL_FORMS, "01. First lesson of the basics"),
       ...findings("dashboard page", null, ALL_FORMS, "01. First lesson of the basics"),
     ],
   },
@@ -244,13 +246,15 @@ const FIXTURE_ROWS: FixtureRow[] = [
     name: "reports a run that a lesson route joins from the course and lesson ids",
     grader: `URL = "${firstLessonRoute}"`,
     fragment: firstLessonRoute,
-    // second-lesson's prerequisite links first-lesson, and the catalog line and the dashboard program link it.
+    // second-lesson's prerequisite links first-lesson, its own theory step's lesson crumb links it, and the catalog
+    // line and the dashboard program link it.
     arrange: async (fixture) => ({
       trees: await fixtureTrees(fixture),
       learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
     }),
     expected: [
       ...findings("catalog page", null, ALL_FORMS, firstLessonRoute),
+      ...findings("lesson page", "first-lesson", ALL_FORMS, firstLessonRoute),
       ...findings("lesson page", "second-lesson", ALL_FORMS, firstLessonRoute),
       ...findings("dashboard page", null, ALL_FORMS, firstLessonRoute),
     ],

@@ -1,6 +1,7 @@
 "use client";
 
 import { CircleXIcon, InfoIcon } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { focusInto, isRendered } from "@/components/region-cycle";
@@ -8,16 +9,21 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   continueWorkLabel,
+  idleStopMessage,
   idleWarningMessage,
   notificationsHeading,
+  openPracticeLabel,
   sessionExpiredMessage,
   signInAgainLabel,
 } from "@/lib/copy";
 import {
   IDLE_CLEARED_EVENT,
   IDLE_CONTINUE_EVENT,
+  IDLE_STEP_LEFT_EVENT,
+  IDLE_STOPPED_EVENT,
   IDLE_WARNING_EVENT,
   parseIdleClearedDetail,
+  parseIdleStoppedDetail,
   parseIdleWarningDetail,
 } from "@/lib/environment/idle";
 import { signInPath } from "@/lib/next-path";
@@ -43,11 +49,18 @@ const HEADING_ID = "notifications-heading";
 // The environment panel's idle watcher dispatches `academy:idle-warning` and `academy:idle-cleared` (#106 design
 // 5): the warning is an Alert inside the status container, and focus follows acceptance.md AC30 and ia.md R2
 // "Focus after a background change" when it goes.
+//
+// The theory and quiz steps' watcher (#531 design 3.11) also dispatches `academy:idle-stopped`, which replaces the
+// warning with the stop line in the same container, and `academy:idle-step-left`, which removes both and moves no
+// focus, because the arriving page owns it.
 export function Notifications(): ReactElement {
   const [isSessionGone, setIsSessionGone] = useState(false);
   const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
+  const [stopLineHref, setStopLineHref] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const idleAlertRef = useRef<HTMLDivElement>(null);
+  const stopLinkRef = useRef<HTMLAnchorElement>(null);
+  const isStopLinkFocusDueRef = useRef(false);
   const entryRef = useRef<Entry | null>(null);
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -103,14 +116,16 @@ export function Notifications(): ReactElement {
   useEffect(() => {
     function onWarning(event: Event): void {
       const minutes = parseIdleWarningDetail(event instanceof CustomEvent ? event.detail : null);
-      if (minutes !== null) setIdleMinutes(minutes);
+      if (minutes === null) return;
+      setStopLineHref(null);
+      setIdleMinutes(minutes);
     }
     // A background change removed the warning. Focus moves only when it was in the warning itself, by the place
     // it was in (ia.md R2 items 5 and 6); with focus elsewhere, `body` included, nothing moves (ia.md:236), and a
     // later notice beside it (the session alert, #36's quiz notice) keeps its focus.
-    function onCleared(event: Event): void {
+    function clearIdle(isEnvironmentStopped: boolean): void {
       if (idleAlertRef.current?.contains(document.activeElement) === true) {
-        if (parseIdleClearedDetail(event instanceof CustomEvent ? event.detail : null)) {
+        if (isEnvironmentStopped) {
           environmentStopTarget();
         } else {
           shownPaneLanding();
@@ -118,14 +133,52 @@ export function Notifications(): ReactElement {
       }
       entryRef.current = null;
       setIdleMinutes(null);
+      setStopLineHref(null);
+    }
+    function onCleared(event: Event): void {
+      clearIdle(parseIdleClearedDetail(event instanceof CustomEvent ? event.detail : null));
+    }
+    // A detail with no practice step path is handled as a plain clear: a line with a link to anywhere else would
+    // send the learner off the lesson.
+    function onStopped(event: Event): void {
+      const practiceHref = parseIdleStoppedDetail(
+        event instanceof CustomEvent ? event.detail : null,
+      );
+      if (practiceHref === null) {
+        clearIdle(false);
+        return;
+      }
+      isStopLinkFocusDueRef.current =
+        idleAlertRef.current?.contains(document.activeElement) === true;
+      entryRef.current = null;
+      setIdleMinutes(null);
+      setStopLineHref(practiceHref);
+    }
+    function onStepLeft(): void {
+      isStopLinkFocusDueRef.current = false;
+      entryRef.current = null;
+      setIdleMinutes(null);
+      setStopLineHref(null);
     }
     window.addEventListener(IDLE_WARNING_EVENT, onWarning);
     window.addEventListener(IDLE_CLEARED_EVENT, onCleared);
+    window.addEventListener(IDLE_STOPPED_EVENT, onStopped);
+    window.addEventListener(IDLE_STEP_LEFT_EVENT, onStepLeft);
     return () => {
       window.removeEventListener(IDLE_WARNING_EVENT, onWarning);
       window.removeEventListener(IDLE_CLEARED_EVENT, onCleared);
+      window.removeEventListener(IDLE_STOPPED_EVENT, onStopped);
+      window.removeEventListener(IDLE_STEP_LEFT_EVENT, onStepLeft);
     };
   }, []);
+
+  // After the render that put the line's text in the container, so the line is announced before focus reaches the
+  // link (lesson-theory AC9); only when focus was in the warning (ia.md R2 item 5).
+  useEffect(() => {
+    if (stopLineHref === null || !isStopLinkFocusDueRef.current) return;
+    isStopLinkFocusDueRef.current = false;
+    stopLinkRef.current?.focus();
+  }, [stopLineHref]);
 
   // F10.2 and AC30: focus returns to where the learner entered from, when the activation left it lost; the shown
   // pane never changes. Focus moves before the warning goes, and every target is outside the wrapper.
@@ -146,7 +199,7 @@ export function Notifications(): ReactElement {
     ? signInPath(query === "" ? pathname : `${pathname}?${query}`)
     : null;
   const hasAlert = signInAgainHref !== null;
-  const hasContent = hasAlert || idleMinutes !== null;
+  const hasContent = hasAlert || idleMinutes !== null || stopLineHref !== null;
   return (
     <div
       ref={wrapperRef}
@@ -184,6 +237,19 @@ export function Notifications(): ReactElement {
             <div className="col-start-2 mt-2">
               <Button type="button" size="sm" onClick={continueWork}>
                 {continueWorkLabel}
+              </Button>
+            </div>
+          </Alert>
+        )}
+        {stopLineHref === null ? null : (
+          <Alert role={undefined}>
+            <InfoIcon aria-hidden className="text-info" />
+            <AlertTitle>{idleStopMessage}</AlertTitle>
+            <div className="col-start-2 mt-2">
+              <Button asChild variant="secondary" size="sm">
+                <Link ref={stopLinkRef} href={stopLineHref}>
+                  {openPracticeLabel}
+                </Link>
               </Button>
             </div>
           </Alert>

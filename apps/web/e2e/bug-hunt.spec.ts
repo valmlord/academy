@@ -15,6 +15,7 @@ import {
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourse, repoLessons } from "./course";
 import { useOwnBucket } from "./fixtures";
 import {
+  BUG_HUNT_LESSON_ID,
   expectOutputRow,
   pathOf,
   runInTerminal,
@@ -32,7 +33,7 @@ test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 // A workspace start (the 120 s PUT timeout) plus the run.
 test.setTimeout(240_000);
 
-const LESSON_ID = "intro-context-planning";
+const LESSON_ID = BUG_HUNT_LESSON_ID;
 // The run grades the lesson's bug-hunt and command checks one after another.
 const RUN_END_TIMEOUT_MS = 2 * CHECK_RUN_TIMEOUT_MS;
 

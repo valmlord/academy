@@ -3,8 +3,8 @@ import {
   checkRunningStatus,
   checkStatusWords,
   checkStreamFailedStatus,
-  checksPassedStatus,
   failedAttemptsCounter,
+  lessonPassedStatus,
   openResultsLabel,
   reconnectLabel,
   waitForCheckReason,
@@ -35,7 +35,8 @@ import {
   writeReferenceAnswers,
 } from "./check-run-page";
 import { repoCourse } from "./course";
-import { useOwnBucket } from "./fixtures";
+import { createConfirmedUser, signInByApi, type TestUser, useOwnBucket } from "./fixtures";
+import { passQuiz } from "./quiz-pass";
 import {
   pathOf,
   terminalLessons,
@@ -45,17 +46,19 @@ import {
 } from "./terminal-page";
 
 // Check runs end to end (#420): a failing and a passing run, and the re-reads of a tab that becomes visible
-// (design/flows/checks.md B9, B11, B15). The spec adds attempts and, where the workspace has python3, passes its
-// command check, so it runs only on a disposable stack and once per stack. The visibility tests override `document.hidden`
-// and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
+// (design/flows/checks.md B9, B11, B15). The spec creates users, adds attempts and starts workspaces, so it runs only
+// on a disposable stack. It runs as a fresh user per worker whose quiz it passes first, because the practice gate
+// needs the pass (ADR-0015), so a second run on the same stack meets new users and is safe. The visibility tests
+// override `document.hidden` and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
-// In order in one worker, because the command check stays passed once the last test passed it. Not "serial", which would skip
-// every test after a failed one. The failing runs number five: where the grader cannot start each one counts, and the
-// ninth would change the end text.
+// In order in one worker, because the command check stays passed once the last test passed it. Not "serial", which would
+// skip every test after a failed one: after a failure the next worker runs beforeAll again for a user of its own. The
+// failing runs number five: where the grader cannot start each one counts, and the ninth would change the end text.
 test.describe.configure({ mode: "default" });
 // A workspace start (the 120 s PUT timeout) plus the runs.
 test.setTimeout(240_000);
+test.use({ storageState: { cookies: [], origins: [] } });
 
 const { checkRun: lesson } = await terminalLessons();
 // The lesson also has a quiz row since #36; the run's row is the command check's.
@@ -72,8 +75,26 @@ async function commandCheckIdOf(lessonId: string): Promise<string> {
 // shortens the time between them. status-gap.test.ts pins the exact gap.
 const MIN_OBSERVED_GAP_MS = 75;
 
+let user: TestUser | undefined;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  try {
+    const page = await context.newPage();
+    const address = await useOwnBucket(page);
+    const created = await createConfirmedUser(page, address, { isSignedIn: false });
+    await passQuiz(created.email, lesson);
+    user = created;
+  } finally {
+    await context.close();
+  }
+});
+
+// In the page's context, so failRunInAnotherTab's second page shares the session cookie.
 test.beforeEach(async ({ page }) => {
-  await useOwnBucket(page);
+  const address = await useOwnBucket(page);
+  if (user === undefined) throw new Error("beforeAll created no user for this worker");
+  await signInByApi(page, address, user);
 });
 
 /** Runs a failing check to its end in a second tab, which takes the terminal over, and closes it. */
@@ -221,7 +242,8 @@ test("E-check-gave-up: a tab that lost its result finds it when shown and keeps 
   await expect(runButton(page)).toBeFocused();
 });
 
-// Last: the command check stays passed. ci.yml finds this test by the start of its title.
+// Last: the command check stays passed, and with the quiz passed in beforeAll so does the lesson. ci.yml finds this
+// test by the start of its title.
 test("E-check-pass: the reference answers pass the command check", async ({ page }) => {
   trackAttaches(page);
   await page.goto(pathOf(lesson));
@@ -240,10 +262,9 @@ test("E-check-pass: the reference answers pass the command check", async ({ page
 
   await runButton(page).click();
 
-  // The quiz stays open, so the lesson stays in progress with the command check passed.
-  const passedText = checksPassedStatus(1, 2);
-  await expect(statusLine(page)).toHaveText(passedText, { timeout: CHECK_RUN_TIMEOUT_MS });
-  expect(await shownTextValues(page)).toEqual([checkRunningStatus, passedText]);
+  // The quiz was passed in beforeAll, so both counted checks pass and the lesson is passed.
+  await expect(statusLine(page)).toHaveText(lessonPassedStatus, { timeout: CHECK_RUN_TIMEOUT_MS });
+  expect(await shownTextValues(page)).toEqual([checkRunningStatus, lessonPassedStatus]);
   // Only here is a grader message certain: this test runs where python3 runs the grader.
   const { row, panel } = await openCheckRow(page);
   await expect(row).toContainText(checkStatusWords.passed);

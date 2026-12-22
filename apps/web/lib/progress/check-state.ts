@@ -105,6 +105,11 @@ export interface CheckStateView {
   runningAttemptId: string | null;
   latestFinishedAttempt: LatestFinishedAttemptView | null;
   runningAttempt: AttemptView | null;
+  /**
+   * ADR-0015 2(d): some attempt of the lesson, of any status, included a check of a kind other than
+   * quiz. An attempt with no included check does not count, although `isRunAttempt` calls it a run.
+   */
+  hasPracticeAttempt: boolean;
 }
 
 export interface ReadDeps {
@@ -166,11 +171,20 @@ export function toAttemptView(
   };
 }
 
+export function hasPracticeAttemptIn(
+  attempts: readonly Pick<AttemptFact, "includedChecks">[],
+): boolean {
+  return attempts.some((attempt) =>
+    attempt.includedChecks.some((included) => included.checkKind !== "quiz"),
+  );
+}
+
 export function toCheckStateView(
   lesson: Lesson,
   evaluation: LessonEvaluation,
   stored: LessonProgressStatus | null,
   runningAttempt: AttemptView | null,
+  hasPracticeAttempt: boolean,
 ): CheckStateView {
   const evaluated = new Map(evaluation.checks.map((check) => [check.checkId, check]));
   const checks: CheckView[] = [];
@@ -215,6 +229,7 @@ export function toCheckStateView(
             errorCheckCount: latest.errorCheckCount,
           },
     runningAttempt,
+    hasPracticeAttempt,
   };
 }
 
@@ -308,7 +323,13 @@ export async function readCheckState(
   const attemptRunning = attempt?.attemptId === portAttemptId ? running : NO_RUNNING_CHECKS;
   const runningAttempt =
     attempt === undefined ? null : toAttemptView(attempt, evaluation, attemptRunning);
-  return toCheckStateView(target.lesson, evaluation, stored, runningAttempt);
+  return toCheckStateView(
+    target.lesson,
+    evaluation,
+    stored,
+    runningAttempt,
+    hasPracticeAttemptIn(facts.attempts),
+  );
 }
 
 /** Null for an unknown id, another user's attempt and an attempt of another lesson alike. */

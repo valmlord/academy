@@ -24,8 +24,10 @@ export type EnvironmentResult =
   | {
       kind: "running";
       outcome: "created" | "started" | "running" | null;
-      // The lesson was started before this start or restart and its PUT created the workspace (ADR-0007 item 5
-      // as amended by #150): the working folder was lost and created again from the starter.
+      // An earlier environment start of the lesson is on record (readLessonStarted: a practice
+      // attempt, or the progress row with no quiz attempt) and this start's PUT created the
+      // workspace (ADR-0007 item 5 as amended by #150): the working folder was lost and created
+      // again from the starter.
       isVolumeRecreated: boolean;
     }
   // Only from peek: the workspace was never created, so a start shows the "creating" copy, not "starting".
@@ -59,10 +61,12 @@ export type LessonStartedResult =
 /**
  * `readEnvironmentIdle`'s answer. The durations are measured on the server against the service's times (one host
  * clock in compose), because the browser's clock may be anywhere; `warningMinutes` is the warning window's length.
+ * `none` holds `isStopped` only when the workspace is gone or stopped: a running one with no schedule the service
+ * can give (not yet re-adopted after a restart of the service, or unreadable times) is no stop (#531 design 3.11).
  */
 export type IdleResult =
   | { kind: "idle"; warnInMs: number; stopInMs: number; warningMinutes: number }
-  | { kind: "none" }
+  | { kind: "none"; isStopped: boolean }
   | { kind: "unauthenticated" }
   | { kind: "failed" };
 
@@ -221,14 +225,15 @@ function sessionExpiry(session: SessionData, now: number): number | undefined {
 
 /** Only a running workspace with two parsable times, the stop after the warning, has an idle schedule. */
 function idleOf(answer: WorkspaceAnswer, now: number): IdleResult {
-  if (answer.kind === "not-found") return { kind: "none" };
+  if (answer.kind === "not-found") return { kind: "none", isStopped: true };
   if (answer.kind !== "workspace") return { kind: "failed" };
   const { workspace } = answer;
-  if (workspace.state !== "running" || workspace.idle === null) return { kind: "none" };
+  if (workspace.state !== "running") return { kind: "none", isStopped: true };
+  if (workspace.idle === null) return { kind: "none", isStopped: false };
   const warningAt = Date.parse(workspace.idle.warningAt);
   const stopAt = Date.parse(workspace.idle.stopAt);
   if (!Number.isFinite(warningAt) || !Number.isFinite(stopAt) || stopAt <= warningAt) {
-    return { kind: "none" };
+    return { kind: "none", isStopped: false };
   }
   return {
     kind: "idle",

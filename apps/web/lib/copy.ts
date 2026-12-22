@@ -131,6 +131,11 @@ export function idleWarningMessage(minutes: number): string {
 }
 export const continueWorkLabel = "Продолжить работу";
 
+// design/pages/lesson-theory/acceptance.md, Copy "idle stop line" and "idle stop link" (F36 time limits): the
+// theory and quiz steps draw no status bar, so the stop shows here.
+export const idleStopMessage = "Окружение остановлено. Файлы в рабочей папке сохранены.";
+export const openPracticeLabel = "Открыть практику";
+
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the empty state (dashboard AC7).
 export const noReadyLessonsMessage = "В курсе пока нет готовых уроков";
 
@@ -197,8 +202,7 @@ export const lessonRegionHeading = "Урок";
 export const breadcrumbLabel = "Навигация";
 export const lessonTabsLabel = "Разделы урока";
 
-// design/flows/ia.md, vocabulary "theory", "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
-export const theoryTabLabel = "Теория";
+// design/flows/ia.md, vocabulary "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
 export const taskTabLabel = "Задание";
 
 // design/pages/lesson/acceptance.md, Copy "left tabs", "running tab name (hidden part)" and
@@ -207,9 +211,8 @@ export const taskTabLabel = "Задание";
 export const checksTabLabel = "Проверки";
 export const checksRunningTabSuffix = ", идёт проверка";
 export const checksHeading = "Проверки";
-// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz tab, its header, results and
-// errors. Every number follows "из", a colon or a word that takes no plural form.
-export const quizTabLabel = "Квиз";
+// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz header, results and errors. Every number
+// follows "из", a colon or a word that takes no plural form.
 export function quizRequiredLine(required: number, total: number): string {
   return `Нужно ${required} из ${total}`;
 }
@@ -254,14 +257,15 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
-// design/flows/quiz.md "Views and navigation (#517)" and design/pages/lesson/acceptance.md Copy: the exam
-// screen's strip, footer, navigator and pre-send summary.
+// design/flows/quiz.md "Views and navigation (#517)", design/pages/lesson-quiz/acceptance.md Copy: the exam
+// screen's strip, navigator and pre-send summary, and the move buttons of both modes, renamed by A525-7 so that
+// "Далее" names only the step walk.
 export function quizAnsweredLine(answered: number, total: number): string {
   return `Отвечено ${answered} из ${total}`;
 }
 export const quizFlagLabel = "Отметить вопрос";
-export const quizPreviousLabel = "Назад";
-export const quizNextLabel = "Далее";
+export const quizPreviousLabel = "Предыдущий вопрос";
+export const quizNextLabel = "Следующий вопрос";
 export const quizToSummaryLabel = "К отправке";
 export const quizNavigatorTitle = "Вопросы";
 export function quizNavItemLabel(index: number, isAnswered: boolean, isFlagged: boolean): string {
@@ -276,7 +280,8 @@ export const quizNavLegend = {
 export const quizSummaryHeading = "Перед отправкой";
 export const quizRetryLine =
   "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
-export const quizToFirstLabel = "К вопросу 1";
+// In the result block of a failed attempt, both modes (A525-7): opens question 1 with the answers kept.
+export const quizRetryLabel = "Пройти заново";
 export function quizUnansweredListTitle(count: number): string {
   return `Без ответа: ${count}`;
 }
@@ -327,13 +332,6 @@ export const environmentErrorSuffix = "ошибка";
 export const splitHandleLabel = "Граница панелей";
 export const splitHandleTooltip = "Перетащите или щёлкните, чтобы сменить ширину";
 
-// design/flows/ia.md, copy register "lesson (F6-F13, F19)": the M0 line under the lesson header.
-export const m0LessonNote = "Окружение и проверки появятся в следующей версии платформы";
-
-// design/pages/lesson/acceptance.md, Copy "no counted check line (from #34)": AC103.
-export const noCountedCheckNote =
-  "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса";
-
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
 export const tableOfContentsHeading = "Содержание";
 export const sourcesHeading = "Источники";
@@ -343,10 +341,6 @@ export function sourceCheckedLabel(date: string): string {
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": a tab whose text cannot be read.
 export const lessonTextErrorTitle = "Не удалось загрузить текст урока";
-
-// design/pages/lesson/acceptance.md, Copy "outcomes toggle".
-export const showAllOutcomesLabel = "Показать все";
-export const collapseOutcomesLabel = "Свернуть";
 
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the Card, its button and the first-run course
 // line; the passed-of-total count for a module line and as the course bar's value text.
@@ -607,3 +601,28 @@ export const checksEmptyText = 'Попыток пока нет. Нажмите "
 export const takenOverStatus = "Терминал открыт в другой вкладке.";
 export const openHereLabel = "Открыть здесь";
 export const startFailedStatus = "Не удалось запустить окружение.";
+
+// #531, the lesson step pages: design/pages/lesson-theory/acceptance.md Copy and design/flows/frame-and-steps.md
+// A525-10 to A525-16. The h1 and the `<title>` of a step page name the step and the lesson.
+const STEP_TITLE_PREFIXES = { theory: "Теория", quiz: "Квиз", practice: "Практика" } as const;
+export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: string): string {
+  return `${STEP_TITLE_PREFIXES[step]}: ${lessonTitle}`;
+}
+// The step links of the current lesson in "Уроки модуля".
+export const stepLinkLabels = STEP_TITLE_PREFIXES;
+export const stepNextLabel = "Далее";
+// ADR-0015, A525-4: the reason under a gated "Далее" on the quiz step, and the text of the
+// gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
+export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
+export const openQuizLabel = "Открыть квиз";
+// The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
+export const taskBlockLabel = "Задание";
+export const moduleLessonsHeading = "Уроки модуля";
+export const moduleNavigationLabel = "Навигация по модулю";
+// Hidden text after a rail row (A525-12): the lesson status after the title, a step mark after the step name.
+export function railLessonStatusText(statusLabel: string): string {
+  return `. ${statusLabel}`;
+}
+export const quizPassedMark = ", пройден";
+export const quizNotPassedMark = ", не пройден";
+export const practicePassedMark = ", пройдена";

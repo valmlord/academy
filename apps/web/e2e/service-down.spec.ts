@@ -4,7 +4,8 @@ import {
   lessonRegionHeading,
   retryLabel,
   startFailedStatus,
-  theoryTabLabel,
+  stepTitle,
+  taskTabLabel,
 } from "../lib/copy";
 import { useOwnBucket } from "./fixtures";
 import {
@@ -37,11 +38,17 @@ test("E-service-down: the site works and the environment says the start failed",
   await expect(page.getByRole("link", { name: brandName })).toBeVisible();
 
   await page.goto(pathOf(lesson));
-  await expect(page.getByRole("heading", { level: 1, name: lesson.view.title })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: stepTitle("practice", lesson.view.title),
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     page
       .getByRole("region", { name: lessonRegionHeading })
-      .getByRole("tab", { name: theoryTabLabel }),
+      .getByRole("tab", { name: taskTabLabel }),
   ).toBeVisible();
 
   await expect(environmentStatus(page)).toHaveText(startFailedStatus, {

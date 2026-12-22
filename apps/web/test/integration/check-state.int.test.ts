@@ -509,4 +509,23 @@ describe("I-read readCheckState and readAttempt", () => {
     }
     expect(checkOf(state.checks, "a").failedCount).toBe(1);
   });
+
+  it("I-read-14 reads no practice attempt when the lesson's only attempt is a quiz send", async () => {
+    const db = await seeded();
+    await finishedAttempt(db.db, KEY, [{ checkId: "q", checkKind: "quiz", status: "failed" }]);
+
+    const view = await readCheckState(db.db, TARGET);
+
+    expect(view.hasPracticeAttempt).toBe(false);
+  });
+
+  it("I-read-15 reads a practice attempt once an attempt included a command check", async () => {
+    const db = await seeded();
+    await finishedAttempt(db.db, KEY, [{ checkId: "q", checkKind: "quiz", status: "failed" }]);
+    await finishedAttempt(db.db, KEY, [{ checkId: "a", status: "failed" }]);
+
+    const view = await readCheckState(db.db, TARGET);
+
+    expect(view.hasPracticeAttempt).toBe(true);
+  });
 });

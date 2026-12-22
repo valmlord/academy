@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   type ReactElement,
   type Ref,
@@ -27,11 +28,13 @@ const MS_PER_SECOND = 1000;
 export interface CheckRowsProps {
   view: CheckBarView;
   rows: CheckRowsState;
-  /** "Пройти квиз" on the quiz row; without it the row shows no such button. */
-  onTakeQuiz?: () => void;
+  /**
+   * The quiz step, linked by "Пройти квиз" on the quiz row; without it the row shows no such link.
+   */
+  quizHref?: string;
 }
 
-export function CheckRows({ view, rows, onTakeQuiz }: CheckRowsProps): ReactElement | null {
+export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElement | null {
   const isGoing = isRunShown(view);
   useSecondTick(isGoing && view.attemptChecks.some(({ state }) => state === "running"));
   // Not isStateUnreadable: it is false after a session that expired on load, and true after a failed
@@ -57,7 +60,7 @@ export function CheckRows({ view, rows, onTakeQuiz }: CheckRowsProps): ReactElem
               attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
               now={now}
               rows={rows}
-              onTakeQuiz={onTakeQuiz}
+              quizHref={quizHref}
             />
           ))}
       </ul>
@@ -71,10 +74,10 @@ interface CheckRowProps {
   attemptCheck: AttemptCheckView | undefined;
   now: number | null;
   rows: CheckRowsState;
-  onTakeQuiz: (() => void) | undefined;
+  quizHref: string | undefined;
 }
 
-function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps): ReactElement {
+function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): ReactElement {
   const { checkId } = check;
   const panelId = useId();
   const rowButtonRef = useRef<HTMLButtonElement>(null);
@@ -100,9 +103,12 @@ function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps)
         data-check-row={checkId}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        // 8rem: without it, a long status word narrows the title to one letter per line at 320 px
-        // (AC1).
-        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(8rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
+        // 7rem: without a floor, a long status word narrows the title to one letter per line at 320 px
+        // (AC1). On the practice step at 320 the row has 220 px: the frame's 2 x 1rem gutters, the box's
+        // 1 px borders, the pane's 2 x 1rem padding, the list's borders and the row's own 2 x 1rem padding
+        // come off. The 20 px icon, two 12 px gaps and 7rem leave 64 px for the status word, which
+        // needs about 52 at its longest word (8rem left 48 and the row overflowed by 4 px).
+        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(7rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
         onClick={() => rows.toggleRow(checkId)}
       >
         <StatusIcon kind={icon} />
@@ -147,16 +153,10 @@ function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps)
                 </p>
               );
             case "take-quiz":
-              return onTakeQuiz === undefined ? null : (
-                <Button
-                  key={item.kind}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
-                  onClick={onTakeQuiz}
-                >
-                  {item.text}
+              // A step change to the quiz step (frame-and-steps.md "Focus after a step change").
+              return quizHref === undefined ? null : (
+                <Button key={item.kind} asChild variant="outline" size="sm" className="self-start">
+                  <Link href={quizHref}>{item.text}</Link>
                 </Button>
               );
             case "closed-note":

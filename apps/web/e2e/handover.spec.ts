@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { brandName, homeTitle, nextLessonHeading, startLessonLabel } from "../lib/copy";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -25,8 +25,10 @@ import {
 // #334 AC68 (the dashboard acceptance notes of #334): every press of a home link on a page other than / is a handover
 // that LD1-LD5 bind, checked on every frame with the dashboard read held 3 s. The home links are the header's brand
 // link on every page, and the homeTitle link: in the sidebar on the catalog and the not-found page (frame pages, the
-// sidebar shows at 1280), in the menu Sheet on the lesson page, which has no sidebar. Each repetition is a test
-// of its own in a fresh context, so the router cache and the announcer start clean.
+// sidebar shows at 1280), in the menu Sheet on the lesson page, which has no sidebar. The lesson page is the next
+// lesson's theory step: the user has not started it, so its bare URL redirects there, on a document load and on the
+// Card's client navigation alike. Each repetition is a test of its own in a fresh context, so the router cache and
+// the announcer start clean.
 
 export class InvalidHandoverRepetitionsError extends Error {
   constructor(value: string) {
@@ -70,6 +72,7 @@ async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Pro
   const next = (await repoDashboard()).next;
   if (next === null) throw new Error("the repo course needs a next lesson for the Card");
   const lesson = lessonPath(course.id, next.id);
+  const theory = lessonStepPath(course.id, next.id, "theory");
   if (arrival === "a document load") {
     const url =
       previous === "catalog"
@@ -90,7 +93,7 @@ async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Pro
       : sidebarLink(page, course.title);
   await waitForHydration(link, "the link on / hydrated before the arrival");
   await link.click();
-  await page.waitForURL(previous === "lesson page" ? lesson : catalogPath(course.id));
+  await page.waitForURL(previous === "lesson page" ? theory : catalogPath(course.id));
   const h1 = previous === "lesson page" ? next.title : course.title;
   await expect(page.getByRole("heading", { level: 1, name: h1 })).toBeVisible();
 }

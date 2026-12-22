@@ -1,14 +1,39 @@
 import { expect, type Page, type Response, type Route, test } from "@playwright/test";
-import { breadcrumbLabel, checksTabLabel, notFoundTitle, taskTabLabel } from "../lib/copy";
-import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
-import { checkRowTitles, repoCatalog, repoCourse, repoDashboard } from "./course";
-import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  breadcrumbLabel,
+  checksTabLabel,
+  notFoundTitle,
+  practiceGatedReason,
+  quizClosedTitle,
+  quizPassedTitle,
+  quizQuestionHeading,
+  taskTabLabel,
+} from "../lib/copy";
+import { nodeCourseFs } from "../lib/course/node-fs";
+import { readQuizFile } from "../lib/course/quiz-file";
+import { findLesson } from "../lib/course/view";
+import { hasStep, lessonSteps, type StepSet } from "../lib/lesson-steps/steps";
+import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
+import { DESTRUCTIVE_E2E } from "../playwright.config";
+import {
+  checkRowTitles,
+  REPO_COURSE_ROOT,
+  repoCatalog,
+  repoCourse,
+  repoDashboard,
+  repoLessons,
+} from "./course";
+import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
+import { passQuiz } from "./quiz-pass";
+
+// The address of this test's own bucket, for the API requests of the tests that create a user.
+let bucketAddress = "";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
 test.beforeEach(async ({ page }) => {
-  await useOwnBucket(page);
+  bucketAddress = await useOwnBucket(page);
   trackLoadFailures(page);
 });
 
@@ -185,42 +210,96 @@ const catalogForTests = await repoCatalog();
 const courseForTests = await repoCourse();
 const visibleLessons = catalogForTests.modules.flatMap((module) => module.lessons);
 
-// Without it, an emptied SHIPPED_CHECK_KINDS would send every lesson below to its no-tab branch.
-test("some visible lesson has check rows to open", () => {
-  const titles = visibleLessons.flatMap((lesson) => checkRowTitles(courseForTests, lesson.id));
+function stepsOf(lessonId: string): StepSet {
+  const found = findLesson(courseForTests, lessonId);
+  if (found === undefined) throw new Error(`lesson ${lessonId} is not visible`);
+  return lessonSteps(found.node.lesson);
+}
+
+// Without it, an emptied SHIPPED_CHECK_KINDS would send every lesson below to its no-tab branch. Only lessons with
+// practice and no quiz count: no quiz state closes their practice step, so their rows are scanned for the seeded user.
+test("some visible lesson with an always open practice step has check rows to open", () => {
+  const titles = visibleLessons
+    .filter((lesson) => {
+      const steps = stepsOf(lesson.id);
+      return hasStep(steps, "practice") && !hasStep(steps, "quiz");
+    })
+    .flatMap((lesson) => checkRowTitles(courseForTests, lesson.id));
   expect(titles.length).toBeGreaterThan(0);
 });
 
+/** The question count of the lesson's quiz step, or null when the lesson has none. */
+async function quizStepQuestionCount(lessonId: string): Promise<number | null> {
+  const found = findLesson(courseForTests, lessonId);
+  if (found === undefined || !hasStep(lessonSteps(found.node.lesson), "quiz")) return null;
+  const quiz = await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir);
+  return quiz.questions.length;
+}
+
+/**
+ * On the open practice step: the task tab, selected on arrival, then the checks tab with every check row of the lesson,
+ * each state settled into the capture.
+ */
+async function scanPracticeTabs(page: Page, capture: BodyCapture, lessonId: string): Promise<void> {
+  const taskTab = page.getByRole("tab", { name: taskTabLabel });
+  await expect(taskTab).toHaveAttribute("aria-selected", "true");
+  await capture.settle(page);
+
+  const checkTitles = checkRowTitles(courseForTests, lessonId);
+  const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
+  await expect(checksTab).toHaveCount(checkTitles.length === 0 ? 0 : 1);
+  if (checkTitles.length === 0) return;
+  // networkidle also passes when a chunk failed; the click needs the Radix trigger's handler.
+  await waitForHydration(checksTab, "hydrated before the checks tab");
+  await checksTab.click();
+  const rows = page.locator("[data-check-row]");
+  // toContainText with a list passes when there are more rows than texts.
+  await expect(rows).toHaveCount(checkTitles.length);
+  await expect(rows).toContainText(checkTitles);
+  await expect(rows.first()).toBeVisible();
+  await capture.settle(page);
+}
+
 for (const lesson of visibleLessons) {
-  test(`lesson ${lesson.id} serves no grader fragment on any tab`, async ({ page, baseURL }) => {
+  test(`lesson ${lesson.id} serves no grader fragment on any step`, async ({ page, baseURL }) => {
     test.setTimeout(TEST_TIMEOUT_MS);
+    const steps = stepsOf(lesson.id);
     const capture = await startCapture(page, baseURL);
 
-    await page.goto(`${lessonPath(catalogForTests.id, lesson.id)}?tab=theory`);
+    await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "theory"));
     await expect(page.getByRole("heading", { level: 1, name: lesson.title })).toBeVisible();
     await capture.settle(page);
-    // networkidle also passes when a chunk failed; the click needs the Radix trigger's handler.
-    await waitForHydration(
-      page.getByRole("tab", { name: taskTabLabel }),
-      "hydrated before the task tab",
-    );
-    await page.getByRole("tab", { name: taskTabLabel }).click();
-    await expect(page.getByRole("tab", { name: taskTabLabel })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await capture.settle(page);
 
-    const checkTitles = checkRowTitles(courseForTests, lesson.id);
-    const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
-    await expect(checksTab).toHaveCount(checkTitles.length === 0 ? 0 : 1);
-    if (checkTitles.length > 0) {
-      await checksTab.click();
-      const rows = page.locator("[data-check-row]");
-      // toContainText with a list passes when there are more rows than texts.
-      await expect(rows).toHaveCount(checkTitles.length);
-      await expect(rows).toContainText(checkTitles);
-      await expect(rows.first()).toBeVisible();
+    // The seeded user's quizzes stay unsent, so a lesson with a quiz shows the gate here; a lesson without one shows
+    // its tabs, whatever runs other specs wrote. Each is scanned as it is shown.
+    if (hasStep(steps, "practice")) {
+      await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "practice"));
+      const gate = page.getByText(practiceGatedReason, { exact: true });
+      const taskTab = page.getByRole("tab", { name: taskTabLabel });
+      await expect(gate.or(taskTab)).toBeVisible();
+      if (await gate.isVisible()) {
+        await capture.settle(page);
+      } else {
+        await scanPracticeTabs(page, capture, lesson.id);
+      }
+    }
+
+    // A sent quiz shows its explanations, which are grader fragments; the scan stays whole only
+    // while every quiz of the seeded user is unsent, so the open question view is asserted first
+    // and nothing is exempted.
+    const questionCount = await quizStepQuestionCount(lesson.id);
+    if (questionCount !== null) {
+      await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "quiz"));
+      await expect(
+        page.getByRole("heading", { level: 3, name: quizQuestionHeading(1, questionCount) }),
+        "the quiz step shows question 1: the seeded user's quizzes must stay unsent",
+      ).toBeVisible();
+      for (const title of [quizPassedTitle, quizClosedTitle]) {
+        await expect(
+          page.getByRole("group", { name: title }),
+          "no review on the quiz step: the seeded user's quizzes must stay unsent",
+        ).toHaveCount(0);
+      }
       await capture.settle(page);
     }
 
@@ -233,6 +312,44 @@ for (const lesson of visibleLessons) {
     expectNoLeak(capture);
   });
 }
+
+// The seeded user's quiz lessons show only the gate on practice, so their task text and check rows are scanned here,
+// as a fresh user whose quiz the server path passed (no exam UI is clicked). A fresh user per test keeps the tests
+// order-free and safe to re-run. It writes users and quiz records and starts each lesson's workspace, which the idle
+// stop and the disposable stack's cleanup remove, so only on a disposable stack.
+const openPracticeLessons = (await repoLessons()).filter(
+  (lesson) =>
+    hasStep(lesson.steps, "quiz") &&
+    hasStep(lesson.steps, "practice") &&
+    checkRowTitles(courseForTests, lesson.view.id).length > 0,
+);
+
+test.describe("the open practice step of a quiz lesson", () => {
+  test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("some visible lesson has a quiz, a practice step and check rows", () => {
+    expect(openPracticeLessons.length).toBeGreaterThan(0);
+  });
+
+  for (const lesson of openPracticeLessons) {
+    test(`lesson ${lesson.view.id} serves no grader fragment on its practice step after a quiz pass`, async ({
+      page,
+      baseURL,
+    }) => {
+      test.setTimeout(TEST_TIMEOUT_MS);
+      const user = await createConfirmedUser(page, bucketAddress);
+      await passQuiz(user.email, lesson);
+      const capture = await startCapture(page, baseURL);
+
+      await page.goto(lessonStepPath(lesson.view.courseId, lesson.view.id, "practice"));
+      await expect(page.getByRole("heading", { level: 1, name: lesson.view.title })).toBeVisible();
+      await scanPracticeTabs(page, capture, lesson.view.id);
+
+      expectNoLeak(capture);
+    });
+  }
+});
 
 test("a client navigation's RSC payloads serve no grader fragment", async ({ page, baseURL }) => {
   test.setTimeout(TEST_TIMEOUT_MS);
@@ -249,7 +366,7 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
   await page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: catalogForTests.title, exact: true })
     .click();
   await expect(page.getByRole("heading", { level: 1, name: catalogForTests.title })).toBeVisible();

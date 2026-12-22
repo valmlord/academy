@@ -477,16 +477,23 @@ describe("restart, reset, idle and activity actions", () => {
     expect(order).toEqual(["get"]);
   });
 
-  it.each<[string, WorkspaceAnswer]>([
-    ["a running workspace with no idle schedule", { kind: "workspace", workspace: workspace({}) }],
-    ["a stopped workspace", STOPPED_ANSWER],
-    ["no workspace", { kind: "not-found" }],
+  // Only a gone or stopped workspace is a stop; a running one the service cannot schedule (not yet re-adopted after
+  // a restart of the service, or unreadable times) is not, so theory and quiz print no false stop line.
+  it.each<[string, WorkspaceAnswer, boolean]>([
+    [
+      "a running workspace with no idle schedule",
+      { kind: "workspace", workspace: workspace({}) },
+      false,
+    ],
+    ["a stopped workspace", STOPPED_ANSWER, true],
+    ["no workspace", { kind: "not-found" }, true],
     [
       "an unparsable warning time",
       {
         kind: "workspace",
         workspace: workspace({ idle: { warningAt: "x", stopAt: new Date(NOW).toISOString() } }),
       },
+      false,
     ],
     [
       "a stop before the warning",
@@ -499,12 +506,13 @@ describe("restart, reset, idle and activity actions", () => {
           },
         }),
       },
+      false,
     ],
-  ])("reads no idle schedule for %s", async (_case, get) => {
+  ])("reads no idle schedule for %s, isStopped %s", async (_case, get, isStopped) => {
     const { actions } = scripted({ get });
 
     expect(await actions.readEnvironmentIdle(session("user_a"), FIXTURE_COURSE_ID, LESSON)).toEqual(
-      { kind: "none" },
+      { kind: "none", isStopped },
     );
   });
 

@@ -52,9 +52,11 @@ export function QuizNavigator({
 
   return (
     <div className="quiz-nav">
-      <p id={titleId} className="quiz-nav-title">
-        {quizNavigatorTitle}
-      </p>
+      <div className="quiz-nav-head">
+        <p id={titleId} className="quiz-nav-title">
+          {quizNavigatorTitle}
+        </p>
+      </div>
       <div role="group" aria-labelledby={titleId} className="quiz-nav-grid" onKeyDown={onKeyDown}>
         {questions.map((question, index) => {
           const isAnswered = (answers[question.id] ?? []).length > 0;

@@ -132,9 +132,16 @@ export function trackLoadFailures(page: Page): void {
   page.on("pageerror", (error) => failures.pageErrors.push(error.message));
 }
 
+// Headless Chromium may grant no idle period at all on a page that stays still, so a bare requestIdleCallback
+// waited out the whole test timeout (#531 S-draft, 3 of 4 runs). With the timeout the callback runs at the latest
+// about a second after the request. React's scheduler runs a commit's passive effects in a task queued right after
+// the commit, so they have run by then unless the main thread stayed busy for that whole second.
+const IDLE_WAIT_TIMEOUT_MS = 1_000;
+
 /**
  * Waits until `target` matches exactly one element React hydrated (an own __reactFiber$ key, an internal
- * detail), then one idle period so the commit's passive effects (key listeners, Radix tab stops) have run.
+ * detail), then one idle period so the commit's passive effects (key listeners, Radix tab stops) have run, or
+ * IDLE_WAIT_TIMEOUT_MS if the browser grants none.
  * evaluateAll neither waits nor throws on zero or several matches, so the poll always gets a verdict. The
  * failures are "in this test" because they include requests a later navigation aborted.
  */
@@ -152,5 +159,8 @@ export async function waitForHydration(target: Locator, what: string): Promise<v
   await expect.poll(verdict, { message: what }).toBe("hydrated");
   await target
     .page()
-    .evaluate(() => new Promise<void>((done) => requestIdleCallback(() => done())));
+    .evaluate(
+      (timeout) => new Promise<void>((done) => requestIdleCallback(() => done(), { timeout })),
+      IDLE_WAIT_TIMEOUT_MS,
+    );
 }
