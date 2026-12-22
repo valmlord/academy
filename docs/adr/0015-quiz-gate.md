@@ -173,3 +173,16 @@ first row within 3 sends with probability 19.93%.
   texts that place the quiz after the practice: the steps that say to take the quiz, the time budgets that list it
   after the practice, the theory lines).
 - `design/flows/quiz.md` P1 (the quiz as a tab) is superseded by #225; P2, P3 and P5 stand.
+
+## Amendments
+- #133 (Proposed), 2026-12-22. A lesson `completed` before its quiz closes stays `completed` (ADR-0007 as amended by
+  #133, point 3). Proposed until Stepan accepts it in the #133 PR; the original text above stays, and the text here
+  wins once accepted. No limit, feedback or pass rule changes, so item 10 does not apply.
+  - These sentences hold for a lesson that is not `completed`: Context, "it is `not-passed` when no counted check is
+    open and at least one is closed"; item 7, "the lesson ends `not-passed` once no counted check is open"; item 9,
+    "a closed quiz leaves the lesson not passed", which the Quiz step of a `completed` lesson does not state;
+    Consequences, "the quiz stays closed and the lesson ends `not-passed`" and "The same holds for an honest learner
+    who fails three times and then passes the practice".
+  - Checked unchanged: item 2, "each of (a)-(d) only ever turns true", (c) included; item 5, "no send after a pass
+    (`design/flows/quiz.md` P5) or after closure"; item 7, "a closed quiz keeps the lesson from ever becoming
+    `completed`".
