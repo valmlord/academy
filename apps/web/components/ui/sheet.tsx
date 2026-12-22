@@ -11,10 +11,12 @@ import { closeLabel } from "@/lib/copy";
 // registry: the side panel w-3/4 up to sm:max-w-sm, bg-background, the side border, the overlay, the header and a
 // font-semibold title. Departures: the shadow is the prototype's --shadow-md and the overlay its --scrim, as
 // ui/alert-dialog.tsx draws them; the close button is a ghost icon Button named by closeLabel with the global
-// ring, last in DOM so Radix's auto-focus lands on the first link, instead of the registry's opacity-70 X with an
-// sr-only "Close"; the slide and the fade play only without reduced motion (README "Motion and reduced motion");
-// the header pads the title clear of the close button (proto.css `.sheet-header`). z-70 as the alert dialog:
-// above the tooltip (z-60) and the menus (z-50).
+// ring, instead of the registry's opacity-70 X with an sr-only "Close"; it stays last in DOM, so Tab reaches it
+// after the content. Radix's open auto-focus skips links (FocusScope removeLinks) and lands on the first non-link
+// tabbable: in a Sheet whose content holds only links, that is this close button wherever it sits. A caller that
+// wants a link focused handles onOpenAutoFocus, as frame/menu-sheet.tsx does. The slide and the fade play only
+// without reduced motion (README "Motion and reduced motion"); the header pads the title clear of the close button
+// (proto.css `.sheet-header`). z-70 as the alert dialog: above the tooltip (z-60) and the menus (z-50).
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>): React.JSX.Element {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
