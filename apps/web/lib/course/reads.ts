@@ -1,11 +1,11 @@
 import {
+  type CourseList,
   type CourseLookup,
   type CourseSource,
   type EveryCourse,
-  type OtherCourseList,
   readCourseById,
+  readCourseList,
   readEveryCourse,
-  readOtherCourses,
 } from "./courses";
 import { type CourseReadError, type CourseRootReadError, describeCourseFailure } from "./errors";
 
@@ -18,10 +18,10 @@ export interface CourseReads {
   /** Logs the root failure, or one line per failing course. */
   everyCourse(): Promise<EveryCourse>;
   /**
-   * Logs a root failure as `everyCourse` does, and no line for a failing other course: its entry carries only
-   * its id and no title, none of its error.
+   * Logs a root failure as `everyCourse` does, and no line for a failing course: its entry carries only its id
+   * and no title, none of its error.
    */
-  otherCourses(courseId: string): Promise<OtherCourseList>;
+  courseList(): Promise<CourseList>;
 }
 
 export function createCourseReads(deps: {
@@ -50,10 +50,10 @@ export function createCourseReads(deps: {
       }
       return every;
     },
-    async otherCourses(courseId) {
-      const others = await readOtherCourses(deps.source, courseId);
-      if (others.kind === "root-failure") logFailure(others.error);
-      return others;
+    async courseList() {
+      const list = await readCourseList(deps.source);
+      if (list.kind === "root-failure") logFailure(list.error);
+      return list;
     },
   };
 }

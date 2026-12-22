@@ -5,16 +5,18 @@ import {
   brandName,
   courseErrorTitle,
   homeTitle,
+  myCoursesTitle,
   notFoundTitle,
   openCourseLabel,
   retryLabel,
 } from "../lib/copy";
-import { catalogPath, lessonPath } from "../lib/routes";
+import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
 import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
-import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebar, sidebarLink } from "./frame";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -52,14 +54,11 @@ const COURSE_FILES = "/app/course/*/course.yaml";
 const COURSE_ERROR_TITLE_ID = "course-error-title";
 const NOT_FOUND_TITLE_ID = "not-found-title";
 const CATALOG_TITLE_ID = "course-title";
-// The course blocks only: each is a section labelled by its course-...-heading h2.
-const BLOCK = 'section[aria-labelledby^="course-"]';
 
 const [firstLesson] = await repoLessons();
 if (firstLesson === undefined) throw new Error("the course needs a visible lesson");
 const catalog = await repoCatalog();
-const courses = await repoCourses();
-const courseIds = courses.map((tree) => tree.id);
+const courseIds = (await repoCourses()).map((tree) => tree.id);
 
 let containerId: string | undefined;
 // Set before the chmod runs, so a chmod that failed halfway is still undone.
@@ -130,13 +129,10 @@ test("L1 a lesson whose course cannot be read shows only the course error, statu
   expect((await main.innerText()).replace(/\s/g, "")).toBe(
     `${courseErrorTitle}${retryLabel}`.replace(/\s/g, ""),
   );
-  // AC19: the top bar links the brand and the home page and marks no page as current.
+  // AC19 as A525-8 has it: the header links the brand only and marks no page as current.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
-  await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
-    "aria-current",
-    /.*/,
-  );
+  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.locator("[aria-current]")).toHaveCount(0);
 });
 
 test("L2 F6 to main on the course error lands on Повторить", async ({ page }) => {
@@ -210,11 +206,14 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   expect(response?.status(), "status of the not-found response").toBe(404);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName, homeTitle]);
+  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName]);
   await expect(main.getByRole("link", { name: openCourseLabel })).toHaveCount(0);
-  // AC4: with nothing focusable in main, the second F6 focuses main itself.
+  // AC4 and AC6: the not-found page is a frame page, so F6 stops at the sidebar between the header and main; with
+  // nothing focusable in main, the third F6 focuses main itself.
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(sidebarLink(page, homeTitle)).toBeFocused();
   await page.keyboard.press("F6");
   await expect(main).toBeFocused();
 });
@@ -260,41 +259,48 @@ test("U3 Открыть курс after the retry on an unknown lesson opens the 
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
 });
 
-test("E1 the dashboard while every course.yaml is unreadable shows one static error block per course, in list order, each named by its course id (dashboard ES1, ES10)", async ({
+test("E1 while every course.yaml is unreadable the dashboard shows the course error, the sidebar names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
   page,
 }) => {
   await makeCourseUnreadable();
 
   await page.goto("/");
   await waitForHydration(
-    page.locator(`#course-${catalog.id}-error-title`),
-    "dashboard error block hydrated",
+    page.locator(`#${COURSE_ERROR_TITLE_ID}`),
+    "dashboard course error hydrated",
   );
 
   const main = page.getByRole("main");
   await expect(main.locator("#next-lesson-heading")).toHaveCount(0);
-  await expect(main.locator(BLOCK).getByRole("heading", { level: 2 })).toHaveText(courseIds);
-  for (const tree of courses) {
-    const block = main.getByRole("region", { name: tree.id, exact: true });
-    const heading = block.getByRole("heading", { level: 2 });
-    await expect(heading).toHaveText(tree.id);
-    await expect(heading).not.toHaveText(tree.title);
-    await expect(block.getByRole("link")).toHaveCount(0);
-    await expect(
-      block.getByRole("heading", { level: 3, name: courseErrorTitle, exact: true }),
-    ).toHaveAttribute("tabindex", "-1");
-    const button = block.getByRole("button");
-    await expect(button).toHaveText([retryLabel]);
-    await expect(button).toHaveAccessibleDescription(tree.id);
-  }
+  await expect(
+    main.getByRole("heading", { level: 2, name: courseErrorTitle, exact: true }),
+  ).toHaveAttribute("tabindex", "-1");
+  await expect(main.getByRole("button")).toHaveText([retryLabel]);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expectEmptyDashboardStatus(main);
+  await expect(sidebar(page).getByRole("link")).toHaveText([
+    homeTitle,
+    myCoursesTitle,
+    ...courseIds,
+  ]);
+
+  await page.goto(MY_COURSES_PATH);
+
+  const rows = page.locator("main tbody tr");
+  await expect(rows.locator("td:first-child")).toHaveText(courseIds);
+  for (const row of await rows.all()) {
+    await expect(row.locator("td").nth(1)).toHaveText(courseErrorTitle);
+    await expect(row.getByRole("link")).toHaveCount(0);
+  }
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */
 async function shiftTabToTopBar(page: Page): Promise<Locator> {
   await page.keyboard.press("Shift+Tab");
-  const userMenuButton = page.getByRole("banner").getByRole("button");
+  const userMenuButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: credentials().email, exact: true });
   await expect(userMenuButton).toBeFocused();
   await expect(page.getByRole("heading", { level: 1, name: courseErrorTitle })).toBeVisible();
   return userMenuButton;

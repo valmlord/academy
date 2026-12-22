@@ -5,13 +5,13 @@ import { nodeCourseFs } from "../lib/course/node-fs";
 import type { CourseTree } from "../lib/course/read";
 import { readLessonText } from "../lib/course/text";
 import {
-  type CatalogView,
+  type CourseProgramView,
   type DashboardView,
   FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
   NO_LESSON_STATUSES,
-  toCatalogView,
+  toCourseProgram,
   toDashboardView,
   toLessonView,
 } from "../lib/course/view";
@@ -91,11 +91,11 @@ export async function repoCourse(): Promise<CourseTree> {
   return first;
 }
 
-export async function repoCatalog(): Promise<CatalogView> {
+export async function repoCatalog(): Promise<CourseProgramView> {
   // The chromium project runs on a fresh database before every progress writer;
   // volume-recreated.spec.ts is skipped there and runs only in its own later stage
   // (E2E_VOLUME_RECREATED=1): the first run.
-  return toCatalogView(await repoCourse(), FIRST_RUN_PROGRESS);
+  return toCourseProgram(await repoCourse(), FIRST_RUN_PROGRESS);
 }
 
 export async function repoDashboard(): Promise<DashboardView> {
@@ -121,11 +121,12 @@ export interface RepoLesson {
 /** Every visible lesson in course order, with its view and both Markdown texts. */
 export async function repoLessons(): Promise<RepoLesson[]> {
   const course = await repoCourse();
-  const catalog = toCatalogView(course, FIRST_RUN_PROGRESS);
+  const catalog = toCourseProgram(course, FIRST_RUN_PROGRESS);
   const lessons: RepoLesson[] = [];
   for (const lesson of catalog.modules.flatMap((module) => module.lessons)) {
     const found = findLesson(course, lesson.id);
-    if (found === undefined) throw new Error(`catalog lesson ${lesson.id} is not visible`);
+    if (found === undefined)
+      throw new RepoCourseMissingError("course/", `visible lesson ${lesson.id}`);
     lessons.push({
       view: toLessonView(course, found),
       theory: await readLessonText(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir, "theory"),

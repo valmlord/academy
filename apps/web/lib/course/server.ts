@@ -1,7 +1,7 @@
 import "server-only";
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { cache } from "react";
-import type { CourseLookup, EveryCourse, OtherCourseList } from "./courses";
+import type { CourseList, CourseLookup, EveryCourse } from "./courses";
 import { LessonTextReadError, QuizFileReadError } from "./errors";
 import { nodeCourseFs } from "./node-fs";
 import { readQuizFile } from "./quiz-file";
@@ -25,9 +25,8 @@ export const getCourseById = cache(
 // One listing and one read per listed course; cache() makes it once per request.
 export const getEveryCourse = cache((): Promise<EveryCourse> => reads.everyCourse());
 
-export const getOtherCourses = cache(
-  (courseId: string): Promise<OtherCourseList> => reads.otherCourses(courseId),
-);
+// One listing and each course.yaml alone, once per request: the frame's sidebar and its Sheet.
+export const getCourseList = cache((): Promise<CourseList> => reads.courseList());
 
 export const getLessonText = cache(
   async (lessonDir: string, kind: LessonTextKind): Promise<string> => {

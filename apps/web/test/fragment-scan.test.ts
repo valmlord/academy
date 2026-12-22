@@ -3,15 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement, memo } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { nextLessonLinkLabel } from "@/lib/copy";
 import type { CourseTree } from "@/lib/course/read";
-import { FIRST_RUN_PROGRESS, findLesson, toCatalogView } from "@/lib/course/view";
+import { FIRST_RUN_PROGRESS, findLesson, toCourseProgram } from "@/lib/course/view";
 import {
-  BROKEN_COURSE_ID,
   type CourseFixture,
   createCourseFixture,
   FIXTURE_COURSE_ID,
-  makeBrokenCourseReadable,
   readFixtureTree,
 } from "@/test/course-fixture";
 import { REPO_COURSE_ROOT, repoCourses } from "../e2e/course";
@@ -48,6 +45,7 @@ const FIRST_LESSON_DIR = "fixture-course/00-basics/01-first";
 const THEORY_FILE = `${FIRST_LESSON_DIR}/theory.md`;
 const TASK_FILE = `${FIRST_LESSON_DIR}/task.md`;
 const FIRST_LESSON_YAML = `${FIRST_LESSON_DIR}/lesson.yaml`;
+const BASICS_MODULE_YAML = "fixture-course/00-basics/module.yaml";
 const LEARNER_FILE_NAMES = new Set([
   "course.yaml",
   "module.yaml",
@@ -114,7 +112,6 @@ function learnerFilesText(fixture: CourseFixture, courseIds: readonly string[]):
     .join("\n");
 }
 
-const nextLessonLabel = nextLessonLinkLabel("Second lesson");
 const firstLessonRoute = "/courses/fixture-course/lessons/first-lesson";
 
 const FIXTURE_ROWS: FixtureRow[] = [
@@ -200,7 +197,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
   },
   {
     id: "F7",
-    name: "reports a run that the catalog row joins from the lesson number and title",
+    name: "reports a run that the catalog and the dashboard program join from the lesson number and title",
     grader: 'ROW = "01. First lesson of the basics"',
     fragment: "01. First lesson of the basics",
     arrange: async (fixture) => {
@@ -215,33 +212,39 @@ const FIXTURE_ROWS: FixtureRow[] = [
         learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
       };
     },
-    expected: findings("catalog page", null, ALL_FORMS, "01. First lesson of the basics"),
+    expected: [
+      ...findings("catalog page", null, ALL_FORMS, "01. First lesson of the basics"),
+      ...findings("dashboard page", null, ALL_FORMS, "01. First lesson of the basics"),
+    ],
   },
   {
     id: "F8",
-    name: "reports a run that the dashboard's next-lesson link joins onto a lesson title",
-    grader: `LABEL = "${nextLessonLabel}"`,
-    fragment: nextLessonLabel,
+    name: "reports a run that the catalog and the dashboard program join from the module number and title",
+    grader: 'MODULE = "00. Basics of the stamp mod"',
+    fragment: "00. Basics of the stamp mod",
     arrange: async (fixture) => {
-      // broken-course sorts first and becomes the Card course, so fixture-course's block links its next
-      // lesson, second-lesson.
-      makeBrokenCourseReadable(fixture);
+      rewriteLine(
+        fixture,
+        BASICS_MODULE_YAML,
+        "title: Basics",
+        "title: Basics of the stamp module",
+      );
       return {
-        trees: [
-          await readFixtureTree(fixture.root, BROKEN_COURSE_ID),
-          await readFixtureTree(fixture.root),
-        ],
-        learnerSource: learnerFilesText(fixture, [BROKEN_COURSE_ID, FIXTURE_COURSE_ID]),
+        trees: await fixtureTrees(fixture),
+        learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
       };
     },
-    expected: findings("dashboard page", null, ALL_FORMS, nextLessonLabel),
+    expected: [
+      ...findings("catalog page", null, ALL_FORMS, "00. Basics of the stamp mod"),
+      ...findings("dashboard page", null, ALL_FORMS, "00. Basics of the stamp mod"),
+    ],
   },
   {
     id: "F9",
     name: "reports a run that a lesson route joins from the course and lesson ids",
     grader: `URL = "${firstLessonRoute}"`,
     fragment: firstLessonRoute,
-    // second-lesson's prerequisite links first-lesson, and the catalog row links it.
+    // second-lesson's prerequisite links first-lesson, and the catalog line and the dashboard program link it.
     arrange: async (fixture) => ({
       trees: await fixtureTrees(fixture),
       learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
@@ -249,6 +252,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
     expected: [
       ...findings("catalog page", null, ALL_FORMS, firstLessonRoute),
       ...findings("lesson page", "second-lesson", ALL_FORMS, firstLessonRoute),
+      ...findings("dashboard page", null, ALL_FORMS, firstLessonRoute),
     ],
   },
 ];
@@ -364,7 +368,7 @@ describe("the repository course", () => {
     () => {
       const started = performance.now();
       const lessons = trees.flatMap((tree) =>
-        toCatalogView(tree, FIRST_RUN_PROGRESS)
+        toCourseProgram(tree, FIRST_RUN_PROGRESS)
           .modules.flatMap((module) => module.lessons)
           .map((lesson) => ({ courseId: tree.id, lessonId: lesson.id })),
       );

@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { FocusOnAnyRetry } from "@/components/focus-on-mount";
+import { Frame } from "@/components/frame/frame";
+import { FRAME_MAIN_CLASS_NAME } from "@/components/frame/frame-page";
 import { Button } from "@/components/ui/button";
 import { notFoundSentence, notFoundTitle, openCourseLabel } from "@/lib/copy";
 import { getCourseById } from "@/lib/course/server";
@@ -11,7 +13,7 @@ import { getSession } from "@/lib/session";
 
 const TITLE_ID = "not-found-title";
 
-// design/pages/not-found (Status: ready): the app shell with the not-found h1, the one sentence and, for an
+// design/pages/not-found (Status: ready): a frame page (A525-8) with the not-found h1, the one sentence and, for an
 // unknown lesson of a readable course, the open-course button link (the F6 landing of `main`; without it `main`
 // itself, ia.md A218-12). Rendered for an unknown course or lesson and, through the catch-all, for any unmatched
 // path; every caller has passed requireSession, and a course is still read only for a session (design 4.Q9).
@@ -19,25 +21,29 @@ const TITLE_ID = "not-found-title";
 // is when this page replaced that retry's view (ia.md R2). One exception: a retry pressed after a back or
 // forward press changed the URL but before Next committed it records the new pathname, so it can focus here
 // too. Any other arrival leaves focus where it was.
+// The boundary renders under the (app) layout only, never under the (frame) layout, so it draws the frame itself
+// and the sidebar is never doubled.
 export default async function NotFound(): Promise<ReactElement> {
   const session = await getSession();
   const courseId = session === null ? undefined : await openableCourseId();
   return (
-    <main id="main" tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
-      <title>{notFoundTitle}</title>
-      <div className="flex max-w-3xl flex-col items-start gap-4">
-        <h1 id={TITLE_ID} tabIndex={-1} className="text-2xl font-semibold">
-          {notFoundTitle}
-        </h1>
-        <FocusOnAnyRetry id={TITLE_ID} />
-        <p>{notFoundSentence}</p>
-        {courseId === undefined ? null : (
-          <Button asChild variant="outline">
-            <Link href={catalogPath(courseId)}>{openCourseLabel}</Link>
-          </Button>
-        )}
-      </div>
-    </main>
+    <Frame>
+      <main id="main" tabIndex={-1} data-region className={FRAME_MAIN_CLASS_NAME}>
+        <title>{notFoundTitle}</title>
+        <div className="flex max-w-3xl flex-col items-start gap-4">
+          <h1 id={TITLE_ID} tabIndex={-1} className="text-2xl font-semibold">
+            {notFoundTitle}
+          </h1>
+          <FocusOnAnyRetry id={TITLE_ID} />
+          <p>{notFoundSentence}</p>
+          {courseId === undefined ? null : (
+            <Button asChild variant="outline">
+              <Link href={catalogPath(courseId)}>{openCourseLabel}</Link>
+            </Button>
+          )}
+        </div>
+      </main>
+    </Frame>
   );
 }
 

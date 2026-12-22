@@ -1,6 +1,6 @@
 import { isCourseIdForm } from "./courses";
 
-/** The elements of a course's dashboard block that carry an id built from the course id. */
+/** The parts of an element id built from a course id; since #525 the pages render only `line` (the course line). */
 export type CourseElementPart = "heading" | "line" | "error-title";
 
 const utf8 = new TextEncoder();

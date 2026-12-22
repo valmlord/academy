@@ -10,13 +10,12 @@ import {
   BROKEN_COURSE_ID,
   type CourseFixture,
   createCourseFixture,
-  FIXTURE_COURSE_ID,
   fixtureSource,
   makeBrokenCourseReadable,
   recordingCourseFs,
   VISIBLE_MARKER,
 } from "@/test/course-fixture";
-import { readEveryCourse, readOtherCourses } from "./courses";
+import { readCourseList, readEveryCourse } from "./courses";
 import { learnerFiles } from "./files";
 import type { CourseFs } from "./node-fs";
 import { readQuizFile } from "./quiz-file";
@@ -26,10 +25,11 @@ import {
   FIRST_RUN_PROGRESS,
   findLesson,
   NO_LESSON_STATUSES,
-  toCatalogView,
-  toDashboardPage,
+  toCourseProgram,
+  toDashboardHome,
   toDashboardView,
   toLessonView,
+  toMyCourseRows,
 } from "./view";
 
 // Layer 1 of the leak defence (design 7): grader material in the fixture carries "CANARY-"; nothing built
@@ -67,7 +67,10 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     }
     const { tree } = course;
     trees.push(tree);
-    views.push(toCatalogView(tree, FIRST_RUN_PROGRESS), toDashboardView(tree, NO_LESSON_STATUSES));
+    views.push(
+      toCourseProgram(tree, FIRST_RUN_PROGRESS),
+      toDashboardView(tree, NO_LESSON_STATUSES),
+    );
     for (const module of tree.modules) {
       for (const node of module.lessons) {
         const found = findLesson(tree, node.lesson.id);
@@ -78,7 +81,10 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
       }
     }
   }
-  views.push(toDashboardPage(every.courses, FIRST_RUN_PROGRESS));
+  views.push(
+    toDashboardHome(every.courses, FIRST_RUN_PROGRESS),
+    toMyCourseRows(every.courses, FIRST_RUN_PROGRESS),
+  );
   return {
     rendered: inspect(views, { depth: Infinity }) + texts.join("\n"),
     trees,
@@ -118,22 +124,17 @@ describe("course views and texts", () => {
   });
 });
 
-describe("the other-course read", () => {
-  it("requests only each other course's course.yaml, once both read", async () => {
+describe("the course list read", () => {
+  it("requests only each listed course's course.yaml, once both read", async () => {
     makeBrokenCourseReadable(fixture);
     const { fs, calls } = recordingCourseFs();
-    const source = fixtureSource(fixture.root, fs);
 
-    const others = [
-      await readOtherCourses(source, FIXTURE_COURSE_ID),
-      await readOtherCourses(source, BROKEN_COURSE_ID),
-    ];
+    const list = await readCourseList(fixtureSource(fixture.root, fs));
 
-    expect(others.map((list) => list.kind)).toEqual(["courses", "courses"]);
+    expect(list.kind).toBe("courses");
     expect(calls).toEqual([
       'listDirs ""',
       'readText "broken-course/course.yaml"',
-      'listDirs ""',
       'readText "fixture-course/course.yaml"',
     ]);
   });

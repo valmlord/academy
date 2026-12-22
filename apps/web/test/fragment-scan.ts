@@ -1,33 +1,35 @@
 import { htmlEscapeJsonString } from "next/dist/shared/lib/htmlescape";
 import { Fragment, isValidElement } from "react";
-import { lessonRowTitle } from "@/components/catalog/lesson-row";
-import { moduleHeading } from "@/components/catalog/module-list";
 import { moduleHeadingId } from "@/components/catalog/module-section";
+import { programModuleHeadingId } from "@/components/dashboard/program";
 import { Sources } from "@/components/lesson/sources";
 import { CopyButton } from "@/components/markdown/copy-button";
 import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { ScrollableCode } from "@/components/markdown/scrollable-code";
-import { durationLabel, lessonRowMeta, lessonTypeLabels, nextLessonLinkLabel } from "@/lib/copy";
+import { durationLabel } from "@/lib/copy";
 import type { ListedCourseRead } from "@/lib/course/courses";
 import { courseElementId } from "@/lib/course/element-id";
+import { lessonLineTitle, moduleHeading } from "@/lib/course/line-text";
 import { nodeCourseFs } from "@/lib/course/node-fs";
 import type { CourseTree } from "@/lib/course/read";
 import { readLessonText } from "@/lib/course/text";
 import {
-  type CatalogView,
-  type DashboardPageView,
+  type CourseProgramView,
+  type DashboardHomeView,
   FIRST_RUN_PROGRESS,
   findLesson,
   type LessonView,
-  toCatalogView,
-  toDashboardPage,
+  type MyCourseRow,
+  toCourseProgram,
+  toDashboardHome,
   toLessonView,
+  toMyCourseRows,
 } from "@/lib/course/view";
 import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
 import type { FragmentScanner } from "../e2e/leak-fragments";
 
-// The strings the lesson, catalog and dashboard pages serve from learner text, produced by the pages' own
+// The strings the lesson, catalog, dashboard and my courses pages serve from learner text, produced by the pages' own
 // code, so that a unit test can scan them for grader fragments in every form a served body holds them. A
 // flight payload holds each string as its own JSON value, so each string is encoded and scanned on its own:
 // escaping a whole file would join a fence line's newline onto the code's first line, a run no page serves.
@@ -168,17 +170,20 @@ class CatalogLessonNotFoundError extends Error {
 // `rg '\$\{'` and the copy.ts helpers over app/ and components/ (non-test files); a string a page newly
 // composes from learner text is missed here until it is added (e2e still scans the real bodies).
 
-function catalogPageStrings(view: CatalogView): string[] {
-  return view.modules.flatMap((module) => [
-    moduleHeading(module),
-    moduleHeadingId(module.id),
-    ...module.lessons.flatMap((lesson) => [
-      lessonRowTitle(lesson),
-      lessonRowMeta(lessonTypeLabels[lesson.type], lesson.estimatedMinutes),
-      lessonPath(view.id, lesson.id),
-      ...lesson.prerequisites.map((prerequisite) => lessonPath(view.id, prerequisite.id)),
+function catalogPageStrings(view: CourseProgramView): string[] {
+  return [
+    courseElementId(view.id, "line"),
+    ...view.modules.flatMap((module) => [
+      moduleHeading(module),
+      moduleHeadingId(module.id),
+      ...module.lessons.flatMap((lesson) => [
+        lessonLineTitle(lesson),
+        durationLabel(lesson.estimatedMinutes),
+        lessonPath(view.id, lesson.id),
+        ...lesson.prerequisites.map((prerequisite) => lessonPath(view.id, prerequisite.id)),
+      ]),
     ]),
-  ]);
+  ];
 }
 
 function lessonPageStrings(lesson: LessonView): string[] {
@@ -222,9 +227,10 @@ async function lessonTexts(
   ];
 }
 
-function dashboardTexts(page: DashboardPageView): LearnerText[] {
+function dashboardTexts(home: DashboardHomeView): LearnerText[] {
+  if (home.kind !== "course") return [];
   const texts: LearnerText[] = [];
-  const { card } = page;
+  const { card, course } = home;
   if (card?.kind === "next") {
     texts.push({
       courseId: card.courseId,
@@ -236,24 +242,35 @@ function dashboardTexts(page: DashboardPageView): LearnerText[] {
       ],
     });
   }
-  for (const block of page.blocks) {
-    const { courseId } = block;
-    const strings = [courseElementId(courseId, "heading"), catalogPath(courseId)];
-    if (block.form === "readable") {
-      strings.push(
-        courseElementId(courseId, "line"),
-        ...(block.progress?.modules ?? []).map((module) => moduleAnchorPath(courseId, module.id)),
-      );
-      if (block.nextLesson !== null) {
-        strings.push(
-          lessonPath(courseId, block.nextLesson.id),
-          nextLessonLinkLabel(block.nextLesson.title),
-        );
-      }
-    }
-    texts.push({ courseId, lessonId: null, source: "dashboard page", strings });
-  }
+  texts.push({
+    courseId: course.id,
+    lessonId: null,
+    source: "dashboard page",
+    strings: [
+      courseElementId(course.id, "line"),
+      ...course.modules.flatMap((module) => [
+        moduleHeading(module),
+        programModuleHeadingId(module.id),
+        ...module.lessons.flatMap((lesson) => [
+          lessonLineTitle(lesson),
+          lessonPath(course.id, lesson.id),
+        ]),
+      ]),
+    ],
+  });
   return texts;
+}
+
+function myCoursesTexts(rows: MyCourseRow[]): LearnerText[] {
+  return rows.map((row) => ({
+    courseId: row.id,
+    lessonId: null,
+    source: "my courses page",
+    strings:
+      row.kind === "course"
+        ? [catalogPath(row.id), courseElementId(row.id, "line")]
+        : [catalogPath(row.id)],
+  }));
 }
 
 // The page lists courses in plain-string directory order, and a readable course's id is its directory name.
@@ -269,7 +286,7 @@ export async function servedLearnerTexts(
 ): Promise<LearnerText[]> {
   const texts: LearnerText[] = [];
   for (const tree of trees) {
-    const view = toCatalogView(tree, FIRST_RUN_PROGRESS);
+    const view = toCourseProgram(tree, FIRST_RUN_PROGRESS);
     const at = { courseId: tree.id, lessonId: null };
     texts.push({ ...at, source: "catalog view", strings: servedStrings(view) });
     texts.push({ ...at, source: "catalog page", strings: catalogPageStrings(view) });
@@ -277,10 +294,11 @@ export async function servedLearnerTexts(
       texts.push(...(await lessonTexts(tree, root, lesson.id)));
     }
   }
-  // Which block links its next lesson depends on every course and their order, so the dashboard is built
-  // once over all trees, as the page does.
+  // Which course the dashboard shows depends on every course and their order, so the dashboard and my courses are
+  // built once over all trees, as the pages do.
   const reads = [...trees].sort(byId).map((tree): ListedCourseRead => ({ kind: "course", tree }));
-  texts.push(...dashboardTexts(toDashboardPage(reads, FIRST_RUN_PROGRESS)));
+  texts.push(...dashboardTexts(toDashboardHome(reads, FIRST_RUN_PROGRESS)));
+  texts.push(...myCoursesTexts(toMyCourseRows(reads, FIRST_RUN_PROGRESS)));
   return texts;
 }
 

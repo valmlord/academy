@@ -4,6 +4,7 @@ import {
   CircleDashedIcon,
   CircleXIcon,
   ClockIcon,
+  ContrastIcon,
   InfoIcon,
   Loader2Icon,
   LockIcon,
@@ -23,6 +24,8 @@ import type * as React from "react";
 // lucide's CircleDot has too small a dot for proto.css's ring with a dot of `space-2`.
 // Forced colours do not repaint an svg's own colour, so `chosen` asks for CanvasText itself: in
 // foreground it would vanish when the app theme and the system palette are opposite (dark on dark).
+// `partial` is the lesson status "В процессе" (#525): lucide's contrast, a ring with its right half filled, as
+// proto.css draws it with a gradient.
 // Not mirrored: `running-still` (a run in a snapshot that is not updated, F18.3) and, for the status
 // kinds, proto.css's forced-colours rule: they keep their status colours there.
 
@@ -35,7 +38,8 @@ export type StatusIconKind =
   | "queued"
   | "running"
   | "closed"
-  | "chosen";
+  | "chosen"
+  | "partial";
 
 type SvgIcon = React.ComponentType<React.SVGAttributes<SVGSVGElement>>;
 
@@ -63,6 +67,7 @@ const ICONS: Record<StatusIconKind, { icon: SvgIcon; className: string }> = {
   },
   closed: { icon: LockIcon, className: "text-destructive" },
   chosen: { icon: ChosenIcon, className: "text-foreground forced-colors:text-[CanvasText]" },
+  partial: { icon: ContrastIcon, className: "text-primary" },
 };
 
 export function StatusIcon({

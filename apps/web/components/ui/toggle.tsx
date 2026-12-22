@@ -9,14 +9,19 @@ import type * as React from "react";
 // its pressed look (bg-muted alone) measures 1.090:1 on background, so pressed adds a 2px primary edge (border
 // plus an inset shadow) over the muted fill; the ring/50 halo is replaced by the global ring; no shadow-xs
 // (shadows only on cards, menus and dialogs); aria-disabled shows the not-allowed cursor.
+// The header theme toggle (variant `theme`) is pressed on every dark page, so a primary edge there would
+// put the accent in every dark header: it draws the input edge instead (README inventory row Toggle).
+const PRESSED_EDGE =
+  "aria-pressed:border-primary aria-pressed:shadow-[inset_0_0_0_1px_var(--primary)]";
 
 const toggleVariants = cva(
-  "inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent bg-transparent px-3 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] motion-reduce:transition-none aria-disabled:cursor-not-allowed aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:shadow-[inset_0_0_0_1px_var(--primary)] aria-pressed:hover:bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent bg-transparent px-3 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] motion-reduce:transition-none aria-disabled:cursor-not-allowed aria-pressed:bg-muted aria-pressed:hover:bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "",
-        outline: "border-input bg-background",
+        default: PRESSED_EDGE,
+        outline: `border-input bg-background ${PRESSED_EDGE}`,
+        theme: "aria-pressed:border-input",
       },
     },
     defaultVariants: { variant: "default" },

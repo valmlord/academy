@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { SystemTheme } from "@/components/system-theme";
+import { StoredTheme } from "@/components/stored-theme";
 import { skipLinkLabel } from "@/lib/copy";
-import { themeScript } from "@/lib/theme-script";
+import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
 // No metadata title here, not even a default: it can win over a page's own <title>. Pages render their own because
@@ -16,7 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">): ReactElement
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <SystemTheme />
+        <StoredTheme />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-foreground"

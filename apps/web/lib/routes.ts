@@ -4,6 +4,9 @@
 // paths from route params, which Next hands over still percent-encoded (`/courses/a%3Fb` gives `a%3Fb`), so
 // such a path is valid as it stands; encoding it again would double every escape.
 
+/** The my-courses page (design/flows/frame-and-steps.md A525-13). */
+export const MY_COURSES_PATH = "/courses";
+
 export function catalogPath(courseId: string): string {
   return `/courses/${courseId}`;
 }
@@ -14,11 +17,6 @@ export function moduleAnchorPath(courseId: string, moduleId: string): string {
 
 export function lessonPath(courseId: string, lessonId: string): string {
   return `${catalogPath(courseId)}/lessons/${lessonId}`;
-}
-
-/** The lesson on its task tab (components/lesson/lesson-panels.ts reads `?tab=task`). */
-export function lessonTaskPath(courseId: string, lessonId: string): string {
-  return `${lessonPath(courseId, lessonId)}?tab=task`;
 }
 
 // Exactly `/courses/<c>/lessons/<l>`: two non-empty segments and nothing after them.

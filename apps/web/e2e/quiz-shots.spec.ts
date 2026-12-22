@@ -22,6 +22,7 @@ import { lessonPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { REPO_COURSE_ROOT, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { storeTheme } from "./theme";
 
 // Screenshots of the quiz for the design conformance check of #521 (design section 11): ten states per width
 // and theme (60 shots), written to <E2E_DESIGN_SHOTS_DIR>/quiz/app-<state>-<width>-<theme>.png beside the
@@ -284,11 +285,11 @@ async function withFreshUser(
   steps: (page: Page) => Promise<void>,
 ): Promise<void> {
   const context = await browser.newContext({
-    colorScheme: theme,
     viewport: { width, height: SHOT_HEIGHT },
     storageState: { cookies: [], origins: [] },
   });
   try {
+    await storeTheme(context, theme);
     const page = await context.newPage();
     const address = await useOwnBucket(page);
     trackLoadFailures(page);

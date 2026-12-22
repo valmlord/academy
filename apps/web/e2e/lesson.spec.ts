@@ -42,6 +42,7 @@ import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { ENVIRONMENT_START_TIMEOUT_MS } from "./terminal-page";
+import { setTheme } from "./theme";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -92,8 +93,8 @@ test("open a module, open a lesson, see the theory (issue I3, AC6)", async ({ pa
   const [firstSection] = sectionsOf(firstLesson.theory);
   if (firstSection === undefined) throw new Error("the first lesson's theory needs a ## section");
 
-  await page.goto(catalogPath(catalog.id));
-  await page.locator(`main ol a[href="#${module.id}"]`).click();
+  await page.goto(`${catalogPath(catalog.id)}#${module.id}`);
+  await expect(page.locator(`#${module.id}-heading`)).toBeFocused();
   await page
     .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
     .getByRole("listitem")
@@ -704,14 +705,14 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
   await page.keyboard.press("Escape");
   expect(page.url(), "URL after a handle click and the menu").toBe(url);
 
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await testInfo.attach(`lesson-1280-${colorScheme}`, {
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await testInfo.attach(`lesson-1280-${theme}`, {
       body: await page.screenshot(),
       contentType: "image/png",
     });
   }
-  await page.emulateMedia({ colorScheme: "light" });
+  await setTheme(page, "light");
 
   for (const width of [1023, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
@@ -729,9 +730,9 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
     expect(page.url(), `URL after the switch at ${width}`).toBe(url);
   }
   await page.setViewportSize({ width: 375, height: 800 });
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    await testInfo.attach(`lesson-375-${colorScheme}`, {
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await testInfo.attach(`lesson-375-${theme}`, {
       body: await page.screenshot(),
       contentType: "image/png",
     });
@@ -800,40 +801,6 @@ test("E-layout frame: 12rem high in short viewports, hidden or shown", async ({ 
   await waitForHydration(environmentSwitch, "hydrated before the switch at 375x400");
   await environmentSwitch.click();
   await expect.poll(frameHeight, { message: "375x400, shown" }).toBe(192);
-});
-
-test("E-scheme: in a light system the root's UA colour scheme is light and the terminal frame's dark, and both follow a switch to dark", async ({
-  page,
-}) => {
-  await page.goto(pathOf(firstLesson));
-  const html = page.locator("html");
-  const frame = page.locator("[data-terminal-frame]");
-
-  await expect(html).toHaveCSS("color-scheme", "light");
-  await expect(frame).toHaveCSS("color-scheme", "dark");
-
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(html).toHaveCSS("color-scheme", "dark");
-  await expect(frame).toHaveCSS("color-scheme", "dark");
-});
-
-test.describe("E-scheme dark system", () => {
-  test.use({ colorScheme: "dark" });
-
-  test("E-scheme: in a dark system the root's UA colour scheme is dark and the terminal frame's too, and both follow a switch to light", async ({
-    page,
-  }) => {
-    await page.goto(pathOf(firstLesson));
-    const html = page.locator("html");
-    const frame = page.locator("[data-terminal-frame]");
-
-    await expect(html).toHaveCSS("color-scheme", "dark");
-    await expect(frame).toHaveCSS("color-scheme", "dark");
-
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(html).toHaveCSS("color-scheme", "light");
-    await expect(frame).toHaveCSS("color-scheme", "dark");
-  });
 });
 
 test("E-layout sizing: the terminal fits its frame at every size, narrows and shrinks (W1, W2, H1)", async ({

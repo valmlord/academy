@@ -14,6 +14,14 @@ export const homeTitle = "Главная";
 // design/flows/ia.md, table "Action labels", R4: the skip link.
 export const skipLinkLabel = "К содержимому";
 
+// design/flows/ia.md, copy register "frame (F30)": the header button, the sidebar and Sheet name, the theme
+// toggle, the sidebar item of the my-courses page (also its <title> and h1, F31) and the Sheet's close button
+// (design/system/README.md inventory row Sheet).
+export const menuLabel = "Меню";
+export const darkSchemeLabel = "Тёмное оформление";
+export const myCoursesTitle = "Мои курсы";
+export const closeLabel = "Закрыть";
+
 // design/flows/ia.md, copy register "sign-in (F1, F3)"; design/pages/sign-in/acceptance.md, Copy.
 export const signInTitle = "Вход";
 export const emailLabel = "Почта";
@@ -78,7 +86,6 @@ export const resetLinkInvalidMessage = "Ссылка устарела или н�
 // accountTitle is also the user menu item.
 export const accountTitle = "Аккаунт";
 export const profileHeading = "Профиль";
-export const myCoursesHeading = "Мои курсы";
 export const passwordSectionHeading = "Пароль";
 export const exitSectionHeading = "Выход и удаление";
 export const newEmailLabel = "Новая почта";
@@ -147,12 +154,6 @@ export const courseErrorTitle = "Не удалось загрузить курс
 // design/flows/ia.md ES2; design/pages/dashboard/acceptance.md, Copy "root error".
 export const rootErrorTitle = "Не удалось загрузить курсы";
 
-// design/flows/ia.md AN1; design/pages/dashboard/acceptance.md, Copy "status container": a course error the
-// dashboard's re-read newly shows, named as its block's h2 names it.
-export function courseErrorStatus(courseName: string): string {
-  return `${courseErrorTitle}: ${courseName}`;
-}
-
 // design/flows/ia.md, copy register "not-found (F5, F7)": the title and h1, and the one sentence under the h1 in
 // every state.
 export const notFoundTitle = "Страница не найдена";
@@ -176,20 +177,8 @@ export const lessonTypeLabels: Record<Lesson["type"], string> = {
   project: "проект",
 };
 
-// design/flows/ia.md, closed set "module status".
-export const moduleAvailableLabel = "Доступен";
-export const modulePreparingLabel = "Готовится";
-
 // design/flows/ia.md, copy register "catalog (F5, F6)": a module without ready lessons (catalog AC4).
 export const noModuleLessonsMessage = "Уроки модуля готовятся";
-
-// design/pages/catalog/acceptance.md, Copy "other courses heading" (A218-14).
-export const otherCoursesHeading = "Другие курсы";
-
-// design/pages/catalog/acceptance.md, Copy "lesson row meta": "<lesson type>, около N мин".
-export function lessonRowMeta(typeLabel: string, minutes: number): string {
-  return `${typeLabel}, ${durationLabel(minutes)}`;
-}
 
 // design/flows/ia.md, closed set "lesson status" (masculine, agrees with "урок"); catalog Copy
 // "lesson status".
@@ -360,20 +349,52 @@ export const showAllOutcomesLabel = "Показать все";
 export const collapseOutcomesLabel = "Свернуть";
 
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the Card, its button and the first-run course
-// line; "N из M уроков" for a module row and "N из M" as the course bar's value text.
+// line; the passed-of-total count for a module line and as the course bar's value text.
 export const nextLessonHeading = "Следующий урок";
 export const startLessonLabel = "Начать";
 export const noPassedLessonsMessage = "Пока нет пройденных уроков";
-// design/flows/ia.md vocabulary "next-lesson link": a course block's link to its next lesson.
-export function nextLessonLinkLabel(lessonTitle: string): string {
-  return `Следующий урок: ${lessonTitle}`;
-}
 export function moduleProgressLabel(passed: number, total: number): string {
   return `${passed} из ${total} уроков`;
 }
 export function progressValueText(passed: number, total: number): string {
   return `${passed} из ${total}`;
 }
+// design/pages/dashboard/acceptance.md, Copy "program heading" and "course line"; design/pages/my-courses Copy
+// "table headers" (F31, F32, from #525).
+export const programHeading = "Программа обучения";
+export const courseColumnHeading = "Курс";
+export const progressColumnHeading = "Прогресс";
+export const noCountedLessonsInCourseMessage = "Платформа пока не проверяет ни один урок курса";
+
+export class InvalidLessonCountError extends Error {
+  readonly count: number;
+
+  constructor(count: number) {
+    super(`the module line caption needs at least one uncounted lesson, got ${count}`);
+    this.name = "InvalidLessonCountError";
+    this.count = count;
+  }
+}
+
+const RU_PLURAL = new Intl.PluralRules("ru");
+const LESSON_NOUN: Record<"one" | "few" | "many", string> = {
+  one: "урок",
+  few: "урока",
+  many: "уроков",
+};
+
+// design/flows/ia.md, copy register "dashboard (F4, F18, F20, F21)", the module line caption (#308, #351 item 2):
+// the noun by the CLDR plural category of the count, the pronoun and verb singular only for exactly one lesson
+// (21 lessons take the singular noun but keep the plural pronoun and verb).
+export function moduleUncountedLessonsNote(count: number): string {
+  if (!Number.isInteger(count) || count < 1) throw new InvalidLessonCountError(count);
+  if (count === 1)
+    return "Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля";
+  const category = RU_PLURAL.select(count);
+  const noun = category === "one" || category === "few" ? LESSON_NOUN[category] : LESSON_NOUN.many;
+  return `Платформа пока не проверяет ${count} ${noun}, поэтому они не входят в прогресс модуля`;
+}
+
 // design/pages/dashboard/acceptance.md, Copy "continue" (F4.3, R5): the Card's button for a started lesson.
 export const continueLessonLabel = "Продолжить";
 // Copy "course line": N completed counted lessons of M (ADR-0007 rule 8); N >= 1, else noPassedLessonsMessage.
