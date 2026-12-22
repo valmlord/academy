@@ -9,6 +9,7 @@ import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import { LessonText } from "@/components/lesson/lesson-text";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
+import { PracticeGateRefresh } from "@/components/lesson/practice-gate-refresh";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
@@ -20,6 +21,7 @@ import {
   lessonRegionHeading,
   openQuizLabel,
   practiceGatedReason,
+  practiceLoadErrorTitle,
   stepTitle,
 } from "@/lib/copy";
 import { type OlderLinkQuery, readOlderLinkQuery } from "@/lib/lesson-steps/bare-target";
@@ -77,67 +79,74 @@ interface PracticeSurfaceProps {
 // design/pages/lesson's internals (A525-18): the lesson region with the step header and the task
 // and checks tabs, the check bar, the split handle and the environment region. Only here does the
 // environment start (A525-5). The lesson region is named by `aria-label`, so no heading precedes
-// the h1 inside it.
+// the h1 inside it. A check start or a terminal ticket refused `practice-locked` refreshes the page
+// through PracticeGateRefresh.
 function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactElement {
   const { tree, found, lesson, steps, checkState } = page;
   const hasChecksTab = checkState !== null;
   return (
-    <LessonLayout
-      lesson={
-        <section
-          id={LESSON_PANE_IDS.lesson}
-          data-region
-          data-pane="lesson"
-          aria-label={lessonRegionHeading}
-          className="pane"
-        >
-          <PaneSwitch />
-          <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>
-            {header}
-            <LessonTabs
-              initialTab={query.tab === "checks" && hasChecksTab ? "checks" : "task"}
-              hasChecksTab={hasChecksTab}
-              quizHref={steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null}
-              task={<LessonText lessonDir={found.node.dir} />}
+    <PracticeGateRefresh targetId={STEP_TITLE_ID}>
+      <LessonLayout
+        lesson={
+          <section
+            id={LESSON_PANE_IDS.lesson}
+            data-region
+            data-pane="lesson"
+            aria-label={lessonRegionHeading}
+            className="pane"
+          >
+            <PaneSwitch />
+            <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>
+              {header}
+              <LessonTabs
+                initialTab={query.tab === "checks" && hasChecksTab ? "checks" : "task"}
+                hasChecksTab={hasChecksTab}
+                quizHref={
+                  steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null
+                }
+                task={<LessonText lessonDir={found.node.dir} />}
+              />
+            </ScrollArea>
+          </section>
+        }
+        checks={
+          checkState === null ? null : (
+            <CheckBarSlot courseId={tree.id} lessonId={lesson.id} initial={checkState} />
+          )
+        }
+        environment={
+          // A practice step without a workspace (no such lesson today) has no environment to start.
+          found.node.lesson.workspace === undefined ? null : (
+            <EnvironmentRegion
+              courseId={tree.id}
+              lessonId={lesson.id}
+              courseHref={catalogPath(tree.id)}
+              gatePath={lessonStepPath(tree.id, lesson.id, "practice")}
+              // Read per request on the server; the startup check already refused an invalid value.
+              reconnectAttempts={readIntegerSetting(
+                { TERMINAL_RECONNECT_ATTEMPTS: process.env.TERMINAL_RECONNECT_ATTEMPTS },
+                RECONNECT_ATTEMPTS,
+              )}
+              startSlowSeconds={readIntegerSetting(
+                { ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS },
+                START_SLOW_SECONDS,
+              )}
             />
-          </ScrollArea>
-        </section>
-      }
-      checks={
-        checkState === null ? null : (
-          <CheckBarSlot courseId={tree.id} lessonId={lesson.id} initial={checkState} />
-        )
-      }
-      environment={
-        // A practice step without a workspace (no such lesson today) has no environment to start.
-        found.node.lesson.workspace === undefined ? null : (
-          <EnvironmentRegion
-            courseId={tree.id}
-            lessonId={lesson.id}
-            courseHref={catalogPath(tree.id)}
-            gatePath={lessonStepPath(tree.id, lesson.id, "practice")}
-            // Read per request on the server; the startup check already refused an invalid value.
-            reconnectAttempts={readIntegerSetting(
-              { TERMINAL_RECONNECT_ATTEMPTS: process.env.TERMINAL_RECONNECT_ATTEMPTS },
-              RECONNECT_ATTEMPTS,
-            )}
-            startSlowSeconds={readIntegerSetting(
-              { ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS },
-              START_SLOW_SECONDS,
-            )}
-          />
-        )
-      }
-      initialCheckState={checkState}
-    />
+          )
+        }
+        initialCheckState={checkState}
+      />
+    </PracticeGateRefresh>
   );
 }
 
-function StepLoadError(): ReactElement {
+// The course read error, or the practice load error when only the gate is unknown (AC8): the
+// `<title>` and the h1 name the same failure.
+function StepLoadError({ title }: { title: string }): ReactElement {
   return (
     <StepFrame rail={null}>
-      <title>{courseErrorTitle}</title>
-      <CourseError successTargetId={STEP_TITLE_ID} />
+      <title>{title}</title>
+      <CourseError title={title} successTargetId={STEP_TITLE_ID} />
     </StepFrame>
   );
 }
@@ -156,10 +165,10 @@ export default async function PracticePage({
   const session = await requireSession(returnPath(courseId, lessonId, query));
   const load = await loadStepPage(courseId, lessonId, "practice", session.user.id);
   if (load.kind === "not-found") notFound();
-  if (load.kind === "course-error") return <StepLoadError />;
+  if (load.kind === "course-error") return <StepLoadError title={courseErrorTitle} />;
   const { tree, lesson, steps, progress, checkState } = load.page;
   const access = practiceAccessOf(steps, checkState);
-  if (access === "unknown") return <StepLoadError />;
+  if (access === "unknown") return <StepLoadError title={practiceLoadErrorTitle} />;
   const state = checkState?.kind === "state" ? checkState.state : null;
   const isLocked = access === "locked";
   const width = isLocked ? "reading" : "full";

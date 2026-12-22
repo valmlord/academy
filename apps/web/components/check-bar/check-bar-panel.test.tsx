@@ -7,6 +7,10 @@ import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
 } from "@/components/lesson/lesson-layout-context";
+import {
+  PracticeGateRefreshContext,
+  type PracticeGateRefreshValue,
+} from "@/components/lesson/practice-gate-refresh";
 import type { CheckBarActions, CheckBarMachine, CheckBarOptions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { isNothingToRun } from "@/lib/check-bar/status-line";
@@ -133,7 +137,12 @@ function renderBar({
   layout = layoutValue(),
   isStrict = false,
   readId = freshReadId(),
-}: Partial<BarProps> & { isStrict?: boolean; readId?: string } = {}): Bar {
+  gate = null,
+}: Partial<BarProps> & {
+  isStrict?: boolean;
+  readId?: string;
+  gate?: PracticeGateRefreshValue | null;
+} = {}): Bar {
   const reads: Deferred<CheckStateResult>[] = [];
   const starts: Deferred<StartCheckResult>[] = [];
   const streams: FakeStream[] = [];
@@ -153,16 +162,18 @@ function renderBar({
   };
   const tree = (props: BarProps): ReactElement => {
     const bar = (
-      <LessonLayoutContext value={props.layout}>
-        <CheckBarPanel
-          actions={actions}
-          openStream={openStream}
-          initial={props.initial}
-          readId={readId}
-          gapMs={GAP_MS}
-          reconnectAttempts={RECONNECT_ATTEMPTS}
-        />
-      </LessonLayoutContext>
+      <PracticeGateRefreshContext value={gate}>
+        <LessonLayoutContext value={props.layout}>
+          <CheckBarPanel
+            actions={actions}
+            openStream={openStream}
+            initial={props.initial}
+            readId={readId}
+            gapMs={GAP_MS}
+            reconnectAttempts={RECONNECT_ATTEMPTS}
+          />
+        </LessonLayoutContext>
+      </PracticeGateRefreshContext>
     );
     return isStrict ? <StrictMode>{bar}</StrictMode> : bar;
   };
@@ -933,5 +944,33 @@ describe("CheckBarPanel", () => {
     expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
     advance(GAP_MS);
     expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+  });
+});
+
+describe("CheckBarPanel practice gate refresh", () => {
+  it("CB44 asks the page for the gate refresh on a start refused practice-locked, sets no text and takes the next press", async () => {
+    const gate = { request: vi.fn(), isPending: false };
+    const bar = renderBar({ gate });
+    letTextLand();
+    const textBefore = statusText();
+
+    fireEvent.click(runButton());
+    await answer(bar.starts, { kind: "refused", reason: "practice-locked" });
+    letTextLand();
+
+    expect(gate.request).toHaveBeenCalledTimes(1);
+    expect(statusText()).toBe(textBefore);
+    expect(runButton()).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(runButton());
+    expect(bar.starts).toHaveLength(2);
+  });
+
+  it("CB45 ignores a press while the gate refresh is pending, with no disabled look", () => {
+    const bar = renderBar({ gate: { request: vi.fn(), isPending: true } });
+
+    fireEvent.click(runButton());
+
+    expect(bar.starts).toHaveLength(0);
+    expect(runButton()).not.toHaveAttribute("aria-disabled");
   });
 });

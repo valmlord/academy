@@ -16,6 +16,7 @@ import {
   moduleUncountedLessonsNote,
   openQuizLabel,
   practiceGatedReason,
+  practiceLoadErrorTitle,
   quizNextLabel,
   quizPreviousLabel,
   quizRetryLabel,
@@ -171,6 +172,12 @@ describe("lesson checks tab copy", () => {
       constant: "openQuizLabel",
       text: openQuizLabel,
       row: "Открыть квиз",
+    },
+    {
+      id: "U-copy-p2",
+      constant: "practiceLoadErrorTitle",
+      text: practiceLoadErrorTitle,
+      row: "Не удалось загрузить практику",
     },
     {
       id: "U-copy-q6",

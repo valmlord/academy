@@ -1,10 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, type Locator, type Page, type Request } from "@playwright/test";
 import { retryLabel } from "../lib/copy";
+import { isNavigationRequest } from "./held-navigation";
 
-// A retry's refresh held in the browser, so a spec can move focus after the press and before the answer, and a
-// check that focus stays put over a window. A module, not part of a spec: a spec that imports another spec runs
-// that spec's tests too.
+// A page refresh held in the browser (a retry's or the practice gate's), so a spec can move focus or press after the
+// trigger and before the answer, and a check that focus stays put over a window. A module, not part of a spec: a
+// spec that imports another spec runs that spec's tests too.
 
 // Longer than the move takes once the answer arrived, which the control test measures in the same run: a move
 // the guard should have stopped would land inside it too.
@@ -16,12 +17,14 @@ export interface HeldRefresh {
   release(): void;
 }
 
-// The refresh's RSC fetch of `path`; a document load, a script or a POST server action is not it.
+// The refresh's RSC fetch of `path`; a document load, a script or a POST server action is not it, and a Link
+// prefetch of the path is not it either (next-router-prefetch set).
 function isRefreshOf(request: Request, path: string): boolean {
   return (
     new URL(request.url()).pathname === path &&
     request.method() === "GET" &&
-    request.resourceType() === "fetch"
+    request.resourceType() === "fetch" &&
+    isNavigationRequest(request)
   );
 }
 

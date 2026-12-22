@@ -33,7 +33,8 @@ export interface TerminalLessons {
   volumeRecreated: RepoLesson;
   /**
    * check-run.spec.ts, which runs as a fresh user per worker whose quiz it passes first, never as the seeded user;
-   * where python3 runs the grader its last test leaves that user's lesson passed. Chosen by id: it is the only lesson
+   * where python3 runs the grader its last test leaves that user's lesson passed. practice-locked.spec.ts uses it too,
+   * as a fresh user per test. Chosen by id: it is the only lesson
    * with reference answers, its starter fails and its answer is one small file.
    */
   checkRun: RepoLesson;

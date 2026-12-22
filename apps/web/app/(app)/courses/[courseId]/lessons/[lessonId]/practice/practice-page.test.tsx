@@ -9,12 +9,18 @@ import {
   lessonTabsLabel,
   openQuizLabel,
   practiceGatedReason,
+  practiceLoadErrorTitle,
   stepTitle,
   taskTabLabel,
 } from "@/lib/copy";
 import { FIRST_RUN_PROGRESS, findLesson } from "@/lib/course/view";
 import { requireSession } from "@/lib/session";
-import { type CourseFixture, createCourseFixture, FIXTURE_COURSE_ID } from "@/test/course-fixture";
+import {
+  BROKEN_COURSE_ID,
+  type CourseFixture,
+  createCourseFixture,
+  FIXTURE_COURSE_ID,
+} from "@/test/course-fixture";
 import { courseServerFake, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
@@ -81,10 +87,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderPractice(query: Record<string, string> = {}): Promise<void> {
+async function renderPractice(
+  query: Record<string, string> = {},
+  courseId: string = FIXTURE_COURSE_ID,
+  lessonId = "second-lesson",
+): Promise<void> {
   render(
     await PracticePage({
-      params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: "second-lesson" }),
+      params: Promise.resolve({ courseId, lessonId }),
       searchParams: Promise.resolve(query),
     }),
   );
@@ -127,18 +137,25 @@ describe("the practice step page", () => {
     expect(document.querySelectorAll("main")).toHaveLength(1);
   });
 
-  it("shows the course error and no task, tabs, environment or check bar when the check state cannot be read", async () => {
+  it("shows the practice load error and no task, tabs, environment or check bar when the check state cannot be read", async () => {
     vi.mocked(readFirstCheckState).mockResolvedValue({ kind: "failed" });
 
     await renderPractice();
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(courseErrorTitle);
-    expect(document.title).toBe(courseErrorTitle);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(practiceLoadErrorTitle);
+    expect(document.title).toBe(practiceLoadErrorTitle);
     expect(screen.queryByText("task text")).toBeNull();
     expect(screen.queryByText(practiceGatedReason)).toBeNull();
     expect(screen.queryByRole("tablist", { name: lessonTabsLabel })).toBeNull();
     expect(EnvironmentRegion).not.toHaveBeenCalled();
     expect(CheckBarSlot).not.toHaveBeenCalled();
+  });
+
+  it("keeps the course error title when the course cannot be read", async () => {
+    await renderPractice({}, BROKEN_COURSE_ID, "broken-lesson");
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(courseErrorTitle);
+    expect(document.title).toBe(courseErrorTitle);
   });
 
   it("opens the working surface once the quiz is passed", async () => {

@@ -554,19 +554,37 @@ describe("CheckBarMachine start", () => {
     expect(h.statuses).toEqual([]);
   });
 
-  it("U-cb-S3f a start refused as practice-locked returns to idle with that status and reads nothing", async () => {
+  it("U-cb-S3f a start refused as practice-locked publishes an idle view, then reports the lock once, with no status and no read", async () => {
     const h = harness();
     mountIdle(h);
     h.machine.start();
     const readCount = h.reads.length;
+    const calls: string[] = [];
+    h.hooks.onView = (view) => calls.push(`view ${view.phase}`);
+    h.practiceLocked.mockImplementation(() => calls.push("practice-locked"));
 
     nth(h.starts, 0).resolve({ kind: "refused", reason: "practice-locked" });
     await settle();
 
-    expect(h.view().phase).toBe("idle");
-    expect(h.statuses).toEqual([{ kind: "start-refused", reason: "practice-locked" }]);
+    expect(calls).toEqual(["view idle", "practice-locked"]);
+    expect(h.practiceLocked).toHaveBeenCalledTimes(1);
+    expect(h.statuses).toEqual([]);
     expect(h.reads).toHaveLength(readCount);
     expect(h.streams).toHaveLength(0);
+    h.machine.start();
+    expect(h.starts).toHaveLength(2);
+  });
+
+  it("U-cb-S3g a machine disposed inside the practice-locked refusal's view does not report the lock", async () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.start();
+    h.hooks.onView = () => h.machine.dispose();
+
+    nth(h.starts, 0).resolve({ kind: "refused", reason: "practice-locked" });
+    await settle();
+
+    expect(h.practiceLocked).not.toHaveBeenCalled();
   });
 
   it.each([

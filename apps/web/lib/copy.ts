@@ -627,6 +627,9 @@ export const stepNextLabel = "Далее";
 // gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
 export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
 export const openQuizLabel = "Открыть квиз";
+// design/pages/lesson-practice/acceptance.md Copy "load error (gate unknown)": the `<title>` and h1 when the
+// practice step's gate cannot be read (AC8).
+export const practiceLoadErrorTitle = "Не удалось загрузить практику";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";
