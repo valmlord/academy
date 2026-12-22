@@ -6,10 +6,13 @@ import type {
   CheckRunLog,
 } from "../../../src/checks/lines.js";
 import {
+  type CheckFollowUp,
   type CheckLineSink,
   CheckRunFailedError,
   CheckRunner,
   type CheckRunTarget,
+  type ExecOutput,
+  type FollowUpStep,
   type SlotTrust,
   type TrustStopReason,
 } from "../../../src/checks/runner.js";
@@ -114,17 +117,24 @@ interface Harness {
   readAnswer: "now" | "hold" | Error;
   reads: Deferred<Buffer>[];
   readTar: Buffer;
+  /** The tar a read answered with `now` gets; `readTar` for every read unless a test sets it. */
+  tarOf: (only: string | null, except: string | null) => Buffer;
   /** The arguments of every checks read, in call order. */
-  readArgs: Array<{ lessonDir: string; checkId: string; only: string | null }>;
+  readArgs: Array<{
+    lessonDir: string;
+    checkId: string;
+    only: string | null;
+    except: string | null;
+  }>;
   touches: number;
   logs: Array<{ level: CheckLogLevel; message: string }>;
   run(check?: CommandCheck, key?: WorkspaceKey, target?: TargetOptions): Handle;
 }
 
-/** The target fields a mentor run sets; a command check's by default. */
-type TargetOptions = Pick<CheckRunTarget, "withAgentKey" | "checksOnly">;
+/** The target fields a mentor run and a hidden-task run set; a command check's by default. */
+type TargetOptions = Pick<CheckRunTarget, "withAgentKey" | "checksOnly" | "followUp">;
 
-const COMMAND_TARGET: TargetOptions = { withAgentKey: false, checksOnly: null };
+const COMMAND_TARGET: TargetOptions = { withAgentKey: false, checksOnly: null, followUp: null };
 
 function harness(startOptions: ScriptedStartOptions = {}): Harness {
   const starts = scriptedStartCheck(startOptions);
@@ -174,10 +184,10 @@ function harness(startOptions: ScriptedStartOptions = {}): Harness {
       touch: () => {
         h.touches += 1;
       },
-      readChecksTar: async (lessonDir, check, only) => {
-        h.readArgs.push({ lessonDir, checkId: check.id, only });
+      readChecksTar: async (lessonDir, check, only, except) => {
+        h.readArgs.push({ lessonDir, checkId: check.id, only, except });
         if (h.readAnswer instanceof Error) throw h.readAnswer;
-        if (h.readAnswer === "now") return h.readTar;
+        if (h.readAnswer === "now") return h.tarOf(only, except);
         const read = deferred<Buffer>();
         h.reads.push(read);
         return read.promise;
@@ -191,6 +201,7 @@ function harness(startOptions: ScriptedStartOptions = {}): Harness {
     readAnswer: "now",
     reads: [],
     readTar: CHECKS_TAR,
+    tarOf: () => h.readTar,
     readArgs: [],
     touches: 0,
     logs,
@@ -340,6 +351,7 @@ describe("slots and the end table", () => {
     const MENTOR_TARGET: TargetOptions = {
       withAgentKey: true,
       checksOnly: "checks/rubric-plan.md",
+      followUp: null,
     };
 
     it.each([
@@ -353,7 +365,7 @@ describe("slots and the end table", () => {
         await begin(h, CHECK, KEY, target);
 
         expect(h.readArgs).toEqual([
-          { lessonDir: "lesson", checkId: CHECK.id, only: target.checksOnly },
+          { lessonDir: "lesson", checkId: CHECK.id, only: target.checksOnly, except: null },
         ]);
         expect(h.starts.calls.map((call) => call.spec.withAgentKey)).toEqual([target.withAgentKey]);
       },
@@ -1526,5 +1538,307 @@ describe("slot trust", () => {
     expect(h.runner.busySlots(ID)).toEqual([0]);
     expect(h.trust.stops).toEqual([]);
     expect(await outcome).toBeInstanceOf(CheckRunFailedError);
+  });
+});
+
+describe("a hidden-task run's two execs (#39)", () => {
+  const TASK = "checks/hidden-change/task.md";
+  const HIDDEN_CHECK: CommandCheck = {
+    id: "hidden-change",
+    run: "agent run line",
+    timeoutSec: 120,
+  };
+  const VERIFY_RUN = "verify run line";
+  const AGENT_TAR = Buffer.from("agent tar: task file T39-TASK-LOG-MARK");
+  const VERIFY_TAR = Buffer.from("verify tar");
+  const AGENT_STDOUT = '{"subtype":"success","is_error":false,"result":"T39-AGENT-LOG-MARK"}';
+  const VERIFY_START: ContainerStart = {
+    containerId: "scripted-container",
+    startedAt: "verify-start",
+  };
+
+  interface FakeFollowUp extends CheckFollowUp {
+    firsts: ExecOutput[];
+  }
+
+  /** A follow-up that answers every first exec with `step`; a second step composes `composed:<verify stdout>`. */
+  function followUpOf(kind: FollowUpStep["kind"]): FakeFollowUp {
+    const firsts: ExecOutput[] = [];
+    const step: FollowUpStep =
+      kind === "end"
+        ? {
+            kind: "end",
+            agent: "agent-error",
+            output: { exitCode: 1, stdout: "follow-up output", truncated: false },
+          }
+        : {
+            kind: "second",
+            agent: "finished",
+            run: VERIFY_RUN,
+            compose: (second) => ({
+              exitCode: second.exitCode,
+              stdout: `composed:${second.stdout}`,
+              truncated: false,
+            }),
+          };
+    return {
+      firsts,
+      secondChecksExcept: TASK,
+      afterFirst: (first) => {
+        firsts.push(first);
+        return step;
+      },
+    };
+  }
+
+  function hiddenTarget(followUp: CheckFollowUp): TargetOptions {
+    return { withAgentKey: true, checksOnly: TASK, followUp };
+  }
+
+  /** The agent exec's start is answered by SCRIPTED_START, the verify exec's by VERIFY_START. */
+  function hiddenHarness(): Harness {
+    let calls = 0;
+    const h = harness({
+      startOf: () => {
+        calls += 1;
+        return { start: calls === 1 ? SCRIPTED_START : VERIFY_START, isRunning: true };
+      },
+    });
+    h.trust.trusted.add(startEntry(ID, VERIFY_START));
+    h.tarOf = (_only, except) => (except === null ? AGENT_TAR : VERIFY_TAR);
+    return h;
+  }
+
+  /** A hidden-task run whose agent exec printed AGENT_STDOUT and exited 0, now in its switch cleanup. */
+  async function atSwitch(
+    h: Harness,
+    followUp: CheckFollowUp,
+  ): Promise<Handle & { agent: FakeCheckProcess }> {
+    const handle = await begin(h, HIDDEN_CHECK, KEY, hiddenTarget(followUp));
+    lastStart(h).sendExecStart();
+    const agent = await adopt(h);
+    agent.setupAnswer.resolve({ kind: "started" });
+    await flush();
+    agent.stdoutText = { text: AGENT_STDOUT, truncated: false };
+    agent.endedAnswer.resolve("eof");
+    await flush();
+    await answerExit(agent, 0);
+    await answerRunning(agent, true);
+    return { ...handle, agent };
+  }
+
+  /** A hidden-task run whose switch cleanup reported clean and whose verify exec's start is in flight. */
+  async function atVerifyStart(h: Harness): Promise<Handle & { agent: FakeCheckProcess }> {
+    const run = await atSwitch(h, followUpOf("second"));
+    run.agent.terminateAnswer.resolve(CLEAN);
+    await flush();
+    return run;
+  }
+
+  function cleanupLogs(h: Harness): Harness["logs"] {
+    return h.logs.filter((entry) => entry.message.includes(" cleanup="));
+  }
+
+  it("R-h1: starts verify only after the agent exec's cleanup resolved clean, without the key", async () => {
+    const h = hiddenHarness();
+    const followUp = followUpOf("second");
+
+    const { sink, done, agent } = await atSwitch(h, followUp);
+    const startsBeforeCleanup = h.starts.calls.length;
+    agent.terminateAnswer.resolve(CLEAN);
+    await flush();
+    const cleanupLinesAtVerifyStart = cleanupLogs(h);
+    const verifyStart = lastStart(h);
+    const verify = await adopt(h);
+    verify.setupAnswer.resolve({ kind: "started" });
+    await flush();
+    await tick(6_000);
+    verify.stdoutText = { text: "verify said", truncated: false };
+    verify.endedAnswer.resolve("eof");
+    await flush();
+    await answerExit(verify, 1);
+    await answerRunning(verify, true);
+    const busyBeforeVerifyCleanup = h.runner.busySlots(ID);
+    verify.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(startsBeforeCleanup).toBe(1);
+    expect(agent.terminateCalls).toEqual([{ wait: true }]);
+    expect(cleanupLinesAtVerifyStart).toEqual([
+      { level: "info", message: expect.stringContaining("cleanup=clean") },
+    ]);
+    expect(h.starts.calls).toHaveLength(2);
+    expect(verifyStart.spec).toMatchObject({
+      withAgentKey: false,
+      checksTar: VERIFY_TAR,
+      run: VERIFY_RUN,
+    });
+    expect(h.readArgs).toEqual([
+      { lessonDir: "lesson", checkId: HIDDEN_CHECK.id, only: TASK, except: null },
+      { lessonDir: "lesson", checkId: HIDDEN_CHECK.id, only: null, except: TASK },
+    ]);
+    expect(followUp.firsts).toEqual([{ exitCode: 0, stdout: AGENT_STDOUT, truncated: false }]);
+    expect(sink.lines.filter((line) => line.t === "started")).toHaveLength(1);
+    expect(endLines(sink)).toEqual([
+      { t: "end", end: "exit", exitCode: 1, stdout: "composed:verify said", truncated: false },
+    ]);
+    expect(busyBeforeVerifyCleanup).toEqual([0]);
+    expect(verify.terminateCalls).toEqual([{ wait: true }]);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+    const logged = h.logs.map((entry) => entry.message).join("\n");
+    expect(logged).toContain("first-exit=0 agent=finished first-truncated=false");
+    expect(logged).not.toContain("T39-TASK-LOG-MARK");
+    expect(logged).not.toContain("T39-AGENT-LOG-MARK");
+  });
+
+  it("R-h2: ends a run whose switch cleanup is not clean as no-result between-cleanup and marks the start untrusted", async () => {
+    const h = hiddenHarness();
+
+    const { sink, done, agent } = await atSwitch(h, followUpOf("second"));
+    agent.terminateAnswer.resolve({
+      step: "observe",
+      kind: "processes-left",
+      exitCode: null,
+      httpStatus: null,
+    });
+    await done;
+
+    expect(h.starts.calls).toHaveLength(1);
+    expect(agent.terminateCalls).toEqual([{ wait: true }]);
+    expect(cleanupLogs(h)).toEqual([
+      { level: "warn", message: expect.stringContaining("cleanup=processes-left") },
+    ]);
+    expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+    expect(endLogs(h).at(-1)?.message).toContain("reason=between-cleanup phase=between");
+    expect(h.trust.marks).toMatchObject([{ start: SCRIPTED_START, busy: [0] }]);
+    expect(h.trust.stops).toMatchObject([{ reason: "cleanup", start: SCRIPTED_START }]);
+  });
+
+  it("R-h3: ends a run in its verify exec at timeoutSec and cleans up the verify exec", async () => {
+    const h = hiddenHarness();
+    const { sink, done, agent } = await atVerifyStart(h);
+    const verify = await adopt(h);
+    verify.setupAnswer.resolve({ kind: "started" });
+    await flush();
+
+    await tick(HIDDEN_CHECK.timeoutSec * 1000);
+    const busyBeforeVerifyCleanup = h.runner.busySlots(ID);
+    verify.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(endLines(sink)).toEqual([{ t: "end", end: "timeout-kill" }]);
+    expect(verify.terminateCalls).toEqual([{ wait: true }]);
+    expect(agent.terminateCalls).toEqual([{ wait: true }]);
+    expect(busyBeforeVerifyCleanup).toEqual([0]);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+  });
+
+  it("R-h4: ends with the follow-up's output when it asks for no verify", async () => {
+    const h = hiddenHarness();
+
+    const { sink, done, agent } = await atSwitch(h, followUpOf("end"));
+    agent.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(h.starts.calls).toHaveLength(1);
+    expect(agent.terminateCalls).toEqual([{ wait: true }]);
+    expect(endLines(sink)).toEqual([
+      { t: "end", end: "exit", exitCode: 0, stdout: "follow-up output", truncated: false },
+    ]);
+  });
+
+  describe("never sends not-started after started when verify cannot start", () => {
+    it("R-h5: ends container-ended when the verify exec's start finds the container not running", async () => {
+      const h = hiddenHarness();
+      const { sink, done } = await atVerifyStart(h);
+
+      lastStart(h).reject(
+        new CheckNotStartedError("container-not-running", "container-stopped", null),
+      );
+      await done;
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "container-ended" }]);
+      expect(h.trust.marks).toEqual([]);
+    });
+
+    it("R-h5: ends no-result and marks nothing when the verify exec's create fails", async () => {
+      const h = hiddenHarness();
+      const { sink, done } = await atVerifyStart(h);
+
+      lastStart(h).reject(new CheckNotStartedError("exec-create", "inspect", new Error("x")));
+      await done;
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+      expect(h.trust.marks).toEqual([]);
+      expect(h.trust.stops).toEqual([]);
+    });
+
+    it("R-h5: ends no-result and marks the verify start untrusted when its exec start fails after it was sent", async () => {
+      const h = hiddenHarness();
+      const { sink, done } = await atVerifyStart(h);
+
+      lastStart(h).sendExecStart();
+      lastStart(h).reject(new CheckNotStartedError("exec-start", "exec-start", new Error("x")));
+      await done;
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+      expect(h.trust.marks).toMatchObject([{ start: VERIFY_START }]);
+      expect(h.trust.stops).toMatchObject([{ reason: "exec-start", start: VERIFY_START }]);
+    });
+
+    it("R-h5: ends no-result internal when the verify exec's setup throws", async () => {
+      const h = hiddenHarness();
+      const { sink, done } = await atVerifyStart(h);
+      const verify = await adopt(h);
+
+      verify.setupAnswer.reject(new Error("setup broke"));
+      await flush();
+      verify.terminateAnswer.resolve(CLEAN);
+      await done;
+
+      expect(endLines(sink)).toEqual([{ t: "end", end: "no-result" }]);
+      expect(endLogs(h).at(-1)).toEqual({
+        level: "error",
+        message: expect.stringContaining("reason=internal"),
+      });
+    });
+  });
+
+  it("R-h6: terminates a verify exec whose start answers after the run ended", async () => {
+    const h = hiddenHarness();
+    const { sink, done } = await atVerifyStart(h);
+
+    sink.closeByCaller();
+    await flush();
+    const verify = await adopt(h);
+    const busyBeforeVerifyCleanup = h.runner.busySlots(ID);
+    verify.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(verify.terminateCalls).toEqual([{ wait: true }]);
+    expect(busyBeforeVerifyCleanup).toEqual([0]);
+    expect(h.runner.busySlots(ID)).toEqual([]);
+  });
+
+  it("R-h7: hands an agent exit with an unknown container state to the follow-up", async () => {
+    const h = hiddenHarness();
+    const followUp = followUpOf("end");
+    const { sink, done } = await begin(h, HIDDEN_CHECK, KEY, hiddenTarget(followUp));
+    const agent = await adopt(h);
+    agent.setupAnswer.resolve({ kind: "started" });
+    await flush();
+    agent.stdoutText = { text: AGENT_STDOUT, truncated: false };
+    agent.endedAnswer.resolve("eof");
+    await flush();
+
+    await answerExit(agent, 0);
+    await answerRunning(agent, new Error("inspect failed"));
+    agent.terminateAnswer.resolve(CLEAN);
+    await done;
+
+    expect(followUp.firsts).toEqual([{ exitCode: 0, stdout: AGENT_STDOUT, truncated: false }]);
+    expect(endLines(sink)).toEqual([
+      { t: "end", end: "exit", exitCode: 0, stdout: "follow-up output", truncated: false },
+    ]);
   });
 });

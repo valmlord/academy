@@ -90,9 +90,9 @@ export class CourseReadError extends Error {
 }
 
 /**
- * The lesson has no command or rubric check with the requested id (HTTP 404 `check-not-found`). It takes no
- * argument, so no caller can put the requested id into the message: the id is raw request text, unlike a validated
- * slug.
+ * The lesson has no command, rubric or hidden-task check with the requested id (HTTP 404 `check-not-found`). It
+ * takes no argument, so no caller can put the requested id into the message: the id is raw request text, unlike a
+ * validated slug.
  */
 export class CheckNotFoundError extends Error {
   constructor() {
@@ -200,7 +200,7 @@ export class DockerUnavailableError extends Error {
 /**
  * Docker answered with an error status (HTTP 502 `docker-error`); `statusCode` is 0 when the failure had no
  * status. Docker's own message is never copied: it echoes request content, and the exec create bodies of a terminal
- * shell and of a mentor run carry the agent API key (ADR-0002 item 14).
+ * shell, of a mentor run and of a hidden-task agent exec carry the agent API key (ADR-0002 item 14).
  */
 export class DockerApiError extends Error {
   readonly operation: string;

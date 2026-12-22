@@ -5,7 +5,11 @@ import type { CheckLine } from "../../../src/checks/lines.js";
 import { mentorRun } from "../../../src/checks/mentor.js";
 import { registerCheckRoute } from "../../../src/checks/route.js";
 import type { CheckRunner, CheckRunTarget } from "../../../src/checks/runner.js";
-import { CourseLessons, type RubricCheck } from "../../../src/course/lessons.js";
+import {
+  CourseLessons,
+  type HiddenTaskCheck,
+  type RubricCheck,
+} from "../../../src/course/lessons.js";
 import { REDACTION_MARKER } from "../../../src/transcripts/redact.js";
 import { AUTHORIZED, type TestApp, testApp } from "../../support/http.js";
 
@@ -21,6 +25,13 @@ const RUBRIC: RubricCheck = {
   rubric: "checks/rubric-plan.md",
   artifacts: ["plan.md"],
 };
+const HIDDEN: HiddenTaskCheck = {
+  id: "hidden-change",
+  task: "checks/hidden-change/task.md",
+  verify: "checks/verify_hidden.py",
+  timeoutSec: 3600,
+  budgetUsd: 8,
+};
 /** A valid fake key (16+ printable characters) holding `"` and `\`, so its JSON string form differs from it. */
 const FAKE_KEY = 't37-fake"key\\with-quote';
 const ESCAPED_KEY = JSON.stringify(FAKE_KEY).slice(1, -1);
@@ -33,6 +44,7 @@ const MENTOR_COURSE = new CourseLessons([
     workspace: { image: "academy-workspace:dev", starter: "starter" },
     commandChecks: [{ id: "verify", run: "sh verify.sh", timeoutSec: 30 }],
     rubricChecks: [RUBRIC],
+    hiddenTaskChecks: [HIDDEN],
   },
 ]);
 
@@ -96,6 +108,7 @@ describe("the check route's lookup (U-route)", () => {
         check: mentorRun(RUBRIC, MENTOR),
         withAgentKey: true,
         checksOnly: "checks/rubric-plan.md",
+        followUp: null,
       },
     ]);
   });
@@ -117,11 +130,33 @@ describe("the check route's lookup (U-route)", () => {
         check: { id: "verify", run: "sh verify.sh", timeoutSec: 30 },
         withAgentKey: false,
         checksOnly: null,
+        followUp: null,
       },
     ]);
   });
 
-  it("answers 404 for an id that is neither a command nor a rubric check, and runs nothing", async () => {
+  it("U-route-ht: streams a hidden-task id as an agent exec with the key and only the task file, then verify without it", async () => {
+    const { app, targets } = routeApp([]);
+
+    const response = await app.inject({
+      method: "POST",
+      url: `${W}/checks/${HIDDEN.id}/run`,
+      headers: AUTHORIZED,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toMatchObject({
+      key: KEY,
+      lessonDir: LESSON_DIR,
+      check: { id: HIDDEN.id, timeoutSec: HIDDEN.timeoutSec },
+      withAgentKey: true,
+      checksOnly: HIDDEN.task,
+      followUp: { secondChecksExcept: HIDDEN.task },
+    });
+  });
+
+  it("answers 404 for an id that is no command, rubric or hidden-task check, and runs nothing", async () => {
     const { app, targets } = routeApp([]);
 
     const response = await app.inject({

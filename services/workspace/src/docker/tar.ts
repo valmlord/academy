@@ -4,6 +4,7 @@ import type { ChecksItem } from "../course/checks.js";
 import { normalisedMode, type StarterItem } from "../course/starter.js";
 import {
   GRADER_SCRATCH_ROOT,
+  HIDDEN_COPY_SUFFIX,
   LEARNER_GID,
   LEARNER_HOME,
   LEARNER_UID,
@@ -26,7 +27,7 @@ const MARKER_MODE = 0o444;
 const ROOT_ID = 0;
 /** uid 1000 may pass through the scratch root but not list it (design 5.4). */
 const SCRATCH_ROOT_MODE = 0o711;
-/** Only the slot uid may enter its own directory. */
+/** Only the slot uid may enter its own directory, and its hidden-task copy root. */
 const SLOT_DIR_MODE = 0o700;
 
 interface TarEntry {
@@ -103,9 +104,12 @@ export async function buildChecksTar(items: readonly ChecksItem[], mtime: Date):
 }
 
 /**
- * The scratch root and one slot's directory, put at WORKSPACE_MOUNT before every check start (design 5.4).
- * It has no root entry, so the volume root stays root-owned, and every ancestor of the slot directory is then
- * root-owned. It depends on no state, so putting it again before the next start is harmless.
+ * The scratch root, one slot's directory and that slot's hidden-task copy root (`<uid>.hidden`, #39), put at
+ * WORKSPACE_MOUNT before every check start (design 5.4). The copy root is the slot uid's own, as the slot directory
+ * is, because the slot uid cannot make a directory in the root-owned scratch root. What a run leaves in it is
+ * emptied by the next hidden-task run of the slot or removed with the volume, never by this put. It has no root
+ * entry, so the volume root stays root-owned, and every ancestor of the slot directory is then root-owned. It
+ * depends on no state, so putting it again before the next start is harmless.
  */
 export async function buildScratchTar(uid: number, mtime: Date): Promise<Buffer> {
   const empty = Buffer.alloc(0);
@@ -121,6 +125,14 @@ export async function buildScratchTar(uid: number, mtime: Date): Promise<Buffer>
       },
       {
         name: `${SCRATCH_ROOT_ENTRY}${uid}/`,
+        type: "directory",
+        mode: SLOT_DIR_MODE,
+        uid,
+        gid: uid,
+        content: empty,
+      },
+      {
+        name: `${SCRATCH_ROOT_ENTRY}${uid}${HIDDEN_COPY_SUFFIX}/`,
         type: "directory",
         mode: SLOT_DIR_MODE,
         uid,

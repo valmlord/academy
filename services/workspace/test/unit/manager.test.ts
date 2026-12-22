@@ -34,6 +34,7 @@ const COURSE = new CourseLessons([
     workspace: { image: LESSON_IMAGE, starter: "starter" },
     commandChecks: [],
     rubricChecks: [],
+    hiddenTaskChecks: [],
   },
   {
     courseId: "course-a",
@@ -42,6 +43,7 @@ const COURSE = new CourseLessons([
     workspace: null,
     commandChecks: [],
     rubricChecks: [],
+    hiddenTaskChecks: [],
   },
 ]);
 

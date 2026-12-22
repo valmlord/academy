@@ -4,9 +4,9 @@ import { errorKindAndCode } from "../log-fields.js";
 import type { CheckStage, CleanupResult, ExitStatus } from "../runtime.js";
 
 // The NDJSON lines of a check run (ADR-0010 item 14) and the log lines of the check runner. Every field of a
-// log line is closed: ids, enums, numbers, the reasons of CheckNotStartedError and ChecksRefusedError, and any
-// other error only through `errorKindAndCode` (log-fields.ts). Stdout, stderr, the `run` text, checks content
-// and paths, and Docker's text never reach a log (ADR-0010 item 6).
+// log line is closed: ids, enums, numbers, booleans, the reasons of CheckNotStartedError and ChecksRefusedError,
+// and any other error only through `errorKindAndCode` (log-fields.ts). Stdout, stderr, the `run` text, checks
+// content and paths, and Docker's text never reach a log (ADR-0010 item 6).
 
 export type CheckEndLine =
   | { t: "end"; end: "exit"; exitCode: number; stdout: string; truncated: boolean }
@@ -23,7 +23,9 @@ export type CheckPhase =
   | "setup"
   | "setup-exit"
   | "running"
-  | "deciding";
+  | "deciding"
+  /** A hidden-task run (#39) between its two execs: the agent exec's cleanup, awaited before the verify exec. */
+  | "between";
 export type CheckLogLevel = "info" | "warn" | "error";
 /** Structural rather than pino's logger, so a test fake is three plain functions; `request.log` satisfies it. */
 export type CheckRunLog = Record<CheckLogLevel, (message: string) => void>;
@@ -131,6 +133,19 @@ export function cleanupLogLine(context: CheckLogContext, result: CleanupResult):
     `${prefix(context)} cleanup=${result.kind} step=${result.step} http=${orNone(result.httpStatus)} ` +
     `exit=${orNone(result.exitCode)}`
   );
+}
+
+/**
+ * A hidden-task run's agent exec ended with an exit (#39): its exit code, the follow-up's agent token and whether the
+ * exec's stdout was cut. An end line logged after it is the verify exec's or the switch's.
+ */
+export function secondExecLogLine(
+  context: CheckLogContext,
+  firstExit: number,
+  agentToken: string,
+  isTruncated: boolean,
+): string {
+  return `${prefix(context)} first-exit=${firstExit} agent=${agentToken} first-truncated=${isTruncated}`;
 }
 
 /** `startCheck` rejected at `exec-start` after the run had ended: Docker may have started an exec nobody cleans. */

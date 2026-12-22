@@ -212,7 +212,14 @@ async function runCheck(stack: Stack, key: WorkspaceKey, checkId: string): Promi
   };
   const log = { info: () => undefined, warn: () => undefined, error: () => undefined };
   const done = stack.runner.run(
-    { key, lessonDir: lesson.lessonDir, check, withAgentKey: false, checksOnly: null },
+    {
+      key,
+      lessonDir: lesson.lessonDir,
+      check,
+      withAgentKey: false,
+      checksOnly: null,
+      followUp: null,
+    },
     sink,
     log,
   );
