@@ -254,9 +254,10 @@ running in the shell gets that resize ([A286-1](#A286-1)).
   job outside the page ([A108-2](#A108-2)).
 - Start failed, every other failure to start: the workspace service does not answer (down, unreachable,
   timed out), or answers with an error that has no state above (a 502, another 500, any other refusal) or
-  with a body the page cannot read: "Не удалось запустить окружение." with "Повторить", which starts again
-  (F8.1). No code is shown, because the unreachable case has none and the learner can act on none of the
-  others ([A108-5](#A108-5)).
+  with a body the page cannot read, or a start that `ia.md` [NV2](ia.md#NV2) held back is rejected on a
+  restore from the back-forward cache: "Не удалось запустить окружение." with "Повторить", which starts
+  again (F8.1). No code is shown, because the unreachable case has none and the learner can act on none of
+  the others ([A108-5](#A108-5)).
 - Start takes longer than a threshold (parameter `ENVIRONMENT_START_SLOW_SECONDS`, set by #31): the text
   adds "Запуск идёт дольше обычного", with no cancel, because a half-created container is worse than a
   slow one.
