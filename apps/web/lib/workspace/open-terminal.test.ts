@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { readCourseById } from "@/lib/course/courses";
+import type { OutcomeTarget } from "@/lib/progress/outcome-writer";
 import type { SessionData } from "@/lib/session-reader";
 import { createTicketVerifier, deriveTicketKey } from "@/server/ticket";
 import {
@@ -61,8 +62,12 @@ function workspace(change: Partial<Workspace> = {}): Workspace {
   };
 }
 
-function setup(answer: WorkspaceAnswer = { kind: "workspace", workspace: workspace() }) {
+function setup(
+  answer: WorkspaceAnswer = { kind: "workspace", workspace: workspace() },
+  readPracticeLocked: (target: OutcomeTarget) => Promise<boolean> = async () => false,
+) {
   const keys: WorkspaceKey[] = [];
+  const lines: string[] = [];
   const client = fakeWorkspaceClient({
     get: async (key) => {
       keys.push(key);
@@ -77,11 +82,14 @@ function setup(answer: WorkspaceAnswer = { kind: "workspace", workspace: workspa
     now: () => NOW,
     recordStarted: async () => {},
     readStarted: async () => false,
-    log: () => {},
+    log: (line) => {
+      lines.push(line);
+    },
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
+    readPracticeLocked,
   });
-  return { actions, keys };
+  return { actions, keys, lines };
 }
 
 function payloadOf(ticket: string) {
@@ -201,10 +209,56 @@ describe("openTerminal (U-action-uid)", () => {
       log: () => {},
       sleep: NO_SLEEP,
       decideMaintenance: PROCEED_GUARD,
+      readPracticeLocked: async () => false,
     });
 
     expect(await actions.openTerminal(session("user_a"), FIXTURE_COURSE_ID, LESSON)).toEqual({
       kind: "failed",
     });
   });
+});
+
+describe("openTerminal and the practice gate (ADR-0015 item 3)", () => {
+  it("answers practice-locked, mints no ticket and calls no service while practice is locked", async () => {
+    const readPracticeLocked = vi.fn(async (_target: OutcomeTarget) => true);
+    const { actions, keys } = setup(undefined, readPracticeLocked);
+
+    const result = await actions.openTerminal(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+    expect(result).toEqual({ kind: "practice-locked" });
+    expect(keys).toEqual([]);
+    expect(readPracticeLocked).toHaveBeenCalledTimes(1);
+    expect(readPracticeLocked).toHaveBeenCalledWith({
+      userId: "user_a",
+      courseId: FIXTURE_COURSE_ID,
+      lesson: expect.objectContaining({ id: LESSON }),
+    });
+  });
+
+  it.each<[string, () => Promise<boolean>]>([
+    [
+      "rejects",
+      async () => {
+        throw new Error("database down");
+      },
+    ],
+    [
+      "throws synchronously",
+      () => {
+        throw new Error("database down");
+      },
+    ],
+  ])(
+    "answers failed with one log line and calls no service when the gate read %s",
+    async (_case, read) => {
+      const { actions, keys, lines } = setup(undefined, read);
+
+      const result = await actions.openTerminal(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+      expect(result).toEqual({ kind: "failed" });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^web: practice gate read failed failure=\S+ constraint=\S+$/);
+      expect(keys).toEqual([]);
+    },
+  );
 });

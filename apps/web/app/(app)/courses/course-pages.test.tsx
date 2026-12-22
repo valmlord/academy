@@ -446,7 +446,7 @@ describe("the practice step's tabs", () => {
     );
   });
 
-  it("PG5 keeps the lesson text and the run button when the check-state query throws (B28)", async () => {
+  it("PG5 shows the course error with no lesson text and no run button when the check-state query of a lesson with a quiz throws", async () => {
     const slot = await vi.importActual<typeof import("@/components/check-bar/check-bar-slot")>(
       "@/components/check-bar/check-bar-slot",
     );
@@ -456,7 +456,8 @@ describe("the practice step's tabs", () => {
     render(await PracticePage(practiceProps(SECOND_LESSON_ID, "task")));
 
     expect(failingQuery).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("task text")).toBeVisible();
-    expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(courseErrorTitle);
+    expect(screen.queryByText("task text")).toBeNull();
+    expect(screen.queryByRole("button", { name: runChecksLabel })).toBeNull();
   });
 });

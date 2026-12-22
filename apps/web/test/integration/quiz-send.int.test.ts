@@ -1,15 +1,19 @@
 import { checkResults, createDb, type Database } from "@academy/db";
 import type { Lesson, QuizFile } from "@academy/lesson-schema/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { lockCheckRunLesson, START_LOCK_TIMEOUT_MS } from "@/lib/check-run/lock";
+import { CheckRunRegistry } from "@/lib/check-run/registry";
+import { type StartOutcome, startCheckRun } from "@/lib/check-run/start";
 import type { CourseLookup } from "@/lib/course/courses";
 import { QuizFileReadError } from "@/lib/course/errors";
-import { readCheckState } from "@/lib/progress/check-state";
+import { readCheckState, readPracticeLocked } from "@/lib/progress/check-state";
 import { type OutcomeTarget, recomputeLessonOutcome } from "@/lib/progress/outcome-writer";
 import { createQuizSend, type QuizSendResult } from "@/lib/quiz/send";
 import type { QuizViewData } from "@/lib/quiz/view-data";
 import type { SessionData } from "@/lib/session-reader";
 import type { ReadSession } from "@/lib/workspace/environment";
+import { MaintenanceMarkers } from "@/lib/workspace/maintenance";
+import { type CollectingLog, collectingLog } from "@/test/log-absence";
 import { commandCheck, quizCheck } from "@/test/progress-facts";
 import { quizOf } from "@/test/quiz-fixtures";
 import { LOWER_BOUND_MARGIN_MS } from "./check-run-helpers";
@@ -568,5 +572,171 @@ describe("I-q stored quiz records against the rules (design 10.7)", () => {
 
     expect(view.outcome).toBe("not-passed");
     expect(await statusOf(db, "mixed")).toBe("not-passed");
+  });
+});
+
+// I-gate (#528): the practice gate of ADR-0015 items 2 and 3 at the run start, through the real
+// startCheckRun and the real quiz send over one database. MIXED's practice step comes from its
+// command check; NO_QUIZ has no gate.
+describe("I-gate practice gate", () => {
+  const LOCKED: StartOutcome = { kind: "refused", reason: "practice-locked" };
+  const RUN_KINDS = `SELECT included_check_kinds FROM attempts
+    WHERE NOT ('quiz' = ANY (included_check_kinds)) ORDER BY started_at`;
+
+  interface Starter {
+    collected: CollectingLog;
+    start: (lesson: Lesson) => Promise<StartOutcome>;
+  }
+
+  function starter(db: TestDatabase): Starter {
+    const collected = collectingLog();
+    const deps = {
+      registry: new CheckRunRegistry(collected.log),
+      log: collected.log,
+      maintenance: new MaintenanceMarkers(),
+    };
+    return { collected, start: (lesson) => startCheckRun(db.db, target(lesson), deps) };
+  }
+
+  it("G1 refuses a run start of a fresh learner while practice is locked and writes nothing", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const s = starter(db);
+
+    const outcome = await s.start(MIXED);
+
+    expect(outcome).toEqual(LOCKED);
+    expect(await rowCounts(db)).toMatchObject({ attempts: 0, enrollments: 0, progress: 0 });
+    expect(s.collected.lines).toEqual([]);
+  });
+
+  it("G2 starts a run with the command check after the quiz passes", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+    const s = starter(db);
+    const sent = await h.send("mixed", { attemptNumber: 1, answers: RIGHT });
+    expect(sent.kind).toBe("answered");
+    expect(viewOf(sent).state).toBe("passed");
+
+    const outcome = await s.start(MIXED);
+
+    expect(outcome.kind).toBe("started");
+    expect(await db.rows(RUN_KINDS)).toEqual([{ included_check_kinds: ["command"] }]);
+  });
+
+  it("G3 keeps practice locked after a first and a second failed send", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+    const s = starter(db);
+    const outcomes: StartOutcome[] = [];
+
+    for (const attemptNumber of [1, 2]) {
+      const sent = await h.send("mixed", { attemptNumber, answers: HALF });
+      expect(sent.kind).toBe("answered");
+      outcomes.push(await s.start(MIXED));
+    }
+
+    expect(outcomes).toEqual([LOCKED, LOCKED]);
+    expect(await db.rows(QUIZ_ATTEMPTS)).toEqual([
+      expect.objectContaining({ included_check_kinds: ["quiz"] }),
+      expect.objectContaining({ included_check_kinds: ["quiz"] }),
+    ]);
+  });
+
+  it("G4 unlocks practice after the closing failed send, which returns the review", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+    const s = starter(db);
+    await failTimes(h, "mixed", 2);
+    const closing = await h.send("mixed", { attemptNumber: 3, answers: HALF });
+
+    const outcome = await s.start(MIXED);
+
+    expect(viewOf(closing).state).toBe("closed");
+    expect(viewOf(closing).review).not.toBeNull();
+    expect(outcome.kind).toBe("started");
+  });
+
+  it("G5a unlocks practice for an earlier run that included the command check while the quiz is open", async () => {
+    const db = await fresh();
+    await seedProgress(db.db, key("mixed"));
+    await finishedAttempt(db.db, key("mixed"), [{ checkId: "a", status: "failed" }]);
+    const s = starter(db);
+
+    const outcome = await s.start(MIXED);
+
+    expect(outcome.kind).toBe("started");
+  });
+
+  it("G5b unlocks practice on a lesson stored completed while the quiz is open", async () => {
+    const db = await fresh();
+    await seedProgress(db.db, key("mixed"), "completed");
+    const s = starter(db);
+
+    const outcome = await s.start(MIXED);
+
+    expect(outcome.kind).toBe("started");
+  });
+
+  it("G6 never locks a lesson without a quiz check", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const s = starter(db);
+
+    const outcome = await s.start(NO_QUIZ);
+
+    expect(outcome.kind).toBe("started");
+  });
+
+  it("G7 keeps practice locked after an attempt with no included check", async () => {
+    const db = await fresh();
+    await seedProgress(db.db, key("mixed"));
+    await insertAttempt(db.db, key("mixed"), { status: "failed", included: [] });
+    const s = starter(db);
+
+    const outcome = await s.start(MIXED);
+
+    expect(outcome).toEqual(LOCKED);
+  });
+
+  it("G8 readPracticeLocked reads the gate from a snapshot and reads nothing for a lesson without a quiz", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+
+    const isLockedBefore = await readPracticeLocked(db.db, target(MIXED));
+    await h.send("mixed", { attemptNumber: 1, answers: RIGHT });
+    const isLockedAfter = await readPracticeLocked(db.db, target(MIXED));
+    const transaction = vi.spyOn(db.db, "transaction");
+    let isLockedWithoutQuiz: boolean;
+    let transactionCount: number;
+    try {
+      isLockedWithoutQuiz = await readPracticeLocked(db.db, target(NO_QUIZ));
+      // Read before the restore, which clears the calls.
+      transactionCount = transaction.mock.calls.length;
+    } finally {
+      transaction.mockRestore();
+    }
+
+    expect(isLockedBefore).toBe(true);
+    expect(isLockedAfter).toBe(false);
+    expect(isLockedWithoutQuiz).toBe(false);
+    expect(transactionCount).toBe(0);
+  });
+
+  it("G9 answers a quiz send right after a practice-locked refusal of the same learner", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+    const s = starter(db);
+    const refusal = await s.start(MIXED);
+
+    const sent = await h.send("mixed", { attemptNumber: 1, answers: HALF });
+
+    expect(refusal).toEqual(LOCKED);
+    expect(sent.kind).toBe("answered");
   });
 });

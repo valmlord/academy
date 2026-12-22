@@ -1,5 +1,5 @@
 import type { Database } from "@academy/db";
-import { type QuizFile, SCORE_ONLY_SUBMISSION_CAP } from "@academy/lesson-schema/schema";
+import { QUIZ_SUBMISSION_CAP, type QuizFile } from "@academy/lesson-schema/schema";
 import { z } from "zod";
 import { lockCheckRunLesson } from "../check-run/lock";
 import { checkFailureFields } from "../check-run/reads";
@@ -65,11 +65,12 @@ const MAX_QUESTIONS = 100;
 const MAX_OPTIONS_PER_ANSWER = 20;
 
 /**
- * attemptNumber is capped at SCORE_ONLY_SUBMISSION_CAP: every visible quiz is in a ready lesson, whose quiz
- * check has a limit of at most that cap (ADR-0001 item 8), so a larger number can never be the next one.
+ * attemptNumber is capped at QUIZ_SUBMISSION_CAP: every visible quiz is in a ready lesson, whose
+ * quiz check has a limit of at most that cap (ADR-0015 item 5), so a larger number can never be the
+ * next one.
  */
 const QuizSendBody = z.strictObject({
-  attemptNumber: z.int().min(1).max(SCORE_ONLY_SUBMISSION_CAP),
+  attemptNumber: z.int().min(1).max(QUIZ_SUBMISSION_CAP),
   answers: z
     .record(QUIZ_ID, z.array(QUIZ_ID).min(1).max(MAX_OPTIONS_PER_ANSWER))
     .refine((answers) => Object.keys(answers).length <= MAX_QUESTIONS),

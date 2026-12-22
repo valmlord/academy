@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { practiceGatedReason } from "@/lib/copy";
 import type { CheckStateView } from "@/lib/progress/check-state";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
@@ -112,6 +113,12 @@ describe("statusLineChange", () => {
       id: "U-line-8",
       status: { kind: "start-refused", reason: "environment-maintenance" },
       expected: change("environment-maintenance", MAINTENANCE, true),
+    },
+    {
+      // The gate reason of the practice step's acceptance copy, reused as the line's text.
+      id: "U-line-L",
+      status: { kind: "start-refused", reason: "practice-locked" },
+      expected: change("practice-locked", practiceGatedReason, true),
     },
     { id: "U-line-E", status: ended, expected: change("checks-count", "Пройдено: 0 из 1") },
     {
@@ -705,13 +712,14 @@ const SUMMARIES: readonly LineSummary[] = [
   "lesson-not-passed",
   "checks-count",
   "environment-maintenance",
+  "practice-locked",
 ];
 // The display reads the state only through null and nothing-to-run: these four cover both.
 const STATES: readonly (CheckStateView | null)[] = [null, idleState(), S3, S12];
 const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
-// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 9 lines
+// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 10 lines
 // x 3 environments.
-const EVERY_BAR_INPUT_COUNT = 7776;
+const EVERY_BAR_INPUT_COUNT = 8640;
 
 function everyBarView(): CheckBarView[] {
   return PHASES.flatMap((phase) =>
