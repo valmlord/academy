@@ -1,11 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   checkStatusWords,
+  checksFinishedReason,
   checksPassedStatus,
   checkTimeoutLimit,
   failedAttemptsCounter,
+  lastAttemptNote,
+  lessonNotPassedStatus,
   lessonPassedStatus,
   openResultsLabel,
+  runnerErrorChecksNote,
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
@@ -13,8 +17,11 @@ import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
 import {
   CHECK_RUN_TIMEOUT_MS,
   checkRegion,
+  expectRunButtonHitAtEverySize,
   runButton,
   statusLine,
+  WORK_DIR,
+  WORK_DIR_AWAY,
   waitUntilRunnable,
 } from "./check-run-page";
 import { fixtureCourse } from "./course";
@@ -26,6 +33,8 @@ import { countRows, expectOutputRow, runInTerminal, waitForShell } from "./termi
 // (compose.fixture-course-root.yaml), so both sides know these lessons and the service has their checks/. The
 // spec creates users and starts workspaces, so it also runs only on a disposable stack. A fresh user per test: no
 // attempt count, running attempt or release file is left over from another test or an earlier run on the stack.
+// #467: K1 also takes the check bar through summaries 7 and 6, K2 through summary 7 with the runner-error note; both
+// measure AC13 and AC1 there, and K2 moves the work dir of its own workspace.
 
 test.skip(
   !isSwitchOn("E2E_FIXTURE_CHECKS"),
@@ -69,7 +78,7 @@ test.beforeEach(async ({ page }) => {
   await createConfirmedUser(page, address);
 });
 
-test("K1 a check that outlasts its timeoutSec ends counted as Время вышло with its limit on the row, and the bar shows the count", async ({
+test("K1 a check that outlasts its timeoutSec ends counted as timed out with its limit on the row, the second failure adds the last-attempt note and the third finishes the lesson not passed, with the run button in view (AC13, AC1)", async ({
   page,
 }) => {
   expect(
@@ -97,6 +106,22 @@ test("K1 a check that outlasts its timeoutSec ends counted as Время выш�
   const panel = page.locator(`${rowSelector} + div`);
   await expect(panel).toBeVisible();
   await expect(panel.locator("> :last-child")).toHaveText(failedAttemptsCounter(1, 3));
+
+  // The second of three failures leaves the last attempt (summary 7 with its note), the third closes the check and
+  // finishes the lesson (summary 6). Both texts are new on the page, so waiting for them needs no other signal.
+  await runButton(page).click();
+  await expect(statusLine(page)).toHaveText(`${checksPassedStatus(0, 1)}. ${lastAttemptNote}`, {
+    timeout: CHECK_RUN_TIMEOUT_MS,
+  });
+  await expectRunButtonHitAtEverySize(page, "summary 7 with the last-attempt note");
+  await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
+  await runButton(page).click();
+  await expect(statusLine(page)).toHaveText(lessonNotPassedStatus(0, 1), {
+    timeout: CHECK_RUN_TIMEOUT_MS,
+  });
+  await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(runButton(page)).toHaveAccessibleDescription(checksFinishedReason);
+  await expectRunButtonHitAtEverySize(page, "summary 6, finished not passed");
 });
 
 // The whole path the grader runs its script from. A process carries it in its argv only after the setup made the
@@ -104,7 +129,7 @@ test("K1 a check that outlasts its timeoutSec ends counted as Время выш�
 const GRADER_PATTERN = "/workspace/[.]academy-grader/2000/checks/h[o]ld-check[.]sh";
 const GRADER_SLOT_DIR = "/workspace/.academy-grader/2000";
 
-test("K2 while a check runs, the terminal user can neither list nor read the checks dir of the grader's slot", async ({
+test("K2 while a check runs, the terminal user can neither list nor read the checks dir of the grader's slot, and a later check whose work dir is gone ends as a runner error beside it (AC13, AC1)", async ({
   page,
 }) => {
   await openPractice(page, HOLD_LESSON_ID);
@@ -139,6 +164,23 @@ test("K2 while a check runs, the terminal user can neither list nor read the che
   );
   await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
 
-  await runInTerminal(page, "touch /workspace/home/work/hold-release");
+  // hold-check runs in the moved dir, so it finds the release file and passes; after-hold-check's setup then finds no
+  // work dir and errors before its grader starts, which leaves it uncounted.
+  await expectOutputRow(
+    page,
+    `mv ${WORK_DIR} ${WORK_DIR_AWAY} && touch ${WORK_DIR_AWAY}/hold-release && echo moved-and-released`,
+    "moved-and-released",
+  );
+  await expect(statusLine(page)).toHaveText(
+    `${checksPassedStatus(1, 2)}. ${runnerErrorChecksNote(1)}`,
+    { timeout: CHECK_RUN_TIMEOUT_MS },
+  );
+  await expectRunButtonHitAtEverySize(page, "summary 7 with the runner-error note");
+  await expectOutputRow(page, `mv ${WORK_DIR_AWAY} ${WORK_DIR} && echo moved-back`, "moved-back");
+
+  // A passed command check that spends no tokens joins the next run too, so both run again; the release file came
+  // back with the work dir.
+  await runButton(page).click();
+
   await expect(statusLine(page)).toHaveText(lessonPassedStatus, { timeout: CHECK_RUN_TIMEOUT_MS });
 });

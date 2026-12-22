@@ -18,3 +18,8 @@ checks:
     title: Проверка до сигнала
     run: 'sh "$ACADEMY_CHECKS_DIR/hold-check.sh"'
     timeoutSec: 120
+  - id: after-hold-check
+    kind: command
+    title: Проверка после сигнала
+    run: "true"
+    timeoutSec: 10
