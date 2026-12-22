@@ -2,7 +2,12 @@ import { IncomingMessage } from "node:http";
 import { Duplex } from "node:stream";
 import Docker from "dockerode";
 import type { z } from "zod";
-import { DockerApiError, DockerResponseShapeError } from "../errors.js";
+import {
+  DockerApiError,
+  DockerResponseShapeError,
+  OperationAbortedError,
+  throwIfAborted,
+} from "../errors.js";
 import type { Labels, ListFilter } from "../identity.js";
 import { type WatchedArchive, watchArchive } from "../transcripts/source.js";
 import { classifyDockerError } from "./classify.js";
@@ -101,13 +106,32 @@ function parseResponse<T>(operation: string, schema: z.ZodType<T>, value: unknow
   throw new DockerResponseShapeError(operation, path);
 }
 
-/** Every dockerode call goes through here, so no raw dockerode error (with Docker's message) leaves the engine. */
-async function call(operation: string, request: () => Promise<unknown>): Promise<unknown> {
+/**
+ * Every dockerode call goes through here, so no raw dockerode error (with Docker's message) leaves the engine. A call
+ * whose `signal` already aborted is refused before Node opens a connection.
+ */
+async function call(
+  operation: string,
+  request: () => Promise<unknown>,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  throwIfAborted(signal, operation);
   try {
     return await request();
   } catch (error: unknown) {
+    // After the abort the rejection is Node's AbortError or a failure that lost the race to it; either way the
+    // caller ended the call, so it is not reported as Docker's answer.
+    if (signal?.aborted === true) throw new OperationAbortedError(operation);
     throw classifyDockerError(operation, error);
   }
+}
+
+/**
+ * dockerode's option for `signal`, spread into a call's options. The key is left out without a signal:
+ * docker-modem removes only a truthy `abortSignal` from the query, so `abortSignal: undefined` would reach the URL.
+ */
+function abortOption(signal: AbortSignal | undefined): { abortSignal?: AbortSignal } {
+  return signal === undefined ? {} : { abortSignal: signal };
 }
 
 const NOT_FOUND = 404;
@@ -117,10 +141,11 @@ async function inspectOrNull<T>(
   operation: string,
   schema: z.ZodType<T>,
   request: () => Promise<unknown>,
+  signal?: AbortSignal,
 ): Promise<T | null> {
   let value: unknown;
   try {
-    value = await call(operation, request);
+    value = await call(operation, request, signal);
   } catch (error: unknown) {
     if (error instanceof DockerApiError && error.statusCode === NOT_FOUND) return null;
     throw error;
@@ -132,9 +157,13 @@ async function inspectOrNull<T>(
 const NOT_MODIFIED = 304;
 
 /** A start or stop whose 304 is success: the caller wants the state, not the transition. */
-async function changeState(operation: string, request: () => Promise<unknown>): Promise<void> {
+async function changeState(
+  operation: string,
+  request: () => Promise<unknown>,
+  signal?: AbortSignal,
+): Promise<void> {
   try {
-    await call(operation, request);
+    await call(operation, request, signal);
   } catch (error: unknown) {
     if (error instanceof DockerApiError && error.statusCode === NOT_MODIFIED) return;
     throw error;
@@ -165,15 +194,21 @@ export class DockerEngine {
   }
 
   /** By Id or name; `null` when no such container exists. */
-  inspectContainer(ref: string): Promise<ContainerInspect | null> {
-    return inspectOrNull("inspect container", containerInspectSchema, () =>
-      this.#docker.getContainer(ref).inspect(),
+  inspectContainer(ref: string, signal?: AbortSignal): Promise<ContainerInspect | null> {
+    return inspectOrNull(
+      "inspect container",
+      containerInspectSchema,
+      () => this.#docker.getContainer(ref).inspect(abortOption(signal)),
+      signal,
     );
   }
 
-  inspectVolume(name: string): Promise<VolumeInspect | null> {
-    return inspectOrNull("inspect volume", volumeInspectSchema, () =>
-      this.#docker.getVolume(name).inspect(),
+  inspectVolume(name: string, signal?: AbortSignal): Promise<VolumeInspect | null> {
+    return inspectOrNull(
+      "inspect volume",
+      volumeInspectSchema,
+      () => this.#docker.getVolume(name).inspect(abortOption(signal)),
+      signal,
     );
   }
 
@@ -187,16 +222,20 @@ export class DockerEngine {
    * Stopped containers included: reconcile and GC act on them. The filter comes only from `listFilter`, so
    * a list never reaches the owner's or another instance's objects.
    */
-  async listContainers(filter: ListFilter): Promise<ContainerSummary[]> {
-    const response = await call("list containers", () =>
-      this.#docker.listContainers({ all: true, filters: filter }),
+  async listContainers(filter: ListFilter, signal?: AbortSignal): Promise<ContainerSummary[]> {
+    const response = await call(
+      "list containers",
+      () => this.#docker.listContainers({ all: true, filters: filter, ...abortOption(signal) }),
+      signal,
     );
     return parseResponse("list containers", containerListSchema, response);
   }
 
-  async listVolumes(filter: ListFilter): Promise<VolumeInspect[]> {
-    const response = await call("list volumes", () =>
-      this.#docker.listVolumes({ filters: filter }),
+  async listVolumes(filter: ListFilter, signal?: AbortSignal): Promise<VolumeInspect[]> {
+    const response = await call(
+      "list volumes",
+      () => this.#docker.listVolumes({ filters: filter, ...abortOption(signal) }),
+      signal,
     );
     return parseResponse("list volumes", volumeListSchema, response).Volumes;
   }
@@ -269,9 +308,11 @@ export class DockerEngine {
   }
 
   /** 304 (already stopped) is success. */
-  async stopContainer(id: string, timeoutSeconds: number): Promise<void> {
-    await changeState("stop container", () =>
-      this.#docker.getContainer(id).stop({ t: timeoutSeconds }),
+  async stopContainer(id: string, timeoutSeconds: number, signal?: AbortSignal): Promise<void> {
+    await changeState(
+      "stop container",
+      () => this.#docker.getContainer(id).stop({ t: timeoutSeconds, ...abortOption(signal) }),
+      signal,
     );
   }
 
@@ -280,9 +321,20 @@ export class DockerEngine {
    * meanwhile" (design 5.1). Docker's volume flag `v` takes the container's anonymous volumes, never a named one;
    * it is set to true only for a capture helper.
    */
-  async removeContainer(id: string, options: { force: boolean; v?: boolean }): Promise<void> {
-    await call("remove container", () =>
-      this.#docker.getContainer(id).remove({ force: options.force, v: options.v === true }),
+  async removeContainer(
+    id: string,
+    options: { force: boolean; v?: boolean },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await call(
+      "remove container",
+      () =>
+        this.#docker.getContainer(id).remove({
+          force: options.force,
+          v: options.v === true,
+          ...abortOption(signal),
+        }),
+      signal,
     );
   }
 
@@ -347,9 +399,15 @@ export class DockerEngine {
       | CheckExecCreateBody
       | CheckCleanupExecCreateBody
       | SlotObserveExecCreateBody,
+    signal?: AbortSignal,
   ): Promise<string> {
-    const handle = await call("create exec", () =>
-      this.#docker.getContainer(containerId).exec({ _query: {}, _body: body }),
+    const handle = await call(
+      "create exec",
+      () =>
+        this.#docker
+          .getContainer(containerId)
+          .exec({ _query: {}, _body: body, ...abortOption(signal) }),
+      signal,
     );
     return parseResponse("create exec", idHandleSchema, handle).id;
   }
@@ -390,9 +448,14 @@ export class DockerEngine {
    * here, so it resolves with the response itself, which would keep its socket open: it is destroyed like a HEAD
    * response. Docker sends the headers only after the process was started, so this cannot cancel the start.
    */
-  async startDetachedExec(execId: string): Promise<void> {
-    const response = await call("start detached exec", () =>
-      this.#docker.getExec(execId).start({ _body: detachedExecStartBody() }),
+  async startDetachedExec(execId: string, signal?: AbortSignal): Promise<void> {
+    const response = await call(
+      "start detached exec",
+      () =>
+        this.#docker
+          .getExec(execId)
+          .start({ _body: detachedExecStartBody(), ...abortOption(signal) }),
+      signal,
     );
     destroyStream("start detached exec", response);
   }
@@ -402,11 +465,15 @@ export class DockerEngine {
     await call("resize exec", () => this.#docker.getExec(execId).resize({ h: rows, w: cols }));
   }
 
-  async inspectExec(execId: string): Promise<ExecInspect> {
+  async inspectExec(execId: string, signal?: AbortSignal): Promise<ExecInspect> {
     return parseResponse(
       "inspect exec",
       execInspectSchema,
-      await call("inspect exec", () => this.#docker.getExec(execId).inspect()),
+      await call(
+        "inspect exec",
+        () => this.#docker.getExec(execId).inspect(abortOption(signal)),
+        signal,
+      ),
     );
   }
 }

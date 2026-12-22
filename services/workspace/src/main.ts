@@ -17,9 +17,9 @@ import { TranscriptStore } from "./transcripts/store.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
-// (#125). SIGTERM and SIGINT clear the timers, close the check runner, which ends the response of
-// every running check, end terminal sessions with 1001, arm a `TERMINAL_SHUTDOWN_CLOSE_MS` deadline after which
-// every WebSocket still open is terminated, then close the server.
+// (#125). SIGTERM and SIGINT abort the background passes, clear the timers, close the check runner, which ends
+// the response of every running check, end terminal sessions with 1001, arm a `TERMINAL_SHUTDOWN_CLOSE_MS`
+// deadline after which every WebSocket still open is terminated, then close the server.
 //
 // The close waits for the response to every request the service has begun to handle, also while
 // that request's body is still arriving, until the response is handed to the system or its
@@ -35,8 +35,11 @@ import { TranscriptStore } from "./transcripts/store.js";
 // Node's keep-alive timeout closes its connection or the stop timeout kills the process (ADR-0013
 // item 9). A terminal's socket is waited for separately, until its peer answers the close frame or
 // leaves, at most `TERMINAL_SHUTDOWN_CLOSE_MS` (2 s, terminal/route.ts) after the sessions end; then
-// every WebSocket still open is terminated. Work that still talks to Docker can keep the process
-// alive after the close.
+// every WebSocket still open is terminated. The background passes (reconcile at startup and every 5
+// minutes, the startup sweep of terminal shells, the idle sweep) no longer hold the exit: the abort
+// cuts the Docker request each has in flight, none sends another, and the shell sweep does not start
+// after it (#481). Other work that still talks to Docker, the shell kills and check cleanups the
+// shutdown starts and a transcript helper's removal, can keep the process alive after the close.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
@@ -159,11 +162,15 @@ async function main(): Promise<void> {
   logTarget.current = app.log;
 
   await app.listen({ host: config.host, port: config.port });
+  // Aborted first at shutdown, so no background pass holds the exit with a Docker call in flight (#481). Only the
+  // passes get its signal: the shell kills and check cleanups the shutdown starts must still reach Docker.
+  const stopPasses = new AbortController();
   const timers = [
-    every(IDLE_SWEEP_INTERVAL_MS, () => manager.sweepIdle()),
-    every(RECONCILE_INTERVAL_MS, () => reconciler.runPass()),
+    every(IDLE_SWEEP_INTERVAL_MS, () => manager.sweepIdle(stopPasses.signal)),
+    every(RECONCILE_INTERVAL_MS, () => reconciler.runPass(stopPasses.signal)),
   ];
   const shutdown = (signal: NodeJS.Signals): void => {
+    stopPasses.abort();
     app.log.info(`workspace: ${signal}, shutting down`);
     for (const timer of timers) clearInterval(timer);
     checks.stopAll();
@@ -175,7 +182,7 @@ async function main(): Promise<void> {
   };
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
-  await reconciler.runPass();
+  await reconciler.runPass(stopPasses.signal);
   await sweepOrphanShells({
     runtime,
     terminals,
@@ -183,6 +190,7 @@ async function main(): Promise<void> {
     mutex,
     instance: config.instance,
     log,
+    signal: stopPasses.signal,
   });
 }
 
