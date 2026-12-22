@@ -4,14 +4,18 @@ Page: dashboard (`/`). Sources: `docs/learning-process.md` §4 and §6 ("you ope
 dashboard"), #29 (dashboard "with courses and progress (empty for now)"), the learner profile, "Known
 weak spots" (freezing on "build the whole thing": the dashboard names one next step), research §1 G1, G7.
 Progress sections of the dashboard are F18 in `progress.md`. From #220: `courses.md` F20 and `ia.md`
-"Several courses (#218)" (A218-1 to A218-7, A218-13).
+"Several courses (#218)" (A218-1 to A218-7, A218-13). From #525 the dashboard is `frame-and-steps.md`
+F32 (A525-14): one Card course, its progress and "Программа обучения", no course blocks; the Card button
+opens the bare lesson URL, which picks the step (A525-3), so F4.3's tab choice and the "Why Задание"
+paragraph below no longer apply. The "Rule for next lesson" holds unchanged.
 
 ## F4: Pick the next lesson on the dashboard
 
 **Goal:** know in one look what to study next and open it. Source: learning-process §6 item 1; profile
 "Known weak spots"; G1, G7.
 
-**Entry:** after sign-in (F1.4) with no `next`; "Главная" or "Академия" in the top bar.
+**Entry:** after sign-in (F1.4) with no `next`; "Главная" or "Академия" in the top bar (from #525
+"Академия" in the header, "Главная" in the sidebar or the Sheet "Меню", `frame-and-steps.md` A525-8).
 
 **Steps (3):**
 

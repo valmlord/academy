@@ -49,6 +49,17 @@ progress section (`dashboard.md`, "Dashboard by release"; `ia.md` R6, "Before th
 From #220: F18.1-F18.2 by `ia.md` "Rules (#218)" row "course block" and A218-6, F18.3-F18.5 by A218-13
 and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error and focus states (#222)](ia.md#errors-222).
 
+From #525 (`frame-and-steps.md` A525-14, "Module and course lines"): F18.1 is the Card course's course
+line under the Card, and F18.2's module rows become the module subheadings of "Программа обучения" with
+the module line (count and caption kept; a module with visible lessons and no counted lesson shows the
+module row caption instead of "Доступен"); F18.3-F18.5 follow the program when #35 and #37 ship. A
+"Последние попытки" row links `.../practice?tab=checks&attempt=<attemptId>`, or the quiz step with no
+`attempt` for a lesson with no practice step, or the bare lesson URL for a lesson with neither (`ia.md`
+Navigation model, "Attempt deep link"); F19 lives in
+Проверки of the practice step. Every other `?tab=` link and every mention of the Квиз tab in this file
+reads by `frame-and-steps.md` "Older tab text" (a "Где трудно" row's `?tab=checks` opens the practice step's
+Проверки, its `?tab=quiz` the quiz step).
+
 **Steps (5):**
 
 1. F18.1 Learner sees the course line: "Пройдено уроков: 2 из 6", a progress bar, over the counted
@@ -87,7 +98,9 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
    listed (A72-3, ADR-0007 item 5 "Dashboard"). The set is the visible lessons, counted or not (#147): a
    lesson that lost its counted check in a deploy (a check removed) keeps its attempts, and they stay listed,
    because the runs happened and F18.5 sums them; the row then opens the lesson on Теория or Задание (`ia.md`
-   "Attempt deep link" row 7, no Проверки tab). Unlike F18.1, F18.2 and F18.4, this step is not over counted
+   "Attempt deep link" row 7, no Проверки tab; from #525 the practice step's Задание tab, or the quiz step
+   with no `attempt` for a lesson with no practice step, or the bare lesson URL, which opens the derived
+   step, for a lesson with neither a practice nor a quiz step). Unlike F18.1, F18.2 and F18.4, this step is not over counted
    lessons.
 4. F18.4 From #35, learner sees section "Где трудно" (Stepan, #72 architect brief, O1: derived from
    checks, no word "темы"): up to `WEAK_CHECKS_SHOWN` (5) checks of `ready` lessons that the platform
@@ -125,7 +138,8 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 **Empty states:**
 - First run (#29 "empty for now"): "Пока нет пройденных уроков", module rows at "0 из N" (N counted lessons;
   from #34 with the module row caption where F18.2 shows it; a module with no counted lesson "Доступен" or
-  "Готовится", F18.2). Before #35 the
+  "Готовится", F18.2; from #525 no module status: the module row caption alone, or "Уроки модуля готовятся"
+  for a module with no visible lesson, `frame-and-steps.md` "Module and course lines"). Before #35 the
   F18.3-F18.5 sections are not rendered at all (R6): no heading, no placeholder, no "$0". From #35:
   section "Последние попытки" with the text "Попыток пока нет", section "Где трудно" with "Пока нет
   проверок, которые не удаются". From #37 also the total "Потрачено на проверки и разборы: $0.00" and its
@@ -142,7 +156,7 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
   below full while a lesson is "Не пройден"); only the Card changes, to the end Card (`ia.md` A218-2).
 
 **Loading** (until #220; from #220 `ia.md` "Rules (#218)" row "loading"): the Skeleton of the progress
-section (`dashboard/acceptance.md`, `#state-loading`) covers F18.3-F18.5 too (`aria-hidden`), because they come from the same read (A72-4).
+section (the #30-#335 `dashboard/acceptance.md` at `5f52c87`, `#state-loading`) covers F18.3-F18.5 too (`aria-hidden`), because they come from the same read (A72-4).
 
 **Exit:** a module row opens its catalog section (F5.2); from #35 a "Последние попытки" row opens F19 with
 that attempt open, and a "Где трудно" row opens the lesson's Проверки tab, where the check rows of F13 show
@@ -185,7 +199,10 @@ table. This flow does not quote it, so a change of the copy edits the register a
   Badge is the catalog's own word; never in a block in the empty or error form or under the progress error
   ([ES1](ia.md#ES1), [ES3](ia.md#ES3)), which draw no module rows; never in the loading Skeleton, which
   stands for the Card and one block and draws nothing per row ("Rules (#218)" row "loading", unchanged);
-  and not in the until-#220 form, which never meets #34 (#220 has shipped). With today's course: in v1
+  and not in the until-#220 form, which never meets #34 (#220 has shipped). From #525 "not on a "Доступен"
+  row" is replaced: the status "Доступен" is shown nowhere, and a module with visible lessons and no
+  counted lesson (C is 0) shows the caption alone, over all V of its lessons, with no count and no bar
+  (`frame-and-steps.md` "Module and course lines"). With today's course: in v1
   modules 01, 02 and 05 with D = 1 each; from #36 (`quiz` shipped) module 05 counts 05/01 and loses it.
 - **A lesson in D that is stored "Пройден"** (passed before a deploy left it with no counted check, ADR-0007
   rule 4, `ia.md` R5): it stays in D, in neither N nor M, and the caption stays true for it, because it

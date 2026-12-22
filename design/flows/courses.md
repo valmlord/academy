@@ -11,6 +11,10 @@ item 9. The decisions A218-1 to A218-8 and A218-12 to A218-14 and the rules are 
 courses (#218)". The error and focus states (#222), except "Requirements for #220" item 9: `ia.md`
 [Error and focus states (#222)](ia.md#errors-222), and F21 below.
 
+From #525 (`frame-and-steps.md`): the course blocks leave the dashboard (A525-14), so F20 and F21 apply only
+until then; every course is reached through the sidebar and "Мои курсы" (F30, F31), and "Другие курсы"
+(A218-14) leaves the course page (A525-15). F22 holds on every lesson step page.
+
 ## F20: Choose a course on the dashboard
 
 **Goal:** see every course, how far I am in each, and open the next lesson or the catalog of the one I
@@ -93,7 +97,8 @@ not-found ways (3) and (4) (`ia.md` page inventory), with the action of A218-12.
 
 **Empty states:** none: a lesson always has a course and a module.
 
-**Exit:** F22.2 into F5; the top bar ("Академия", "Главная") into F20.
+**Exit:** F22.2 into F5; the top bar ("Академия", "Главная") into F20. From #525 "Академия" in the header,
+or "Главная" in the Sheet "Меню", into the dashboard of F32 (`frame-and-steps.md` A525-8).
 
 **Keyboard path:** `ia.md` "Rules (#218)", row "course crumb landing". A long course name wraps; at 320 px
 and at 200 % zoom on a 1280 px screen nothing scrolls sideways (WCAG 1.4.10).

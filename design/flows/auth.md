@@ -75,6 +75,11 @@ while the learner is on a protected page.
 4. F2.4 Learner is back on the same lesson and tab; the environment reconnects (F10 if it was stopped
    meanwhile).
 
+From #525 "tab" in F2.2 and F2.4 reads "step and its query": `next` is the step path
+(`/theory`, `/quiz`, `/practice?tab=...`), and an older `next` with `?tab=` on the bare lesson URL is mapped
+to a step (`frame-and-steps.md` "Which step the bare URL opens"). The environment reconnects only on the
+practice step.
+
 **Success:** the learner continues where they were; files are intact (they live in the volume, ADR-0002).
 
 **Error states:**
