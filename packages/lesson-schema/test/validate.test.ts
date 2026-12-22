@@ -189,7 +189,10 @@ ${attempts}`;
 
 const limitBlock = (limit: number) => `    attempts:\n      limit: ${limit}\n`;
 
-/** One `QuizFile` question with id `q<n>`, options a and b, and a the correct one. */
+/**
+ * One `QuizFile` question in the key format of ADR-0015 item 8: id `q<n>`, single, options a to d, a the
+ * correct one.
+ */
 function quizQuestion(n: number): string {
   return `  - id: q${n}
     type: single
@@ -197,12 +200,14 @@ function quizQuestion(n: number): string {
     options:
       - { id: a, text: Option A }
       - { id: b, text: Option B }
+      - { id: c, text: Option C }
+      - { id: d, text: Option D }
     correct: [a]
     explanation: A is correct.
 `;
 }
 
-/** Writes a valid quiz.yaml with `questionCount` questions. */
+/** Writes a ready-valid quiz.yaml with `questionCount` questions in the key format. */
 function writeQuizFile(questionCount: number): void {
   const items = Array.from({ length: questionCount }, (_, i) => quizQuestion(i + 1)).join("");
   write(`${L}/quiz.yaml`, `version: 1\nquestions:\n${items}`);
@@ -308,22 +313,28 @@ describe("check attempts", () => {
     expect(Lesson.parse(lesson).checks[0]?.attempts).toEqual({});
   });
 
-  it("requires attempts.limit on ready quiz and bug-hunt checks", () => {
+  it("requires attempts.limit on ready quiz checks", () => {
     validCourse();
     write(`${L}/quiz.yaml`, "q: 1\n");
+    const fixtureChecks = readLesson().replace(/^[\s\S]*checks:\n/, "");
+
+    withChecks(`${fixtureChecks}${quizCheck("    attempts:\n      mentorAfter: 2\n")}`);
+
+    expect(issueMessages()).toEqual([
+      'checks.2.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz checks (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("requires attempts.limit on ready bug-hunt checks", () => {
+    validCourse();
     write(`${L}/checks/answers.yaml`, "a: 1\n");
     const fixtureChecks = readLesson().replace(/^[\s\S]*checks:\n/, "");
-    const cases = [
-      { check: quizCheck, id: "q", kind: "quiz" },
-      { check: bugHuntCheck, id: "hunt", kind: "bug-hunt" },
-    ];
-    for (const { check, id, kind } of cases) {
-      withChecks(`${fixtureChecks}${check("    attempts:\n      mentorAfter: 2\n")}`);
 
-      expect(issueMessages()).toEqual([
-        `checks.2.attempts: check "${id}" (${kind}): ready lessons need attempts.limit for quiz and bug-hunt checks`,
-      ]);
-    }
+    withChecks(`${fixtureChecks}${bugHuntCheck("    attempts:\n      mentorAfter: 2\n")}`);
+
+    expect(issueMessages()).toEqual([
+      'checks.2.attempts: check "hunt" (bug-hunt): ready lessons need attempts.limit for bug-hunt checks (ADR-0001 item 8)',
+    ]);
   });
 
   it("accepts a draft quiz without attempts.limit in a draft module", () => {
@@ -336,22 +347,45 @@ describe("check attempts", () => {
     expect(validateCourses(root).issues).toEqual([]);
   });
 
-  it("caps the limit of ready quiz and bug-hunt checks at 3", () => {
+  it("caps the quiz limit at 3 at every status", () => {
     validCourse();
     writeQuizFile(5);
+    write(`${L}/task.md`, Q_TASK);
+
+    withChecks(quizCheck(limitBlock(3)));
+    expect(validateCourses(root).issues).toEqual([]);
+
+    withChecks(quizCheck(limitBlock(4)));
+    expect(issueMessages()).toEqual([
+      'checks.0.attempts.limit: check "q" (quiz): attempts.limit (4) is above 3, the most scored submissions a quiz check may allow (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("reports a draft lesson whose quiz check has limit 4", () => {
+    validCourse();
+    asDraft();
+    // Referenced files are checked at every status, so the draft quiz check needs its file too.
+    write(`${L}/quiz.yaml`, "q: 1\n");
+
+    withChecks(quizCheck(limitBlock(4)));
+
+    expect(issueMessages()).toEqual([
+      'checks.0.attempts.limit: check "q" (quiz): attempts.limit (4) is above 3, the most scored submissions a quiz check may allow (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("caps the bug-hunt limit at 3 at every status", () => {
+    validCourse();
     write(`${L}/checks/answers.yaml`, "a: 1\n");
-    const cases = [
-      { check: quizCheck, id: "q", kind: "quiz", task: Q_TASK },
-      { check: bugHuntCheck, id: "hunt", kind: "bug-hunt", task: "# Task\n" },
-    ];
-    for (const { check, id, kind, task } of cases) {
-      write(`${L}/task.md`, task);
-      withChecks(check(limitBlock(3)));
+    write(`${L}/task.md`, "# Task\n");
+    for (const status of ["ready", "draft"]) {
+      if (status === "draft") asDraft();
+      withChecks(bugHuntCheck(limitBlock(3)));
       expect(validateCourses(root).issues).toEqual([]);
 
-      withChecks(check(limitBlock(4)));
+      withChecks(bugHuntCheck(limitBlock(4)));
       expect(issueMessages()).toEqual([
-        `checks.0.attempts.limit: check "${id}" (${kind}): attempts.limit (4) is above 3, the most scored submissions a quiz or bug-hunt may allow (ADR-0001 item 8)`,
+        'checks.0.attempts.limit: check "hunt" (bug-hunt): attempts.limit (4) is above 3, the most scored submissions a bug-hunt check may allow (ADR-0001 item 8)',
       ]);
     }
   });
@@ -437,7 +471,7 @@ ${bugHuntCheck(limitBlock(2))}`);
 
     expect(issueMessages()).toEqual([
       `checks.0: check "q" (quiz) has unknown key "attempt"; known keys: ${QUIZ_KEYS}`,
-      'checks.0.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz and bug-hunt checks',
+      'checks.0.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz checks (ADR-0015 item 5)',
     ]);
   });
 
@@ -703,6 +737,21 @@ const QF = `${L}/quiz.yaml`;
 /** Replaces the lesson's checks with one ready quiz check `q` at `passScore`. */
 function quizLesson(passScore = "0.8"): void {
   withChecks(quizCheck(limitBlock(3)).replace("passScore: 0.8", `passScore: ${passScore}`));
+}
+
+// The last option line `quizQuestion` writes; dropping it leaves a question with 3 options.
+const OPTION_D = "      - { id: d, text: Option D }\n";
+
+/**
+ * A ready lesson with quiz check `q` (limit 3) over a 5-question quiz.yaml in the key format, then `edit`
+ * applied to that file's text.
+ */
+function readyQuizWith(edit: (quiz: string) => string): void {
+  validCourse();
+  writeQuizFile(5);
+  write(QF, edit(readFileSync(join(root, QF), "utf8")));
+  write(TF, Q_TASK);
+  quizLesson();
 }
 
 const UNREADABLE =
@@ -1232,6 +1281,74 @@ describe("quiz file and quiz checks", () => {
     expect(issues).toEqual([
       { file: QF, message: 'questions.0.correct.0: correct "z" is no option id' },
     ]);
+  });
+
+  it("reports a question with 3 options", () => {
+    readyQuizWith((quiz) => quiz.replace(OPTION_D, ""));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([{ file: QF, message: 'question "q1": 3 options, needs 4' }]);
+  });
+
+  it("reports a multiple question with a 1-option key", () => {
+    readyQuizWith((quiz) => quiz.replace("type: single", "type: multiple"));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: 'question "q1": multiple key of 1 option, needs 2 or 3' },
+    ]);
+  });
+
+  it("reports a multiple key of 4 options", () => {
+    readyQuizWith((quiz) =>
+      quiz
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b, c, d]"),
+    );
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: 'question "q1": multiple key of 4 options, needs 2 or 3' },
+    ]);
+  });
+
+  it("reports a single key of 2 options", () => {
+    readyQuizWith((quiz) => quiz.replace("correct: [a]", "correct: [a, b]"));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([
+      { file: QF, message: "questions.0.correct: single needs exactly one correct, got 2" },
+    ]);
+  });
+
+  it("accepts a quiz in the format", () => {
+    readyQuizWith((quiz) =>
+      quiz
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b]")
+        .replace("type: single", "type: multiple")
+        .replace("correct: [a]", "correct: [a, b, c]"),
+    );
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([]);
+  });
+
+  it("does not check the key format of a draft lesson", () => {
+    validCourse();
+    asDraft();
+    writeQuizFile(5);
+    write(QF, readFileSync(join(root, QF), "utf8").replaceAll(OPTION_D, ""));
+    withChecks(quizCheck(""));
+
+    const issues = validateCourses(root).issues;
+
+    expect(issues).toEqual([]);
   });
 
   it("does not match the quiz file of a draft lesson against QuizFile", () => {

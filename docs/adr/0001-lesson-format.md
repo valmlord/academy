@@ -8,8 +8,9 @@
   #239 (Decision 2: several courses and the course id; Decision 6: id uniqueness per course);
   2026-12-01, #199 (Decision 9: command checks at run time, with a note on Decision 5; no format
   change); 2026-12-05, #224 (Decision 8: the quiz limit rule moves to ADR-0015, accepted 2026-12-22,
-  with the same values; no format change); 2026-12-17, #36 (Decision 6: quiz file shape). Status stays
-  Proposed until Stepan accepts.
+  with the same values; no format change); 2026-12-17, #36 (Decision 6: quiz file shape); 2026-12-22,
+  #354 (Decision 6: the quiz key format in ready lessons; Decision 8: the bug-hunt cap holds at every
+  status, wording only). Status stays Proposed until Stepan accepts.
 
 ## Context
 The methodologists produce lessons; the platform displays and checks them. If the format is not
@@ -53,7 +54,10 @@ agreement must be checked by a machine, not by text.
    - A quiz file that does not parse, or has no non-empty top-level `questions` list, is reported
      on that file, and its check's threshold is not compared.
    - In ready lessons the quiz file must match QuizFile in @academy/lesson-schema/schema. In every
-     lesson a quiz check's file is quiz.yaml and a lesson has at most one quiz check (#36).
+     lesson a quiz check's file is quiz.yaml and a lesson has at most one quiz check (#36). In ready
+     lessons every question of the quiz file is in the key format of ADR-0015 item 8: 4 options, a
+     `single` key of exactly 1 option and a `multiple` key of 2 or 3 options (amended 2026-12-22,
+     #354).
    - What counts as a threshold statement and how it is read are defined by
      `packages/lesson-schema/src/task-threshold.ts` and the fixture table in
      `packages/lesson-schema/test/task-threshold.test.ts`. Where this text and the code seem to
@@ -83,8 +87,8 @@ agreement must be checked by a machine, not by text.
    exhausted hidden-task budgets). Nothing resets the counter (not a lesson or workspace
    reset, not a mentor review).
    Rules: `mentorAfter` is below `limit` when both are set. A `bug-hunt` check has a `limit` of at most
-   3: score-only feedback was shown safe only within 3 scored submissions (module 00 design, #15
-   section 2.5.6), so a higher value needs a new analysis and a change of this ADR.
+   3 at every status: score-only feedback was shown safe only within 3 scored submissions (module 00
+   design, #15 section 2.5.6), so a higher value needs a new analysis and a change of this ADR.
    In a `ready` lesson every `bug-hunt` check declares `limit`.
    A `quiz` check's limit rules are ADR-0015's (item 5; amended 2026-12-05, #224; ADR-0015 accepted
    2026-12-22), with the same values as before. A `quiz` check's limit is at most 3 at every status.
