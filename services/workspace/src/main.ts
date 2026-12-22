@@ -12,12 +12,14 @@ import { fanOutStopHooks, type ServiceLog, WorkspaceManager } from "./manager.js
 import { Reconciler } from "./reconcile.js";
 import { sweepOrphanShells } from "./terminal/orphan-sweep.js";
 import { TerminalRegistry } from "./terminal/registry.js";
+import { terminateSocketsAfterShutdownGrace } from "./terminal/route.js";
 import { TranscriptStore } from "./transcripts/store.js";
 
 // Startup order: configuration (exit 1 naming the variable), the HTTP server (it listens even while Docker is
 // down, answering 503), then the timers, reconcile, and the sweep of terminal shells a crashed service left behind
 // (#125). SIGTERM and SIGINT clear the timers, close the check runner, which ends the response of
-// every running check, end terminal sessions with 1001, then close the server.
+// every running check, end terminal sessions with 1001, arm a `TERMINAL_SHUTDOWN_CLOSE_MS` deadline after which
+// every WebSocket still open is terminated, then close the server.
 //
 // The close waits for the response to every request the service has begun to handle, also while
 // that request's body is still arriving, until the response is handed to the system or its
@@ -32,8 +34,9 @@ import { TranscriptStore } from "./transcripts/store.js";
 // reading, never ends its request body or keeps its side open can hold it until it disconnects,
 // Node's keep-alive timeout closes its connection or the stop timeout kills the process (ADR-0013
 // item 9). A terminal's socket is waited for separately, until its peer answers the close frame or
-// leaves, or ws gives up. Work that still talks to Docker can keep the process alive after the
-// close.
+// leaves, at most `TERMINAL_SHUTDOWN_CLOSE_MS` (2 s, terminal/route.ts) after the sessions end; then
+// every WebSocket still open is terminated. Work that still talks to Docker can keep the process
+// alive after the close.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
@@ -165,6 +168,7 @@ async function main(): Promise<void> {
     for (const timer of timers) clearInterval(timer);
     checks.stopAll();
     terminals.closeAll();
+    terminateSocketsAfterShutdownGrace(app);
     void app.close().then(() => {
       process.exitCode = 0;
     });

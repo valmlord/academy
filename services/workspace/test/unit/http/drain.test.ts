@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CheckLine } from "../../../src/checks/lines.js";
 import type { CheckRouteDeps } from "../../../src/checks/route.js";
 import type { CourseLessons } from "../../../src/course/lessons.js";
+import {
+  TERMINAL_SHUTDOWN_CLOSE_MS,
+  terminateSocketsAfterShutdownGrace,
+} from "../../../src/terminal/route.js";
 import { type Deferred, deferred, flush } from "../../support/fake-check.js";
 import {
   TEST_COURSE,
@@ -317,4 +321,35 @@ describe("the close of a listening app", () => {
     expect(outcome).toBe(CLOSED);
     expect(responsesIn(client.received())).toEqual([{ status: 200, isComplete: true }]);
   });
+});
+
+describe("the shutdown of a listening app with a terminal open", () => {
+  it(
+    "closes the server within the shutdown grace when a terminal peer never answers the 1001 close frame",
+    async () => {
+      const built = await listeningApp();
+      await built.manager.ensure({
+        userId: "user-1",
+        courseId: "course-a",
+        lessonId: "with-workspace",
+      });
+      const client = await rawClient(built);
+      client.socket.write(requestHead("GET", `${W}/terminal`, AUTH_HEADER + UPGRADE_HEADERS));
+      // ws writes the 101 before `wsHandler` runs, so only this frame shows a session.
+      await vi.waitFor(() => expect(client.received()).toContain('"t":"attached"'));
+
+      built.terminals.closeAll();
+      terminateSocketsAfterShutdownGrace(built.app);
+      const { closing } = await beginClose(built);
+      const outcome = await Promise.race([
+        Promise.all([closing, client.closed]).then(() => CLOSED),
+        sleep<typeof HELD>(TERMINAL_SHUTDOWN_CLOSE_MS + 1_000, HELD),
+      ]);
+
+      expect(outcome).toBe(CLOSED);
+      // FIN and the close opcode, a 23-byte payload, code 1001 and its reason: the frame left unanswered.
+      expect(client.received()).toContain("\x88\x17\x03\xe9service shutting down");
+    },
+    TERMINAL_SHUTDOWN_CLOSE_MS + 5_000,
+  );
 });

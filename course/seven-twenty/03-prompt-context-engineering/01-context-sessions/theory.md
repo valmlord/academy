@@ -126,7 +126,7 @@ consider starting with a brand new context window rather than using compaction".
 - Ждать, что системные инструкции переживут compaction.
 - Третья поправка вместо `/clear` и нового промпта.
 
-## Что в практике
+## Что в квизе
 
 Квиз `context-sessions-quiz`: техника под задачу, параметры очистки, compaction, память и новая
 сессия в пунктах экзамена.

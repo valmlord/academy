@@ -28,11 +28,19 @@ export const Source = z.object({
 });
 
 /**
- * Most scored submissions a quiz or bug-hunt check may allow. #15 section 2.5.6 item 6 shows score-only
- * feedback safe only within 3 scored submissions, and every guessing rate in that design is computed for
- * this number, so raising it needs a new analysis and a change of ADR-0001 item 8, not a YAML edit.
+ * Most scored submissions a bug-hunt check may allow. #15 section 2.5.6 item 6 shows score-only feedback
+ * safe only within 3 scored submissions, and every guessing rate in that design is computed for this
+ * number, so raising it needs a new analysis and a change of ADR-0001 item 8, not a YAML edit. apps/web
+ * still caps quiz sends with it, same value, until a follow-up switches send.ts to `QUIZ_SUBMISSION_CAP`.
  */
 export const SCORE_ONLY_SUBMISSION_CAP = 3;
+
+/**
+ * Most scored submissions a quiz check may allow (ADR-0015 item 5). Every guessing rate of ADR-0015 is
+ * computed for this number, so changing it needs the rates recomputed and a change of ADR-0015
+ * (item 10), not a YAML edit.
+ */
+export const QUIZ_SUBMISSION_CAP = 3;
 
 // Strict so that a typo inside the block (`maxFaild`) is an error at every status, never a silent "no cap".
 const Attempts = z.strictObject({
@@ -187,8 +195,10 @@ export const QuizQuestion = z
 export type QuizQuestion = z.infer<typeof QuizQuestion>;
 
 /**
- * The quiz file of a quiz check (ADR-0001 item 6 as amended by #36). A `multiple` question with one correct
- * option is valid: the course has such questions, and the learner still has to leave the others unticked.
+ * The shape of the quiz file of a quiz check (ADR-0001 item 6 as amended by #36), which the web also parses
+ * at run time for every lesson. A `multiple` question with one correct option is a valid shape; the key
+ * format the quiz rates assume (4 options, a `multiple` key of 2 or 3) is checked for ready lessons by
+ * content:validate (`quizKeyFormatIssues`, ADR-0015 item 8), not here.
  */
 export const QuizFile = z
   .strictObject({
@@ -206,6 +216,18 @@ export const QuizFile = z
     }
   });
 export type QuizFile = z.infer<typeof QuizFile>;
+
+interface SubmissionLimitRule {
+  readonly cap: number;
+  readonly source: string;
+}
+
+// The kinds whose checks give score-only feedback: their limit is capped at every status and must be
+// declared in ready lessons. Quiz and bug-hunt cite different ADRs so that each can change without the other.
+const SUBMISSION_LIMIT_RULES: Partial<Record<Check["kind"], SubmissionLimitRule>> = {
+  quiz: { cap: QUIZ_SUBMISSION_CAP, source: "ADR-0015 item 5" },
+  "bug-hunt": { cap: SCORE_ONLY_SUBMISSION_CAP, source: "ADR-0001 item 8" },
+};
 
 export const LessonType = z.enum([
   "theory",
@@ -251,12 +273,12 @@ export const Lesson = z
         });
       }
       l.checks.forEach((c, index) => {
-        const isScoreOnly = c.kind === "quiz" || c.kind === "bug-hunt";
-        if (isScoreOnly && c.attempts?.limit === undefined) {
+        const rule = SUBMISSION_LIMIT_RULES[c.kind];
+        if (rule !== undefined && c.attempts?.limit === undefined) {
           ctx.addIssue({
             code: "custom",
             path: ["checks", index, "attempts"],
-            message: `check "${c.id}" (${c.kind}): ready lessons need attempts.limit for quiz and bug-hunt checks`,
+            message: `check "${c.id}" (${c.kind}): ready lessons need attempts.limit for ${c.kind} checks (${rule.source})`,
           });
         }
       });
@@ -279,12 +301,12 @@ export const Lesson = z
           message: `check "${c.id}": mentorAfter (${mentorAfter}) must be below limit (${limit}), the check closes at its limit`,
         });
       }
-      const isScoreOnly = c.kind === "quiz" || c.kind === "bug-hunt";
-      if (isScoreOnly && limit !== undefined && limit > SCORE_ONLY_SUBMISSION_CAP) {
+      const rule = SUBMISSION_LIMIT_RULES[c.kind];
+      if (rule !== undefined && limit !== undefined && limit > rule.cap) {
         ctx.addIssue({
           code: "custom",
           path: ["checks", index, "attempts", "limit"],
-          message: `check "${c.id}" (${c.kind}): attempts.limit (${limit}) is above ${SCORE_ONLY_SUBMISSION_CAP}, the most scored submissions a quiz or bug-hunt may allow (ADR-0001 item 8)`,
+          message: `check "${c.id}" (${c.kind}): attempts.limit (${limit}) is above ${rule.cap}, the most scored submissions a ${c.kind} check may allow (${rule.source})`,
         });
       }
     });

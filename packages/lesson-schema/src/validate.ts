@@ -286,12 +286,50 @@ function missingSentenceIssue(quiz: QuizQuestions): string {
   return `${missing}; ${requirementText(quiz.check, quiz.questionCount)}`;
 }
 
+// The key format of ADR-0015 item 8: every guessing rate in its Context is computed for 4 options per
+// question and a `multiple` key of 2 or 3, so a ready quiz outside it has no computed rate.
+const QUIZ_OPTION_COUNT = 4;
+const MULTIPLE_KEY_MIN = 2;
+const MULTIPLE_KEY_MAX = 3;
+
+function optionCountText(count: number): string {
+  return count === 1 ? "1 option" : `${count} options`;
+}
+
+/**
+ * Messages for the questions of a quiz file outside the key format of ADR-0015 item 8, in question order.
+ * Only what `QuizFile` leaves open: the option count and the size of a `multiple` key. A `single` key of
+ * one option and key ids among option ids are `QuizQuestion`'s, so no question is reported twice.
+ */
+function quizKeyFormatIssues(quiz: QuizFile): string[] {
+  const messages: string[] = [];
+  for (const question of quiz.questions) {
+    const optionCount = question.options.length;
+    if (optionCount !== QUIZ_OPTION_COUNT) {
+      messages.push(
+        `question "${question.id}": ${optionCountText(optionCount)}, needs ${QUIZ_OPTION_COUNT}`,
+      );
+    }
+    const keySize = question.correct.length;
+    if (
+      question.type === "multiple" &&
+      (keySize < MULTIPLE_KEY_MIN || keySize > MULTIPLE_KEY_MAX)
+    ) {
+      messages.push(
+        `question "${question.id}": multiple key of ${optionCountText(keySize)}, needs ${MULTIPLE_KEY_MIN} or ${MULTIPLE_KEY_MAX}`,
+      );
+    }
+  }
+  return messages;
+}
+
 /**
  * Issues for the quiz files and thresholds of a ready lesson (ADR-0001 item 6): quiz files without a
- * usable question count or that do not match `QuizFile` (check order), then each task.md statement that
- * disagrees with the server's required count or cannot be read (text order), then each quiz check without
- * its own sentence. A file without a usable count is reported once, for that, and not matched against
- * `QuizFile`, whose issues would only restate it.
+ * usable question count, that do not match `QuizFile`, or whose questions are outside the key format of
+ * ADR-0015 item 8 (check order), then each task.md statement that disagrees with the server's required
+ * count or cannot be read (text order), then each quiz check without its own sentence. A file without a
+ * usable count is reported once, for that, and not matched against `QuizFile`, whose issues would only
+ * restate it; a file that does not match `QuizFile` is not checked for the key format until it does.
  */
 function quizThresholdIssues(
   lessonDir: string,
@@ -309,7 +347,13 @@ function quizThresholdIssues(
     }
     if (read.ok) {
       const parsed = QuizFile.safeParse(read.value);
-      if (!parsed.success) issues.push(...zodIssues(quizFile, parsed.error));
+      if (!parsed.success) {
+        issues.push(...zodIssues(quizFile, parsed.error));
+      } else {
+        for (const message of quizKeyFormatIssues(parsed.data)) {
+          issues.push({ file: quizFile, message });
+        }
+      }
     }
     quizzes.push({ check, questionCount: read.ok ? read.questionCount : undefined });
   }
