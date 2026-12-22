@@ -339,58 +339,12 @@ jobs:
           if docker image inspect academy-workspace:ci-cache >/dev/null 2>&1; then
             docker image rm academy-workspace:ci-cache || echo "workspace image cache: cleanup item 4 failed (exit $?)"
           fi
-      # #201, #204: an added or removed interface address can make Chromium flush its socket pools
-      # (ERR_NETWORK_CHANGED), and every container start and stop adds or removes a fe80:: address on its host-side
-      # veth. This installs the opt-in udev rule of README.md, so the netlink guard below proves it on a Linux host.
-      # Before `up`: veths made at `up` are deleted inside the guard window (service-down, the fixture-root web).
-      # Bridges keep IPv6: they get carrier at `up`, before the window, and none is made inside it. Fails closed:
-      # the norule pair shows that a new interface on this runner gets IPv6 without the rule, the vethrule pair
-      # that udevd loaded the rule and applies it. A guard red with `veth... inet6` lines means the rule lost the
-      # race: not a flake, do not rerun; the recovery is in the #204 pull request description.
-      - name: install the veth IPv6 udev rule and check that udevd applies it
-        shell: bash
-        timeout-minutes: 2
-        run: |
-          rule=10-academy-veth-no-ipv6.rules
-          if ! state=$(systemctl is-active systemd-udevd); then
-            echo "veth udev rule: systemd-udevd is ${state:-not known to systemctl}, not active; nothing would apply the rule"
-            exit 1
-          fi
-          echo "veth udev rule: systemd-udevd $state"
-          udevadm --version
-          sudo install -m 0644 "scripts/udev/$rule" "/etc/udev/rules.d/$rule"
-          udevadm verify "/etc/udev/rules.d/$rule"
-          sudo udevadm control --reload
-          # norule first: udevd reads add events in the kernel's order, so once the vethrule pair is done, the norule
-          # events are already queued, and settle below waits for them.
-          sudo ip link add norule0 type veth peer name norule1
-          sudo ip link add vethrule0 type veth peer name vethrule1
-          rule_applied() {
-            [ "$(cat /proc/sys/net/ipv6/conf/vethrule0/disable_ipv6)" = 1 ] &&
-              [ "$(cat /proc/sys/net/ipv6/conf/vethrule1/disable_ipv6)" = 1 ]
-          }
-          # udevd handles add events on its own schedule; 50 polls of 0.1 s give it 5 s. Not a timing measurement:
-          # whether the write lands before carrier is what the guard decides.
-          polls=0
-          until rule_applied || [ "$polls" -ge 50 ]; do
-            sleep 0.1
-            polls=$((polls + 1))
-          done
-          # The norule values count only once udevd has handled every queued event; settle exits non-zero after 10 s.
-          sudo udevadm settle --timeout=10
-          values=""
-          for dev in vethrule0 vethrule1 norule0 norule1; do
-            value=$(cat "/proc/sys/net/ipv6/conf/$dev/disable_ipv6")
-            echo "veth udev rule: $dev disable_ipv6=$value"
-            values="$values $dev=$value"
-          done
-          sudo ip link del vethrule0
-          sudo ip link del norule0
-          if [ "$values" != " vethrule0=1 vethrule1=1 norule0=0 norule1=0" ]; then
-            echo "veth udev rule: want vethrule0/1=1 and norule0/1=0; the rule is not applied, or IPv6 is already off"
-            exit 1
-          fi
-          echo "veth udev rule: applied to new veth* interfaces only"
+      # #201: an added or removed interface address can make Chromium flush its socket pools (ERR_NETWORK_CHANGED).
+      # Interfaces created in the runner's (host) network namespace from here on (bridges and host-side veths) get no
+      # IPv6, so a workspace veth that comes up adds no fe80:: address there. The setting is per namespace: container
+      # namespaces keep their own. `default`, not `all`: `all` would also take ::1 off lo and IPv6 off eth0.
+      - name: no IPv6 on interfaces created in the runner's (host) network namespace from here on
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: docker compose ps
       # The job's COMPOSE_FILE names compose.e2e-hold.yaml: web must have started with the hold on. Its refusal next
