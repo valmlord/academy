@@ -10,12 +10,10 @@ import {
   quizFlaggedListTitle,
   quizPreviousLabel,
   quizQuestionHeading,
-  quizRetryLine,
   quizSendErrorTitle,
   quizSendingLabel,
   quizSendLabel,
   quizSummaryHeading,
-  quizToFirstLabel,
   quizUnansweredListTitle,
   quizUnansweredTitle,
   signInAgainFirstReason,
@@ -28,10 +26,11 @@ import type { QuizSession } from "./use-quiz-session";
 /** The summary view's id: the focus moves look its heading up inside it. */
 export const QUIZ_SUMMARY_VIEW_ID = "quiz-summary-view";
 
-// The pre-send summary (quiz.md "Views and navigation (#517)", README "Exam screen"): "Назад", the retry line
-// after a failed attempt, the unanswered and flagged questions as entries, then the send. A named section, so
-// a region while it shows. While a send is going every control here is aria-disabled, and the session ignores
-// the press.
+// The exam's pre-send summary (quiz.md "Views and navigation (#517)", README "Exam screen"):
+// "Предыдущий вопрос", the unanswered and flagged questions as entries, then the send. The retry
+// line and "Пройти заново" sit in the result block above (A525-7). A named section, so a region
+// while it shows. While a send is going every control here is aria-disabled, and the session
+// ignores the press.
 export function QuizSummaryView({
   view,
   session,
@@ -40,10 +39,8 @@ export function QuizSummaryView({
   session: QuizSession;
 }): ReactElement {
   const headingId = useId();
-  const reasonId = useId();
   const total = view.questions.length;
   const isSending = session.status === "sending";
-  const isSessionExpired = session.status === "session-expired";
   const isRetry = isRetryShown(view, session.isRefused);
   const unanswered = unansweredIndexes(view, session.answers);
   const flagged = flaggedIndexes(view, session.flags);
@@ -65,42 +62,13 @@ export function QuizSummaryView({
           {quizPreviousLabel}
         </Button>
       </div>
-      {isRetry ? (
-        <div className="quiz-summary-retry">
-          <p>{quizRetryLine}</p>
-          <Button
-            type="button"
-            aria-disabled={isSending || undefined}
-            onClick={() => session.showQuestion(0, "heading")}
-          >
-            {quizToFirstLabel}
-          </Button>
-        </div>
-      ) : null}
       {isBlocked ? (
-        <FocusableAlert
-          focusTarget="error-summary"
-          icon="destructive"
-          variant="destructive"
-          title={quizUnansweredTitle(unanswered.length)}
-          lines={[]}
-        >
-          {/* One entry per line, as the prototype's blocked-summary shots show (proto.css `.alert-links`). Its row-wrap
-              rule for button entries (proto.css:352) is not ported. */}
-          <ul role="list" className="flex flex-col gap-1 group-has-[>svg]/alert:col-start-2">
-            {view.questions.map((question, index) =>
-              unanswered.includes(index) ? (
-                <li key={question.id}>
-                  <SummaryEntry
-                    label={quizErrorEntry(index + 1, total, question.type)}
-                    isLocked={isSending}
-                    onPress={() => toQuestion(index)}
-                  />
-                </li>
-              ) : null,
-            )}
-          </ul>
-        </FocusableAlert>
+        <QuizErrorSummary
+          view={view}
+          unanswered={unanswered}
+          isLocked={isSending}
+          onEntry={toQuestion}
+        />
       ) : null}
       {!isBlocked && unanswered.length > 0 ? (
         <SummaryList
@@ -127,37 +95,108 @@ export function QuizSummaryView({
         />
       ) : null}
       <div className="quiz-summary-send">
-        {session.status === "send-error" ? (
-          <FocusableAlert
-            focusTarget="send-error"
-            icon="destructive"
-            variant="destructive"
-            title={quizSendErrorTitle}
-            lines={[]}
-          />
-        ) : null}
-        <Button
-          type="button"
-          variant={isRetry ? "secondary" : "default"}
-          aria-disabled={isSending || isSessionExpired || undefined}
-          aria-busy={isSending || undefined}
-          aria-describedby={isSessionExpired ? reasonId : undefined}
-          // Safari does not focus a clicked button, and the busy label must be where focus is (R1).
-          onClick={(event) => {
-            event.currentTarget.focus();
-            session.send();
-          }}
-        >
-          {isSending ? <Spinner role={undefined} aria-label={undefined} aria-hidden /> : null}
-          {isSending ? quizSendingLabel : quizSendLabel}
-        </Button>
-        {isSessionExpired ? (
-          <p id={reasonId} className="text-sm text-muted-foreground">
-            {signInAgainFirstReason}
-          </p>
-        ) : null}
+        <QuizSendError session={session} />
+        <QuizSendButton session={session} isSecondary={isRetry} />
       </div>
     </section>
+  );
+}
+
+/**
+ * "Ответьте на все вопросы: осталось U" with one entry per unanswered question, each opening its
+ * question with focus on the first option; it takes focus after a blocked send.
+ */
+export function QuizErrorSummary({
+  view,
+  unanswered,
+  isLocked,
+  onEntry,
+}: {
+  view: QuizView;
+  unanswered: readonly number[];
+  isLocked: boolean;
+  onEntry(index: number): void;
+}): ReactElement {
+  const total = view.questions.length;
+  return (
+    <FocusableAlert
+      focusTarget="error-summary"
+      icon="destructive"
+      variant="destructive"
+      title={quizUnansweredTitle(unanswered.length)}
+      lines={[]}
+    >
+      {/* One entry per line, as the prototype's blocked-summary shots show (proto.css
+          `.alert-links`). Its row-wrap rule for button entries (proto.css:352) is not ported. */}
+      <ul role="list" className="flex flex-col gap-1 group-has-[>svg]/alert:col-start-2">
+        {view.questions.map((question, index) =>
+          unanswered.includes(index) ? (
+            <li key={question.id}>
+              <SummaryEntry
+                label={quizErrorEntry(index + 1, total, question.type)}
+                isLocked={isLocked}
+                onPress={() => onEntry(index)}
+              />
+            </li>
+          ) : null,
+        )}
+      </ul>
+    </FocusableAlert>
+  );
+}
+
+/** The send error, focused when a send fails; nothing otherwise. */
+export function QuizSendError({ session }: { session: QuizSession }): ReactElement | null {
+  if (session.status !== "send-error") return null;
+  return (
+    <FocusableAlert
+      focusTarget="send-error"
+      icon="destructive"
+      variant="destructive"
+      title={quizSendErrorTitle}
+      lines={[]}
+    />
+  );
+}
+
+/**
+ * "Отправить ответы", busy while a send goes. Secondary while the result block offers "Пройти
+ * заново", so the view keeps one default Button: changing the answers is the designed next step
+ * there.
+ */
+export function QuizSendButton({
+  session,
+  isSecondary,
+}: {
+  session: QuizSession;
+  isSecondary: boolean;
+}): ReactElement {
+  const reasonId = useId();
+  const isSending = session.status === "sending";
+  const isSessionExpired = session.status === "session-expired";
+  return (
+    <>
+      <Button
+        type="button"
+        variant={isSecondary ? "secondary" : "default"}
+        aria-disabled={isSending || isSessionExpired || undefined}
+        aria-busy={isSending || undefined}
+        aria-describedby={isSessionExpired ? reasonId : undefined}
+        // Safari does not focus a clicked button, and the busy label must be where focus is (R1).
+        onClick={(event) => {
+          event.currentTarget.focus();
+          session.send();
+        }}
+      >
+        {isSending ? <Spinner role={undefined} aria-label={undefined} aria-hidden /> : null}
+        {isSending ? quizSendingLabel : quizSendLabel}
+      </Button>
+      {isSessionExpired ? (
+        <p id={reasonId} className="text-sm text-muted-foreground">
+          {signInAgainFirstReason}
+        </p>
+      ) : null}
+    </>
   );
 }
 

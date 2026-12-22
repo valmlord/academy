@@ -14,13 +14,20 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   moduleUncountedLessonsNote,
-  noCountedCheckNote,
+  openQuizLabel,
+  practiceGatedReason,
+  quizNextLabel,
+  quizPreviousLabel,
+  quizRetryLabel,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
   regionKeyHintParts,
   runnerErrorChecksNote,
   signInAgainFirstReason,
+  stepLinkLabels,
+  stepTitle,
+  taskBlockLabel,
 } from "./copy";
 
 // The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
@@ -106,12 +113,6 @@ describe("lesson checks tab copy", () => {
       row: "Проверки",
     },
     {
-      id: "U-copy-2d",
-      constant: "noCountedCheckNote",
-      text: noCountedCheckNote,
-      row: "Платформа пока не проверяет этот урок, поэтому он не входит в прогресс курса",
-    },
-    {
       id: "U-copy-2e",
       constant: "checksEmptyText",
       text: checksEmptyText,
@@ -129,9 +130,54 @@ describe("lesson checks tab copy", () => {
       text: signInAgainFirstReason,
       row: "Сначала войдите снова",
     },
+    {
+      id: "U-copy-q1",
+      constant: "quizPreviousLabel",
+      text: quizPreviousLabel,
+      row: "Предыдущий вопрос",
+    },
+    {
+      id: "U-copy-q2",
+      constant: "quizNextLabel",
+      text: quizNextLabel,
+      row: "Следующий вопрос",
+    },
+    {
+      id: "U-copy-q3",
+      constant: "quizRetryLabel",
+      text: quizRetryLabel,
+      row: "Пройти заново",
+    },
+    {
+      id: "U-copy-q4",
+      constant: "taskBlockLabel",
+      text: taskBlockLabel,
+      row: "Задание",
+    },
+    {
+      id: "U-copy-q5",
+      constant: "practiceGatedReason",
+      text: practiceGatedReason,
+      row: "Практика откроется, когда квиз будет пройден или закрыт",
+    },
+    {
+      id: "U-copy-p1",
+      constant: "openQuizLabel",
+      text: openQuizLabel,
+      row: "Открыть квиз",
+    },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);
   });
+});
+
+describe("step titles", () => {
+  it.each(["theory", "quiz", "practice"] as const)(
+    "names the %s step by its link label before the lesson title",
+    (step) => {
+      expect(stepTitle(step, "Hooks")).toBe(`${stepLinkLabels[step]}: Hooks`);
+    },
+  );
 });
 
 describe("moduleUncountedLessonsNote", () => {

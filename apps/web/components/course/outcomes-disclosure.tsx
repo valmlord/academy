@@ -14,8 +14,9 @@ export interface OutcomesDisclosureProps {
 
 // design/pages/catalog Components "Collapsible", proto.css `.outcomes`: the trigger is a ghost sm Button inside the
 // heading, closed on load; the list stays in the DOM as `hidden`, so `aria-controls` names it in both states (the
-// app's disclosure pattern, components/lesson/outcomes.tsx says why not the Radix Collapsible). The negative
-// margin lines the trigger's text up with the column (proto `:is(h2, h3) > .collapsible-trigger`).
+// app's disclosure pattern). Not the Radix Collapsible: Radix 1.2.1 sets aria-controls only while open and unmounts
+// the closed content. The negative margin lines the trigger's text up with the column (proto
+// `:is(h2, h3) > .collapsible-trigger`).
 export function OutcomesDisclosure({
   id,
   headingLevel,

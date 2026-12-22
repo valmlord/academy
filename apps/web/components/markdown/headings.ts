@@ -6,12 +6,13 @@ import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import type { LessonTextKind } from "@/lib/course/text";
 
-// One remark plugin decides the heading levels for the rendered lesson and for its table of contents, so
-// the two cannot drift. The page's h1 is the lesson title and the tab panels sit under it, so lesson headings
-// start at h2:
-//   theory: a leading "# <title>" repeats the page h1 and is dropped; any other depth 1 or 2 is h2, 3 is
-//           h3, 4-6 are h4; every h2 gets id "sec-<n>" and tabIndex -1 as a focus target of the contents;
-//   task:   1 is h2, 2 is h3, 3-6 are h4 (#30 design notes, D3).
+// One remark plugin decides the heading levels for the rendered lesson and for its table of
+// contents, so the two cannot drift. The page's h1 is the lesson title and the tab panels sit under
+// it, so lesson headings start at h2: theory: a leading "# <title>" repeats the page h1 and is
+// dropped; any other depth 1 or 2 is h2, 3 is h3, 4-6 are h4; every h2 gets id "sec-<n>" and
+// tabIndex -1 as a focus target of the contents; task:   1 is h2, 2 is h3, 3-6 are h4 (#30 design
+// notes, D3); in the quiz step's "Задание" block a leading "# Задание: ..." is dropped too, because
+// the block's own h2 already says "Задание" (A525-17).
 
 export interface Section {
   id: string;
@@ -37,12 +38,14 @@ const TASK_DEPTH: Record<Heading["depth"], Heading["depth"]> = {
 
 export function remarkLessonHeadings({
   kind,
+  isTitleDropped = kind === "theory",
 }: {
   kind: LessonTextKind;
+  isTitleDropped?: boolean;
 }): (tree: Root) => undefined {
   return (tree: Root): undefined => {
     const [first] = tree.children;
-    if (kind === "theory" && first?.type === "heading" && first.depth === 1) {
+    if (isTitleDropped && first?.type === "heading" && first.depth === 1) {
       tree.children.shift();
     }
     const depths = kind === "theory" ? THEORY_DEPTH : TASK_DEPTH;

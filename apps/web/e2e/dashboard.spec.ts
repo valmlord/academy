@@ -4,6 +4,7 @@ import {
   darkSchemeLabel,
   durationLabel,
   homeTitle,
+  moduleNavigationLabel,
   moduleProgressLabel,
   moduleUncountedLessonsNote,
   myCoursesTitle,
@@ -17,13 +18,16 @@ import {
   signInAgainLabel,
   skipLinkLabel,
   startLessonLabel,
+  stepNextLabel,
+  stepTitle,
 } from "../lib/copy";
 import { lessonLineTitle, moduleHeading } from "../lib/course/line-text";
 import type { LessonNode, ModuleNode } from "../lib/course/read";
 import { isLessonVisible } from "../lib/course/view";
+import { hasStep } from "../lib/lesson-steps/steps";
 import { countedCheckCount } from "../lib/progress/rules";
-import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
-import { repoCatalog, repoCourse, repoCourses, repoDashboard } from "./course";
+import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
+import { repoCatalog, repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { sidebarLink } from "./frame";
 import {
@@ -356,17 +360,20 @@ test("the Card and top bar walk announces the lesson title, then the home title 
   const start = card.getByRole("link", { name: startLessonLabel });
   await waitForHydration(start, "the Card link hydrated before the click");
   await start.click();
-  await page.waitForURL(lessonPath(dashboard.courseId, next.id));
+  // The first-run Card links the bare lesson URL, which redirects a lesson not started to its theory step.
+  await page.waitForURL(lessonStepPath(dashboard.courseId, next.id, "theory"));
+  const theoryTitle = stepTitle("theory", next.title);
 
   // Polled: the announcer can speak frames after the commit (#400). The dashboard's own state
-  // cannot pass: no announcement yet, and the home title.
-  await expect.poll(heard).toEqual({ announced: [next.title], title: next.title });
+  // cannot pass: no announcement yet, and the home title. The redirect's interim commit has no
+  // title and no h1, so it announces nothing the recorder keeps.
+  await expect.poll(heard).toEqual({ announced: [theoryTitle], title: theoryTitle });
 
   // A lesson page has no sidebar: the brand link is its one link to / in view.
   await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();
   await page.waitForURL("/");
 
-  await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
+  await expect.poll(heard).toEqual({ announced: [theoryTitle, homeTitle], title: homeTitle });
 });
 
 interface Walk {
@@ -378,6 +385,7 @@ interface Walk {
 
 const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }[] = [
   {
+    // The Card links the bare URL, which is what it prefetches; the redirect then lands on the theory step.
     name: "from the dashboard to the next lesson",
     walkOn: async (page) => {
       const { courseId, next } = await repoDashboard();
@@ -387,7 +395,27 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
         from: "/",
         path: lessonPath(courseId, next.id),
         link: card.getByRole("link", { name: startLessonLabel }),
-        title: next.title,
+        title: stepTitle("theory", next.title),
+      };
+    },
+  },
+  {
+    // A step URL's own prefetch failing: the rail's Далее on the theory step of a lesson with a quiz.
+    name: "from the theory step to the quiz step by Далее",
+    walkOn: async (page) => {
+      const { courseId, next } = await repoDashboard();
+      if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+      const lesson = (await repoLessons()).find((candidate) => candidate.view.id === next.id);
+      if (lesson === undefined || !hasStep(lesson.steps, "quiz")) {
+        throw new Error(`the next lesson ${next.id} needs a quiz step for this walk`);
+      }
+      return {
+        from: lessonStepPath(courseId, next.id, "theory"),
+        path: lessonStepPath(courseId, next.id, "quiz"),
+        link: page
+          .getByRole("navigation", { name: moduleNavigationLabel })
+          .getByRole("link", { name: stepNextLabel, exact: true }),
+        title: stepTitle("quiz", next.title),
       };
     },
   },

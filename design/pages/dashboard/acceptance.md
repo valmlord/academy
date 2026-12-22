@@ -54,7 +54,8 @@ of that course with each lesson's status (F32). Other courses are one click away
 ## Layout and breakpoints
 
 `.app[data-shell="frame"]`: header, "Уведомления", `.frame` with the sidebar and `main.page > .column`
-(README "Frame and step layout"). In `main`, `space-10` apart: h1 "Главная"; the Card; the course summary (the course
+(README "Frame and step layout"). In `main`, `space-10` apart: h1 "Главная"; the Card (when one shows: not in the course or root error, the no-lessons
+Empty, loading, or when no listed course counts a lesson); the course summary (the course
 line, then "Мои курсы" at its end, wrapping under it when narrow); "Программа обучения" (h2) with one group per module,
 `space-8` apart: h3 "NN. Module title", the module line (at most 20rem wide), the lesson lines.
 
@@ -74,6 +75,7 @@ line, then "Мои курсы" at its end, wrapping under it when narrow); "Пр
 | Badge | "Следующий урок" (default variant) |
 | Alert | the course error (destructive), title h2 `tabindex="-1"`, "Повторить" in `.alert-actions` |
 | Empty | no visible lesson: course name, "В курсе пока нет готовых уроков", the link "Мои курсы" |
+| Skeleton | the loading state, notes-only: seven Skeletons, a Card of three and four lines below it, in one `aria-hidden` wrapper |
 | Sheet, Toggle, DropdownMenu | the frame: "Меню", "Тёмное оформление", the user menu (README "Header rules") |
 | custom sidebar `nav` | "Главная" (`aria-current="page"`), "Мои курсы", the course names under it |
 
@@ -81,8 +83,8 @@ line, then "Мои курсы" at its end, wrapping under it when narrow); "Пр
 
 | State | Anchor | What shows | Data |
 |-------|--------|------------|------|
-| default | `#state-default` | Card with "02. Устройство агента: цикл, харнесс, инструменты, MCP", its first outcome, "около 60 мин", "Продолжить"; "Пройдено уроков: 1 из 37"; the program: 00/01 "Пройден", 00/02 "В процессе" with "Следующий урок", the rest "Не начат"; module lines "1 из 6 уроков", "0 из 7 уроков", ... | next lesson started (R5) |
-| first-run | `#state-first-run` | Card with "01. Модель, уровень ризонинга и локальные модели", "Начать"; "Пока нет пройденных уроков" with the bar at 0 (`aria-valuetext` "0 из 37"); every module line "0 из M уроков"; 00/01 marked "Следующий урок" | no progress row |
+| default | `#state-default` | Card with "Устройство агента: цикл, харнесс, инструменты, MCP", its first outcome, "около 60 мин", "Продолжить"; "Пройдено уроков: 1 из 37"; the program: 00/01 "Пройден", 00/02 "В процессе" with "Следующий урок", the rest "Не начат"; module lines "1 из 6 уроков", "0 из 7 уроков", ... | next lesson started (R5) |
+| first-run | `#state-first-run` | Card with "Модель, уровень ризонинга и локальные модели", "Начать"; "Пока нет пройденных уроков" with the bar at 0 (`aria-valuetext` "0 из 37"); every module line "0 из M уроков"; 00/01 marked "Следующий урок" | no progress row |
 | all-done | `#state-all-done` | the end Card "Все уроки, которые проверяет платформа, пройдены" with "Открыть курс"; "Пройдено уроков: 37 из 37"; every line "Пройден", no "Следующий урок" | every counted lesson passed |
 | no-lessons | `#state-no-lessons` | no Card, no course line, no program: the Empty with the course name, "В курсе пока нет готовых уроков" and "Мои курсы" | no visible lesson in any course |
 | error | `#state-error` | the course error in the place of the Card, the course line and the program; "Повторить" | the Card course cannot be read |
@@ -90,14 +92,19 @@ line, then "Мои курсы" at its end, wrapping under it when narrow); "Пр
 Notes-only cases (not drawn):
 - Root cannot be read: the same Alert with the title "Не удалось загрузить курсы" (h2, `tabindex="-1"`); the sidebar
   shows "Главная" and "Мои курсы" only (F30 error states).
-- Progress cannot be read: the Card reads "Продолжить" or "Начать" on the course's first counted lesson with the line
-  "Прогресс недоступен, показан первый урок" (an `.icon-note` in the Card); the course line becomes "Прогресс
-  недоступен" (`.icon-note`, no bar); the program shows no module lines, no status icons, no labels and no "Следующий
+- Progress cannot be read: the Card reads "Начать" on the first counted lesson of the first listed course that counts
+  one (no lesson reads as started without progress) with the line "Прогресс недоступен, показан первый урок" (an
+  `.icon-note` in the Card); when no listed course counts a lesson, no Card. The course line becomes "Прогресс
+  недоступен" (a course with a counted lesson; otherwise its content line, Precedence) (`.icon-note`, no bar); the program shows no module lines, no status icons, no labels and no "Следующий
   урок".
 - Every counted lesson finished, one or more "Не пройден": the end Card reads "Все уроки, которые проверяет платформа,
   завершены".
-- A course with visible lessons and no counted lesson: no Card; the course line "Платформа пока не проверяет ни один урок
-  курса", the program as drawn with no module lines.
+- No listed course counts a lesson, and the shown course has visible lessons: no Card; the course line "Платформа пока
+  не проверяет ни один урок курса", the program as drawn, each module line the module row caption alone ("Module and
+  course lines"). `F6` to `main` lands on "Мои курсы"; Tab: "Мои курсы", then the lesson lines.
+- Loading: the h1 "Главная" and the status container, then seven `aria-hidden` Skeletons, a Card of three and four
+  lines below it, as #334 shipped them (`ia.md` "Rules (#218)" row "loading", LD1-LD5); nothing focusable, `F6` to
+  `main` lands on `main`.
 - A module with visible lessons and no counted lesson: its module line is the module row caption alone; a module with no
   visible lesson: its group holds "Уроки модуля готовятся" instead of lessons ("Module and course lines").
 - Session expired (F2.1), the user menu open, the Sheet "Меню" open, the dark scheme of every state: as on every frame
@@ -106,11 +113,12 @@ Notes-only cases (not drawn):
 ## Interactions and keyboard
 
 - Tab order: "К содержимому", "Академия", "Меню" (below 64rem), "Тёмное оформление", the user menu, "Уведомления"
-  (only with an alert), the sidebar links (from 64rem), then `main`: the Card button, "Мои курсы", the lesson lines in
-  course order.
+  (only with an alert), the sidebar links (from 64rem), then `main`: the Card button (when a Card shows), "Мои курсы", the lesson
+  lines in course order.
 - `F6` (and Ctrl+Shift+. / Ctrl+Shift+,): "Верхняя панель" ("Академия"), "Уведомления" (when non-empty), "Меню" (the
-  sidebar, landing on "Главная"; no stop below 64rem), `main` (the Card button; "Повторить" in `error`; "Открыть курс"
-  in `all-done`; "Мои курсы" in `no-lessons`).
+  sidebar, landing on "Главная"; no stop below 64rem), `main` (the Card button; "Открыть курс"
+  in `all-done`; "Повторить" in `error` and the root error; "Мои курсы" in `no-lessons` and when no listed course
+  counts a lesson (no Card); `main` itself while loading) (`frame-and-steps.md` F32 keyboard path).
 - "Начать", "Продолжить" and every lesson line open the bare lesson URL `/courses/<courseId>/lessons/<lessonId>`, which
   redirects to the derived step (A525-3). Focus on arrival: none (NV6, the pressed link leaves with the page).
 - "Открыть курс" (end Card): `/courses/<courseId>`. "Мои курсы": `/courses` (F31).
@@ -161,20 +169,28 @@ Data, not copy: course names, module and lesson titles, the first outcome, the e
 - AC1: `<title>` and the one h1 read "Главная"; the header holds no "Главная" and no `aria-current`; the sidebar item
   "Главная" has `aria-current="page"`.
 - AC2: with a next lesson, `main` shows in order: the Card, the course line with "Мои курсы", "Программа обучения".
-- AC3: the Card names the course, the lesson title, its first outcome and "около N мин"; its button reads "Начать" for
-  a lesson not started (R5) and "Продолжить" otherwise, and opens the bare lesson URL.
-- AC4: the program lists every module of the Card course in course order, each with its module line and each visible
-  lesson as one link with its status icon and label; exactly one line carries "Следующий урок", the Card's lesson.
+- AC3: when a Card with a next lesson shows, it names the course, the lesson title, its first outcome and "около N
+  мин"; its button reads "Начать" for a lesson not started (R5) and "Продолжить" otherwise, and opens the bare lesson
+  URL.
+- AC4: the program lists every module of the shown course (the Card's course; with no Card, the first listed course
+  with a visible lesson) in course order, each with its h3. A module with no visible lesson holds "Уроки модуля
+  готовятся" instead of lessons and no module line, whether progress is read or not; any other module shows its module
+  line while progress is read and each visible lesson as one link, with its status icon and label while progress is
+  read. When a Card with a next lesson shows and progress is read, exactly one line carries "Следующий урок", the
+  Card's lesson; with the end Card, with no Card or under a progress error, none does.
 - AC5: the course bar is `role="progressbar"` labelled by its line, `aria-valuetext` "N из M"; first run reads "Пока нет
   пройденных уроков" with the bar at 0; module bars are `aria-hidden`.
-- AC6: every counted lesson passed shows the end Card with "Открыть курс", the program stays.
+- AC6: with progress read and at least one counted lesson, every counted lesson of every listed course finished shows
+  the end Card with "Открыть курс", the program stays.
 - AC7: no visible lesson shows no Card and no program, only the course name, "В курсе пока нет готовых уроков" and "Мои
   курсы".
 - AC8: the course error replaces the Card, the course line and the program; "Повторить" re-reads and focuses the Card
-  heading on success, the error title on a second failure.
+  heading on success (or `main` when no Card shows, as the "Повторить" line says), the error title on a second
+  failure.
 - AC9: below 1024px the sidebar is not rendered and "Меню" opens the Sheet with the same items; Esc returns focus to
   "Меню"; a link press closes it.
-- AC10: `F6` stops as in Interactions and keyboard; Tab reaches the Card button, "Мои курсы" and every lesson line.
+- AC10: `F6` stops as in Interactions and keyboard; Tab reaches the Card button (when a Card shows), "Мои курсы" and every
+  lesson line.
 - AC11: no horizontal scroll at 320, 375, 768, 1280 and 1440, light and dark, in every state.
 
 ## Open questions

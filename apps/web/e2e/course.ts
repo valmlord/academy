@@ -15,6 +15,7 @@ import {
   toDashboardView,
   toLessonView,
 } from "../lib/course/view";
+import { lessonSteps, type StepSet } from "../lib/lesson-steps/steps";
 import { SHIPPED_CHECK_KINDS } from "../lib/progress/shipped-kinds";
 
 // Expectations come from the repository's own course/, read by the same loader and views as the app,
@@ -114,11 +115,13 @@ export function checkRowTitles(course: CourseTree, lessonId: string): string[] {
 
 export interface RepoLesson {
   view: LessonView;
+  /** The lesson's step pages, as the app derives them from its content. */
+  steps: StepSet;
   theory: string;
   task: string;
 }
 
-/** Every visible lesson in course order, with its view and both Markdown texts. */
+/** Every visible lesson in course order, with its view, its steps and both Markdown texts. */
 export async function repoLessons(): Promise<RepoLesson[]> {
   const course = await repoCourse();
   const catalog = toCourseProgram(course, FIRST_RUN_PROGRESS);
@@ -129,6 +132,7 @@ export async function repoLessons(): Promise<RepoLesson[]> {
       throw new RepoCourseMissingError("course/", `visible lesson ${lesson.id}`);
     lessons.push({
       view: toLessonView(course, found),
+      steps: lessonSteps(found.node.lesson),
       theory: await readLessonText(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir, "theory"),
       task: await readLessonText(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir, "task"),
     });

@@ -361,22 +361,52 @@
     gap: --spacing(6);
     min-width: 0;
   }
-  /* The rail quiz is at most the lesson column (--quiz-main-max 46rem + space-8 + --quiz-rail-width 17rem) and
-     puts the navigator beside the question from a 64rem quiz width. */
-  .quiz[data-layout="rail"] {
-    width: 100%;
-    max-width: 65rem;
+  /* The quiz step (proto.css "Composition: quiz step (#525)"): the "Задание" block and the quiz
+     space-8 apart; an Alert inside a question (the ordinary mode's error summary) keeps space-2
+     above and below it. */
+  .quiz-step {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(8);
   }
-  @container quiz (min-width: 64rem) {
-    .quiz[data-layout="rail"] .quiz-body {
-      display: grid;
-      grid-template-columns: minmax(0, 46rem) 17rem;
-      align-items: start;
-      gap: --spacing(8);
-    }
-    .quiz[data-layout="rail"] .quiz-rail {
-      position: sticky;
-      top: calc(var(--quiz-sticky-top, 0px) + --spacing(3));
+  .quiz-step .question [data-slot="alert"] {
+    margin-block: --spacing(2);
+  }
+  /* The ordinary mode's heading "Вопрос I из Q" over the thin bar (proto.css "Ordinary quiz
+     question view"). */
+  .question-progress {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(2);
+  }
+  .question-progress > :is(h3, h4) {
+    font-variant-numeric: tabular-nums;
+    @apply text-sm font-semibold;
+  }
+  /* "Задание" on the quiz step of a lesson with no practice step (A525-17): a bordered block
+     with no fill, so inline code and code blocks keep their muted surface; task.md's headings at
+     text-base 600 under the block's h2. */
+  .task-block {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(3);
+    padding: --spacing(3) --spacing(6) --spacing(4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+  }
+  .task-block:has(> .task-block-body:not([hidden])) {
+    padding-bottom: --spacing(6);
+  }
+  .task-block-body > :first-child {
+    margin-top: 0;
+  }
+  .task-block-body :is(h3, h4, h5, h6) {
+    margin-top: --spacing(6);
+    @apply text-base font-semibold;
+  }
+  @media (max-width: 30rem) {
+    .task-block {
+      padding-inline: --spacing(4);
     }
   }
 
@@ -503,6 +533,13 @@
       padding: --spacing(4);
     }
   }
+  .quiz-nav-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: --spacing(1) --spacing(4);
+  }
   .quiz-nav-title {
     @apply text-sm font-semibold;
   }
@@ -597,8 +634,8 @@
     background: var(--primary);
   }
 
-  /* The pre-send summary on the card surface: the heading with "Назад" on one row, then the retry line, the
-     lists and the send controls. */
+  /* The pre-send summary on the card surface: the heading with "Предыдущий вопрос" on one row,
+     then the lists and the send controls. */
   .quiz-summary-head {
     display: flex;
     flex-wrap: wrap;
@@ -609,7 +646,6 @@
   .quiz-summary-head > :is(h3, h4) {
     @apply text-lg font-semibold;
   }
-  .quiz-summary-retry,
   .quiz-summary-send {
     display: flex;
     flex-direction: column;
@@ -796,15 +832,6 @@
   background: var(--card);
   color: var(--card-foreground);
 }
-/* A lesson with no environment (#521 D3, proto.css `.lesson-layout[data-environment="none"]`): one column, the
-   lesson pane over the check bar row, at every width. A class and an attribute outrank the bare `.lesson-layout`
-   of both width blocks. */
-.lesson-layout[data-environment="none"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "lesson"
-    "checks";
-}
 @media (width >= 64rem) {
   .lesson-layout {
     grid-template-columns: minmax(20rem, var(--split-left)) 1.5rem minmax(20rem, 1fr);
@@ -858,9 +885,6 @@
   }
 }
 @media (height > 30rem) {
-  [data-app-shell]:has(> .lesson-layout) {
-    height: 100vh;
-  }
   .lesson-layout {
     grid-template-rows: minmax(0, 1fr) auto;
   }
@@ -872,6 +896,24 @@
   }
   .lesson-layout [data-terminal-frame] {
     height: 12rem;
+  }
+}
+/* proto.css "Composition: practice working surface": on the practice step the layout is a
+   bordered box inside the step frame's `main`. Over 30rem of window height it is the window's
+   height less the top bar and 2.5rem, the frame's gutters from 48rem (space-4 above, space-6
+   below), and at least 34rem; at 30rem or less it has no height, so the rows above grow it with
+   its content. 3.5rem is the top bar's `min-h-14` (components/top-bar.tsx), a literal because no
+   CSS variable holds it: change the two together. */
+.step-main > .lesson-layout {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--background);
+}
+@media (height > 30rem) {
+  .step-main > .lesson-layout {
+    height: calc(100vh - 3.5rem - 2.5rem);
+    min-height: 34rem;
   }
 }
 

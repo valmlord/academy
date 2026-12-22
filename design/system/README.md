@@ -304,7 +304,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | Badge | `.badge` | dashboard, catalog, lesson; from #525 dashboard and catalog only: "Следующий урок" (the default variant, in a lesson line's `.item-actions`); the lesson type badge, the lesson status badges and "Доступен" leave every page (A525-15, A525-16) | default, secondary, outline (+ `data-tone="muted"` or `"destructive"`), success, warning, info, muted (custom fills: one per status token). Check-status badges are deferred: no v1 page draws them (v1 check rows show the status icon and the word, F13.3); they serve no designed page (the dashboard's recent attempts, F18.3, show a `.status-icon` and the attempt summary text) |
 | Progress | `.progress`, `.progress-indicator` (`--progress-value`); `.progress[data-size="thin"]` (#525) | dashboard, my-courses, catalog, lesson-theory, lesson-quiz, lesson-practice (#525); lesson, Квиз (from #517: the quiz progress line, the score bar, domain bars). Not account: from #525 its "Мои курсы" section, the only Progress there, goes (A525-13) | one; track bordered in `input`; in `.score-bar` `space-3` tall with a pass-mark, `data-outcome="passed"` filling it `success`, any other outcome `muted-foreground`; in `.domain-bar` `space-1-5` tall, `primary`, or `warning` with `data-tone="warning"` on the row; in `.module-line` `space-1-5` tall; `data-size="thin"`: `space-1` tall, no border, `muted` track (the ordinary quiz bar). Semantics: `aria-hidden="true"` wherever a visible line says every number (the quiz bars: strip, score, domain, the ordinary-mode thin bar). From #525, as the dashboard ships them (`frame-and-steps.md` "Module and course lines", E5): every course bar is `role="progressbar"`, `aria-labelledby` its course line, `aria-valuemin="0"`, `aria-valuemax` M, `aria-valuenow` N, `aria-valuetext` "N из M"; every module bar, the rail's and its Sheet's included, is `aria-hidden="true"`, because its module line says "N из M уроков" |
 | Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note`; `.item.lesson-line` (#525) | catalog, dashboard, lesson; from #525 the dashboard program and the course page lesson lines (`.lesson-line`). Not account: from #525 its "Мои курсы" section, the only Item there, goes (A525-13). Not the rail: its rows are `.nav-link` (below) | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link; lesson line: a grid of the status icon, the title block (title, "около N мин") and `.item-actions` ("Следующий урок", the status label), the actions under the title below 30rem |
-| Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson; from #525 catalog ("Чему научитесь" per module, closed), lesson-theory ("Чему научитесь" in the step header, closed), lesson-quiz (the "Задание" block, open on load), lesson-practice (the check and attempt rows and "Подробности", as on lesson) | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`); the closed disclosure under a heading (#525: a ghost sm `.collapsible-trigger` inside the `h2`/`h3`, its text on the column edge) |
+| Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson; from #525 catalog ("Чему научитесь" per module, closed), lesson-theory ("Чему научитесь" in the step header, closed), lesson-quiz (the "Задание" block, open on load), lesson-practice (the check and attempt rows and "Подробности", as on lesson) | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`); the closed disclosure under a heading (#525: a ghost sm `.collapsible-trigger` inside the `h2`/`h3`, its text on the column edge); built as a Button with the list `hidden`, not the Radix Collapsible (Radix drops `aria-controls` and the content while closed) |
 | Resizable | `.lesson-layout`, `.resizable-handle` | lesson; from #525 lesson-practice (the working surface, "Frame and step layout") | horizontal, presets 50 / 35 / 65 |
 | ScrollArea | `.scroll-area` | lesson | native overflow; scrollbar: "Dark-mode rules", "Scrollbars" |
 | AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson, account | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description); delete account (F29.2, from #223): destructive action "Удалить", a password Field between the description and the footer, inside one form |
@@ -344,7 +344,8 @@ reads as a result ("Верный ответ" takes the `success` check mark); `p
 5.539:1 on `accent`), a shape no other status uses; the app's icon: lucide `Contrast` (a circle with its right
 half filled), in `text-primary`.
 Lesson status set (#525, `ia.md` "Closed status sets", one shape each, never colour alone): "Не начат" `muted`
-(dotted ring), "В процессе" `partial`, "Пройден" `success` (check mark), "Не пройден" `destructive` (cross).
+(dotted ring), "В процессе" `partial`, "Пройден" `success` (check mark), "Не пройден" `destructive` (cross); the
+app's lucide icons: `CircleDashed`, `Contrast`, `CircleCheck`, `CircleX` (`apps/web/components/status-icon.tsx:57-71`).
 `.lesson-status`: the icon and its label as muted `text-sm` (`span.lesson-status` with a leading `.status-icon`),
 where the label is visible (course page, dashboard program); in a lesson line the icon leads the row and
 `.lesson-status` holds the label alone; in the rail and its Sheet the label is the row's hidden text
@@ -517,12 +518,10 @@ is `list-disc pl-6 text-sm [&>li+li]:mt-1`, `apps/web/components/lesson/outcomes
 the description. Buttons: "Отмена" outline with initial focus, "Запустить" default; filled `destructive`
 stays reserved for "Сбросить".
 
-`apps/web` ships none of the check pieces yet: no check bar, check row, status icon, AlertDialog or
-Collapsible under `apps/web/components` (rechecked for #70 on 2026-11-10; its `components/ui` holds alert,
-badge, breadcrumb, button, card, dropdown-menu, empty, field, input, item, label, progress, separator,
-spinner, tabs). The environment status bar and its timer shipped with #105
-(`components/environment/environment-panel.tsx:178`, `:262`), after this paragraph was first written. #34
-builds the check pieces from this section and `checks.md`; nothing here describes a shipped difference.
+`apps/web` now ships the check pieces built from this section and `checks.md` (rechecked for #536 on
+2026-12-22): the check bar and check rows (`components/check-bar/`), the status icon
+(`components/status-icon.tsx`), and `alert-dialog`, `collapsible`, `sheet` and `table` in `components/ui`.
+The environment status bar and its timer shipped with #105 (`components/environment/environment-panel.tsx`).
 
 ### Hint ladder and mentor busy display (F16, F17, from #37)
 
@@ -951,7 +950,9 @@ on every page with it (all but sign-in, sign-up, reset-password); the one differ
   the Badge "Следующий урок" on the next lesson and `.lesson-status` holding the status label; an `.item-note`
   ("Сначала пройдите: ...") after the link in the same `li` starts under the title.
 - my-courses table (F31): `.table-container > table.table`, `th scope="col"` "Курс" and "Прогресс"; a row holds
-  the course name as a link and a `.course-line` (at least 9rem wide, so the bar keeps a readable length).
+  the course name as a link and a `.course-line` (at least 9rem wide, so the bar keeps a readable length); a course
+  that cannot be read: the name as plain text, no link, and one muted `p` "Не удалось загрузить курс", `text-sm`, no
+  bar (F31 error states).
 - "Задание" on the quiz step (A525-17): `div.task-block` (no landmark), after the step header and before the
   quiz's own heading (the quiz check title `h2`), so the question headings do not nest under the task:
 

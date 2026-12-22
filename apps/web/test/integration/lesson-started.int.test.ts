@@ -1,10 +1,18 @@
 import { users } from "@academy/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { readLessonStarted, recordLessonStarted } from "@/lib/progress/lesson-started";
+import {
+  insertLessonStarted,
+  readLessonStarted,
+  recordLessonStarted,
+  type StartedLesson,
+} from "@/lib/progress/lesson-started";
+import { insertQuizRecord } from "@/lib/quiz/record";
 import { type TestDatabase, testDatabase } from "./db";
 
-// I-started (#32 design 3.4, 10.4): the first terminal input creates the enrollment and an in-progress
-// lesson_progress row; nothing else ever changes because of it.
+// I-started (#32 design 3.4, 10.4): the first terminal input creates the enrollment and an
+// in-progress lesson_progress row; nothing else ever changes because of it. I1: the environment's
+// "started before" reads a practice attempt, or the row on a lesson with no quiz attempt, never a
+// quiz send's row alone.
 
 const COURSE = "agentic-dev";
 const LESSON = "first-lesson";
@@ -92,7 +100,99 @@ describe("I-started", () => {
   });
 });
 
+/** A quiz send's own writes, in its order and in one transaction (lib/quiz/send.ts). */
+async function sendQuiz(db: TestDatabase, lesson: StartedLesson): Promise<void> {
+  await db.db.transaction(async (tx) => {
+    await insertLessonStarted(tx, lesson);
+    await insertQuizRecord(tx, lesson, "lesson-quiz", {
+      status: "failed",
+      score: 0.5,
+      details: { attemptNumber: 1, answers: {}, correctCount: 3, questionCount: 6 },
+    });
+  });
+}
+
+/** A finished attempt that included checks of these kinds, as a check run writes it. */
+async function insertAttempt(
+  db: TestDatabase,
+  lesson: StartedLesson,
+  kinds: readonly string[],
+): Promise<void> {
+  const empty = "'{}'::text[]";
+  const array =
+    kinds.length === 0 ? empty : `ARRAY[${kinds.map((kind) => `'${kind}'`).join(", ")}]::text[]`;
+  const ids =
+    kinds.length === 0
+      ? empty
+      : `ARRAY[${kinds.map((_, index) => `'check-${index}'`).join(", ")}]::text[]`;
+  await db.rows(
+    `INSERT INTO attempts (user_id, course_id, lesson_id, status, finished_at, included_check_ids,
+       included_check_kinds)
+     VALUES ('${lesson.userId}', '${lesson.courseId}', '${lesson.lessonId}', 'failed', now(),
+       ${ids}, ${array})`,
+  );
+}
+
 describe("I1 started read for the recreated note", () => {
+  it("is false when the lesson's only activity is a quiz send", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await sendQuiz(db, lesson);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(false);
+  });
+
+  it("is true when a check run including a command check followed a quiz send", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await sendQuiz(db, lesson);
+    await insertAttempt(db, lesson, ["quiz", "command"]);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(true);
+  });
+
+  it("is true with the row and a command attempt only", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await recordLessonStarted(db.db, lesson);
+    await insertAttempt(db, lesson, ["command"]);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(true);
+  });
+
+  it("is false with a quiz send and an attempt that included no check", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await sendQuiz(db, lesson);
+    await insertAttempt(db, lesson, []);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(false);
+  });
+
+  it.each([
+    ["another user", { userId: "user_b", courseId: COURSE, lessonId: LESSON }],
+    ["another lesson", { userId: "user_a", courseId: COURSE, lessonId: "other-lesson" }],
+    ["another course", { userId: "user_a", courseId: "other-course", lessonId: LESSON }],
+  ])("is false after a quiz send when the command attempt belongs to %s", async (_, other) => {
+    const db = await withUsers("user_a", "user_b");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await sendQuiz(db, lesson);
+    await recordLessonStarted(db.db, other);
+    await insertAttempt(db, other, ["command"]);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(false);
+  });
+
   it("is false on a first visit with no row", async () => {
     const db = await withUsers("user_a");
 

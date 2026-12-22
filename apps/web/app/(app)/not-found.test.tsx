@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseError } from "@/components/course-error";
 import { FocusOnMount } from "@/components/focus-on-mount";
 import { FrameCoursesProvider } from "@/components/frame/frame-courses";
-import { LESSON_TITLE_ID } from "@/components/lesson/lesson-header";
+import { STEP_TITLE_ID } from "@/components/lesson-steps/step-header";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   homeTitle,
@@ -135,6 +135,20 @@ describe("NotFound", () => {
     );
   });
 
+  it.each(["theory", "quiz", "practice"])(
+    "offers the course link on the %s step URL of a lesson the course lacks",
+    async (step) => {
+      requestPath(`/courses/${COURSE_ID}/lessons/no-such-lesson/${step}`);
+
+      render(await NotFound());
+
+      expect(screen.getByRole("link", { name: openCourseLabel })).toHaveAttribute(
+        "href",
+        `/courses/${COURSE_ID}`,
+      );
+    },
+  );
+
   it("draws the frame's sidebar with the provided courses and no current place (not-found AC5)", async () => {
     const path = "/courses/no-such-course";
     window.history.replaceState(null, "", path);
@@ -171,6 +185,7 @@ describe("NotFound", () => {
       ['listDirs ""', 'readText "broken-course/course.yaml"'],
     ],
     ["a catalog path", `/courses/${COURSE_ID}`, []],
+    ["a lesson path with an unknown step", `/courses/${COURSE_ID}/lessons/x/task`, []],
     ["an unmatched path", "/no/such/path", []],
     ["no pathname header", undefined, []],
   ])(
@@ -200,7 +215,7 @@ describe("NotFound", () => {
 
   it.each([
     ["catalog", "/courses/no-such-course", CATALOG_TITLE_ID],
-    ["lesson", `/courses/${COURSE_ID}/lessons/no-such-lesson`, LESSON_TITLE_ID],
+    ["lesson", `/courses/${COURSE_ID}/lessons/no-such-lesson`, STEP_TITLE_ID],
   ])(
     "focuses the not-found h1 after a %s retry that ends on this page",
     async (_kind, path, targetId) => {

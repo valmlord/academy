@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { brandName, nextLessonHeading } from "../lib/copy";
 import { FIRST_RUN_PROGRESS, toCourseProgram } from "../lib/course/view";
-import { catalogPath, lessonPath, MY_COURSES_PATH } from "../lib/routes";
+import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
@@ -13,7 +13,7 @@ import {
 } from "./held-navigation";
 import { storeTheme } from "./theme";
 
-// Screenshots of the dashboard, my courses, catalog, lesson and not-found pages for the design conformance check
+// Screenshots of the dashboard, my courses, catalog, lesson theory and not-found pages for the design conformance check
 // (ADR-0006 item 5), against a stack whose web serves an export of tests/fixtures/course-root. A file of its
 // own, so the several-course run's report never counts these tests. Each shot comes from a fresh context
 // created with its colour scheme and viewport, after <html> was checked to carry the `dark` class in the dark
@@ -58,7 +58,7 @@ const PAGES: ShotPage[] = [
   },
   { slug: "my-courses", url: MY_COURSES_PATH },
   { slug: "catalog", url: catalogPath(stub.id) },
-  { slug: "lesson", url: lessonPath(stub.id, stubLesson.id) },
+  { slug: "lesson-theory", url: lessonStepPath(stub.id, stubLesson.id, "theory") },
   { slug: "not-found", url: lessonPath(stub.id, "no-such-lesson") },
 ];
 const WIDTHS = [375, 1280];

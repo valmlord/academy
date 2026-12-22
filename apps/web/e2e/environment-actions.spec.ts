@@ -82,9 +82,14 @@ async function recordedStatusTexts(page: Page): Promise<string[]> {
   return texts.filter((text): text is string => typeof text === "string");
 }
 
-/** The rendered rows holding the bare busybox and coreutils error text. */
-async function noSuchFileRows(page: Page): Promise<number> {
-  return (await terminalRows(page)).filter((row) => row.includes(NO_SUCH_FILE)).length;
+// How many times the busybox and coreutils error text shows on the screen. xterm wraps a long line into several
+// rows with no separator, and at 1280 beside the rail the terminal is about 50 columns, so a line such as
+// coreutils' "ls: cannot access '...': No such file or directory" can be split across rows, also at a space that
+// terminalRows trims. The rows are joined and every whitespace dropped from both sides, so the count holds however
+// the line wraps.
+async function noSuchFileCount(page: Page): Promise<number> {
+  const screen = (await terminalRows(page)).join("").replace(/\s/g, "");
+  return screen.split(NO_SUCH_FILE.replace(/\s/g, "")).length - 1;
 }
 
 test("E-restart: the environment restarts without a stopped state and keeps the files", async ({
@@ -162,10 +167,10 @@ test("E-reset: the folder goes back to the lesson's files and the note says so",
     join(testInfo.project.outputDir, "design", "lesson"),
     "app",
   );
-  const before = await noSuchFileRows(page);
+  const before = await noSuchFileCount(page);
   await runInTerminal(page, "ls reset-106.txt");
   await expect
-    .poll(() => noSuchFileRows(page), { message: "ls reports no such file" })
+    .poll(() => noSuchFileCount(page), { message: "ls reports no such file" })
     .toBe(before + 1);
   expect(await countRows(page, "reset-106.txt"), "the name is not listed").toBe(0);
 });

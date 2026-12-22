@@ -84,8 +84,6 @@ function layoutValue(overrides: Partial<LessonLayoutContextValue> = {}): LessonL
     setAttachCheckRun: () => undefined,
     retryCheckStateRead: () => undefined,
     setRetryCheckStateRead: () => undefined,
-    rereadCheckState: () => undefined,
-    setRereadCheckState: () => undefined,
     ...overrides,
   };
 }

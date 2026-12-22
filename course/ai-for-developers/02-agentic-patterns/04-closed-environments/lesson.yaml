@@ -19,7 +19,10 @@ sources:
     checkedAt: "2026-10-30"
   - title: "Claude Code: Settings reference (env и оболочка, Desktop и self-hosted раннеры, apiKeyHelper, allowedProviders, skipWebFetchPreflight)"
     url: https://code.claude.com/docs/en/settings-reference
-    checkedAt: "2026-10-30"
+    checkedAt: "2026-12-22"
+  - title: "Claude Code: Authentication (Authentication precedence: порядок способов входа, ANTHROPIC_API_KEY выше apiKeyHelper, одобрение ключа в интерактивной сессии)"
+    url: https://code.claude.com/docs/en/authentication#authentication-precedence
+    checkedAt: "2026-12-22"
   - title: "Claude Code: Configure permissions (голое имя в deny, шаблоны имён только с *, WebFetch(domain:*), deny сильнее allow во всех областях)"
     url: https://code.claude.com/docs/en/permissions
     checkedAt: "2026-10-30"
@@ -28,7 +31,7 @@ sources:
     checkedAt: "2026-10-30"
   - title: "Claude Code: Connect Claude Code to an LLM gateway (проверка через /v1/messages, ключ не в .claude/settings.json, apiKeyHelper, ANTHROPIC_CUSTOM_HEADERS, фоновые агенты)"
     url: https://code.claude.com/docs/en/llm-gateway-connect
-    checkedAt: "2026-10-30"
+    checkedAt: "2026-12-22"
   - title: "Claude Code: Other LLM gateways (модели не Claude не поддерживаются, allowedProviders и закреплённый ANTHROPIC_BASE_URL)"
     url: https://code.claude.com/docs/en/llm-gateway
     checkedAt: "2026-10-30"
@@ -40,10 +43,10 @@ sources:
     checkedAt: "2026-10-30"
   - title: "Claude Code: Changelog (2.1.312: короткий системный промпт на Bedrock, Vertex, Foundry и Mantle)"
     url: https://code.claude.com/docs/en/changelog
-    checkedAt: "2026-10-30"
+    checkedAt: "2026-12-22"
   - title: "Claude Code: CLI reference (--setting-sources: какие источники настроек загружать)"
     url: https://code.claude.com/docs/en/cli-reference
-    checkedAt: "2026-10-30"
+    checkedAt: "2026-12-22"
   - title: "uv: Environment variables (UV_DEFAULT_INDEX, UV_INDEX, UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_FIND_LINKS, SSL_CERT_FILE, SSL_CERT_DIR, UV_SYSTEM_CERTS)"
     url: https://docs.astral.sh/uv/reference/environment/
     checkedAt: "2026-10-30"

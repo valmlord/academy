@@ -1,13 +1,15 @@
 import { type Database, enrollments, lessonProgress } from "@academy/db";
-import { and, eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { DbTransaction } from "./facts";
 
-// The durable "lesson started" flag (#32 design 3.4, ADR-0007 item 5 as amended): the lesson_progress row
-// itself. insertLessonStarted creates it, with its enrollment, for two callers: recordLessonStarted on the
-// learner's first terminal input (or a later one after a failed write, STARTED_RETRY_MS in machine.ts), and
-// the check run start (lib/check-run/start.ts) inside its own transaction, before the attempt. Both inserts
-// do nothing on conflict, so a completed lesson stays completed. readLessonStarted is what the lesson
-// environment reads as "started before" (ADR-0007 item 5 as amended by #150).
+// The durable "lesson started" flag (#32 design 3.4, ADR-0007 item 5 as amended): the
+// lesson_progress row itself. insertLessonStarted creates it, with its enrollment, for three
+// callers: recordLessonStarted on the learner's first terminal input (or a later one after a failed
+// write, STARTED_RETRY_MS in machine.ts), the check run start (lib/check-run/start.ts) and the quiz
+// send (lib/quiz/send.ts), each of the last two inside its own transaction, before its attempt. The
+// inserts do nothing on conflict, so a completed lesson stays completed. readLessonStarted is what
+// the lesson environment reads as "started before" (ADR-0007 item 5 as amended by #150), narrower
+// than the row: a quiz send writes the row without any environment start.
 
 export interface StartedLesson {
   userId: string;
@@ -39,18 +41,33 @@ export async function insertLessonStarted(
     .onConflictDoNothing();
 }
 
-/** True when the user's row for the lesson exists, whatever its status: the lesson environment's "started before" (F10 note). */
+/**
+ * The lesson environment's "started before" (F10 note): an attempt of the lesson that included a
+ * check other than the quiz exists, or the user's row exists and no attempt of the lesson included
+ * the quiz. Both are written only from inside a running environment (a check run, or the first
+ * terminal input on a lesson with no quiz send), while a quiz send writes the row before any start;
+ * a lesson whose environment ran only for terminal input before a quiz send therefore reads false,
+ * a missing note rather than a false one.
+ */
 export async function readLessonStarted(db: Database, lesson: StartedLesson): Promise<boolean> {
-  const rows = await db
-    .select({ lessonId: lessonProgress.lessonId })
-    .from(lessonProgress)
-    .where(
-      and(
-        eq(lessonProgress.userId, lesson.userId),
-        eq(lessonProgress.courseId, lesson.courseId),
-        eq(lessonProgress.lessonId, lesson.lessonId),
-      ),
+  const { rows } = await db.execute<{ is_started: boolean }>(sql`
+    WITH lesson_attempts AS (
+      SELECT included_check_kinds FROM attempts
+      WHERE user_id = ${lesson.userId} AND course_id = ${lesson.courseId}
+        AND lesson_id = ${lesson.lessonId}
     )
-    .limit(1);
-  return rows.length > 0;
+    SELECT EXISTS (
+      SELECT 1 FROM lesson_attempts WHERE EXISTS (
+        SELECT 1 FROM unnest(included_check_kinds) AS kind WHERE kind <> 'quiz'
+      )
+    ) OR (
+      EXISTS (
+        SELECT 1 FROM lesson_progress
+        WHERE user_id = ${lesson.userId} AND course_id = ${lesson.courseId}
+          AND lesson_id = ${lesson.lessonId}
+      )
+      AND NOT EXISTS (SELECT 1 FROM lesson_attempts WHERE 'quiz' = ANY (included_check_kinds))
+    ) AS is_started
+  `);
+  return rows[0]?.is_started === true;
 }

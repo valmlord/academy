@@ -9,14 +9,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   continueWorkLabel,
+  idleStopMessage,
   idleWarningMessage,
   notificationsHeading,
+  openPracticeLabel,
   sessionExpiredMessage,
   signInAgainLabel,
 } from "@/lib/copy";
 import {
   IDLE_CLEARED_EVENT,
   IDLE_CONTINUE_EVENT,
+  IDLE_STEP_LEFT_EVENT,
+  IDLE_STOPPED_EVENT,
   IDLE_WARNING_EVENT,
 } from "@/lib/environment/idle";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
@@ -701,5 +705,108 @@ describe("the return target's place in the checks (AC30, ia.md R2 items 2 and 3)
     document.removeEventListener(SHOW_PANE_EVENT, onShow);
     expect(button("environment 1")).toHaveFocus();
     expect(onShow).not.toHaveBeenCalled();
+  });
+});
+
+// #531 design 3.11: the stop line of the theory and quiz steps, which replaces the warning in the same container.
+describe("Notifications idle stop line (T-AC9)", () => {
+  const PRACTICE_HREF = "/courses/c1/lessons/l1/practice";
+
+  function stop(detail: unknown = { practiceHref: PRACTICE_HREF }): void {
+    act(() => {
+      window.dispatchEvent(new CustomEvent(IDLE_STOPPED_EVENT, { detail }));
+    });
+  }
+
+  function stopLink(): HTMLElement | null {
+    return screen.queryByRole("link", { name: openPracticeLabel });
+  }
+
+  it("sets the line's text before focus reaches the link, when focus was in the warning", async () => {
+    await renderPage();
+    showWarning();
+    focus(continueButton());
+    const status = screen.getByRole("status");
+    let textAtFocus: string | null = null;
+    const onFocusIn = (): void => {
+      textAtFocus = status.textContent;
+    };
+    document.addEventListener("focusin", onFocusIn);
+
+    stop();
+    document.removeEventListener("focusin", onFocusIn);
+
+    expect(stopLink()).toHaveFocus();
+    expect(stopLink()).toHaveAttribute("href", PRACTICE_HREF);
+    expect(textAtFocus).toContain(idleStopMessage);
+    expect(warningText()).toBeNull();
+    expect(screen.getByRole("status")).toBe(status);
+  });
+
+  it("shows the line and moves no focus when focus was elsewhere", async () => {
+    await renderPage();
+    showWarning();
+    focus(button("outside"));
+
+    stop();
+
+    expect(screen.getByRole("status")).toHaveTextContent(idleStopMessage);
+    expect(button("outside")).toHaveFocus();
+  });
+
+  it("replaces the line with a new warning", async () => {
+    await renderPage();
+    showWarning();
+    stop();
+
+    showWarning();
+
+    expect(screen.queryByText(idleStopMessage)).toBeNull();
+    expect(warningText()).not.toBeNull();
+  });
+
+  it("removes the line on the cleared event", async () => {
+    await renderPage();
+    showWarning();
+    stop();
+
+    clearWarning({});
+
+    expect(screen.queryByText(idleStopMessage)).toBeNull();
+  });
+
+  it.each([
+    [{ practiceHref: "https://example.com/courses/c1/lessons/l1/practice" }],
+    [{ practiceHref: "/courses/c1/lessons/l1/theory" }],
+    [{}],
+    [null],
+  ])("handles the detail %j as a plain clear", async (detail) => {
+    await renderPage();
+    showWarning();
+    focus(continueButton());
+
+    stop(detail);
+
+    expect(screen.queryByText(idleStopMessage)).toBeNull();
+    expect(warningText()).toBeNull();
+    expect(button("lesson 1")).toHaveFocus();
+  });
+
+  it.each([
+    ["the warning", (): void => undefined],
+    ["the line", (): void => stop()],
+  ])("removes %s when the step is left and moves no focus", async (_case, then) => {
+    await renderPage();
+    showWarning();
+    focus(continueButton());
+    then();
+
+    act(() => {
+      window.dispatchEvent(new Event(IDLE_STEP_LEFT_EVENT));
+    });
+
+    expect(warningText()).toBeNull();
+    expect(screen.queryByText(idleStopMessage)).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 });

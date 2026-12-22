@@ -178,6 +178,7 @@ export function idleState(): CheckStateView {
     runningAttemptId: null,
     latestFinishedAttempt: null,
     runningAttempt: null,
+    hasPracticeAttempt: false,
   };
 }
 

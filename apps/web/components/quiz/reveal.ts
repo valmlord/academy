@@ -55,15 +55,42 @@ export function revealBelowStrip(target: HTMLElement): void {
   }
 }
 
+/**
+ * On a page that scrolls as a document (the quiz step), the prototype's focusInView: a target not
+ * shown whole goes to the top of the window, below the exam strip when one is stuck there. The
+ * browser's own focus scroll would leave a target that is in the window but under the strip where
+ * it is.
+ */
+function focusInWindow(target: HTMLElement): void {
+  target.focus({ preventScroll: true });
+  const quiz = target.closest<HTMLElement>(".quiz");
+  const strip = quiz?.querySelector<HTMLElement>('.quiz-progress[data-sticky="true"]') ?? null;
+  const gap =
+    STRIP_GAP_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const stripBottom = stripBottomOver(strip, target);
+  const top = (stripBottom ?? 0) + gap;
+  const rect = target.getBoundingClientRect();
+  if (rect.top < top || rect.bottom > window.innerHeight) window.scrollBy(0, rect.top - top);
+}
+
 /** Focuses the target without the browser's own scroll, then reveals it below the strip. */
 export function focusBelowStrip(target: HTMLElement): void {
   if (quizPartsOf(target) === null) {
-    // Outside a lesson scroll area this module scrolls nothing, so the browser's own scroll does it.
-    target.focus();
+    focusInWindow(target);
     return;
   }
   target.focus({ preventScroll: true });
   revealBelowStrip(target);
+}
+
+/** A view change's focus move to the new question's or the summary's heading. */
+export function focusHeading(heading: HTMLElement): void {
+  if (quizPartsOf(heading) === null) {
+    focusInWindow(heading);
+    return;
+  }
+  revealView(heading);
+  heading.focus({ preventScroll: true });
 }
 
 /**

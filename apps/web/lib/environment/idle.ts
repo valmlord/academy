@@ -1,3 +1,4 @@
+import { lessonPathParts } from "../routes";
 import type { MachineClock } from "../terminal/machine";
 // Types only: environment.ts imports server modules, and a type import is erased from the client bundle.
 import type { ActivityResult, IdleResult } from "../workspace/environment";
@@ -8,12 +9,17 @@ import type { ActivityResult, IdleResult } from "../workspace/environment";
 // one. Reads never record activity, or polling would keep an idle environment alive.
 
 /**
- * Window events between the environment panel, which runs the watcher, and the notifications region, which
- * shows the warning (design 5). Their details cross a component boundary, so the listener validates them.
+ * Window events between the watchers (the environment panel's on practice, StepIdleWatch's on theory and quiz)
+ * and the notifications region, which shows the warning (design 5) and, on theory and quiz, the stop line (#531
+ * design 3.11). Their details cross a component boundary, so the listener validates them.
  */
 export const IDLE_WARNING_EVENT = "academy:idle-warning";
 export const IDLE_CLEARED_EVENT = "academy:idle-cleared";
 export const IDLE_CONTINUE_EVENT = "academy:idle-continue";
+/** Theory and quiz only: the environment stopped; the detail `{ practiceHref }` is the link of the stop line. */
+export const IDLE_STOPPED_EVENT = "academy:idle-stopped";
+/** Theory and quiz only: the step page unmounted, so its warning or stop line goes and focus stays. */
+export const IDLE_STEP_LEFT_EVENT = "academy:idle-step-left";
 
 // The service accepts ENVIRONMENT_IDLE_WARNING_MINUTES from 1 to the stop minutes less one, whose maximum is 1440
 // (services/workspace/src/config.ts), so no warning outside 1-1439 can be real.
@@ -35,6 +41,14 @@ export function parseIdleWarningDetail(detail: unknown): number | null {
 export function parseIdleClearedDetail(detail: unknown): boolean {
   if (typeof detail !== "object" || detail === null) return false;
   return Reflect.get(detail, "isEnvironmentStopped") === true;
+}
+
+/** An `IDLE_STOPPED_EVENT` detail's `practiceHref` when it is a practice step path, null for anything else. */
+export function parseIdleStoppedDetail(detail: unknown): string | null {
+  if (typeof detail !== "object" || detail === null) return null;
+  const practiceHref: unknown = Reflect.get(detail, "practiceHref");
+  if (typeof practiceHref !== "string") return null;
+  return lessonPathParts(practiceHref)?.step === "practice" ? practiceHref : null;
 }
 
 /** The lesson page's idle server actions, already bound to the course and lesson. */

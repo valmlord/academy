@@ -9,19 +9,21 @@ import { lessonPath } from "@/lib/routes";
 
 export interface PrerequisiteAlertProps {
   courseId: string;
+  /** The prerequisites to name; the caller drops the passed ones where it reads progress. */
   prerequisites: LessonLink[];
+  className?: string;
 }
 
-// design/pages/lesson F6.2-F6.3: a static warning Alert above the tabs with one link per prerequisite. It
-// never locks the lesson (decision A5); the lesson page reads no progress yet, so every prerequisite counts as
-// not passed.
+// design/pages/lesson F6.2-F6.3: a static warning Alert with one link per prerequisite. It never locks the lesson
+// (decision A5). The theory step names the ones not passed.
 export function PrerequisiteAlert({
   courseId,
   prerequisites,
+  className,
 }: PrerequisiteAlertProps): ReactElement | null {
   if (prerequisites.length === 0) return null;
   return (
-    <Alert variant="warning" role={undefined} className="mb-4">
+    <Alert variant="warning" role={undefined} className={className}>
       <TriangleAlertIcon aria-hidden />
       <AlertTitle>
         {prerequisiteNotePrefix}

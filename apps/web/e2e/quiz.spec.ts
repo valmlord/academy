@@ -2,11 +2,8 @@ import type { QuizFile } from "@academy/lesson-schema/schema";
 import { requiredCorrect } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import {
-  checkRegionHeading,
   checkStatusWords,
-  checksTabLabel,
   environmentRegionHeading,
-  paneSwitchLabel,
   quizClosedTitle,
   quizNavItemLabel,
   quizNavigatorTitle,
@@ -14,29 +11,29 @@ import {
   quizPassedTitle,
   quizPreviousLabel,
   quizQuestionHeading,
+  quizRetryLabel,
   quizReviewSwitchLabel,
   quizReviewWrongLabel,
   quizScoreLine,
   quizSendLabel,
   quizSummaryHeading,
-  quizTabLabel,
-  quizToFirstLabel,
-  quizToSummaryLabel,
-  takeQuizLabel,
+  taskBlockLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
-import { lessonPath } from "../lib/routes";
+import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { REPO_COURSE_ROOT, repoCourse, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, fragmentsOf } from "./leak-fragments";
 
-// Quiz checks in the browser (#36 design 15, #521 design 11): Q1-Q7 on the course's first quiz lesson, Q8 on a
-// quiz-only lesson of seven-twenty. Each test signs up a fresh user, because a quiz send writes progress that the
-// seeded user's other specs must never see (leak.spec.ts reads its pages). Creates users in the stack's
-// database, so only on a disposable stack. The design shots are quiz-shots.spec.ts.
+// Quiz checks in the browser (#36 design 15, #521 design 11, #531): Q1-Q4 on the quiz step of the
+// course's first quiz lesson (ordinary mode), Q7 on the exam screen of a mock exam and Q8 on the
+// quiz step of a quiz-only lesson of seven-twenty. Each test signs up a fresh user, because a quiz
+// send writes progress that the seeded user's other specs must never see (leak.spec.ts reads its
+// pages). Creates users in the stack's database, so only on a disposable stack. The design shots
+// are step-shots.spec.ts.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -87,11 +84,11 @@ if (firstExplanationFragments.length === 0) {
   );
 }
 
-async function openQuiz(page: Page, tab = "quiz"): Promise<void> {
+async function openQuiz(page: Page): Promise<void> {
   const address = await useOwnBucket(page);
   trackLoadFailures(page);
   await createConfirmedUser(page, address);
-  await page.goto(`${lessonPath(lesson.courseId, LESSON_ID)}?tab=${tab}`);
+  await page.goto(lessonStepPath(lesson.courseId, LESSON_ID, "quiz"));
 }
 
 function question(page: Page, index: number): Locator {
@@ -105,14 +102,15 @@ function questionHeading(page: Page, index: number): Locator {
   return page.getByRole("heading", { level: 3, name });
 }
 
-/** The question view's footer button: "Далее", or "К отправке" on the last question. */
+/** A button of the question view's footer, not the navigator's. */
 function footerButton(page: Page, name: string): Locator {
   return page.locator(".quiz-footer").getByRole("button", { name });
 }
 
 /**
- * Chooses, one question per view, the options of `pick` in quiz order, then presses "Далее" (or "К отправке" on
- * the last question), so it ends on the pre-send summary.
+ * Chooses, one question per screen, the options of `pick` in quiz order, pressing "Следующий
+ * вопрос" after each but the last, so it ends on the last question's view, where "Отправить ответы"
+ * is.
  */
 async function answerAll(page: Page, pick: (index: number) => string[]): Promise<void> {
   const total = lesson.quiz.questions.length;
@@ -123,7 +121,7 @@ async function answerAll(page: Page, pick: (index: number) => string[]): Promise
     for (const optionId of pick(index)) {
       await controls.nth(item.options.findIndex((option) => option.id === optionId)).click();
     }
-    await footerButton(page, index === total - 1 ? quizToSummaryLabel : quizNextLabel).click();
+    if (index < total - 1) await footerButton(page, quizNextLabel).click();
   }
 }
 
@@ -139,7 +137,7 @@ function rightPick(index: number): string[] {
   return [...(lesson.quiz.questions[index]?.correct ?? [])];
 }
 
-/** Presses "Отправить ответы" in the pre-send summary. */
+/** Presses "Отправить ответы" on the last question's view. */
 async function send(page: Page): Promise<void> {
   await page.getByRole("button", { name: quizSendLabel }).click();
 }
@@ -205,17 +203,25 @@ test("Q1 a failed send from the keyboard shows the score in a ringed block and k
   await expect(result).toBeFocused();
   await expectInsetRing(result);
   await expectIconColour(result, "--destructive");
-  await expect(page.getByRole("heading", { level: 3, name: quizSummaryHeading })).toBeVisible();
-  await page.getByRole("button", { name: quizToFirstLabel }).click();
+  // The ordinary mode has no summary: the result block sits above the last question's view.
+  await expect(questionHeading(page, lesson.quiz.questions.length - 1)).toBeVisible();
+  await expect(page.getByRole("heading", { name: quizSummaryHeading })).toHaveCount(0);
+  await result.getByRole("button", { name: quizRetryLabel }).click();
+  await expect(questionHeading(page, 0)).toBeFocused();
   await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
   expect([...explanations.scan(await page.content())]).toEqual([]);
 
-  // AC127, #521 design 3: a load of an open quiz with a result shows question 1 under the result block.
+  // quiz.md "Ordinary mode (#525)", Return: a reload shows the question the learner was on with the
+  // answers, and the result block stays on the last question's view.
   await page.reload();
 
   await expect(questionHeading(page, 0)).toBeVisible();
+  await expect(question(page, 0).getByRole("radio", { checked: true })).toHaveCount(1);
+  await expect(page.getByRole("group", { name: ZERO_LINE })).toHaveCount(0);
+  for (let index = 1; index < lesson.quiz.questions.length; index += 1) {
+    await footerButton(page, quizNextLabel).click();
+  }
   await expect(page.getByRole("group", { name: ZERO_LINE })).toBeVisible();
-  await expect(page.getByRole("heading", { name: quizSummaryHeading })).toHaveCount(0);
   expect([...explanations.scan(await page.content())]).toEqual([]);
 });
 
@@ -258,52 +264,25 @@ test("Q4 three failed sends close the quiz and its row", async ({ page }) => {
   }
 
   await expect(page.getByRole("group", { name: quizClosedTitle })).toBeFocused();
-  await page.getByRole("tab", { name: checksTabLabel }).click();
+  // A closed quiz opens the practice step (ADR-0015), whose Проверки tab shows the closed row.
+  await page.goto(`${lessonStepPath(lesson.courseId, LESSON_ID, "practice")}?tab=checks`);
   await expect(page.locator(`[data-check-row='${lesson.checkId}']`)).toContainText(
     checkStatusWords.closed,
   );
 });
 
-test("Q5 the quiz row's button selects Квиз, writes ?tab=quiz and focuses the quiz heading", async ({
-  page,
-}) => {
-  await openQuiz(page, "checks");
-  const row = page.locator(`[data-check-row='${lesson.checkId}']`);
-  await waitForHydration(row, "checks tab hydrated");
-  await row.click();
-
-  await page
-    .locator(`[data-check-row='${lesson.checkId}'] + div`)
-    .getByRole("button", { name: takeQuizLabel })
-    .click();
-
-  await expect(page.getByRole("tab", { name: quizTabLabel })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toBeFocused();
-  expect(new URL(page.url()).searchParams.get("tab")).toBe("quiz");
-});
-
-test("Q6 a reload of ?tab=quiz opens Квиз again", async ({ page }) => {
-  await openQuiz(page);
-
-  await page.reload();
-
-  await expect(page.getByRole("tab", { name: quizTabLabel })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(questionHeading(page, 0)).toBeVisible();
-});
-
-// Q7 (AC126): after "Далее", "Назад" and a navigator question button, each pressed with the pane scrolled to its
-// end, the strip sits at the top of the lesson scroll area and the focused heading shows whole below it. The
-// control is focused without a scroll and pressed with the keyboard, because a Playwright click would first
-// scroll it into view by its own rule and hide what the reveal did.
+// Q7 (AC126, A525-6): on the exam screen of a mock exam's quiz step, after "Следующий вопрос",
+// "Предыдущий вопрос" and a navigator question button, each pressed with the window scrolled to the
+// page end, the strip sits at the top of the window and the focused heading shows whole below it;
+// the navigator stacks under the question at both widths. The control is focused without a scroll
+// and pressed with the keyboard, because a Playwright click would first scroll it into view by its
+// own rule and hide what the reveal did.
 
 const STRIP_VIEWPORT_HEIGHT = 800;
 const STRIP_WIDTHS = [375, 1440] as const;
+const SEVEN_TWENTY_ID = "seven-twenty";
+const MOCK_EXAM_ID = "ccd-mock-exam-a";
+const QUIZ_ONLY_LESSON_ID = "ccd-exam-format";
 
 /** A fresh context at `width` x 800 with a fresh confirmed user, on `url`. */
 async function freshPage(
@@ -328,13 +307,18 @@ async function freshPage(
   }
 }
 
-function lessonScrollArea(page: Page): Locator {
-  return page.locator('[data-pane="lesson"] > [data-slot="scroll-area"]');
+/** The quiz of a seven-twenty lesson with no environment, as the quiz step shows it. */
+async function sevenTwentyQuiz(lessonId: string): Promise<QuizFile> {
+  const course = (await repoCourses()).find((candidate) => candidate.id === SEVEN_TWENTY_ID);
+  const found = course === undefined ? undefined : findLesson(course, lessonId);
+  if (found === undefined || found.node.lesson.workspace !== undefined) {
+    throw new Error(`${SEVEN_TWENTY_ID} has no visible quiz-only lesson ${lessonId}`);
+  }
+  return readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir);
 }
 
 interface StripPlacement {
-  areaTop: number;
-  areaBottom: number;
+  windowBottom: number;
   stripTop: number;
   stripBottom: number;
   headingTop: number;
@@ -343,18 +327,13 @@ interface StripPlacement {
 
 async function stripPlacement(page: Page): Promise<StripPlacement | null> {
   return page.evaluate(() => {
-    const area = document.querySelector('[data-pane="lesson"] > [data-slot="scroll-area"]');
     const strip = document.querySelector('.quiz-progress[data-sticky="true"]');
     const heading = document.activeElement;
-    if (!(area instanceof HTMLElement) || !(strip instanceof HTMLElement)) return null;
-    if (!(heading instanceof HTMLElement)) return null;
-    const [areaRect, stripRect, headingRect] = [area, strip, heading].map((element) =>
-      element.getBoundingClientRect(),
-    );
-    if (areaRect === undefined || stripRect === undefined || headingRect === undefined) return null;
+    if (!(strip instanceof HTMLElement) || !(heading instanceof HTMLElement)) return null;
+    const stripRect = strip.getBoundingClientRect();
+    const headingRect = heading.getBoundingClientRect();
     return {
-      areaTop: areaRect.top,
-      areaBottom: areaRect.bottom,
+      windowBottom: window.innerHeight,
       stripTop: stripRect.top,
       stripBottom: stripRect.bottom,
       headingTop: headingRect.top,
@@ -363,13 +342,13 @@ async function stripPlacement(page: Page): Promise<StripPlacement | null> {
   });
 }
 
-/** Scrolls the lesson pane to its end, focuses `control` without a scroll and presses Enter. */
-async function pressFromPaneEnd(page: Page, control: Locator, what: string): Promise<void> {
-  const scrollTop = await lessonScrollArea(page).evaluate((area) => {
-    area.scrollTop = area.scrollHeight - area.clientHeight;
-    return area.scrollTop;
+/** Scrolls the window to the page end, focuses `control` without a scroll and presses Enter. */
+async function pressFromPageEnd(page: Page, control: Locator, what: string): Promise<void> {
+  const scrollY = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
   });
-  expect(scrollTop, `${what}: the lesson pane scrolls before the press`).toBeGreaterThan(0);
+  expect(scrollY, `${what}: the page scrolls before the press`).toBeGreaterThan(0);
   await control.evaluate((element) => {
     if (element instanceof HTMLElement) element.focus({ preventScroll: true });
   });
@@ -379,125 +358,113 @@ async function pressFromPaneEnd(page: Page, control: Locator, what: string): Pro
 async function expectHeadingBelowStrip(page: Page, heading: Locator, what: string): Promise<void> {
   await expect(heading, `${what}: the new heading is focused`).toBeFocused();
   const placement = await stripPlacement(page);
-  if (placement === null)
-    throw new Error(`${what}: no lesson scroll area, strip or focused heading`);
+  if (placement === null) throw new Error(`${what}: no strip or focused heading`);
   expect(
-    Math.abs(placement.stripTop - placement.areaTop),
-    `${what}: the strip sits at the top of the lesson scroll area`,
+    Math.abs(placement.stripTop),
+    `${what}: the strip sits at the top of the window`,
   ).toBeLessThanOrEqual(1);
   expect(
     placement.headingTop,
     `${what}: the heading starts below the strip`,
   ).toBeGreaterThanOrEqual(placement.stripBottom);
-  expect(placement.headingBottom, `${what}: the heading ends inside the pane`).toBeLessThanOrEqual(
-    placement.areaBottom,
-  );
+  expect(
+    placement.headingBottom,
+    `${what}: the heading ends inside the window`,
+  ).toBeLessThanOrEqual(placement.windowBottom);
 }
 
+const mockExam = await sevenTwentyQuiz(MOCK_EXAM_ID);
+
 for (const width of STRIP_WIDTHS) {
-  test(`Q7-${width}: a view change from the end of the pane shows the strip at the top and the heading below it`, async ({
+  test(`Q7-${width}: a view change from the page end shows the strip at the top and the heading below it, the navigator stacked`, async ({
     browser,
   }) => {
-    const total = lesson.quiz.questions.length;
+    const total = mockExam.questions.length;
+    const examHeading = (page: Page, index: number): Locator =>
+      page.getByRole("heading", { level: 3, name: quizQuestionHeading(index + 1, total) });
     await freshPage(
       browser,
       width,
-      `${lessonPath(lesson.courseId, LESSON_ID)}?tab=quiz`,
+      lessonStepPath(SEVEN_TWENTY_ID, MOCK_EXAM_ID, "quiz"),
       async (page) => {
-        await waitForQuiz(page);
+        const navigator = page.getByRole("group", { name: quizNavigatorTitle, exact: true });
+        await waitForHydration(footerButton(page, quizNextLabel), `${width} exam hydrated`);
+        const card = await page.locator("#quiz-question-view").boundingBox();
+        const nav = await navigator.boundingBox();
+        if (card === null || nav === null)
+          throw new Error(`${width}: no question card or navigator box`);
+        expect(nav.y, `${width}: the navigator is under the question`).toBeGreaterThanOrEqual(
+          card.y + card.height,
+        );
 
-        await pressFromPaneEnd(page, footerButton(page, quizNextLabel), `${width} Далее`);
-        await expectHeadingBelowStrip(page, questionHeading(page, 1), `${width} Далее`);
+        await pressFromPageEnd(page, footerButton(page, quizNextLabel), `${width} next`);
+        await expectHeadingBelowStrip(page, examHeading(page, 1), `${width} next`);
 
-        await pressFromPaneEnd(page, footerButton(page, quizPreviousLabel), `${width} Назад`);
-        await expectHeadingBelowStrip(page, questionHeading(page, 0), `${width} Назад`);
+        await pressFromPageEnd(page, footerButton(page, quizPreviousLabel), `${width} previous`);
+        await expectHeadingBelowStrip(page, examHeading(page, 0), `${width} previous`);
 
-        const lastItem = page
-          .getByRole("group", { name: quizNavigatorTitle, exact: true })
-          .getByRole("button", { name: quizNavItemLabel(total, false, false), exact: true });
-        await pressFromPaneEnd(page, lastItem, `${width} navigator`);
-        await expectHeadingBelowStrip(page, questionHeading(page, total - 1), `${width} navigator`);
+        const lastItem = navigator.getByRole("button", {
+          name: quizNavItemLabel(total, false, false),
+          exact: true,
+        });
+        await pressFromPageEnd(page, lastItem, `${width} navigator`);
+        await expectHeadingBelowStrip(page, examHeading(page, total - 1), `${width} navigator`);
       },
     );
   });
 }
 
-// Q8 (AC131): a quiz-only lesson has no environment, a "Проверка" region holding only "Пройти квиз" that leaves
-// once Квиз is selected, and the navigator as a rail at 1440. The learner sends nothing here, so the page holds no
-// explanation before and after the quiz shows.
+// Q8 (AC131, A525-17): the quiz step of a quiz-only lesson has no environment and shows the open
+// "Задание" block above question 1, in the ordinary mode with no navigator. The learner sends
+// nothing here, so the page holds no explanation.
 
-const EXAM_COURSE_ID = "seven-twenty";
-const EXAM_LESSON_ID = "ccd-exam-format";
-
-async function examQuizLesson(): Promise<{ quiz: QuizFile }> {
-  const course = (await repoCourses()).find((candidate) => candidate.id === EXAM_COURSE_ID);
-  const found = course === undefined ? undefined : findLesson(course, EXAM_LESSON_ID);
-  if (found === undefined || found.node.lesson.workspace !== undefined) {
-    throw new Error(`${EXAM_COURSE_ID} has no visible quiz-only lesson ${EXAM_LESSON_ID}`);
-  }
-  return { quiz: await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir) };
-}
-
-const examLesson = await examQuizLesson();
-const examFragments = examLesson.quiz.questions
-  .flatMap((question) => fragmentsOf(question.explanation))
+const quizOnly = await sevenTwentyQuiz(QUIZ_ONLY_LESSON_ID);
+const quizOnlyFragments = quizOnly.questions
+  .flatMap((item) => fragmentsOf(item.explanation))
   .filter((fragment) => forbiddenSet.has(fragment));
-if (examFragments.length === 0) {
+if (quizOnlyFragments.length === 0) {
   throw new Error(
-    `${EXAM_LESSON_ID} has no forbidden explanation fragment: Q8's scans could not fail`,
+    `${QUIZ_ONLY_LESSON_ID} has no forbidden explanation fragment: Q8's scan could not fail`,
   );
 }
-const examExplanations = new FragmentScanner(examFragments);
-// The rail needs a 64rem (1024px) quiz: proto.css's container query.
-const RAIL_MIN_QUIZ_WIDTH = 1024;
+const quizOnlyExplanations = new FragmentScanner(quizOnlyFragments);
 
 for (const width of STRIP_WIDTHS) {
-  test(`Q8-${width}: a quiz-only lesson has no environment, its Проверка region leaves on Квиз, and the navigator is a rail at 1440`, async ({
+  test(`Q8-${width}: a quiz-only lesson's quiz step has no environment and shows the open task block above question 1`, async ({
     browser,
   }) => {
-    const total = examLesson.quiz.questions.length;
-    await freshPage(browser, width, lessonPath(EXAM_COURSE_ID, EXAM_LESSON_ID), async (page) => {
-      const takeQuiz = page
-        .getByRole("region", { name: checkRegionHeading })
-        .getByRole("button", { name: takeQuizLabel });
-      await waitForHydration(takeQuiz, "quiz-only lesson hydrated");
-      expect([...examExplanations.scan(await page.content())]).toEqual([]);
-      await expect(page.getByRole("region", { name: environmentRegionHeading })).toHaveCount(0);
-      await expect(page.getByRole("region")).toHaveCount(2);
-      await expect(page.getByRole("tablist", { name: paneSwitchLabel })).toHaveCount(0);
+    const total = quizOnly.questions.length;
+    await freshPage(
+      browser,
+      width,
+      lessonStepPath(SEVEN_TWENTY_ID, QUIZ_ONLY_LESSON_ID, "quiz"),
+      async (page) => {
+        const firstHeading = page.getByRole("heading", {
+          level: 3,
+          name: quizQuestionHeading(1, total),
+        });
+        await waitForHydration(footerButton(page, quizNextLabel), `${width} quiz step hydrated`);
 
-      await takeQuiz.click();
-
-      await expect(page.getByRole("tab", { name: quizTabLabel })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-      await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toBeFocused();
-      expect(new URL(page.url()).searchParams.get("tab")).toBe("quiz");
-      await expect(page.getByRole("region", { name: checkRegionHeading })).toHaveCount(0);
-      await expect(page.getByRole("region")).toHaveCount(1);
-      await expect(
-        page.getByRole("heading", { level: 3, name: quizQuestionHeading(1, total) }),
-      ).toBeVisible();
-      expect([...examExplanations.scan(await page.content())]).toEqual([]);
-
-      const card = await page.locator("#quiz-question-view").boundingBox();
-      const nav = await page
-        .getByRole("group", { name: quizNavigatorTitle, exact: true })
-        .boundingBox();
-      if (card === null || nav === null)
-        throw new Error(`${width}: no question card or navigator box`);
-      if (width === 375) {
-        expect(nav.y, "375: the navigator is under the question").toBeGreaterThanOrEqual(
-          card.y + card.height,
+        await expect(page.getByRole("region", { name: environmentRegionHeading })).toHaveCount(0);
+        await expect(
+          page.getByRole("group", { name: quizNavigatorTitle, exact: true }),
+        ).toHaveCount(0);
+        const taskHeading = page.getByRole("heading", { level: 2, name: taskBlockLabel });
+        await expect(taskHeading.getByRole("button", { name: taskBlockLabel })).toHaveAttribute(
+          "aria-expanded",
+          "true",
         );
-        return;
-      }
-      const quizWidth = await page.locator(".quiz").evaluate((quiz) => quiz.clientWidth);
-      expect(
-        nav.x,
-        `1440: the navigator is a rail right of the question (quiz ${quizWidth}px wide, the rail needs ${RAIL_MIN_QUIZ_WIDTH})`,
-      ).toBeGreaterThan(card.x + card.width);
-    });
+        await expect(page.locator(".task-block-body")).toBeVisible();
+        const taskBox = await taskHeading.boundingBox();
+        const questionBox = await firstHeading.boundingBox();
+        if (taskBox === null || questionBox === null) {
+          throw new Error(`${width}: no task block heading or question 1 heading box`);
+        }
+        expect(taskBox.y, `${width}: the task block sits above question 1`).toBeLessThan(
+          questionBox.y,
+        );
+        expect([...quizOnlyExplanations.scan(await page.content())]).toEqual([]);
+      },
+    );
   });
 }

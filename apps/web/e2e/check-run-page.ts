@@ -29,11 +29,11 @@ export const ACTION_TIMEOUT_MS = 15_000;
 /**
  * The end text of a failing run. The same for a format error, which the untouched starter gives where python3 exists,
  * and for a counted failure, which every run gives where it does not; the ninth counted failure adds a note to it.
- * The total is a literal: the lesson counts its command check and, since #36, its quiz, which never joins a run, so
- * the run budget and the reference answers still rely on one run check. Another counted check has to turn these
- * specs red.
+ * The counts are literals: the lesson counts its command check and its quiz, and the quiz is passed before the runs,
+ * because the practice gate needs it (ADR-0015), so a failing run ends on one passed of two. The run budget and the
+ * reference answers still rely on one run check, so another counted check has to turn these specs red.
  */
-export const FAILED_RUN_TEXT = checksPassedStatus(0, 2);
+export const FAILED_RUN_TEXT = checksPassedStatus(1, 2);
 
 export function checkRegion(page: Page): Locator {
   return page.getByRole("region", { name: checkRegionHeading, exact: true });
@@ -83,7 +83,7 @@ export const AC13_SIZES: readonly ViewportSize[] = [
   { width: 1280, height: 800 },
 ];
 /** 64rem: below it the lesson page shows one pane at a time (globals.css). */
-const TWO_PANES_MIN_WIDTH = 1024;
+export const TWO_PANES_MIN_WIDTH = 1024;
 
 /** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
 export function switchTab(page: Page, name: string): Locator {
