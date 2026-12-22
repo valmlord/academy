@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+import { notFound } from "next/navigation";
+import type { ReactElement } from "react";
+import { CourseError } from "@/components/course-error";
+import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
+import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
+import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
+import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
+import { QuizStep } from "@/components/quiz/quiz-step";
+import { TaskBlockBody } from "@/components/quiz/task-block";
+import { courseErrorTitle, stepTitle } from "@/lib/copy";
+import { isPracticeLocked } from "@/lib/lesson-steps/gate";
+import { loadStepPage } from "@/lib/lesson-steps/load";
+import { nextStepTarget } from "@/lib/lesson-steps/next-step";
+import { toStepRailView } from "@/lib/lesson-steps/rail-view";
+import { hasStep } from "@/lib/lesson-steps/steps";
+import { lessonStepPath } from "@/lib/routes";
+import { requireSession } from "@/lib/session";
+import { readLessonQuiz, sendQuizAnswers } from "../actions";
+
+type QuizPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/quiz">;
+
+/** The quiz check of a lesson whose step set holds the quiz step: the step set guarantees one. */
+class QuizStepWithoutQuizError extends Error {
+  constructor(
+    readonly courseId: string,
+    readonly lessonId: string,
+  ) {
+    super(`the quiz step of ${courseId}/${lessonId} found no quiz check`);
+    this.name = "QuizStepWithoutQuizError";
+  }
+}
+
+// The quiz step (design/pages/lesson-quiz): the step header, on a lesson with no practice step the
+// "Задание" block, then the quiz in its mode. "Далее" is outline while the quiz is open and, on a
+// lesson with practice, gated while the ADR-0015 gate is closed; a check state that cannot be read
+// leaves it open (the gate fails open in the page wiring).
+export default async function QuizPage({ params }: QuizPageProps): Promise<ReactElement> {
+  const { courseId, lessonId } = await params;
+  const session = await requireSession(lessonStepPath(courseId, lessonId, "quiz"));
+  const load = await loadStepPage(courseId, lessonId, "quiz", session.user.id);
+  if (load.kind === "not-found") notFound();
+  if (load.kind === "course-error") {
+    return (
+      <StepFrame rail={null}>
+        <title>{courseErrorTitle}</title>
+        <CourseError successTargetId={STEP_TITLE_ID} />
+      </StepFrame>
+    );
+  }
+  const { tree, found, lesson, steps, progress, checkState } = load.page;
+  const quizCheck = found.node.lesson.checks.find((check) => check.kind === "quiz");
+  if (quizCheck === undefined) throw new QuizStepWithoutQuizError(tree.id, lesson.id);
+  const state = checkState?.kind === "state" ? checkState.state : null;
+  const next = nextStepTarget(tree, lesson.id, "quiz");
+  const rail = toStepRailView({
+    tree,
+    lessonId: lesson.id,
+    step: "quiz",
+    progress,
+    checkState: state,
+  });
+  const initial = await readLessonQuiz(tree.id, lesson.id);
+  const isNextOpen = initial !== null && initial.state !== "open";
+  const variant = isNextOpen ? "default" : "outline";
+  return (
+    <StepStateProvider
+      initialQuizState={initial?.state ?? null}
+      isPracticeLocked={state !== null && isPracticeLocked(steps, state)}
+    >
+      <StepFrame
+        rail={
+          <StepRail
+            next={next}
+            nextVariant={variant}
+            moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
+          />
+        }
+      >
+        <title>{stepTitle("quiz", lesson.title)}</title>
+        <StepHeader
+          lesson={lesson}
+          step="quiz"
+          next={next}
+          nextVariant={variant}
+          moduleLessons={<ModuleLessons rail={rail} />}
+        />
+        <QuizStep
+          // A retry that reads the quiz after a load error shows it as a fresh load would.
+          key={initial === null ? "unread" : "read"}
+          quiz={{
+            courseId: tree.id,
+            lessonId: lesson.id,
+            title: quizCheck.title,
+            initial,
+            send: sendQuizAnswers,
+            read: readLessonQuiz,
+          }}
+          userId={session.user.id}
+          renderId={randomUUID()}
+          task={hasStep(steps, "practice") ? null : <TaskBlockBody lessonDir={found.node.dir} />}
+          next={next}
+        />
+      </StepFrame>
+    </StepStateProvider>
+  );
+}

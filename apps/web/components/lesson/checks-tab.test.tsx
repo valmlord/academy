@@ -25,6 +25,7 @@ import {
   retryLabel,
   runChecksLabel,
   signInAgainFirstReason,
+  takeQuizLabel,
 } from "@/lib/copy";
 import type {
   AttemptCheckView,
@@ -85,6 +86,7 @@ interface PageOptions {
   initial?: CheckStateResult;
   initialTab?: LessonTab;
   hasChecksTab?: boolean;
+  quizHref?: string | null;
   /** An earlier page's id makes this one a page restored from Next's client router cache. */
   readId?: string;
   /** Puts the server's HTML of the page in a container, which the page then hydrates. */
@@ -113,6 +115,7 @@ function renderPage({
   initial = stateResult(idleState()),
   initialTab = "theory",
   hasChecksTab = true,
+  quizHref = null,
   // One id per page: a rerender keeps the same mount, so it keeps the same server read.
   readId = freshReadId(),
   prerender,
@@ -145,8 +148,7 @@ function renderPage({
           <LessonTabs
             initialTab={initialTab}
             hasChecksTab={isTabShown}
-            quiz={null}
-            hasEnvironment={true}
+            quizHref={quizHref}
             theory={<p>theory text</p>}
             task={<p>task text</p>}
           />
@@ -638,6 +640,17 @@ describe("the check rows", () => {
     if (answer.kind === "refused") await answerRead(page, { kind: "failed" });
 
     expect(rowsHtml(), "after the answer").toBe(before);
+  });
+
+  it("CW-quiz links the take-quiz action of an open quiz row to the quiz step", () => {
+    const quizHref = "/courses/course/lessons/lesson/quiz";
+    const checks = [checkOf("quiz", { kind: "quiz", failedCount: 1, attemptLimit: 3 })];
+    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
+
+    fireEvent.click(row("quiz"));
+
+    const link = within(panelOf(row("quiz"))).getByRole("link", { name: takeQuizLabel });
+    expect(link).toHaveAttribute("href", quizHref);
   });
 
   it("CW-8 draws an open row's items in order, the counter last (AC9, AC25, AC26)", () => {

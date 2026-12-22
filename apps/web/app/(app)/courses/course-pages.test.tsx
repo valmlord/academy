@@ -1,11 +1,9 @@
 import { mkdirSync, rmSync } from "node:fs";
 import type { LessonProgressStatus } from "@academy/db";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
-import { QUIZ_CHECK_BAR_HEADING_ID } from "@/components/lesson/quiz-check-bar";
 import {
   brandName,
   breadcrumbLabel,
@@ -22,10 +20,8 @@ import {
   otherCoursesHeading,
   prerequisiteNotePrefix,
   progressUnavailableTitle,
-  quizTabLabel,
   retryLabel,
   runChecksLabel,
-  takeQuizLabel,
   taskTabLabel,
   theoryTabLabel,
 } from "@/lib/copy";
@@ -42,7 +38,6 @@ import {
   createCourseFixture,
   FIXTURE_COURSE_ID,
   makeBrokenCourseReadable,
-  makeSecondLessonQuizOnly,
   makeSecondLessonUncounted,
   VISIBLE_CHECK_TITLE,
 } from "@/test/course-fixture";
@@ -110,9 +105,6 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
     readLessonCheckState: (courseId: unknown, lessonId: unknown) =>
       reads.readCheckState(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
-    // The quiz read reaches the database; null is the panel's load error, which QP-load covers.
-    readLessonQuiz: vi.fn(async () => null),
-    sendQuizAnswers: vi.fn(),
   };
 });
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
@@ -545,61 +537,12 @@ describe("the lesson page's tabs and line", () => {
     expect(screen.queryByRole("region", { name: checkRegionHeading })).toBeNull();
   });
 
-  it("PG6 renders a quiz-only lesson with no Окружение and a Проверка region holding only Пройти квиз on Теория", async () => {
-    makeSecondLessonQuizOnly(fixture);
-    vi.mocked(CheckBarSlot).mockClear();
-    vi.mocked(readFirstCheckState).mockClear();
-
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "theory")));
-
-    expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel, quizTabLabel],
-      selected: theoryTabLabel,
-    });
-    expect(document.querySelector("main")).toHaveAttribute("data-environment", "none");
-    expect(document.querySelector('[data-pane="environment"]')).toBeNull();
-    expect(CheckBarSlot).not.toHaveBeenCalled();
-    expect(readFirstCheckState).not.toHaveBeenCalled();
-    const bar = screen.getByRole("region", { name: checkRegionHeading });
-    expect(
-      within(bar)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual([takeQuizLabel]);
-  });
-
-  it("PG7 drops the Проверка region after Квиз is selected, and Пройти квиз selects Квиз, writes ?tab=quiz and focuses the quiz heading", async () => {
-    makeSecondLessonQuizOnly(fixture);
-    render(await LessonPage(tabProps(SECOND_LESSON_ID, "task")));
-    const bar = screen.getByRole("region", { name: checkRegionHeading });
-
-    fireEvent.click(within(bar).getByRole("button", { name: takeQuizLabel }));
-
-    expect(lessonTabs().selected).toBe(quizTabLabel);
-    expect(new URL(window.location.href).searchParams.get("tab")).toBe("quiz");
-    expect(screen.getByRole("heading", { level: 2, name: "Quiz check" })).toHaveFocus();
-    expect(screen.queryByRole("region", { name: checkRegionHeading })).toBeNull();
-  });
-
-  it("PG-seed server HTML of a quiz-only lesson with ?tab=quiz holds no Проверка region", async () => {
-    makeSecondLessonQuizOnly(fixture);
-
-    const onQuiz = renderToStaticMarkup(await LessonPage(tabProps(SECOND_LESSON_ID, "quiz")));
-    const onTheory = renderToStaticMarkup(await LessonPage(tabProps(SECOND_LESSON_ID, "theory")));
-
-    const labelledByBar = `aria-labelledby="${QUIZ_CHECK_BAR_HEADING_ID}"`;
-    expect(onTheory).toContain(takeQuizLabel);
-    expect(onTheory).toContain(labelledByBar);
-    expect(onQuiz).not.toContain(takeQuizLabel);
-    expect(onQuiz).not.toContain(labelledByBar);
-  });
-
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
     render(await LessonPage(tabProps(SECOND_LESSON_ID, "checks")));
 
-    // The fixture lesson has a quiz check, so its tab list ends with Квиз (#36).
+    // The fixture lesson's quiz has its own step page, so the tab list holds no quiz tab.
     expect(lessonTabs()).toEqual({
-      names: [theoryTabLabel, taskTabLabel, checksTabLabel, quizTabLabel],
+      names: [theoryTabLabel, taskTabLabel, checksTabLabel],
       selected: checksTabLabel,
     });
     expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toHaveAttribute(

@@ -56,19 +56,26 @@ const components: Components = {
 export function LessonMarkdown({
   markdown,
   kind,
+  isTitleDropped,
+  hasOwnContainer = true,
 }: {
   markdown: string;
   kind: LessonTextKind;
+  /** Drops a leading "# ..." heading; the theory text always drops it. */
+  isTitleDropped?: boolean;
+  /**
+   * False where the caller's element is the `.prose` container (the quiz step's "Задание" block).
+   */
+  hasOwnContainer?: boolean;
 }): ReactElement {
-  return (
-    <article className="prose">
-      <Markdown
-        remarkPlugins={[remarkGfm, [remarkLessonHeadings, { kind }]]}
-        disallowedElements={["img"]}
-        components={components}
-      >
-        {markdown}
-      </Markdown>
-    </article>
+  const text = (
+    <Markdown
+      remarkPlugins={[remarkGfm, [remarkLessonHeadings, { kind, isTitleDropped }]]}
+      disallowedElements={["img"]}
+      components={components}
+    >
+      {markdown}
+    </Markdown>
   );
+  return hasOwnContainer ? <article className="prose">{text}</article> : text;
 }

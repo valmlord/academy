@@ -228,32 +228,6 @@ checks:
   );
 }
 
-/**
- * Rewrites `second-lesson` to have no workspace and only its quiz check: a quiz-only lesson, as every lesson of
- * `seven-twenty` (#521 D3).
- */
-export function makeSecondLessonQuizOnly(fixture: CourseFixture): void {
-  fixture.write(
-    `${FIXTURE_COURSE_ID}/00-basics/02-second/lesson.yaml`,
-    `id: second-lesson
-title: Second lesson
-type: theory
-outcomes:
-  - Answers the quiz.
-estimatedMinutes: 20
-status: ready
-${SOURCES}checks:
-  - id: quiz-check
-    kind: quiz
-    title: Quiz check
-    file: checks/CANARY-CHECKS-4-file.yaml
-    passScore: 0.5
-    attempts:
-      limit: 3
-`,
-  );
-}
-
 /** Gives `broken-course` its own id, so both courses of the fixture read. */
 export function makeBrokenCourseReadable(fixture: CourseFixture): void {
   fixture.write("broken-course/course.yaml", brokenCourseYaml(BROKEN_COURSE_ID));

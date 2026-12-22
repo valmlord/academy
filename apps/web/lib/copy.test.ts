@@ -13,6 +13,10 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   noCountedCheckNote,
+  practiceGatedReason,
+  quizNextLabel,
+  quizPreviousLabel,
+  quizRetryLabel,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -21,6 +25,7 @@ import {
   signInAgainFirstReason,
   stepLinkLabels,
   stepTitle,
+  taskBlockLabel,
 } from "./copy";
 
 // The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
@@ -128,6 +133,36 @@ describe("lesson checks tab copy", () => {
       constant: "signInAgainFirstReason",
       text: signInAgainFirstReason,
       row: "Сначала войдите снова",
+    },
+    {
+      id: "U-copy-q1",
+      constant: "quizPreviousLabel",
+      text: quizPreviousLabel,
+      row: "Предыдущий вопрос",
+    },
+    {
+      id: "U-copy-q2",
+      constant: "quizNextLabel",
+      text: quizNextLabel,
+      row: "Следующий вопрос",
+    },
+    {
+      id: "U-copy-q3",
+      constant: "quizRetryLabel",
+      text: quizRetryLabel,
+      row: "Пройти заново",
+    },
+    {
+      id: "U-copy-q4",
+      constant: "taskBlockLabel",
+      text: taskBlockLabel,
+      row: "Задание",
+    },
+    {
+      id: "U-copy-q5",
+      constant: "practiceGatedReason",
+      text: practiceGatedReason,
+      row: "Практика откроется, когда квиз будет пройден или закрыт",
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
     expect(text).toBe(row);

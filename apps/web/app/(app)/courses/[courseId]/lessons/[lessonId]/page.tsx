@@ -32,17 +32,15 @@ import {
 } from "@/lib/copy";
 import { getCourseById } from "@/lib/course/server";
 import { findLesson, toLessonView } from "@/lib/course/view";
-import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
+import { hasStep, lessonSteps } from "@/lib/lesson-steps/steps";
+import { catalogPath, lessonPath, lessonStepPath, moduleAnchorPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 import { RECONNECT_ATTEMPTS, readIntegerSetting, START_SLOW_SECONDS } from "@/lib/workspace/env";
-import { readLessonQuiz, sendQuizAnswers } from "./actions";
 
 type LessonPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]">;
 
-// proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page, and the sticky quiz strip's
-// top cancels the top padding, so a stuck strip leaves no band of content above it.
-const LESSON_SCROLL_AREA_CLASS =
-  "flex-1 px-4 pt-6 pb-4 [--quiz-sticky-top:-1.5rem] lg:p-8 lg:[--quiz-sticky-top:-2rem]";
+// proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page.
+const LESSON_SCROLL_AREA_CLASS = "flex-1 px-4 pt-6 pb-4 lg:p-8";
 
 // The path requireSession returns to: the lesson with its `?tab=` when that names a tab of this
 // release; the lesson is not read yet, so the page itself falls back from a tab the lesson lacks.
@@ -69,7 +67,8 @@ function lessonNoteOf(hasEnvironment: boolean, hasCountedCheck: boolean): string
 // the checks tab when it has a counted check, or the AC103 line when it has none. One without a
 // `workspace` gets the one-column lesson grid (#521 D3, design/pages/lesson `#state-m0` and
 // `#state-no-workspace`): the lesson pane scrolls in its row, its column centred from 1024px, with the
-// M0 line when it has no counted check and a check bar holding only "Пройти квиз" when it has a quiz.
+// M0 line when it has no counted check. The quiz is its own step page (A525-2); "Пройти квиз" in
+// Проверки links it.
 // `main` is no F6 stop of its own (ia.md R3: the regions are), so the second F6 lands on the breadcrumb's
 // course link. A course id that names no course of the root is not found; a course that cannot be read uses
 // the catalog's error composition (#30 design notes, D2); an unknown, foreign or invisible lesson is not found.
@@ -95,18 +94,10 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   // AC2, AC103: the checks tab goes with the check bar, which only a lesson with an environment and
   // a counted check has.
   const hasChecksTab = hasEnvironment && lesson.hasCountedCheck;
-  const quizCheck = found.node.lesson.checks.find((check) => check.kind === "quiz");
-  const quiz =
-    quizCheck === undefined
-      ? null
-      : {
-          courseId: lesson.courseId,
-          lessonId: lesson.id,
-          title: quizCheck.title,
-          initial: await readLessonQuiz(lesson.courseId, lesson.id),
-          send: sendQuizAnswers,
-        };
-  const initialTab = shownLessonTab((await props.searchParams).tab, hasChecksTab, quiz !== null);
+  const quizHref = hasStep(lessonSteps(found.node.lesson), "quiz")
+    ? lessonStepPath(lesson.courseId, lesson.id, "quiz")
+    : null;
+  const initialTab = shownLessonTab((await props.searchParams).tab, hasChecksTab);
   const note = lessonNoteOf(hasEnvironment, lesson.hasCountedCheck);
   const heading = (
     <h2 id="lesson-region-heading" className="sr-only">
@@ -144,8 +135,7 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
       <LessonTabs
         initialTab={initialTab}
         hasChecksTab={hasChecksTab}
-        quiz={quiz}
-        hasEnvironment={hasEnvironment}
+        quizHref={quizHref}
         theory={<LessonText lessonDir={found.node.dir} kind="theory" sources={lesson.sources} />}
         task={<LessonText lessonDir={found.node.dir} kind="task" sources={lesson.sources} />}
       />
@@ -154,8 +144,6 @@ export default async function LessonPage(props: LessonPageProps): Promise<ReactE
   if (!hasEnvironment) {
     return (
       <NoEnvironmentLayout
-        hasQuiz={quiz !== null}
-        initialIsQuizShown={initialTab === "quiz"}
         lesson={
           <section
             id={LESSON_PANE_IDS.lesson}

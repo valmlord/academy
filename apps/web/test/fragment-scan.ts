@@ -30,6 +30,7 @@ import {
   toDashboardPage,
   toLessonView,
 } from "@/lib/course/view";
+import { hasStep, lessonSteps, type StepSet } from "@/lib/lesson-steps/steps";
 import { catalogPath, lessonPath, lessonStepPath, moduleAnchorPath } from "@/lib/routes";
 import type { FragmentScanner } from "../e2e/leak-fragments";
 
@@ -187,7 +188,7 @@ function catalogPageStrings(view: CatalogView): string[] {
   ]);
 }
 
-function lessonPageStrings(lesson: LessonView): string[] {
+function lessonPageStrings(lesson: LessonView, steps: StepSet): string[] {
   return [
     catalogPath(lesson.courseId),
     moduleAnchorPath(lesson.courseId, lesson.module.id),
@@ -196,6 +197,10 @@ function lessonPageStrings(lesson: LessonView): string[] {
     stepTitle("theory", lesson.title),
     lessonStepPath(lesson.courseId, lesson.id, "theory"),
     lessonPath(lesson.courseId, lesson.id),
+    // The quiz step's h1, `<title>` and URL.
+    ...(hasStep(steps, "quiz")
+      ? [stepTitle("quiz", lesson.title), lessonStepPath(lesson.courseId, lesson.id, "quiz")]
+      : []),
     ...lesson.prerequisites.map((prerequisite) => lessonPath(lesson.courseId, prerequisite.id)),
     ...servedStrings(Sources({ sources: lesson.sources })),
   ];
@@ -215,7 +220,11 @@ async function lessonTexts(
   const at = { courseId: tree.id, lessonId };
   return [
     { ...at, source: "lesson view", strings: servedStrings(lesson) },
-    { ...at, source: "lesson page", strings: lessonPageStrings(lesson) },
+    {
+      ...at,
+      source: "lesson page",
+      strings: lessonPageStrings(lesson, lessonSteps(found.node.lesson)),
+    },
     {
       ...at,
       source: `${dir}/theory.md`,

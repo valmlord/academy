@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MouseEvent, ReactElement } from "react";
+import { clearAllQuizDrafts } from "@/components/quiz/quiz-draft";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,6 +35,9 @@ export function UserMenu({ email, signOut }: UserMenuProps): ReactElement {
 
   function onSignOut(event: MouseEvent<HTMLAnchorElement>): void {
     event.preventDefault();
+    // Only an explicit sign-out: after a session expiry the same learner signs in again and resumes
+    // the quiz.
+    clearAllQuizDrafts();
     void signOut();
   }
 

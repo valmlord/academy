@@ -24,8 +24,10 @@ export type EnvironmentResult =
   | {
       kind: "running";
       outcome: "created" | "started" | "running" | null;
-      // The lesson was started before this start or restart and its PUT created the workspace (ADR-0007 item 5
-      // as amended by #150): the working folder was lost and created again from the starter.
+      // An earlier environment start of the lesson is on record (readLessonStarted: a practice
+      // attempt, or the progress row with no quiz attempt) and this start's PUT created the
+      // workspace (ADR-0007 item 5 as amended by #150): the working folder was lost and created
+      // again from the starter.
       isVolumeRecreated: boolean;
     }
   // Only from peek: the workspace was never created, so a start shows the "creating" copy, not "starting".

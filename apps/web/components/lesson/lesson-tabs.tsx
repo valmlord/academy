@@ -10,8 +10,6 @@ import {
   useState,
 } from "react";
 import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
-import { QuizPanel } from "@/components/quiz/quiz-panel";
-import { type LessonQuiz, useQuizSession } from "@/components/quiz/use-quiz-session";
 import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
@@ -19,14 +17,12 @@ import {
   checksRunningTabSuffix,
   checksTabLabel,
   lessonTabsLabel,
-  quizTabLabel,
   taskTabLabel,
   theoryTabLabel,
 } from "@/lib/copy";
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
 import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } from "./lesson-panels";
-import { useQuizBar } from "./quiz-bar-context";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
@@ -34,10 +30,8 @@ export interface LessonTabsProps {
   task: ReactNode;
   /** Only a lesson with an environment and a counted check has the checks tab (AC2, AC103). */
   hasChecksTab: boolean;
-  /** Only a lesson with a quiz check has the quiz tab (#36). */
-  quiz: LessonQuiz | null;
-  /** A lesson with no environment shows the quiz navigator as a rail beside the question (#521 D4). */
-  hasEnvironment: boolean;
+  /** The quiz step, which "Пройти квиз" in Проверки opens; null on a lesson with no quiz. */
+  quizHref: string | null;
 }
 
 // design/pages/lesson F2.4, AC4, AC17: the tab comes from `?tab=` on arrival, and each selection replaces
@@ -48,8 +42,7 @@ export function LessonTabs({
   theory,
   task,
   hasChecksTab,
-  quiz,
-  hasEnvironment,
+  quizHref,
 }: LessonTabsProps): ReactElement {
   const [tab, setTab] = useState<LessonTab>(initialTab);
   const layout = useLessonLayout();
@@ -61,12 +54,6 @@ export function LessonTabs({
   const isRunGoing = checkView !== null && isRunShown(checkView);
   const checkRows = useCheckRowsState(checkView);
   const checksHeading = usePendingHeadingFocus();
-  const quizHeading = usePendingHeadingFocus();
-  const quizBar = useQuizBar();
-  const setIsQuizShown = quizBar?.setIsQuizShown;
-  const setTakeQuiz = quizBar?.setTakeQuiz;
-  // Called for every lesson, as hooks must be; a lesson without a quiz never renders the panel.
-  const quizSession = useQuizSession(quiz, layout?.rereadCheckState);
 
   // AC7, AC18, B25: the check bar's results button shows the lesson pane first (one-pane mode),
   // selects the checks tab, writes `?tab=checks` and focuses the tab's heading. The bar draws the
@@ -80,24 +67,6 @@ export function LessonTabs({
     });
     return () => setOpenCheckResults(null);
   }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading]);
-
-  // quiz.md "Quiz check row in Проверки": "Пройти квиз" selects the quiz tab, writes `?tab=quiz` and
-  // focuses its heading, which mounts only once the tab is selected.
-  const takeQuiz = useCallback((): void => {
-    writeTabParam("quiz");
-    if (!quizHeading.focusNow()) setTab("quiz");
-  }, [quizHeading]);
-
-  // A lesson with no environment: its check bar is not drawn while Квиз is selected, and its "Пройти квиз"
-  // is this tab list's own (AC131).
-  useEffect(() => {
-    setIsQuizShown?.(tab === "quiz");
-  }, [tab, setIsQuizShown]);
-  useEffect(() => {
-    if (quiz === null || setTakeQuiz === undefined) return;
-    setTakeQuiz(takeQuiz);
-    return () => setTakeQuiz(null);
-  }, [quiz, setTakeQuiz, takeQuiz]);
 
   function select(value: string): void {
     const selected = lessonTabOf(value);
@@ -122,7 +91,6 @@ export function LessonTabs({
             ) : null}
           </TabTrigger>
         ) : null}
-        {quiz === null ? null : <TabTrigger value="quiz">{quizTabLabel}</TabTrigger>}
       </TabsList>
       <TabsContent
         value="theory"
@@ -148,24 +116,10 @@ export function LessonTabs({
             headingRef={checksHeading.attach}
             view={checkView}
             rows={checkRows}
-            onTakeQuiz={quiz === null ? undefined : takeQuiz}
+            quizHref={quizHref ?? undefined}
           />
         </TabsContent>
       ) : null}
-      {quiz === null ? null : (
-        <TabsContent
-          value="quiz"
-          id={LESSON_PANEL_IDS.quiz}
-          aria-labelledby={LESSON_TRIGGER_IDS.quiz}
-        >
-          <QuizPanel
-            title={quiz.title}
-            headingRef={quizHeading.attach}
-            session={quizSession}
-            layout={hasEnvironment ? "stacked" : "rail"}
-          />
-        </TabsContent>
-      )}
     </Tabs>
   );
 }

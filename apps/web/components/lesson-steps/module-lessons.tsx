@@ -9,28 +9,20 @@ import {
   lessonNotStartedLabel,
   lessonPassedLabel,
   moduleProgressLabel,
-  practicePassedMark,
-  quizNotPassedMark,
-  quizPassedMark,
   railLessonStatusText,
-  stepLinkLabels,
 } from "@/lib/copy";
-import type {
-  ModuleLineView,
-  RailLessonView,
-  RailStepView,
-  StepRailView,
-} from "@/lib/lesson-steps/rail-view";
+import type { ModuleLineView, RailLessonView, StepRailView } from "@/lib/lesson-steps/rail-view";
 import type { LessonOutcome } from "@/lib/progress/rules";
-import { navLinkClassName, navListClassName, nestedNavListClassName } from "./nav-list-styles";
+import {
+  navLinkClassName,
+  navListClassName,
+  nestedNavListClassName,
+  srOnlyInlineClassName,
+} from "./nav-list-styles";
+import { StepRow } from "./step-row";
 
 // The module's lessons (A525-10, A525-12), drawn the same in the rail and in its Sheet: the module line, then
 // the module's lessons with their status, the current lesson opened into its step links.
-
-// proto.css `.sr-only-inline`: hidden text that stays in its line, so the link's name holds exactly the visible
-// title and the hidden status with no added space.
-const SR_ONLY_INLINE_CLASS_NAME =
-  "text-[length:0] leading-[0] whitespace-nowrap [clip-path:inset(50%)]";
 
 // Stand-in for #530's LESSON_STATUS (components/course/lesson-status.ts) until main is merged here. #530 draws an
 // in-progress lesson with its new half-filled `partial` icon, which this branch does not have yet; the clock is the
@@ -54,37 +46,6 @@ function ModuleLine({ line }: { line: ModuleLineView }): ReactElement | null {
   );
 }
 
-const STEP_MARKS = {
-  quiz: { passed: quizPassedMark, "not-passed": quizNotPassedMark },
-  practice: { passed: practicePassedMark, "not-passed": null },
-} as const;
-
-function StepRow({ step }: { step: RailStepView }): ReactElement {
-  const markText =
-    step.step === "theory" || step.mark === null ? null : STEP_MARKS[step.step][step.mark];
-  return (
-    <li>
-      <Link
-        href={step.href}
-        aria-current={step.isCurrent ? "page" : undefined}
-        className={navLinkClassName}
-      >
-        {markText === null ? (
-          stepLinkLabels[step.step]
-        ) : (
-          <>
-            <span>
-              {stepLinkLabels[step.step]}
-              <span className={SR_ONLY_INLINE_CLASS_NAME}>{markText}</span>
-            </span>
-            <StatusIcon kind={step.mark === "passed" ? "success" : "closed"} className="ml-auto" />
-          </>
-        )}
-      </Link>
-    </li>
-  );
-}
-
 function LessonRow({ lesson }: { lesson: RailLessonView }): ReactElement {
   const status = lesson.status === null ? null : LESSON_STATUS[lesson.status];
   return (
@@ -94,7 +55,7 @@ function LessonRow({ lesson }: { lesson: RailLessonView }): ReactElement {
         <span>
           {`${lesson.number}. ${lesson.title}`}
           {status === null ? null : (
-            <span className={SR_ONLY_INLINE_CLASS_NAME}>{railLessonStatusText(status.label)}</span>
+            <span className={srOnlyInlineClassName}>{railLessonStatusText(status.label)}</span>
           )}
         </span>
       </Link>

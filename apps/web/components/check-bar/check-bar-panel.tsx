@@ -171,12 +171,10 @@ export function CheckBarPanel({
   // reaches the machine mounted then, and none after an unmount.
   const setAttachCheckRun = layout?.setAttachCheckRun;
   const setRetryCheckStateRead = layout?.setRetryCheckStateRead;
-  const setRereadCheckState = layout?.setRereadCheckState;
   useEffect(() => {
     setAttachCheckRun?.((attemptId) => machineRef.current?.attach(attemptId));
     setRetryCheckStateRead?.(() => machineRef.current?.retryRead());
-    setRereadCheckState?.(() => machineRef.current?.becameVisible());
-  }, [setAttachCheckRun, setRetryCheckStateRead, setRereadCheckState]);
+  }, [setAttachCheckRun, setRetryCheckStateRead]);
 
   const display = checkBarDisplay({
     view,

@@ -51,12 +51,6 @@ export interface LessonLayoutContextValue {
    */
   retryCheckStateRead(): void;
   setRetryCheckStateRead(retry: () => void): void;
-  /**
-   * After a quiz send: the check bar reads the check state again as when the browser tab becomes
-   * visible, so the quiz row changes silently (#36 design 6.2). Same identity rule as the retry.
-   */
-  rereadCheckState(): void;
-  setRereadCheckState(reread: () => void): void;
 }
 
 export function isLessonPane(value: unknown): value is LessonPane {

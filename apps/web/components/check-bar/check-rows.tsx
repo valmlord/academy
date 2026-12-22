@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   type ReactElement,
   type Ref,
@@ -27,11 +28,13 @@ const MS_PER_SECOND = 1000;
 export interface CheckRowsProps {
   view: CheckBarView;
   rows: CheckRowsState;
-  /** "Пройти квиз" on the quiz row; without it the row shows no such button. */
-  onTakeQuiz?: () => void;
+  /**
+   * The quiz step, linked by "Пройти квиз" on the quiz row; without it the row shows no such link.
+   */
+  quizHref?: string;
 }
 
-export function CheckRows({ view, rows, onTakeQuiz }: CheckRowsProps): ReactElement | null {
+export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElement | null {
   const isGoing = isRunShown(view);
   useSecondTick(isGoing && view.attemptChecks.some(({ state }) => state === "running"));
   // Not isStateUnreadable: it is false after a session that expired on load, and true after a failed
@@ -57,7 +60,7 @@ export function CheckRows({ view, rows, onTakeQuiz }: CheckRowsProps): ReactElem
               attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
               now={now}
               rows={rows}
-              onTakeQuiz={onTakeQuiz}
+              quizHref={quizHref}
             />
           ))}
       </ul>
@@ -71,10 +74,10 @@ interface CheckRowProps {
   attemptCheck: AttemptCheckView | undefined;
   now: number | null;
   rows: CheckRowsState;
-  onTakeQuiz: (() => void) | undefined;
+  quizHref: string | undefined;
 }
 
-function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps): ReactElement {
+function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): ReactElement {
   const { checkId } = check;
   const panelId = useId();
   const rowButtonRef = useRef<HTMLButtonElement>(null);
@@ -147,16 +150,10 @@ function CheckRow({ check, attemptCheck, now, rows, onTakeQuiz }: CheckRowProps)
                 </p>
               );
             case "take-quiz":
-              return onTakeQuiz === undefined ? null : (
-                <Button
-                  key={item.kind}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
-                  onClick={onTakeQuiz}
-                >
-                  {item.text}
+              // A step change to the quiz step (frame-and-steps.md "Focus after a step change").
+              return quizHref === undefined ? null : (
+                <Button key={item.kind} asChild variant="outline" size="sm" className="self-start">
+                  <Link href={quizHref}>{item.text}</Link>
                 </Button>
               );
             case "closed-note":

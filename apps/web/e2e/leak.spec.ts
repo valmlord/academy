@@ -1,7 +1,19 @@
 import { expect, type Page, type Response, type Route, test } from "@playwright/test";
-import { breadcrumbLabel, checksTabLabel, notFoundTitle, taskTabLabel } from "../lib/copy";
-import { catalogPath, lessonPath } from "../lib/routes";
-import { checkRowTitles, repoCatalog, repoCourse, repoDashboard } from "./course";
+import {
+  breadcrumbLabel,
+  checksTabLabel,
+  notFoundTitle,
+  quizClosedTitle,
+  quizPassedTitle,
+  quizQuestionHeading,
+  taskTabLabel,
+} from "../lib/copy";
+import { nodeCourseFs } from "../lib/course/node-fs";
+import { readQuizFile } from "../lib/course/quiz-file";
+import { findLesson } from "../lib/course/view";
+import { hasStep, lessonSteps } from "../lib/lesson-steps/steps";
+import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
+import { checkRowTitles, REPO_COURSE_ROOT, repoCatalog, repoCourse, repoDashboard } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, MIN_FRAGMENTS, sha256 } from "./leak-fragments";
 
@@ -177,6 +189,14 @@ test("some visible lesson has check rows to open", () => {
   expect(titles.length).toBeGreaterThan(0);
 });
 
+/** The question count of the lesson's quiz step, or null when the lesson has none. */
+async function quizStepQuestionCount(lessonId: string): Promise<number | null> {
+  const found = findLesson(courseForTests, lessonId);
+  if (found === undefined || !hasStep(lessonSteps(found.node.lesson), "quiz")) return null;
+  const quiz = await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir);
+  return quiz.questions.length;
+}
+
 for (const lesson of visibleLessons) {
   test(`lesson ${lesson.id} serves no grader fragment on any tab`, async ({ page, baseURL }) => {
     test.setTimeout(TEST_TIMEOUT_MS);
@@ -207,6 +227,25 @@ for (const lesson of visibleLessons) {
       await expect(rows).toHaveCount(checkTitles.length);
       await expect(rows).toContainText(checkTitles);
       await expect(rows.first()).toBeVisible();
+      await capture.settle(page);
+    }
+
+    // A sent quiz shows its explanations, which are grader fragments; the scan stays whole only
+    // while every quiz of the seeded user is unsent, so the open question view is asserted first
+    // and nothing is exempted.
+    const questionCount = await quizStepQuestionCount(lesson.id);
+    if (questionCount !== null) {
+      await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "quiz"));
+      await expect(
+        page.getByRole("heading", { level: 3, name: quizQuestionHeading(1, questionCount) }),
+        "the quiz step shows question 1: the seeded user's quizzes must stay unsent",
+      ).toBeVisible();
+      for (const title of [quizPassedTitle, quizClosedTitle]) {
+        await expect(
+          page.getByRole("group", { name: title }),
+          "no review on the quiz step: the seeded user's quizzes must stay unsent",
+        ).toHaveCount(0);
+      }
       await capture.settle(page);
     }
 

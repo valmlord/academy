@@ -1,7 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { type ReactElement, type Ref, useEffect, useRef } from "react";
+import { type ReactElement, useEffect, useRef } from "react";
+import { FocusOnMount } from "@/components/focus-on-mount";
+import { RetryButton } from "@/components/retry-button";
 import { StatusIcon } from "@/components/status-icon";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import {
@@ -15,57 +17,100 @@ import {
   quizLoadErrorTitle,
   quizRequiredLine,
 } from "@/lib/copy";
+import type { QuizMode } from "@/lib/quiz/mode";
 import type { QuizView } from "@/lib/quiz/view";
-import { QUIZ_HEADING_ID } from "../lesson/lesson-panels";
+import { OrdinaryQuestionCard } from "./ordinary-question-card";
 import { answeredCount, isNavigatorShown } from "./quiz-derive";
 import { QuizNavigator } from "./quiz-navigator";
 import { QUIZ_QUESTION_VIEW_ID, QuizQuestionView } from "./quiz-question-view";
 import { QuizResult } from "./quiz-result";
 import { QuizReview } from "./quiz-review";
 import { QUIZ_SUMMARY_VIEW_ID, QuizSummaryView } from "./quiz-summary-view";
-import { focusBelowStrip, revealView } from "./reveal";
+import { focusBelowStrip, focusHeading } from "./reveal";
 import type { QuizFocusTarget, QuizSession } from "./use-quiz-session";
 
-// The Квиз tab's panel (design/flows/quiz.md "Quiz panel, in DOM order", "Views and navigation (#517)"),
-// controlled by useQuizSession in LessonTabs: the intro, then the strip, the result block and one view (a
-// question or the pre-send summary) while the quiz is open, or the review once it is passed or closed, with the
-// navigator beside or under them. No named region but the summary's own: lesson.spec.ts counts the page's
-// regions on the question view.
+// The quiz of the quiz step (design/pages/lesson-quiz, quiz.md "Quiz panel, in DOM order"): the
+// check title and, while the quiz is open, its header; then by mode (A525-6) the ordinary question
+// card, with the result block above it on question Q's view only, or the exam screen (strip, result
+// block, one view, the navigator stacked under it); once passed or closed the result block and the
+// review. No named region but the exam summary's own.
 
-/** "stacked" puts the navigator under the question; "rail" beside it once the quiz is 64rem wide (#521 D4). */
-export type QuizLayout = "stacked" | "rail";
+/** The check title: the success target of the load error's retry. */
+export const QUIZ_HEADING_ID = "quiz-heading";
+const LOAD_ERROR_TITLE_ID = "quiz-load-error-title";
 
 export interface QuizPanelProps {
   /** The quiz check's title, the panel heading. */
   title: string;
-  headingRef: Ref<HTMLHeadingElement>;
   session: QuizSession;
-  layout: QuizLayout;
+  mode: QuizMode;
 }
 
-export function QuizPanel({ title, headingRef, session, layout }: QuizPanelProps): ReactElement {
+export function QuizPanel({ title, session, mode }: QuizPanelProps): ReactElement {
   const view = session.view;
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Counts focus requests, so a request made before this mount is not taken: focus stays where the
+  // learner put it.
+  const handledSeqRef = useRef(session.focus?.seq ?? 0);
+  useEffect(() => {
+    const request = session.focus;
+    if (request === null || request.seq === handledSeqRef.current) return;
+    handledSeqRef.current = request.seq;
+    const root = rootRef.current;
+    if (root !== null) moveFocus(root, request.target);
+  }, [session.focus]);
+
   return (
-    <div className="quiz" data-layout={layout === "rail" ? "rail" : undefined}>
+    <div ref={rootRef} className="quiz">
       <div className="quiz-intro">
-        <h2 ref={headingRef} id={QUIZ_HEADING_ID} tabIndex={-1} className="text-xl font-semibold">
+        <h2 id={QUIZ_HEADING_ID} tabIndex={-1} className="text-xl font-semibold">
           {title}
         </h2>
-        {view === null ? null : <QuizHeader view={view} />}
+        {view?.state === "open" ? <QuizHeader view={view} /> : null}
       </div>
-      {view === null ? (
-        <Alert variant="destructive" role={undefined}>
-          <StatusIcon kind="destructive" />
-          <AlertTitle>
-            <h3 tabIndex={-1} className="text-sm">
-              {quizLoadErrorTitle}
-            </h3>
-          </AlertTitle>
-        </Alert>
+      {view === null ? <QuizLoadError /> : <FocusOnMount id={QUIZ_HEADING_ID} />}
+      {view === null ? null : mode === "exam" ? (
+        <ExamBody view={view} session={session} />
       ) : (
-        <QuizBody view={view} session={session} />
+        <OrdinaryBody view={view} session={session} />
       )}
     </div>
+  );
+}
+
+/**
+ * Whether the result block shows with the view on screen, so the step end's "Далее" follows it
+ * (A525-10).
+ */
+export function isQuizResultShown(session: QuizSession, mode: QuizMode): boolean {
+  const view = session.view;
+  if (view === null) return false;
+  if (view.state !== "open") return true;
+  if (mode === "exam") return false;
+  const isLastShown =
+    session.shown.kind === "question" && session.shown.index === view.questions.length - 1;
+  return isLastShown && (view.lastCorrectCount !== null || session.isRefused);
+}
+
+// ia.md R2 page-level retry: a plain Alert whose title is a heading; a retry that fails again
+// focuses it, one that loads the quiz focuses the check title.
+function QuizLoadError(): ReactElement {
+  return (
+    <Alert variant="destructive" role={undefined}>
+      <StatusIcon kind="destructive" />
+      <AlertTitle>
+        <h3 id={LOAD_ERROR_TITLE_ID} tabIndex={-1} className="text-sm">
+          {quizLoadErrorTitle}
+        </h3>
+      </AlertTitle>
+      <div className="mt-2 flex flex-wrap gap-2 group-has-[>svg]/alert:col-start-2">
+        <RetryButton
+          successTargetId={QUIZ_HEADING_ID}
+          errorTargetId={LOAD_ERROR_TITLE_ID}
+          describedById={LOAD_ERROR_TITLE_ID}
+        />
+      </div>
+    </Alert>
   );
 }
 
@@ -85,52 +130,76 @@ function QuizHeader({ view }: { view: QuizView }): ReactElement {
   );
 }
 
-function QuizBody({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
-  const mainRef = useRef<HTMLDivElement>(null);
-  // A request made before this mount (the learner was on another tab) is not taken: focus stays where
-  // the learner put it.
-  const handledSeqRef = useRef(session.focus?.seq ?? 0);
-  useEffect(() => {
-    const request = session.focus;
-    if (request === null || request.seq === handledSeqRef.current) return;
-    handledSeqRef.current = request.seq;
-    const main = mainRef.current;
-    if (main !== null) moveFocus(main, request.target);
-  }, [session.focus]);
+function Result({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
+  return (
+    <QuizResult
+      view={view}
+      isRefused={session.isRefused}
+      isLocked={session.status === "sending"}
+      onRetry={() => session.showQuestion(0, "heading")}
+    />
+  );
+}
 
+function Review({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
+  return (
+    <QuizReview
+      view={view}
+      answers={session.answers}
+      mode={session.reviewMode}
+      onModeChange={session.setReviewMode}
+    />
+  );
+}
+
+function OrdinaryBody({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
+  if (view.state !== "open") {
+    return (
+      <div className="flex flex-col gap-6">
+        <Result view={view} session={session} />
+        <Review view={view} session={session} />
+      </div>
+    );
+  }
+  const index = session.shown.kind === "question" ? session.shown.index : 0;
+  return (
+    <>
+      {index === view.questions.length - 1 ? <Result view={view} session={session} /> : null}
+      <OrdinaryQuestionCard view={view} session={session} index={index} />
+    </>
+  );
+}
+
+// The #517 exam screen: the navigator stacks under the question at every width, because the step
+// rail holds the right column (A525-6).
+function ExamBody({ view, session }: { view: QuizView; session: QuizSession }): ReactElement {
   const isOpen = view.state === "open";
-  const total = view.questions.length;
-  const isSending = session.status === "sending";
   return (
     <div className="quiz-body">
-      <div ref={mainRef} className="quiz-main">
+      <div className="quiz-main">
         {isOpen ? (
-          <QuizStrip answered={answeredCount(view, session.answers)} total={total} />
+          <QuizStrip
+            answered={answeredCount(view, session.answers)}
+            total={view.questions.length}
+          />
         ) : null}
-        <QuizResult view={view} isRefused={session.isRefused} />
+        <Result view={view} session={session} />
         {isOpen ? (
           <OpenView view={view} session={session} />
         ) : (
-          <QuizReview
-            view={view}
-            answers={session.answers}
-            mode={session.reviewMode}
-            onModeChange={session.setReviewMode}
-          />
+          <Review view={view} session={session} />
         )}
       </div>
       {isNavigatorShown(view) ? (
-        <div className="quiz-rail">
-          <QuizNavigator
-            questions={view.questions}
-            answers={session.answers}
-            flags={session.flags}
-            shown={session.shown}
-            isLocked={isSending}
-            onShowQuestion={(index) => session.showQuestion(index, "heading")}
-            onShowSummary={session.showSummary}
-          />
-        </div>
+        <QuizNavigator
+          questions={view.questions}
+          answers={session.answers}
+          flags={session.flags}
+          shown={session.shown}
+          isLocked={session.status === "sending"}
+          onShowQuestion={(index) => session.showQuestion(index, "heading")}
+          onShowSummary={session.showSummary}
+        />
       ) : null}
     </div>
   );
@@ -187,9 +256,7 @@ function moveFocus(main: HTMLElement, target: QuizFocusTarget): void {
   if (target === "question-heading" || target === "summary-heading") {
     const viewId = target === "question-heading" ? QUIZ_QUESTION_VIEW_ID : QUIZ_SUMMARY_VIEW_ID;
     const heading = main.querySelector<HTMLElement>(`#${viewId} h3`);
-    if (heading === null) return;
-    revealView(heading);
-    heading.focus({ preventScroll: true });
+    if (heading !== null) focusHeading(heading);
     return;
   }
   if (target === "question-option") {
@@ -199,7 +266,7 @@ function moveFocus(main: HTMLElement, target: QuizFocusTarget): void {
     );
     if (heading === null || option === null) return;
     // Script focus does not check a Radix radio: only arrow keys do, so nothing gets selected here.
-    revealView(heading);
+    focusHeading(heading);
     focusBelowStrip(option);
     return;
   }

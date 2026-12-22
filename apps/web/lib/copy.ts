@@ -218,9 +218,8 @@ export const taskTabLabel = "Задание";
 export const checksTabLabel = "Проверки";
 export const checksRunningTabSuffix = ", идёт проверка";
 export const checksHeading = "Проверки";
-// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz tab, its header, results and
-// errors. Every number follows "из", a colon or a word that takes no plural form.
-export const quizTabLabel = "Квиз";
+// design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz header, results and errors. Every number
+// follows "из", a colon or a word that takes no plural form.
 export function quizRequiredLine(required: number, total: number): string {
   return `Нужно ${required} из ${total}`;
 }
@@ -265,14 +264,15 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
-// design/flows/quiz.md "Views and navigation (#517)" and design/pages/lesson/acceptance.md Copy: the exam
-// screen's strip, footer, navigator and pre-send summary.
+// design/flows/quiz.md "Views and navigation (#517)", design/pages/lesson-quiz/acceptance.md Copy: the exam
+// screen's strip, navigator and pre-send summary, and the move buttons of both modes, renamed by A525-7 so that
+// "Далее" names only the step walk.
 export function quizAnsweredLine(answered: number, total: number): string {
   return `Отвечено ${answered} из ${total}`;
 }
 export const quizFlagLabel = "Отметить вопрос";
-export const quizPreviousLabel = "Назад";
-export const quizNextLabel = "Далее";
+export const quizPreviousLabel = "Предыдущий вопрос";
+export const quizNextLabel = "Следующий вопрос";
 export const quizToSummaryLabel = "К отправке";
 export const quizNavigatorTitle = "Вопросы";
 export function quizNavItemLabel(index: number, isAnswered: boolean, isFlagged: boolean): string {
@@ -287,7 +287,8 @@ export const quizNavLegend = {
 export const quizSummaryHeading = "Перед отправкой";
 export const quizRetryLine =
   "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
-export const quizToFirstLabel = "К вопросу 1";
+// In the result block of a failed attempt, both modes (A525-7): opens question 1 with the answers kept.
+export const quizRetryLabel = "Пройти заново";
 export function quizUnansweredListTitle(count: number): string {
   return `Без ответа: ${count}`;
 }
@@ -596,6 +597,10 @@ export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: s
 // The step links of the current lesson in "Уроки модуля".
 export const stepLinkLabels = STEP_TITLE_PREFIXES;
 export const stepNextLabel = "Далее";
+// The reason under a gated "Далее" on the quiz step (ADR-0015, A525-4).
+export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
+// The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
+export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";
 export const moduleNavigationLabel = "Навигация по модулю";
 // Hidden text after a rail row (A525-12): the lesson status after the title, a step mark after the step name.
