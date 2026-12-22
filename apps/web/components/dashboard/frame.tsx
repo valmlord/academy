@@ -1,9 +1,10 @@
 import type { ReactElement, ReactNode } from "react";
 import { homeTitle } from "@/lib/copy";
 
-// The dashboard's main, which (dashboard)/layout.tsx renders above the page's Suspense boundary, so the swap from the
-// loading state to the content keeps main and focus on it (#309); and the column, h1 and ES6 container that
-// page.tsx renders in it, the container before the boundary so one element serves the loading state and the content.
+// The dashboard's main, which (frame)/(dashboard)/layout.tsx renders above the page's Suspense boundary, so the
+// swap from the loading state to the content keeps main and focus on it (#309); and the column, h1 and ES6
+// container that page.tsx renders in it, the container before the boundary so one element serves the loading state
+// and the content.
 
 const MAIN_ID = "main";
 export const DASHBOARD_STATUS_ID = "dashboard-status";

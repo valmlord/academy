@@ -13,7 +13,7 @@ import {
 } from "@/lib/copy";
 import { ACCOUNT_PATH } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
-import { signOutAction } from "../actions";
+import { signOutAction } from "../../actions";
 
 // design/pages/account (accounts.md F26-F29): h1 and four sections in order, one column at every width. Each form
 // is its own client component with its own message place. Query values are untrusted and only compared with fixed

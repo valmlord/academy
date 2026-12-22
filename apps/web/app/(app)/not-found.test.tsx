@@ -31,7 +31,7 @@ vi.mock(
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 
 const COURSE_ID = FIXTURE_COURSE_ID;
-// The catalog page's h1 id (app/(app)/courses/[courseId]/page.tsx): a page file cannot export it.
+// The catalog page's h1 id (app/(app)/(frame)/courses/[courseId]/page.tsx): a page file cannot export it.
 const CATALOG_TITLE_ID = "course-title";
 
 let fixture: CourseFixture;

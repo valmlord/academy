@@ -49,9 +49,9 @@ import {
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { progressServerFake, useStoredProgress } from "@/test/progress-server-fake";
+import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
-import CatalogPage from "./[courseId]/page";
 
 // The catalog and lesson pages over a two-course fixture root, through the real per-course
 // read (ADR-0009 item 8): an id that names no course is not found and opens no course file, a failing course

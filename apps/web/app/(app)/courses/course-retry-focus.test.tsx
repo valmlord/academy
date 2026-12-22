@@ -21,10 +21,10 @@ import {
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
+import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import NotFound from "../not-found";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
-import CatalogPage from "./[courseId]/page";
 
 // The retry focus guard on the real catalog and lesson pages under the real (app) layout (catalog AC18, lesson
 // AC19): the refresh answer is held, so a test can move focus after the press and before the answer commits.
