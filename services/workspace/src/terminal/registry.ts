@@ -46,6 +46,8 @@ export interface TerminalRegistryOptions {
 export class TerminalRegistry {
   readonly #options: TerminalRegistryOptions;
   readonly #sessions = new Map<string, Session>();
+  readonly #opening = new Set<TerminalConnection>();
+  #closed = false;
 
   constructor(options: TerminalRegistryOptions) {
     this.#options = options;
@@ -54,6 +56,14 @@ export class TerminalRegistry {
   /** Live sessions; read-only, so a test can see an ended session leave the map. */
   get size(): number {
     return this.#sessions.size;
+  }
+
+  /**
+   * Connections whose session is still being created; read-only, so a test can see a finished connect leave
+   * the set.
+   */
+  get openingSize(): number {
+    return this.#opening.size;
   }
 
   /**
@@ -67,11 +77,16 @@ export class TerminalRegistry {
   /**
    * Attaches `socket` to the workspace's session, creating it when there is none (rows 1-5). The socket's
    * listeners are attached before the first `await`. Never rejects: a failure after the checks of row 2 closes
-   * the socket with 1011 and ends a session this socket created (3.2.2 C4).
+   * the socket with 1011 and ends a session this socket created (3.2.2 C4). After `closeAll` it attaches nothing
+   * and creates nothing: the socket is closed with 1001.
    */
   connect(key: WorkspaceKey, socket: WebSocket, conn: string): Promise<void> {
     const id = workspaceId(this.#options.instance, key);
     const connection = new TerminalConnection(socket, conn, id, this.#options.log);
+    if (this.#closed) {
+      this.#refuse(connection);
+      return Promise.resolve();
+    }
     return this.#connect(key, id, connection).catch(() => this.#abort(connection));
   }
 
@@ -87,10 +102,19 @@ export class TerminalRegistry {
 
   /**
    * Row 24: service shutdown, before the HTTP server closes. Every session ends with 1001, which starts the kill
-   * of its shell (#110); the requests in flight keep the process alive until Docker answered.
+   * of its shell (#110); the requests in flight keep the process alive until Docker answered. A connection whose
+   * session is still being created is closed with 1001 too, and a shell that arrives after the close is released
+   * without becoming a session: its stream is destroyed and its kill is started.
    */
   closeAll(): void {
+    this.#closed = true;
     for (const session of [...this.#sessions.values()]) session.end(CLOSE.shuttingDown);
+    for (const connection of [...this.#opening]) this.#refuse(connection);
+  }
+
+  #refuse(connection: TerminalConnection): void {
+    connection.removeListeners();
+    connection.close(CLOSE.shuttingDown, CLOSE_REASON.shuttingDown);
   }
 
   async #connect(key: WorkspaceKey, id: string, connection: TerminalConnection): Promise<void> {
@@ -100,11 +124,19 @@ export class TerminalRegistry {
       return;
     }
     const { mutex, workspaces } = this.#options;
-    await mutex.run(workspaces.lockKey(key), () => this.#create(key, id, connection));
+    this.#opening.add(connection);
+    try {
+      await mutex.run(workspaces.lockKey(key), () => this.#create(key, id, connection));
+    } finally {
+      this.#opening.delete(connection);
+    }
   }
 
   /** Row 1 after the lock, and row 2. */
   async #create(key: WorkspaceKey, id: string, connection: TerminalConnection): Promise<void> {
+    // The `#closed` checks here only stop the work: `closeAll` already refused this connection through
+    // `#opening`. This one comes before the raced lookup, so nothing is joined after the close.
+    if (this.#closed) return;
     const raced = this.#sessions.get(id);
     if (raced !== undefined) {
       raced.join(connection);
@@ -114,6 +146,7 @@ export class TerminalRegistry {
     let shell: ShellHandle;
     try {
       const info = await runtime.inspect(key);
+      if (this.#closed) return;
       if (info === null || info.state !== "running") {
         connection.removeListeners();
         connection.close(CLOSE.environmentStopped, CLOSE_REASON.environmentStopped);
@@ -125,6 +158,10 @@ export class TerminalRegistry {
       log.warn(terminalLine.execFailed(id, connection.conn, errorName(error)));
       connection.removeListeners();
       connection.close(CLOSE.internal, CLOSE_REASON.internal);
+      return;
+    }
+    if (this.#closed) {
+      this.#releaseShell(id, connection.conn, shell);
       return;
     }
     const session = this.#newSession(key, id, connection, shell);
@@ -155,13 +192,18 @@ export class TerminalRegistry {
         heartbeatMs: this.#options.heartbeatMs ?? HEARTBEAT_INTERVAL_MS,
       });
     } catch (error: unknown) {
-      // The exec started but no session owns it: release the service's side and kill the shell before C4 closes
-      // the socket.
-      shell.stream.on("error", () => undefined);
-      shell.stream.destroy();
-      startShellKill(shell, (name) => log.warn(terminalLine.killFailed(id, connection.conn, name)));
+      // The exec started but no session owns it: release it before C4 closes the socket.
+      this.#releaseShell(id, connection.conn, shell);
       throw error;
     }
+  }
+
+  /** Drops the service's side of the shell's stream and starts the kill of the shell. */
+  #releaseShell(id: string, conn: string, shell: ShellHandle): void {
+    const { log } = this.#options;
+    shell.stream.on("error", () => undefined);
+    shell.stream.destroy();
+    startShellKill(shell, (name) => log.warn(terminalLine.killFailed(id, conn, name)));
   }
 
   /** 3.2.2 C4. */

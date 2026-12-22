@@ -5,11 +5,13 @@ import {
   DockerUnavailableError,
 } from "../../../src/errors.js";
 import {
+  type CloseEvent,
   type FakeScreen,
   ID,
   KEY,
   processErrorSpy,
   type TerminalSetup,
+  type TestClient,
   terminalSetup,
   texts,
   waitForAttached,
@@ -329,5 +331,167 @@ describe("resize failures (U-resize-error)", () => {
     ]);
     expect(current.screens[0]?.resizes).toEqual(["120x40"]);
     expect(await spy?.seen()).toEqual([]);
+  });
+});
+
+/**
+ * How long a #480 test waits for its client to close. A loopback close frame arrives within milliseconds, and
+ * 1000 ms leaves room under vitest's 5000 ms test timeout for the release and the assertions that follow, so a
+ * socket nobody closes fails an assertion instead of timing the test out.
+ */
+const CLOSE_WAIT_MS = 1000;
+
+const NOT_CLOSED = "not closed";
+
+/** The client's close, or `NOT_CLOSED` when none arrived within `waitMs`; never rejects. */
+async function closedWithin(
+  client: TestClient,
+  waitMs: number,
+): Promise<CloseEvent | typeof NOT_CLOSED> {
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<typeof NOT_CLOSED>((resolve) => {
+    timer = setTimeout(() => resolve(NOT_CLOSED), waitMs);
+  });
+  try {
+    return await Promise.race([client.closed, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function gate<T>(): { promise: Promise<T>; open: (value: T) => void } {
+  let open: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+const SHUTTING_DOWN = { code: 1001, reason: "service shutting down" };
+
+function dockerCallsSince(current: TerminalSetup, mark: number): string[] {
+  return current.runtime.calls
+    .slice(mark)
+    .filter((call) => call.startsWith("inspect ") || call.startsWith("openShell "));
+}
+
+describe("a terminal being opened at closeAll (#480)", () => {
+  it("releases a shell whose openShell resolves after closeAll and closes the client with 1001", async () => {
+    const current = await start();
+    current.runtime.holdOpenShells = true;
+    const client = await current.connect();
+    await vi.waitFor(() => expect(current.runtime.heldOpenShells).toHaveLength(1));
+
+    let closed: CloseEvent | typeof NOT_CLOSED;
+    try {
+      current.registry.closeAll();
+      closed = await closedWithin(client, CLOSE_WAIT_MS);
+    } finally {
+      current.runtime.heldOpenShells[0]?.release();
+    }
+
+    expect(closed).toEqual(SHUTTING_DOWN);
+    await vi.waitFor(() => {
+      expect(current.shell().stream.destroyed).toBe(true);
+      expect(current.shell().terminations).toBe(1);
+    });
+    expect(current.registry.size).toBe(0);
+    expect(current.registry.openingSize).toBe(0);
+    expect(current.screens).toEqual([]);
+    expect(texts(client)).not.toContainEqual(expect.objectContaining({ t: "attached" }));
+    expect(await spy?.seen()).toEqual([]);
+  });
+
+  it("makes no Docker call for a connection waiting on the lock at closeAll", async () => {
+    const current = await start();
+    const held = gate<undefined>();
+    const holder = current.mutex.run(current.manager.lockKey(KEY), () => held.promise);
+    const client = await current.connect();
+    await vi.waitFor(() => expect(current.app.websocketServer.clients.size).toBe(1));
+    const mark = current.runtime.calls.length;
+
+    let closed: CloseEvent | typeof NOT_CLOSED;
+    try {
+      current.registry.closeAll();
+      closed = await closedWithin(client, CLOSE_WAIT_MS);
+    } finally {
+      held.open(undefined);
+      await holder;
+    }
+
+    expect(closed).toEqual(SHUTTING_DOWN);
+    await current.mutex.run(current.manager.lockKey(KEY), () => undefined);
+    expect(dockerCallsSince(current, mark)).toEqual([]);
+    expect(current.runtime.shells).toEqual([]);
+    expect(current.registry.size).toBe(0);
+  });
+
+  it("closes a connection that arrives after closeAll with 1001 and makes no Docker call", async () => {
+    const current = await start();
+    current.registry.closeAll();
+    const mark = current.runtime.calls.length;
+
+    const client = await current.connect();
+    const closed = await closedWithin(client, CLOSE_WAIT_MS);
+
+    expect(closed).toEqual(SHUTTING_DOWN);
+    expect(current.runtime.calls.slice(mark)).toEqual([]);
+    expect(current.registry.size).toBe(0);
+  });
+
+  it("opens no shell when the container inspect resolves after closeAll", async () => {
+    const current = await start();
+    const info = await current.runtime.inspect(KEY);
+    if (info === null) throw new Error("the workspace was not created");
+    const inspected = gate<typeof info>();
+    const inspect = vi
+      .spyOn(current.runtime, "inspect")
+      .mockImplementationOnce(() => inspected.promise);
+    const mark = current.runtime.calls.length;
+
+    await current.connect();
+    try {
+      await vi.waitFor(() => expect(inspect).toHaveBeenCalledTimes(1));
+      current.registry.closeAll();
+    } finally {
+      inspected.open(info);
+    }
+    await current.mutex.run(current.manager.lockKey(KEY), () => undefined);
+
+    expect(dockerCallsSince(current, mark)).toEqual([]);
+    expect(current.runtime.shells).toEqual([]);
+  });
+
+  it("leaves no opening connection after a session is created", async () => {
+    const current = await start();
+
+    const client = await current.connect();
+    await waitForAttached(client);
+
+    expect(current.registry.size).toBe(1);
+    expect(current.registry.openingSize).toBe(0);
+  });
+
+  it("leaves no opening connection after the container inspect rejects", async () => {
+    const current = await start();
+    vi.spyOn(current.runtime, "inspect").mockRejectedValueOnce(
+      new DockerUnavailableError("inspect container", "ECONNREFUSED"),
+    );
+
+    const client = await current.connect();
+    const closed = await closedWithin(client, CLOSE_WAIT_MS);
+
+    expect(closed).toMatchObject({ code: 1011 });
+    expect(current.registry.openingSize).toBe(0);
+  });
+
+  it("leaves no opening connection after building the session throws", async () => {
+    const current = await start({ screenError: new Error("no screen") });
+
+    const client = await current.connect();
+    const closed = await closedWithin(client, CLOSE_WAIT_MS);
+
+    expect(closed).toMatchObject({ code: 1011 });
+    expect(current.registry.openingSize).toBe(0);
   });
 });

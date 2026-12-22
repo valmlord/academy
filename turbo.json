@@ -76,6 +76,7 @@
         "$TURBO_ROOT$/course/**",
         "$TURBO_ROOT$/.env.example"
       ]
-    }
+    },
+    "@academy/web#typecheck": { "dependsOn": ["^build", "build"] }
   }
 }
