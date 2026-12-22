@@ -580,12 +580,21 @@ describe("check execs ended by terminate on the real daemon", () => {
       onCleanup(() => {
         shell.stream.destroy();
       });
-      const holders = await docker(
-        asLearner(started.containerId, [
-          "sh",
-          "-c",
-          "grep -l ANTHROPIC_API_KEY /proc/[0-9]*/environ 2>/dev/null | wc -l",
-        ]),
+      // openShell resolves on the attach handshake, before the shell process may exist.
+      let holders = "";
+      await pollUntil(
+        async () => {
+          holders = await docker(
+            asLearner(started.containerId, [
+              "sh",
+              "-c",
+              "grep -l ANTHROPIC_API_KEY /proc/[0-9]*/environ 2>/dev/null | wc -l",
+            ]),
+          );
+          return Number(holders.trim()) >= 1;
+        },
+        PLANT_POLL_MS,
+        PLANT_POLL_ROUNDS,
       );
 
       expect(Number(holders.trim()), "terminal probe").toBeGreaterThanOrEqual(1);
