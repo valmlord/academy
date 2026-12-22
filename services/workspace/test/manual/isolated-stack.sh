@@ -8,7 +8,7 @@
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
 # over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
-# course-unreadable and course-states specs
+# course-unreadable, course-states and frame-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
 # also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
@@ -416,10 +416,10 @@ fixture_spec() {
     report_ran_every_test "$name"
 }
 
-# run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable and course-states specs, the
-# course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order 10). A
-# failed stage sets status and the run goes on, so fixture-restore and service-back always run before the probes. The
-# seed password lives only in this function's arguments and is never echoed.
+# run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable, course-states and frame-states
+# specs, the course-root restore, the service-down spec and the fixture-root stage against this stack (design 9, order
+# 10). A failed stage sets status and the run goes on, so fixture-restore and service-back always run before the
+# probes. The seed password lives only in this function's arguments and is never echoed.
 run_e2e_stages() {
   local seed_password ids
   seed_password=$(openssl rand -hex 24)
@@ -454,10 +454,10 @@ run_e2e_stages() {
     status=1
   fi
   if web_log_clean web-log; then echo "$PREFIX OK web-log"; else status=1; fi
-  # #96, #255: course-unreadable.spec.ts and course-states.spec.ts change the course root in this run's web
-  # container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts back and
-  # compares, whatever they did, so service-down gets the course root as it was. Without a record neither runs:
-  # nothing is staged without the specs, and an exact restore needs the record.
+  # #96, #255, #543: course-unreadable.spec.ts, course-states.spec.ts and frame-states.spec.ts change the course root
+  # in this run's web container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts
+  # back and compares, whatever they did, so service-down gets the course root as it was. Without a record neither
+  # runs: nothing is staged without the specs, and an exact restore needs the record.
   local has_course_record=0
   if "${base[@]}" exec -T web sh -c 'ls -1A /app/course' >"$tmp/course-listing.txt" &&
     "${base[@]}" exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" >"$tmp/course-modes.txt"; then
@@ -470,8 +470,8 @@ run_e2e_stages() {
   if [ "$has_course_record" = 1 ]; then
     if "${e2e_env[@]}" E2E_COURSE_UNREADABLE=1 "E2E_COMPOSE_PROJECT=$PROJECT" \
       PLAYWRIGHT_JSON_OUTPUT_NAME=test-results/course-unreadable.json pnpm --filter @academy/web exec \
-      playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts --project=chromium --workers=1 \
-      --output test-results/course-unreadable --reporter=list,json; then
+      playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts e2e/frame-states.spec.ts \
+      --project=chromium --workers=1 --output test-results/course-unreadable --reporter=list,json; then
       echo "$PREFIX OK course-unreadable"
     else
       echo "$PREFIX FAIL course-unreadable"

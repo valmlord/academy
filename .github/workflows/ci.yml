@@ -469,13 +469,14 @@ jobs:
         run: |
           docker compose exec -T web sh -c 'ls -1A /app/course' > "$RUNNER_TEMP/course-listing.txt"
           docker compose exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" > "$RUNNER_TEMP/course-modes.txt"
-      # #96: the lesson page while course.yaml cannot be read; #255: the dashboard and catalog course states. Called
-      # directly, not through turbo, whose strict env would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT
-      # (turbo.json test:e2e passThroughEnv). The specs change only a web container of the compose project
+      # #96: the lesson page while course.yaml cannot be read; #255: the dashboard and catalog course states; #543:
+      # the frame pages' course errors and F6 landings (frame-states.spec.ts). Called directly, not through turbo,
+      # whose strict env would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT (turbo.json test:e2e
+      # passThroughEnv). The specs change the course root only in a web container of the compose project
       # E2E_COMPOSE_PROJECT names.
       - id: course_unreadable
         name: course-unreadable e2e
-        run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
+        run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts e2e/frame-states.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
         env:
           E2E_BASE_URL: http://127.0.0.1:53082
           E2E_DISPOSABLE_STACK: "1"
