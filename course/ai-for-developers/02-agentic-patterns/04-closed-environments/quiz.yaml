@@ -5,7 +5,7 @@ questions:
     prompt: |
       В `~/.claude/settings.json` у коллеги в `env` стоит
       `"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"`. Он хочет вернуть необязательный трафик и
-      меняет значение на `"0"`. Что получится в Claude Code 2.1.314?
+      меняет значение на `"0"`. Что получится в Claude Code 2.1.311?
     options:
       - { id: a, text: "Трафик включится: `0` выключает переменную, как у любого флага" }
       - { id: b, text: "Трафик останется выключенным: эту переменную включает любое непустое значение" }
@@ -22,7 +22,7 @@ questions:
     type: single
     prompt: |
       В закрытом контуре в `env` настроек проекта задали `"CLAUDE_CODE_DISABLE_WEB_FETCH": "1"` и
-      больше ничего про веб-инструменты не меняли. Что остаётся у агента в Claude Code 2.1.314?
+      больше ничего про веб-инструменты не меняли. Что остаётся у агента в Claude Code 2.1.311?
     options:
       - { id: a, text: "Ничего веб: эта переменная убирает сразу оба инструмента, и WebFetch, и WebSearch" }
       - { id: b, text: "WebFetch, но каждый запрос будет спрашивать разрешение" }
@@ -39,7 +39,7 @@ questions:
     type: single
     prompt: |
       В `.claude/settings.json` репозитория стоит `sandbox.network.strictAllowlist: true` и
-      `allowedDomains: ["pypi.corp.local"]`. Сессия Claude Code 2.1.314 идёт в режиме разрешений
+      `allowedDomains: ["pypi.corp.local"]`. Сессия Claude Code 2.1.311 идёт в режиме разрешений
       Manual. Команда в песочнице обращается к `files.example.com`. Что произойдёт?
     options:
       - { id: a, text: "Появится запрос: строгий список действует только из пользовательских настроек" }
@@ -58,7 +58,7 @@ questions:
     type: single
     prompt: |
       Сеть банка выпускает наружу только через SOCKS-прокси. Администратор просит настроить
-      Claude Code 2.1.314 на этот прокси. Какое утверждение подтверждает документация?
+      Claude Code 2.1.311 на этот прокси. Какое утверждение подтверждает документация?
     options:
       - { id: a, text: "Нужно задать `HTTPS_PROXY=socks5://...`, и Claude Code пойдёт через него" }
       - { id: b, text: "Нужно задать `ALL_PROXY=socks5://...`: только эту переменную Claude Code читает для SOCKS" }
@@ -73,7 +73,7 @@ questions:
   - id: local-open-weight-model
     type: multiple
     prompt: |
-      Команда хочет вместо шлюза к Claude подключить Claude Code 2.1.314 к локальной open-weight
+      Команда хочет вместо шлюза к Claude подключить Claude Code 2.1.311 к локальной open-weight
       модели через Ollama, который отвечает в формате Anthropic Messages API. Что из этого верно?
       Выберите все верные.
     options:

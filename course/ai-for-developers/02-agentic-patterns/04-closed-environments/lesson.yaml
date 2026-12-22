@@ -41,7 +41,7 @@ sources:
   - title: "Claude Code: Data usage (проверка домена WebFetch работает при любом провайдере и не зависит от CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)"
     url: https://code.claude.com/docs/en/data-usage
     checkedAt: "2026-10-30"
-  - title: "Claude Code: Changelog (2.1.312: короткий системный промпт на Bedrock, Vertex, Foundry и Mantle)"
+  - title: "Claude Code: Changelog (2.1.312, после версии рабочего места 2.1.311: короткий системный промпт на Bedrock, Vertex, Foundry и Mantle для имён моделей, которых Claude Code не знает; 2.1.314: исправлено, что файл, исключённый через --setting-sources, ещё давал некоторые настройки)"
     url: https://code.claude.com/docs/en/changelog
     checkedAt: "2026-12-22"
   - title: "Claude Code: CLI reference (--setting-sources: какие источники настроек загружать)"

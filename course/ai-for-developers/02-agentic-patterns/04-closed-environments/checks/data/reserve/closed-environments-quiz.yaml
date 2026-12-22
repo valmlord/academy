@@ -7,7 +7,7 @@ questions:
     type: single
     prompt: |
       Шлюз банка принимает запросы Messages API по адресу `https://llm.corp.local/v1/messages`.
-      Что записать в `ANTHROPIC_BASE_URL` для Claude Code 2.1.314?
+      Что записать в `ANTHROPIC_BASE_URL` для Claude Code 2.1.311?
     options:
       - { id: a, text: "`https://llm.corp.local/v1/messages`, полный адрес метода" }
       - { id: b, text: "`https://llm.corp.local`, путь `/v1/messages` Claude Code добавит сам" }
@@ -38,7 +38,7 @@ questions:
     type: single
     prompt: |
       Разработчик экспортировал `ANTHROPIC_BASE_URL` шлюза в своём `.zshrc`. Интерактивная сессия
-      Claude Code 2.1.314 работает, а фоновые агенты иногда ходят мимо шлюза. Что исправит это?
+      Claude Code 2.1.311 работает, а фоновые агенты иногда ходят мимо шлюза. Что исправит это?
     options:
       - { id: a, text: "Повторить `export` в `.bash_profile`, чтобы его видели все оболочки" }
       - { id: b, text: "Перезапускать терминал перед каждым фоновым агентом" }
@@ -71,7 +71,7 @@ questions:
     type: multiple
     prompt: |
       Корневой CA банка лежит в `/etc/corp/ca-bundle.pem` и не входит в системное хранилище. Агент
-      Claude Code 2.1.314 вызывает и шлюз, и `uv pip install` через зеркало. Какие настройки нужны?
+      Claude Code 2.1.311 вызывает и шлюз, и `uv pip install` через зеркало. Какие настройки нужны?
       Выберите все верные.
     options:
       - { id: a, text: "`NODE_EXTRA_CA_CERTS` с путём к файлу CA для самого Claude Code" }
