@@ -11,7 +11,8 @@
 # course-unreadable and course-states specs
 # between a record of the course root and its restore, the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
-# also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
+# also the design-shots spec, writing into that directory), then the fixture-check spec with the workspace service
+# started on the raw fixture tree (#407, line fixture-checks), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
 # (the probe workspace joins the service's or db's network), direct-egress and direct-dns (it joins the proxy's
 # network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated),
@@ -527,6 +528,18 @@ run_e2e_stages() {
       echo "$PREFIX FAIL design-shots"
       status=1
     fi
+  fi
+  # #407: the stopped service starts on the raw fixture tree (the fixture file set mounts it at /course), so web and
+  # the service agree on the fixture lessons and their checks. service-back below recreates it on ./course.
+  if [ -z "$is_fixture_web" ]; then
+    echo "$PREFIX FAIL fixture-checks: web was not recreated over the fixture root"
+    status=1
+  elif "${fixture[@]}" up -d --no-deps --no-build --wait workspace &&
+    fixture_spec fixture-checks "${e2e_env[@]}" E2E_FIXTURE_CHECKS=1; then
+    echo "$PREFIX OK fixture-checks"
+  else
+    echo "$PREFIX FAIL fixture-checks"
+    status=1
   fi
   # Without the recreate, web's log is the one service-down filled with errors on purpose.
   if [ -z "$is_fixture_web" ]; then

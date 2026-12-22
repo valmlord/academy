@@ -46,7 +46,8 @@ export function isSwitchOn(
     | "E2E_COURSE_UNREADABLE"
     | "E2E_FIXTURE_COURSE_ROOT"
     | "E2E_VOLUME_RECREATED"
-    | "E2E_HANDOVER",
+    | "E2E_HANDOVER"
+    | "E2E_FIXTURE_CHECKS",
 ): boolean {
   const value = process.env[name];
   if (value === undefined || value === "") return false;
@@ -74,6 +75,7 @@ isSwitchOn("E2E_DISPOSABLE_STACK");
 isSwitchOn("E2E_FIXTURE_COURSE_ROOT");
 isSwitchOn("E2E_VOLUME_RECREATED");
 isSwitchOn("E2E_HANDOVER");
+isSwitchOn("E2E_FIXTURE_CHECKS");
 
 // #106 design 2.8: e2e/environment-actions.spec.ts resets a working folder and e2e/check-run.spec.ts passes a
 // lesson, so they run only on a disposable stack (isolated-stack.sh --e2e, CI) and skip with this decision's
