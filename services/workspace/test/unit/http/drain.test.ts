@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CheckLine } from "../../../src/checks/lines.js";
 import type { CheckRouteDeps } from "../../../src/checks/route.js";
 import type { CourseLessons } from "../../../src/course/lessons.js";
+import { REFUSED_UPGRADE_LINGER_MS } from "../../../src/http/drain.js";
 import {
   TERMINAL_SHUTDOWN_CLOSE_MS,
   terminateSocketsAfterShutdownGrace,
@@ -30,6 +31,8 @@ const AUTH_HEADER = `authorization: Bearer ${TEST_SECRET}\r\n`;
 const UPGRADE_HEADERS =
   "connection: Upgrade\r\nupgrade: websocket\r\nsec-websocket-version: 13\r\n" +
   "sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+/** A userId one character over find-my-way's default `maxParamLength` of 100. */
+const MAX_PARAM_URL = `/v1/users/${"a".repeat(101)}/courses/course-a/lessons/with-workspace/workspace/terminal`;
 const STARTED_LINE: CheckLine = { t: "started" };
 const SERVICE_STOP_LINE: CheckLine = { t: "end", end: "service-stop" };
 /** The last chunk of a chunked body: the response is complete. */
@@ -39,6 +42,8 @@ interface RawClient {
   socket: Socket;
   /** The server's side of the same connection. */
   serverSocket: Socket;
+  /** The server's side closed. */
+  serverClosed: Promise<void>;
   /** Everything received so far, one character per byte. */
   received: () => string;
   ended: Promise<void>;
@@ -93,7 +98,9 @@ async function rawClient(built: TestApp, allowHalfOpen = false): Promise<RawClie
   });
   const ended = new Promise<void>((resolve) => socket.once("end", () => resolve()));
   const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
-  const client = { socket, serverSocket: await accepted, received: () => text, ended, closed };
+  const serverSocket = await accepted;
+  const serverClosed = new Promise<void>((resolve) => serverSocket.once("close", () => resolve()));
+  const client = { socket, serverSocket, serverClosed, received: () => text, ended, closed };
   clients.push(client);
   return client;
 }
@@ -262,23 +269,56 @@ describe("the close of a listening app", () => {
 
   it.each([
     { refusedBy: "by the auth hook", url: `${W}/terminal`, status: 401 },
-    { refusedBy: "before any hook", url: "/v1/users/%zz", status: 400 },
-  ])("closes a connection whose upgrade was refused $refusedBy", async ({ url, status }) => {
-    const built = await listeningApp();
+    { refusedBy: "for a bad URL before any hook", url: "/v1/users/%zz", status: 400 },
+  ])(
+    "does not let an upgrade refused $refusedBy hold the close while its client keeps its side open",
+    async ({ url, status }) => {
+      const built = await listeningApp();
+      const client = await rawClient(built, true);
+      client.socket.write(requestHead("GET", url, UPGRADE_HEADERS));
+      await vi.waitFor(() =>
+        expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]),
+      );
+
+      const { closing } = await beginClose(built);
+      const outcome = await withinCap(
+        Promise.all([closing, client.serverClosed]).then(() => CLOSED),
+      );
+
+      expect(outcome).toBe(CLOSED);
+      expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]);
+    },
+  );
+
+  it("answers 503 to an upgrade read on a kept-alive connection after the close began", async () => {
+    const reads = heldCourseReads(2);
+    const built = await listeningApp({ readCourse: reads.readCourse });
+    // Another user's key: the manager takes a per-key lock before the course read, so a second `PUT W`
+    // would wait behind the first one's held read.
+    const W2 = W.replace("user-1", "user-2");
     const client = await rawClient(built);
-    client.socket.write(requestHead("GET", url, UPGRADE_HEADERS));
-    await vi.waitFor(() =>
-      expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]),
-    );
-    const bytesReadBefore = client.serverSocket.bytesRead;
-    client.socket.write("x");
-    await vi.waitFor(() => expect(client.serverSocket.bytesRead).toBeGreaterThan(bytesReadBefore));
+    const holding = await rawClient(built);
+    client.socket.write(requestHead("PUT", W));
+    await vi.waitFor(() => expect(reads.callCount()).toBe(1));
+    // Its response holds the close, so the close does not end the other connection.
+    holding.socket.write(requestHead("PUT", W2));
+    await vi.waitFor(() => expect(reads.callCount()).toBe(2));
 
     const { closing } = await beginClose(built);
+    reads.gates[0]?.resolve();
+    await vi.waitFor(() => expect(responsesIn(client.received())).toHaveLength(1));
+    client.socket.write(requestHead("GET", `${W}/terminal`, AUTH_HEADER + UPGRADE_HEADERS));
+    await vi.waitFor(() => expect(responsesIn(client.received())).toHaveLength(2), {
+      timeout: RACE_CAP_MS,
+    });
+    reads.gates[1]?.resolve();
     const outcome = await closeAndClientClose(closing, client);
 
     expect(outcome).toBe(CLOSED);
-    expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]);
+    expect(responsesIn(client.received())).toEqual([
+      { status: 200, isComplete: true },
+      { status: 503, isComplete: true },
+    ]);
   });
 
   it("answers an upgrade request to an ordinary route that is in progress at the close", async () => {
@@ -320,6 +360,107 @@ describe("the close of a listening app", () => {
     expect(lateRequestOutcome).toBe("read");
     expect(outcome).toBe(CLOSED);
     expect(responsesIn(client.received())).toEqual([{ status: 200, isComplete: true }]);
+  });
+});
+
+describe("a refused upgrade in normal operation", () => {
+  it.each([
+    {
+      refusedBy: "by the auth hook on the terminal route",
+      url: `${W}/terminal`,
+      headers: UPGRADE_HEADERS,
+      status: 401,
+    },
+    {
+      refusedBy: "by the auth hook on an unknown route",
+      url: "/nope",
+      headers: UPGRADE_HEADERS,
+      status: 401,
+    },
+    {
+      refusedBy: "for a bad URL before any hook",
+      url: "/v1/users/%zz",
+      headers: UPGRADE_HEADERS,
+      status: 400,
+    },
+    {
+      refusedBy: "for a too long parameter before any hook",
+      url: MAX_PARAM_URL,
+      headers: AUTH_HEADER + UPGRADE_HEADERS,
+      status: 400,
+    },
+  ])(
+    "closes the connection of an upgrade refused $refusedBy within the bound while its client keeps its side open",
+    async ({ url, headers, status }) => {
+      const built = await listeningApp();
+      const client = await rawClient(built, true);
+
+      client.socket.write(requestHead("GET", url, headers));
+      const [outcome, endOutcome] = await Promise.all([
+        withinCap(client.serverClosed.then(() => CLOSED)),
+        withinCap(client.ended.then(() => "ended")),
+      ]);
+
+      expect(outcome).toBe(CLOSED);
+      expect(endOutcome).toBe("ended");
+      expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]);
+      expect(client.serverSocket.writableEnded).toBe(true);
+    },
+  );
+
+  it.each([
+    { refusedBy: "by the auth hook", url: `${W}/terminal`, status: 401 },
+    { refusedBy: "for a bad URL before any hook", url: "/v1/users/%zz", status: 400 },
+  ])(
+    "reads past what the client sends after a refused upgrade $refusedBy and closes the connection on its end",
+    async ({ url, status }) => {
+      const built = await listeningApp();
+      const client = await rawClient(built);
+      // A byte sent with the head lands in the upgrade's `head` buffer; only one sent after the
+      // answer sits in the socket's queue ahead of the client's end.
+      client.socket.once("data", () => client.socket.write("x"));
+
+      client.socket.write(requestHead("GET", url, UPGRADE_HEADERS));
+      const outcome = await withinCap(client.serverClosed.then(() => CLOSED));
+
+      expect(outcome).toBe(CLOSED);
+      expect(responsesIn(client.received())).toEqual([{ status, isComplete: true }]);
+      expect(client.serverSocket.readableEnded).toBe(true);
+      expect(client.serverSocket.writableEnded).toBe(true);
+    },
+  );
+
+  it("keeps an accepted terminal open past the refused-upgrade bound", async () => {
+    const built = await listeningApp();
+    await built.manager.ensure({
+      userId: "user-1",
+      courseId: "course-a",
+      lessonId: "with-workspace",
+    });
+    const client = await rawClient(built, true);
+    let hasEnded = false;
+    void client.ended.then(() => {
+      hasEnded = true;
+    });
+    client.socket.write(requestHead("GET", `${W}/terminal`, AUTH_HEADER + UPGRADE_HEADERS));
+    await vi.waitFor(() => expect(client.received()).toContain('"t":"attached"'));
+
+    await sleep(REFUSED_UPGRADE_LINGER_MS + 500);
+
+    expect(client.serverSocket.destroyed).toBe(false);
+    expect(hasEnded).toBe(false);
+  });
+
+  it("leaves the socket of an upgrade the websocket plugin answered to the plugin's own close", async () => {
+    const built = await listeningApp();
+    const client = await rawClient(built, true);
+
+    client.socket.write(requestHead("GET", "/healthz", UPGRADE_HEADERS));
+    const outcome = await withinCap(client.serverClosed.then(() => CLOSED));
+
+    expect(outcome).toBe(CLOSED);
+    // Destroyed by the plugin, never ended: the refused-upgrade ending skipped it.
+    expect(client.serverSocket.writableEnded).toBe(false);
   });
 });
 

@@ -25,18 +25,21 @@ import { TranscriptStore } from "./transcripts/store.js";
 // that request's body is still arriving, until the response is handed to the system or its
 // connection is gone. A connection whose upgrade request got past the onRequest hooks, a terminal's
 // or any other one, such as an ordinary route reached with upgrade headers, is left to the
-// websocket plugin, or ws under it, which closes it. When no response is left on the other
-// connections, the close ends the service's side of each one still open and waits for the client to
-// end its own (http/drain.ts): what a client has not received yet is lost when a container stops
-// with the process. A connection that Node or the websocket plugin closes itself gets no such wait,
-// for example one that is idle when the close begins or whose response says `Connection: close`, so
-// the end of its last response can be lost. The wait has no bound of its own: a client that stops
-// reading, never ends its request body or keeps its side open can hold it until it disconnects,
-// Node's keep-alive timeout closes its connection or the stop timeout kills the process (ADR-0013
-// item 9). A terminal's socket is waited for separately, until its peer answers the close frame or
-// leaves, at most `TERMINAL_SHUTDOWN_CLOSE_MS` (2 s, terminal/route.ts) after the sessions end; then
-// every WebSocket still open is terminated. Work that still talks to Docker can keep the process
-// alive after the close.
+// websocket plugin, or ws under it, which closes it. One whose upgrade was refused before that, by
+// the auth hook or before routing, the service ends as soon as its answer is written, during the
+// close or not, and closes at most `REFUSED_UPGRADE_LINGER_MS` (1 s, http/drain.ts) later. When no
+// response is left on the other connections, the close ends the service's side of each one still
+// open and waits for the client to end its own (http/drain.ts): what a client has not received yet
+// is lost when a container stops with the process. A connection that Node or the websocket plugin
+// closes itself gets no such wait, for example one that is idle when the close begins or whose
+// response says `Connection: close`, so the end of its last response can be lost. Apart from a
+// refused upgrade's, the wait has no bound of its own: a client that stops reading, never ends its
+// request body or keeps its side open can hold it until it disconnects, Node's keep-alive timeout
+// closes its connection or the stop timeout kills the process (ADR-0013 item 9). A terminal's
+// socket is waited for separately, until its peer answers the close frame or leaves, at most
+// `TERMINAL_SHUTDOWN_CLOSE_MS` (2 s, terminal/route.ts) after the sessions end; then every
+// WebSocket still open is terminated. Work that still talks to Docker can keep the process alive
+// after the close.
 
 /** Design 6.4: often enough that a workspace stops within half a minute of its idle time. */
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
