@@ -119,6 +119,8 @@
               <p data-state="question">Попытка 1 из 3</p>
               <p data-state="failed">Попытка 2 из 3</p>
             </div>
+            <!-- Quiz rules note (quiz.md "Quiz rules note", row V4): question 1's view of attempt 1 only; the page script hides it on the other questions. -->
+            <p class="field-description" data-state="question" id="quiz-rules-note">После неудачной попытки квиз покажет только число верных ответов. Верные ответы и пояснения квиз покажет после прохождения или после последней попытки. Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.</p>
           </div>
 
           <div class="alert" data-variant="destructive" data-state="load-error">
@@ -198,6 +200,8 @@
             <h2 id="quiz-heading-exam" tabindex="-1">Квиз: пробный экзамен A</h2>
             <div class="sr-only" role="status" aria-live="polite"></div>
             <div class="quiz-header"><p>Нужно 27 из 35</p><p>Попытка 1 из 3</p></div>
+            <!-- Quiz rules note, row V2 (quiz-only lesson): question 1's view only, like the "Задание" block. -->
+            <p class="field-description" id="quiz-rules-note-exam">Если квиз закроется, урок уже не будет пройден.</p>
           </div>
           <div class="quiz-body">
             <div class="quiz-main" id="e-main">
@@ -603,6 +607,7 @@
   var oSend = document.getElementById("o-send");
   var endNavFailed = document.getElementById("end-nav-failed");
   var resultFailed = document.getElementById("quiz-result-failed");
+  var rulesNote = document.getElementById("quiz-rules-note");
 
   function renderOrdinary() {
     var total = ordinary.questions.length;
@@ -620,6 +625,8 @@
     if (isFailed && isLast) oSend.setAttribute("data-variant", "secondary");
     else oSend.removeAttribute("data-variant");
     resultFailed.parentElement.hidden = !(isFailed && isLast);
+    // The quiz rules note: question 1's view of attempt 1 only (quiz.md "Quiz rules note", D3).
+    rulesNote.hidden = !(currentState() === "question" && number === 1);
     // The step end "Далее" follows the result block: not while a question with no result is shown (README "Step end").
     endNavFailed.hidden = !(isFailed && isLast);
     if (ordinary.isBlocked && isLast) syncOrdinarySummary(false);
@@ -804,8 +811,9 @@
       eToSummary.hidden = number !== total;
       eFlag.setAttribute("aria-pressed", String(isFlagged(number)));
     }
-    // The "Задание" block sits above question 1's view only (A525-17).
+    // The "Задание" block and the quiz rules note sit on question 1's view only (A525-17, quiz.md "Quiz rules note").
     document.getElementById("task-block-e").hidden = !(exam.view === "question" && number === 1);
+    document.getElementById("quiz-rules-note-exam").hidden = !(exam.view === "question" && number === 1);
     document.getElementById("e-progress-label").textContent = "Отвечено " + (total - left.length) + " из " + total;
     document.getElementById("e-progress-bar").style.setProperty("--progress-value", (100 * (total - left.length) / total).toFixed(2) + "%");
     renderExamNav(number);
