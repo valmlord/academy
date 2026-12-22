@@ -2,10 +2,11 @@
 # Checks that the built web image holds only the learner-visible course files (ADR-0009, layer 3 of the
 # leak defence):
 #   C1: the files under /app/course equal the host's export listing of course/;
-#   C2: no grader file of course/ (checks/, starter/, quiz.yaml; at least 64 bytes) has its bytes anywhere
-#       in the image's root filesystem, hashed as root so nothing is skipped;
+#   C2: no grader file of course/ (under checks/ or starter/; at least 64 bytes) has its bytes anywhere
+#       in the image's root filesystem, hashed as root so nothing is skipped (quiz.yaml is a listed file the
+#       server reads since #36, so C1 covers it);
 #   C3: the image sets COURSE_ROOT=/app/course;
-#   C4: /app/course holds nothing named checks, starter or quiz.yaml (covers files under 64 bytes).
+#   C4: /app/course holds nothing named checks or starter (covers files under 64 bytes).
 # Run from anywhere after `docker compose up -d --build --wait`. Output ids never start with a bare verdict
 # token, so a judge's vote parser cannot mistake a line for a vote. Runs against the compose project in
 # COMPOSE_PROJECT_NAME (default: academy from name:); isolated runs export it. Prints paths and counts,
@@ -56,7 +57,7 @@ for (const entry of readdirSync("course", { recursive: true, withFileTypes: true
   const rel = path.relative("course", path.join(entry.parentPath, entry.name));
   const parts = rel.split(path.sep);
   if (allowed.has(rel)) learner.add(sha(path.join("course", rel)));
-  const isGrader = parts.includes("checks") || parts.includes("starter") || parts.at(-1) === "quiz.yaml";
+  const isGrader = parts.includes("checks") || parts.includes("starter");
   if (isGrader && statSync(path.join("course", rel)).size >= MIN_BYTES) graders.add(sha(path.join("course", rel)));
 }
 for (const hash of graders) if (!learner.has(hash)) console.log(hash);
@@ -90,9 +91,9 @@ else
 fi
 
 # C4
-names=$(in_image web -c 'find /app/course \( -name checks -o -name starter -o -name quiz.yaml \)')
+names=$(in_image web -c 'find /app/course \( -name checks -o -name starter \)')
 if [ -z "$names" ]; then
-  echo "C4 OK no checks, starter or quiz.yaml under /app/course"
+  echo "C4 OK no checks or starter under /app/course"
 else
   echo "C4 FAIL grader names under /app/course:"
   printf '%s\n' "$names"

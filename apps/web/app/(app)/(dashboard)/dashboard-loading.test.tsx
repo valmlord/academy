@@ -14,13 +14,17 @@ import DashboardPage from "./page";
 const SKELETON = '[data-slot="skeleton"]';
 
 const SESSION: SessionData = {
-  user: { id: "user-1", email: "learner@example.com" },
+  user: { id: "user-1", email: "learner@example.com", name: "Learner" },
   session: { expiresAt: new Date("2030-01-01T00:00:00Z") },
 };
 
 vi.mock(
   "@/lib/course/server",
   async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
+vi.mock(
+  "@/lib/progress/server",
+  async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),

@@ -1,0 +1,41 @@
+id: ccd-structured-output
+title: "Структурированный вывод и защитный разбор"
+type: quiz
+outcomes:
+  - "Выбирает защиту кода от некорректного вывода модели: structured outputs и strict tools, проверка `stop_reason` и исходных ограничений схемы, регистр enum, защитный разбор свободного текста по документированной процедуре."
+estimatedMinutes: 35
+status: ready
+prerequisites:
+  - ccd-api-mechanics
+  - ccd-prompt-revision
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Structured Output and Defensive Parsing"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Structured outputs (поддерживаемые ключевые слова, хелперы SDK, преобразование схемы, регистр enum, refusal и max_tokens)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Strict tool use (strict: true)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Citations (форма ответа, процедура разбора строк)"
+    url: https://platform.claude.com/docs/en/build-with-claude/citations
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Mitigate jailbreaks (refusal от проверки считается вредным вердиктом)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Release notes (structured outputs вне beta, output_format перенесён в output_config.format)"
+    url: https://platform.claude.com/docs/en/release-notes/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handling stop reasons (refusal, max_tokens)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-17"
+checks:
+  - id: structured-output-quiz
+    title: "Квиз: ограничения схемы, регистр enum, refusal и max_tokens, разбор строк field: value, strict, SDK v1"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.75
+    weight: 1
+    attempts:
+      limit: 3

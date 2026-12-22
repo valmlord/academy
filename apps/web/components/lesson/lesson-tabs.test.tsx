@@ -15,6 +15,8 @@ function renderTabs(initialTab: LessonTab, hasChecksTab = false): void {
     <LessonTabs
       initialTab={initialTab}
       hasChecksTab={hasChecksTab}
+      quiz={null}
+      hasEnvironment={false}
       theory={<p>theory text</p>}
       task={<p>task text</p>}
     />,

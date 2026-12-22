@@ -7,7 +7,11 @@ component below in both themes. Base: shadcn/ui, default neutral theme
 `new-york-v4` Button source (github.com/shadcn-ui/ui, `apps/v4/registry/new-york-v4/ui/button.tsx`,
 fetched 2026-10-29). RadioGroup and Checkbox (#70): the `new-york-v4` sources `ui/radio-group.tsx` and
 `ui/checkbox.tsx` of the same repository and ui.shadcn.com/docs/components/radix/radio-group, fetched
-2026-11-10. Validator: `python3 -I scripts/design_tokens.py check design`.
+2026-11-10. Toggle, ToggleGroup and the Tabs line variant (#517): Context7 `/shadcn-ui/ui`, fetched
+2026-12-17: `apps/v4/registry/bases/radix/ui/toggle.tsx`, `ui/toggle-group.tsx`, `ui/tabs.tsx` and
+`apps/v4/registry/styles/style-vega.css` (the `cn-toggle` classes). The flag icon is lucide `flag` from
+`lucide-react` 1.65.0 (`dist/esm/icons/flag.mjs`, ISC), the version `apps/web` pins. Validator:
+`python3 -I scripts/design_tokens.py check design`.
 
 ## Token decisions
 
@@ -19,8 +23,12 @@ without comment; every changed or added value is here, with the reason.
 | `muted-foreground` | light | `oklch(0.556 0 0)` | `oklch(0.53 0 0)` | the default measures 4.349:1 on `muted` (below 4.5:1, text); 0.53 measures 4.816:1 |
 | `input` | light | `oklch(0.922 0 0)` | `oklch(0.62 0 0)` | the default measures 1.260:1 on white, below 3:1 for a control boundary (WCAG 1.4.11) |
 | `input` | dark | `oklch(1 0 0 / 15%)` | `oklch(0.52 0 0)` | the translucent default is far below 3:1; opaque, so the boundary is the same on `background` and `card` |
+| `primary` | light | `oklch(0.205 0 0)` | `oklch(0.5 0.19 272)` | #517 stakeholder review: the neutral theme left the exam screens with no focal point. One calm indigo accent carries the selected option card, the progress fill, the answered navigator squares, the default Button and Badge. Hue 272, not `info`'s 255 / 240, so the accent does not read as the running status. `primary-foreground` on it 6.060:1; as a control state on `background` 6.325:1 (radio, checkbox, 3:1 needed) |
+| `primary` | dark | `oklch(0.922 0 0)` | `oklch(0.7 0.13 272)` | the same hue, light enough to sit on the dark surfaces: 7.247:1 on `background`, 6.562:1 on `card`, 5.539:1 on `muted`. shadcn's blue `oklch(0.488 0.243 264.376)` measures 2.898:1 on dark `background`, below 3:1 for a checked control |
+| `primary-foreground` | dark | `oklch(0.205 0 0)` | `oklch(0.145 0 0)` | dark text on the light accent (7.247:1); white on it is 2.582:1. Light keeps the default `oklch(0.985 0 0)` |
+| `sidebar-primary` (+ `-foreground`) | both | light `oklch(0.205 0 0)`, dark `oklch(0.488 0.243 264.376)` / `oklch(0.985 0 0)` | mirror `primary` and `primary-foreground` | one product accent; no v1 page draws a sidebar, the tokens stay in step for parity |
 | `ring` | light | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` | the default measures 2.584:1 on white, below 3:1 |
-| `ring` | dark | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` | the default measures 4.175:1 on `background` but is drawn on `card`, `popover` and `terminal` too; 0.708 keeps every surface above 6:1 |
+| `ring` | dark | `oklch(0.556 0 0)` | `oklch(0.708 0 0)` | the default measures 4.175:1 on `background` but is drawn on `card`, `popover` and `terminal` too; 0.708 keeps every surface above 6:1. The ring stays neutral after the #517 accent: a selected option card already has a `primary` edge, and an indigo ring outside it would read as a second selection |
 | `sidebar-ring` | light | `oklch(0.708 0 0)` | `oklch(0.556 0 0)` | same as `ring`; the validator checks it on `sidebar` |
 | `destructive` | light | `oklch(0.577 0.245 27.325)` | `oklch(0.55 0.2 27.325)` | the default is outside sRGB; same hue, in gamut, 5.386:1 as text on white |
 | `destructive` | dark | `oklch(0.704 0.191 22.216)` | `oklch(0.704 0.182 22.216)` | the default is outside sRGB; same lightness and hue, chroma reduced into gamut |
@@ -63,11 +71,11 @@ Sizes are Tailwind's, so every value is a class in the app.
 | Step | Size / line height | Used for |
 |------|--------------------|----------|
 | `text-xs` | 0.75rem / 1rem | badges, key hint, R1 reason in a menu item, gallery notes |
-| `text-sm` | 0.875rem / 1.25rem | controls, labels, status bars, check rows, alerts, breadcrumbs, tables, code; the h4 of a mentor block (weight 600) |
+| `text-sm` | 0.875rem / 1.25rem | controls, labels, status bars, check rows, alerts, breadcrumbs, tables, code; the h4 of a mentor block (weight 600); the question eyebrow h3 in a `.question-card` (500, `muted-foreground`), navigator numbers, the quiz clock (#517) |
 | `text-base` | 1rem / 1.5rem | body text, inputs (16px avoids iOS zoom on focus) |
-| `text-lg` | 1.125rem / 1.75rem | card and dialog titles; empty-state titles; h3 on pages (quiz question); h4 in prose |
+| `text-lg` | 1.125rem / 1.75rem | card and dialog titles; empty-state titles; h3 on pages; h4 in prose; the question prompt in a `.question-card` (#517) |
 | `text-xl` | 1.25rem / 1.75rem | h2 on pages; h3 in prose |
-| `text-2xl` | 1.5rem / 2rem | page h1; h2 in prose |
+| `text-2xl` | 1.5rem / 2rem | page h1; h2 in prose; the quiz score line `.quiz-score-line` (#517) |
 | `text-3xl` | 1.875rem / 2.25rem | h1 in prose (rare: the lesson title is the page h1) |
 
 Weights: 400 body, 500 controls and titles of rows, 600 headings, status-icon glyphs and the current
@@ -85,8 +93,9 @@ overflows takes Tab ("Scrollable code"); headings that
 
 ## Spacing scale
 
-Tailwind's 0.25rem step, as `--space-*` in `proto.css`: 0.5 (0.125rem), 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12,
-16 (4rem). Controls: height 2.25rem (`--control-height`: buttons, the icon button as a square, inputs), small 2rem
+Tailwind's 0.25rem step, as `--space-*` in `proto.css`: 0.5 (0.125rem), 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10,
+12, 16 (4rem). Step 2.5 (0.625rem, Tailwind `size-2.5`) was added in #517 for one size: the flag glyph inside
+the navigator's 1rem corner badge, where 0.5rem is too small to read as a flag and 0.75rem fills the disc. Controls: height 2.25rem (`--control-height`: buttons, the icon button as a square, inputs), small 2rem
 (`--control-height-sm`: small buttons, tab triggers); every pointer target at least 24px
 (WCAG 2.5.8), the split handle included: its grid column `--handle-width` equals `--hit-min` (1.5rem), so
 the 24px target sits between the panes and never overlaps a pane's scrollbar. Page gutter `space-4`, card
@@ -96,7 +105,20 @@ Border widths: 1px for boundaries (cards, inputs, separators, rules), 2px for st
 Collapsible chevron, blockquote rule, the focus ring); in a Badge the status icon
 uses 1px. Fixed sizes: status icon 1.25rem (`space-5`, one `text-sm` line), in a Badge 1rem (one
 `text-xs` line, glyph `text-xs`); radio and checkbox 1rem (shadcn `size-4`, also the review's
-`.choice-indicator`); the radio dot and the "Ваш ответ" dot `space-2`; chevron `space-1-5`.
+`.choice-indicator`); the "Ваш ответ" dot `space-2`; the checked radio's dot `space-1-5` (on the filled
+control, #517); chevron `space-1-5`.
+
+Exam screen (#517): option card and review option padding `space-4`, cards `space-3` apart; `.question-card`
+padding `space-6` (`space-4` when the `.quiz` container is under 30rem), `space-6` between the question and
+the footer (`space-5` narrow), `space-4` inside the question block plus `space-2` above the options; footer
+rule `space-5` above its controls; navigator squares `--control-height` (2.25rem), `space-3` apart (the 6px
+focus offset plus the 2px ring stays inside the gap), corner badge `space-4` with the glyph `space-2-5`,
+`space-1-5` over the corner; legend swatches `space-5`; score bar track `space-3` tall, the pass-mark 2px wide
+(the stroke width) and `space-3` + `space-2` tall, its label `space-0-5` below; domain bar track `space-1-5`
+tall; sticky strip padding `space-3` above and below; rail layout: question column at most `--quiz-main-max`
+(46rem), rail `--quiz-rail-width` (17rem), `space-8` apart, side by side from a 64rem quiz; a lesson with no
+environment centres its whole column at `--lesson-column-max` (the two plus the gap, 65rem) from 1024px; Toggle `--control-height`
+tall (as the Button), icon `space-4` (shadcn `size-4`); ToggleGroup items `--control-height-sm`.
 
 Links: underline offset `--underline-offset` (0.2em, so it scales with the text and clears descenders),
 hover thickens the underline to `--underline-hover-width` (2px, the stroke width above); both in
@@ -111,10 +133,12 @@ the link. Page column `--column-max` (48rem, Tailwind `max-w-3xl`).
 
 `--radius: 0.625rem` (shadcn default) and the steps of `@theme inline`, aliased with identical values in
 `proto.css`: sm 0.6x (controls inside menus, kbd, the checkbox and its review indicator, the warning status
-icon), md 0.8x (buttons, inputs, badges, tabs, code blocks), lg 1x (alerts, dialogs, tab lists, check list),
-xl 1.4x (cards), full (`--radius-full: calc(infinity * 1px)`, Tailwind's `rounded-full`; the Progress track,
-status icons, the radio and its review indicator, the radio dot, the "Ваш ответ" dot and the top of the lock
-shackle). 2xl-4xl exist for parity and are unused in v1. `--radius-full` lives only in `proto.css`:
+icon, the navigator legend swatches), md 0.8x (buttons, inputs, badges, tabs, code blocks, Toggle, navigator
+squares), lg 1x (alerts, dialogs, tab lists, check list, option cards and review options, the ToggleGroup
+track), xl 1.4x (cards, `.question-card`, `.quiz-nav`), full (`--radius-full: calc(infinity * 1px)`,
+Tailwind's `rounded-full`; the Progress track, status icons, the radio and its review indicator, the radio
+dot, the "Ваш ответ" dot, the top of the lock shackle, the quiz clock pill, the flag badge and the score
+pass-mark). 2xl-4xl exist for parity and are unused in v1. `--radius-full` lives only in `proto.css`:
 `rounded-full` is a Tailwind utility, not a theme token. One value is not a step: the corners of a code
 block's `pre` that meet the block's corners are `calc(var(--radius-md) - 1px)`, the block's inner radius
 inside its 1px border, so the inset focus ring the `pre` takes when it overflows ("Scrollable code") follows
@@ -151,7 +175,11 @@ inset ring would lie on its first glyph; outside, it lies on the check row panel
 validator measures for `ring`. The other mentor focus targets keep the inset ring of `tabindex="-1"`: the
 block's `h4`, the review text (`pre.check-row-message`, which has padding) and a failed call's
 `p.alert-title`. The browser decides `:focus-visible`: the ring Radix Tabs draws on the first mouse click
-on a tab is accepted (ia.md R4).
+on a tab is accepted (ia.md R4). Two #517 placements: an option card draws the ring on the card
+(`.choice:has(> :focus-visible)`), not on its input, because the card is the target the learner sees; a
+navigator square draws it at a 6px offset (`calc(var(--focus-offset) * 3)`), outside the current question's
+2px `foreground` ring at 2px, so on the current square both show; it lies on `card`: 4.742:1 / 6.939:1. "К отправке"
+in the grid takes the same 6px offset, since it draws the same current ring in the summary view.
 
 Selected tab: shadcn's default pill (`background` on the `muted` tab list, `shadow-sm`), with a 1px
 `muted-foreground` border around the whole pill. The surface alone measures 1.090:1 (light) and 1.308:1
@@ -205,30 +233,35 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 | shadcn component | Prototype class | Used on | Variants in v1 |
 |------------------|-----------------|---------|----------------|
 | Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon; `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
-| Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, dashboard | one |
-| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in; lesson, Квиз (`.field-description` and `.field-error` in the question block) | default, `aria-invalid="true"` |
-| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36) | unchecked, checked, focused, locked (`aria-disabled="true"` on the group and every option). Not in `apps/web` yet |
+| Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, dashboard, sign-up, reset-password, account | one |
+| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block) | default, `aria-invalid="true"` |
+| RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Not in `apps/web` yet |
 | Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. Not in `apps/web` yet (only the menu's `DropdownMenuCheckboxItem`, `ui/dropdown-menu.tsx:76`, a menu item, not a form control) |
-| Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the API key note). A message that takes focus instead of a live region (sign-in, R2; the quiz result block, error summary and send error) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` of links after the title (the quiz error summary), each link at least `--hit-min` tall |
+| Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the API key note). A message that takes focus instead of a live region (sign-in, R2; the quiz result block, error summary and send error) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` of links after the title (the quiz error summary), each link at least `--hit-min` tall; a link Button entry (`li > .button[data-variant="link"]`, the pre-send error summary) wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
 | DropdownMenu | `.dropdown`, `.dropdown-menu`, `.dropdown-item`, `.dropdown-item-reason`, `.dropdown-check`, `.dropdown-label`, `.dropdown-separator` | top bar, lesson | item (`button`), link item (`a.dropdown-item`, for an item that navigates: "Выйти"; no underline), checkbox item, `aria-disabled` item with a reason line (`.dropdown-item-reason` is `aria-hidden="true"` with an `id`, tied to the item by `aria-describedby` only, so the name is the label alone). The user menu is named by its trigger (`aria-labelledby="<trigger id>"`, the email), never by an `aria-label`. A menu owns only items, groups and separators, so a `.dropdown-label` is `role="presentation"` with an `id` and names a `<div role="group" aria-labelledby="<label id>">` wrapping the label, the separator and the items it heads |
 | Breadcrumb | `.breadcrumb` (`nav > ol > li`) | lesson | links plus `aria-current="page"` |
-| Tabs | `.tabs`, `.tabs-list`, `.tabs-trigger`, `.tabs-content` | lesson | left pane, environment, one-pane switch (`.pane-switch`) |
+| Tabs | `.tabs`, `.tabs-list`, `.tabs-trigger`, `.tabs-content` | lesson | default pill: environment, one-pane switch (`.pane-switch`); line (`.tabs-list[data-variant="line"]`, shadcn `TabsList variant="line"`, #517): the left pane's "Разделы урока" |
+| Toggle | `button.toggle` (`aria-pressed`), `data-variant="outline"` | lesson, Квиз (from #517) | outline, off and pressed; the flag toggle "Отметить вопрос" with `svg.icon.icon-flag`. Not in `apps/web` yet |
+| ToggleGroup | `.toggle-group` (`role="group"`, `aria-label`) holding `button.toggle` items (`role="radio"`, `aria-checked`, roving `tabindex`) | lesson, Квиз review (from #517) | single, spacing 0, on a `muted` track: the review switch "Показать". Not in `apps/web` yet |
 | Badge | `.badge` | dashboard, catalog, lesson | default, secondary, outline (+ `data-tone="muted"` or `"destructive"`), success, warning, info, muted (custom fills: one per status token). Check-status badges are deferred: no v1 page draws them (v1 check rows show the status icon and the word, F13.3); they serve no designed page (the dashboard's recent attempts, F18.3, show a `.status-icon` and the attempt summary text) |
-| Progress | `.progress`, `.progress-indicator` (`--progress-value`) | dashboard | one; track bordered in `input` |
-| Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note` | catalog, dashboard, lesson | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link |
+| Progress | `.progress`, `.progress-indicator` (`--progress-value`) | dashboard, account; lesson, Квиз (from #517: the quiz progress line, the score bar, domain bars) | one; track bordered in `input`; in `.score-bar` `space-3` tall with a pass-mark, `data-outcome="passed"` filling it `success`, any other outcome `muted-foreground`; in `.domain-bar` `space-1-5` tall, `primary`, or `warning` with `data-tone="warning"` on the row; `aria-hidden="true"` wherever a visible line says every number (quiz) |
+| Item | `.item-group`, `.item`, `.item-content`, `.item-title`, `.item-description`, `.item-actions`, `.item-note` | catalog, dashboard, lesson, account | link row, static row; Item content in the attempt row ("Attempt row" below); `.item-note`: a note under a row (the prerequisite note F6.1), a `p` after the `.item` in the same `li`, so its links are not nested in the row link |
 | Collapsible | `[data-collapsible]` trigger, `.collapsible-trigger` chevron | lesson | outcomes, check row, attempt row, "Подробности" (environment status bar and check row panel: a ghost sm `.collapsible-trigger` controlling one `pre.error-details`) |
 | Resizable | `.lesson-layout`, `.resizable-handle` | lesson | horizontal, presets 50 / 35 / 65 |
 | ScrollArea | `.scroll-area` | lesson | native overflow; scrollbar: "Dark-mode rules", "Scrollbars" |
-| AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description) |
-| Spinner | `.spinner` | lesson, sign-in | one |
+| AlertDialog | `dialog.alert-dialog`, `.alert-dialog-title`, `.alert-dialog-description`, `.alert-dialog-list`, `.alert-dialog-footer` | lesson, account | reset (F11.3: destructive action "Сбросить"); budget confirmation (F13.1, from #37 / #39: default action "Запустить", the checks in a `.alert-dialog-list` after the description); delete account (F29.2, from #223): destructive action "Удалить", a password Field between the description and the footer, inside one form |
+| Spinner | `.spinner` | lesson, sign-in, sign-up, reset-password, account | one |
 | Kbd | `.kbd` | lesson | one |
 | Tooltip | `.tooltip-anchor`, `.tooltip` (`data-side`) | lesson | top, right, left; the anchor may itself be the trigger (split handle) |
-| Skeleton | `.skeleton` | dashboard, lesson | one |
+| Skeleton | `.skeleton`; `.quiz-skeleton`, `.quiz-skeleton-strip`, `.quiz-skeleton-lines`, `.skeleton[data-shape]` (#517) | dashboard, lesson | one; the exam screen loading composition (strip and one question card, "Exam screen" below) |
 | Empty | `.empty`, `.empty-title`, `.empty-description` | dashboard, catalog | one |
 | Separator | `.separator` (`data-orientation`) | catalog, lesson | horizontal, vertical |
 | none: a composition of Button, Alert and Spinner ("Hint ladder" below) | `.mentor-block`, `.hint-levels`, `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy` | lesson, Проверки (check row panel, attempt panel) and Квиз (closed quiz block) (from #37) | review block: pending, done (with the transcript note and the cost line), failed and budget spent (destructive Alert with "Повторить" in its `.alert-actions`); ladder: nothing received, levels received, a locked level (its controls `aria-disabled` with one lock reason), every control `aria-disabled` with one reason (a call running, no mentor key), a failed hint (destructive Alert); busy display: plain (review block) and focusable (ladder). shadcn has no ladder or stepper; ButtonGroup (`ui/button-group.tsx`, new-york-v4) joins its buttons into one segmented control (`rounded-l-none`, `border-l-0` on every button after the first, `w-fit`, no wrap), so it leaves no room for each control's "до $N" and cannot wrap at 320px |
 
-Custom pieces, each with its reason: `.status-icon` (`data-status` success, destructive, warning, info,
+Custom pieces, each with its reason: `svg.icon` (#517): an inline lucide icon, `space-4`, `currentColor`
+stroke, `aria-hidden="true" focusable="false"`; `[data-filled="true"]` fills it. Only `.icon-flag` (lucide
+`flag`) exists: the learner's own mark, not a status, so not a `.status-icon` value; the app renders lucide-react
+`Flag`. `.status-icon` (`data-status` success, destructive, warning, info,
 queued, running, running-still, muted, closed, chosen): one icon per status with a different shape, except
 `running-still`, the motionless form of `running`, which keeps its shape; shapes differ because colour is
 never the only signal (`checks.md`) and the app will use lucide icons with the same meaning; `running-still`
@@ -283,7 +316,15 @@ the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-b
 document inside it), `.lesson-layout` with `.pane`, `.pane-switch`, `.lesson-header`,
 `.lesson-meta`, `.toc` (sizes its heading `text-sm` at any level); `.quiz` (`.quiz-intro`, `.quiz-header`,
 `.question`, `.verdict`, `.review-options`, `.review-option`, `.review-option-body`, `.review-marks`,
-`.review-mark`, `.explanation`; "Quiz panel" below); page shell `.app`, `.page`, `.column`, `.skip-link`, `.sr-only`, `.sr-only-inline`; `.outcomes`; prototype chrome `.proto-chrome`
+`.review-mark`, `.explanation`; "Quiz panel" below); the exam screen (#517: `.quiz-progress`,
+`.quiz-progress-label`, `.question-card`, `.quiz-footer`, `.quiz-footer-nav`, `.quiz-nav`, `.quiz-nav-head`,
+`.quiz-nav-title`, `.quiz-nav-grid`, `.quiz-nav-item`, `.quiz-nav-flag`, `.quiz-nav-legend`, `.quiz-nav-swatch`,
+`.quiz-clock`, `.quiz-clock-time`, `.quiz-clock-group`, `.quiz-clock-note`, `.quiz-score`, `.quiz-score-line`,
+`.score-bar`, `.score-bar-mark`, `.score-bar-mark-label`, `.domain-bars`, `.domain-bar`, `.domain-bar-text`,
+`.domain-bar-value`, `.review-option[data-verdict]`, `.quiz-summary`, `.quiz-summary-list`; round 2:
+`.quiz-progress[data-sticky]`, `.quiz-score-need`, `.domain-bar[data-tone="warning"]`, `.quiz[data-layout="rail"]`,
+`.quiz-body`, `.quiz-main`, `.quiz-rail`, `.quiz-summary-head`, `.quiz-summary-retry`, `.quiz-summary-send`,
+`.quiz-skeleton`; "Exam screen" below); page shell `.app`, `.page`, `.column`, `.skip-link`, `.sr-only`, `.sr-only-inline`; `.outcomes`; prototype chrome `.proto-chrome`
 (state index, theme toggle; not product UI).
 
 Environment frames: the terminal frame (`.terminal-frame`) and the editor frame (`.editor-frame`, F12, from
@@ -517,9 +558,12 @@ Markup, in DOM order (ids are the page's):
   `background`; never `border`, 1.260:1). The app vendors both files and changes exactly the tokens marked
   changed or removed below, nothing else; every token of the upstream class strings is listed.
   - Kept, radio (`RadioGroupItem`): `aspect-square size-4 shrink-0 rounded-full border border-input
-    text-primary`; indicator `relative flex items-center justify-center`; `CircleIcon` `absolute top-1/2
-    left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-primary`. So a checked radio is only the `size-2`
-    `primary` dot, the border stays `input`. `RadioGroup` keeps `grid gap-3`.
+    text-primary`; indicator `relative flex items-center justify-center`.
+  - Changed in #517, radio checked: upstream draws only the `CircleIcon` `size-2 fill-primary` dot and keeps
+    `border-input`; here a checked radio is filled, as the checked checkbox is: `data-[state=checked]:border-primary
+    data-[state=checked]:bg-primary`, and the dot is `size-1.5 fill-primary-foreground`. The plan asks for a
+    selected option "obvious at a glance", and a filled control plus the card edge reads at any size;
+    `primary-foreground` on `primary` measures 17.176:1 / 14.232:1. `RadioGroup` keeps `grid gap-3`.
   - Kept, checkbox: `peer size-4 shrink-0 border border-input data-[state=checked]:border-primary
     data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground
     dark:data-[state=checked]:bg-primary`; indicator `grid place-content-center text-current transition-none`.
@@ -545,15 +589,26 @@ Markup, in DOM order (ids are the page's):
     `.field-error` text in the group's `aria-describedby`.
   - Check mark: the app keeps upstream's lucide `CheckIcon className="size-3.5"`. The prototype draws a
     `\2713` glyph at `text-xs` 600 in its place because it loads no icon set; the glyph is not the target.
-  `.choice-group` is one class for both groups, `space-3` apart (shadcn's RadioGroup `grid gap-3`; shadcn has
+  `.choice-group` is one class for both groups, option cards `space-3` apart (shadcn's RadioGroup `grid gap-3`; shadcn has
   no checkbox group), a custom name because neither shadcn name covers both. The `label.choice` wraps the
-  control and `.choice-text`, so the whole label is the target: `text-base` 400 (option text is content, not a
-  control label), at least `--hit-min` (24px) tall, as wide as its text. shadcn's examples pair
-  `RadioGroupItem` and `Label` by `id` / `htmlFor`; the app may wrap instead, as the "Choice Card" example does
-  with `FieldLabel`, as long as the label text is the target. No hover fill: an `accent` row would put the
-  `input` boundary on `muted`, 2.757:1 in dark. `.choice-text` wraps anywhere, so an option of long inline code
-  (`.choice-text code`, the `.prose code` look) never widens the page at 320px (WCAG 1.4.10). No letter
-  prefixes. Forced colours: the inputs fall back to the native controls (`appearance: auto`). The review drawing
+  control and `.choice-text`, so the whole label is the target, drawn since #517 as an option card: full
+width, padding `space-4`, 1px `border` edge, `radius-lg`, `background` fill (inside a `card`-coloured
+`.question-card`, so in dark the options sit a step darker than the card), `text-base` 400 (option text is
+content, not a control label). The card edge is decorative (`border`, 1.260:1); the control inside keeps the
+`input` boundary for 1.4.11. Hover: `input` edge and a 60 % `muted` tint over `background` (`input` on the tint
+3.458:1 / 3.170:1; the full `accent` fill would drop it to 2.757:1 in dark). Checked (`:has(:checked)`): 1px
+`primary` border plus a 1px inset `primary` shadow (a 2px edge without moving the text), a 10 % `primary` tint and
+the filled control: three cues, none of them colour alone. Focus: the ring on the card ("Focus ring"). Locked:
+hover dropped, cursor `not-allowed`, the checked look kept. In the app: the "Choice Card" pattern (`FieldLabel`
+wrapping `Field` with the item), class string `flex w-full items-start gap-3 rounded-lg border bg-background p-4
+text-base hover:border-input hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))]
+has-data-[state=checked]:border-primary has-data-[state=checked]:shadow-[inset_0_0_0_1px_var(--primary)]
+has-data-[state=checked]:bg-[color-mix(in_oklab,var(--primary)_10%,var(--background))] has-[:focus-visible]:outline-2
+has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`. (Radix's item is a `button`, so the prototype's `:checked` is `[data-state=checked]` there, hence
+`has-data-[state=checked]`.) `.choice-text` wraps anywhere, so an option of long inline code
+(`.choice-text code`, the `.prose code` look) never widens the page at 320px (WCAG 1.4.10). No letter
+prefixes. Forced colours: the inputs fall back to the native controls (`appearance: auto`) and the checked
+option card takes a 2px `Highlight` border (its shadow and tint are dropped there). The review drawing
   has no native control: the chosen radio's dot, the "Ваш ответ" dot and the closed lock's body are
   `background: currentColor`, which forced colours paint `Canvas`, and the text backplate behind a glyph cuts
   the top and bottom of the checked checkbox box and of the glyph status rings. So `.choice-indicator` and
@@ -606,6 +661,208 @@ the bar's gaps tighten to `space-2`): the trigger's accessible name stays the fu
 wraps and `.topbar-end` moves to a second row, right-aligned. Pages add no top bar overrides. The nav's links
 follow the release, the same on every page (`ia.md` R6, "Before the catalog ships"): "Главная" before #30,
 "Главная" and "Курс" from #30 until #220; from #220 the nav is `ia.md` A218-3 (R6 "Top bar by release").
+
+### Exam screen (#517)
+
+`design/flows/quiz.md` "Views and navigation (#517)" and "Review list (#517)". The look follows the plan's
+"Visual bar": the question is the hero on a Card-like surface, options are cards, a header strip with progress
+and the clock, a footer bar with the actions, a compact navigator. `.quiz` is a query container (`quiz`), so
+the cards tighten in a narrow pane at any window width. Markup contracts (ids are the page's; FLAG is the
+inline SVG below):
+
+```html
+<!-- Body: the stacked layout by default; data-layout="rail" on .quiz puts .quiz-rail beside .quiz-main -->
+<div class="quiz" data-layout="rail">
+  <div class="quiz-intro">...</div>
+  <div class="quiz-body">
+    <div class="quiz-main"><!-- the strip first, then the question card / summary / result / review --></div>
+    <div class="quiz-rail"><!-- .quiz-nav --></div>
+  </div>
+</div>
+
+<!-- Loading: in place of the strip and the question card (inside .quiz-main) -->
+<div class="quiz-skeleton" aria-hidden="true">
+  <div class="quiz-skeleton-strip"><span class="skeleton" data-shape="label"></span><span class="skeleton" data-shape="bar"></span></div>
+  <div class="question-card">
+    <div class="quiz-skeleton-lines"><span class="skeleton" data-shape="eyebrow"></span><span class="skeleton" data-shape="prompt"></span><span class="skeleton" data-shape="prompt"></span></div>
+    <div class="quiz-skeleton-lines"><span class="skeleton" data-shape="option"></span> <!-- x4 --></div>
+    <div class="quiz-footer"><span class="skeleton" data-shape="button"></span><span class="skeleton" data-shape="button"></span></div>
+  </div>
+</div>
+
+<!-- Header strip: the first child of .quiz-main; data-sticky="true" makes it a sticky bar -->
+<div class="quiz-progress" data-sticky="true">
+  <p class="quiz-progress-label">Отвечено 12 из 35</p>
+  <p class="quiz-clock">Осталось <span class="quiz-clock-time">42:13</span></p>   <!-- only with a limit -->
+  <div class="progress" aria-hidden="true" style="--progress-value: 34.29%"><span class="progress-indicator"></span></div>
+</div>
+<!-- Clock, warning (5 minutes) and over -->
+<p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталось <span class="quiz-clock-time">04:51</span></p>
+<div class="quiz-clock-group">
+  <p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Время вышло: <span class="quiz-clock-time">+03:12</span></p>
+  <p class="quiz-clock-note">Ответы ещё можно отправить.</p>
+</div>
+
+<!-- Question view -->
+<div class="question-card">
+  <div class="question">
+    <h3 id="q13-heading" tabindex="-1">Вопрос 13 из 35</h3>
+    <div class="prose" id="q13-prompt">...</div>
+    <div class="choice-group" role="radiogroup" aria-labelledby="q13-heading" aria-describedby="q13-prompt">
+      <label class="choice"><input class="radio" type="radio" name="q13" id="q13-a"><span class="choice-text">...</span></label>
+    </div>
+  </div>
+  <div class="quiz-footer">
+    <button class="toggle" type="button" data-variant="outline" aria-pressed="false">FLAG Отметить вопрос</button>
+    <div class="quiz-footer-nav">
+      <button class="button" type="button" data-variant="secondary">Назад</button>
+      <button class="button" type="button">Далее</button>
+    </div>
+  </div>
+</div>
+
+<!-- Navigator: one Tab stop, tabindex="0" on the shown question's button ("К отправке" in the summary) -->
+<div class="quiz-nav">
+  <div class="quiz-nav-head"><p class="quiz-nav-title" id="quiz-nav-title">Вопросы</p></div>
+  <div class="quiz-nav-grid" role="group" aria-labelledby="quiz-nav-title">
+    <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 1, отвечен" tabindex="-1">1</button>
+    <button class="quiz-nav-item" type="button" aria-label="Вопрос 5, без ответа" tabindex="-1">5</button>
+    <button class="quiz-nav-item" type="button" data-answered="true" aria-current="step" aria-label="Вопрос 13, отвечен, отмечен" tabindex="0">13<span class="quiz-nav-flag" aria-hidden="true">FLAG</span></button>
+    <button class="button" type="button" data-variant="outline" data-size="sm" tabindex="-1">К отправке</button>
+    <!-- summary view shown: <button class="button" ... aria-current="step" tabindex="0">К отправке</button> -->
+  </div>
+  <ul class="quiz-nav-legend" role="list" aria-hidden="true">
+    <li><span class="quiz-nav-swatch" data-answered="true"></span>Отвечен</li>
+    <li><span class="quiz-nav-swatch"></span>Без ответа</li>
+    <li><span class="quiz-nav-flag">FLAG</span>Отмечен</li>
+  </ul>
+</div>
+
+<!-- Result score, domain breakdown, review switch, review option -->
+<div class="quiz-score">
+  <p class="quiz-score-line">Верно 31 из 35. <span class="quiz-score-need">Нужно 27.</span></p>
+  <div class="score-bar" data-outcome="passed" aria-hidden="true" style="--progress-value: 88.57%; --mark-value: 77.14%">
+    <div class="progress"><span class="progress-indicator"></span></div>
+    <span class="score-bar-mark"><span class="score-bar-mark-label">27</span></span>
+  </div>
+</div>
+<h3>По доменам</h3>
+<ul class="domain-bars" role="list">
+  <li class="domain-bar"><span class="domain-bar-text"><span>Messages API Mechanics<span class="sr-only-inline">:</span></span> <span class="domain-bar-value">верно 6 из 7</span></span>
+    <div class="progress" aria-hidden="true" style="--progress-value: 85.71%"><span class="progress-indicator"></span></div></li>
+  <li class="domain-bar" data-tone="warning">...</li>   <!-- X / Y below K / Q -->
+</ul>
+<div class="toggle-group" role="group" aria-label="Показать">
+  <button class="toggle" type="button" role="radio" aria-checked="true" tabindex="0">Неверные: 4</button>
+  <button class="toggle" type="button" role="radio" aria-checked="false" tabindex="-1">Все вопросы: 35</button>
+</div>
+<li class="review-option" data-verdict="correct">...</li>   <!-- "wrong": a chosen option that is not correct -->
+
+<!-- Pre-send summary, on the question card surface -->
+<section class="question-card" aria-labelledby="quiz-summary-heading">
+  <div class="quiz-summary-head"><h3 id="quiz-summary-heading" tabindex="-1">Перед отправкой</h3><button class="button" type="button" data-variant="secondary" data-size="sm">Назад</button></div>
+  <div class="quiz-summary-retry"><p>...</p><button class="button" type="button" data-variant="outline" data-size="sm">К вопросу 1</button></div>
+  <div class="alert" data-variant="destructive" ...><ul class="alert-links" role="list"><li><button class="button" type="button" data-variant="link">Вопрос 5 из 35: выберите ответ</button></li></ul></div>
+  <div class="quiz-summary">...</div>
+  <div class="quiz-summary-send"><!-- send error Alert, then the send button --></div>
+</section>
+```
+
+FLAG, lucide `flag` verbatim (24 viewBox, `stroke-width="2"`); the Toggle fills it when pressed, the badge
+always:
+
+```html
+<svg class="icon icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg>
+```
+
+- Header strip `.quiz-progress`: a two-column grid, the label (`text-sm` 500, tabular) left, the clock right,
+  the Progress across both on the second row, `space-2` / `space-4` gaps. Without a limit the clock is not
+  rendered. Items align to the top and the label is one pill (`--control-height-sm`) tall with its text centred,
+  so with the over note under the clock the label stays level with the pill. In a quiz under 30rem the over
+  clock group goes under the label, left-aligned (moved from the lesson page into `proto.css`).
+  `data-sticky="true"`: `position: sticky` at `--quiz-sticky-top`, which counts from the scroll container's
+  padding edge: 0 by default; a scroll area with top padding sets minus that padding (`.pane > .scroll-area`
+  -space-4, the lesson scroll area -space-6 below 1024px and -space-8 from 1024px), so the stuck strip sits flush at the
+  scrollport top and no band of content shows above it; a page that scrolls under a fixed bar sets the bar's
+  height. `z-index` 10, opaque `background`, `space-3` padding above and below and a
+  1px `border` rule under it, so the question scrolls under it cleanly in both themes. While a visible strip is
+  there (`:not([hidden])`, so review states with the strip hidden get no clearance), the rest of `.quiz-main`
+  keeps `scroll-margin-top` of `max(0, --quiz-sticky-top)` plus 6rem (9.5rem in a quiz under 30rem), so a focused
+  or linked target is never hidden under the strip (WCAG 2.4.11). Scroll margins count from the scrollport top,
+  where the strip sits, so a page needs no `scroll-padding-top` for it.
+- `.quiz-clock`: a `p`, plain text, not live, never `role="timer"` (unlike `.timer`, which is muted elapsed time
+  beside a live container). A pill: `--control-height-sm` tall, `border` edge, `foreground` words, the digits in
+  `.quiz-clock-time` (600), `tabular-nums`. `data-tone="warning"` (5 minutes left, and over): `warning` edge,
+  a 10 % `warning` tint, the warning `.status-icon` first; `foreground` on the tint 17.078:1 / 16.934:1. Over:
+  "Время вышло: +MM:SS" in the same look, then `.quiz-clock-note` in a `.quiz-clock-group` (right-aligned
+  column).
+- `.question-card`: `card` surface, `border`, `radius-xl`, `shadow-sm`, padding `space-6`; holds one `.question`
+  and, in the question view, the `.quiz-footer`. Inside it the question h3 is the eyebrow (`text-sm` 500
+  `muted-foreground`; a verdict in it stays `foreground`), the first `.prose` (the prompt) is `text-lg`, the
+  options start `space-2` lower. The review uses one `.question-card` per question (no footer).
+- `.quiz-footer`: a `border` rule, then "Отметить вопрос" (first in DOM and on the left) and `.quiz-footer-nav`
+  ("Назад" secondary, "Далее" / "К отправке" default) on the right; in a narrow panel the toggle takes the
+  first row and the two buttons share the second row at equal width.
+- Toggle (shadcn `Toggle`, outline): `--control-height`, `radius-md`, `text-sm` 500, `input` border, hover the
+  60 % `muted` tint. Departures from the registry `cn-toggle` style: `aria-pressed:bg-muted` alone is 1.090:1 on
+  `background`, so pressed adds a 2px `primary` edge (border plus inset shadow) and the filled icon in `warning`
+  (5.664:1 / 7.960:1 on `muted`); `focus-visible:ring-ring/50` replaced by the global ring; `shadow-xs` removed
+  (Elevation). The label never changes (flow "Flag").
+- ToggleGroup (shadcn `ToggleGroup type="single"`, spacing 0): a `muted` track (`radius-lg`, padding `space-1`),
+  items `--control-height-sm`, `muted-foreground`; the selected item (`aria-checked="true"`) is the default
+  Tabs pill (`background`, 1px `muted-foreground` border, `shadow-sm`; 4.816:1 / 5.857:1 on `muted`). Radix
+  renders single items as `role="radio"` with `aria-checked` and `data-state`; the prototypes leave
+  `data-state` out because `proto.js` reads it as the prototype state list.
+- Navigator `.quiz-nav`: a `card` block (`radius-xl`, padding `space-5`, `space-4` narrow): the title, the
+  `.quiz-nav-grid` group (`space-3` gaps), then the legend. `.quiz-nav-item`: a `--control-height` square,
+  `radius-md`, `text-sm` 500 tabular. Unanswered: `input` edge on `background` (3.641:1 / 3.266:1 against the
+  `card` around it). Answered (`data-answered="true"`): `primary` fill, `primary-foreground` number. Current
+  (`aria-current="step"`): a 2px `foreground` ring 2px outside (19.798:1 / 17.176:1 on `card`), weight 600.
+  Flagged: `.quiz-nav-flag` at the top right corner, a `warning` disc (6.175:1 / 9.429:1 on `card`) with the
+  filled flag in `warning-foreground`, cut out by a 2px `card` ring; independent of answered. Locked while
+  sending: `aria-disabled="true"`, cursor `not-allowed`. The legend draws each state with the same parts and
+  is `aria-hidden`, since each button name says it.
+- `.quiz-score`: `.quiz-score-line` (`text-2xl` 600) over `.score-bar`: the Progress at `space-3`, the pass-mark
+  at `--mark-value` (K / Q): a 2px `foreground` stroke on a 2px `background` halo, so it reads on the fill and on
+  the track in both themes, with K under it in `text-xs` `muted-foreground`. `data-outcome="passed"` fills it
+  `success` (the halo on it: 5.640:1 / 9.503:1); a failed score fills it `muted-foreground` (4.816:1 / 5.857:1 on
+  the track), so it neither repeats the `primary` strip above it nor reads as a pass. "Нужно K." sits in
+  `span.quiz-score-need` (`nowrap`), so the line breaks only before it.
+- `.domain-bars`: rows `space-4` apart; `.domain-bar-text` puts the title left and `.domain-bar-value` right
+  (`muted-foreground`, tabular) in one text run, then an `aria-hidden` Progress `space-1-5` tall (thinner than the
+  score bar: detail under the score). The colon after the title is in `span.sr-only-inline` inside the title span,
+  so the read text stays "<title>: верно X из Y" and no colon is drawn. A domain whose share X / Y is below the pass
+  share K / Q takes `data-tone="warning"` on the `li` and fills `warning`; the others fill `primary`. The numbers
+  stay the cue; the colour points at the weak domain.
+- Rail layout `.quiz[data-layout="rail"]` (an exam on a lesson with no environment, desktop): the `.quiz` is at
+  most `--lesson-column-max` (`--quiz-main-max` + `space-8` + `--quiz-rail-width`, 65rem) and starts at the
+  lesson column's left edge: from 1024px the lesson scroll area of a `data-environment="none"` lesson pads its
+  sides to `max(space-8, (100% - 65rem) / 2)`, so the breadcrumb, heading, tabs, reading view and the quiz's
+  intro, strip, question card and rail share one left edge (reading-view prose keeps its own measure); `.quiz-body` is a two-column grid from a 64rem quiz:
+  `.quiz-main` (at most `--quiz-main-max`, 46rem) and `.quiz-rail` (`--quiz-rail-width`, 17rem: five squares per
+  row), `space-8` apart, starting at the left edge; the rail is sticky `space-3` below `--quiz-sticky-top`, level
+  with the stuck strip's label. Under 64rem `.quiz-body` stacks
+  the rail under the question. Without `data-layout` `.quiz-body` and `.quiz-main` are plain `space-6` columns, so
+  the same markup serves the stacked layout. DOM order stays question first, navigator second.
+- Loading `.quiz-skeleton`: `aria-hidden`, in place of the strip and the question card: a label (30 %) and a
+  `space-2` bar, then a `.question-card` with the eyebrow (25 %), two `text-lg` prompt lines (the second 70 %),
+  four option-card blocks (`space-4` padding twice plus one `text-base` line, `radius-lg`, `space-3` apart) and the
+  `.quiz-footer` with two `--control-height` blocks. The quiz load status container keeps the words.
+- Review options: the option card frame on `li.review-option`. `data-verdict="correct"` (the option marked
+  "Верный ответ"): 2px `success` edge (5.640:1 / 9.503:1 on `background`) and a 6 % tint; `data-verdict="wrong"`
+  (chosen, not correct): 2px `destructive` edge and a 6 % tint. The words and icons of the marks stay the cue;
+  `foreground` on the tints 18.254:1 / 17.958:1 (success), 18.211:1 / 18.136:1 (destructive).
+- Pre-send summary lists: `.quiz-summary` (an `h4` `text-sm` 600 "Без ответа: U" / "Отмечены: F", then
+  `ul.quiz-summary-list` `role="list"`, entries as link Buttons "Вопрос I из Q", wrapping, `space-1` / `space-4`).
+  The summary view (moved from the lesson page's `<style>`): `.quiz-summary-head` puts the `h3` (`text-lg`) and
+  "Назад" on one wrapping row (`space-2` / `space-4`); `.quiz-summary-retry` and `.quiz-summary-send` are
+  start-aligned columns `space-3` apart; a shown send error Alert stretches `.quiz-summary-send` while its button
+  keeps its own width. In the navigator "К отправке" takes `aria-current="step"` and `tabindex="0"` while the
+  summary is shown and draws the current square's ring (2px `foreground` 2px outside, weight 600).
+- Reading view: `.tabs-list[data-variant="line"]` for "Разделы урока" (shadcn line variant: no track, a 1px
+  `border` rule, a 2px `foreground` bar under the selected trigger, triggers `space-6` apart and `space-6` above
+  the panel); `.lesson-header` items `space-3` apart, `space-6` below it; the lesson pane scroll area pads
+  `space-6` at the top, `space-4` at the sides below 1024px and `space-8` on every side from 1024px; prose list items `space-2` apart.
 
 ### Scrollable code
 
@@ -804,6 +1061,11 @@ All behaviour is delegated on `document`; no per-page script is needed.
   when `document.activeElement` is its `iframe`, and removes it from every editor frame on the window's
   `focus` ("Environment frames"). A state that shows focus inside the editor without a real focus carries
   the attribute in its markup; the next window `focus` removes it.
+- **Toggle, ToggleGroup, navigator (#517).** A click on a `.toggle[aria-pressed]` flips `aria-pressed`; a click
+  on a `.toggle-group > .toggle` sets `aria-checked="true"` on it and `"false"` on its siblings. In a
+  `.toggle-group` and a `.quiz-nav-grid` the arrow keys, Home and End move focus between the direct child
+  buttons and move `tabindex="0"` with it (one Tab stop); in a ToggleGroup the move also selects. Page
+  scripts own what a navigator button shows (the view and `aria-current`).
 - **Copy.** `data-copy="<selector>"` copies that element's text; on denial the label becomes
   `data-copy-denied`.
 - `window.proto` exposes `setState(name)` (a change the learner did not make here: focus repair and the B9
@@ -901,8 +1163,8 @@ oklch(0.704 0.182 22.216 / 60%) on oklch(0.145 0 0): 3.089:1
 oklch(0.985 0 0) on oklch(0.5950 0.1800 27.325): 4.214:1
 oklch(0.985 0 0) on oklch(0.5095 0.1800 27.325): 6.043:1
 oklch(0.145 0 0) on oklch(0.7321 0.1638 22.216): 7.786:1
-oklch(0.985 0 0) on oklch(0.2845 0.0000 0.000): 13.752:1
-oklch(0.205 0 0) on oklch(0.8443 0.0000 0.000): 11.164:1
+oklch(0.985 0 0) on oklch(0.5500 0.1710 272.0): 4.834:1
+oklch(0.145 0 0) on oklch(0.6445 0.1170 272.0): 5.882:1
 oklch(0.708 0 0) on oklch(1 0 0): 2.584:1
 oklch(0.922 0 0) on oklch(1 0 0): 1.260:1
 ```
@@ -965,24 +1227,92 @@ words at rest), `foreground` on `muted` (`.error-details`, `.check-row-message`)
 Quiz controls and review (#70), light then dark: `primary` on `background` (the checked radio border and
 dot, the checked checkbox fill: 3:1 as a control state, WCAG 1.4.11), `primary-foreground` on `primary` (the
 check mark), `foreground` on `background` (the `chosen` mark, the verdict and mark words) and on `card` (the
-error summary links), `input` on `muted` in dark (why options have no hover fill: below 3:1, a reason, not
-a pass). Pairs the validator already measures are not repeated: `input` and `ring` on `background` (the
+error summary links), `input` on `muted` in dark (why option hover uses a 60 % tint, not the full `accent` fill: below 3:1, a
+reason, not a pass). Pairs the validator already measures are not repeated: `input` and `ring` on `background` (the
 unchecked boundary and the focus ring), `muted-foreground` on `background` (the quiz header, the exact-set
 note), `destructive` on `background` (the per-question error). The locked options keep every value above.
 No token changed.
 
 ```
 ## :root
---primary on --background: oklch(0.205 0 0) on oklch(1 0 0): 17.928:1
---primary-foreground on --primary: oklch(0.985 0 0) on oklch(0.205 0 0): 17.176:1
+--primary on --background: oklch(0.5 0.19 272) on oklch(1 0 0): 6.325:1
+--primary-foreground on --primary: oklch(0.985 0 0) on oklch(0.5 0.19 272): 6.060:1
 --foreground on --background: oklch(0.145 0 0) on oklch(1 0 0): 19.798:1
 --foreground on --card: oklch(0.145 0 0) on oklch(1 0 0): 19.798:1
 ## .dark
---primary on --background: oklch(0.922 0 0) on oklch(0.145 0 0): 15.717:1
---primary-foreground on --primary: oklch(0.205 0 0) on oklch(0.922 0 0): 14.232:1
+--primary on --background: oklch(0.7 0.13 272) on oklch(0.145 0 0): 7.247:1
+--primary-foreground on --primary: oklch(0.145 0 0) on oklch(0.7 0.13 272): 7.247:1
 --foreground on --background: oklch(0.985 0 0) on oklch(0.145 0 0): 18.968:1
 --foreground on --card: oklch(0.985 0 0) on oklch(0.205 0 0): 17.176:1
 --input on --muted: oklch(0.52 0 0) on oklch(0.269 0 0): 2.757:1
+```
+
+Exam screen (#517), light then dark: `input` on the 60 % `muted` hover tint (option card, Toggle, navigator
+square; the tint computed as `oklch(0.982 0 0)` / `oklch(0.219 0 0)`), `input` on `card` (an unanswered square's
+edge against the navigator block), `foreground` on `primary` 10 % (checked option text; re-run for the #517 accent), `warning` on `muted`
+(pressed flag) and on `card` (flag badge), `foreground` on the 10 % `warning` tint and `warning` on it (clock),
+`foreground` on `background` and `card` (the line-tab bar, the current ring), `success` on `background`
+(correct edge, the score bar halo), `foreground` on the 6 % `success` and `destructive` tints. Each mix is the
+oklab mix written as its oklch value. No token changed.
+
+```
+## :root
+--input on muted-60%: oklch(0.62 0 0) on oklch(0.982 0 0): 3.458:1
+--input on --card: oklch(0.62 0 0) on oklch(1 0 0): 3.641:1
+--foreground on primary-10%: oklch(0.145 0 0) on oklch(0.9500 0.0190 272.0): 17.096:1
+--warning on --muted: oklch(0.5 0.11 60) on oklch(0.97 0 0): 5.664:1
+--warning on --card: oklch(0.5 0.11 60) on oklch(1 0 0): 6.175:1
+--foreground on warning-10%: oklch(0.145 0 0) on oklch(0.95 0.011 60): 17.078:1
+--warning on warning-10%: oklch(0.5 0.11 60) on oklch(0.95 0.011 60): 5.326:1
+--foreground on --background: oklch(0.145 0 0) on oklch(1 0 0): 19.798:1
+--ring on --card: oklch(0.556 0 0) on oklch(1 0 0): 4.742:1
+--success on --background: oklch(0.5 0.13 150) on oklch(1 0 0): 5.640:1
+--foreground on success-6%: oklch(0.145 0 0) on oklch(0.97 0.0078 150): 18.254:1
+--foreground on destructive-6%: oklch(0.145 0 0) on oklch(0.973 0.012 27): 18.211:1
+## .dark
+--input on muted-60%: oklch(0.52 0 0) on oklch(0.219 0 0): 3.170:1
+--input on --card: oklch(0.52 0 0) on oklch(0.205 0 0): 3.266:1
+--foreground on primary-10%: oklch(0.985 0 0) on oklch(0.2005 0.0130 272.0): 17.325:1
+--warning on --muted: oklch(0.8 0.15 80) on oklch(0.269 0 0): 7.960:1
+--warning on --card: oklch(0.8 0.15 80) on oklch(0.205 0 0): 9.429:1
+--foreground on warning-10%: oklch(0.985 0 0) on oklch(0.2105 0.015 80): 16.934:1
+--warning on warning-10%: oklch(0.8 0.15 80) on oklch(0.2105 0.015 80): 9.296:1
+--foreground on --card: oklch(0.985 0 0) on oklch(0.205 0 0): 17.176:1
+--ring on --card: oklch(0.708 0 0) on oklch(0.205 0 0): 6.939:1
+--success on --background: oklch(0.75 0.17 150) on oklch(0.145 0 0): 9.503:1
+--foreground on success-6%: oklch(0.985 0 0) on oklch(0.1813 0.0102 150): 17.958:1
+--foreground on destructive-6%: oklch(0.985 0 0) on oklch(0.1785 0.0109 22): 18.136:1
+```
+
+Accent and exam screen round 2 (#517), light then dark: `primary-foreground` on `primary` (Button, Badge, an
+answered square's number), `primary` on `background` (checked radio and checkbox, 3:1), on `card` (an answered
+square against the navigator block) and on `muted` (the pressed Toggle edge; `muted` is also the `secondary`
+Progress track under the strip and the domain bars), `foreground` and `primary` on the 10 % tint (the selected
+option card), `primary-foreground` on the 90 % hover mix, `muted-foreground` on `secondary` (a failed score
+fill against its track), `warning` on `secondary` (a weak domain's fill). Fills are drawn inside a 1px `input`
+track border, so the fill pairs are extra cues, all above 3:1.
+
+```
+## :root
+--primary-foreground on --primary: oklch(0.985 0 0) on oklch(0.5 0.19 272): 6.060:1
+--primary on --background: oklch(0.5 0.19 272) on oklch(1 0 0): 6.325:1
+--primary on --card: oklch(0.5 0.19 272) on oklch(1 0 0): 6.325:1
+--primary on --muted: oklch(0.5 0.19 272) on oklch(0.97 0 0): 5.802:1
+--foreground on primary-10%: oklch(0.145 0 0) on oklch(0.9500 0.0190 272.0): 17.096:1
+--primary on primary-10%: oklch(0.5 0.19 272) on oklch(0.9500 0.0190 272.0): 5.462:1
+--primary-foreground on primary-90%: oklch(0.985 0 0) on oklch(0.5500 0.1710 272.0): 4.834:1
+--muted-foreground on --secondary: oklch(0.53 0 0) on oklch(0.97 0 0): 4.816:1
+--warning on --secondary: oklch(0.5 0.11 60) on oklch(0.97 0 0): 5.664:1
+## .dark
+--primary-foreground on --primary: oklch(0.145 0 0) on oklch(0.7 0.13 272): 7.247:1
+--primary on --background: oklch(0.7 0.13 272) on oklch(0.145 0 0): 7.247:1
+--primary on --card: oklch(0.7 0.13 272) on oklch(0.205 0 0): 6.562:1
+--primary on --muted: oklch(0.7 0.13 272) on oklch(0.269 0 0): 5.539:1
+--foreground on primary-10%: oklch(0.985 0 0) on oklch(0.2005 0.0130 272.0): 17.325:1
+--primary on primary-10%: oklch(0.7 0.13 272) on oklch(0.2005 0.0130 272.0): 6.619:1
+--primary-foreground on primary-90%: oklch(0.145 0 0) on oklch(0.6445 0.1170 272.0): 5.882:1
+--muted-foreground on --secondary: oklch(0.708 0 0) on oklch(0.269 0 0): 5.857:1
+--warning on --secondary: oklch(0.8 0.15 80) on oklch(0.269 0 0): 7.960:1
 ```
 
 ## Validator output
@@ -996,11 +1326,11 @@ contrast ok :root --destructive-foreground on --destructive: 5.160:1 (min 4.5:1)
 contrast ok :root --info-foreground on --info: 5.817:1 (min 4.5:1)
 contrast ok :root --muted-foreground on --muted: 4.816:1 (min 4.5:1)
 contrast ok :root --popover-foreground on --popover: 19.798:1 (min 4.5:1)
-contrast ok :root --primary-foreground on --primary: 17.176:1 (min 4.5:1)
+contrast ok :root --primary-foreground on --primary: 6.060:1 (min 4.5:1)
 contrast ok :root --secondary-foreground on --secondary: 16.444:1 (min 4.5:1)
 contrast ok :root --sidebar-accent-foreground on --sidebar-accent: 16.444:1 (min 4.5:1)
 contrast ok :root --sidebar-foreground on --sidebar: 18.968:1 (min 4.5:1)
-contrast ok :root --sidebar-primary-foreground on --sidebar-primary: 17.176:1 (min 4.5:1)
+contrast ok :root --sidebar-primary-foreground on --sidebar-primary: 6.060:1 (min 4.5:1)
 contrast ok :root --success-foreground on --success: 5.403:1 (min 4.5:1)
 contrast ok :root --terminal-foreground on --terminal: 14.734:1 (min 4.5:1)
 contrast ok :root --warning-foreground on --warning: 5.916:1 (min 4.5:1)
@@ -1016,11 +1346,11 @@ contrast ok .dark --destructive-foreground on --destructive: 6.943:1 (min 4.5:1)
 contrast ok .dark --info-foreground on --info: 9.074:1 (min 4.5:1)
 contrast ok .dark --muted-foreground on --muted: 5.857:1 (min 4.5:1)
 contrast ok .dark --popover-foreground on --popover: 17.176:1 (min 4.5:1)
-contrast ok .dark --primary-foreground on --primary: 14.232:1 (min 4.5:1)
+contrast ok .dark --primary-foreground on --primary: 7.247:1 (min 4.5:1)
 contrast ok .dark --secondary-foreground on --secondary: 14.499:1 (min 4.5:1)
 contrast ok .dark --sidebar-accent-foreground on --sidebar-accent: 14.499:1 (min 4.5:1)
 contrast ok .dark --sidebar-foreground on --sidebar: 17.176:1 (min 4.5:1)
-contrast ok .dark --sidebar-primary-foreground on --sidebar-primary: 6.546:1 (min 4.5:1)
+contrast ok .dark --sidebar-primary-foreground on --sidebar-primary: 7.247:1 (min 4.5:1)
 contrast ok .dark --success-foreground on --success: 9.503:1 (min 4.5:1)
 contrast ok .dark --terminal-foreground on --terminal: 14.734:1 (min 4.5:1)
 contrast ok .dark --warning-foreground on --warning: 10.413:1 (min 4.5:1)

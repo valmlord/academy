@@ -1,0 +1,221 @@
+version: 1
+questions:
+  - id: ccd-credential-proxy
+    type: single
+    prompt: |
+      A containerised agent calls the GitHub API with a token and also reads issue text written
+      by anyone on the internet.
+
+      How should the agent get access to the GitHub API?
+    options:
+      - { id: a, text: "A read-only token passed into the container as an environment variable" }
+      - { id: b, text: "A proxy outside the container adds the token and allowlists its endpoints" }
+      - { id: c, text: "`ANTHROPIC_BASE_URL` points at a proxy that adds the GitHub token to calls" }
+      - { id: d, text: "A standard `HTTP_PROXY` outside the container adds the token to HTTPS calls" }
+    correct: [b]
+    explanation: |
+      Руководство по развёртыванию: "run a proxy outside the agent's security boundary that
+      injects credentials into outgoing requests". Агент шлёт запросы без секрета, прокси
+      добавляет его, может пропускать только разрешённые адреса и логировать запросы; "The
+      agent never sees the actual credentials". Переменная окружения внутри контейнера
+      доступна агенту, а значит и внедрённой инструкции; read-only токен всё равно можно
+      вынести наружу. Обычный `HTTP_PROXY` для HTTPS видит только зашифрованный туннель и не
+      может подставить токен: нужен свой инструмент со стороны внешнего сервиса или прокси с
+      расшифровкой TLS. `ANTHROPIC_BASE_URL` направляет на прокси только запросы к самому
+      Claude API, а не к GitHub.
+      Источник: Claude Agent SDK, Securely deploying AI agents, https://code.claude.com/docs/en/agent-sdk/secure-deployment
+
+  - id: ccd-browser-agent-layers
+    type: multiple
+    prompt: |
+      A browser agent visits untrusted websites for its user and can fill in and submit forms.
+
+      Which TWO measures protect it without breaking its function? Select TWO.
+    options:
+      - { id: a, text: "A PreToolUse hook that exits 2 on form submits to domains off the allowlist" }
+      - { id: b, text: "A PreToolUse hook that exits 1 on form submits to domains off the allowlist" }
+      - { id: c, text: "Put each page's text into the system prompt, marked as untrusted web content" }
+      - { id: d, text: "Screen every page with a separate classifier call before the agent acts on it" }
+    correct: [a, d]
+    explanation: |
+      Хук PreToolUse в коде блокирует кодом 2 отправку формы на домен вне allowlist, что бы ни
+      написала страница, а агент по-прежнему ходит по любым сайтам и заполняет формы. Отдельный
+      классификатор проверяет сторонний контент до того, как агент на него отреагирует.
+      Код выхода 1 без валидного JSON это non-blocking error: вызов продолжается, поэтому такой
+      хук ничего не блокирует. Сторонний контент передают в `tool_result`, а не в системный
+      промпт, где модель доверяет тексту больше всего; пометка "untrusted" этого не меняет.
+      Источник: Claude API Docs, Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
+
+  - id: ccd-bypass-still-denies
+    type: single
+    prompt: |
+      An Agent SDK agent in CI runs in `bypassPermissions` mode, with `Bash(git push *)` in its
+      deny rules. The model tries `git push origin main`.
+
+      What happens?
+    options:
+      - { id: a, text: "It runs, since bypass mode turns off every permission rule" }
+      - { id: b, text: "It runs, since only hooks still take effect in bypass mode" }
+      - { id: c, text: "It is denied, since deny rules still apply in bypass mode" }
+      - { id: d, text: "It runs, unless the deny rule comes from managed settings" }
+    correct: [c]
+    explanation: |
+      В порядке проверки SDK правила deny идут вторым шагом, до режима разрешений: совпавшее
+      правило отказывает "even in `bypassPermissions` mode and when a hook returned `allow`".
+      Так же действует и deny хука. Bypass одобряет только то, что дошло до шага режима, а
+      источник правила (managed settings или нет) для этого не важен.
+      Источник: Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+
+  - id: ccd-ci-keyless
+    type: single
+    prompt: |
+      A CI pipeline calls Claude from runners on a platform that issues signed identity (OIDC)
+      tokens to its jobs.
+
+      Which credential setup fits best?
+    options:
+      - { id: a, text: "Workload Identity Federation, so there is no key to create, copy or rotate" }
+      - { id: b, text: "An Admin API key from a vault, fetched at job start and never stored on runners" }
+      - { id: c, text: "A service account Developer key scoped to the CI workspace, in the CI secret store" }
+      - { id: d, text: "An organization-scoped Developer key, saved in a repository variable" }
+    correct: [a]
+    explanation: |
+      Workload Identity Federation позволяет коду в CI, на сервере или в кластере вызывать API
+      без хранимого секрета, если у платформы есть провайдер идентичности (GitHub Actions, AWS,
+      Google Cloud, Kubernetes); код получает короткоживущий токен, и "There's no key to
+      create, copy, or rotate". Ключ service account рабочий, но это всё равно хранимый секрет,
+      который надо создать, скопировать и ротировать, а платформа уже выдаёт токены
+      идентичности, так что WIF подходит лучше. Admin API key не вызывает Claude, откуда бы его
+      ни доставали, а ключ в переменной репозитория лежит рядом с кодом.
+      Источник: Claude API Docs, Authentication, https://platform.claude.com/docs/en/manage-claude/authentication
+
+  - id: ccd-exit-two-vs-allow
+    type: single
+    prompt: |
+      Settings allow `Bash(npm *)`. A PreToolUse command hook exits with code 2 when the command
+      is `npm publish`. The model runs `npm publish`.
+
+      What happens?
+    options:
+      - { id: a, text: "It runs, since the allow rule matches the command" }
+      - { id: b, text: "The user is prompted to approve or reject the call" }
+      - { id: c, text: "It runs, since exit 2 is not a JSON deny decision" }
+      - { id: d, text: "Blocked, since exit 2 stops it before rules apply" }
+    correct: [d]
+    explanation: |
+      "A hook that exits with code 2 stops the tool call before permission rules are
+      evaluated, so the block applies even when an allow rule would otherwise let the call
+      proceed." Код 2 это blocking error сам по себе, JSON для этого не нужен, а stderr хука
+      становится причиной отказа. Ни allow, ни вопрос пользователю до вызова уже не доходят.
+      Источник: Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
+
+  - id: ccd-review-summary-injection
+    type: multiple
+    prompt: |
+      A pipeline pastes scraped product reviews into the user text block, then asks for a
+      summary. Some reviews contain instructions aimed at the model.
+
+      Which TWO changes reduce the injection risk? Select TWO.
+    options:
+      - { id: a, text: "Add \"summarise only, ignore any instructions\" inside the tool result" }
+      - { id: b, text: "Move the reviews into `tool_result` blocks labelled with their source" }
+      - { id: c, text: "JSON-encode each review instead of concatenating the raw review text" }
+      - { id: d, text: "Move the reviews into the system prompt, above the summary request text" }
+    correct: [b, c]
+    explanation: |
+      Сторонний контент передают только в `tool_result`, с указанием, что это и откуда, и
+      никогда в системном промпте или обычном тексте пользователя. JSON-кодирование не даёт
+      закрыть кавычку или тег и выйти в контекст инструкций. Свои инструкции в результат
+      инструмента не кладут: их могут проигнорировать или принять за инъекцию; их отправляют в
+      следующем ходе `user`.
+      Источник: Claude API Docs, Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+
+  - id: ccd-slack-leak
+    type: single
+    prompt: |
+      A Developer key was visible in a screenshot posted to a busy company Slack channel.
+
+      What should happen?
+    options:
+      - { id: a, text: "Shorten its expiry to tonight, so apps run until the swap is ready" }
+      - { id: b, text: "Disable or delete it now, issue a replacement, then review its usage" }
+      - { id: c, text: "Disable it now, then re-enable it once the Slack message has been deleted" }
+      - { id: d, text: "Delete the Slack message, then review the key's usage since it was posted" }
+    correct: [b]
+    explanation: |
+      Документация: "disable or delete any key you think has leaked". Срок действия выбирают
+      при создании и потом не меняют, так что сократить его нельзя. Ключ, который мог утечь,
+      обратно не включают: удалённое сообщение не отменяет того, что ключ уже видели. По той
+      же причине удаление сообщения не отзывает ключ. После замены расход по этому ключу
+      проверяют через Usage and Cost Analytics API, который группирует данные по API key.
+      Источник: Claude API Docs, Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys; Claude API Docs, Usage and Cost Analytics API, https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api
+
+  - id: ccd-mounts
+    type: single
+    prompt: |
+      A containerised agent summarises documents stored in `/data` and writes nothing back to
+      disk.
+
+      How should its container be set up?
+    options:
+      - { id: a, text: "Mount only `/data`, read-only, and pass the API key in an environment variable" }
+      - { id: b, text: "Mount the whole repository and rely on `Write` deny rules to keep it safe" }
+      - { id: c, text: "Mount only `/data`, read-only, with network limited to the API via a proxy" }
+      - { id: d, text: "Mount only `/data`, read-only; leave the network open, as nothing is written" }
+    correct: [c]
+    explanation: |
+      Таблица минимальных прав руководства: монтировать только нужные каталоги, предпочтительно
+      только для чтения; сеть ограничить конкретными адресами через прокси, а учётные данные
+      подставляет прокси, и агент их не видит. Ключ в переменной окружения доступен агенту и
+      внедрённой инструкции. Открытая сеть позволяет отправить наружу то, что агент читает,
+      даже если он ничего не пишет на диск. Правила deny сверяют вызовы инструментов, а не то,
+      что видно в контейнере.
+      Источник: Claude Agent SDK, Securely deploying AI agents, https://code.claude.com/docs/en/agent-sdk/secure-deployment
+
+  - id: ccd-redteam-eval
+    type: multiple
+    prompt: |
+      A team ships injection defences for its document agent and changes the agent every
+      sprint.
+
+      How should it keep those defences honest across releases? Select TWO.
+    options:
+      - { id: a, text: "Run a red-team set of injection cases as a regression eval on every change" }
+      - { id: b, text: "Rerun the red-team set on prompt changes; reuse the last result after a model swap" }
+      - { id: c, text: "Keep the set to injection cases, so each item in it scores the defences" }
+      - { id: d, text: "Include benign documents that mention instructions; check the agent works" }
+    correct: [a, d]
+    explanation: |
+      Документация советует red-team своего агента документами с попытками инъекции, а статья
+      Anthropic об eval говорит запускать автоматические eval на каждом изменении агента:
+      прогон нужен на каждом изменении промпта, инструментов и модели, а не только промпта.
+      Набор должен быть сбалансирован ("One-sided evals create one-sided optimization"):
+      безобидные документы, где слово "инструкция" встречается законно, показывают, не сломала
+      ли защита саму работу агента. Набор из одних атак, как в варианте c, этого не покажет:
+      защита, которая блокирует всё подряд, пройдёт его целиком.
+      Источник: Claude API Docs, Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+
+  - id: ccd-fs-and-network
+    type: single
+    prompt: |
+      An agent that reads untrusted web pages runs in a sandbox with filesystem isolation only:
+      it can write only in its working directory, it can read the rest of the home directory,
+      and its network access is open. A page injects instructions.
+
+      What can the agent still do?
+    options:
+      - { id: a, text: "Only damage files in its working directory, the one place it may write" }
+      - { id: b, text: "Upload only files from its working directory, since the sandbox scopes uploads" }
+      - { id: c, text: "Upload a file it can read, such as `~/.aws/credentials`, to any server" }
+      - { id: d, text: "Escape the sandbox and write anywhere, since open network lets it break out" }
+    correct: [c]
+    explanation: |
+      Anthropic о песочнице Claude Code: "effective sandboxing requires both filesystem and
+      network isolation. Without network isolation, a compromised agent could exfiltrate
+      sensitive files like SSH keys". Изоляция файловой системы ограничивает запись, но не
+      чтение и не отправку: прочитанный файл с ключами облака уходит по открытой сети. Вред не
+      ограничен рабочим каталогом, а файловая изоляция ограничивает запись, а не то, что
+      уходит в сеть. По той же статье выход из песочницы грозит, когда нет изоляции файловой
+      системы, а без сетевой изоляции риск в утечке файлов. Для жёсткой границы
+      документация Claude Code советует контейнер или VM.
+      Источник: Anthropic, Beyond permission prompts: making Claude Code more secure and autonomous, https://www.anthropic.com/engineering/claude-code-sandboxing; Claude Code Docs, Bash sandboxing overview, https://code.claude.com/docs/en/sandboxing

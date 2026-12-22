@@ -505,6 +505,43 @@
     selectTab(next, true);
   }
 
+  /* ---------- Toggle, ToggleGroup and the question navigator (#517) ---------- */
+
+  // A ToggleGroup (single) and the navigator grid are one Tab stop each: the arrow keys, Home and End move
+  // focus between their buttons; in a ToggleGroup the move also selects, as Radix does.
+  var ROVING_GROUP = ".toggle-group, .quiz-nav-grid";
+
+  function rovingItems(group) {
+    return Array.prototype.filter.call(group.querySelectorAll(":scope > button"), isRendered);
+  }
+
+  function selectToggleItem(item) {
+    var group = item.closest(".toggle-group");
+    rovingItems(group).forEach(function (other) {
+      other.setAttribute("aria-checked", String(other === item));
+    });
+  }
+
+  function onRovingKey(event, item) {
+    var group = item.closest(ROVING_GROUP);
+    var items = rovingItems(group);
+    var index = items.indexOf(item);
+    var next = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown")
+      next = items[(index + 1) % items.length];
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp")
+      next = items[(index - 1 + items.length) % items.length];
+    else if (event.key === "Home") next = items[0];
+    else if (event.key === "End") next = items[items.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    items.forEach(function (other) {
+      other.setAttribute("tabindex", other === next ? "0" : "-1");
+    });
+    next.focus();
+    if (group.classList.contains("toggle-group")) selectToggleItem(next);
+  }
+
   /* ---------- DropdownMenu ---------- */
 
   var openMenu = null;
@@ -894,6 +931,18 @@
       return;
     }
 
+    var groupItem = el.closest(".toggle-group > .toggle");
+    if (groupItem) {
+      selectToggleItem(groupItem);
+      return;
+    }
+
+    var toggle = el.closest(".toggle[aria-pressed]");
+    if (toggle) {
+      toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
+      return;
+    }
+
     var menuTrigger = el.closest("[data-menu-trigger]");
     if (menuTrigger) {
       if (openMenu && openMenu.trigger === menuTrigger) closeMenu(true);
@@ -988,6 +1037,12 @@
     var tab = el.closest && el.closest("[role='tab']");
     if (tab) {
       onTabKey(event, tab);
+      return;
+    }
+    var rovingItem =
+      el.closest && el.parentElement && el.parentElement.matches(ROVING_GROUP) ? el : null;
+    if (rovingItem && el.tagName === "BUTTON") {
+      onRovingKey(event, rovingItem);
       return;
     }
     var handle = el.closest && el.closest(".resizable-handle[role='separator']");

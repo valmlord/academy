@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AttemptSpec,
   attemptId,
+  bugHuntCheck,
   commandCheck,
   type FactsOptions,
   hiddenTaskCheck,
@@ -21,6 +22,7 @@ import {
   countedCheckCount,
   evaluateLesson,
   type GraderEnd,
+  isRunAttempt,
   type LessonEvaluation,
   nextStoredStatus,
   PLATFORM_STOP_REASONS,
@@ -191,18 +193,19 @@ describe("closure", () => {
 });
 
 describe("kind changes", () => {
-  const commandAndQuiz: FactsOptions = {
-    shippedKinds: new Set(["command", "quiz"]),
+  // Bug-hunt, a kind that joins runs, so isInNextRun shows the changed check open.
+  const commandAndBugHunt: FactsOptions = {
+    shippedKinds: new Set(["command", "bug-hunt"]),
     closures: [{ checkId: ROUTING, checkKind: "command" }],
   };
   const tenCommandFailures = repeated(10, failed);
-  const quizFailure = { checkId: ROUTING, kind: "quiz", status: "failed" } as const;
+  const bugHuntFailure = { checkId: ROUTING, kind: "bug-hunt", status: "failed" } as const;
 
   it("ignores a closure recorded under another kind for the same check id", () => {
     const evaluation = evaluate(
-      [quizCheck(ROUTING, { limit: 3 })],
+      [bugHuntCheck(ROUTING, { limit: 3 })],
       tenCommandFailures,
-      commandAndQuiz,
+      commandAndBugHunt,
     );
 
     expect(routing(evaluation)).toMatchObject({
@@ -214,13 +217,13 @@ describe("kind changes", () => {
 
   it("marks the check for closure under its new kind when the new kind's failures reach its limit", () => {
     const evaluation = evaluate(
-      [quizCheck(ROUTING, { limit: 3 })],
-      [...tenCommandFailures, ...repeated(3, quizFailure)],
-      commandAndQuiz,
+      [bugHuntCheck(ROUTING, { limit: 3 })],
+      [...tenCommandFailures, ...repeated(3, bugHuntFailure)],
+      commandAndBugHunt,
     );
 
     expect(routing(evaluation)).toMatchObject({
-      kind: "quiz",
+      kind: "bug-hunt",
       failedCount: 3,
       isClosed: true,
       needsClosure: true,
@@ -230,8 +233,8 @@ describe("kind changes", () => {
   it("closes a check changed back to its earlier kind by its earlier closure", () => {
     const evaluation = evaluate(
       [commandCheck(ROUTING, { limit: 20 })],
-      [...tenCommandFailures, ...repeated(2, quizFailure)],
-      commandAndQuiz,
+      [...tenCommandFailures, ...repeated(2, bugHuntFailure)],
+      commandAndBugHunt,
     );
 
     expect(routing(evaluation)).toMatchObject({
@@ -245,14 +248,14 @@ describe("kind changes", () => {
 
 describe("shipped kinds and run composition", () => {
   it("lists an unshipped kind as not counted and never in the next run", () => {
-    const evaluation = evaluate([quizCheck("quiz", { limit: 3 })], []);
+    const evaluation = evaluate([hiddenTaskCheck("task", 2)], []);
 
-    expect(checkOf(evaluation, "quiz")).toMatchObject({ isCounted: false, isInNextRun: false });
+    expect(checkOf(evaluation, "task")).toMatchObject({ isCounted: false, isInNextRun: false });
   });
 
   it("passes a lesson whose only unpassed check is of an unshipped kind", () => {
     const evaluation = evaluate(
-      [commandCheck(ROUTING), quizCheck("quiz", { limit: 3 })],
+      [commandCheck(ROUTING), hiddenTaskCheck("task", 2)],
       [{ results: [passed] }],
     );
 
@@ -306,6 +309,65 @@ describe("shipped kinds and run composition", () => {
     const evaluation = evaluate([commandCheck(ROUTING, { limit: 1 })], [{ results: [failed] }]);
 
     expect(composeRun(evaluation)).toEqual({ kind: "refused", reason: "no-check-in-next-run" });
+  });
+});
+
+describe("quiz checks, counted and never in a run (#36)", () => {
+  const command = commandCheck(ROUTING);
+  const quiz = quizCheck("quiz", { limit: 3 });
+  const quizFailed = { checkId: "quiz", kind: "quiz", status: "failed" } as const;
+
+  it("R1 leaves an open quiz out of the run and counts it", () => {
+    const evaluation = evaluate([command, quiz], []);
+
+    expect(checkOf(evaluation, "quiz")).toMatchObject({ isCounted: true, isInNextRun: false });
+    expect(evaluation.countedCount).toBe(2);
+    expect(composeRun(evaluation)).toEqual({
+      kind: "run",
+      includedChecks: [{ checkId: ROUTING, checkKind: "command" }],
+    });
+  });
+
+  it("R2 keeps the last run as the latest finished attempt after a quiz record", () => {
+    const evaluation = evaluate(
+      [command, quiz],
+      [{ results: [failed] }, { results: [quizFailed] }],
+    );
+
+    expect(evaluation.latestFinishedAttempt?.attemptId).toBe(attemptId(0));
+  });
+
+  it("R2 has no latest finished attempt after quiz records alone", () => {
+    const evaluation = evaluate([command, quiz], repeated(2, quizFailed));
+
+    expect(evaluation.latestFinishedAttempt).toBeNull();
+  });
+
+  it("R3 does not count a quiz on its last attempt in lastAttemptCount", () => {
+    const evaluation = evaluate([command, quiz], repeated(2, quizFailed));
+
+    expect(checkOf(evaluation, "quiz")).toMatchObject({ failedCount: 2, isClosed: false });
+    expect(evaluation.lastAttemptCount).toBe(0);
+  });
+
+  it("derives not passed when the quiz closes and the passed command is the only other check (D2)", () => {
+    const evaluation = evaluate(
+      [command, quiz],
+      [{ results: [passed] }, ...repeated(3, quizFailed)],
+    );
+
+    expect(evaluation.derivedOutcome).toBe("not-passed");
+  });
+});
+
+describe("isRunAttempt", () => {
+  it("is false only for an attempt whose every included check is of a kind that never runs", () => {
+    const quizOnly = [{ checkId: "q", checkKind: "quiz" }] as const;
+    const mixed = [...quizOnly, { checkId: "a", checkKind: "command" }] as const;
+
+    expect(isRunAttempt({ includedChecks: quizOnly })).toBe(false);
+    expect(isRunAttempt({ includedChecks: mixed })).toBe(true);
+    expect(isRunAttempt({ includedChecks: [] })).toBe(true);
   });
 });
 
@@ -516,20 +578,21 @@ describe("stored status", () => {
 });
 
 describe("countedCheckCount", () => {
-  it("is 0 for a lesson without checks and for one with only a quiz", () => {
+  it("is 0 for a lesson without checks and for one with only a hidden task", () => {
     expect(countedCheckCount(lessonWith([]))).toBe(0);
-    expect(countedCheckCount(lessonWith([quizCheck("quiz", { limit: 3 })]))).toBe(0);
+    expect(countedCheckCount(lessonWith([hiddenTaskCheck("task", 2)]))).toBe(0);
   });
 
-  it("counts the checks of shipped kinds", () => {
+  it("counts the checks of shipped kinds, the quiz among them", () => {
     const lesson = lessonWith([
       commandCheck("a"),
       quizCheck("quiz", { limit: 3 }),
+      hiddenTaskCheck("task", 2),
       commandCheck("b"),
     ]);
 
-    expect(countedCheckCount(lesson)).toBe(2);
-    expect(countedCheckCount(lesson, new Set(["command", "quiz"]))).toBe(3);
+    expect(countedCheckCount(lesson)).toBe(3);
+    expect(countedCheckCount(lesson, new Set(["command", "quiz", "hidden-task"]))).toBe(4);
   });
 });
 

@@ -24,6 +24,14 @@ SECRET_MIN_LENGTH = 32
 # The same number as AGENT_API_KEY_MIN_LENGTH in services/workspace/src/config.ts, which says why. Without this rule a
 # deploy would stop web before the service refused a shorter key.
 AGENT_API_KEY_MIN_LENGTH = 16
+# The mentor's two settings (#37), with the grammar and range of services/workspace/src/config.ts: a value accepted
+# here and refused by the service would stop the service at deploy, after web was stopped.
+MENTOR_MODEL_PATTERN = r"[a-z0-9][a-z0-9.-]{0,63}"
+MENTOR_BUDGET_PATTERN = r"(0|[1-9][0-9]?)(\.[0-9]{1,2})?"
+# 0.01 to 20 USD, compared in whole cents as the service does, never as a float.
+MENTOR_BUDGET_CENTS_MIN = 1
+MENTOR_BUDGET_CENTS_MAX = 2000
+CENTS_PER_DOLLAR = 100
 ORIGIN_CASE_FILE = "apps/web/server/public-origin.cases.json"
 RESERVED_DATABASES = frozenset({"postgres", "template0", "template1"})
 # The restore's working names beside <db> (backup.replace_database); no configured database may end with them.
@@ -127,6 +135,11 @@ def _web_port(value: str) -> bool:
     return re.fullmatch(r"[1-9][0-9]{3,4}", value) is not None and FIRST_UNPRIVILEGED_PORT <= int(value) <= MAX_TCP_PORT
 
 
+def _smtp_port(value: str) -> bool:
+    # No leading zero and no sign. An SMTP port may be below 1024 (25, 465, 587), unlike WEB_PORT.
+    return re.fullmatch(r"[1-9][0-9]{0,4}", value) is not None and int(value) <= MAX_TCP_PORT
+
+
 def is_valid_origin(value: str) -> bool:
     match = ORIGIN_PATTERN.fullmatch(value)
     if match is None:
@@ -136,6 +149,12 @@ def is_valid_origin(value: str) -> bool:
         return False
     # ORIGIN_PATTERN needs a dot in the host, so a bare localhost never gets here.
     return not host.endswith(".localhost")
+
+
+def _budget_cents(value: str) -> int:
+    """The whole part times 100 plus the fraction right-padded to two digits; the pattern has checked the shape."""
+    whole, _, fraction = value.partition(".")
+    return int(whole) * CENTS_PER_DOLLAR + int(fraction.ljust(2, "0"))
 
 
 def _min_length_rule(minimum: int) -> Rule:
@@ -170,9 +189,24 @@ RULES: dict[str, Rule] = {
     "POSTGRES_USER": _pattern_rule(r"[a-z_][a-z0-9_]{0,62}"),
     "POSTGRES_DB": _pattern_rule(DATABASE_NAME_PATTERN, _NOT_RESERVED_DATABASE),
     "WORKSPACE_AGENT_API_KEY": _min_length_rule(AGENT_API_KEY_MIN_LENGTH),
+    # Both mirror services/workspace/src/config.ts (see MENTOR_MODEL_PATTERN above).
+    "WORKSPACE_MENTOR_MODEL": _pattern_rule(MENTOR_MODEL_PATTERN),
+    "WORKSPACE_MENTOR_BUDGET_USD": _pattern_rule(
+        MENTOR_BUDGET_PATTERN,
+        Rule(
+            lambda v: MENTOR_BUDGET_CENTS_MIN <= _budget_cents(v) <= MENTOR_BUDGET_CENTS_MAX,
+            "be from 0.01 to 20",
+        ),
+    ),
     "WORKSPACE_CPU_LIMIT": Rule(_within_cpu_count, "must be a number no larger than this host's CPU count"),
     "WORKSPACE_MEMORY_LIMIT": _pattern_rule(r"[0-9]+[mg]"),
     "TERMINAL_SHELL": _pattern_rule(r"/[A-Za-z0-9/_.-]+"),
+    # Optional (ADR-0008 as amended by #223); web itself refuses a partial set at startup.
+    "SMTP_HOST": _pattern_rule(r"[A-Za-z0-9.-]{1,253}"),
+    "SMTP_PORT": Rule(_smtp_port, f"must be a port from 1 to {MAX_TCP_PORT}"),
+    "SMTP_USER": _min_length_rule(1),
+    "SMTP_PASSWORD": _min_length_rule(1),
+    "SMTP_FROM": _pattern_rule(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+"),
     **{key: _INTEGER_RULE for key in INTEGER_KEYS},
 }
 

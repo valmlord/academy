@@ -34,6 +34,12 @@ function isFullPrefetch(request: Request): boolean {
   );
 }
 
+// A navigation's own RSC request: not a prefetch, full or segment (both carry next-router-prefetch).
+export function isNavigationRequest(request: Request): boolean {
+  const headers = request.headers();
+  return headers.rsc === "1" && headers["next-router-prefetch"] === undefined;
+}
+
 // The request #270 S1 timed its race against, and the one AC68's cases end or hold (#334).
 function isBoundaryPrefetchOfRoot(request: Request): boolean {
   return new URL(request.url()).pathname === "/" && isFullPrefetch(request);
@@ -77,7 +83,10 @@ export function trackBoundaryPrefetchesOfRoot(page: Page): BoundaryPrefetches {
 
 // AC68's early case as #334 read it (#350): the boundary prefetch of / has not ended at the activation and ends when
 // the activation's own request goes out. Released 1 s after the click instead, Next 16.4.5 waits for it before
-// committing (render-tree.js:671-690), so no app change can meet LD3 (measured for #334).
+// committing (render-tree.js:671-690): on main at 283d6e6 the first dashboard frame came after 1 s, past LD3, in
+// 18 of 18 runs (#449). With prefetch={false} on both top bar links no prefetch of / was sent, so nothing was held,
+// and that frame came by 102 ms in 18 of 18 runs (#449). The links keep their prefetch: AC68's cases by a document
+// load need one to end or hold.
 export async function holdBoundaryPrefetchOfRootUntilNavigation(
   page: Page,
 ): Promise<{ release(): void }> {
@@ -89,9 +98,8 @@ export async function holdBoundaryPrefetchOfRootUntilNavigation(
     (url) => url.pathname === "/",
     async (route) => {
       const request = route.request();
-      const headers = request.headers();
       if (isBoundaryPrefetchOfRoot(request)) await released;
-      else if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined) release();
+      else if (isNavigationRequest(request)) release();
       await route.continue();
     },
   );
@@ -124,8 +132,7 @@ export async function failFullPrefetchAtNavigation(
         await route.abort("connectionreset");
         return;
       }
-      const headers = request.headers();
-      if (headers.rsc === "1" && headers["next-router-prefetch"] === undefined) navigate();
+      if (isNavigationRequest(request)) navigate();
       await route.continue();
     },
   );

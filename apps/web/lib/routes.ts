@@ -16,6 +16,11 @@ export function lessonPath(courseId: string, lessonId: string): string {
   return `${catalogPath(courseId)}/lessons/${lessonId}`;
 }
 
+/** The lesson on its task tab (components/lesson/lesson-panels.ts reads `?tab=task`). */
+export function lessonTaskPath(courseId: string, lessonId: string): string {
+  return `${lessonPath(courseId, lessonId)}?tab=task`;
+}
+
 // Exactly `/courses/<c>/lessons/<l>`: two non-empty segments and nothing after them.
 const LESSON_PATH = /^\/courses\/([^/]+)\/lessons\/[^/]+$/;
 
@@ -24,3 +29,8 @@ export function lessonPathCourseId(pathname: string | null): string | undefined 
   if (pathname === null) return undefined;
   return LESSON_PATH.exec(pathname)?.[1];
 }
+
+/** The account page (design/pages/account, #223). */
+export const ACCOUNT_PATH = "/account";
+/** Where the email-change link lands (F27.5); relative, as Better Auth's callback check requires. */
+export const EMAIL_CHANGED_CALLBACK_PATH = `${ACCOUNT_PATH}?email=changed`;

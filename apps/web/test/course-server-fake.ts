@@ -1,4 +1,5 @@
 import { nodeCourseFs } from "@/lib/course/node-fs";
+import { readQuizFile } from "@/lib/course/quiz-file";
 import { type CourseReads, createCourseReads } from "@/lib/course/reads";
 import type * as courseServer from "@/lib/course/server";
 import { readLessonText } from "@/lib/course/text";
@@ -46,4 +47,5 @@ export const courseServerFake: typeof courseServer = {
   getEveryCourse: () => now().reads.everyCourse(),
   getOtherCourses: (courseId) => now().reads.otherCourses(courseId),
   getLessonText: (lessonDir, kind) => readLessonText(nodeCourseFs, now().root, lessonDir, kind),
+  getQuizFile: (lessonDir) => readQuizFile(nodeCourseFs, now().root, lessonDir),
 };

@@ -10,7 +10,8 @@ import type { LessonPane } from "./lesson-panels";
 // 2.2): which pane the one-pane mode shows, whether the environment needs attention, which the
 // environment switch tab names, the environment as the check bar's R1 reasons read it, what the
 // check bar's results button does, the check bar's view, which the checks tab and the actions menu
-// read, and the way the environment panel hands the check bar a run to follow.
+// read, the way the environment panel hands the check bar a run to follow, and the way the checks
+// tab has it read the check state again.
 
 export interface ShowPaneOptions {
   /** Focus the same-valued tab in the newly shown pane's switch (proto.js: the twin tab). */
@@ -44,6 +45,18 @@ export interface LessonLayoutContextValue {
    */
   attachCheckRun(attemptId: string): void;
   setAttachCheckRun(attach: (attemptId: string) => void): void;
+  /**
+   * The retry of the check-state error (B28): the check bar reads the check state again. Keeps one
+   * identity for the layout's life; does nothing while no check bar is mounted.
+   */
+  retryCheckStateRead(): void;
+  setRetryCheckStateRead(retry: () => void): void;
+  /**
+   * After a quiz send: the check bar reads the check state again as when the browser tab becomes
+   * visible, so the quiz row changes silently (#36 design 6.2). Same identity rule as the retry.
+   */
+  rereadCheckState(): void;
+  setRereadCheckState(reread: () => void): void;
 }
 
 export function isLessonPane(value: unknown): value is LessonPane {

@@ -1,0 +1,60 @@
+id: ccd-stream-reader
+title: "Разбор потока событий: терминальное событие, stop_reason, блоки по index, оборванный поток"
+type: artifact
+outcomes:
+  - "Реализует разбор потока событий Messages API: сообщение считается завершённым только по `message_stop`; `stop_reason` и итоговый `usage.output_tokens` берутся из последнего `message_delta`; `ping` и неизвестные события пропускаются; текст и `input` инструмента собираются по `index`; усечённый, отклонённый, оборванный и ошибочный поток не выдаётся как ответ."
+estimatedMinutes: 70
+status: ready
+prerequisites:
+  - ccd-api-mechanics
+workspace:
+  image: academy-workspace:dev
+  starter: starter
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Messages API Mechanics, Integration Resilience"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Streaming messages (порядок событий, index, ping, неизвестные события, usage в message_delta, error, восстановление)"
+    url: https://platform.claude.com/docs/en/build-with-claude/streaming
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handling stop reasons (stop_reason в потоке, таблица значений)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handle errors (ошибка в потоке, ветвление по error.type, обрыв без события error)"
+    url: https://platform.claude.com/docs/en/api/handle-errors
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Claude API errors (SDK не повторяет ошибку в потоке; обрыв посреди потока по SDK: Python TransportError, PHP поток кончается без ошибки)"
+    url: https://platform.claude.com/docs/en/api/errors
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Handle streaming refusals (сброс контекста после refusal)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Using the Messages API (prefill на 4.6+ и продолжение через сообщение user)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-17"
+  - title: "Claude API: Prompt caching (поля usage в потоке)"
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+    checkedAt: "2026-12-17"
+  - title: "Claude in Amazon Bedrock (bedrock-runtime не отдаёт обычный SSE)"
+    url: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
+    checkedAt: "2026-12-17"
+  - title: "Claude Models on Google Cloud: overview (отдельный endpoint :streamRawPredict)"
+    url: https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/overview
+    checkedAt: "2026-12-17"
+checks:
+  - id: stream-reader
+    title: "Разбор потока: завершение только по message_stop, stop_reason и usage из последнего message_delta, блоки по index, оборванный и ошибочный поток"
+    kind: command
+    run: 'python3 -I "$ACADEMY_CHECKS_DIR/test_stream.py"'
+    timeoutSec: 120
+    weight: 3
+    attempts:
+      mentorAfter: 5
+  - id: stream-reader-quiz
+    title: "Квиз: usage в потоке, неизвестные события, partial_json, ошибки в потоке, продолжение и отказ"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3

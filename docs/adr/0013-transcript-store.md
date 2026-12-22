@@ -200,6 +200,8 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    capture, neither the first nor the second, for a user whose account deletion has started. No such start is recorded
    yet, so web makes no such check; it is #78's, and its place is where web sends captures
    (apps/web/lib/check-run/transcript-capture.ts).
+   Amended by #223: the account-deletion flow (ADR-0008 item 12 as amended by #223) deletes the store before and
+   after the database delete and records no deletion start, so the gap above stays as stated.
 8. A change of the CLI's file layout makes captures keep nothing, without an alert.
 9. Readers: the service; every holder of the Docker socket; anyone with the Docker VM's volume directory or a copy;
    and web and every holder of the service secret through the read route.

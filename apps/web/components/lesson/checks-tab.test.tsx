@@ -10,6 +10,7 @@ import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
   checkRunningTime,
+  checkStateErrorTitle,
   checkStatusWords,
   checksEmptyText,
   checksHeading,
@@ -21,7 +22,9 @@ import {
   openResultsLabel,
   passedThenRunnerErrorNote,
   reconnectLabel,
+  retryLabel,
   runChecksLabel,
+  signInAgainFirstReason,
 } from "@/lib/copy";
 import type {
   AttemptCheckView,
@@ -43,13 +46,19 @@ import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { Deferred } from "@/test/terminal-machine";
 import { LessonLayout } from "./lesson-layout";
 import { useLessonLayout } from "./lesson-layout-context";
-import { LESSON_PANE_IDS, LESSON_TRIGGER_IDS, type LessonTab } from "./lesson-panels";
+import {
+  LESSON_PANE_IDS,
+  LESSON_PANEL_IDS,
+  LESSON_TRIGGER_IDS,
+  type LessonTab,
+} from "./lesson-panels";
 import { LessonTabs } from "./lesson-tabs";
 
 // CT (#409): the checks tab in the real lesson layout beside a real check bar (CheckBarPanel over a
 // real machine, with fake server actions and streams). The tab's name and its running icon follow
 // the bar's view, and the bar's results button opens the tab.
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
+// CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 
 const LESSON_URL = "/courses/c/lessons/l?tab=theory#part-one";
 const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
@@ -136,6 +145,8 @@ function renderPage({
           <LessonTabs
             initialTab={initialTab}
             hasChecksTab={isTabShown}
+            quiz={null}
+            hasEnvironment={true}
             theory={<p>theory text</p>}
             task={<p>task text</p>}
           />
@@ -1109,5 +1120,229 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
     expect(row(TESTS)).toBeInTheDocument();
     expect(row(CARDS)).toHaveTextContent(checkStatusWords.runnerError);
     expect(details).toHaveFocus();
+  });
+});
+
+const UNREADABLE: CheckStateResult = { kind: "failed" };
+
+function retryButton(): HTMLElement {
+  return screen.getByRole("button", { name: retryLabel });
+}
+
+function errorTitle(): HTMLElement {
+  return screen.getByRole("heading", { level: 3, name: checkStateErrorTitle });
+}
+
+function panelHeading(): HTMLElement {
+  return screen.getByRole("heading", { level: 2, name: checksHeading });
+}
+
+function checksPanel(): HTMLElement {
+  const panel = document.getElementById(LESSON_PANEL_IDS.checks);
+  if (panel === null) throw new Error("no checks panel");
+  return panel;
+}
+
+function runButton(): HTMLElement {
+  return screen.getByRole("button", { name: runChecksLabel });
+}
+
+async function answerNth(page: Page, index: number, value: CheckStateResult): Promise<void> {
+  const pending = page.reads[index];
+  if (pending === undefined) throw new Error(`no read ${index}`);
+  await act(async () => pending.resolve(value));
+}
+
+describe("the check-state error (B28, AC113)", () => {
+  it("CE-1 replaces the rows under the heading with a static Alert, its h3 and retry", () => {
+    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+
+    const alert = errorTitle().closest('[data-slot="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert).not.toHaveAttribute("role");
+    expect(alert).toHaveAttribute("data-focus-fallback", "#checks-heading");
+    expect(panelHeading().nextElementSibling).toBe(alert);
+    expect(errorTitle()).toHaveAttribute("tabindex", "-1");
+    expect(retryButton()).toHaveAccessibleDescription(checkStateErrorTitle);
+    expect(retryButton()).not.toHaveAttribute("aria-disabled");
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  // Stepan's answer on #425: a 401 on load is no read failure, and the tab keeps only its heading.
+  it("CE-2 shows only the heading after a load answered 401", async () => {
+    renderPage({ initial: { kind: "unauthenticated" }, initialTab: "checks" });
+    await act(async () => undefined);
+
+    expect(within(checksPanel()).getAllByRole("heading")).toEqual([panelHeading()]);
+    expect(within(checksPanel()).queryByRole("button")).toBeNull();
+    expect(checksPanel().querySelector('[data-slot="alert"]')).toBeNull();
+  });
+
+  it("CE-3 a press focuses the retry button and reads once; a second press reads nothing", () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    runButton().focus();
+
+    fireEvent.click(retryButton());
+    expect(retryButton()).toHaveFocus();
+    runButton().focus();
+    fireEvent.click(retryButton());
+
+    expect(retryButton()).toHaveFocus();
+    expect(page.reads).toHaveLength(1);
+    expect(errorTitle()).toBeInTheDocument();
+  });
+
+  it("CE-4a draws the rows when the retry loads and focuses the panel heading", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(panelHeading()).toHaveFocus();
+  });
+
+  it("CE-4b moves focus from the panel itself to its heading when the retry loads", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    checksPanel().focus();
+
+    await answerRead(page, stateResult(closedState()));
+
+    expect(panelHeading()).toHaveFocus();
+  });
+
+  it("CE-5 focuses the error heading each time the retry fails; the Alert stays", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const button = retryButton();
+
+    for (const attempt of [1, 2]) {
+      fireEvent.click(button);
+      expect(button, `press ${attempt}`).toHaveFocus();
+      await answerRead(page, UNREADABLE);
+      expect(errorTitle(), `answer ${attempt}`).toHaveFocus();
+    }
+
+    expect(retryButton()).toBe(button);
+    expect(page.reads).toHaveLength(2);
+  });
+
+  it.each<{ id: string; answer: CheckStateResult }>([
+    { id: "CE-6a", answer: finishedWith("a1", failure("a1")) },
+    { id: "CE-6b", answer: UNREADABLE },
+  ])("$id leaves focus where the learner moved it out of the panel", async ({ answer }) => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    runButton().focus();
+
+    await answerRead(page, answer);
+
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CE-7 moves no focus for a retry answered after the learner went to another tab", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    fireEvent.click(retryButton());
+    const theoryTab = screen.getByRole("tab", { name: "Теория" });
+    theoryTab.focus();
+    selectTab("theory");
+
+    await answerRead(page, UNREADABLE);
+    expect(theoryTab).toHaveFocus();
+    selectTab("checks");
+
+    expect(errorTitle()).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveFocus();
+  });
+
+  it("CE-8 keeps the retry and its focus after a 401, aria-disabled with the reason", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const button = retryButton();
+    fireEvent.click(button);
+
+    await answerRead(page, { kind: "unauthenticated" });
+
+    expect(retryButton()).toBe(button);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleDescription(`${signInAgainFirstReason} ${checkStateErrorTitle}`);
+    panelHeading().focus();
+    fireEvent.click(button);
+    expect(panelHeading()).toHaveFocus();
+    expect(page.reads).toHaveLength(1);
+  });
+
+  it.each<{ id: string; focused: () => HTMLElement; target: () => HTMLElement }>([
+    { id: "CE-9a", focused: retryButton, target: panelHeading },
+    { id: "CE-9b", focused: errorTitle, target: panelHeading },
+    { id: "CE-9c", focused: runButton, target: runButton },
+  ])(
+    "$id moves focus to the heading only from inside the error when another read replaces it",
+    async ({ focused, target }) => {
+      const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+      focused().focus();
+
+      showBrowserTabAgain();
+      await answerRead(page, finishedWith("a1", failure("a1")));
+
+      expect(row(CARDS)).toBeInTheDocument();
+      expect(target()).toHaveFocus();
+    },
+  );
+
+  it("CE-10 keeps the error and focus on its retry through a run started from it", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    retryButton().focus();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+    await answerRead(page, UNREADABLE);
+
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+    expect(retryButton()).toHaveFocus();
+    act(() => lastStream(page).refuse(404));
+
+    expect(retryButton()).toHaveFocus();
+    expect(errorTitle()).toBeInTheDocument();
+    expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+  });
+
+  it("CE-11 moves no focus for a retry answered after another read left the error", async () => {
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    showBrowserTabAgain();
+    fireEvent.click(retryButton());
+    await answerNth(page, 0, finishedWith("a1", failure("a1")));
+    expect(panelHeading()).toHaveFocus();
+    row(CARDS).focus();
+
+    await answerNth(page, 1, finishedWith("a2", failure("a2")));
+
+    expect(row(CARDS)).toHaveFocus();
+  });
+
+  // A failed read after a good one keeps the state and sets isStateUnreadable (B30, B34).
+  it.each<{ id: string; read: string; initial: CheckStateResult; arrange(page: Page): void }>([
+    {
+      id: "CE-12a",
+      read: "the end read of a run",
+      initial: runGoingWithError(),
+      arrange: (page) => endRun(page),
+    },
+    {
+      id: "CE-12b",
+      read: "a visibility read in idle",
+      initial: finishedWith("a1", failure("a1")),
+      arrange: () => showBrowserTabAgain(),
+    },
+  ])("$id keeps the rows and draws no error when $read fails", async ({ initial, arrange }) => {
+    const page = renderPage({ initial, initialTab: "checks" });
+    arrange(page);
+
+    await answerRead(page, UNREADABLE);
+
+    expect(document.querySelectorAll(ROW_SELECTOR).length).toBeGreaterThan(0);
+    expect(checksPanel().querySelector('[data-slot="alert"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: retryLabel })).toBeNull();
   });
 });

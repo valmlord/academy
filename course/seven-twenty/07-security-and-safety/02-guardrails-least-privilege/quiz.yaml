@@ -1,0 +1,176 @@
+version: 1
+questions:
+  - id: ccd-adversarial-drop-table
+    type: single
+    prompt: |
+      A data agent reads CSV files whose notes column comes from untrusted sources. It must
+      never run `DROP TABLE` against the production database, even if a note tells it to.
+
+      Which control meets that requirement?
+    options:
+      - { id: a, text: "A system prompt rule that forbids `DROP TABLE` in any form or context" }
+      - { id: b, text: "A warning in the SQL tool's description about destructive statements" }
+      - { id: c, text: "A PreToolUse hook that blocks such statements in code before the call" }
+      - { id: d, text: "An instruction to re-check every statement for safety before running it" }
+    correct: [c]
+    explanation: |
+      Гайд требует, чтобы разрушительное действие "cannot execute even under adversarial
+      instruction". Правило в промпте, предупреждение в описании инструмента и просьба
+      перепроверить остаются инструкциями модели, а враждебная заметка как раз пытается их
+      перебить. Хук PreToolUse это код: он срабатывает на каждом подходящем вызове до запуска
+      инструмента, что бы ни написала модель, и отказ хука действует даже в
+      `bypassPermissions`.
+      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Deterministic Guardrails and Least Privilege; Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+
+  - id: ccd-bash-rule-text
+    type: single
+    prompt: |
+      Settings deny `Bash(rm *)`, yet the agent deleted the `build/` directory by running
+      `/bin/rm -rf build`.
+
+      What explains this, and what enforces the intent?
+    options:
+      - { id: a, text: "Bash rules match command text, not the program; check the full command in a PreToolUse hook" }
+      - { id: b, text: "The rule needs a sibling: also deny `Bash(rm -rf *)` so recursive deletes are caught too" }
+      - { id: c, text: "Project rules rank low; move the deny rule into user settings so that it takes top priority" }
+      - { id: d, text: "Add a system prompt line that forbids deleting files with `rm` in any form or by any path" }
+    correct: [a]
+    explanation: |
+      "A Bash rule matches the command text Claude writes": `Bash(rm *)` останавливает
+      `rm -rf build/`, но не `/bin/rm -rf build/` и не `bash -c 'rm -rf build/'`, и такое
+      правило "isn't a security boundary around the program". Документация предлагает
+      PreToolUse-хук, чтобы проверить полный текст команды своей логикой, а для ограничений
+      файловой системы и сети, не зависящих от текста, песочницу. `Bash(rm -rf *)` тоже
+      сверяет текст и пропустит `/bin/rm`. Deny на любом уровне и так побеждает, перенос в
+      user settings ничего не меняет. Строка в промпте не принуждение.
+      Источник: Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: ccd-deny-before-allow
+    type: multiple
+    prompt: |
+      Project settings deny `Bash(curl *)` and allow `Bash(curl https://api.internal.example/*)`.
+
+      Which TWO statements are true? Select TWO.
+    options:
+      - { id: a, text: "`curl https://api.internal.example/health` is denied: deny is checked first" }
+      - { id: b, text: "The more specific allow rule carves out an exception for the internal API host" }
+      - { id: c, text: "An allow rule in the local settings file would override the project's deny" }
+      - { id: d, text: "A PreToolUse hook that returns allow for that call does not lift the deny rule" }
+    correct: [a, d]
+    explanation: |
+      "Rules are evaluated in order: deny, then ask, then allow ... rule specificity doesn't
+      change the order", и "An allow rule can't carve an exception out of a deny rule". Между
+      уровнями настроек то же: "If a tool is denied at any level, no other level can allow
+      it". Решение хука allow не обходит правила: "a matching deny rule blocks the call" даже
+      после allow от хука.
+      Источник: Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+
+  - id: ccd-hook-fail-open
+    type: single
+    prompt: |
+      On a Linux build server, a refactor left a typo in the path of a PreToolUse policy
+      script, so the hook command fails every time it starts.
+
+      What happens to the tool calls the hook was meant to check?
+    options:
+      - { id: a, text: "Every matching tool call is refused until someone fixes the broken script path" }
+      - { id: b, text: "Each matching call is blocked, with the hook's error shown as the reason" }
+      - { id: c, text: "The session refuses to start until the hook command can be loaded again" }
+      - { id: d, text: "They go ahead as after a non-blocking error, unless the hook blocks on failure" }
+    correct: [d]
+    explanation: |
+      Код выхода, отличный от 0 и 2, или хук, который не смог запуститься, это "non-blocking
+      error": действие выполняется, если только хук не настроен блокировать при сбое
+      (`onFailure: "block"`). Документация прямо говорит, что политика с неверным путём или
+      падающим скриптом "lets everything through", поэтому хук проверяют, глядя, как он
+      блокирует. Блокирует вызов только код 2 (или `onFailure: "block"`), а сбой хука
+      обрабатывается на каждом вызове как non-blocking error, и сессия продолжает работать.
+      Источник: Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
+
+  - id: ccd-exit-two
+    type: single
+    prompt: |
+      Settings allow `Bash(git *)`. A PreToolUse command hook must still block
+      `git reset --hard`.
+
+      How should the hook signal the block?
+    options:
+      - { id: a, text: "Exit with code 1 and write the reason to stderr" }
+      - { id: b, text: "Exit with code 2 and write the reason to stderr" }
+      - { id: c, text: "Exit with code 0 and print nothing at all to stdout" }
+      - { id: d, text: "Exit with code 1 and print the word deny to stdout" }
+    correct: [b]
+    explanation: |
+      Код 2 это blocking error: "A hook that exits with code 2 stops the tool call before
+      permission rules are evaluated, so the block applies even when an allow rule would
+      otherwise let the call proceed", а stderr становится причиной. Код 1 без валидного JSON
+      это non-blocking error, вызов идёт дальше. Код 0 без вывода это успех без решения, и
+      правило allow пропускает `git reset --hard`.
+      Источник: Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks; Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: ccd-canusetool-bypassed
+    type: single
+    prompt: |
+      An Agent SDK app lists `Write` in `allowedTools`. Its `canUseTool` callback rejects
+      writes outside `/workspace`, yet writes outside `/workspace` still happen.
+
+      What is the fix?
+    options:
+      - { id: a, text: "`canUseTool` runs after each tool call; return an error from it to undo the write" }
+      - { id: b, text: "Switch to `bypassPermissions` so the callback runs before the allow rules" }
+      - { id: c, text: "Allowed calls never reach `canUseTool`; put the path check in a PreToolUse hook" }
+      - { id: d, text: "Move `Write` to `disallowedTools` so that `canUseTool` sees every write call" }
+    correct: [c]
+    explanation: |
+      "Auto-approved tools never reach `canUseTool`": вызов, одобренный правилом allow,
+      `acceptEdits` или `bypassPermissions`, пропускает callback, и проверки в нём молча
+      обходятся. Для таких вызовов документация советует хук PreToolUse, "which runs for those
+      calls too". `canUseTool` спрашивают до вызова, а не после; в `bypassPermissions` он
+      вызывается ещё реже. Голое имя в `disallowedTools` убирает `Write` из запроса совсем, и
+      запись внутри `/workspace` тоже ломается.
+      Источник: Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+
+  - id: ccd-no-shell
+    type: multiple
+    prompt: |
+      An Agent SDK summarizer runs on a Linux host. It must never run a shell command, whatever
+      a document it reads tells it to do.
+
+      Which TWO configurations achieve that on their own? Select TWO.
+    options:
+      - { id: a, text: '`allowedTools: ["Read", "Grep"]` together with `permissionMode: "dontAsk"`' }
+      - { id: b, text: '`disallowedTools: ["Bash"]`, which takes the Bash tool out of the request' }
+      - { id: c, text: 'A PreToolUse hook matching Bash that denies every call, with block on failure' }
+      - { id: d, text: '`disallowedTools: ["Bash(rm *)", "Bash(curl *)"]` to cover the risky commands' }
+    correct: [b, c]
+    explanation: |
+      Голое имя в `disallowedTools` убирает определение инструмента из запроса: "To hide a
+      built-in tool from Claude entirely ... add its bare name to disallowedTools". Deny хука
+      действует в любом режиме, включая `bypassPermissions`, а `onFailure: "block"` не даёт
+      сломанному хуку пропустить вызов.
+      `allowedTools` с `dontAsk` не ограничивает набор инструментов: вызовы, которым в режиме
+      `default` не нужно одобрение, например read-only команды Bash, выполняются и так.
+      `Bash(rm *)` оставляет Bash в запросе, и все прочие команды проходят.
+      Источник: Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions; Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+
+  - id: ccd-hard-boundary
+    type: single
+    prompt: |
+      A security team wants a hard boundary around Claude Code while it works on untrusted
+      repositories. Bash sandboxing is already turned on.
+
+      What provides that boundary?
+    options:
+      - { id: a, text: "Nothing more is needed, since the Bash sandbox already is exactly that hard boundary" }
+      - { id: b, text: "More Bash deny rules, written to cover every risky command by its name" }
+      - { id: c, text: "Switching every session to `acceptEdits` mode for untrusted repositories" }
+      - { id: d, text: "A container or VM with only needed folders mounted read-only, and limited network" }
+    correct: [d]
+    explanation: |
+      Документация: "Bash sandboxing isn't a security boundary": тот, кто выбирает команды
+      (например, через вредный репозиторий), может её обойти, в том числе попросив выполнить
+      команду вне песочницы. "To limit what Claude Code itself can reach, run it in a container
+      or virtual machine". Руководство по развёртыванию добавляет минимальные права:
+      монтировать только нужные каталоги, лучше только для чтения, и ограничить сеть
+      конкретными адресами. Правила Bash сверяют текст команды, а режим разрешений не изоляция.
+      Источник: Claude Code Docs, Bash sandboxing overview, https://code.claude.com/docs/en/sandboxing; Claude Agent SDK, Securely deploying AI agents, https://code.claude.com/docs/en/agent-sdk/secure-deployment

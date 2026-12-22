@@ -1,0 +1,179 @@
+version: 1
+questions:
+  - id: ccd-surface-claude-ai-prompt
+    type: single
+    prompt: |
+      A PM tuned a prompt in claude.ai and got nicely formatted answers. The same prompt sent through the
+      API gives plain output.
+
+      What explains the difference?
+    options:
+      - { id: a, text: "The API defaults to a smaller model than the one claude.ai uses for the same plan" }
+      - { id: b, text: "claude.ai adds its own system prompt, and API requests do not get it" }
+      - { id: c, text: "Prompt caching on the API replays the format of the first cached answer" }
+      - { id: d, text: "The API applies a hidden system prompt that asks for plain output" }
+    correct: [b]
+    explanation: |
+      "Claude's web interface (claude.ai), desktop apps, and mobile apps use a system prompt at the start
+      of every conversation ... These updates do not apply to the Claude API." Системный промпт claude.ai
+      к API не применяется. Свой system prompt API добавляет под отдельные функции, например под
+      `tools` или structured outputs, а в этом запросе их нет. Нужное поведение пишут в свой system
+      prompt и проверяют через API. Модель в API выбирает сам запрос по её ID, и тариф claude.ai на это
+      не влияет. Кэш промпта хранит префикс входа (`tools`, `system`, `messages`), а не ответы, поэтому
+      формат прошлого ответа он не повторяет.
+      Источник: System prompts release notes, https://platform.claude.com/docs/en/release-notes/system-prompts/overview; Tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions; Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+
+  - id: ccd-surface-browser-cors
+    type: single
+    prompt: |
+      A single-page app calls the Messages API straight from the browser and gets 401 "CORS requests are
+      not allowed for this Organization".
+
+      What is the fix?
+    options:
+      - { id: a, text: "Add an `Access-Control-Allow-Origin` header to the request" }
+      - { id: b, text: "Use an API key with more permissions" }
+      - { id: c, text: "Switch to message threads" }
+      - { id: d, text: "Send the request from your own back end" }
+    correct: [d]
+    explanation: |
+      Такой 401 "is not a problem with your credential": браузер добавляет заголовок `Origin`, а
+      настройка организации или workspace блокирует запросы прямо из браузера. "No change to the browser
+      request fixes it, so send the request from your own back end". Другой ключ проблему не решает,
+      потому что дело не в правах ключа, а message threads меняют только то, где хранится разговор.
+      Заодно ключ API перестаёт попадать в браузер.
+      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors
+
+  - id: ccd-surface-file-id-tenants
+    type: single
+    prompt: |
+      A multitenant SaaS lets its clients pass a `file_id` in its public API to reference their uploads.
+
+      What should the design do?
+    options:
+      - { id: a, text: "Never accept a `file_id` from clients and keep the mapping server-side per tenant" }
+      - { id: b, text: "Give each tenant its own API key and keep every tenant upload in the one shared workspace" }
+      - { id: c, text: "Set a short `expires_in_seconds` on each upload" }
+      - { id: d, text: "Validate the `file_id` format with a regex before use" }
+    correct: [a]
+    explanation: |
+      "Files are not scoped to an end user, conversation, or session. Any API key with access to a
+      workspace can access any files uploaded to that workspace." Поэтому отдельный ключ на клиента в
+      общем workspace ничего не изолирует, а корректный по формату `file_id` чужого клиента пройдёт и
+      regex. Короткий срок жизни файла только сужает окно. Документация: "Never accept `file_id` values
+      from end users or other untrusted sources"; ID файлов это серверные ссылки, а связь клиент-файл
+      хранит приложение. Файлы, которые должны быть разделены, держат в отдельных workspace.
+      Источник: Files API, https://platform.claude.com/docs/en/build-with-claude/files
+
+  - id: ccd-config-alias-per-provider
+    type: multiple
+    prompt: |
+      The committed Claude Code settings say `"model": "sonnet"`. Developers use the Anthropic API, CI uses
+      Amazon Bedrock, and the outputs differ.
+
+      Which TWO are true? Select TWO.
+    options:
+      - { id: a, text: "Dateless IDs such as `claude-sonnet-5-5` move to new snapshots over time" }
+      - { id: b, text: "Bedrock serves different weights under the same model ID" }
+      - { id: c, text: "The `sonnet` alias resolves to a different model per provider" }
+      - { id: d, text: "The model environment variables should be set to specific version IDs" }
+    correct: [c, d]
+    explanation: |
+      "Aliases point to the recommended version for your provider and update over time." По таблице
+      Claude Code `sonnet` на Anthropic API это Sonnet 5.5, а на Amazon Bedrock это Sonnet 4.5. Для
+      сторонних провайдеров документация говорит: "Set the model environment variables to specific version
+      IDs as part of your initial setup." Сам ID API закреплён: "A common misconception is that dateless
+      model IDs ... behave as evergreen pointers ... That is not the case", и "Model weights are fixed for
+      a given ID". Заметное расхождение на одном ID документация объясняет изменениями обслуживающей
+      инфраструктуры, а не весами.
+      До Claude 4.6: ID были с датой (`claude-haiku-4-5-20251001`), а алиасы 4.5 в API указывали на
+      последний снимок своей версии.
+      Источник: Claude Code model configuration, https://code.claude.com/docs/en/model-config; Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+
+  - id: ccd-config-local-settings
+    type: single
+    prompt: |
+      A permission rule in `settings.local.json` works on a developer's laptop, but not in the CI job or in
+      teammates' sessions.
+
+      What is the fix?
+    options:
+      - { id: a, text: "Move it to the user settings file" }
+      - { id: b, text: "Restate it in CLAUDE.md" }
+      - { id: c, text: "Move it to the committed project `settings.json`" }
+      - { id: d, text: "Ask Claude to save the rule in its auto memory" }
+    correct: [c]
+    explanation: |
+      `settings.local.json` действует только у вас в этом проекте, и Claude Code держит его вне git,
+      поэтому CI и коллеги его не видят. Файл `settings.json` проекта коммитят, "so everyone who clones the
+      repository gets the same permissions, hooks, and plugin settings". Пользовательский файл в домашней
+      папке тоже есть только на одной машине. CLAUDE.md и auto memory это контекст, а не правило: "They
+      aren't enforced configuration. To block an action regardless of what Claude decides, use a PreToolUse
+      hook". К тому же `--bare` в CI пропускает "auto memory, and CLAUDE.md".
+      Источник: Claude Code settings, https://code.claude.com/docs/en/settings; How Claude remembers your project, https://code.claude.com/docs/en/memory; Run Claude Code programmatically, https://code.claude.com/docs/en/headless
+
+  - id: ccd-config-ci-bare
+    type: single
+    prompt: |
+      A CI job runs `claude -p` over pull requests from forks. It must not run hooks or MCP servers that
+      the repository defines.
+
+      What should the job do?
+    options:
+      - { id: a, text: "Rely on the folder trust prompt" }
+      - { id: b, text: "Run with `--bare`" }
+      - { id: c, text: "Add \"do not run hooks\" to CLAUDE.md" }
+      - { id: d, text: "Add `--max-turns 1`" }
+    correct: [b]
+    explanation: |
+      "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json` and connects
+      the MCP servers in its `.mcp.json`, even in a folder you've never trusted. You see no workspace trust
+      dialog". `--bare` пропускает автоматическую загрузку "hooks, skills, custom commands, subagents, MCP
+      servers, auto memory, and CLAUDE.md". Строка в CLAUDE.md хуки не останавливает, а `--max-turns`
+      ограничивает число ходов, но не то, что загружается при старте. `--bare` пропускает и CLAUDE.md,
+      поэтому критерии ревью в таком CI передают другим путём, например в самом промпте.
+      Источник: Run Claude Code programmatically, https://code.claude.com/docs/en/headless
+
+  - id: ccd-config-plugin-dependency
+    type: multiple
+    prompt: |
+      A plugin calls an MCP tool from a dependency plugin. The dependency's next release renames that tool.
+
+      Which TWO are true? Select TWO.
+    options:
+      - { id: a, text: "Without a version constraint the plugin accepts any new release of the dependency" }
+      - { id: b, text: "A dependency stays at the version installed at first publish" }
+      - { id: c, text: "A constraint such as `~2.1.0` resolves to the highest release tag that satisfies it" }
+      - { id: d, text: "Two plugins requiring `~2.1` and `~3.0` of one dependency get both versions side by side" }
+    correct: [a, c]
+    explanation: |
+      "Without a version constraint, your plugin accepts any new release of a dependency. If that release
+      renames an MCP tool your plugin calls, your plugin breaks for everyone who updates." С ограничением
+      вида `~2.1.0` Claude Code ищет "the highest `secrets-vault--v` tag that satisfies `~2.1.0`", то есть
+      самый новый подходящий тег. Две разные версии одной зависимости рядом не ставятся: при диапазонах
+      `~2.1` и `~3.0` установка второго плагина падает с "has conflicting version requirements".
+      Зафиксировать версию полностью можно ограничением `=2.1.0`.
+      Источник: Plugin dependencies, https://code.claude.com/docs/en/plugins/dependencies
+
+  - id: ccd-config-agent-version-pin
+    type: single
+    prompt: |
+      On Managed Agents, an update to an agent's system prompt must reach staging sessions, while
+      production sessions keep the tested version.
+
+      What should the team do?
+    options:
+      - { id: a, text: "Pass the agent ID as a string to pin the first session's version" }
+      - { id: b, text: "Paste the prompt into each session's first user message" }
+      - { id: c, text: "Send the tested `version` number with each agent update request" }
+      - { id: d, text: "Create production sessions with the agent pinned to a specific version" }
+    correct: [d]
+    explanation: |
+      Агент это версионируемая конфигурация: "The `version` starts at 1 and increments each time an update
+      changes the agent". "To pin a session to a specific agent version, pass an object. This lets you
+      control exactly which version runs and stage rollouts of new versions independently." Строка с ID
+      агента ничего не закрепляет: "passing in the `agent` ID as a string creates the session with the
+      latest agent version". `version` в запросе на обновление это проверка конкурентной записи (при
+      несовпадении 409), а не выбор версии для сессий. Промпт в первом сообщении пользователя не
+      останавливает обновление: сессия по строке ID всё равно получит новый system prompt агента.
+      Источник: Agent setup, https://platform.claude.com/docs/en/managed-agents/agent-setup; Sessions, https://platform.claude.com/docs/en/managed-agents/sessions

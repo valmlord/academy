@@ -28,6 +28,16 @@ const UNSET_WORKSPACE_ENV = {
   CHECK_STATUS_TEXT_GAP_MS: undefined,
 };
 
+const UNSET_SMTP_ENV = {
+  SMTP_HOST: undefined,
+  SMTP_PORT: undefined,
+  SMTP_USER: undefined,
+  SMTP_PASSWORD: undefined,
+  SMTP_FROM: undefined,
+};
+
+const SMTP_NOT_CONFIGURED_LINE = "web: SMTP not configured; mail links are written to this log";
+
 function fakeDeps(
   databaseUrl: string | undefined,
   migrate: StartupDeps["migrate"],
@@ -35,12 +45,14 @@ function fakeDeps(
   workspaceEnv: StartupDeps["workspaceEnv"] = UNSET_WORKSPACE_ENV,
   publicOriginEnv: StartupDeps["publicOriginEnv"] = { ACADEMY_PUBLIC_ORIGIN: undefined },
   readHoldEnv: StartupDeps["readHoldEnv"] = { ACADEMY_E2E_READ_HOLD: undefined },
+  smtpEnv: StartupDeps["smtpEnv"] = UNSET_SMTP_ENV,
 ) {
   const deps = {
     databaseUrl,
     authEnv,
     workspaceEnv,
     publicOriginEnv,
+    smtpEnv,
     readHoldEnv,
     migrate: vi.fn(migrate),
     exit: vi.fn((code: number): never => {
@@ -402,6 +414,7 @@ describe("migrateOnStartup with ACADEMY_E2E_READ_HOLD (#359)", () => {
     await run(deps);
 
     expect(deps.logInfo.mock.calls).toEqual([
+      [SMTP_NOT_CONFIGURED_LINE],
       [READ_HOLD_ON_LINE],
       ["web: database migrations applied"],
     ]);
@@ -423,5 +436,69 @@ describe("migrateOnStartup with ACADEMY_E2E_READ_HOLD (#359)", () => {
     expect(errorLine(deps)).toBe(
       "web: InvalidPublicOriginError: ACADEMY_PUBLIC_ORIGIN is invalid: scheme",
     );
+  });
+});
+
+describe("migrateOnStartup with the SMTP settings (#223)", () => {
+  const URL_S = "postgres://academy:secret@db:5432/academy";
+  const FULL_SMTP_ENV = {
+    SMTP_HOST: "smtp.canary-host.example",
+    SMTP_PORT: "587",
+    SMTP_USER: "canary-smtp-user",
+    SMTP_PASSWORD: "canary-smtp-password",
+    SMTP_FROM: "academy@canary-from.example",
+  };
+
+  function withSmtp(smtpEnv: StartupDeps["smtpEnv"]): ReturnType<typeof fakeDeps> {
+    return fakeDeps(
+      URL_S,
+      async () => {},
+      VALID_AUTH_ENV,
+      UNSET_WORKSPACE_ENV,
+      { ACADEMY_PUBLIC_ORIGIN: undefined },
+      { ACADEMY_E2E_READ_HOLD: undefined },
+      smtpEnv,
+    );
+  }
+
+  it("exits with 1 before migrating for a partial configuration, naming the missing variable and no value", async () => {
+    const deps = withSmtp({ ...FULL_SMTP_ENV, SMTP_FROM: "" });
+
+    await run(deps);
+
+    expect(deps.migrate).not.toHaveBeenCalled();
+    expect(deps.exit.mock.calls).toEqual([[1]]);
+    expect(errorLine(deps)).toBe(
+      "web: InvalidSmtpConfigError: SMTP_FROM is missing; SMTP_HOST, SMTP_PORT and SMTP_FROM are required together",
+    );
+    expect(printed(deps)).not.toContain("canary");
+  });
+
+  it("says once that mail links go to the log when every SMTP variable is empty, then migrates", async () => {
+    const deps = withSmtp({
+      SMTP_HOST: "",
+      SMTP_PORT: "",
+      SMTP_USER: "",
+      SMTP_PASSWORD: "",
+      SMTP_FROM: "",
+    });
+
+    await run(deps);
+
+    expect(deps.exit).not.toHaveBeenCalled();
+    expect(deps.logInfo.mock.calls).toEqual([
+      [SMTP_NOT_CONFIGURED_LINE],
+      ["web: database migrations applied"],
+    ]);
+  });
+
+  it("starts without the not-configured line for a full configuration and prints no value", async () => {
+    const deps = withSmtp(FULL_SMTP_ENV);
+
+    await run(deps);
+
+    expect(deps.exit).not.toHaveBeenCalled();
+    expect(deps.logInfo.mock.calls).toEqual([["web: database migrations applied"]]);
+    expect(printed(deps)).not.toContain("canary");
   });
 });

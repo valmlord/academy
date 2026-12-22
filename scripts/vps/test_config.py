@@ -16,7 +16,7 @@ REFUSED_ROW_FIELDS = frozenset({CASE_INPUT_FIELD, CASE_ACCEPTED_FIELD, CASE_RULE
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFUSED_TEXT = "is refused (set by the tool or never kept at rest)"
 UNSHOWN_KEY_TEXT = "(not shown: not an upper-case name before =)"
-HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD")
+HIDDEN_KEYS = ("WORKSPACE_AGENT_API_KEY", "BETTER_AUTH_SECRET", "POSTGRES_PASSWORD", "SMTP_PASSWORD")
 # The positional fields of os.stat_result, in order.
 STAT_FIELDS = (
     "st_mode", "st_ino", "st_dev", "st_nlink", "st_uid", "st_gid", "st_size", "st_atime", "st_mtime", "st_ctime"
@@ -83,6 +83,7 @@ class ConfigTest(ToolTestCase):
             "instance local": ({"WORKSPACE_INSTANCE": "local"}, ""),
             "proxy address off loopback": ({"ACADEMY_PROXY_LOCAL_ADDRESS": "0.0.0.0:8443"}, ""),
             **{f"web port {title}": ({"WEB_PORT": port}, "") for title, port in port_ends.items()},
+            **{f"smtp port {port}": ({"SMTP_PORT": port}, "") for port in ("0", "65536", "0587", "x")},
             "upper-case database user": ({"POSTGRES_USER": "Academy"}, ""),
             "database name of 55 characters": ({"POSTGRES_DB": "d" * 55}, ""),
             **{f"database {name}": ({"POSTGRES_DB": name}, "") for name in ("postgres", "template0", "template1")},
@@ -92,6 +93,12 @@ class ConfigTest(ToolTestCase):
             "memory in gigabytes spelled gb": ({"WORKSPACE_MEMORY_LIMIT": "2gb"}, ""),
             "shell not an absolute path": ({"TERMINAL_SHELL": "bash"}, ""),
             "integer of 7 digits": ({"WORKSPACE_PIDS_LIMIT": "1234567"}, ""),
+            # The two cent bounds pass the pattern, the shape rows pass the cent range.
+            "budget 0.00": ({"WORKSPACE_MENTOR_BUDGET_USD": "0.00"}, ""),
+            "budget 20.01": ({"WORKSPACE_MENTOR_BUDGET_USD": "20.01"}, ""),
+            "budget with three decimals": ({"WORKSPACE_MENTOR_BUDGET_USD": "1.001"}, ""),
+            "budget with a leading zero": ({"WORKSPACE_MENTOR_BUDGET_USD": "01"}, ""),
+            "model of 65 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 65}, ""),
             "relative root": ({"ACADEMY_ROOT": "relative/root"}, ""),
             # x exists, so the path resolves to the backup dir and only the normalized-path clause refuses it.
             "backup dir with ..": ({"ACADEMY_BACKUP_DIR": os.path.join(self.tmp, "x", "..", "backups")}, ""),
@@ -260,6 +267,12 @@ class ConfigTest(ToolTestCase):
             "empty web port": ({"WEB_PORT": ""}, "\n", nullcontext()),
             "empty project": ({"ACADEMY_PROJECT": ""}, "\n", nullcontext()),
             "agent key of 16 characters": ({"WORKSPACE_AGENT_API_KEY": "canary-".ljust(16, "x")}, "\n", nullcontext()),
+            **{
+                f"budget {budget}": ({"WORKSPACE_MENTOR_BUDGET_USD": budget}, "\n", nullcontext())
+                for budget in ("0.01", "20.00", "20")
+            },
+            "empty budget": ({"WORKSPACE_MENTOR_BUDGET_USD": ""}, "\n", nullcontext()),
+            "model of 64 characters": ({"WORKSPACE_MENTOR_MODEL": "m" * 64}, "\n", nullcontext()),
             "lines ending in CRLF": ({}, "\r\n", nullcontext()),
             "config dir owned by root": ({}, "\n", self.lstat_reporting(self.cfg_dir, st_uid=ROOT_UID)),
         }

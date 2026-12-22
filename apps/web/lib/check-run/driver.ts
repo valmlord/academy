@@ -6,6 +6,7 @@ import type { WorkspaceKey } from "../workspace/client";
 import type { TranscriptCapturePort } from "../workspace/transcript-client";
 import { finishRunAtDeadline } from "./deadline";
 import { finishCheckRun } from "./finish";
+import { endOfKind } from "./kind-ends";
 import { classifyFailure } from "./log";
 import { type CheckEnd, commitCheckResult } from "./result";
 import { armRunDeadline, RUN_DEADLINE_SETTINGS, type RunDeadlineSettings } from "./run-deadline";
@@ -44,8 +45,9 @@ export interface RunHandle {
   readonly captured: Promise<void>;
 }
 
-// The first try and one immediate retry: a finish whose COMMIT applied with its answer lost answers
-// already-finished on the next call, and a delayed retry would need a timer the driver does not hold.
+// The first try and one immediate retry: a finish whose COMMIT applied although the call rejected
+// answers already-finished on the next call, and a delayed retry would need a timer the driver does
+// not hold.
 const FINISH_TRIES = 2;
 
 const STOPPED: DriverOutcome = { kind: "stopped" };
@@ -129,8 +131,9 @@ async function finishRun(
 /**
  * Runs every included check, also after one ended not-started or service-stop, so each row records
  * what the service said for that check. A discarded result goes on with the next check: the writer
- * also discards when its own first COMMIT applied with the answer lost, and the attempt is then still
- * running. A lost result leaves the run to the deadline with no later check and no finish.
+ * also discards when its own first COMMIT applied although the try rejected, and the attempt is
+ * then still running. A lost result leaves the run to the deadline with no later check and no
+ * finish.
  */
 export async function driveCheckRun(
   db: Database,
@@ -160,7 +163,8 @@ export async function driveCheckRun(
       // registry.startedChecks (ADR-0007 R34-15 as amended by #383).
       if (signal.aborted || outcome.kind === "aborted") return STOPPED;
       logServiceAnswer(run, checkId, outcome, deps);
-      const answer = await commitCheckResult(db, run, checkId, toCheckEnd(outcome), deps);
+      const end = endOfKind(run, checkId, toCheckEnd(outcome), deps.log);
+      const answer = await commitCheckResult(db, run, checkId, end, deps);
       if (answer.kind === "lost") return { kind: "left-to-deadline", cause: "result-lost" };
     }
     return await finishRun(db, run, deps, signal);

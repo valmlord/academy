@@ -1,0 +1,10 @@
+# Only CI's e2e-handover job selects this file (its job-level COMPOSE_FILE); keep it out of the owner's, a deploy's
+# and every other job's file set. That job starts db and web without the workspace service (#36): with the default
+# http://workspace:4100 web looked the absent name up through the runner's resolver, the lookups could hang, and the
+# hung ones held libuv's getaddrinfo slots ahead of the lookups web's new DB connections need. An IP literal needs no
+# lookup, so each service call is refused at once and takes the client's ordinary service-down path. That holds only
+# while nothing listens on 4100 inside the web container.
+services:
+  web:
+    environment:
+      WORKSPACE_SERVICE_URL: http://127.0.0.1:4100

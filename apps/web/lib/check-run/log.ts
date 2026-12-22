@@ -3,15 +3,16 @@ import { dbErrorConstraint } from "../db-error";
 // inline `import { type ... }` form would keep a runtime import of them under verbatimModuleSyntax.
 import type { StreamFault } from "../workspace/check-run-client";
 import type { CaptureFault } from "../workspace/transcript-client";
+import type { MentorFailureReason } from "./mentor-end";
 import type { UnfinishableReason } from "./stale-finish";
 
 // What the check run writers, the run driver, the run deadline and the transcript capture may
 // print, closed by construction. A failing statement's error carries its params in the message
 // (Drizzle's "Failed query: ... params: ...") and the row in the pg cause's detail, which can hold
 // the grader's stdout, the attempt id, the user id or the lock hash. So no record field holds text
-// taken from an error: every field is a closed string union, a boolean, an id or a number (a count
-// or an HTTP status), and an error reaches a record only as the class and constraint
-// classifyFailure picks.
+// taken from an error: every field is a closed string union, a boolean, an id or a number (a count,
+// an HTTP status or an amount in millionths of a dollar), and an error reaches a record only as the
+// class and constraint classifyFailure picks.
 
 const LOG_FAILURE_CLASSES = [
   "unique-violation",
@@ -22,6 +23,7 @@ const LOG_FAILURE_CLASSES = [
   "raised-by-trigger",
   "connection-failure",
   "pool-timeout",
+  "query-timeout",
   "other",
 ] as const;
 export type LogFailureClass = (typeof LOG_FAILURE_CLASSES)[number];
@@ -70,6 +72,17 @@ type UnlistedUnfinishableReason = RequireNever<
   Exclude<UnfinishableReason, (typeof UNFINISHABLE_REASONS)[number]>
 >;
 
+// mentor-end.ts's reasons, kept in step with MentorFailureReason as for STREAM_FAULTS. A type
+// import only, so the formatter loads no zod.
+const MENTOR_FAILURE_REASONS = [
+  "budget-exceeded",
+  "api-error",
+  "no-verdict",
+] as const satisfies readonly MentorFailureReason[];
+type UnlistedMentorFailureReason = RequireNever<
+  Exclude<MentorFailureReason, (typeof MENTOR_FAILURE_REASONS)[number]>
+>;
+
 export interface ClassifiedFailure {
   readonly failure: LogFailureClass;
   readonly constraint: LogConstraint;
@@ -111,7 +124,13 @@ export type CheckRunLogRecord =
   | ({ readonly event: "driver-failed" } & LessonIds & ClassifiedFailure)
   | ({ readonly event: "capture-fault"; readonly fault: CaptureFault } & LessonIds)
   | ({ readonly event: "capture-refused"; readonly httpStatus: number } & LessonIds)
-  | ({ readonly event: "capture-store-failed" } & LessonIds & ClassifiedFailure);
+  | ({ readonly event: "capture-store-failed" } & LessonIds & ClassifiedFailure)
+  | ({
+      readonly event: "mentor-failed";
+      readonly reason: MentorFailureReason;
+      /** Left out when the CLI reported no cost. */
+      readonly costMicroUsd?: number;
+    } & CheckIds);
 
 export type CheckRunLogEvent = CheckRunLogRecord["event"];
 
@@ -161,6 +180,10 @@ const FAILURE_BY_CODE: ReadonlyMap<string, LogFailureClass> = new Map([
   // connection-failure nor a class naming the holders is true of both; classifyFailure's doc says
   // what to check first.
   ["POOL_CLIENT_TIMEOUT", "pool-timeout"],
+  // @academy/db's QueryTimeoutError: no answer to a statement within the pool's query timeout
+  // (20 s, createDb's default, which web keeps). A connection that died without a word and a
+  // statement that waited too long for a lock both give it, so it is not connection-failure.
+  ["QUERY_TIMEOUT", "query-timeout"],
 ]);
 
 // SQLSTATE class 08: connection exceptions.
@@ -210,9 +233,23 @@ function constraintOf(constraint: string | undefined): LogConstraint {
  * connection-failure at all. On pool-timeout, check the database first (pg_isready, or a
  * statement from outside this process); if it answers, the clients were held by a stalled
  * transaction (the server ends one after 10 s, createDb's idle-in-transaction timeout, so later
- * than this wait), by statements waiting for its locks, by a statement that does not end, by a
- * connection that died without web noticing, or by more concurrent work than the pool's clients
- * serve within the timeout.
+ * than this wait), by statements waiting for its locks, by statements that wait for the query
+ * timeout, such as on a connection that died without web noticing, or by more concurrent work than
+ * the pool's clients serve within the timeout.
+ *
+ * A statement with no answer 20 s after it was issued (the pool's query timeout, createDb's
+ * default, which web keeps) logs query-timeout; a db.transaction logs it when the rollback queued
+ * behind such a statement gives up too, up to 20 s later, or when its COMMIT gave up and then
+ * applied. It is a connection that died without web noticing (the db container's log then has
+ * nothing at that time for a statement outside a transaction, and the idle-in-transaction timeout's
+ * FATAL line for a transaction) or a statement that waited for a lock that long (pg_stat_activity
+ * shows it still waiting; an autocommit write can still apply). The pool closes that connection,
+ * except after a COMMIT that answered within its rollback's 20 s, but the server keeps the session
+ * until the lock comes or its TCP gives up, outside every pool, so after query-timeout records
+ * count the sessions in pg_stat_activity: they add up toward the server's max_connections. A
+ * statement of the transaction callback that ends after its 20 s, and whose rollback then answers
+ * within its own 20 s, rejects with its own error and no code and logs other; a COMMIT that ends
+ * after its 20 s but within its rollback's 20 s rejects with QueryTimeoutError although it applied.
  *
  * Logged as other: an error a caller rewraps without its code.
  */
@@ -228,6 +265,7 @@ const WARN_EVENTS: ReadonlySet<CheckRunLogEvent> = new Set<CheckRunLogEvent>([
   "finish-rows-missing",
   "deadline-attempt-gone",
   "deadline-waiting",
+  "mentor-failed",
 ]);
 
 export function checkRunLogLevel(event: CheckRunLogEvent): "warn" | "error" {
@@ -254,11 +292,17 @@ const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
   "capture-fault": true,
   "capture-refused": true,
   "capture-store-failed": true,
+  "mentor-failed": true,
 };
 const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);
 const CONSTRAINT_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_CONSTRAINTS);
 const FAULT_SET: ReadonlySet<unknown> = new Set<unknown>([...STREAM_FAULTS, ...CAPTURE_FAULTS]);
-const UNFINISHABLE_REASON_SET: ReadonlySet<unknown> = new Set<unknown>(UNFINISHABLE_REASONS);
+// One `reason` field serves two events, and the formatter checks it against both unions together,
+// not against its event's own.
+const REASON_SET: ReadonlySet<unknown> = new Set<unknown>([
+  ...UNFINISHABLE_REASONS,
+  ...MENTOR_FAILURE_REASONS,
+]);
 // The RFC 9110 status range. Both clients pass `statusCode ?? 0` for an answer with no code, which
 // therefore prints "?".
 const HTTP_STATUS_MIN = 100;
@@ -276,7 +320,7 @@ const isCount = (value: unknown): boolean =>
 const isFailureClass = (value: unknown): boolean => FAILURE_CLASS_SET.has(value);
 const isConstraint = (value: unknown): boolean => CONSTRAINT_SET.has(value);
 const isFault = (value: unknown): boolean => FAULT_SET.has(value);
-const isUnfinishableReason = (value: unknown): boolean => UNFINISHABLE_REASON_SET.has(value);
+const isReason = (value: unknown): boolean => REASON_SET.has(value);
 const isBoolean = (value: unknown): boolean => typeof value === "boolean";
 const isHttpStatus = (value: unknown): boolean =>
   typeof value === "number" &&
@@ -294,7 +338,8 @@ const FIELDS = [
   ["httpStatus", "status", isHttpStatus],
   ["failure", "failure", isFailureClass],
   ["constraint", "constraint", isConstraint],
-  ["reason", "reason", isUnfinishableReason],
+  ["reason", "reason", isReason],
+  ["costMicroUsd", "cost-micro-usd", isCount],
 ] as const;
 
 /**

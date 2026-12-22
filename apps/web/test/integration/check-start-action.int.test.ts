@@ -51,7 +51,7 @@ const COMMAND_LESSON: Lesson = {
   ...readyLesson("command-lesson", [commandCheck("a"), commandCheck("b")]),
   workspace: WORKSPACE,
 };
-// Refused: quiz is not a shipped kind, so no check is in the next run.
+// Refused: a quiz is counted but never in a run (#36), so no check is in the next run.
 const QUIZ_LESSON: Lesson = {
   ...readyLesson("quiz-lesson", [quizCheck("q")]),
   workspace: WORKSPACE,
@@ -100,7 +100,7 @@ async function courseById(courseId: unknown): Promise<CourseLookup> {
 
 function sessionData(userId: string): SessionData {
   return {
-    user: { id: userId, email: `${userId}@example.com` },
+    user: { id: userId, email: `${userId}@example.com`, name: "Learner" },
     session: { expiresAt: new Date("2026-12-31T00:00:00Z") },
   };
 }

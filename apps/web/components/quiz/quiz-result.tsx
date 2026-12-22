@@ -1,0 +1,170 @@
+"use client";
+
+import { type ReactElement, type ReactNode, useId } from "react";
+import { StatusIcon, type StatusIconKind } from "@/components/status-icon";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  quizClosedTitle,
+  quizKeptAnswersLine,
+  quizKeptAnswersNoLimitLine,
+  quizLastResultLine,
+  quizPassedTitle,
+  quizRefusedTitle,
+  quizReviewBelowLine,
+  quizScoreCorrectPart,
+  quizScoreLine,
+  quizScoreNeedPart,
+} from "@/lib/copy";
+import type { QuizView } from "@/lib/quiz/view";
+import type { QuizFocusTarget } from "./use-quiz-session";
+
+// The result block (quiz.md F15.4, F15.5 and the refusal) and the focusable Alert of the error summary and the
+// send error: focusable groups, never role="alert" (quiz.md R2: no live element here).
+
+interface Score {
+  correct: number;
+  total: number;
+  required: number;
+  isPassed: boolean;
+}
+
+interface ResultBlock {
+  icon: StatusIconKind;
+  /** Null when the score line itself is the title (a failed attempt). */
+  title: string | null;
+  score: Score | null;
+  lines: string[];
+}
+
+export function QuizResult({
+  view,
+  isRefused,
+}: {
+  view: QuizView;
+  isRefused: boolean;
+}): ReactElement | null {
+  const id = useId();
+  const result = resultBlock(view, isRefused);
+  if (result === null) return null;
+  const titleId = `${id}-title`;
+  const scoreId = result.title === null ? titleId : `${id}-score`;
+  const lineIds = result.lines.map((_, index) => `${id}-line-${index}`);
+  const describedIds =
+    result.title !== null && result.score !== null ? [scoreId, ...lineIds] : lineIds;
+  return (
+    <Alert
+      data-quiz-focus="result"
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      aria-describedby={describedIds.length === 0 ? undefined : describedIds.join(" ")}
+    >
+      <StatusIcon kind={result.icon} />
+      {result.title === null ? null : <AlertTitle id={titleId}>{result.title}</AlertTitle>}
+      {result.score === null ? null : <QuizScore lineId={scoreId} score={result.score} />}
+      {result.lines.map((line, index) => (
+        <AlertDescription key={line} id={lineIds[index]}>
+          {line}
+        </AlertDescription>
+      ))}
+    </Alert>
+  );
+}
+
+/**
+ * "Верно C из Q. Нужно K." over the score bar marked at K (README "Exam screen"). The bar is aria-hidden: the line
+ * says every number.
+ */
+function QuizScore({ lineId, score }: { lineId: string; score: Score }): ReactElement {
+  const percent = (count: number): string => `${(count / score.total) * 100}%`;
+  return (
+    <div className="quiz-score group-has-[>svg]/alert:col-start-2">
+      <p id={lineId} className="quiz-score-line">
+        {quizScoreCorrectPart(score.correct, score.total)}{" "}
+        <span className="quiz-score-need">{quizScoreNeedPart(score.required)}</span>
+      </p>
+      <div className="score-bar" data-outcome={score.isPassed ? "passed" : undefined} aria-hidden>
+        <div className="progress">
+          <span className="progress-indicator" style={{ width: percent(score.correct) }} />
+        </div>
+        <span className="score-bar-mark" style={{ left: percent(score.required) }}>
+          <span className="score-bar-mark-label">{score.required}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The result block's content, or null before any send. */
+function resultBlock(view: QuizView, isRefused: boolean): ResultBlock | null {
+  const total = view.questions.length;
+  const required = view.requiredCorrect;
+  const correct = view.lastCorrectCount;
+  const score =
+    correct === null ? null : { correct, total, required, isPassed: view.state === "passed" };
+  if (isRefused) {
+    if (view.state === "open") {
+      const lines =
+        correct === null ? [] : [quizLastResultLine(quizScoreLine(correct, total, required))];
+      return { icon: "warning", title: quizRefusedTitle, score: null, lines };
+    }
+    const stateTitle = view.state === "passed" ? quizPassedTitle : quizClosedTitle;
+    return {
+      icon: "warning",
+      title: quizRefusedTitle,
+      score: null,
+      lines: [stateTitle, quizReviewBelowLine],
+    };
+  }
+  if (view.state === "passed") {
+    return { icon: "success", title: quizPassedTitle, score, lines: [quizReviewBelowLine] };
+  }
+  if (view.state === "closed") {
+    return { icon: "closed", title: quizClosedTitle, score, lines: [quizReviewBelowLine] };
+  }
+  if (score === null) return null;
+  const kept = view.attemptLimit === null ? quizKeptAnswersNoLimitLine : quizKeptAnswersLine;
+  return { icon: "destructive", title: null, score, lines: [kept] };
+}
+
+export interface FocusableAlertProps {
+  /** The panel's focus moves find the block by it (`data-quiz-focus`). */
+  focusTarget: QuizFocusTarget;
+  icon: StatusIconKind;
+  title: string;
+  lines: string[];
+  variant?: "destructive";
+  /** Content after the lines: the error summary's entries. */
+  children?: ReactNode;
+}
+
+export function FocusableAlert({
+  focusTarget,
+  icon,
+  title,
+  lines,
+  variant,
+  children,
+}: FocusableAlertProps): ReactElement {
+  const id = useId();
+  const lineIds = lines.map((_, index) => `${id}-line-${index}`);
+  return (
+    <Alert
+      data-quiz-focus={focusTarget}
+      variant={variant}
+      role="group"
+      tabIndex={-1}
+      aria-labelledby={`${id}-title`}
+      aria-describedby={lineIds.length === 0 ? undefined : lineIds.join(" ")}
+    >
+      <StatusIcon kind={icon} />
+      <AlertTitle id={`${id}-title`}>{title}</AlertTitle>
+      {lines.map((line, index) => (
+        <AlertDescription key={line} id={lineIds[index]}>
+          {line}
+        </AlertDescription>
+      ))}
+      {children}
+    </Alert>
+  );
+}

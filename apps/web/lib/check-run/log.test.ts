@@ -3,6 +3,7 @@
 import {
   PoolClientTimeoutError,
   PoolConnectTimeoutError,
+  QueryTimeoutError,
   StatementConnectionLostError,
   TransactionConnectionLostError,
 } from "@academy/db";
@@ -272,6 +273,46 @@ describe("classifyFailure on database outages", () => {
       expect(failure).toEqual({ failure: "other", constraint: "none" });
     },
   );
+
+  it.each([
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new QueryTimeoutError(20_000, new Error("Query read timeout"))),
+    },
+    {
+      path: "a transaction",
+      error: new QueryTimeoutError(20_000, rollbackFailure("Query read timeout")),
+    },
+  ])(
+    "U-qt-1 logs a statement with no answer within the pool's query timeout as query-timeout ($path)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+      const line = formatCheckRunLogLine({
+        event: "start-failed",
+        courseId: "c",
+        lessonId: "l",
+        ...failure,
+      });
+
+      expect(failure).toEqual({ failure: "query-timeout", constraint: "none" });
+      expect(line).toBe("web: check run start-failed course=c lesson=l failure=query-timeout");
+    },
+  );
+
+  it.each([
+    {
+      path: "a statement outside a transaction",
+      error: failedQuery(new Error("Query read timeout")),
+    },
+    { path: "a transaction", error: rollbackFailure("Query read timeout") },
+  ])(
+    "U-qt-2 reads no message: pg's code-less query timeout on its own logs other ($path)",
+    ({ error }) => {
+      const failure = classifyFailure(error);
+
+      expect(failure).toEqual({ failure: "other", constraint: "none" });
+    },
+  );
 });
 
 describe("classifyFailure and formatCheckRunLogLine", () => {
@@ -475,5 +516,51 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     ]);
     expect(checkRunLogLevel("capture-refused")).toBe("error");
     expect(checkRunLogLevel("capture-store-failed")).toBe("error");
+  });
+});
+
+describe("the mentor-failed record", () => {
+  it.each([
+    {
+      reason: "budget-exceeded",
+      cost: { costMicroUsd: 1_021_300 },
+      shown: " cost-micro-usd=1021300",
+    },
+    { reason: "api-error", cost: { costMicroUsd: 0 }, shown: " cost-micro-usd=0" },
+    { reason: "no-verdict", cost: {}, shown: "" },
+  ] as const)(
+    "U-log-11 prints reason $reason and its cost when known, at warn",
+    ({ reason, cost, shown }) => {
+      const line = formatCheckRunLogLine({
+        event: "mentor-failed",
+        courseId: "c",
+        lessonId: "l",
+        checkId: "a",
+        reason,
+        ...cost,
+      });
+
+      expect(line).toBe(
+        `web: check run mentor-failed course=c lesson=l check=a reason=${reason}${shown}`,
+      );
+      expect(checkRunLogLevel("mentor-failed")).toBe("warn");
+    },
+  );
+
+  it("U-log-11 prints ? for a cost that is not a whole non-negative number", () => {
+    const record: CheckRunLogRecord = {
+      event: "mentor-failed",
+      courseId: "c",
+      lessonId: "l",
+      checkId: "a",
+      reason: "no-verdict",
+    };
+    Object.defineProperty(record, "costMicroUsd", { value: 0.5, enumerable: true });
+
+    const line = formatCheckRunLogLine(record);
+
+    expect(line).toBe(
+      "web: check run mentor-failed course=c lesson=l check=a reason=no-verdict cost-micro-usd=?",
+    );
   });
 });

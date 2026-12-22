@@ -1,0 +1,233 @@
+version: 1
+questions:
+  - id: cc-migration-check-hook
+    type: single
+    prompt: |
+      CLAUDE.md asks Claude to run `make migrate-check` after any edit under `db/migrations/`.
+      Some sessions skip it. The team wants the check to run after every such edit, for
+      everyone, with no one asking.
+
+      Which mechanism fits?
+    options:
+      - { id: a, text: "A PostToolUse hook on `Edit|Write` in `.claude/settings.json` that runs it." }
+      - { id: b, text: "A `.claude/rules/migrations.md` with `paths: [\"db/migrations/**\"]` repeating it." }
+      - { id: c, text: "A `migrate-check` skill that Claude can invoke whenever it judges it useful." }
+      - { id: d, text: "A `migrations` subagent that Claude hands all migration work over to." }
+    correct: [a]
+    explanation: |
+      Таблица выбора механизма отвечает прямо: "You want something to happen every time
+      without asking | Write a hook". Хук срабатывает на каждое подходящее событие, а
+      `.claude/settings.json` в репозитории получают все. Path-scoped правило подгрузит ту же
+      просьбу в нужный момент, но останется просьбой: "An instruction ... in CLAUDE.md or a
+      skill is a request, not a guarantee". Навык Claude вызывает по своему решению, и
+      передачу работы субагенту Claude тоже решает сам.
+      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview; Claude Code, Hooks reference, https://code.claude.com/docs/en/hooks; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Customization and Extension
+
+  - id: cc-release-skill
+    type: single
+    prompt: |
+      The team's 12-step release procedure tags and publishes, so it has side effects. It must
+      run only when a person asks for it, and its text should not sit in every session's
+      context.
+
+      How should the team package it?
+    options:
+      - { id: a, text: "A skill in `.claude/skills/release/` with `user-invocable: false`." }
+      - { id: b, text: "A \"Release\" section listing all 12 steps in the root CLAUDE.md file." }
+      - { id: c, text: "A skill in `.claude/skills/release/` with `disable-model-invocation: true`." }
+      - { id: d, text: "A UserPromptSubmit hook in `.claude/settings.json` that runs the whole procedure." }
+    correct: [c]
+    explanation: |
+      Тело навыка загружается только при вызове, а `disable-model-invocation: true` запрещает
+      Claude запускать навык самому: его вызывает только человек через `/release`, и описание
+      навыка тоже уходит из контекста. `user-invocable: false` делает обратное: навык
+      запускает только Claude. Раздел в корневом CLAUDE.md грузится в каждую сессию. Хук
+      UserPromptSubmit срабатывает на каждый промпт, а не по просьбе человека.
+      Источник: Claude Code, Extend Claude with skills, https://code.claude.com/docs/en/skills; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Customization and Extension
+
+  - id: cc-plugin-share
+    type: multiple
+    prompt: |
+      Three more repositories need the same skills, subagents, hooks and team conventions that
+      one repository has now.
+
+      Which steps fit? Select TWO.
+    options:
+      - { id: a, text: "Ship the directory-specific guidelines in a `rules/` folder inside the plugin." }
+      - { id: b, text: "Package the skills, subagents and hooks as a plugin listed in a marketplace." }
+      - { id: c, text: "Put the shared conventions in a skill, since a plugin-root CLAUDE.md isn't loaded." }
+      - { id: d, text: "Install it at project scope, so teammates get it without installing anything." }
+    correct: [b, c]
+    explanation: |
+      "A second repository needs the same setup | Package it as a plugin". Плагин собирает
+      навыки, субагентов, хуки и MCP-серверы в одну устанавливаемую единицу, а marketplace
+      (`.claude-plugin/marketplace.json`) даёт выбранной команде ставить плагины и получать
+      обновления из каталога, которым вы управляете. Папки для правил у плагина нет, и "A
+      `CLAUDE.md` at the plugin root isn't loaded as context ... put them in a skill". Project
+      scope включает плагин через общий `.claude/settings.json`, но "Each collaborator still
+      installs it on their own machine".
+      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview; Claude Code, Plugins overview, https://code.claude.com/docs/en/plugins/overview; Claude Code, Plugin manifest reference, https://code.claude.com/docs/en/plugins/manifest-reference; Claude Code, Create a marketplace, https://code.claude.com/docs/en/plugins/create-marketplace; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Customization and Extension
+
+  - id: cc-plugin-agent-fields
+    type: single
+    prompt: |
+      The team's plugin ships `agents/reviewer.md`. Its frontmatter has a `hooks:` block with a
+      PreToolUse hook on `Edit|Write` that is meant to block those calls. In sessions, the
+      plugin's reviewer still edits files. The team wants to keep shipping this reviewer in the
+      plugin, running without Claude's Edit and Write tools.
+
+      Which change does this?
+    options:
+      - { id: a, text: "Add `permissionMode: plan` to the reviewer's frontmatter as well." }
+      - { id: b, text: "Add `disallowedTools: Edit, Write` to the reviewer's frontmatter." }
+      - { id: c, text: "Make the frontmatter hook exit with code 1 and print a reason instead." }
+      - { id: d, text: "Invoke it as `@agent-` with the plugin name so its frontmatter hooks apply." }
+    correct: [b]
+    explanation: |
+      Для агентов из плагина часть полей frontmatter не работает: "Ignored fields:
+      `permissionMode`, `hooks`, `mcpServers`, and `initialPrompt`". Поэтому хук в `hooks:` не
+      срабатывает, и `permissionMode: plan` тоже будет проигнорирован. Способ вызова этого не
+      меняет. `tools` и `disallowedTools` поддерживаются, так что
+      `disallowedTools: Edit, Write` убирает эти инструменты у ревьюера. Exit 1 не блокирует
+      даже там, где хук работает. Учтите охват: если не убрать и `Bash` (через `tools` или
+      `disallowedTools`), ревьюер может менять файлы через Bash. Хук в `hooks/hooks.json`
+      плагина сработал бы, но во всех сессиях, а не только у ревьюера.
+      Источник: Claude Code, Add components to a plugin, https://code.claude.com/docs/en/plugins/components; Claude Code, Create custom subagents, https://code.claude.com/docs/en/sub-agents; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Customization and Extension
+
+  - id: cc-claudemd-vs-rule
+    type: multiple
+    prompt: |
+      A team has two conventions:
+
+      1. "Prefer early returns" applies to all code.
+      2. "Use the design-system components" applies only under `packages/web/`.
+
+      Which placements fit? Select TWO.
+    options:
+      - { id: a, text: "The root CLAUDE.md for (1), since it applies to all code." }
+      - { id: b, text: "A PreToolUse hook on `Edit|Write` that checks each edit for (1)." }
+      - { id: c, text: "A `.claude/rules/` file with `paths: [\"packages/web/**\"]` for (2)." }
+      - { id: d, text: "A plugin for (2) that ships the guideline in a `rules/` folder." }
+    correct: [a, c]
+    explanation: |
+      CLAUDE.md - "Persistent context loaded every conversation", место для соглашений на весь
+      код. `.claude/rules/` с `paths` - для "Language-specific or directory-specific
+      guidelines": правило подгружается, когда Claude читает или правит файл под
+      `packages/web/`. Хук - для того, что обязано сработать на каждом событии, а стилевое
+      предпочтение не guardrail. Плагин - упаковка для распространения, и папки правил у
+      плагина нет.
+      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview; Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+
+  - id: cc-hook-exit-2
+    type: single
+    prompt: |
+      A PreToolUse command hook on Bash is meant to block commands that mention `prod-db`. It
+      prints a reason to stderr and exits with code 1, and the commands still run.
+
+      What fixes it?
+    options:
+      - { id: a, text: "Keep exit code 1 and print the reason to stdout instead of stderr." }
+      - { id: b, text: "Register the same script on PostToolUse instead of PreToolUse." }
+      - { id: c, text: "Add \"never touch prod-db\" to CLAUDE.md alongside the hook." }
+      - { id: d, text: "Exit with code 2 instead of 1, keeping the reason on stderr." }
+    correct: [d]
+    explanation: |
+      "Exit code 1 without valid JSON output is a non-blocking error ... To enforce a policy,
+      use `exit 2`". В PreToolUse exit 2 блокирует вызов инструмента, и причина из stderr
+      уходит Claude. Куда печатать причину при коде 1, роли не играет. PostToolUse
+      срабатывает после того, как инструмент уже выполнился, и только показывает stderr.
+      Строка в CLAUDE.md остаётся контекстом, а не запретом.
+      Источник: Claude Code, Hooks reference, https://code.claude.com/docs/en/hooks; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Customization and Extension
+
+  - id: cc-stop-hook-tests
+    type: single
+    prompt: |
+      For every team member: when Claude is about to finish its turn, the test suite must run,
+      and if the tests fail, Claude must keep working.
+
+      Which hook does this?
+    options:
+      - { id: a, text: "A PostToolUse hook in `.claude/settings.json` that exits with the blocking code on failure." }
+      - { id: b, text: "A Stop hook in `~/.claude/settings.json` that exits with the blocking code on failure." }
+      - { id: c, text: "A Stop hook in `.claude/settings.json` that exits with the blocking code on failure." }
+      - { id: d, text: "A SessionEnd hook in `.claude/settings.json` that exits with the blocking code on failure." }
+    correct: [c]
+    explanation: |
+      Событие Stop наступает, "When Claude finishes responding", и exit 2 на нём "Prevents
+      Claude from stopping, continues the conversation". Общий `.claude/settings.json` в
+      репозитории есть у всей команды, а `~/.claude/settings.json` - только у одного
+      разработчика. PostToolUse срабатывает после каждого инструмента, а не в конце хода, и
+      exit 2 там только показывает stderr. SessionEnd наступает при завершении сессии и
+      заблокировать ничего не может: "Shows stderr to user only".
+      Источник: Claude Code, Hooks reference, https://code.claude.com/docs/en/hooks
+
+  - id: cc-same-name
+    type: multiple
+    prompt: |
+      A repository and one developer's home directory contain these files:
+
+      - `~/.claude/skills/bump/SKILL.md` and `.claude/skills/bump/SKILL.md`
+      - `.claude/commands/bump.md`
+      - `~/.claude/agents/reviewer.md` and `.claude/agents/reviewer.md`
+      - `~/.claude/CLAUDE.md` and `./CLAUDE.md`
+
+      Which statements are true for this developer's sessions in the repository? Select TWO.
+    options:
+      - { id: a, text: "`/bump` runs the skill from `~/.claude/skills/bump/`, not the project one." }
+      - { id: b, text: "`.claude/commands/bump.md` runs instead of the two skills of that name." }
+      - { id: c, text: "`./CLAUDE.md` replaces `~/.claude/CLAUDE.md` for sessions in this repo." }
+      - { id: d, text: "The project's `reviewer` subagent is used, not the user-level one." }
+    correct: [a, d]
+    explanation: |
+      Направление приоритета у механизмов разное. У навыков с одинаковым именем: "Enterprise
+      over personal, and personal over project", а навык побеждает файл из
+      `.claude/commands/` с тем же именем. У субагентов `.claude/agents/` (приоритет 3) стоит
+      выше `~/.claude/agents/` (4), так что работает проектный. Файлы CLAUDE.md не заменяют
+      друг друга, а "concatenated into context rather than overriding each other". Одно
+      правило на все механизмы ломает хотя бы один из ответов.
+      Источник: Claude Code, Extend Claude with skills, https://code.claude.com/docs/en/skills; Claude Code, Create custom subagents, https://code.claude.com/docs/en/sub-agents; Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+
+  - id: cc-mcp-team-scope
+    type: single
+    prompt: |
+      Everyone who clones the repository should get the same issue-tracker MCP server
+      configuration.
+
+      How should the server be added?
+    options:
+      - { id: a, text: "`claude mcp add --scope project`, which writes the server to `.mcp.json`." }
+      - { id: b, text: "`claude mcp add --scope user`, which writes the server to `~/.claude.json`." }
+      - { id: c, text: "`claude mcp add` with its default scope, which writes to `~/.claude.json`." }
+      - { id: d, text: "An entry for the server in the repo's `.claude/settings.local.json`." }
+    correct: [a]
+    explanation: |
+      Project scope пишет сервер в `.mcp.json` в корне проекта, этот файл коммитят, и
+      клонирующие получают ту же конфигурацию. Проектные серверы при первом использовании
+      ждут одобрения в интерактивной сессии. Scope по умолчанию - local: сервер только у вас и
+      только в этом проекте, хранится в `~/.claude.json`. User scope тоже лежит в
+      `~/.claude.json` и действует во всех ваших проектах, но только у вас. Локальные
+      настройки здесь ни при чём: "MCP local-scoped servers are stored in `~/.claude.json`
+      ... while general local settings use `.claude/settings.local.json`".
+      Источник: Claude Code, Connect Claude Code to tools via MCP, https://code.claude.com/docs/en/mcp
+
+  - id: cc-surfaces
+    type: multiple
+    prompt: |
+      A developer uses Claude Code in several places: a terminal, VS Code and the desktop app
+      on his laptop, the web, and his phone.
+
+      Which statements about Claude Code surfaces are true? Select TWO.
+    options:
+      - { id: a, text: "A cloud session on the web reads the `~/.claude/settings.json` on your laptop." }
+      - { id: b, text: "Each surface runs its own engine, so CLAUDE.md has to be set up per surface." }
+      - { id: c, text: "The terminal, VS Code and the desktop app on one laptop share settings files." }
+      - { id: d, text: "The mobile app is a client for cloud sessions and for Remote Control." }
+    correct: [c, d]
+    explanation: |
+      Локальные поверхности - "the terminal, the VS Code and JetBrains extensions, and the
+      desktop app, which all read the same settings files". Облачная сессия работает на другой
+      машине и пользовательский `~/.claude/settings.json` не читает. Движок один: "Each
+      surface connects to the same underlying Claude Code engine". Мобильное приложение "is a
+      client for Claude Code sessions": с телефона вы попадаете в облачные сессии или в сессию
+      на своей машине через Remote Control.
+      Источник: Claude Code, Overview, https://code.claude.com/docs/en/overview; Claude Code, Settings files and precedence, https://code.claude.com/docs/en/settings; Claude Code on mobile, https://code.claude.com/docs/en/mobile; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation

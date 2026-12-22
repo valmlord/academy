@@ -22,7 +22,8 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   } as const;
 
   // Controls: the two forms the writers use compile, and so does one record of each event the run
-  // driver (#383) and the transcript capture (#344) log, and of three the run deadline (#382) logs.
+  // driver (#383) and the transcript capture (#344) log, of three the run deadline (#382) logs, and
+  // the mentor's failure (#37) with and without a cost.
   log({ event: "result-lost", ...check, failure: "other", constraint: "none" });
   log({ event: "start-failed", ...lesson, ...classifyFailure(caught) });
   log({ event: "service-fault", ...check, fault: "inactivity", hasStarted: true });
@@ -34,6 +35,8 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log({ event: "capture-fault", ...lesson, fault: "timeout" });
   log({ event: "capture-refused", ...lesson, httpStatus: 422 });
   log({ event: "capture-store-failed", ...lesson, ...classifyFailure(caught) });
+  log({ event: "mentor-failed", ...check, reason: "budget-exceeded", costMicroUsd: 1 });
+  log({ event: "mentor-failed", ...check, reason: "no-verdict" });
 
   // @ts-expect-error A (closed `failure` union): free text
   log({ event: "result-lost", ...check, failure: text, constraint: "none" });
@@ -65,4 +68,8 @@ export function refusedLogCalls(log: CheckRunLog, text: string, caught: Error): 
   log({ event: "capture-fault", ...lesson, fault: text });
   // @ts-expect-error O (a capture's own `fault` union): a fault only the check stream has
   log({ event: "capture-fault", ...lesson, fault: "inactivity" });
+  // @ts-expect-error P (closed mentor reason union): a reason of another event
+  log({ event: "mentor-failed", ...check, reason: "unknown-stored-kind" });
+  // @ts-expect-error Q (`costMicroUsd` is a number): the cost as the column's decimal string
+  log({ event: "mentor-failed", ...check, reason: "api-error", costMicroUsd: "0.042100" });
 }

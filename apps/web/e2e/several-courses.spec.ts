@@ -19,6 +19,7 @@ import {
 } from "../lib/copy";
 import type { CourseTree, LessonNode } from "../lib/course/read";
 import {
+  FIRST_RUN_PROGRESS,
   findLesson,
   isLessonVisible,
   type LessonView,
@@ -54,7 +55,9 @@ const LONG_TITLE_LENGTH = 120;
 
 /** The first visible lesson of `course`, as the lesson page renders it. */
 function firstLessonOf(course: CourseTree): LessonView {
-  const [first] = toCatalogView(course).modules.flatMap((module) => module.lessons);
+  const [first] = toCatalogView(course, FIRST_RUN_PROGRESS).modules.flatMap(
+    (module) => module.lessons,
+  );
   if (first === undefined)
     throw new Error(`the fixture course ${course.id} needs a visible lesson`);
   const found = findLesson(course, first.id);
@@ -166,7 +169,7 @@ test("E2 a catalog ends with the other courses in list order and marks no top ba
 test("E3 F6 lands on the first module link, and the other courses come after the lesson row in the Tab order (catalog AC11, AC14)", async ({
   page,
 }) => {
-  const catalog = toCatalogView(longName);
+  const catalog = toCatalogView(longName, FIRST_RUN_PROGRESS);
   const [module] = catalog.modules;
   const [lesson] = module?.lessons ?? [];
   if (module === undefined || lesson === undefined) {

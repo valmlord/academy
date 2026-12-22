@@ -93,7 +93,20 @@ checks:
   "fixture-course/00-basics/02-second/checks/CANARY-CHECKS-4-file.yaml":
     "answer: CANARY-CHECKS-5\n",
   "fixture-course/00-basics/02-second/checks/verify.py": "print('CANARY-CHECKS-6')\n",
-  "fixture-course/00-basics/02-second/quiz.yaml": "correct: CANARY-CHECKS-7\n",
+  // A valid QuizFile, shipped to the server since #36. Only the explanation carries the canary: the prompt and
+  // the options reach the browser before a send, and `correct` holds option ids, which are public, so a string
+  // canary there could not fail.
+  "fixture-course/00-basics/02-second/quiz.yaml": `version: 1
+questions:
+  - id: fixture-question
+    type: single
+    prompt: Which option is right?
+    options:
+      - { id: a, text: Option A }
+      - { id: b, text: Option B }
+    correct: [a]
+    explanation: CANARY-CHECKS-7 explains why A is right.
+`,
   "fixture-course/00-basics/02-second/starter/task.md": "CANARY-CHECKS-8 starter task\n",
   "fixture-course/00-basics/02-second/notes.md": "CANARY-CHECKS-9 unlisted notes\n",
   "fixture-course/00-basics/03-draft/lesson.yaml": `id: draft-lesson
@@ -188,7 +201,7 @@ export function createCourseFixture(): CourseFixture {
 }
 
 /**
- * Rewrites `second-lesson` to keep its workspace and only its quiz check, which this release does
+ * Rewrites `second-lesson` to keep its workspace and only a hidden-task check, which this release does
  * not count: a lesson with an environment and no counted check (AC103).
  */
 export function makeSecondLessonUncounted(fixture: CourseFixture): void {
@@ -204,6 +217,32 @@ status: ready
 ${SOURCES}workspace:
   image: CANARY-CHECKS-1-image
 checks:
+  - id: hidden-check
+    kind: hidden-task
+    title: Hidden check
+    task: checks/CANARY-CHECKS-4-file.yaml
+    verify: checks/verify.py
+    timeoutSec: 600
+    budgetUsd: 1
+`,
+  );
+}
+
+/**
+ * Rewrites `second-lesson` to have no workspace and only its quiz check: a quiz-only lesson, as every lesson of
+ * `seven-twenty` (#521 D3).
+ */
+export function makeSecondLessonQuizOnly(fixture: CourseFixture): void {
+  fixture.write(
+    `${FIXTURE_COURSE_ID}/00-basics/02-second/lesson.yaml`,
+    `id: second-lesson
+title: Second lesson
+type: theory
+outcomes:
+  - Answers the quiz.
+estimatedMinutes: 20
+status: ready
+${SOURCES}checks:
   - id: quiz-check
     kind: quiz
     title: Quiz check

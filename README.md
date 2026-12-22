@@ -88,9 +88,10 @@ Always pass `--build` after a change: compose tags the images `academy-web:local
 ### Course content
 
 The catalog and lesson pages read `course/` at request time (ADR-0009). Every directory in it is a course
-named by its id, which its `course.yaml` must repeat. The image carries a copy of the learner-visible files of
-every course only, in `/app/course`: each `<course>/course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
-`theory.md`, `task.md` of every listed lesson; never `checks/`, `starter/` or `quiz.yaml`. So a content change
+named by its id, which its `course.yaml` must repeat. The image carries a copy of only the files the web may read of
+every course, in `/app/course`: each `<course>/course.yaml`, every listed `module.yaml`, and `lesson.yaml`,
+`theory.md`, `task.md` of every listed lesson, plus `quiz.yaml` of every listed lesson with a quiz check, which
+only the server reads (it holds the answers); never `checks/` or `starter/`. So a content change
 shows up in the compose stack only after `docker compose up -d --build`; `pnpm dev` shows it on reload.
 `bash apps/web/scripts/check-image-course.sh` checks the image against the current `course/` and prints the
 lines `C1 OK` to `C4 OK`.
@@ -125,7 +126,9 @@ isolated compose run passes `BETTER_AUTH_SECRET` and `WORKSPACE_SERVICE_SECRET` 
 
 ### Signing in
 
-The platform has one user, created by a seed script; there is no sign-up. From the repository root:
+Learners sign up at `/sign-up` and confirm their address by a mailed link. The seed creates or re-keys the owner, the
+`SEED_EMAIL` user, with a confirmed address. Without SMTP (`.env.example`) no mail is sent and the confirmation and
+reset links are written to the web log (`docker compose logs web`). From the repository root:
 
 1. `ls .env`; if it is missing, `cp .env.example .env`.
 2. Append both secrets as above; `grep -c '^BETTER_AUTH_SECRET=' .env` and
@@ -145,7 +148,7 @@ The platform has one user, created by a seed script; there is no sign-up. From t
 To change the password, change `SEED_PASSWORD` in `.env`, stop workspaces, export
 `COMPOSE_FILE=docker-compose.yml:compose.db-port.yaml`, run `docker compose up -d --wait db` and then
 `pnpm seed` again: it prints `seed: updated` and ends every existing session. Afterwards `unset COMPOSE_FILE`
-and run `docker compose up -d --wait db` once more. The seed refuses to create a second user.
+and run `docker compose up -d --wait db` once more. The seed leaves every other user alone.
 
 End-to-end tests sign in with the same `SEED_EMAIL` / `SEED_PASSWORD` and run against the compose stack.
 A Playwright trace of a failed local run can hold the typed password; `test-results/` is git-ignored,

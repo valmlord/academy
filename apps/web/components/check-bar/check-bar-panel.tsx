@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
+import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,7 @@ export function CheckBarPanel({
 
   // One machine per effect run: mount() works once and dispose() is final, so a machine kept
   // across runs would stay dead after React's development mount-unmount-mount. Every callback
-  // only sets state or dispatches later, so none calls a machine method synchronously.
+  // only sets state, dispatches later or moves focus, and none calls a machine method.
   useEffect(() => {
     let isActive = true;
     // The machine reports an expiry with no status; the line reads the view published before it.
@@ -95,6 +96,9 @@ export function CheckBarPanel({
       clock: browserClock,
       reconnectAttempts,
       isNothingToRun,
+      // The checks tab's retry ends with a focus move found in the page, not in the tab's state:
+      // Radix empties the tab's panel while another tab is selected.
+      onRetryOutcome: focusAfterCheckStateRetry,
       onView: (next) => {
         const firstLine = firstReadLine(latestView, next);
         latestView = next;
@@ -162,12 +166,17 @@ export function CheckBarPanel({
     setCheckView?.(view);
   }, [view, setCheckView]);
 
-  // F11 (B7): the environment panel hands over the run that refused a restart or a reset. The ref
-  // is read at the call, so the call reaches the machine mounted then, and none after an unmount.
+  // F11 (B7): the environment panel hands over the run that refused a restart or a reset; the
+  // checks tab's retry asks for a read (B28). The ref is read at the call, so the call
+  // reaches the machine mounted then, and none after an unmount.
   const setAttachCheckRun = layout?.setAttachCheckRun;
+  const setRetryCheckStateRead = layout?.setRetryCheckStateRead;
+  const setRereadCheckState = layout?.setRereadCheckState;
   useEffect(() => {
     setAttachCheckRun?.((attemptId) => machineRef.current?.attach(attemptId));
-  }, [setAttachCheckRun]);
+    setRetryCheckStateRead?.(() => machineRef.current?.retryRead());
+    setRereadCheckState?.(() => machineRef.current?.becameVisible());
+  }, [setAttachCheckRun, setRetryCheckStateRead, setRereadCheckState]);
 
   const display = checkBarDisplay({
     view,

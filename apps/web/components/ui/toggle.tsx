@@ -1,0 +1,42 @@
+"use client";
+
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+import { Toggle as TogglePrimitive } from "radix-ui";
+import type * as React from "react";
+
+// shadcn Toggle (design/system/proto.css `.toggle`, README "Exam screen"). Departures from the registry style:
+// its pressed look (bg-muted alone) measures 1.090:1 on background, so pressed adds a 2px primary edge (border
+// plus an inset shadow) over the muted fill; the ring/50 halo is replaced by the global ring; no shadow-xs
+// (shadows only on cards, menus and dialogs); aria-disabled shows the not-allowed cursor.
+
+const toggleVariants = cva(
+  "inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent bg-transparent px-3 text-sm font-medium whitespace-nowrap text-foreground transition-[background-color] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-[color-mix(in_oklab,var(--muted)_60%,var(--background))] motion-reduce:transition-none aria-disabled:cursor-not-allowed aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:shadow-[inset_0_0_0_1px_var(--primary)] aria-pressed:hover:bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        default: "",
+        outline: "border-input bg-background",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
+function Toggle({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<typeof TogglePrimitive.Root> &
+  VariantProps<typeof toggleVariants>): React.JSX.Element {
+  return (
+    <TogglePrimitive.Root
+      data-slot="toggle"
+      data-variant={variant}
+      className={cn(toggleVariants({ variant, className }))}
+      {...props}
+    />
+  );
+}
+
+export { Toggle, toggleVariants };

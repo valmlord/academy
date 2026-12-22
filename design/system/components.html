@@ -32,6 +32,14 @@
     .gallery-h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
     .gallery-h3 { font-size: var(--text-lg); line-height: var(--text-lg-line); }
     /* The explanation h4, one level down in the gallery outline: the base h4 look (text-base, 600). */
+    /* A short scroll box with top padding, as the lesson scroll area has, so the sticky strip demo shows the
+       content scrolling under it and the strip stuck flush at the box top. */
+    .demo-sticky {
+      height: 18rem; overflow: auto; padding: var(--space-4); --quiz-sticky-top: calc(-1 * var(--space-4));
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+    }
+    /* The rail demo at a desktop width (the rail shows from a 64rem quiz), scrolling sideways in a column. */
+    .demo-rail { width: 68rem; }
     .gallery-h4 { margin: 0; font-size: var(--text-base); line-height: var(--text-base-line); font-weight: 600; }
   </style>
 </head>
@@ -111,7 +119,7 @@
         </div>
       </div>
     </div>
-    <p class="gallery-note">Native inputs drawn as shadcn's RadioGroupItem and Checkbox (size-4): boundary --input; a checked radio keeps that border and gets the --primary dot, a checked checkbox turns --primary with the check mark (lucide CheckIcon in the app, a glyph here); checkbox corners --radius-sm; the 2px --ring focus ring. Departures from upstream: README "Quiz panel". The label wraps the control and its text, so the whole label is the target, at least 24px tall. Third group: locked while sending, aria-disabled on the group and every option; the look does not change (only the cursor), click, Space and the arrow keys change nothing, and the options stay in the Tab order. On the page the heading is the question h3 (here h4 in the gallery outline).</p>
+    <p class="gallery-note">Option cards (#517): native inputs drawn as shadcn's RadioGroupItem and Checkbox (size-4, boundary --input) inside a full-width label card (padding space-4, --border edge, radius-lg). Checked: the control filled --primary (radio with a --primary-foreground dot, checkbox with the check mark: lucide CheckIcon in the app, a glyph here), a 2px --primary edge and a 10 % tint; hover: --input edge and a --muted tint; focus: the 2px --ring on the card. Departures from upstream: README "Quiz panel". Third group: locked while sending, aria-disabled on the group and every option; no hover, cursor not-allowed, the checked look kept; click, Space and the arrow keys change nothing, and the options stay in the Tab order. On the page the heading is the question h3 (here h4 in the gallery outline).</p>
   </div>
 
   <div class="gallery-section">
@@ -183,6 +191,7 @@
           <div role="group" aria-labelledby="g-user-menu-label">
             <p class="dropdown-label" id="g-user-menu-label" role="presentation">learner@example.com</p>
             <div class="dropdown-separator" role="separator"></div>
+            <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
             <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
           </div>
         </div>
@@ -268,7 +277,20 @@
       <div class="tabs-content" role="tabpanel" id="g-panel-task" aria-labelledby="g-tab-task" tabindex="0"><p>Текст задания.</p></div>
       <div class="tabs-content" role="tabpanel" id="g-panel-checks" aria-labelledby="g-tab-checks" tabindex="0"><p>Список проверок.</p></div>
     </div>
+    <div class="tabs" lang="ru">
+      <div class="tabs-list" data-variant="line" role="tablist" aria-label="Разделы урока">
+        <button class="tabs-trigger" type="button" role="tab" id="g-ltab-theory" aria-controls="g-lpanel-theory" aria-selected="true">Теория</button>
+        <button class="tabs-trigger" type="button" role="tab" id="g-ltab-task" aria-controls="g-lpanel-task" aria-selected="false">Задание</button>
+        <button class="tabs-trigger" type="button" role="tab" id="g-ltab-checks" aria-controls="g-lpanel-checks" aria-selected="false">Проверки<span class="status-icon" data-status="running" aria-hidden="true"></span><span class="sr-only">, идёт проверка</span></button>
+        <button class="tabs-trigger" type="button" role="tab" id="g-ltab-quiz" aria-controls="g-lpanel-quiz" aria-selected="false">Квиз</button>
+      </div>
+      <div class="tabs-content" role="tabpanel" id="g-lpanel-theory" aria-labelledby="g-ltab-theory" tabindex="0"><p>Текст теории.</p></div>
+      <div class="tabs-content" role="tabpanel" id="g-lpanel-task" aria-labelledby="g-ltab-task" tabindex="0"><p>Текст задания.</p></div>
+      <div class="tabs-content" role="tabpanel" id="g-lpanel-checks" aria-labelledby="g-ltab-checks" tabindex="0"><p>Список проверок.</p></div>
+      <div class="tabs-content" role="tabpanel" id="g-lpanel-quiz" aria-labelledby="g-ltab-quiz" tabindex="0"><p>Квиз.</p></div>
+    </div>
     <p class="gallery-note">Roving tabindex, arrows, Home, End, automatic activation. The selected pill carries a 1px muted-foreground border, not only its surface. The running badge is an icon plus visually hidden text in the tab name.</p>
+    <p class="gallery-note">Second list: data-variant="line" (shadcn TabsList variant="line", from #517), the lesson pane's "Разделы урока" only: no track, a 1px --border rule, the selected tab in --foreground with a 2px --foreground bar on the rule, the others --muted-foreground; space-6 between triggers and from the rule to the panel. The environment tabs and the one-pane switch keep the default pill.</p>
   </div>
 
   <div class="gallery-section">
@@ -342,6 +364,24 @@
       <span class="skeleton" style="width: 90%"></span>
       <span class="skeleton" style="width: 75%"></span>
     </div>
+    <div class="quiz-skeleton" aria-hidden="true">
+      <div class="quiz-skeleton-strip"><span class="skeleton" data-shape="label"></span><span class="skeleton" data-shape="bar"></span></div>
+      <div class="question-card">
+        <div class="quiz-skeleton-lines">
+          <span class="skeleton" data-shape="eyebrow"></span>
+          <span class="skeleton" data-shape="prompt"></span>
+          <span class="skeleton" data-shape="prompt"></span>
+        </div>
+        <div class="quiz-skeleton-lines">
+          <span class="skeleton" data-shape="option"></span>
+          <span class="skeleton" data-shape="option"></span>
+          <span class="skeleton" data-shape="option"></span>
+          <span class="skeleton" data-shape="option"></span>
+        </div>
+        <div class="quiz-footer"><span class="skeleton" data-shape="button"></span><span class="skeleton" data-shape="button"></span></div>
+      </div>
+    </div>
+    <p class="gallery-note">Exam screen loading (#517): .quiz-skeleton, aria-hidden, in place of the strip and the question card (inside .quiz-main in the rail layout): .quiz-skeleton-strip (label, bar), then a .question-card with the eyebrow, two prompt lines, four option cards and the .quiz-footer with two buttons. The load status container says the words.</p>
     <hr class="separator">
   </div>
 
@@ -366,6 +406,7 @@
               <div role="group" aria-labelledby="g-topbar-user-label">
                 <p class="dropdown-label" id="g-topbar-user-label" role="presentation">learner@example.com</p>
                 <div class="dropdown-separator" role="separator"></div>
+                <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
                 <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
               </div>
             </div>
@@ -396,6 +437,7 @@
               <div role="group" aria-labelledby="g-narrow-user-label">
                 <p class="dropdown-label" id="g-narrow-user-label" role="presentation">a.very.long.learner.address@example.com</p>
                 <div class="dropdown-separator" role="separator"></div>
+                <a class="dropdown-item" role="menuitem" href="#g-account">Аккаунт</a>
                 <a class="dropdown-item" role="menuitem" href="#g-sign-in">Выйти</a>
               </div>
             </div>
@@ -743,6 +785,357 @@ echo &amp;quot;hello&amp;quot;</pre></body></html>"></iframe></div>
       </li>
     </ul>
     <p class="gallery-note">Rows: nothing received on a check with no attempt limit ("Попросить подсказку", "Скелет", "Скажи прямо"); nothing received on a check with a known limit that is not closed ("Скелет" and "Скажи прямо" aria-disabled, one lock reason after the row, tied to both); two levels received there, so "Следующая подсказка" asks "Скелет" and is locked with "Скажи прямо" (a locked level: the level item looks like any level not yet received, the lock is on its controls); a hint pending (every mentor control aria-disabled, "Разобрать с ментором" with its own reason, the ladder's one reason after its row, then the busy display, the hint's focus target: role="group", tabindex="-1", named by its words, never a live region); a failed hint (destructive Alert after the controls, no actions, its title the focus target, tabindex="-1"; the controls stay and a press asks again); no mentor key (every control aria-disabled with "Ключ API для ментора не задан"); a review pending (h4 "Разбор ментора" with tabindex="-1" holds focus, so the busy display there is not focusable). Every control is an outline sm Button in a .mentor-action with its visible "до $N" (span.text-sm.muted) as its aria-describedby; a disabled one lists its reason first, then the cost. A received level and the busy display draw the focus ring outside, on the panel background. Check titles come from the course; grader messages, hints, costs and times are sample data.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Toggle and ToggleGroup (from #517)</h3>
+    <div class="row" lang="ru">
+      <button class="toggle" type="button" data-variant="outline" aria-pressed="false"><svg class="icon icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg>Отметить вопрос</button>
+      <button class="toggle" type="button" data-variant="outline" aria-pressed="true"><svg class="icon icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg>Отметить вопрос</button>
+    </div>
+    <div class="toggle-group" role="group" aria-label="Показать" lang="ru">
+      <button class="toggle" type="button" role="radio" aria-checked="true" tabindex="0">Неверные: 4</button>
+      <button class="toggle" type="button" role="radio" aria-checked="false" tabindex="-1">Все вопросы: 35</button>
+    </div>
+    <p class="gallery-note">Toggle, outline variant (shadcn registry toggle.tsx and its cn-toggle style: rounded-md, text-sm 500, border-input; height as the Button): "Отметить вопрос" with the lucide flag icon (inline SVG, ISC, aria-hidden), off and pressed. The label never changes; aria-pressed is the state. Pressed: 2px --primary edge, --muted fill, the flag filled in --warning. ToggleGroup (single, spacing 0): the review switch named "Показать"; items are role="radio" with aria-checked, as Radix renders them (Radix also sets data-state; the prototypes leave it out, because proto.js reads data-state as the prototype state list); one Tab stop, the arrow keys move and select; the selected item is the Tabs pill.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: quiz clock (from #517)</h3>
+    <div class="stack" data-gap="2" lang="ru">
+      <div class="quiz-progress">
+        <p class="quiz-progress-label">Отвечено 12 из 35</p>
+        <p class="quiz-clock">Осталось <span class="quiz-clock-time">42:13</span></p>
+        <div class="progress" aria-hidden="true" style="--progress-value: 34.29%"><span class="progress-indicator"></span></div>
+      </div>
+    </div>
+    <div class="quiz" lang="ru">
+      <div class="quiz-progress">
+        <p class="quiz-progress-label">Отвечено 35 из 35</p>
+        <div class="quiz-clock-group">
+          <p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Время вышло: <span class="quiz-clock-time">+03:12</span></p>
+          <p class="quiz-clock-note">Ответы ещё можно отправить.</p>
+        </div>
+        <div class="progress" aria-hidden="true" style="--progress-value: 100%"><span class="progress-indicator"></span></div>
+      </div>
+    </div>
+    <div class="demo-sticky" tabindex="0" role="region" aria-label="Пример: липкая полоса" lang="ru">
+      <div class="quiz">
+        <div class="quiz-body">
+          <div class="quiz-main">
+            <div class="quiz-progress" data-sticky="true">
+              <p class="quiz-progress-label">Отвечено 12 из 35</p>
+              <p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталось <span class="quiz-clock-time">04:51</span></p>
+              <div class="progress" aria-hidden="true" style="--progress-value: 34.29%"><span class="progress-indicator"></span></div>
+            </div>
+            <div class="question-card">
+              <div class="question">
+                <h4 id="g-xs-heading">Вопрос 13 из 35</h4>
+                <div class="prose"><p>Во время одного запуска обработчик <code>check_stock</code> падает с таймаутом. Какое изменение цикла исправляет это напрямую?</p></div>
+                <div class="choice-group" role="radiogroup" aria-labelledby="g-xs-heading">
+                  <label class="choice"><input class="radio" type="radio" name="g-xs"><span class="choice-text">Перехватить исключение и пропустить вызов</span></label>
+                  <label class="choice"><input class="radio" type="radio" name="g-xs"><span class="choice-text">Отправить пустую строку как <code>tool_result</code></span></label>
+                  <label class="choice"><input class="radio" type="radio" name="g-xs" checked><span class="choice-text">Вернуть <code>tool_result</code> с <code>is_error: true</code></span></label>
+                  <label class="choice"><input class="radio" type="radio" name="g-xs"><span class="choice-text">Вернуть текст ошибки обычным содержимым</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="row" lang="ru">
+      <p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталось <span class="quiz-clock-time">04:51</span></p>
+      <div class="quiz-clock-group">
+        <p class="quiz-clock" data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Время вышло: <span class="quiz-clock-time">+03:12</span></p>
+        <p class="quiz-clock-note">Ответы ещё можно отправить.</p>
+      </div>
+    </div>
+    <p class="gallery-note">The header strip .quiz-progress: "Отвечено D из Q" (.quiz-progress-label) left, the clock right, the Progress (aria-hidden, the line says every number) across both. .quiz-clock: a p, plain text, not live, no role="timer"; words and digits in --foreground, tabular-nums. Warning (5 minutes left) and over ("Время вышло: +MM:SS"): data-tone="warning", the warning .status-icon first, --warning edge and a 10 % tint. Over adds .quiz-clock-note "Ответы ещё можно отправить." in a .quiz-clock-group. Without a declared limit the clock is not rendered and the label takes the row. The label is one pill tall and the items align to the top, so with the over note it stays level with the pill (second demo). data-sticky="true" (third demo, scroll it): the strip sticks at --quiz-sticky-top on --background with a --border rule under it. Sticky offsets count from the scroll container's padding edge, so a scroll area with top padding sets --quiz-sticky-top to minus that padding (the lesson scroll area does, in proto.css) and the stuck strip sits flush at the scrollport top with nothing showing above it; it is the first child of .quiz-main, whose other content keeps a scroll margin clear of it.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: question navigator (from #517)</h3>
+    <div class="quiz" lang="ru">
+      <div class="quiz-nav">
+        <div class="quiz-nav-head">
+          <p class="quiz-nav-title" id="g-nav-title">Вопросы</p>
+        </div>
+        <div class="quiz-nav-grid" role="group" aria-labelledby="g-nav-title" data-roving>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 1, отвечен" tabindex="-1">1</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 2, отвечен" tabindex="-1">2</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 3, отвечен, отмечен" tabindex="-1">3<span class="quiz-nav-flag" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg></span></button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 4, отвечен" tabindex="-1">4</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 5, без ответа" tabindex="-1">5</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 6, отвечен" tabindex="-1">6</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 7, отвечен" tabindex="-1">7</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 8, без ответа, отмечен" tabindex="-1">8<span class="quiz-nav-flag" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg></span></button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 9, отвечен" tabindex="-1">9</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 10, отвечен" tabindex="-1">10</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 11, отвечен" tabindex="-1">11</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 12, отвечен" tabindex="-1">12</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-current="step" aria-label="Вопрос 13, отвечен, отмечен" tabindex="0">13<span class="quiz-nav-flag" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg></span></button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 14, без ответа" tabindex="-1">14</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 15, без ответа" tabindex="-1">15</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 16, без ответа" tabindex="-1">16</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 17, без ответа" tabindex="-1">17</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 18, без ответа" tabindex="-1">18</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 19, без ответа" tabindex="-1">19</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 20, без ответа" tabindex="-1">20</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 21, без ответа" tabindex="-1">21</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 22, без ответа" tabindex="-1">22</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 23, без ответа" tabindex="-1">23</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 24, без ответа" tabindex="-1">24</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 25, без ответа" tabindex="-1">25</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 26, без ответа" tabindex="-1">26</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 27, без ответа" tabindex="-1">27</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 28, без ответа" tabindex="-1">28</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 29, без ответа" tabindex="-1">29</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 30, без ответа" tabindex="-1">30</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 31, без ответа" tabindex="-1">31</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 32, без ответа" tabindex="-1">32</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 33, без ответа" tabindex="-1">33</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 34, без ответа" tabindex="-1">34</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 35, без ответа" tabindex="-1">35</button>
+          <button class="button" type="button" data-variant="outline" data-size="sm" tabindex="-1">К отправке</button>
+        </div>
+        <ul class="quiz-nav-legend" role="list" aria-hidden="true">
+          <li><span class="quiz-nav-swatch" data-answered="true"></span>Отвечен</li>
+          <li><span class="quiz-nav-swatch"></span>Без ответа</li>
+          <li><span class="quiz-nav-flag"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg></span>Отмечен</li>
+        </ul>
+      </div>
+    </div>
+    <div class="quiz" lang="ru">
+      <div class="quiz-nav">
+        <div class="quiz-nav-head">
+          <p class="quiz-nav-title" id="g-nav2-title">Вопросы</p>
+        </div>
+        <div class="quiz-nav-grid" role="group" aria-labelledby="g-nav2-title" data-roving>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 1, отвечен" tabindex="-1">1</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 2, отвечен" tabindex="-1">2</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 3, отвечен" tabindex="-1">3</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 4, отвечен" tabindex="-1">4</button>
+          <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 5, отвечен" tabindex="-1">5</button>
+          <button class="quiz-nav-item" type="button" aria-label="Вопрос 6, без ответа, отмечен" tabindex="-1">6<span class="quiz-nav-flag" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg></span></button>
+          <button class="button" type="button" data-variant="outline" data-size="sm" aria-current="step" tabindex="0">К отправке</button>
+        </div>
+      </div>
+    </div>
+    <p class="gallery-note">.quiz-nav: title "Вопросы" naming the group (.quiz-nav-grid, role="group", roving: one Tab stop on the shown question, Left/Right/Home/End, Enter or Space), one .quiz-nav-item per question, then "К отправке" (outline sm Button; while the pre-send summary is shown it is aria-current="step" with tabindex="0" and draws the square's current ring, second demo), then the legend. Item name in aria-label: "Вопрос I, отвечен|без ответа[, отмечен]", the visible number inside it. Answered: data-answered="true", filled --primary. Unanswered: --input outline. Current: aria-current="step", a 2px --foreground ring 2px outside the square; the focus ring of an item is drawn at a 6px offset, so on the current item both show. Flagged: .quiz-nav-flag (aria-hidden) in the top right corner, independent of answered. The legend draws each state as it looks; it is aria-hidden because every button name says the same.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: exam screen, question view (from #517)</h3>
+    <div class="quiz" lang="ru">
+      <div class="quiz-progress">
+        <p class="quiz-progress-label">Отвечено 12 из 35</p>
+        <p class="quiz-clock">Осталось <span class="quiz-clock-time">42:13</span></p>
+        <div class="progress" aria-hidden="true" style="--progress-value: 34.29%"><span class="progress-indicator"></span></div>
+      </div>
+      <div class="question-card">
+        <div class="question">
+          <h4 id="g-x13-heading" tabindex="-1">Вопрос 13 из 35</h4>
+          <div class="prose" id="g-x13-prompt"><p>Во время одного запуска обработчик <code>check_stock</code> падает с таймаутом. Исключение выходит из цикла, и запуск завершается трассировкой стека, так что модель не узнаёт о сбое.</p><p>Какое изменение цикла исправляет это напрямую?</p></div>
+          <div class="choice-group" role="radiogroup" aria-labelledby="g-x13-heading" aria-describedby="g-x13-prompt">
+            <label class="choice"><input class="radio" type="radio" name="g-x13"><span class="choice-text">Перехватить исключение и пропустить вызов, отправив результаты остальных</span></label>
+            <label class="choice"><input class="radio" type="radio" name="g-x13"><span class="choice-text">Перехватить исключение и отправить пустую строку как <code>tool_result</code></span></label>
+            <label class="choice"><input class="radio" type="radio" name="g-x13" checked><span class="choice-text">Вернуть <code>tool_result</code> с <code>is_error: true</code> и текстом ошибки</span></label>
+            <label class="choice"><input class="radio" type="radio" name="g-x13"><span class="choice-text">Вернуть текст ошибки обычным содержимым <code>tool_result</code> и продолжить</span></label>
+          </div>
+        </div>
+        <div class="quiz-footer">
+          <button class="toggle" type="button" data-variant="outline" aria-pressed="true"><svg class="icon icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg>Отметить вопрос</button>
+          <div class="quiz-footer-nav">
+            <button class="button" type="button" data-variant="secondary">Назад</button>
+            <button class="button" type="button">Далее</button>
+          </div>
+        </div>
+      </div>
+      <div class="question-card">
+        <div class="question">
+          <h4 id="g-x14-heading" tabindex="-1">Вопрос 14 из 35</h4>
+          <div class="prose" id="g-x14-prompt"><p>Чат стримит ответы с включённым серверным инструментом <code>web_search</code>, а сохранённые блоки <code>web_search_tool_result</code> выходят пустыми. Какие ДВА утверждения должны направлять исправление? Выберите ДВА.</p></div>
+          <p class="field-description" id="g-x14-note">Засчитывается только точный набор ответов</p>
+          <p class="field-description" id="g-x14-pick">Выбрано 1 из 2</p>
+          <div class="choice-group" role="group" aria-labelledby="g-x14-heading" aria-describedby="g-x14-prompt g-x14-note g-x14-pick">
+            <label class="choice"><input class="checkbox" type="checkbox"><span class="choice-text">Результат серверного инструмента приходит кусками <code>input_json_delta</code></span></label>
+            <label class="choice"><input class="checkbox" type="checkbox" checked><span class="choice-text">Результат серверного инструмента приходит целиком, уже в <code>content_block_start</code></span></label>
+            <label class="choice"><input class="checkbox" type="checkbox"><span class="choice-text">Приложение отправляет принятую часть входа, и модель заканчивает вызов</span></label>
+          </div>
+        </div>
+        <div class="quiz-footer">
+          <button class="toggle" type="button" data-variant="outline" aria-pressed="false"><svg class="icon icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg>Отметить вопрос</button>
+          <div class="quiz-footer-nav">
+            <button class="button" type="button" data-variant="secondary">Назад</button>
+            <button class="button" type="button">Далее</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="gallery-note">Header strip, then .question-card: the question block (h3 "Вопрос I из Q" as a small muted eyebrow with tabindex="-1", the prompt .prose at text-lg, the notes, the option cards) and .quiz-footer: "Отметить вопрос" first, then .quiz-footer-nav with "Назад" (secondary; not rendered on question 1) and "Далее" (default; "К отправке" on question Q). Option card: label.choice wraps the input; hover --input edge and --muted tint; checked 2px --primary edge, 10 % tint, filled control; focus ring on the card. Second card: "Select TWO" with the pick line "Выбрано P из S" (.field-description, in the group's aria-describedby). Sample data: mock exam A, shortened and translated.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: exam screen, rail layout (from #517)</h3>
+    <div class="demo-scroll-x" tabindex="0" role="region" aria-label="Пример: экзамен с навигатором сбоку">
+      <div class="demo-rail">
+        <div class="quiz" data-layout="rail" lang="ru">
+          <div class="quiz-body">
+            <div class="quiz-main">
+              <div class="quiz-progress" data-sticky="true">
+                <p class="quiz-progress-label">Отвечено 12 из 35</p>
+                <p class="quiz-clock">Осталось <span class="quiz-clock-time">42:13</span></p>
+                <div class="progress" aria-hidden="true" style="--progress-value: 34.29%"><span class="progress-indicator"></span></div>
+              </div>
+              <div class="question-card">
+                <div class="question">
+                  <h4 id="g-xrl-heading" tabindex="-1">Вопрос 13 из 35</h4>
+                  <div class="prose" id="g-xrl-prompt"><p>Во время одного запуска обработчик <code>check_stock</code> падает с таймаутом. Какое изменение цикла исправляет это напрямую?</p></div>
+                  <div class="choice-group" role="radiogroup" aria-labelledby="g-xrl-heading" aria-describedby="g-xrl-prompt">
+                    <label class="choice"><input class="radio" type="radio" name="g-xrl"><span class="choice-text">Перехватить исключение и пропустить вызов</span></label>
+                    <label class="choice"><input class="radio" type="radio" name="g-xrl" checked><span class="choice-text">Вернуть <code>tool_result</code> с <code>is_error: true</code> и текстом ошибки</span></label>
+                    <label class="choice"><input class="radio" type="radio" name="g-xrl"><span class="choice-text">Вернуть текст ошибки обычным содержимым <code>tool_result</code></span></label>
+                  </div>
+                </div>
+                <div class="quiz-footer">
+                  <div class="quiz-footer-nav">
+                    <button class="button" type="button" data-variant="secondary">Назад</button>
+                    <button class="button" type="button">Далее</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="quiz-rail">
+              <div class="quiz-nav">
+                <div class="quiz-nav-head"><p class="quiz-nav-title" id="g-xrl-nav-title">Вопросы</p></div>
+                <div class="quiz-nav-grid" role="group" aria-labelledby="g-xrl-nav-title" data-roving>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 1, отвечен" tabindex="-1">1</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 2, отвечен" tabindex="-1">2</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 3, отвечен" tabindex="-1">3</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 4, отвечен" tabindex="-1">4</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 5, отвечен" tabindex="-1">5</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 6, отвечен" tabindex="-1">6</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 7, отвечен" tabindex="-1">7</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 8, отвечен" tabindex="-1">8</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 9, отвечен" tabindex="-1">9</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 10, отвечен" tabindex="-1">10</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 11, отвечен" tabindex="-1">11</button>
+                  <button class="quiz-nav-item" type="button" data-answered="true" aria-label="Вопрос 12, отвечен" tabindex="-1">12</button>
+                  <button class="quiz-nav-item" type="button" aria-current="step" aria-label="Вопрос 13, без ответа" tabindex="0">13</button>
+                  <button class="quiz-nav-item" type="button" aria-label="Вопрос 14, без ответа" tabindex="-1">14</button>
+                  <button class="quiz-nav-item" type="button" aria-label="Вопрос 15, без ответа" tabindex="-1">15</button>
+                  <button class="quiz-nav-item" type="button" aria-label="Вопрос 16, без ответа" tabindex="-1">16</button>
+                  <button class="quiz-nav-item" type="button" aria-label="Вопрос 17, без ответа" tabindex="-1">17</button>
+                  <button class="quiz-nav-item" type="button" aria-label="Вопрос 18, без ответа" tabindex="-1">18</button>
+                  <button class="button" type="button" data-variant="outline" data-size="sm" tabindex="-1">К отправке</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="gallery-note">.quiz[data-layout="rail"] (an exam on a lesson with no environment, desktop): the .quiz is at most 46rem + space-8 + 17rem (65rem) wide and is not centred itself: from 1024px the lesson column of a data-environment="none" lesson is centred at --lesson-column-max (65rem), and the quiz starts at that column's left edge, so the intro, the strip, the card and the rail share one left edge; .quiz-body holds .quiz-main (the sticky strip first, then the question card, the summary or the result; at most 46rem) and .quiz-rail (the navigator, 17rem, sticky space-3 below --quiz-sticky-top, level with the strip's label). Below a 64rem quiz the rail falls under the question; without data-layout the same markup stacks. Shown in a 68rem box that scrolls sideways; the flag toggle and squares 19-35 are left out for size.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: pre-send summary (from #517)</h3>
+    <div class="quiz" lang="ru">
+      <section class="question-card" aria-labelledby="g-sum-heading">
+        <div class="quiz-summary-head">
+          <h4 id="g-sum-heading" tabindex="-1">Перед отправкой</h4>
+          <button class="button" type="button" data-variant="secondary" data-size="sm">Назад</button>
+        </div>
+        <div class="quiz-summary-retry">
+          <p>Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.</p>
+          <button class="button" type="button" data-variant="outline" data-size="sm">К вопросу 1</button>
+        </div>
+        <div class="alert" data-variant="destructive" id="g-sum-errors" role="group" tabindex="-1" aria-labelledby="g-sum-errors-title">
+          <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+          <p class="alert-title" id="g-sum-errors-title">Ответьте на все вопросы: осталось 2</p>
+          <ul class="alert-links" role="list">
+            <li><button class="button" type="button" data-variant="link">Вопрос 5 из 35: выберите ответ</button></li>
+            <li><button class="button" type="button" data-variant="link">Вопрос 14 из 35: выберите два варианта, сейчас выбран один</button></li>
+          </ul>
+        </div>
+        <div class="quiz-summary">
+          <h5 id="g-sum-flagged">Отмечены: 2</h5>
+          <ul class="quiz-summary-list" role="list" aria-labelledby="g-sum-flagged">
+            <li><button class="button" type="button" data-variant="link">Вопрос 3 из 35</button></li>
+            <li><button class="button" type="button" data-variant="link">Вопрос 13 из 35</button></li>
+          </ul>
+        </div>
+        <div class="quiz-summary-send">
+          <button class="button" type="button">Отправить ответы</button>
+        </div>
+      </section>
+    </div>
+    <p class="gallery-note">The pre-send summary on a .question-card: .quiz-summary-head (the heading "Перед отправкой" at text-lg and "Назад", secondary sm, on one wrapping row), .quiz-summary-retry (the retry line and "К вопросу 1"), the error summary Alert whose .alert-links entries are link Buttons that flow into rows and wrap in a narrow pane, the .quiz-summary lists, then .quiz-summary-send (a shown send error Alert stretches it; the button keeps its own width).</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: score bar and domain bars (from #517)</h3>
+    <div class="quiz" lang="ru">
+      <div class="quiz-score">
+        <p class="quiz-score-line">Верно 31 из 35. <span class="quiz-score-need">Нужно 27.</span></p>
+        <div class="score-bar" data-outcome="passed" aria-hidden="true" style="--progress-value: 88.57%; --mark-value: 77.14%">
+          <div class="progress"><span class="progress-indicator"></span></div>
+          <span class="score-bar-mark"><span class="score-bar-mark-label">27</span></span>
+        </div>
+      </div>
+      <div class="quiz-score">
+        <p class="quiz-score-line">Верно 22 из 35. <span class="quiz-score-need">Нужно 27.</span></p>
+        <div class="score-bar" aria-hidden="true" style="--progress-value: 62.86%; --mark-value: 77.14%">
+          <div class="progress"><span class="progress-indicator"></span></div>
+          <span class="score-bar-mark"><span class="score-bar-mark-label">27</span></span>
+        </div>
+      </div>
+      <div class="stack">
+        <h4 class="gallery-h3">По доменам</h4>
+        <ul class="domain-bars" role="list">
+          <li class="domain-bar"><span class="domain-bar-text"><span>Agent SDK Construction and Hooks<span class="sr-only-inline">:</span></span> <span class="domain-bar-value">верно 8 из 9</span></span><div class="progress" aria-hidden="true" style="--progress-value: 88.89%"><span class="progress-indicator"></span></div></li>
+          <li class="domain-bar"><span class="domain-bar-text"><span>Messages API Mechanics<span class="sr-only-inline">:</span></span> <span class="domain-bar-value">верно 6 из 7</span></span><div class="progress" aria-hidden="true" style="--progress-value: 85.71%"><span class="progress-indicator"></span></div></li>
+          <li class="domain-bar"><span class="domain-bar-text"><span>Prompt and Context Engineering<span class="sr-only-inline">:</span></span> <span class="domain-bar-value">верно 5 из 7</span></span><div class="progress" aria-hidden="true" style="--progress-value: 71.43%"><span class="progress-indicator"></span></div></li>
+          <li class="domain-bar" data-tone="warning"><span class="domain-bar-text"><span>Tool Design and MCP<span class="sr-only-inline">:</span></span> <span class="domain-bar-value">верно 3 из 6</span></span><div class="progress" aria-hidden="true" style="--progress-value: 50%"><span class="progress-indicator"></span></div></li>
+        </ul>
+      </div>
+    </div>
+    <p class="gallery-note">.quiz-score: .quiz-score-line (text-2xl 600, the line "Верно C из Q. Нужно K.") and .score-bar (aria-hidden): Progress at space-3 with --progress-value = C/Q, the pass-mark .score-bar-mark at --mark-value = K/Q with "K" under it. data-outcome="passed" fills it --success; a failed score fills it --muted-foreground, so it does not repeat the --primary strip. "Нужно K." is a .quiz-score-need span and never splits. Domain breakdown (pass or close, only with domains): h3 "По доменам", ul.domain-bars, each row "&lt;title&gt;: верно X из Y" (one text run, the value in .domain-bar-value; the colon in a .sr-only-inline span, read but not drawn) over an aria-hidden Progress, space-1-5 tall. A domain below the pass share K/Q takes data-tone="warning" on the li and fills --warning; the others fill --primary.</p>
+  </div>
+
+  <div class="gallery-section">
+    <h3>Composition: review switch and review cards (from #517)</h3>
+    <div class="quiz" lang="ru">
+      <div class="toggle-group" role="group" aria-label="Показать">
+        <button class="toggle" type="button" role="radio" aria-checked="false" tabindex="-1">Неверные: 4</button>
+        <button class="toggle" type="button" role="radio" aria-checked="true" tabindex="0">Все вопросы: 35</button>
+      </div>
+      <div class="question-card">
+        <div class="question">
+          <h4 id="g-xr2-heading">Вопрос 2 из 35 <span class="verdict"><span class="status-icon" data-status="destructive" aria-hidden="true"></span>Неверно</span></h4>
+          <div class="prose"><p>Какое изменение цикла исправляет падение обработчика напрямую?</p></div>
+          <ul class="review-options" role="list">
+            <li class="review-option" data-verdict="wrong"><span class="choice-indicator" data-type="radio" data-checked="true" aria-hidden="true"></span><span class="review-option-body"><span class="choice-text">Перехватить исключение и отправить пустую строку как <code>tool_result</code></span><span class="review-marks"><span class="review-mark"><span class="status-icon" data-status="chosen" aria-hidden="true"></span>Ваш ответ</span></span></span></li>
+            <li class="review-option" data-verdict="correct"><span class="choice-indicator" data-type="radio" aria-hidden="true"></span><span class="review-option-body"><span class="choice-text">Вернуть <code>tool_result</code> с <code>is_error: true</code> и текстом ошибки</span><span class="review-marks"><span class="review-mark"><span class="status-icon" data-status="success" aria-hidden="true"></span>Верный ответ</span></span></span></li>
+            <li class="review-option"><span class="choice-indicator" data-type="radio" aria-hidden="true"></span><span class="review-option-body"><span class="choice-text">Вернуть текст ошибки обычным содержимым <code>tool_result</code></span></span></li>
+          </ul>
+          <div class="explanation">
+            <h5 class="gallery-h4">Пояснение</h5>
+            <div class="prose"><p>Результат возвращается модели как <code>tool_result</code> с <code>is_error: true</code>, и цикл идёт дальше.</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="question-card">
+        <div class="question">
+          <h4 id="g-xr3-heading">Вопрос 3 из 35 <span class="verdict"><span class="status-icon" data-status="success" aria-hidden="true"></span>Верно</span></h4>
+          <div class="prose"><p>Запрос с 1.2M токенов логов падает с "prompt is too long". Что делать команде?</p></div>
+          <div><button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="g-xr3-body">Ответ и пояснение</button></div>
+          <div id="g-xr3-body" hidden><p class="text-sm">Оставить только нужные строки логов.</p></div>
+        </div>
+      </div>
+    </div>
+    <p class="gallery-note">Review switch: ToggleGroup "Показать" ("Неверные: W", "Все вопросы: Q"; not rendered when W is 0). Each review question is a .question-card holding the question block; the verdict sits in the h3 eyebrow in --foreground. Review options are cards: data-verdict="correct" on the option marked "Верный ответ" (2px --success edge), data-verdict="wrong" on a chosen option that is not correct (2px --destructive edge); the marks' words and icons stay the primary cue. A correct question under "Все вопросы": heading, prompt, then the closed Collapsible "Ответ и пояснение".</p>
   </div>
 
   <div class="gallery-section">

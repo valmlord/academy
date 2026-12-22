@@ -32,6 +32,7 @@ const COURSE = new CourseLessons([
     lessonDir: "course-a/01-basics/01-with-workspace",
     workspace: { image: LESSON_IMAGE, starter: "starter" },
     commandChecks: [],
+    rubricChecks: [],
   },
   {
     courseId: "course-a",
@@ -39,6 +40,7 @@ const COURSE = new CourseLessons([
     lessonDir: "course-a/01-basics/02-theory-only",
     workspace: null,
     commandChecks: [],
+    rubricChecks: [],
   },
 ]);
 

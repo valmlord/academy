@@ -37,14 +37,23 @@ describe("signInPath", () => {
 });
 
 describe("isPublicPath", () => {
-  it.each(["/sign-in", "/api/auth/x"])("lets %s through", (pathname) => {
-    expect(isPublicPath(pathname)).toBe(true);
-  });
-
-  it.each(["/", "/courses/a/lessons/b", "/sign-in-x", "/api/authx", "/api"])(
-    "protects %s",
+  it.each(["/sign-in", "/sign-up", "/reset-password", "/api/auth/x"])(
+    "lets %s through",
     (pathname) => {
-      expect(isPublicPath(pathname)).toBe(false);
+      expect(isPublicPath(pathname)).toBe(true);
     },
   );
+
+  it.each([
+    "/",
+    "/courses/a/lessons/b",
+    "/sign-in-x",
+    "/sign-up-x",
+    "/reset-password/x",
+    "/account",
+    "/api/authx",
+    "/api",
+  ])("protects %s", (pathname) => {
+    expect(isPublicPath(pathname)).toBe(false);
+  });
 });

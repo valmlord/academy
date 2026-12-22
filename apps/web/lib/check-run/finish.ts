@@ -99,10 +99,10 @@ async function decideFinish(
     .set({ status: aggregateAttemptStatus([first, ...rest]), finishedAt: sql`now()` })
     .where(and(eq(attempts.id, run.attemptId), eq(attempts.status, "running")))
     .returning({ status: attempts.status, finishedAt: attempts.finishedAt });
-  // No row updated. The attempt is no longer running when another writer or this writer's own earlier
-  // call, whose COMMIT applied but whose answer was lost, finished it: its stored end stands. If the
-  // attempt was deleted or the UPDATE skipped a row that still reads running, the re-read or the
-  // guard throws and the transaction rolls back.
+  // No row updated. The attempt is no longer running when another writer or this writer's own
+  // earlier call, whose COMMIT applied although the call rejected, finished it: its stored end
+  // stands. If the attempt was deleted or the UPDATE skipped a row that still reads running, the
+  // re-read or the guard throws and the transaction rolls back.
   const decision: FinishDecision =
     updated === undefined
       ? {

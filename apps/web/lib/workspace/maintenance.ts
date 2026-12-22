@@ -96,8 +96,8 @@ export async function decideMaintenance(
       { isolationLevel: "read committed" },
     );
   } catch (error: unknown) {
-    // Only a COMMIT that failed or whose answer was lost can reject after the mark, and the lesson
-    // must not stay marked for it.
+    // Only the COMMIT can reject after the mark, whether it failed or applied, and the lesson must
+    // not stay marked for it.
     release?.();
     throw error;
   }

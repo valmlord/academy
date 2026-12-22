@@ -37,8 +37,8 @@ case $event in
         printf '  %q\n' "$file" >&2
         case $file in
           apps/web/* | packages/db/* | packages/lesson-schema/* | docker-compose.yml | compose.db-port.yaml | \
-            compose.e2e-hold.yaml | .github/workflows/ci.yml | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | \
-            turbo.json | tsconfig.base.json | .nvmrc | .dockerignore | .env.example)
+            compose.e2e-hold.yaml | compose.e2e-workspace-down.yaml | .github/workflows/ci.yml | package.json | \
+            pnpm-lock.yaml | pnpm-workspace.yaml | turbo.json | tsconfig.base.json | .nvmrc | .dockerignore | .env.example)
             run=true
             ;;
         esac

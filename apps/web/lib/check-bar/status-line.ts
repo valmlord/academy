@@ -109,11 +109,13 @@ const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
 
 /**
  * checks.md "Run composition": S3 (finished, not passed) or S12 (passed, a run would include no
- * check), only on a lesson with a counted check.
+ * check), only on a lesson with a counted check. Since #36 also a started lesson whose run would
+ * include no check while it is not finished: every run check is passed or closed and only the quiz,
+ * which never joins a run, is open. A refused press there would otherwise read as a runner error.
  */
 export function isNothingToRun(state: CheckStateView): boolean {
   if (state.countedCount === 0) return false;
-  return state.outcome === "not-passed" || (state.outcome === "passed" && !state.hasNextRun);
+  return state.outcome === "not-passed" || (state.outcome !== "not-started" && !state.hasNextRun);
 }
 
 /** The notes of summary 7 and of summary 5's second form, in checks.md's order. */
@@ -218,14 +220,17 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
 
 /**
  * B29 after B28: the first read that succeeds sets summary 6 or 5 when it shows nothing to run and
- * nothing else decides the line: a visibility or restore read that finds no run going, published
- * from idle to idle. On every other path of a first read the line is already decided:
+ * nothing else decides the line: a visibility, restore or retry read that finds no run going,
+ * published from idle to idle. On every other path of a first read the line is already decided:
  * - the refusal read (from starting) and the end read (from ending) report a status;
- * - a refusal, end, visibility or restore read that finds a run going reports `running`;
+ * - a refusal, end, visibility or restore read that finds a run going reports `running`, and so
+ *   does a retry read in idle;
  * - an attach read (after a start answer, an attach or a confirmed reconnect) publishes the view
  *   only, while the line holds the `running` status that came with it or a later status;
- * - a visibility read in a reconnect phase (summary 3) reports `running` or `ended`, or, when no
- *   run has finished, publishes the view only and summary 3 stays.
+ * - a retry read in starting, following, reconnecting or ending publishes the view only: the line
+ *   holds summary 1 or 2, or the pending start answer or end read sets it;
+ * - a visibility or retry read in a reconnect phase (summary 3) reports `running` or `ended`, or,
+ *   when no run has finished, publishes the view only and summary 3 stays.
  */
 export function firstReadLine(previous: CheckBarView, next: CheckBarView): StatusLine | null {
   if (previous.state !== null || next.state === null) return null;

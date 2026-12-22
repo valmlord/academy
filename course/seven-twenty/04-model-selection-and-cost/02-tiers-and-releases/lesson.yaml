@@ -1,0 +1,46 @@
+id: ccd-tiers-releases
+title: "Выбор модели по качеству, задержке и цене, переход между релизами"
+type: quiz
+outcomes:
+  - "Для заданных требований к качеству, задержке и цене выбирает модель и стратегию (с дорогой вниз или с дешёвой вверх, effort до смены модели, связка моделей) и планирует переход между моделями и релизами: регрессионный eval до смены id, пересчёт токенов, явный effort, снапшоты и жизненный цикл моделей."
+estimatedMinutes: 30
+status: ready
+prerequisites:
+  - ccd-generation-mechanics
+sources:
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Model Tier Selection and Release Planning"
+    url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Models overview (линейка, цены, задержка, thinking и effort по умолчанию)"
+    url: https://platform.claude.com/docs/en/models/overview
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Choosing a model (две стратегии, матрица выбора, решение о смене модели, Combine models)"
+    url: https://platform.claude.com/docs/en/about-claude/models/choosing-a-model
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Model IDs and versioning (dateless id как снапшот, алиасы до 4.6, serving infrastructure)"
+    url: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Model deprecations (жизненный цикл, 60 дней, 404, аудит использования)"
+    url: https://platform.claude.com/docs/en/about-claude/model-deprecations
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Effort (Recommended effort levels: Opus 5.5, Sonnet 5.5)"
+    url: https://platform.claude.com/docs/en/build-with-claude/effort
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Thinking (thinking по умолчанию по моделям)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Pricing (цены моделей, токенизатор, Cost optimization strategies)"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checkedAt: "2026-12-17"
+  - title: "Claude API Docs: Token counting (пересчёт под модель)"
+    url: https://platform.claude.com/docs/en/build-with-claude/token-counting
+    checkedAt: "2026-12-17"
+checks:
+  - id: tiers-releases-quiz
+    title: "Квиз: выбор модели, снапшоты, переход между релизами, жизненный цикл"
+    kind: quiz
+    file: quiz.yaml
+    passScore: 0.8
+    weight: 1
+    attempts:
+      limit: 3

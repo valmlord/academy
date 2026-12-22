@@ -582,6 +582,44 @@ read reads no course); item 8 (a read takes no lock and makes no Docker call); i
     (ADR-0007 item 7)."
 
 Checked and unchanged: items 3, 6, 11, 14 and 15.
+- #75 (Proposed), 2026-12-15. A lesson's `bug-hunt` check runs through the check route as a platform command check
+  (ADR-0002 item 12 as amended by #75). Proposed until Stepan accepts it in the #75 PR; the text above stays, and the
+  text here wins once accepted.
+  - Item 6, the row added by #199, "404 `check-not-found`, the lesson has no command check with that id" reads "404
+    `check-not-found`, the lesson has no command or bug-hunt check with that id".
+  - Item 14 as added by #199: "`check-not-found` when the lesson has no command check of that id" reads
+    "`check-not-found` when the lesson has no command or bug-hunt check of that id"; "`checks-missing` (the lesson's
+    `checks/` could not be read or was refused)" reads "`checks-missing` (the lesson's `checks/` or, for a bug-hunt
+    check, its answer key or the platform grader could not be read or was refused)"; "the check, `timeoutSec` from
+    `started`" reads "the check, `timeoutSec` from `started` (30 s for a bug-hunt check, which has no
+    `timeoutSec`)".
+- #37 (Proposed), 2026-12-15. A rubric check runs the mentor through the check route of item 14; how its exec runs is
+  ADR-0002 item 12 as amended by #37, how web maps its end ADR-0007 as amended by #37. Proposed until Stepan accepts it
+  in the #37 PR. The contract below is costly to change: web parses the `stdout` of a rubric check's `exit` line, so
+  a change to its shape or to the three verdict fields needs a matching change in web and an amendment here.
+  - Item 6, the #199 row "404 `check-not-found`, the lesson has no command check with that id", as amended by #75,
+    reads "404 `check-not-found`, the lesson has no command, bug-hunt or rubric check with that id".
+  - Item 14 as amended by #199, "the check (404 `check-not-found` when the lesson has no command check of that id)",
+    as amended by #75, reads "the check (404 `check-not-found` when the lesson has no command, bug-hunt or rubric
+    check of that id; a command or bug-hunt check of the id is taken before a rubric check of it)".
+  - Item 14 gains, after the list of lines: "A rubric check id (#37) is a valid `:checkId`. Its run is the mentor
+    (ADR-0002 item 12, Mentor exec): the same slot, lock, keepalive, `started` line, bounds, cleanup and slot trust as
+    a command check, with these differences. Its `timeoutSec` is the service's 600 s, not a lesson value. Its checks
+    tar holds only the lesson's rubric file; a rubric path that names no file of `checks/` ends `not-started` with
+    stage `checks-missing`. The `stdout` of its `exit` line is the agent CLI's one result JSON (`--output-format
+    json`), with every occurrence of the agent key and of the key's JSON-string form replaced by ADR-0013 item 5's
+    marker before the line leaves the service. Its `exitCode` is the CLI's and may be non-zero with the full JSON on
+    stdout (1 on an API error, measured on CLI 2.1.311), so web reads the JSON, not the code. The CLI puts the verdict
+    into the result's `structured_output`, validated against the JSON schema the service passes: an object with
+    exactly `passed` (boolean), `score` (number from 0 to 1) and `feedback` (string of 1 to 2000 characters). The
+    other ends (`timeout-kill`, `no-result`, `container-ended`, `service-stop`, `not-started`) are the same as for a
+    command check."
+  - Item 14 as amended by #199, "Beyond the `stdout` of an `exit` line, no line carries stderr, `checks/` content,
+    the `run` text, Docker's text or a path (item 6)." stays: for a rubric check that `stdout` is the CLI's result
+    JSON as above, whose free text the model writes; the service changes nothing in it but the key.
+
+Checked and unchanged: item 3 (the route and its errors are the same), item 8 (a mentor run takes the lock as a
+command check does), item 9 (the run moves the idle window the same way), item 11 (the service records no result).
 
 - #462 (Proposed), 2026-12-15. A capture reads through a helper container (ADR-0013 item 10). Proposed until
   Stepan accepts it in the #462 PR. No route, field or error code changes. The last sentence of #344's item 8 text

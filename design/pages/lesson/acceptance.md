@@ -61,6 +61,23 @@ quiz check `models-effort-quiz` is not listed anywhere (R6, A19), so the v1 coun
 but `#state-quiz`, the `#state-quiz-*` states, `#state-history-quiz` and `#state-history-quiz-open` draws this
 release.
 
+**Exam screen (#517).** The quiz states draw the exam screen of `quiz.md` "Views and navigation (#517)" and
+"Review list (#517)" with the markup of `design/system/README.md` "Exam screen (#517)". The page script builds
+the question blocks, navigator buttons, summary lists and review cards from its `QUIZ_SETS` data, so read them
+in the browser's DOM, not in the HTML source. The new states use mock exam A as **sample data**
+(`course/seven-twenty/09-mock-exams/01-mock-exam-a/quiz.yaml`, 35 questions, K 27, prompts and explanations
+shortened) inside this lesson's page. Its time limit (60 minutes), its domains (the eight of `theory.md`
+"Разбор по доменам", each question's from its explanation) and `selectCount` 2 on every `multiple` question
+are sample values pending the ADR (Open question 15). In the mock exam A states the other tabs show that
+lesson's own sample content: a short Теория and Задание, the Проверки tab without a run indicator, the one
+quiz check row "Квиз: пробный экзамен A", and the check bar with "Пройти квиз" (AC131). The lesson header
+is mock exam A's too: `<title>`, h1 and the current crumb its `lesson.yaml` `title`, the course and module
+crumbs the `course.yaml` and `module.yaml` titles of `seven-twenty` and `09-mock-exams`, the Badge "квиз",
+"около 85 мин" and its one outcome, shortened. Prototype only: a quiz
+state loaded by its hash starts scrolled to the Квиз panel (a question view to its header strip, or to the
+panel top where the pane cannot scroll that far; `#state-quiz-review-all` to the switch); the app keeps the
+scroll as the learner left it.
+
 **Several courses (from #220, #218).** Every state except `#state-m0` draws #220 (its States label starts
 "#220, "; its release words stay): the top bar is `ia.md` A218-3 ("Академия", "Главная", the user menu; no
 "Курс", `aria-current` on neither link), and the breadcrumb is A218-8, its first crumb the course name
@@ -74,7 +91,7 @@ course error is the catalog's `#state-course-error` until #220 and, from #220 ([
 `#state-root-error`, the same composition with the A218-3 top bar and no "Другие курсы"; a pointer here, not
 a link.
 
-**From #36, the 30 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
+**From #36, the 31 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
 lesson: `models-effort-quiz` "Квиз: effort, поверхности и локальные модели", 6 questions in file order (2
 `multiple`), K = 5 (`passScore` 0.8, task.md "нужно 5 верных"), the limit 3 drawn as known (task.md "Квиз: не
 больше 3 попыток"; the server reports it from #68), and the quiz check counted, so the counts are "из 2".
@@ -227,7 +244,7 @@ every other state draws a release before #40 and keeps the one-tab list (`ia.md`
 existing state with the Редактор panel its environment state gives (F12 "States of the Редактор panel"):
 `#state-editor-terminal-selected`, `-loading`, `-ready`, `-focused` and `-not-responding` the page of
 `#state-terminal-focused` (environment running, no note, tab Теория), `-env-stopped` of `#state-stopped`,
-`-session-expired` of `#state-session-expired` (its "Проверить" stays enabled: no request of the bar was answered 401, B35), `-one-pane` of `#state-one-pane-env`; below 1024 px each shows
+`-session-expired` of `#state-session-expired` (its "Проверить" stays enabled: no request of the bar was answered 401, B35; its "Действия" items stay enabled too: no request of theirs was answered 401, B37), `-one-pane` of `#state-one-pane-env`; below 1024 px each shows
 "Окружение". **Sample data:** the editor is a static placeholder document in the frame's `srcdoc`
 (`body.editor-mock`, README "Environment frames"): VS Code's file tree of the starter (`README.md`,
 `cards.json`, `routing.json`, as `ls` lists it in the terminal) and `routing.json` open, with the card
@@ -241,10 +258,11 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 
 | Step | Element (`data-step`) | Shown in |
 |------|-----------------------|----------|
-| F2.1 | the session Alert inside the `role="alert"` container of "Уведомления" | `#state-session-expired` |
+| F2.1 | the session Alert inside the `role="alert"` container of "Уведомления" | `#state-session-expired`; after a press answered 401 (`ia.md` R2 "A press answered 401") `#state-actions-session-expired` (B37) and `#state-quiz-session-expired-send` (B36) |
 | F2.4 | the left-pane tab list (the restored tab comes from `?tab=`, which each selection rewrites) | every state |
 | F3.1 | the user menu button (shows the email) | every state; open in `#state-user-menu` |
 | F3.2 | the menu item "Выйти" (link to sign-in, which shows "Вы вышли", F3.3) | `#state-user-menu` |
+| F26.1 | the menu item "Аккаунт" (from #223, link to `/account`) | `#state-user-menu` |
 | F6.2 | the prerequisite Alert above the tabs | `#state-prerequisite` |
 | F6.3 | the lesson link inside it | `#state-prerequisite` |
 | F7.1 | the lesson header: h1, type Badge, "около N мин", "Чему научитесь" | every state |
@@ -267,7 +285,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F10.2 | "Продолжить работу" | `#state-idle-warning` |
 | F10.3 | the terminal area while stopped (status text in the status bar) | `#state-stopped` |
 | F10.4 | "Запустить снова" | `#state-stopped`, `#state-limits` |
-| F11.1 | "Действия" | open in `#state-actions-open` |
+| F11.1 | "Действия" | open in `#state-actions-open`; its items `aria-disabled` "Сначала войдите снова" in `#state-actions-session-expired` (B37, from #486) |
 | F11.2 | the item "Перезапустить окружение" | `#state-actions-open` |
 | F11.3 | the AlertDialog "Сбросить рабочую папку?" | `#state-reset-dialog` |
 | F11.4 | "Сбросить" in the dialog | `#state-reset-dialog`; result `#state-reset-done` |
@@ -289,7 +307,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F14.4 | S3: the reason "Проверки завершены" of the `aria-disabled` "Проверить" (status "Урок завершён: не пройден. Пройдено: 0 из 1"); a passed lesson whose added check closed: the end text "Урок пройден. Пройдено: 1 из 2. Закрытых проверок: 1" in the check bar status (the F13.4 element) with "Проверить" enabled | `#state-closed`, `#state-closed-limit-unknown`; mixed outcome in `#state-mixed`; `#state-passed-check-closed` |
 | F15.1 | the quiz header ("Нужно 5 из 6", the attempt line, the last-attempt warning) | `#state-quiz` and every `#state-quiz-*` state with questions; the warning in `#state-quiz-last-attempt`, `-notice-two-pane`, `-refused`, `-sending-last`, `-sending-refused` (from #36) |
 | F15.2 | the radio group of question 1 | `#state-quiz`, `#state-quiz-partial` and every state with inputs (from #36) |
-| F15.3 | "Отправить ответы" | `#state-quiz`; blocked in `#state-quiz-blocked`; busy in `#state-quiz-sending`, `-sending-failed`, `-sending-last`, `-sending-refused`, `-sending-limit-unknown` (from #36) |
+| F15.3 | "Отправить ответы" | `#state-quiz`; blocked in `#state-quiz-blocked`; busy in `#state-quiz-sending`, `-sending-failed`, `-sending-last`, `-sending-refused`, `-sending-limit-unknown`; `aria-disabled` "Сначала войдите снова" after its own 401 in `#state-quiz-session-expired-send` (B36) (from #36) |
 | F15.4 | the failed result block "Верно 4 из 6. Нужно 5." | `#state-quiz-failed`; also `#state-quiz-last-attempt`, `-limit-unknown` (from #36) |
 | F15.5 | the passed result block "Квиз пройден" (the review follows it) | `#state-quiz-passed`; closed review in `#state-quiz-closed` (from #36) |
 | F15.6 | the quiz check row "Закрыта: не пройдено" | `#state-quiz-row-closed`, `#state-quiz-closed`, `#state-quiz-refused-closed` (from #36) |
@@ -306,7 +324,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #36) |
 | F19.3 | the expanded disclosure button of "№ 3" (collapses it, focus stays) | `#state-history-open` |
 | F22.1 | the breadcrumb `nav` "Навигация", its first crumb the course name (A218-8) | `#state-theory` (from #220: every state but `#state-m0`) |
-| F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0`) |
+| F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0` and the mock exam A states, whose course crumb is the sample course's, with no id) |
 
 F13.6 (mentor, D3) is drawn only in the 20 `#state-mentor-*` states, from #37 (`ia.md` A71-12; the F16
 and F17 rows above). No other state draws a mentor or hint control, a review block, a score line or a
@@ -321,6 +339,10 @@ any release designed so far (`ia.md` A71-11).
 ## Status
 
 Status: ready
+
+The #517 changes (exam screen; the reading view's line tabs and spacing) bind the follow-up dev task. The
+timer, the domain breakdown and "Выбрано P из S" render only when their field exists, so the ADR items of
+Open question 15 gate those pieces and nothing else.
 
 The #71 additions (the `#state-mentor-*` states and every row, Copy line and AC tagged "from #37")
 bind #37 only; what binds #34, #35 and #36 is unchanged. Open questions 12 and 13 are recorded with the
@@ -341,6 +363,14 @@ The #406 changes (`checks.md` B28-B35, summary 8, "Result stream connections" an
 #35 with the rest of the history. No state was added for them: each reuses a drawn composition with other text
 and is specified by AC113-AC115; since #444 `#state-session-expired` draws B35's end state with no run followed, so its "Проверить" starts no run, and AC29's recorded counts are of the prototype before that. Which of #408, #409 and #410
 builds each part is asked in `ia.md` FU36 Q3.
+
+The #456 changes (`ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401), rows B35-B38;
+`lesson-environment.md` A456-1 to A456-5) add two states: `#state-actions-session-expired` (B37, from #486, FU39)
+and `#state-quiz-session-expired-send` (B36, from #36). The re-set of an alert that showed at the press binds
+#458 (FU38) for every row; the "Действия" items, the status bar actions and "Продолжить работу" bind #486; the
+quiz send binds #36. AC116-AC125 hold them, each marked with what it waits for. What binds #34-#37 otherwise is
+unchanged. Counts recorded before #456 (states measured, quiz states, names) are of the prototype before
+these two states and were not measured again.
 
 ## Purpose
 
@@ -416,7 +446,7 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 
 | shadcn | Usage |
 |--------|-------|
-| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`). From #40: "Перезагрузить редактор" (default sm, in the Редактор panel, not the status bar) |
+| Button | course error "Повторить" (secondary, sm); the history's "Повторить" (secondary, sm, from #35); "Проверить" (default; `aria-disabled` variants), "К окружению" (outline), the check bar's "Переподключиться" (outline, in the place of "К окружению"), "Открыть результаты" (ghost), status actions (default sm), "Подробности" (ghost sm, in the status bar and in a check row panel), "Действия" (outline sm), "Копировать" (ghost sm), "Сбросить" (destructive), "Запустить" (default, budget confirmation), "Отмена" (outline), "Показать все" (link). From #36: "Отправить ответы" (default, secondary while the retry line shows with "К вопросу 1" as the default, AC131; busy variant `aria-busy` plus `aria-disabled`, Spinner, "Отправляем..."), "Пройти квиз" (outline sm, after the counter in the quiz check row panel), "Открыть квиз" (default sm, in the quiz notice), the quiz load error's "Повторить" (secondary sm). From #37: the review's "Повторить" (secondary, sm, in the destructive Alert's `.alert-actions`). From #40: "Перезагрузить редактор" (default sm, in the Редактор panel, not the status bar) |
 | Alert | session expired (destructive) and idle warning (default) in "Уведомления"; prerequisite (warning); text load error (destructive, its title an h2, `tabindex="-1"`); course load error (destructive, static, its title is the h1, as on the catalog). From #36: the quiz notice in "Уведомления" (default, info icon, sm "Открыть квиз", the idle warning's composition, no role of its own); the quiz load error (destructive, plain: no role, no `tabindex` on the Alert; its title an h3, `tabindex="-1"`; the quiz load status container beside it); the result block, the error summary (destructive, with `ul.alert-links`) and the send error (destructive) as focusable messages (`role="group" tabindex="-1" aria-labelledby` the title, `aria-describedby` the lines), never `role="alert"`: the app's `Alert` renders `role="alert"` by default (`ui/alert.tsx:36`) and is overridden as sign-in and `notifications.tsx` (its `Alert` with `role={undefined}`) do |
 | DropdownMenu | user menu; "Действия" with two items, their `aria-disabled` variants with a reason line, and the checkbox item "Режим для экранного диктора". **"Действия" is built modal**, as the user menu is: from `apps/web/components/ui/dropdown-menu.tsx` without `modal={false}` (Radix `DropdownMenu` defaults to `modal = true`: focus trap and `hideOthers`). The quiz "Away" rule rests on it (`quiz.md` "Away"); a non-modal "Действия" needs that table re-read in a DESIGN task |
 | RadioGroup, Checkbox (from #36) | the quiz groups: `role="radiogroup"` for `single`, `role="group"` of checkboxes for `multiple`, each named by its question `h3` and described by the prompt, the note and the error (`.choice-group`, `label.choice`); boundaries on `--input`, never `--border` (`design/system/README.md`); the locked look while sending |
@@ -429,7 +459,8 @@ holds, in DOM order, region "Урок" (left pane), region "Проверка" (c
 | ScrollArea | each pane |
 | AlertDialog | "Сбросить рабочую папку?" (destructive action "Сбросить"); the budget confirmation "Потратить до $N с вашего ключа API?" (from #37 / #39; default action "Запустить", the checks in `.alert-dialog-list` after the description, both named by `aria-describedby`) |
 | Spinner | creating / starting, running check; the busy "Отправляем..." (from #36); "Загружаем редактор" (from #40) |
-| Skeleton | the quiz loading state (from #36): the blocks after the panel heading and the quiz load status container, `aria-hidden="true"` (`quiz.md:257-260`, items 3-8) |
+| Skeleton | the quiz loading state (from #36): the blocks after the panel heading and the quiz load status container, `aria-hidden="true"` (`quiz.md` "Quiz panel, in DOM order" items 3-5; the navigator, item 6, is not rendered while loading) |
+| Exam screen (#517) | README "Exam screen (#517)": header strip with Progress (`aria-hidden`) and the quiz clock, `.question-card` with option cards and the footer, Toggle "Отметить вопрос", the navigator, the pre-send summary (on a `.question-card` surface), score bar, domain bars, ToggleGroup "Показать", review cards, Collapsible "Ответ и пояснение"; the lesson tab list in the line variant |
 | Kbd | the key hint |
 | Tooltip | the split handle |
 | Separator | menu separators |
@@ -513,7 +544,7 @@ enabled, status line empty), tab Теория.
 | `#state-no-theory` | no Теория tab; opens on Задание |
 | `#state-no-sources` | no "Источники" block |
 | `#state-prerequisite` | F6.2 warning Alert above the tabs |
-| `#state-session-expired` | F2.1 in "Уведомления"; the check bar after its own request was answered 401 with no run followed (B35, #444): the line empty, "Проверить" `aria-disabled` "Сначала войдите снова" |
+| `#state-session-expired` | F2.1 in "Уведомления"; the check bar after its own request was answered 401 with no run followed (B35, #444): the line empty, "Проверить" `aria-disabled` "Сначала войдите снова"; the "Действия" items stay enabled, because no request of theirs was answered 401 (each control learns only from its own requests, `ia.md` R2 "A press answered 401", B37) |
 | `#state-user-menu` | F3.1 menu open |
 | `#state-m0` | M0 lesson: "Урок" only, full width, Теория and Задание, the M0 line; no check bar, no Проверки, no "Окружение"; a release before #220, so the top bar "Академия", "Главная", "Курс" and the crumb "Курс" (until #220; replaced by `ia.md` A218-3 and A218-8) |
 | `#state-env-creating` / `#state-env-starting` | "Создаём окружение" / "Запускаем окружение", spinner, timer; "Проверить" `aria-disabled` "Окружение запускается, проверка станет доступна после запуска"; "Действия" items `aria-disabled` "Доступно, когда окружение работает" |
@@ -535,6 +566,7 @@ enabled, status line empty), tab Теория.
 | `#state-actions-open` | "Действия" open, items enabled |
 | `#state-actions-check-running` | items `aria-disabled` "Дождитесь окончания проверки" (a run is going) |
 | `#state-actions-not-running` | items `aria-disabled` "Доступно, когда окружение работает" (starting) |
+| `#state-actions-session-expired` | from #486 (`ia.md` R2 "A press answered 401", B37): "Перезапустить окружение" was answered 401, then the learner opened "Действия" again. F2.1 in "Уведомления"; both items `aria-disabled` with "Сначала войдите снова" as the item's second line (`aria-describedby`), whichever item was pressed (`lesson-environment.md` A456-4); the status bar on the text of the current state at the answer, here "Окружение работает" with no note and no status action (A456-2); the terminal frame as running (the connection was kept, A456-3); "Проверить" enabled, because no request of the bar was answered 401. The way there (the starting text from the press, the alert, then the status text one gap later) is timing and not drawn: AC117-AC121, AC125 |
 | `#state-reset-dialog` | AlertDialog, focus on "Отмена" |
 | `#state-reset-done` | new session, note "Рабочая папка сброшена" |
 | `#state-checks-before` | Проверки: the row "Не запускалась" and "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (before #35 the tab's own empty state; from #35 the same text is the history's first empty form under the h3 "История попыток", `#state-history-empty`) |
@@ -626,7 +658,8 @@ the check bar is before any run (status line empty, "Проверить" enabled
 "Не запускалась" and the quiz check row, "Уведомления" is empty, and the limit is known (3). Under the rows
 Проверки shows "Попыток пока нет. Нажмите "Проверить", когда будете готовы." only in the states whose quiz
 row reads "Ответы не отправлялись" (`#state-quiz`, `#state-quiz-loading`, `-partial`, `-blocked`, `-blocked-one`,
-`-sending`, `-row`, `-send-error`, `-load-error`, `-load-error-fails-again`, `-session-expired`, `-restored`,
+`-sending`, `-row`, `-send-error`, `-load-error`, `-load-error-fails-again`, `-session-expired`,
+`-session-expired-send`, `-restored`,
 `-code`,
 `-notice-send-error`); every other quiz state shows no text there (`quiz.md` "Empty states", AC41). These
 states draw #36 without #35. With #35 shipped, Проверки in each of them also holds F19 below the rows: the
@@ -634,31 +667,50 @@ empty text of F19 while no record exists (every `command` row "Не запуск
 отправлялись"), and after an answered send its quiz attempt record, which the re-read after the send lists in
 the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-history-quiz`).
 
+Since #517 each state shows one view (the rows below keep the content; where a row says "above the
+questions" or lists every question, read the view): question 1 in `#state-quiz`, `-row`; question 4 in
+`-partial`, `-restored` (question 2 flagged); question 2 of 8 in `-code`; the pre-send summary in
+`-blocked`, `-blocked-one`, every `-sending*`, `-send-error`, `-session-expired*`, `-notice-send-error`, and
+under the result block in `-failed`, `-last-attempt`, `-limit-unknown`, `-refused`, `-answered-away`,
+`-notice-two-pane`, `#state-history-quiz*`; the review on "Неверные" in `-passed`, `-closed`, `-refused-closed`,
+`-row-closed`, `-passed-after-run`, `-closed-finished`, `-notice-env`, `#state-mentor-quiz-*`. The navigator
+follows the view in every open state; every score line reads "Верно C из Q. Нужно K." over the score bar.
+
 | Anchor | What it shows |
 |--------|---------------|
-| `#state-quiz-loading` | the panel heading (the check `title`) and the quiz load status container (present and empty) stay; the header and everything after it (`quiz.md` "Quiz panel, in DOM order" items 3-8) are six Skeleton blocks (`aria-hidden`); the panel has `aria-busy="true"`; no focus move. Only when #36 loads the quiz on the client |
+| `#state-quiz-exam` | #517, sample data, a lesson with no environment (mock exam A has no `workspace`): one pane at full width, no check bar while Квиз is selected and the check bar with "Пройти квиз" on Теория, Задание and Проверки, the rail layout (navigator beside the question at 1440 px, under it at 375 px), the sticky strip; question 13 of 35 answered and flagged ("Отметить вопрос" pressed), "Отвечено 12 из 35", questions 7 and 13 flagged, question 5 unanswered, the navigator with 13 current; "Осталось 42:13" (sample 60-minute limit) |
+| `#state-quiz-select-count` | #517, sample: question 14, a Select TWO question with one box checked: "Выбрано 1 из 2" under the exact-set note; "Осталось 41:02" |
+| `#state-quiz-summary` | #517, sample: "Перед отправкой" with "Без ответа: 3" (questions 5, 21, 30) and "Отмечены: 2" (7, 13), then "Отправить ответы"; "К отправке" is the navigator's Tab stop; "Осталось 07:36" |
+| `#state-quiz-summary-ready` | #517, sample: every question answered: "Все вопросы отвечены." and "Отмечены: 3"; "Осталось 05:48" |
+| `#state-quiz-timer` | #517, sample limit: as `#state-quiz-exam`, the clock "Осталось 42:13" in the header strip (every mock exam A question and summary state shows the clock; the result and review states after a send show none) |
+| `#state-quiz-timer-warning` | #517, sample limit: question 33, "Осталось 04:51" in the warning look |
+| `#state-quiz-timer-over` | #517, sample limit: the summary with "Время вышло: +03:12" and "Ответы ещё можно отправить."; sending works as usual |
+| `#state-quiz-passed-domains` | #517, sample: result block focused, "Квиз пройден", "Верно 31 из 35. Нужно 27." with the score bar, "По доменам" (eight rows, the one below 27 / 35 in the warning tone), the switch on "Неверные: 4", the four wrong questions in full |
+| `#state-quiz-review-all` | #517, sample: as above with "Все вопросы: 35" selected and focused; correct questions collapsed under "Ответ и пояснение", question 2's open |
+| `#state-quiz-loading` | the panel heading (the check `title`) and the quiz load status container (present and empty) stay; the header and everything after it (`quiz.md` "Quiz panel, in DOM order" items 3-5; the navigator, item 6, is not rendered) are the `.quiz-skeleton` (the strip and one question card, `aria-hidden`); the panel has `aria-busy="true"`; no focus move. Only when #36 loads the quiz on the client |
 | `#state-quiz` | F15.1-F15.3 before the first attempt: header "Нужно 5 из 6", "Попытка 1 из 3"; six questions "Вопрос 1 из 6" to "Вопрос 6 из 6", nothing selected; the note "Засчитывается только точный набор ответов" under questions 5 and 6 (`multiple`); "Отправить ответы" last |
 | `#state-quiz-partial` | questions 1-3 answered, question 5 with two boxes checked, questions 4 and 6 unanswered |
 | `#state-quiz-blocked` | "Отправить ответы" pressed with questions 4 and 6 unanswered: the error summary "Ответьте на все вопросы: осталось 2" above the questions, focused, with the links "Вопрос 4 из 6: выберите ответ" and "Вопрос 6 из 6: выберите хотя бы один вариант"; "Выберите ответ" under question 4, "Выберите хотя бы один вариант" under question 6 |
-| `#state-quiz-blocked-one` | after the blocked send, question 4 answered: "Ответьте на все вопросы: осталось 1" with the one link for question 6; the message only under question 6; focus on question 4's checked radio |
+| `#state-quiz-blocked-one` | after the blocked send, question 4 answered and the summary opened again ("К отправке"): "Ответьте на все вопросы: осталось 1" with the one entry for question 6; the message only under question 6; focus on "Перед отправкой" |
 | `#state-quiz-sending` | attempt 1, every question answered: "Отправляем..." busy (Spinner, `aria-busy`, `aria-disabled`), focused; every option and every group `aria-disabled="true"`, a click, Space or an arrow key changes nothing; the rest as the state it starts from: header "Попытка 1 из 3", quiz row "Ответы не отправлялись", "Неудачных попыток: 0 из 3", no result block |
 | `#state-quiz-sending-failed` | the send of attempt 2 from `#state-quiz-failed` or `-answered-away`: busy and locked as `#state-quiz-sending`; header "Попытка 2 из 3"; the result block "Верно 4 из 6. Нужно 5." of attempt 1 stays, not focused; quiz row "Не пройдено", "Неудачных попыток: 1 из 3" |
 | `#state-quiz-sending-last` | the send of attempt 3 from `#state-quiz-last-attempt` or `-notice-two-pane`: busy and locked; header "Попытка 3 из 3" and "Осталась 1 попытка"; the result block "Верно 3 из 6. Нужно 5." stays, not focused; quiz row "Не пройдено" with the meta "Осталась 1 попытка", "Неудачных попыток: 2 из 3" |
 | `#state-quiz-sending-refused` | the send from `#state-quiz-refused`: busy and locked; header "Попытка 3 из 3" and "Осталась 1 попытка"; the refusal block stays, not focused; quiz row as `#state-quiz-sending-last` |
 | `#state-quiz-sending-limit-unknown` | the send from `#state-quiz-limit-unknown`: busy and locked; header "Попытка 2", no warning; its result block stays, not focused; quiz row "Не пройдено", "Неудачных попыток: 1" |
-| `#state-quiz-failed` | F15.4: result block focused, "Верно 4 из 6. Нужно 5." with "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки."; header "Попытка 2 из 3"; the answers kept and editable; quiz row "Не пройдено", "Неудачных попыток: 1 из 3". Also the return visit after a failed attempt (same markup; on a load focus does not move) |
+| `#state-quiz-failed` | F15.4: result block focused, "Верно 4 из 6. Нужно 5." with the muted score bar and "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки."; header "Попытка 2 из 3"; the answers kept and editable; quiz row "Не пройдено", "Неудачных попыток: 1 из 3". Also the return visit after a failed attempt (same markup; on a load focus does not move) |
 | `#state-quiz-last-attempt` | after the 2nd failure: "Верно 3 из 6. Нужно 5."; header "Попытка 3 из 3" and "Осталась 1 попытка" (warning icon); quiz row "Не пройдено" with the meta "Осталась 1 попытка", "Неудачных попыток: 2 из 3" |
-| `#state-quiz-passed` | F15.5 review: result block focused, "Квиз пройден", "Верно 5 из 6.", "Ниже верные ответы и пояснения.", "Урок пройден" (the lesson line: the `command` check had passed, so the pass made the lesson passed); header "Нужно 5 из 6" only; every `h3` with "Верно" or "Неверно" (5 and 1), each option a static row with "Ваш ответ" / "Верный ответ" where they apply, "Пояснение" under each question; no "Отправить ответы"; check bar status line empty, as before the send (P6). Also the return visit after a pass |
+| `#state-quiz-passed` | F15.5 review: result block focused, "Квиз пройден", "Верно 5 из 6. Нужно 5.", "Ниже верные ответы и пояснения.", "Урок пройден" (the lesson line: the `command` check had passed, so the pass made the lesson passed); header "Нужно 5 из 6" only; every `h3` with "Верно" or "Неверно" (5 and 1), each option a static row with "Ваш ответ" / "Верный ответ" where they apply, "Пояснение" under each question; no "Отправить ответы"; check bar status line empty, as before the send (P6). Also the return visit after a pass |
 | `#state-quiz-closed` | F15.5-F15.6 review after the 3rd failure: result block focused, "Квиз не пройден: попытки исчерпаны", "Верно 4 из 6. Нужно 5.", "Ниже верные ответы и пояснения." (no lesson line: the lesson is not finished); verdicts 4 and 2; quiz row lock "Закрыта: не пройдено", "Неудачных попыток: 3 из 3"; no mentor control (R6: the release before #37; from #37 `#state-mentor-quiz-closed`). Also the return visit after the close |
 | `#state-quiz-row` | entry from Проверки (tab Проверки): quiz row open, muted dotted ring, "Ответы не отправлялись", "Неудачных попыток: 0 из 3", then "Пройти квиз" |
 | `#state-quiz-row-closed` | F15.6 in Проверки (tab Проверки): quiz row open, lock, "Закрыта: не пройдено", "Неудачных попыток: 3 из 3", no closed note, no action, no "Попыток пока нет" text under the rows; the Квиз tab holds the review of `#state-quiz-closed` |
 | `#state-quiz-send-error` | the send error "Ответы не отправлены. Попробуйте снова." focused, right before "Отправить ответы"; answers kept and unlocked; header "Попытка 1 из 3"; no "Повторить" |
 | `#state-quiz-load-error` | under the heading only the plain destructive Alert "Не удалось загрузить квиз" (its title the h3 `#quiz-load-error-title`, `tabindex="-1"`) with "Повторить" (described by the Alert title); no focus move; the quiz load status container holds "Не удалось загрузить квиз" after the `setState` pair from `#state-quiz-loading` (`window.proto.setState("quiz-load-error")`), empty on arrival by URL |
 | `#state-quiz-load-error-fails-again` | the same panel as `#state-quiz-load-error`; its "Повторить" stands for a second failure: it opens `#state-quiz-load-error` with focus on the h3 "Не удалось загрузить квиз", the quiz load status container empty. Prototype limit: this button draws the outcome directly and skips `#state-quiz-loading` |
-| `#state-quiz-session-expired` | F2.1 "Сессия закончилась. Файлы в рабочей папке сохранены." in "Уведомления" over `#state-quiz-partial`; "Войти снова" `next` carries `?tab=quiz`; no send error |
+| `#state-quiz-session-expired` | F2.1 "Сессия закончилась. Файлы в рабочей папке сохранены." in "Уведомления" over `#state-quiz-partial`, brought by a request of another part of the page, not by a send (two questions are unanswered, so no send was made); "Отправить ответы" stays enabled and a press on it sends (each control learns only from its own requests, `ia.md` R2 "A press answered 401"); "Войти снова" `next` carries `?tab=quiz`; no send error |
+| `#state-quiz-session-expired-send` | the send of attempt 1 answered 401 (`ia.md` R2 B36): F2.1 in "Уведомления"; "Отправить ответы" in place, `aria-disabled`, with "Сначала войдите снова" as a `p.disabled-reason` right after it (`aria-describedby`), focused; the answers of `#state-quiz-send-error` kept, unlocked; header "Попытка 1 из 3"; quiz row "Ответы не отправлялись", "Неудачных попыток: 0 из 3"; no send error, no quiz notice, no result block; "Войти снова" `next` carries `?tab=quiz`. The re-set of an alert shown at the press is timing and not drawn: AC116 |
 | `#state-quiz-restored` | after sign-in, arrival with `?tab=quiz`: the answers of `#state-quiz-partial` back, no alert, no message, no focus move |
 | `#state-quiz-limit-unknown` | after one failure with no limit reported (R7): header "Попытка 2", no warning; "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения."; quiz row "Неудачных попыток: 1" (no "из M") |
-| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane, in both setups (`pre` `scrollWidth` / `clientWidth`: Chromium with classic scrollbars 403 / 271, 403 / 326, 591 / 591; WebKit with overlay scrollbars 413 / 286, 413 / 341, 606 / 606). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
+| `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane (`pre` `scrollWidth` / `clientWidth` in the #517 card, headless Chromium: 403 / 252, 403 / 307, 524 / 524; WebKit not measured again since #517). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
 | `#state-quiz-passed-after-run` | sample data, P7: as `#state-quiz-passed`, after a run on this page view had shown "Пройдено: 1 из 2"; the status line is empty (emptied silently, nothing set), "Открыть результаты" still after "Проверить", "Проверить" enabled |
 | `#state-quiz-closed-finished` | sample data, P8 (S3): as `#state-quiz-closed`, on a lesson whose `command` check is closed; the result block's last line "Урок завершён: не пройден. Пройдено: 0 из 2"; status line empty; "Проверить" `aria-disabled` "Проверки завершены"; "Открыть результаты" after it |
 | `#state-quiz-answered-away` | sample data, P9: the learner pressed "Отправить ответы", then selected Проверки; the failed result arrived there: tab Проверки, focus on the Проверки tab (unchanged); quiz row "Не пройдено", "Неудачных попыток: 1 из 3"; check bar unchanged; "Уведомления" a region with "Ответы квиза проверены. Верно 4 из 6. Нужно 5." and "Открыть квиз"; the Квиз panel, when shown, holds the `#state-quiz-failed` content, result block not focused |
@@ -751,11 +803,11 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | two panes, running, starting, slow, API key note, reconnecting, reset done, after a run | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | two panes, every #69 state without a dialog: limit known, last attempt, closed (both), mixed, runs (own, attached, with a closed check, spending tokens), sticky pass, runner error, stream lost, stream failed, tokens before a run and after it, nothing to run; every #72 state (`history-*`, `checks-weak`): the history is inside "Урок" and adds no stop | "Академия" | no stop | course crumb | "Проверить" (enabled, or `aria-disabled` with its reason) | "Действия" |
   | budget confirmation open (either) | the cycle is off: `F6` and Shift+`F6` leave focus where it is in the dialog | | | | |
-  | session expired (from #40 also `#state-editor-session-expired`) | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" |
+  | session expired (`#state-session-expired`; `#state-actions-session-expired` once its menu is closed; from #40 also `#state-editor-session-expired`) | "Академия" | "Войти снова" | course crumb | "Проверить" | "Действия" in the drawn states, where the environment runs; after a 401 to a request of this region (F9 error states, `ia.md` R2 B37, B38) the landing of the state whose text the status bar shows, without its status action: "Подробности" when that state has it, else "Действия" (`lesson-environment.md` A108-7) |
   | from #40: `#state-editor-terminal-selected`, `-loading`, `-ready`, `-focused`, `-not-responding`, `-one-pane` (two panes) | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | idle warning | "Академия" | "Продолжить работу" | course crumb | "Проверить" | "Действия" |
   | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | course crumb | "Проверить" | "Действия" |
-  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
+  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired` and `-session-expired-send`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
   | Docker not running, image missing, start failed | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
   | stopped, limits, after a run with the environment stopped (from #40 also `#state-editor-env-stopped`) | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
   | rejected | "Академия" | no stop | course crumb | "Проверить" | "Открыть курс" |
@@ -870,6 +922,9 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 - **"Действия":** Enter opens, arrows, Home, End, Esc closes to the trigger; `aria-disabled` items stay
   focusable and do nothing. "Сбросить рабочую папку" opens the dialog; focus on "Отмена"; Tab stays in the
   dialog; Esc or "Отмена" closes with focus on "Действия"; "Сбросить" closes, recreates, focus on "Действия".
+  A restart or a reset answered 401 restarts or resets nothing, leaves focus on "Действия" and makes both items
+  `aria-disabled` "Сначала войдите снова" until the page is loaded again (`ia.md` R2 "A press answered 401", B37;
+  `#state-actions-session-expired`; from #486, AC117).
   `F6` while the menu is open: `ia.md` R3 (Prototype limitations, item 10).
 - **Split handle (F9.3), two panes only:** a press with less than 4 px of movement cycles 50 -> 35 -> 65 ->
   50 %; a longer press drags; Left / Right 5 %; Home / End and the drag as `lesson-environment.md` F9 "Split
@@ -919,7 +974,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     to "Проверить" first; the status text is set at least one gap after the close, never in the same task
     (a11y c3), because the page behind an open modal is inert.
   - **Baseline of a re-read (B9-B11):** the page keeps the id of the latest finished attempt record it has
-    read (set on load, or after a load that could not read the check state by the first read that succeeds, B29; replaced by every run whose end it shows); a re-read compares the server's
+    read (set on load, or after a load that could not read the check state by the first read that succeeds, B29, unless the page follows a run whose end it has not shown and that read does not find it going; replaced by every run whose end it shows); a re-read compares the server's
     `latestFinishedAttempt.attemptId` with it, never with the line. Every tab without a live result stream
     re-reads when it becomes visible (never attached, its run ended, or stuck in "Не удалось получить
     результат проверки"); a tab holding a stream does not, nor one whose bar got a 401 (B35).
@@ -980,7 +1035,11 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | B32 | "Проверить" answered: a restart or reset under way | "Проверка не началась: окружение перезапускается" | stays on "Проверить" | not drawn (AC114) |
   | B33 | "Проверить" cannot start otherwise (a 401: B35) | "Сбой проверки, попытка не засчитана" | stays on "Проверить" | not drawn (AC114) |
   | B34 | the run's end arrives, its read fails (a 401: B35) | "Не удалось получить результат проверки" | the row's button in an open row whose result changed | not drawn (AC115) |
-  | B35 | any request of the bar is answered 401: a connection, a check-state read ("Повторить" included, and one overtaken by a press or a newer read), or the start answer | F2 alert in both, set again for a press as `checks.md` "The 401 rule" says; a run followed (summary 1, 2 or 3): "Не удалось получить результат проверки" (already there: nothing set), no "Переподключиться"; no run followed: unchanged, "Проверить" `aria-disabled` "Сначала войдите снова" unless "Проверки завершены" holds, no "К окружению" | "Проверить" (from a removed "Переподключиться" or "К окружению"); the row's button (from "Подробности" in an open row, as B34); otherwise not moved, also from a pressed "Проверить" or "Повторить" | no run followed: `#state-session-expired` (end state); else not drawn (AC115) |
+  | B35 | any request of the bar is answered 401: a connection, a check-state read ("Повторить" included, and one overtaken by a press or a newer read), or the start answer | F2 alert in both, set again for a press as `ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401) says (row B35, with `checks.md` "The 401 rule" for the bar's data); a run followed (summary 1, 2 or 3): "Не удалось получить результат проверки" (already there: nothing set), no "Переподключиться"; no run followed: unchanged, "Проверить" `aria-disabled` "Сначала войдите снова" unless "Проверки завершены" holds, no "К окружению" | "Проверить" (from a removed "Переподключиться" or "К окружению"); the row's button (from "Подробности" in an open row, as B34); otherwise not moved, also from a pressed "Проверить" or "Повторить" | no run followed: `#state-session-expired` (end state); else not drawn (AC115) |
+  | B38 | a status bar action "Повторить" or "Запустить снова" is answered 401 at its start (`ia.md` R2 B38; from #486) | unchanged, nothing set (F2's alert answers the press) | - (nothing with focus is removed); "К окружению" comes back after "Проверить" when the environment does not run at the answer, not after a start that succeeded | not drawn (AC123) |
+
+  B36-B38 are rows of `ia.md` R2 "A press answered 401"; B38 is in this table because it brings back a check-bar
+  control.
 
 - **Квиз (from #36; `quiz.md` F15).** Before #36 none of this exists (R6).
   - **Keyboard path in the panel:** the result block, the error summary and the send error are not Tab
@@ -992,13 +1051,16 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     no Tab stop except overflowing code blocks. `F6` and the region order are R3's: the quiz is inside
     "Урок".
   - **"Отправить ответы" with an unanswered question:** nothing is sent; the error summary "Ответьте на все
-    вопросы: осталось U" appears above the questions and takes focus; each unanswered question shows "Выберите
+    вопросы: осталось U" appears in the pre-send summary in place of "Без ответа" and takes focus; each unanswered question shows "Выберите
     ответ" (`single`) or "Выберите хотя бы один вариант" (`multiple`) and its group's `aria-describedby` gains
     the message. Then, silently (the summary is no live container): answering removes the message and the
     link and lowers U; unchecking the last box of a `multiple` question adds them back in question order and
     raises U; with none left the summary goes and stays gone until the next blocked send; a new blocked send
-    renders it afresh and focuses it. A summary link focuses the first option of its question, scrolled into
-    view with the question heading, and selects nothing.
+    renders it afresh and focuses it. Every focus move in the Квиз panel (this summary, the send error, a
+    result block, a view change, a restored or notice-returned focus) puts the target's top below the strip: a
+    target not shown whole scrolls its top to just under the stuck strip, even when it is taller than the pane.
+    A summary entry opens its question's view and focuses the first option,
+    scrolled into view with the question heading, and selects nothing.
   - **"Отправить ответы" with every question answered: the send lock.** The summary and every message go;
     the button becomes busy: `aria-busy="true"`, `aria-disabled="true"`, Spinner, "Отправляем...", and holds
     focus (a key press leaves it there; a pointer press focuses it by script where the browser does not,
@@ -1013,6 +1075,37 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     button and the options). When the server answers, the lock and the
     busy state end together, before focus moves. Leaving the panel is not locked (the tab list, the one-pane
     switch, `F6`, "К окружению" stay live).
+  - **Views and navigation (#517; `quiz.md` "Views and navigation (#517)", "Review list (#517)").** Only what
+    the prototype cannot show:
+    - Focus after a view change: "Назад", "Далее", "К вопросу 1" and a navigator question button focus the
+      shown question's h3 (`tabindex="-1"`, ring inset), scrolled into view; "К отправке" (footer or
+      navigator) focuses "Перед отправкой"; an entry of "Без ответа", "Отмечены" or the error summary focuses
+      the first option of its question. The review switch and "Ответ и пояснение" keep focus on the control.
+      Before focusing, the pane scrolls the sticky strip into view (a no-op while it is stuck), so the strip
+      and the clock stay on screen at 375 px (AC126).
+    - Roving keys: the navigator group "Вопросы" is one Tab stop, entered on the shown question's button
+      ("К отправке" in the summary); Left and Right move by one, Home goes to button 1, End to "К отправке",
+      Enter or Space activates. The review switch "Показать" (ToggleGroup, single, `role="radio"` items) is one
+      stop; the arrow keys move and select, Enter or Space selects. No other key moves between questions.
+    - Lock while sending: "Назад" and "К вопросу 1" of the summary, every navigator button and every entry
+      of the summary lists are `aria-disabled="true"`, do nothing, stay in the Tab order; leaving the panel
+      stays unlocked.
+    - View and flags in `sessionStorage`: the shown view (question I or the summary) and the flagged question
+      numbers live in the entry that holds the unsent answers, with its drop and clear rules. A tab return,
+      a restore after sign-in or a reload shows the stored view; an answered send clears view and flags.
+      Flags are never sent.
+    - Summary entries, error summary included, are `button`s in the link look (`data-variant="link"`), not
+      fragment links, because the question they open is rendered only after the switch.
+    - Pick line (`multiple` only): "Выбрано P из S" with `selectCount`, else "Выберите все верные. Выбрано
+      P", in the group's `aria-describedby` after the exact-set note (prompt, note, pick line, message); it
+      changes silently. More than S checked is allowed ("Выбрано 3 из 2").
+    - Timer (only with a declared limit): plain text, not live. At 5 minutes left (limits above 5 minutes)
+      the quiz load status container says "Осталось 5 минут" once per attempt, under its write rules (one
+      frame after `aria-busy`, the text gap, the minimum age), only if the Квиз panel is shown then. At zero
+      nothing is sent, locked or announced; the clock counts the overtime, which is not recorded or sent.
+    - Review switch default: "Неверные: W" selected on arrival; not stored; not rendered when W is 0.
+    - Bars: the progress bar, the score bar and the domain bars are `aria-hidden="true"`; their lines say
+      every number.
   - **Focus targets (`quiz.md` "Focus targets"):**
 
     | Event | Focus moves to |
@@ -1023,6 +1116,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     | send with every question answered | the busy button (by script after a pointer press the browser did not focus) |
     | result (failed, passed, closed, refused), learner not away | the result block, scrolled into view (nearest edge, no `preventScroll`, WCAG 2.4.7) |
     | send failed, learner not away | the send error, scrolled into view; the next Tab reaches "Отправить ответы" |
+    | the send is answered 401 (`ia.md` R2 B36) | none: focus stays on "Отправить ответы", now `aria-disabled` "Сначала войдите снова"; a learner away keeps focus where it is; F2's alert answers the press |
     | any answer to a send while the learner is away | none; the notice announces it, unless the answer removes the focused element (next row); a quiz load follows the load rows |
     | a background change removes the focused element or the "Продолжить работу" return target | `ia.md` R2 "Focus after a background change": in the Квиз panel the result block or send error; in an open check row panel that row's button; in "Проверка" "Проверить"; in "Окружение" its R3 landing; in "Уведомления" the idle stop's "Запустить снова" (or the switch tab "Окружение" in one-pane mode with "Урок" shown), the quiz notice by its own rule; else the R3 landing of the shown pane |
     | "Открыть квиз" | the result block, or the send error after a failed send |
@@ -1122,7 +1216,9 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     a Chrome click on the panel background focuses it; the guard and its tests use an inclusive
     `panel.contains(document.activeElement)`.
   - **Session expired while answering (F2):** a 401 on send or load shows the F2.1 alert, never the send
-    error. Selected answers are kept in `sessionStorage` under the lesson id, the check id and the attempt
+    error. A send answered 401 leaves "Отправить ответы" `aria-disabled` "Сначала войдите снова" until the page is
+    loaded again, with focus on it, and sets the alert again when it already showed at the press (`ia.md` R2
+    "A press answered 401", B36; `#state-quiz-session-expired-send`, AC116). Selected answers are kept in `sessionStorage` under the lesson id, the check id and the attempt
     number on every change, so the return through sign-in to `?tab=quiz` restores them with no message; they
     are dropped when the server's attempt number differs or the quiz is passed or closed, and cleared after
     a successful send. Leaving the Квиз tab and coming back keeps unsent answers.
@@ -1217,7 +1313,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     получен") until the history re-read after that run returns. While "Проверить" is `aria-disabled` for
     an environment reason, and after a start the service refuses, the first form stays. Neither change is
     announced and neither moves focus. On a lesson whose check bar shows "Пройти квиз" in place of
-    "Проверить" (quiz only, from #36; none exists, not drawn) the first form is "Попыток пока нет" alone,
+    "Проверить" (quiz only, from #36; drawn with mock exam A sample data in `#state-quiz-exam`) the first form is "Попыток пока нет" alone,
     because the long text names a button that is not there (A72-17).
   - **Error state and "Повторить" (R2, row "lesson attempt history"):** the history cannot be read while
     the check state was: the h3 reads "История попыток недоступна" (the same element, `tabindex="-1"`) and
@@ -1271,6 +1367,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | Control | App destination | Prototype link |
   |---------|-----------------|----------------|
   | "Войти снова" (F2.1) | `/sign-in?next=<current path with the current ?tab=, URL-encoded>` | `../sign-in/prototype.html?next=<encoded app path with the current ?tab=>#state-with-next`, rewritten on every tab selection |
+  | "Аккаунт" (F26.1, from #223) | `/account` | `../account/prototype.html` |
   | "Выйти" (F3.2) | sign out, then `/sign-in`, which shows "Вы вышли" (F3.3) | `../sign-in/prototype.html#state-signed-out` |
   | course crumb `#crumb-course` (from #220, F22.2), "Открыть курс" (environment rejected) | `/courses/[courseId]`, the URL's course (`ia.md` "Rules (#218)" row "course of each control"); neither is rendered while the course cannot be read | `../catalog/prototype.html` (course crumb: Prototype limitations item 6) |
   | until #220 (`#state-m0`): breadcrumb "Курс", top bar "Курс" | `/courses/[courseId]`; top bar "Курс" not while the course id is unknown (ia.md R6, "Course id unknown"); replaced from #220 by the course crumb (A218-8) and no top-bar "Курс" (A218-3) | `../catalog/prototype.html#state-default-until-220` (item 6) |
@@ -1287,6 +1384,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | brand | Академия |
 | nav | Главная |
 | nav | Курс: until #220 only (`#state-m0`; not while the course id is unknown, ia.md R6 "Course id unknown"); from #220 no "Курс" (A218-3) |
+| user menu item (from #223) | Аккаунт |
 | user menu item | Выйти |
 | notifications heading (hidden) | Уведомления |
 | session alert | Сессия закончилась. Файлы в рабочей папке сохранены. |
@@ -1337,10 +1435,10 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | removed check (from #35) | Этой проверки больше нет в уроке |
 | quiz result in an attempt panel (from #36, in place of a grader message) | Верно C из Q. |
 | result words in an attempt panel (from #35; the budget variant from #39) | Пройдено / Не пройдено / Время вышло / Время вышло, попытка не засчитана / Ошибка формата, попытка не засчитана / Сбой проверки, попытка не засчитана / Не пройдено: исчерпан бюджет $N |
-| check bar | Проверить / К окружению / Переподключиться / Открыть результаты |
+| check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
 | check bar status (notes after "Пройдено: N из M" (summary 7) and after "Урок пройден. Пройдено: N из M" (summary 5, second form), joined with ". ") | Закрытых проверок: N / Осталась 1 попытка / Проверок на последней попытке: N / Проверок со сбоем: N |
-| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Сначала войдите снова (#444) / Доступно, когда окружение работает |
+| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
 | check-state error (Проверки; #406) | Не удалось загрузить результаты проверок / Повторить |
 | budget confirmation (from #37 / #39) | Потратить до $N с вашего ключа API? / Эта проверка расходует токены: (one listed check) / Эти проверки расходуют токены: (two or more) / <check title>: до $N / Отмена / Запустить |
 | split handle name | Граница панелей |
@@ -1373,7 +1471,13 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | send error (from #36) | Ответы не отправлены. Попробуйте снова. |
 | quiz load error (from #36) | Не удалось загрузить квиз / Повторить (the title is also the quiz load status container's text) |
 | result block, failed (from #36) | Верно C из Q. Нужно K. / Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки. (limit known) / Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения. (limit unknown) |
-| result block, passed or closed (from #36) | Квиз пройден / Верно C из Q. / Квиз не пройден: попытки исчерпаны / Верно C из Q. Нужно K. / Ниже верные ответы и пояснения. |
+| result block, passed or closed (from #36; #517: the score line always with "Нужно K.") | Квиз пройден / Квиз не пройден: попытки исчерпаны / Верно C из Q. Нужно K. / Ниже верные ответы и пояснения. |
+| progress and timer (#517) | Отвечено D из Q / Осталось MM:SS / Время вышло: +MM:SS / Ответы ещё можно отправить. / Осталось 5 минут (announced only) |
+| question view (#517) | Отметить вопрос / Назад / Далее / К отправке (on question Q) |
+| pick line, `multiple` only (#517) | Выбрано P из S (with `selectCount`) / Выберите все верные. Выбрано P |
+| navigator (#517) | Вопросы (group name) / I (visible number) / Вопрос I, отвечен / Вопрос I, без ответа / ..., отмечен (button names) / К отправке / Отвечен / Без ответа / Отмечен (legend) |
+| pre-send summary (#517) | Перед отправкой / Назад / Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку. / К вопросу 1 / Без ответа: U / Отмечены: F / Вопрос I из Q (entries) / Все вопросы отвечены. |
+| review (#517) | По доменам / <domain title>: верно X из Y / Показать (switch name) / Неверные: W / Все вопросы: Q / Ответ и пояснение |
 | result block, refused (from #36) | Ответы не приняты: квиз изменился в другой вкладке. / Последний результат: Верно C из Q. Нужно K. (quiz still open) / Квиз пройден / Квиз не пройден: попытки исчерпаны / Ниже верные ответы и пояснения. (quiz now passed or closed) |
 | result block, lesson line (from #36; the check bar's strings) | Урок пройден / Урок завершён: не пройден. Пройдено: N из M |
 | review (from #36) | Верно / Неверно (verdict in the question heading) / Ваш ответ / Верный ответ (option marks) / Пояснение |
@@ -1401,7 +1505,7 @@ closed sets "quiz (D2; designed in #70)", "check status", "check row meta", "che
 quiz" and "open the quiz outcome from the quiz notice". "Верно C из Q." in an open quiz attempt record
 (F19.2, from #36) is the quiz set's, and its "Пройдено" / "Не пройдено" the check status set's (`ia.md`,
 their Where columns). "Идёт проверка" of the set "attempt summary" is the dashboard's only: the history
-lists finished attempts. The letters A, C, I, K, Q, U have one meaning each (`quiz.md` "Placeholders"), and
+lists finished attempts. The letters A, C, I, K, Q, U (and from #517 D, F, P, S, W, X, Y) have one meaning each (`quiz.md` "Placeholders"), and
 every number comes from the server; the page never computes K. Check titles, check ids, grader messages,
 raw errors and dates are data; prompts, options and explanations (including "Выберите все верные.") are
 quiz content, data, not copy. The mentor strings (from #37) are the closed set "mentor (D3)", the three
@@ -1410,13 +1514,16 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
 
 ## Accessibility notes
 
-- **R1, disabled controls.** "Проверить" and the "Действия" items use `aria-disabled="true"`, never
+- **R1, disabled controls.** "Проверить", the "Действия" items and, after its own 401, "Отправить ответы" (B36,
+  from #36) use `aria-disabled="true"`, never
   `disabled`; they stay in the Tab order, do nothing, and carry their reason as visible `muted-foreground`
   text tied with `aria-describedby` (a second line inside the menu item, `aria-hidden="true"` so the reason is
   the item's description only and not repeated in its name). One reason at a time: during a run
   "Дождитесь окончания проверки" wins. "К окружению" follows a "Сначала запустите окружение" button; then
   "Открыть результаты" when a run ended on this page. Order of the check reasons: "Дождитесь окончания
-  проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова" (after a 401, B35), then the environment reasons;
+  проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова" (after a 401 of the control's own request: B35 for "Проверить",
+  B37 for the "Действия" items), then the environment reasons; on the "Действия" items "Сначала войдите снова" also
+  wins over "Доступно, когда окружение работает";
   "Переподключиться" follows "Результат проверки ещё не получен"; "Проверки завершены" is offered with
   "Открыть результаты" only, never with "К окружению". "Проверки завершены" is the one reason that never
   acts later while the lesson's checks and the shipped kinds stay as they are (S3, S12); a lesson with no
@@ -1535,7 +1642,7 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
 - **Names of the top bar parts.** The nav carries no label (the only `navigation` landmark in the banner);
   the user menu is named by its trigger (`aria-labelledby="user-menu-trigger"`, the email); its email label
   is `p.dropdown-label` with `role="presentation"` and an `id` naming a `role="group"` around the
-  separator and "Выйти", as in `design/system/components.html`.
+  separator, "Аккаунт" (from #223) and "Выйти", as in `design/system/components.html`.
 - **Check row (F13.3, F14) without the kind.** Collapsed, in order: the status icon, the title, the status
   word, then the meta when `checks.md` "Row meta by status word" allows it: the running time "M:SS из M:SS"
   only with "Идёт" (and only for a check with `timeoutSec`; a rubric check shows none), "лимит M:SS" only
@@ -1945,14 +2052,15 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   px (`scrollWidth` 320).
 - AC34, blocked send (F15.3, "Error summary and per-question messages", "Focus targets" rows 1-3): with an
   unanswered question "Отправить ответы" sends nothing; the error summary "Ответьте на все вопросы: осталось
-  U" above the questions takes focus, with one link per unanswered question in question order ("Вопрос I из
-  Q: выберите ответ" or "...: выберите хотя бы один вариант"), each at least 24 px tall; each unanswered
-  question shows "Выберите ответ" or "Выберите хотя бы один вариант" as plain text with no role; a link
-  focuses the first option of its question without selecting it, with the heading in view; answering
+  U" in the pre-send summary, in place of "Без ответа", takes focus, with one entry per unanswered question in
+  question order ("Вопрос I из Q: выберите ответ" or "...: выберите хотя бы один вариант"), each a `button` in
+  the link look (not a fragment link) at least 24 px tall; each unanswered question shows "Выберите ответ" or
+  "Выберите хотя бы один вариант" as plain text with no role; an entry opens its question's view and focuses
+  its first option without selecting it, with the heading in view; answering
   removes the message and the link and lowers U, unchecking the last box of a `multiple` question adds them
   back and raises U; with none left the summary goes and does not come back before the next blocked send;
   when the summary or a link being removed held focus, focus moves to the option just changed (also after a
-  mouse press in Safari with focus on a link), never `body`.
+  mouse press in Safari with focus on an entry), never `body`.
 - AC35, send lock (F15.3, "Sending: busy button and locked answers"): with every question answered the
   summary and messages go and "Отправить ответы" becomes "Отправляем..." with a Spinner, `aria-busy="true"`
   and `aria-disabled="true"`, focused after a key press and after a mouse press (in Safari too, by script);
@@ -2085,7 +2193,7 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   can be reviewed and changed on the page until "Отправить ответы" is pressed; nothing but that button
   sends.
 - AC54, session and restore ("Error states", session bullet; "Prototype and history requirements"): a 401
-  on send or load shows the F2.1 alert and never the send error; "Войти снова" `next` carries `?tab=quiz`;
+  on send or load shows the F2.1 alert and never the send error (a send answered 401: AC116); "Войти снова" `next` carries `?tab=quiz`;
   the return opens Квиз with the answers chosen before (`sessionStorage`, keyed by lesson id, check id and
   attempt number), no message, no focus move; they are dropped when the attempt number differs or the quiz
   is passed or closed, and cleared after a successful send; switching tabs keeps unsent answers.
@@ -2604,10 +2712,141 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   on "Подробности" in an open row whose result changed moves to that row's button; (d) 429 and
   503 count as failed tries, and a later try that holds succeeds; (e) a 404 on any connection gives summary 3
   with "Переподключиться" at once, with no further try; (f) any request of the bar answered 401 (B35) shows F2's alert, and the check bar then makes no new request (one made before the 401 may still go out; its answer changes nothing). With a run followed
-  (a connection; the read after a start answer, a held reconnect or the run's end; a visibility re-read in summary 3, also one answered after "Переподключиться" was pressed): summary 3, nothing set when the line holds it, no "Переподключиться". With none (the load read; the re-read after Back or Forward; a visibility re-read; the read after a refused press; the start answer; a visibility re-read answered after "Проверить" was pressed): the line unchanged, and "Проверки завершены" stays where it holds; otherwise "Проверить" is `aria-disabled` "Сначала войдите снова", also with the environment starting or stopped, with no "К окружению", and focus on a removed "К окружению" moves to "Проверить" (this clause expected to fail until FU38, `ia.md`). With the alert already shown by another part of the page before the press (an idle read answered 401), a press of "Проверить" whose 401 comes by the start answer, the read after a refusal or an earlier visibility re-read empties the alert's title and sets the same text again at least one rendered frame later, the Alert and "Войти снова" staying the same elements and focus on either control not moved (this clause expected to fail until FU38). An alert that first appears while the press is pending is set once, and a visibility re-read with no press leaves a shown alert untouched. Focus on a removed "Переподключиться" moves to "Проверить"; apart from that and "К окружению" above it is not moved, also from a pressed "Проверить". Once the check rows and the check-state error are drawn (#424, #425): focus on "Подробности" in an open row whose result changed moves to that row's button; "Повторить" answered 401 stays, `aria-disabled` "Сначала войдите снова", with focus on it and the error staying, and its press sets a shown alert again as above unless the line gets summary 3 then. After signing in in another tab, coming back to this one makes the check bar make no request and leaves its line and controls as they were; "Войти снова" opens the lesson on the same tab with no form; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
+  (a connection; the read after a start answer, a held reconnect or the run's end; a visibility re-read in summary 3, also one answered after "Переподключиться" was pressed): summary 3, nothing set when the line holds it, no "Переподключиться". With none (the load read; the re-read after Back or Forward; a visibility re-read; the read after a refused press; the start answer; a visibility re-read answered after "Проверить" was pressed): the line unchanged, and "Проверки завершены" stays where it holds; otherwise "Проверить" is `aria-disabled` "Сначала войдите снова", also with the environment starting or stopped, with no "К окружению", and focus on a removed "К окружению" moves to "Проверить" (this clause expected to fail until FU38, `ia.md`; R2 ["A press answered 401"](../../flows/ia.md#press-401), row B35). With the alert already shown by another part of the page before the press (an idle read answered 401), a press of "Проверить" whose own request is answered 401 (the start answer or the read after a refusal, also when another request brought the 401 first) empties the alert's title and sets the same text again at least one rendered frame later, the Alert and "Войти снова" staying the same elements and focus on either control not moved (`ia.md` R2 "A press answered 401", row B35; this clause expected to fail until FU38). An alert that first appears while the press is pending is set once, and a visibility re-read with no press leaves a shown alert untouched. Focus on a removed "Переподключиться" moves to "Проверить"; apart from that and "К окружению" above it is not moved, also from a pressed "Проверить". Once the check rows and the check-state error are drawn (#424, #425): focus on "Подробности" in an open row whose result changed moves to that row's button; "Повторить" answered 401 stays, `aria-disabled` "Сначала войдите снова", with focus on it and the error staying, and a press whose own request, its check-state read, is answered 401 sets a shown alert again as above unless the line gets summary 3 then. After signing in in another tab, coming back to this one makes the check bar make no request and leaves its line and controls as they were; "Войти снова" opens the lesson on the same tab with no form; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
   gives summary 2 and the automatic cycle; (h) a try with no answer is a failed try 10 s after it started; (i)
   the automatic cycle's first try starts 2 s after the drop, the manual cycle's at once; every two consecutive
   texts are at least the text gap apart.
+AC116-AC125 check `ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401) (#456, rows B36-B38, "Two live
+texts from one 401"; `lesson-environment.md` A456-1 to A456-5). In each, the 401 is a fault injected into the request
+the check names; every other request is answered as usual unless the check says so. "F2.1 shown at the press": before
+the press, the notifications mount read at page load (`GET /api/auth/get-session`, `apps/web/components/notifications.tsx`;
+a request no press sends, and one that disables no control) answered by the fixture with a `null` session, the one
+answer for which it shows F2.1 (a 401 there shows nothing), has put F2.1 in "Уведомления". "F2.1 first shown at the 401": no request was answered 401 before
+the press. "The re-set": the Alert title emptied and the same text set again at least one rendered frame later, the
+Alert and "Войти снова" the same elements as before the press (references taken before it), focus not moved for it.
+The announcer log is a `MutationObserver` with timestamps on the `role="alert"` container of "Уведомления" and on the
+status bar's `role="status"` container: with the re-set it shows the alert's text set twice, with F2.1 first shown at
+the 401 once. Each check with a 401 runs both F2.1 cases. Every re-set clause is expected to fail until FU38 (#458),
+which builds the re-set; each check names what else it waits for.
+- AC116, a quiz send answered 401 (B36, `quiz.md` "Sending", "Session expired while answering"; from #36): Квиз
+  shown, every question answered, "Отправить ответы" pressed (click, then in a second run Enter), the send answered 401.
+  The busy state and the lock end as at every answer; the button reads "Отправить ответы", `aria-disabled="true"`,
+  and is the same element as the busy button before the 401 (one element in the app, a reference taken at the press;
+  a swapped and refocused button fails), its description "Сначала войдите снова" (a visible `p.disabled-reason` tied by `aria-describedby`), focus on it; the
+  options unlocked, the answers still selected; no send error, no quiz notice, no result block, the quiz row and the
+  check bar unchanged. A further click, Enter or Space on it sends no request (the request log). With focus moved to
+  the terminal during the send (away), focus stays there and the panel ends the same. F2.1 shows, or the re-set runs
+  when it showed at the press. Prototype: `#state-quiz-session-expired-send`.
+- AC117, a restart or a reset answered 401 (B37, F11 error states, A456-4; from #486): the environment running
+  with an agent API key set, `sleep 600 &` started in the terminal and a file `marker.txt` created in the working folder. (a) "Действия",
+  "Перезапустить окружение", the restart answered 401: the status bar shows "Запускаем окружение" from the press;
+  then F2.1 shows (or the re-set); then, no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the alert's text was set (its
+  first show, or the set after the emptied title), the status text "Окружение работает", with no status action; until
+  that moment the bar keeps "Запускаем окружение". Nothing was restarted: `jobs` in the same shell still lists the
+  `sleep`, and the request log shows no new terminal connection. Focus is on "Действия", where the menu returned it at
+  the press, and the 401 does not move it. Opening "Действия" shows both items `aria-disabled`, each described by
+  "Сначала войдите снова" (`#state-actions-session-expired`); Enter on either does nothing; after a page load both are
+  enabled again once a session exists. "Проверить" is enabled (no request of the bar was answered 401). (b) The same
+  with "Сбросить рабочую папку", "Сбросить" in the dialog: "Создаём окружение" from the press, then as (a); focus on
+  "Действия", where the dialog returned it; `marker.txt` still there. (c) The restart answered as usual and the ticket
+  that opens the new session answered 401: the environment was restarted, so the bar keeps the text it shows then
+  (`lesson-environment.md` A108-7), and both items are `aria-disabled` "Сначала войдите снова" as in (a). Expected to
+  fail until #486 (FU39).
+- AC118, the notes after a restart or reset answered 401 (A456-2; from #486): (a) with an agent API key set, after a
+  reset that succeeded, the bar shows "Окружение работает" with "Рабочая папка сброшена" (`#state-reset-done`); a second reset answered 401 ends
+  on "Окружение работает" without "Рабочая папка сброшена". (b) With an agent API key set, after the recreated note
+  ("Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", `#state-volume-recreated`), a restart answered 401 ends on
+  "Окружение работает" without it. (c) With no agent API key (the key note shown, `#state-api-key`), a restart
+  answered 401 ends on "Окружение работает" with the key note. In none does "Запуск идёт дольше обычного" show. Expected
+  to fail until #486 (FU39).
+- AC119, the Терминал panel while a restart or reset is pending (A456-3; from #486): the environment running and the
+  terminal attached, the restart (then in a second run the reset) held 3 s by the fixture. Per frame from the press to
+  the answer: the Терминал tab panel has no `aria-busy="true"` and the cursor is not hidden by the call; the status bar
+  shows the press's starting text. `echo pending` typed during the call reaches the shell and its output shows. With
+  the call answered 401, and in a third run answered 409 (a run going, F11 error states), the terminal's WebSocket
+  object is the same before the press and after the answer, and no new terminal connection is made. With the call
+  answered as usual: F8.2 (the panel `aria-busy`, the cursor hidden) until the new session attaches, and the shell where
+  `echo pending` ran has ended (the accepted cost, A456-3). Expected to fail until #486 (FU39): today the connection
+  is dropped at the press.
+- AC120, the current state at the answer (A456-2, A456-3; from #486): the restart held as in AC119. (a) During the
+  call the fixture drops the terminal connection and holds its reconnect: the call answered 401 ends with the status
+  bar on "Соединение с терминалом потеряно. Переподключаемся...", not on "Окружение работает", and "Проверить" as in
+  `#state-reconnecting`. (b) During the call another browser tab opens the same terminal: the call answered 401 ends on
+  "Терминал открыт в другой вкладке." without "Открыть здесь", "Проверить" as in `#state-taken-over`. (c) The restart
+  pressed while reconnecting (`#state-reconnecting`), the connection attached during the call, no agent API key: the
+  call answered 401 ends on "Окружение работает" with the key note. In each the status text comes no sooner than
+  `CHECK_STATUS_TEXT_GAP_MS` after the alert's text. Expected to fail until #486 (FU39).
+- AC121, a restart or reset refused because a run is going (409, F11 error states; from #486): the environment running
+  with an agent API key set and the terminal attached, this page idle (no run it started or follows, so both "Действия"
+  items enabled). A run is started on the same lesson elsewhere (#34 lock, `lesson-environment.md` F11 error states "A
+  run this page does not know of"): the fixture sends the check start request (`startLessonCheck`, the server action in
+  `apps/web/app/(app)/courses/[courseId]/lessons/[lessonId]/actions.ts`) with the learner's session from outside the
+  page. No other window or tab of the lesson is opened, so no terminal is opened elsewhere and this page's terminal
+  stays attached (no "Taken over", `lesson-environment.md` F9). This page is not told of that run: it makes no
+  check-state read before the press, because it holds no live result stream, stays visible, so no visibility re-read
+  runs (`checks.md` "Which tabs re-read"), and is not left, so no re-read after Back or Forward; both "Действия" items
+  stay enabled up to the press, which comes while that run is still going. Then "Перезапустить окружение" (in a second
+  run "Сбросить рабочую папку", "Сбросить" in the dialog): the check bar attaches as B7 ("Идёт проверка", both items
+  `aria-disabled` "Дождитесь окончания проверки"), focus on "Действия"; the terminal's WebSocket object is the same
+  before the press and after the answer; the Терминал panel is never `aria-busy` from the press to the answer; the status
+  bar shows the text of the current state at the answer, "Окружение работает" here, with no reset note and no
+  recreated note. Expected to fail until #486 (FU39): today the connection is dropped at the press and opened again at
+  the refusal.
+- AC122, a restart or reset whose start fails (F8 error states; every release): the call answered with a start
+  failure: "Не удалось запустить окружение." with "Повторить" and no "Подробности" (`#state-start-failed`), or the
+  Docker or image text of `#state-docker-down` and `#state-image-missing` for those codes; focus as F8 error states say.
+  No 401 and no F2.1 is involved; the check holds today and must still hold after #486.
+- AC123, a status bar action answered 401 (B38, `checks.md` B38; from #486): each action from its state, its request
+  answered 401: "Повторить" from `#state-start-failed` and from `#state-docker-down` (the start), "Запустить снова"
+  from `#state-stopped` (the start), "Переподключиться" from `#state-reconnect-failed` (the ticket), "Открыть здесь"
+  from `#state-taken-over` and "Открыть новый сеанс" from `#state-shell-exited` (the ticket). In each: the action stays
+  removed (it went at the press); F2.1 shows, or the re-set runs; then, no sooner than `CHECK_STATUS_TEXT_GAP_MS`
+  after the alert's text, the status bar shows the text of the state whose action was pressed, "Подробности" included
+  where that state has it (`#state-docker-down`), without the action; focus stays where it went at the press (`ia.md`
+  R2 "Focus when an activated control removes itself": "Действия" while starting or connecting), not moved by the 401;
+  "Проверить" has that state's reason ("Сначала запустите окружение" for the start failures and the stopped
+  environment; enabled, with no reason, after the other three). After "Повторить" and "Запустить снова", "К окружению" is back right after "Проверить" (B22 removed it
+  at the press) and focus is not moved to or from it. The start answered as usual and the ticket after it answered
+  401: the bar keeps "Окружение работает" and "К окружению" does not come back. Expected to fail until #486 (FU39).
+- AC124, "Продолжить работу" answered 401 (F10 error states; from #486): the idle warning shown (a short warning time
+  in the fixture), "Продолжить работу" pressed (click, then Enter), the activity call answered 401, and in a second run
+  the activity call answered as usual and the read after it answered 401. The warning goes at the press and focus moves
+  as AC30 says; F2.1 shows, or the re-set runs; nothing else changes on the page and no further focus move is made.
+  Expected to fail until #486 (FU39).
+- AC125, the two live texts in a screen reader (`ia.md` R2 "Two live texts from one 401"; from #486; manual, results
+  recorded in the PR of #486): VoiceOver with Safari and NVDA with Firefox, each with the cases: the restart answered
+  401 (B37) and "Повторить" from `#state-start-failed` answered 401 (B38, an action whose activation moved focus to
+  "Действия"), each once with F2.1 shown at the press and once with F2.1 first shown at the 401. Passes when, in every
+  run, the alert "Сессия закончилась. Файлы в рабочей папке сохранены." is heard in full and first, and the status
+  text comes after it; the announcer log shows the status text set no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the
+  alert's text. A status text not spoken is recorded and accepted (it stays readable in the status bar, `F6` to
+  "Окружение"); an alert not spoken or cut off fails. Expected to fail until #486 (FU39) and #458 (FU38).
+- AC126, views (#517, "Views and navigation (#517)"): one question per view; "Назад" not rendered on question 1,
+  "Далее" reads "К отправке" on question Q; every view change moves focus as Interactions "Views and
+  navigation (#517)" says; the navigator and the review switch take one Tab stop each and answer the keys
+  listed there; while sending every navigation control there is `aria-disabled="true"` and does nothing.
+  At 375 and 1440 px, after a real press of "Далее", "Назад" and a navigator question button with the pane
+  scrolled down first, the strip ("Отвечено D из Q", the clock) is fully in view at the top of the scrolling
+  pane and the focused heading is below it, not under it (`quiz.md` "Focus on a view change").
+- AC127, state kept (#517, QV4): with question 13 shown and two questions flagged, a reload, a tab return and
+  a restore after sign-in show question 13 with the same flags; after an answered send a reload shows
+  question 1 unflagged; no request carries a flag.
+- AC128, pick line and progress (#517, QV3): a `multiple` group's `aria-describedby` lists prompt, note, pick
+  line (and message when shown) in that order; the pick line never derives S from `correct`; the progress,
+  score and domain bars are `aria-hidden="true"`.
+- AC129, timer (#517, QV1; only once the ADR adds the limit): no limit, no clock; at 5 minutes left the quiz
+  load status container is written once with "Осталось 5 минут" while the panel is shown and never
+  otherwise; at zero "Время вышло: +MM:SS" with "Ответы ещё можно отправить." and the send works unchanged.
+- AC130, review (#517, QV2, QV5): "Неверные: W" selected on arrival, not stored; W 0 renders no switch and
+  every question as under "Все вопросы"; a correct question under "Все вопросы" shows its heading with the
+  verdict and its prompt, its options and explanation in a closed "Ответ и пояснение"; "По доменам" only when
+  the quiz declares `domains`, never after a failure.
+- AC131, quiz-only lesson and retry (#517, `quiz.md` #36 table and "Pre-send summary"): on a lesson with no
+  `workspace` (mock exam A fixture) the page has no "Окружение" region and no "Урок / Окружение" switch at any
+  width, and at 1440 px the navigator sits beside the question; on a quiz-only lesson no check bar is
+  rendered while Квиз is selected, and "Пройти квиз" shows in it on every other tab. While "Измените ответы
+  перед новой отправкой: ..." shows, "К вопросу 1" is the default Button, "Отправить ответы" (and "Отправляем...")
+  the secondary one, and "Все вопросы отвечены." has no status icon.
 
 ## Open questions
 
@@ -2665,4 +2904,13 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
     question for #37/#38. Not blocking: the rule as written is drawn and binds until the flows change.
 14. **Check stream follow-ups (#406, `ia.md` FU36), none blocking these notes:** Q1 (#408, a connection that
     held and then goes silent), Q2 (#410, summaries 1, 2 and 3 on every return for a run the server will not
-    finish), Q3 (#408, #409, #410, who builds B28-B35), Q4 closed by #444 (`checks.md` B35).
+    finish), Q3 (#408, #409, #410, who builds B28-B35; since #456 B35 is a row of `ia.md` R2 "A press answered
+    401", and its reason and re-set are #458's, FU38), Q4 closed by #444 (`checks.md` B35). The other rows of that
+    rule have their builders: B36 #36, B37 and B38 #486 (FU39), so #456 adds no open question here.
+15. **ADR items of #517 (contract change, Stepan approves), not blocking: each piece shows only when its
+    field exists.** (1) `timeLimitMinutes` on the quiz check, a server attempt `startedAt`, when a new
+    attempt's clock starts after a failed one, clock skew between server and browser; (2) quiz `domains[{id,
+    title}]` and per-question `domain`, per-domain counts sent only once passed or closed; (3) per-question
+    `selectCount` (`multiple` only, equal to `correct.length`; absent means "all that apply"); (4) these view
+    fields to the browser (none is part of the key, ADR-0009 unaffected). The prototype's values for them are
+    samples.

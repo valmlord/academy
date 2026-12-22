@@ -13,7 +13,8 @@ export interface PrerequisiteAlertProps {
 }
 
 // design/pages/lesson F6.2-F6.3: a static warning Alert above the tabs with one link per prerequisite. It
-// never locks the lesson (decision A5); without progress every prerequisite counts as not passed (#35).
+// never locks the lesson (decision A5); the lesson page reads no progress yet, so every prerequisite counts as
+// not passed.
 export function PrerequisiteAlert({
   courseId,
   prerequisites,

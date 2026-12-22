@@ -413,11 +413,13 @@ jobs:
           E2E_TERMINAL: "1"
           E2E_DISPOSABLE_STACK: "1"
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
-      # #420: the passing check run skips where a workspace has no python3 and is proved only here. Right after the
-      # e2e step, because a later Playwright step with the config's reporters writes the same file.
-      - name: the passing check run was tested
+      # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
+      # proved only here. #521: the quiz strip (Q7) and the quiz-only lesson (Q8) tests skip off a disposable stack,
+      # so this job is where they must have passed. Right after the e2e step, because a later Playwright step with
+      # the config's reporters writes the same file.
+      - name: the passing check run and the quiz strip and quiz-only lesson were tested
         run: |
-          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const found=report.suites.flatMap(specsOf).filter((spec)=>spec.title.startsWith("E-check-pass:")); const statuses=found.flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log("check-run pass test: "+(statuses.join(",")||"not run")); process.exit(statuses.length===1&&statuses[0]==="passed"?0:1)' apps/web/test-results/e2e.json
+          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
       # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
       # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
       # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
@@ -588,7 +590,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml
+      COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.e2e-hold.yaml:compose.e2e-workspace-down.yaml
       COMPOSE_PROJECT_NAME: academy-ci-handover
       WEB_PORT: "53083"
     steps:
@@ -606,8 +608,13 @@ jobs:
           printf 'WORKSPACE_SERVICE_SECRET=%s\n' "$service_secret" >> .env
       - run: docker compose config --quiet
       # db and web only: the dashboard, catalog and not-found pages need no workspace service, and a lesson page
-      # renders its main without it (#334 research ran the handovers this way).
+      # renders its main without it (#334). compose.e2e-workspace-down.yaml points web at a refusing address, so
+      # web never looks the absent service up on the runner's resolver, whose hang queued web's DB connects (#36).
       - run: docker compose up -d --build --wait --wait-timeout 180 db web
+      - name: web calls the workspace service at a refusing address
+        run: |
+          v=$(docker compose exec -T web node -p process.env.WORKSPACE_SERVICE_URL)
+          test "$v" = http://127.0.0.1:4100 || { echo "web has WORKSPACE_SERVICE_URL=$v" >&2; exit 1; }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

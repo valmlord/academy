@@ -1,9 +1,9 @@
 import { createDb } from "@academy/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeDbError } from "@/lib/db-error";
-import { InvalidSeedInputError, SeedConflictError, seedUser } from "@/lib/seed";
+import { InvalidSeedInputError, seedUser } from "@/lib/seed";
 import { serialised } from "@/test/serialised";
-import { authRequest, sessionCookieOf, signIn, testAuth } from "./auth";
+import { authRequest, createCredentialUser, sessionCookieOf, signIn, testAuth } from "./auth";
 import { type TestDatabase, testDatabase } from "./db";
 
 const EMAIL = "learner@example.com";
@@ -17,6 +17,9 @@ afterEach(async () => {
   await database?.drop();
   database = undefined;
 });
+
+const OTHER_USER_ROW = `SELECT u.email, u.name, u.email_verified, a.password FROM users u
+  JOIN accounts a ON a.user_id = u.id WHERE u.email = 'other@example.com'`;
 
 async function count(db: TestDatabase, table: string): Promise<unknown> {
   return (await db.rows(`SELECT count(*)::int AS n FROM ${table}`))[0]?.n;
@@ -42,8 +45,8 @@ async function seeded() {
   return { db: database, auth, ctx: await auth.$context, printed };
 }
 
-describe("I-seed: create, re-key and refuse", () => {
-  it("(1) creates the user lowercased with a hashed credential account", async () => {
+describe("I-seed: create, re-key and leave other users alone", () => {
+  it("(1) creates the user lowercased and confirmed, with a hashed credential account", async () => {
     const { db, ctx } = await seeded();
 
     const result = await seedUser(ctx, {
@@ -53,7 +56,9 @@ describe("I-seed: create, re-key and refuse", () => {
     });
 
     expect(result).toBe("created");
-    expect(await db.rows(`SELECT email FROM users`)).toEqual([{ email: EMAIL }]);
+    expect(await db.rows(`SELECT email, email_verified FROM users`)).toEqual([
+      { email: EMAIL, email_verified: true },
+    ]);
     const accounts = await db.rows(`SELECT provider_id, password FROM accounts`);
     expect(accounts).toHaveLength(1);
     expect(accounts[0]?.provider_id).toBe("credential");
@@ -61,17 +66,20 @@ describe("I-seed: create, re-key and refuse", () => {
     expect(String(accounts[0]?.password)).not.toContain(PASSWORD);
   });
 
-  it("(2, 3) re-keys the password of the existing user and ends its sessions", async () => {
+  it("(2, 3) re-keys the password of the existing user, confirms its address and ends its sessions", async () => {
     const { db, auth, ctx, printed } = await seeded();
     await seedUser(ctx, { email: EMAIL, password: PASSWORD, name: undefined });
     const signedIn = await signIn(auth, EMAIL, PASSWORD);
     expect(signedIn.status).toBe(200);
     const oldCookie = sessionCookieOf(signedIn);
+    // An owner row from before migration 0004 or one a test left unconfirmed: the re-key confirms it.
+    await db.rows(`UPDATE users SET email_verified = false`);
 
     const result = await seedUser(ctx, { email: EMAIL, password: NEW_PASSWORD, name: undefined });
 
     expect(result).toBe("updated");
     expect(await count(db, "users")).toBe(1);
+    expect(await count(db, "users WHERE email_verified")).toBe(1);
     expect((await signIn(auth, EMAIL, PASSWORD)).status).toBe(401);
     expect((await signIn(auth, EMAIL, NEW_PASSWORD)).status).toBe(200);
     const oldSession = await auth.handler(authRequest("/get-session", { cookie: oldCookie }));
@@ -79,16 +87,18 @@ describe("I-seed: create, re-key and refuse", () => {
     expect(printed()).not.toContain(NEW_PASSWORD);
   });
 
-  it("(4) refuses a second user and writes nothing", async () => {
-    const { db, ctx } = await seeded();
-    await seedUser(ctx, { email: EMAIL, password: PASSWORD, name: undefined });
+  it("(4) creates the owner next to another user and leaves that user unchanged", async () => {
+    const { db, auth, ctx } = await seeded();
+    await createCredentialUser(auth, "other@example.com", NEW_PASSWORD, false);
+    const otherBefore = await db.rows(OTHER_USER_ROW);
 
-    const error = await rejectionOf(
-      seedUser(ctx, { email: "other@example.com", password: PASSWORD, name: undefined }),
-    );
+    const result = await seedUser(ctx, { email: EMAIL, password: PASSWORD, name: undefined });
 
-    expect(error).toBeInstanceOf(SeedConflictError);
-    expect([await count(db, "users"), await count(db, "accounts")]).toEqual([1, 1]);
+    expect(result).toBe("created");
+    expect(await count(db, "users")).toBe(2);
+    expect(otherBefore).toHaveLength(1);
+    expect(await db.rows(OTHER_USER_ROW)).toEqual(otherBefore);
+    expect((await signIn(auth, EMAIL, PASSWORD)).status).toBe(200);
   });
 });
 
@@ -131,7 +141,7 @@ describe("I-seed: invalid input, missing tables, a half-written state and a stop
     expect(describeDbError(error)).toContain("42P01");
   });
 
-  it("(7) repairs a user left without its credential account and ends its sessions", async () => {
+  it("(7) repairs a user left without its credential account, confirms its address and ends its sessions", async () => {
     const { db, auth, ctx, printed } = await seeded();
     const user = await ctx.internalAdapter.createUser(
       { email: EMAIL, name: "Learner", emailVerified: false },
@@ -147,6 +157,7 @@ describe("I-seed: invalid input, missing tables, a half-written state and a stop
     expect(await count(db, "accounts WHERE provider_id = 'credential'")).toBe(1);
     expect((await signIn(auth, EMAIL, PASSWORD)).status).toBe(200);
     expect(result).toBe("repaired");
+    expect(await count(db, "users WHERE email_verified")).toBe(1);
     expect(await count(db, "sessions WHERE id = 'half-written'")).toBe(0);
     expect(printed()).not.toContain(PASSWORD);
     expect(printed()).not.toContain(EMAIL);

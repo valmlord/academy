@@ -1,0 +1,188 @@
+version: 1
+questions:
+  - id: cc-mode-best-for
+    type: multiple
+    prompt: |
+      A team lists four needs, each paired with a permission mode.
+
+      Which pairings follow the documented intended use of the mode? Select TWO.
+    options:
+      - { id: a, text: "Watching every diff in the editor while refining a feature: `acceptEdits`." }
+      - { id: b, text: "A nightly job on a shared runner that holds real credentials: `bypassPermissions`." }
+      - { id: c, text: "Mapping an unfamiliar service before anyone changes a file: `plan`." }
+      - { id: d, text: "A 3-hour dependency upgrade where prompts keep interrupting: `dontAsk`." }
+    correct: [a, c]
+    explanation: |
+      Таблица режимов даёт каждому назначение. `acceptEdits` - "Iterating on code you're
+      reviewing": правки идут без вопросов, а человек смотрит diff. `plan` - "Exploring a
+      codebase before changing it". `bypassPermissions` - "Isolated containers and VMs only",
+      общий раннер с настоящими секретами под это не подходит. Для запертого CI документация
+      называет `dontAsk` ("Locked-down CI and scripts"). А `dontAsk` для долгой задачи не
+      годится: в нём "anything that would prompt is denied", так что работа встанет. Длинным
+      задачам с усталостью от вопросов соответствует `auto` ("Long tasks, reducing prompt
+      fatigue").
+      Источник: Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-bypass-deny-allow
+    type: multiple
+    prompt: |
+      In a disposable local devcontainer that the team runs itself, a developer starts
+      `claude --permission-mode bypassPermissions` in a terminal as a non-root user. The
+      project settings deny `Bash(curl *)` and allow `Bash(npm *)`. No hooks or plugins are
+      installed.
+
+      Which statements are true? Select TWO.
+    options:
+      - { id: a, text: "`curl` runs, because this mode skips every permission rule in all files." }
+      - { id: b, text: "A `curl` command as Claude writes it is refused; deny rules still hold." }
+      - { id: c, text: "The `npm` allow rule changes nothing, since allow rules have no effect here." }
+      - { id: d, text: "`curl` brings up a prompt, since this mode turns every deny rule into an ask." }
+    correct: [b, c]
+    explanation: |
+      `bypassPermissions` снимает вопросы, но не запреты: "Deny rules block in every mode,
+      including `bypassPermissions`". Разрешения при этом теряют смысл, потому что и так всё
+      проходит без вопросов: "Allow rules have no effect in `bypassPermissions`". Никакого
+      превращения deny в ask нет. Важно, что Bash-правило совпадает с текстом команды, которую
+      пишет Claude, и "isn't a security boundary": `Bash(curl *)` не останавливает
+      `/usr/bin/curl` или `sh -c 'curl ...'`.
+      Источник: Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes; Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: cc-ask-before-allow
+    type: single
+    prompt: |
+      A session runs in `default` (Manual) mode with no hooks or plugins. The committed project
+      settings have the ask rule `Bash(git push *)`. Last week the developer clicked "Yes, and
+      don't ask again", which added the allow rule `Bash(git push origin feature/*)` to his
+      local settings. He now has Claude run `git push origin feature/login`.
+
+      What happens?
+    options:
+      - { id: a, text: "It runs without a prompt, because the narrower allow rule wins." }
+      - { id: b, text: "It runs without a prompt, because local settings outrank project settings." }
+      - { id: c, text: "Claude Code asks first, because ask rules are checked before allow rules." }
+      - { id: d, text: "It is denied outright, because an ask and an allow for one command conflict." }
+    correct: [c]
+    explanation: |
+      "Rules are evaluated in order: deny, then ask, then allow. The first match in that order
+      determines the outcome, and rule specificity doesn't change the order." Ask-правило
+      совпадает первым, поэтому Claude Code спрашивает. Более узкое allow не выигрывает, а
+      приоритет файлов здесь не работает: allow в локальном файле "doesn't outrank an `ask`
+      rule from a project or managed file". Конфликт ask и allow не превращается в запрет.
+      Источник: Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Code, Settings files and precedence, https://code.claude.com/docs/en/settings; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-rule-syntax
+    type: multiple
+    prompt: |
+      A developer is writing permission rules for a project.
+
+      Which statements about permission rules are true? Select TWO.
+    options:
+      - { id: a, text: "`Bash(ls *)` matches `ls -la`, but the same rule does not match `lsof`." }
+      - { id: b, text: "A deny rule `Bash(rm *)` also stops Claude's `bash -c 'rm -rf build'` call." }
+      - { id: c, text: "Listing `secrets/` in a `.claudeignore` file keeps Claude from reading it." }
+      - { id: d, text: "An allow `Bash(npm test *)` alone doesn't approve `npm test && make deploy`." }
+    correct: [a, d]
+    explanation: |
+      Пробел перед завершающим `*` входит в правило: `Bash(ls *)` требует пробела после `ls`,
+      поэтому `lsof` не совпадает (а `Bash(ls*)` совпал бы). Составную команду allow
+      пропускает, только если разрешена каждая её часть: "Every subcommand must be allowed".
+      Bash-правило сопоставляется с текстом команды и "isn't a security boundary":
+      `Bash(rm *)` не останавливает `/bin/rm` или `bash -c 'rm -rf build/'`. Файл
+      `.claudeignore` "has no effect", закрывать чтение нужно deny-правилом `Read`.
+      Источник: Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: cc-defaultmode-scope
+    type: single
+    prompt: |
+      To stop prompts during a long migration in a disposable local devcontainer that the team
+      runs itself, the team commits `"permissions": {"defaultMode": "bypassPermissions"}` in
+      `.claude/settings.json`. Developers run `claude` in its terminal as a non-root user, and
+      their sessions never start in that mode.
+
+      Why, and what works instead?
+    options:
+      - { id: a, text: "This default is ignored in project files; set it in `~/.claude/settings.json`." }
+      - { id: b, text: "Only managed settings may set `defaultMode`; ask an admin to put it there instead." }
+      - { id: c, text: "`defaultMode` must be a top-level key, not one nested inside `permissions`." }
+      - { id: d, text: "Settings are read at install time only, so each developer must reinstall." }
+    correct: [a]
+    explanation: |
+      В справочнике настроек у `permissions.defaultMode` указано: "`auto` and
+      `bypassPermissions` don't take effect from project or local settings, so set them in
+      `~/.claude/settings.json` instead". Это поведение текущих версий: "Before v2.1.257,
+      `bypassPermissions` took effect from any file". Managed settings для этого не нужны,
+      ключ действительно лежит внутри `permissions`, а настройки перечитываются без
+      переустановки. Вместо пользовательского файла можно запустить с флагом
+      `--permission-mode bypassPermissions`: флаг стоит первым в порядке выбора стартового
+      режима, перед `defaultMode`.
+      Источник: Claude Code, All settings (permissions.defaultMode), https://code.claude.com/docs/en/settings-reference; Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+
+  - id: cc-enforce-not-ask
+    type: single
+    prompt: |
+      CLAUDE.md says "Never edit files under `generated/`; they are rebuilt by `make codegen`".
+      In some sessions Claude still edits them. No hooks or plugins are installed.
+
+      Which change makes Claude's file-editing tools refuse those files, whatever Claude
+      decides?
+    options:
+      - { id: a, text: "Move the line to the top of CLAUDE.md and write it in capital letters." }
+      - { id: b, text: "Add `.claude/rules/generated.md` with `paths: [\"generated/**\"]` repeating it." }
+      - { id: c, text: "Put the line in a managed CLAUDE.md file so that no developer can remove it." }
+      - { id: d, text: "Add an `Edit` deny rule for `generated/**` to `.claude/settings.json`." }
+    correct: [d]
+    explanation: |
+      CLAUDE.md и файлы правил - контекст: "They aren't enforced configuration". Заглавные
+      буквы, path-scoped правило и managed CLAUDE.md меняют только то, когда и как модель
+      видит просьбу, но не запрещают правку. Запрет обеспечивает Claude Code: "Permission rules
+      are enforced by Claude Code, not by the model", а "`Edit` rules apply to all built-in
+      tools that edit files". Охват такой: правило закрывает встроенные файловые инструменты,
+      но Bash-команда всё ещё может изменить файл. Этот путь закрывает хук PreToolUse или
+      песочница.
+      Источник: Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory; Claude Code, Configure permissions, https://code.claude.com/docs/en/permissions
+
+  - id: cc-protected-path
+    type: single
+    prompt: |
+      A session runs in `acceptEdits` mode with no hooks or plugins, and the project settings
+      allow `Edit(.vscode/**)`. Claude wants to change `.vscode/settings.json`.
+
+      What happens?
+    options:
+      - { id: a, text: "It runs without a prompt, because `acceptEdits` approves file edits." }
+      - { id: b, text: "Claude Code asks for approval first, even with the allow rule in place." }
+      - { id: c, text: "It runs without a prompt, because the matching allow rule pre-approves it." }
+      - { id: d, text: "It is denied without a prompt, as every protected path is in this mode." }
+    correct: [b]
+    explanation: |
+      `.vscode` - защищённый путь. Для записи в защищённые пути у каждого режима своё правило:
+      в `default` и `acceptEdits` - вопрос, в `auto` решает классификатор, в `dontAsk` -
+      отказ, в `bypassPermissions` - разрешено. Allow-правило ничего не меняет:
+      "`permissions.allow` rules in settings files do not pre-approve protected-path writes",
+      потому что проверка защищённых путей идёт раньше allow-правил. Отказ без вопроса - это
+      поведение `dontAsk`, а не `acceptEdits`.
+      Источник: Claude Code, Choose a permission mode (Protected paths), https://code.claude.com/docs/en/permission-modes
+
+  - id: cc-acceptedits-choice
+    type: single
+    prompt: |
+      In his own working copy, with no allow rules, hooks or plugins, a developer wants Claude
+      to edit files and to run `mkdir`, `mv` and `cp` inside the working directory without
+      prompts. Package installs and network commands, such as `npm install` or `curl`, must
+      still ask him first.
+
+      Which mode fits?
+    options:
+      - { id: a, text: "Launch with `--permission-mode acceptEdits` for this session." }
+      - { id: b, text: "Launch with `--permission-mode auto` for this session." }
+      - { id: c, text: "Launch with `--permission-mode dontAsk` for this session." }
+      - { id: d, text: "Launch with `--permission-mode bypassPermissions` for this session." }
+    correct: [a]
+    explanation: |
+      "In addition to file edits, `acceptEdits` mode auto-approves common filesystem Bash
+      commands: `mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp`, and `sed`", и только для путей
+      внутри рабочего каталога. Чтение тоже идёт без вопросов. `npm install` и `curl` в этот
+      список не входят, поэтому спрашивают. В `auto` эти команды решает фоновый классификатор
+      вместо вопроса человеку. В `dontAsk` всё, что потребовало бы вопроса, отклоняется, а без
+      allow-правил это и правки. В `bypassPermissions` без вопросов идёт всё.
+      Источник: Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes

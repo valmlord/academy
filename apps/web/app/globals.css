@@ -22,7 +22,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: oklch(0.5 0.19 272);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -42,7 +42,7 @@
   --chart-5: oklch(0.769 0.161 70.08);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: oklch(0.5 0.19 272);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
@@ -84,8 +84,8 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: oklch(0.7 0.13 272);
+  --primary-foreground: oklch(0.145 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -104,8 +104,8 @@
   --chart-5: oklch(0.645 0.236 16.439);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.7 0.13 272);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
@@ -281,7 +281,11 @@
     @apply list-decimal;
   }
   .prose li + li {
-    @apply mt-1;
+    @apply mt-2;
+  }
+  /* proto.css: the panel's own gap spaces the prose from the tabs, so its first block adds none. */
+  .prose > :first-child {
+    @apply mt-0;
   }
   .prose blockquote {
     @apply mx-0 border-l-2 border-border pl-4 text-muted-foreground;
@@ -289,7 +293,9 @@
   .prose a {
     @apply text-foreground underline underline-offset-[0.2em] hover:decoration-2;
   }
-  .prose code {
+  /* proto.css:977: inline code in a quiz option (`.choice-text`) takes the same chip as in the lesson text. */
+  .prose code,
+  .choice-text code {
     @apply rounded-sm bg-muted px-1 py-0.5 font-mono text-sm text-foreground;
   }
   .prose .table-wrap {
@@ -330,6 +336,416 @@
   }
   .code-block-header {
     @apply flex flex-wrap justify-end gap-2 border-b border-border px-2 py-1;
+  }
+}
+
+/* Exam screen (#517), mirroring design/system/proto.css "Composition: exam screen (#517)" and "Rail layout" by
+   class name, so the two diff line by line (#521 D8). The prototype's space-N is Tailwind's --spacing(N). An
+   element carrying one of these classes carries no utility for a property set here. */
+@layer components {
+  .quiz {
+    container: quiz / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(6);
+  }
+  .quiz-intro {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(2);
+  }
+  .quiz-body,
+  .quiz-main {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(6);
+    min-width: 0;
+  }
+  /* The rail quiz is at most the lesson column (--quiz-main-max 46rem + space-8 + --quiz-rail-width 17rem) and
+     puts the navigator beside the question from a 64rem quiz width. */
+  .quiz[data-layout="rail"] {
+    width: 100%;
+    max-width: 65rem;
+  }
+  @container quiz (min-width: 64rem) {
+    .quiz[data-layout="rail"] .quiz-body {
+      display: grid;
+      grid-template-columns: minmax(0, 46rem) 17rem;
+      align-items: start;
+      gap: --spacing(8);
+    }
+    .quiz[data-layout="rail"] .quiz-rail {
+      position: sticky;
+      top: calc(var(--quiz-sticky-top, 0px) + --spacing(3));
+    }
+  }
+
+  /* Header strip: "Отвечено D из Q" over the bar. Sticky at --quiz-sticky-top, which the lesson scroll area sets
+     to minus its top padding, so the stuck strip sits flush at the scrollport top. */
+  .quiz-progress {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: --spacing(2) --spacing(4);
+  }
+  .quiz-progress-label {
+    display: flex;
+    align-items: center;
+    min-height: --spacing(8);
+    font-variant-numeric: tabular-nums;
+    @apply text-sm font-medium;
+  }
+  .quiz-progress[data-sticky="true"] {
+    position: sticky;
+    top: var(--quiz-sticky-top, 0px);
+    z-index: 10;
+    padding-block: --spacing(3);
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
+  }
+  /* What scrolls under the strip keeps clear of it when focus scrolls it into view (WCAG 2.4.11): 6rem, 9.5rem
+     in a quiz under 30rem. Only a positive --quiz-sticky-top (a fixed bar) adds to it. */
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) {
+    --quiz-strip-clearance: --spacing(24);
+  }
+  @container quiz (max-width: 30rem) {
+    .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) {
+      --quiz-strip-clearance: --spacing(38);
+    }
+  }
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress),
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress) * {
+    scroll-margin-top: calc(max(0px, var(--quiz-sticky-top, 0px)) + var(--quiz-strip-clearance));
+  }
+
+  /* The question view and the summary: one card surface. */
+  .question-card {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(6);
+    padding: --spacing(6);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 1px 2px 0 color-mix(in oklab, var(--foreground) 8%, transparent);
+    @variant dark {
+      box-shadow: 0 1px 2px 0 color-mix(in oklab, var(--background) 60%, transparent);
+    }
+  }
+  @container quiz (max-width: 30rem) {
+    .question-card {
+      gap: --spacing(5);
+      padding: --spacing(4);
+    }
+  }
+  .question {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(3);
+  }
+  .question-card > .question {
+    gap: --spacing(4);
+  }
+  /* The h3 is the eyebrow "Вопрос 13 из 35"; the prompt is the largest text. */
+  .question-card > .question > :is(h3, h4) {
+    font-variant-numeric: tabular-nums;
+    @apply text-sm font-medium text-muted-foreground;
+  }
+  .question-card > .question > .quiz-prompt > .prose {
+    @apply text-lg;
+  }
+  .question-card > .question > :is([role="radiogroup"], [role="group"], .review-options) {
+    margin-top: --spacing(2);
+  }
+  .question-card > .question > :is(h3, h4) > .verdict {
+    color: var(--foreground);
+  }
+  /* Footer: "Отметить вопрос" first, "Назад" and "Далее" / "К отправке" pushed to the right; in a narrow quiz
+     the toggle takes the first row and the two buttons share the second at equal width. */
+  .quiz-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: --spacing(2);
+    padding-top: --spacing(5);
+    border-top: 1px solid var(--border);
+  }
+  .quiz-footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: --spacing(2);
+    margin-left: auto;
+  }
+  @container quiz (max-width: 30rem) {
+    .quiz-footer-nav {
+      flex: 1 1 100%;
+    }
+    .quiz-footer-nav > [data-slot="button"] {
+      flex: 1;
+    }
+  }
+
+  /* Navigator: answered squares filled primary, unanswered an input edge, the current one a 2px foreground ring
+     2px outside; the focus ring is drawn 6px out, so both show. Flagged: the warning corner badge. */
+  .quiz-nav {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(4);
+    padding: --spacing(5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    color: var(--card-foreground);
+  }
+  @container quiz (max-width: 30rem) {
+    .quiz-nav {
+      padding: --spacing(4);
+    }
+  }
+  .quiz-nav-title {
+    @apply text-sm font-semibold;
+  }
+  .quiz-nav-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: --spacing(3);
+  }
+  .quiz-nav-item {
+    position: relative;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: --spacing(9);
+    height: --spacing(9);
+    padding: 0;
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    background: var(--background);
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    @apply text-sm font-medium;
+  }
+  .quiz-nav-item:hover {
+    background: color-mix(in oklab, var(--muted) 60%, var(--background));
+  }
+  .quiz-nav-item[data-answered="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .quiz-nav-item[data-answered="true"]:hover {
+    background: color-mix(in oklab, var(--primary) 90%, var(--background));
+  }
+  .quiz-nav-item[aria-current="step"],
+  .quiz-nav-grid > [data-slot="button"][aria-current="step"] {
+    box-shadow:
+      0 0 0 2px var(--card),
+      0 0 0 4px var(--foreground);
+    font-weight: 600;
+  }
+  .quiz-nav-item:focus-visible,
+  .quiz-nav-grid > [data-slot="button"]:focus-visible {
+    outline-offset: 6px;
+  }
+  .quiz-nav-item[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  .quiz-nav-flag {
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: --spacing(4);
+    height: --spacing(4);
+    border-radius: 9999px;
+    background: var(--warning);
+    color: var(--warning-foreground);
+  }
+  .quiz-nav-flag > svg {
+    width: --spacing(2.5);
+    height: --spacing(2.5);
+    fill: currentColor;
+  }
+  .quiz-nav-item > .quiz-nav-flag {
+    position: absolute;
+    top: calc(--spacing(1.5) * -1);
+    right: calc(--spacing(1.5) * -1);
+    box-shadow: 0 0 0 2px var(--card);
+  }
+  .quiz-nav-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: --spacing(2) --spacing(5);
+    @apply text-sm text-muted-foreground;
+  }
+  .quiz-nav-legend > li {
+    display: inline-flex;
+    align-items: center;
+    gap: --spacing(2);
+  }
+  .quiz-nav-swatch {
+    flex: none;
+    width: --spacing(5);
+    height: --spacing(5);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-sm);
+    background: var(--background);
+  }
+  .quiz-nav-swatch[data-answered="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+
+  /* The pre-send summary on the card surface: the heading with "Назад" on one row, then the retry line, the
+     lists and the send controls. */
+  .quiz-summary-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: --spacing(2) --spacing(4);
+  }
+  .quiz-summary-head > :is(h3, h4) {
+    @apply text-lg font-semibold;
+  }
+  .quiz-summary-retry,
+  .quiz-summary-send {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: --spacing(3);
+  }
+  .quiz-summary-send:has(> [role="group"]) {
+    align-items: stretch;
+  }
+  .quiz-summary-send > [data-slot="button"] {
+    align-self: flex-start;
+  }
+  .quiz-summary {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(2);
+  }
+  .quiz-summary > :is(h4, h5) {
+    @apply text-sm font-semibold;
+  }
+  .quiz-summary-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: --spacing(1) --spacing(4);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The result's score: the line large, then the bar (space-3 tall) with a pass-mark at K: a 2px foreground
+     stroke on a 2px background halo, so it shows on the fill and the track in both themes, with K under it. A
+     pass fills success; a failed score fills muted-foreground, so it neither repeats the primary strip nor reads
+     as a pass. */
+  .quiz-score {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(3);
+  }
+  .quiz-score-line {
+    font-variant-numeric: tabular-nums;
+    @apply text-2xl font-semibold;
+  }
+  .quiz-score-need {
+    white-space: nowrap;
+  }
+  .score-bar {
+    position: relative;
+    padding: --spacing(1) 0 --spacing(5);
+  }
+  .score-bar > .progress {
+    display: block;
+    width: 100%;
+    height: --spacing(3);
+    overflow: hidden;
+    border: 1px solid var(--input);
+    border-radius: 9999px;
+    background: var(--secondary);
+  }
+  .score-bar .progress-indicator {
+    display: block;
+    height: 100%;
+    background: var(--muted-foreground);
+  }
+  .score-bar[data-outcome="passed"] .progress-indicator {
+    background: var(--success);
+  }
+  .score-bar-mark {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: --spacing(5);
+    margin-left: -1px;
+    border-radius: 9999px;
+    background: var(--foreground);
+    box-shadow: 0 0 0 2px var(--background);
+  }
+  .score-bar-mark-label {
+    position: absolute;
+    top: calc(100% + --spacing(0.5));
+    left: 50%;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* Review: an inline verdict in the h3, then the options as cards: the correct one a 2px success edge, a chosen
+     wrong one a 2px destructive edge, each with a 6 % tint; the marks' words and icons stay the cue. */
+  .verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: --spacing(1.5);
+    margin-left: --spacing(2);
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  .review-options {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(3);
+  }
+  .review-option {
+    display: flex;
+    align-items: flex-start;
+    gap: --spacing(3);
+    padding: --spacing(4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--background);
+    @apply text-base;
+  }
+  .review-option[data-verdict="correct"] {
+    border-color: var(--success);
+    box-shadow: inset 0 0 0 1px var(--success);
+    background: color-mix(in oklab, var(--success) 6%, var(--background));
+  }
+  .review-option[data-verdict="wrong"] {
+    border-color: var(--destructive);
+    box-shadow: inset 0 0 0 1px var(--destructive);
+    background: color-mix(in oklab, var(--destructive) 6%, var(--background));
+  }
+  .review-option-body {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(1);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .review-marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: --spacing(1) --spacing(4);
+    @apply text-sm;
+  }
+  .explanation {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(2);
   }
 }
 
@@ -379,6 +795,15 @@
   border-top: 1px solid var(--border);
   background: var(--card);
   color: var(--card-foreground);
+}
+/* A lesson with no environment (#521 D3, proto.css `.lesson-layout[data-environment="none"]`): one column, the
+   lesson pane over the check bar row, at every width. A class and an attribute outrank the bare `.lesson-layout`
+   of both width blocks. */
+.lesson-layout[data-environment="none"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "lesson"
+    "checks";
 }
 @media (width >= 64rem) {
   .lesson-layout {
