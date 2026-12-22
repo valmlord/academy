@@ -73,7 +73,8 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
   Sheet "Меню" (`frame-and-steps.md` A525-8).
 - Progress cannot be read: lessons show no learner status and no prerequisite note (whether a
   prerequisite is passed is progress data, F6 error states), and a muted line "Прогресс недоступен" once
-  at the top; lessons stay openable.
+  at the top (from #525 the course line; from #536 a course with no visible or no counted lesson keeps that
+  content line instead, `frame-and-steps.md` "Module and course lines", precedence); lessons stay openable.
 
 **Empty states:**
 - A `planned` module: its section shows summary and outcomes, then "Уроки модуля готовятся" instead of a
@@ -126,7 +127,8 @@ needs reliable progress data that M0 does not have (#29 "progress empty for now"
 - Progress cannot be read: no note in the catalog (F5 error states) and no alert on the lesson page,
   because the UI cannot tell whether the prerequisite is passed, and a warning shown for every
   prerequisite would be wrong for the passed ones. In the catalog the muted line "Прогресс недоступен"
-  says why.
+  says why (in a course with a counted lesson; from #536 a course with none keeps its content line, which
+  `frame-and-steps.md` "Module and course lines" gives precedence).
 
 **Empty states:** no prerequisites, or all passed: no note. From #525 on the course page also: the only
 missing prerequisite is the lesson directly above, and the row is not the next lesson (F6.1).

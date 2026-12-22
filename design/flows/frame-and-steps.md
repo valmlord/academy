@@ -127,7 +127,8 @@ change to Q2 and the refinements below. Each decision has its reason.
   new dev work (DN-2) and a theory-read flag would amend ADR-0007 (DN-3) (Q10).
 - <a id="A525-13"></a>**A525-13. "Мои курсы" is a page; the account section goes.** `/courses`, h1 "Мои
   курсы", a table with the columns "Курс" (name, link to the course page) and "Прогресс" (the course line,
-  "Module and course lines" below). No last-activity column (DN-4), no lesson modal. Two ways reach it: the
+  "Module and course lines" below); from #536 a course that cannot be read keeps its row with no link (F31
+  error states). No last-activity column (DN-4), no lesson modal. Two ways reach it: the
   sidebar or Sheet item, and the link "Мои курсы" on the dashboard (A525-14). The account page loses its "Мои
   курсы" section, because one list in two places drifts (Q6).
 - <a id="A525-14"></a>**A525-14. Dashboard: one course.** The "Следующий урок" Card of the Card course
@@ -262,12 +263,22 @@ bar semantics are the ones the dashboard ships; the one change is the module wit
   (`aria-valuetext` "0 из M"), as the dashboard ships it (`progress.md` F18 Empty states, dashboard AC5). A
   course with visible lessons and no counted lesson reads "Платформа пока не проверяет ни один урок курса"
   with no bar; a course with no visible lesson reads "В курсе пока нет готовых уроков". Progress cannot be
-  read: "Прогресс недоступен" in the line's place (my-courses per cell; the dashboard and the course page
+  read: "Прогресс недоступен" in the line's place (my-courses per cell, subject to the precedence below; the dashboard and the course page
   as their flows say).
+- **Precedence (#536).** The two forms with no count, "В курсе пока нет готовых уроков" and "Платформа пока
+  не проверяет ни один урок курса", are content facts: they show in both cases, progress read or not. "Прогресс
+  недоступен" replaces only the count forms ("Пройдено уроков: N из M", "Пока нет пройденных уроков"), so
+  under a progress error it shows only for a course with a counted lesson; the module line has no such case,
+  because under a progress error there is no module line at all. On every page that shows a course line
+  (dashboard, each "Прогресс" cell of my-courses, the course page), as the app computes it
+  (`apps/web/lib/course/view.ts` `toCourseLine`). A course that cannot be read has no course line at all
+  (my-courses: F31 error states).
 
 Because the earlier text gave the module two strings and the empty case three behaviours (round 1 of
 #525's design review), and a second first-run string or a second bar semantics would make the dashboard,
-which ships these, disagree with the pages built next to it (round 2).
+which ships these, disagree with the pages built next to it (round 2). The precedence, because "В курсе
+пока нет готовых уроков" stays true when progress cannot be read, and "Прогресс недоступен" there would
+suggest there is progress to read in a course with nothing to take (#536 item 3).
 
 ## The two Sheets
 
@@ -354,7 +365,8 @@ research §1 (the reference's "my courses" table); Stepan asked for "Мои ку
 **Steps (3):**
 
 1. F31.1 Learner sees h1 "Мои курсы" and a table, one row per course in the root's order: "Курс" (the
-   name, a link) and "Прогресс" (the course line, "Module and course lines").
+   name, a link for a course that can be read) and "Прогресс" (the course line, "Module and course
+   lines"; a course that cannot be read: error states).
 2. F31.2 Learner compares the rows.
 3. F31.3 Learner opens a course name; the course page opens (F33).
 
@@ -362,13 +374,28 @@ research §1 (the reference's "my courses" table); Stepan asked for "Мои ку
 
 **Error states:** the root cannot be read: "Не удалось загрузить курсы" with "Повторить" in place of the
 table (the root error, `ia.md` "Rules (#218)"); progress cannot be read: the table stays, each "Прогресс"
-cell reads "Прогресс недоступен".
+cell that would show a count (a course with a counted lesson) reads "Прогресс недоступен", and a course
+with no visible or no counted lesson keeps its content line ("Module and course lines", precedence); from
+#536 a course that cannot be read (`courses.md` Q2, only its own course): its row keeps its place, "Курс"
+holds the name as plain text, no link ([A218-7](ia.md#A218-7), fallback [ES10](ia.md#ES10)), "Прогресс"
+the muted line "Не удалось загрузить курс", no bar, no retry, whatever progress read (a reload retries;
+the course's link in the sidebar or the Sheet opens its course page, whose course error has "Повторить",
+F33). Because the string is the course error's one name on every page, the account section it replaces
+shipped the same row (#223, `git show c66dd4d:apps/web/components/account/my-courses.tsx`), and the sidebar link keeps the way to the retry, so the row
+is no dead end.
 
 **Empty states:** the course line's empty cases, in the "Прогресс" cell ("Module and course lines").
 
 **Exit:** a course link; the sidebar.
 
-**Keyboard path:** one Tab per course link; table headers are `th scope="col"`.
+**Keyboard path:** one Tab per course link (a course that cannot be read has no link and no Tab stop);
+`F6` to `main` lands on its first focusable element, by state (`apps/web/app/(app)/(frame)/courses/page.tsx`
+DOM order, `apps/web/components/region-cycle.tsx` `focusInto`; `ia.md` R3): the table with a link: the first
+course link in row order (progress read or not; a row of a course that cannot be read is skipped); the table
+with no link (every listed course cannot be read): `main` itself; the root cannot be read: "Повторить" (the
+Alert title h2 has `tabindex="-1"` and is skipped). Table headers are `th scope="col"`. Because a tester's
+`F6` run follows the built DOM, and the page has no loading state of its own (no Suspense boundary, no
+`loading.tsx`).
 
 **Time limits:** none.
 
@@ -394,17 +421,29 @@ learning-process §6 item 1; profile "Known weak spots" (`dashboard.md` F4); #52
 **Error states:** the course cannot be read: the Card's and the program's place shows "Не удалось
 загрузить курс" with "Повторить" (`ia.md` [ES1](ia.md#ES1) for its focus rules); the root cannot be read:
 "Не удалось загрузить курсы" with "Повторить"; progress cannot be read: "Прогресс недоступен, показан
-первый урок" and the program without status icons.
+первый урок" in the Card, whose button reads "Начать" (no lesson reads as started, R5; `view.ts` `cardOf`
+with no statuses), the course line "Прогресс недоступен" and the program without status icons, module
+lines or "Следующий урок", no retry (a reload retries); from #536 as built, when no listed course counts a
+lesson there is no Card and the course line keeps its content line ("Module and course lines", precedence).
 
 **Empty states:** first run: the Card reads "Начать" on the first counted lesson, the course line "Пока нет
 пройденных уроков" with the bar at 0, the module lines "0 из M уроков"; everything counted is finished: the end Card ("Все уроки, которые проверяет платформа,
 пройдены" or "... завершены", A218-2) and the program; no visible lesson: the course line's "В курсе пока
-нет готовых уроков" and no program; the other course and module empty cases: "Module and course lines".
+нет готовых уроков" and no program; a course with visible lessons and no counted lesson, when no listed
+course counts a lesson (from #536 as built; otherwise the Card and the program are those of a course that
+counts one): no Card, the course line "Платформа пока не проверяет ни один урок курса" and the program, each
+module line the module row caption alone; the other course and module empty cases: "Module and course lines".
 
 **Exit:** the step page; "Мои курсы"; the sidebar.
 
-**Keyboard path:** Tab: Card button, "Мои курсы", then the program links in order. `F6` to `main` lands on
-the Card button (or "Повторить").
+**Keyboard path:** Tab (when a Card shows): Card button, "Мои курсы", then the program links in order;
+with no Card: "Мои курсы", then the program links. `F6` to `main` lands on its first focusable element, by
+state (`apps/web/app/(app)/(frame)/(dashboard)/page.tsx` DOM order; `ia.md` R3): a Card shows: the Card
+button ("Начать" / "Продолжить", "Открыть курс" in the end Card); the course or the root cannot be read:
+"Повторить"; no Card (no listed course counts a lesson): "Мои курсы" after the course line; no visible
+lesson: "Мои курсы" in the Empty; loading: `main` itself (seven `aria-hidden` Skeletons, nothing
+focusable, `ia.md` LD4). Because a tester's `F6` run follows the built DOM, and a landing named for the
+Card alone would fail on a correct app in every state with no Card.
 
 **Time limits:** none.
 
@@ -429,7 +468,8 @@ research §1 (course page).
 **Success:** a lesson step opens.
 
 **Error states:** as `catalog.md` F5 (course error with "Повторить"; not-found ways; progress error
-"Прогресс недоступен" with the lines and no status).
+"Прогресс недоступен" with the lines and no status; a course with no visible or no counted lesson keeps its
+content line instead, "Module and course lines", precedence).
 
 **Empty states:** no visible lesson: "В курсе пока нет готовых уроков"; a module with none: "Уроки модуля
 готовятся".
@@ -686,11 +726,15 @@ page's acceptance notes.
 | Page | States |
 |---|---|
 | dashboard | `default` (in progress, "Продолжить"), `first-run` ("Начать", "Пока нет пройденных уроков", module lines "0 из M уроков"), `all-done` (end Card), `no-lessons` ("В курсе пока нет готовых уроков"), `error` (course or root cannot be read) |
-| my-courses | `default`, `first-run` ("Пока нет пройденных уроков" in every row), `course-empty` (a course with no visible or no counted lesson), `progress-error`, `error` (root) |
+| my-courses | `default`, `first-run` ("Пока нет пройденных уроков" in every row, both drawn courses count lessons), `course-empty` (a course with no visible or no counted lesson), `progress-error`, `error` (root) |
 | catalog | `default` (next lesson marked), `first-run`, `prerequisite` (the next lesson's note "Сначала пройдите", `catalog.md` F6.1), `no-lessons`, `error` (course error) |
 | lesson-theory | `default` (theory, quiz, practice), `last-lesson` ("Открыть курс"), `prerequisite`, `narrow` (rail folded into the step header), `text-error` |
 | lesson-quiz | `question` (ordinary, question 1), `failed` (result with "Пройти заново"), `review` (passed, "Далее" to the practice step), `load-error`: these four on lesson 01 of `ai-for-developers`, the same lesson as lesson-theory `default` and lesson-practice, so the theory, quiz, practice walk clicks through one lesson; `exam` (exam screen, 35 questions, question 1 under the open "Задание" block of a mock exam, A525-17), the only state with the "Задание" block: the block on an ordinary quiz-only lesson is a notes line |
 | lesson-practice | `default` (environment running, before a run), `starting` (first visit, "Создаём окружение"), `result` (after a run, Проверки shown), `env-error` (Docker not running), `gated` (from ADR-0015) |
+
+From #536, two frame-page cases stay notes-only, because both pages are at the cap: my-courses, a course
+that cannot be read (F31 error states); dashboard, loading (`ia.md` "Rules (#218)" row "loading", seven
+`aria-hidden` Skeletons as #334 shipped them).
 
 Notes-only cases, for the acceptance notes: session expired (F2), idle warning (F10; on all three step
 pages, F36 time limits), the idle stop line with "Открыть практику" (theory and quiz steps, F36 time

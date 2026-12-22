@@ -561,7 +561,7 @@ a.dropdown-item { text-decoration: none; }
   color: var(--foreground); text-decoration: none;
 }
 a.item:hover { background: var(--accent); color: var(--accent-foreground); }
-.item-group > li + li > .item { border-top-color: var(--border); border-radius: 0; }
+.item-group > li:not([hidden]) ~ li > .item { border-top-color: var(--border); border-radius: 0; }
 .item-content { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
 .item-title { font-weight: 500; }
 .item-description { font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }

@@ -133,7 +133,7 @@ text only from this list or from the two tables above and below. Quotes of cours
 | not-found (F5, F7) | "Страница не найдена" (`<title>` and h1), "Возможно, в адресе опечатка или ссылка устарела." (the one sentence under the h1, in every state), and the action "Открыть курс" (only while the course id is known, R6 "Course id unknown"; from #220 [A218-12](#A218-12)). No other text in `main`: no "404", no breadcrumb, no search |
 | lesson tabs | left pane "Теория", "Задание", "Проверки", "Квиз" (D2); from #525 the practice step's left pane "Задание", "Проверки" only (`frame-and-steps.md` A525-18); environment "Терминал", "Редактор" (from #40, F12); one-pane switch "Урок", "Окружение" |
 | frame (F30, from #525) | header button and sidebar or Sheet name "Меню"; toggle "Тёмное оформление"; sidebar items "Главная", "Мои курсы", course names (data) |
-| my-courses (F31, from #525) | `<title>` and h1 "Мои курсы"; column headers "Курс", "Прогресс"; "Пройдено уроков: N из M"; "Пока нет пройденных уроков"; "Прогресс недоступен"; "В курсе пока нет готовых уроков"; "Платформа пока не проверяет ни один урок курса"; "Не удалось загрузить курсы" |
+| my-courses (F31, from #525) | `<title>` and h1 "Мои курсы"; column headers "Курс", "Прогресс"; "Пройдено уроков: N из M"; "Пока нет пройденных уроков"; "Прогресс недоступен"; "В курсе пока нет готовых уроков"; "Платформа пока не проверяет ни один урок курса"; "Не удалось загрузить курсы"; from #536 "Не удалось загрузить курс" (the "Прогресс" cell of a course that cannot be read, `frame-and-steps.md` F31 error states) |
 | dashboard (F32, from #525) | the row "dashboard (F4, F18, F20, F21)" minus the course block strings, plus h2 "Программа обучения", the marker "Следующий урок" (a lesson line), "Уроки модуля готовятся", the link "Мои курсы"; the course and module lines of `frame-and-steps.md` "Module and course lines"; the Card's first-outcome line is data |
 | catalog (F33, from #525) | the row "catalog (F5, F6)" minus "Другие курсы", plus "Чему научитесь", "около N мин", the marker "Следующий урок", the course line "Пройдено уроков: N из M" or "Пока нет пройденных уроков", "Платформа пока не проверяет ни один урок курса", "В курсе пока нет готовых уроков" (`frame-and-steps.md` "Module and course lines") |
 | lesson steps (F34-F38, from #525) | h1 and `<title>` "Теория: <lesson title>", "Квиз: <lesson title>", "Практика: <lesson title>"; rail `nav` "Навигация по модулю", its h2 "Уроки модуля", step links "Теория", "Квиз", "Практика" with the name suffixes ", пройден", ", не пройден" (quiz) and ", пройдена" (practice), the module line "N из M уроков" and the module row caption forms of the row "dashboard (F4, F18, F20, F21)" (`frame-and-steps.md` "Module and course lines"), "Содержание"; the button "Уроки модуля" (below the rail breakpoint; also the Sheet's name); the quiz step's block "Задание" (open on arrival, collapsible, A525-17); the gated practice text "Практика откроется, когда квиз будет пройден или закрыт"; on the theory and quiz steps the idle stop line of the page alert set with "Открыть практику"; every other string as in the rows "lesson (F6-F13, F19)", "lesson, checks" and "lesson, quiz" (with A525-7's renames) |
@@ -579,7 +579,9 @@ below) is no stop.
   under the area at every width.
 - On pages other than the lesson page the cycle is "Верхняя панель", "Уведомления" (if non-empty), `main`;
   in `main` focus lands on its first focusable element (dashboard: the card's button or "Повторить", or
-  "Открыть курс", until #220; from #220 the "Rules (#218)" row "Tab order in `main`, `F6`"; catalog: the first module link or "Повторить"; not-found: "Открыть курс"); with nothing
+  "Открыть курс", until #220; from #220 the "Rules (#218)" row "Tab order in `main`, `F6`"; from #525 the
+  landing per state of `frame-and-steps.md` F32 keyboard path, with "Мои курсы" when no Card shows and
+  `main` itself while loading, #536; catalog: the first module link or "Повторить"; not-found: "Открыть курс"); with nothing
   focusable in `main` ("В курсе пока нет готовых уроков"; not-found while the course id is unknown), on
   `main` itself (`tabindex="-1"`). The lesson page whose course cannot be read follows this bullet too:
   its `main` holds only the course error, so `main` is the stop and lands on "Повторить". Sign-in, sign-up and reset-password have no top bar and no
@@ -783,7 +785,8 @@ element on. The whole class, and what each release renders:
 
 Every other F18 and F19 statement holds in every release from #30. The `F6` landings (R3) do not change in
 any of these releases: on the dashboard `main` lands on the Card's button (from #220 the "Rules (#218)"
-row "Tab order in `main`, `F6`"), and the history is inside the "Урок" region.
+row "Tab order in `main`, `F6`"; from #525 `frame-and-steps.md` F32 keyboard path, which names the landing
+when no Card shows), and the history is inside the "Урок" region.
 
 ### R7: attempt limits, known and unknown
 
@@ -974,7 +977,8 @@ A218-3 and A218-12 carry their own pointers.
   course keeps one layout (FU21).
 - <a id="A218-7"></a>**A218-7. The course name.** `course.yaml` `title`, as is, wherever one course is
   named: the Card, the block heading, the course crumb, the catalog h1 and `<title>`, the "Другие курсы"
-  links, the "Мои курсы" lines (from #223), the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
+  links, the "Мои курсы" lines (from #223; from #525 the "Курс" cell of each my-courses row, a link or, for a
+  course that cannot be read, plain text, `frame-and-steps.md` F31), the rows of A218-13, the dashboard status container text ([AN1](#AN1)). Because "Курс" does not say which course. Name fallback:
   [ES10](#ES10).
 - <a id="A218-8"></a>**A218-8. The course crumb.** The breadcrumb reads course name / module title / lesson
   title, with no "Главная" crumb, because the top bar already links home (NN/g, #218 research §5).
@@ -1002,7 +1006,7 @@ A218-3 and A218-12 carry their own pointers.
 | dashboard order | h1 "Главная"; the Card ([A218-2](#A218-2)); the course blocks in list order (`courses.md` Q5); after the last block F18.3, F18.4 (#35) and F18.5 (#37), rendered exactly when a Card is, except in the progress error ([ES3](#ES3)); where the progress error and the dashboard status container sit: [ES3](#ES3), [ES6](#ES6) |
 | course block | a `section` labelled by its h2. Readable form (a course with a counted lesson, #147): the heading (the course name as a link to its catalog), the next-lesson link ([A218-4](#A218-4), [A218-5](#A218-5)), the course line (a `p` that labels the Progress, F18.1) with the Progress, the module rows (F18.2). Empty form (no counted lesson): the heading (the same link) and "В курсе пока нет готовых уроков" when the course has no visible lesson (`courses.md` Q6), "Платформа пока не проверяет ни один урок курса" when it has visible lessons and no counted lesson (#147, `dashboard.md` Empty states). Error form: [ES1](#ES1); forms in the progress error: [ES3](#ES3) |
 | root error | a root that cannot be read or holds no course (`courses.md` Q3): the Alert "Не удалось загрузить курсы" in the Card's place, no blocks, no F18.3-F18.5; its title: [ES2](#ES2); its retry: [RO3](#RO3), [RO4](#RO4), [RO5](#RO5) |
-| loading | Skeletons for the Card and one block (`aria-hidden`; from #35 also F18.3-F18.5), because the number of courses is known only after the read. When it shows and what the page does during a handover: [LD1](#LD1)-[LD5](#LD5) |
+| loading | Skeletons for the Card and one block (`aria-hidden`; from #35 also F18.3-F18.5), because the number of courses is known only after the read; from #525 (no blocks, #536) Skeletons for the Card and the lines below it: seven `aria-hidden` Skeletons, a Card of three and four lines, the #334 fallback `DashboardLoadingBody` as shipped, notes-only in the dashboard acceptance (`frame-and-steps.md` "State budget per page"), because it holds nothing focusable, keeps the h1 and the status container, and its Card-then-lines shape already matches the #525 order. When it shows and what the page does during a handover: [LD1](#LD1)-[LD5](#LD5) |
 | Tab order in `main`, `F6` | the Card's button ("Начать" / "Продолжить", or "Открыть курс" in the end Card); per block in list order (readable and empty forms) its heading link, next-lesson link, module rows; from #35 the "Последние попытки" rows, then the "Где трудно" rows; error states: [ES12](#ES12). `F6` to `main` lands on the first of these; a block is no `F6` stop |
 | course of each control | dashboard: the Card's controls the Card course, a block's controls its course, an F18.3 or F18.4 row its lesson's course; catalog, lesson and not-found (the environment-rejected "Открыть курс" included): the URL's course, except the "Другие курсы" links |
 | course crumb landing | the R3 table's "the breadcrumb "Курс"" is the course crumb ([A218-8](#A218-8)): `F6` to "Урок" lands on it in two panes or full width; in one-pane mode `F6` lands on the switch tab "Урок" and the course crumb is the next Tab |
@@ -1031,7 +1035,7 @@ A218-3 and A218-12 carry their own pointers.
 - The **previous page** is the page shown at the activation, known by its `main` element. The **dashboard's
   `main`** is the `main` the dashboard renders (in `(dashboard)/layout.tsx` since #309), whatever it holds.
 - The **content** is what the dashboard read renders in the dashboard's `main`: a from-#220 state with a Card or
-  course blocks, or an error state of [Error and focus states (#222)](#errors-222).
+  course blocks (from #525 the Card, the course line and the program, `frame-and-steps.md` F32), or an error state of [Error and focus states (#222)](#errors-222).
 - The **loading state** is "Rules (#218)" row "loading", in the dashboard's `main`.
 - A **handover** lasts from the activation to its **end**. Every frame that shows the previous page's `main`, and
   every frame with no `main`, belongs to the handover and never ends it: [LD2](#LD2) and [LD3](#LD3) bound how
@@ -1221,7 +1225,7 @@ by id. Assumptions: `courses.md` Q1-Q4, Q9.
 | <a id="ES7"></a>ES7 | catalog | the URL's course cannot be read, the root was read | the page course error (F5) and, after the Alert, "Другие курсы" ([A218-14](#A218-14)) when the root holds another course | the root was read, so the list is known, and it keeps the way to the other catalogs |
 | <a id="ES8"></a>ES8 | catalog, lesson | the root cannot be read or holds no course (`courses.md` Q3) | the page course error (F5, F7); no "Другие курсы" | no list is known, and an empty section is a dead end (R6) |
 | <a id="ES9"></a>ES9 | lesson | the URL's course cannot be read | the page course error (F7); the lessons of the other courses are unchanged | as [ES1](#ES1); "Главная" in the top bar is the way to the other courses (from #525 "Меню" in the header and its course links, `frame-and-steps.md` A525-8) |
-| <a id="ES10"></a>ES10 | every page | a course whose `course.yaml` `title` cannot be read | the course id (`courses.md` Q1) where that course is named: its block's h2, a "Другие курсы" link, the [AN1](#AN1) text | the id is the only name the page has |
+| <a id="ES10"></a>ES10 | every page | a course whose `course.yaml` `title` cannot be read | the course id (`courses.md` Q1) where that course is named: its block's h2, a "Другие курсы" link, the [AN1](#AN1) text; from #525 its sidebar and Sheet link and its my-courses "Курс" cell (#536, `frame-and-steps.md` F31 error states) | the id is the only name the page has |
 | <a id="ES11"></a>ES11 | dashboard, catalog, lesson | only if #219 drops Q1 (`courses.md` Q4): two course directories whose `course.yaml` give one id | neither course can be read: one block in the error form per directory, in list order by directory name; the catalog and lesson URLs of that id are [ES7](#ES7) and [ES9](#ES9); "Другие курсы" holds one link for that id, named by it. Each of the two blocks is named by its directory name in its h2 and in the [AN1](#AN1) text, and [AN1](#AN1) and [FB2](#FB2) key it by its directory name, not by the shared id. Not drawn | one URL cannot choose between two courses, and a guess would open the wrong one; the state ends when one `course.yaml` id is changed or one directory removed, and a block's "Повторить" then reads it |
 | <a id="ES12"></a>ES12 | dashboard, catalog | Tab order in `main` in the error states | dashboard: the root error's "Повторить" in the Card's place; the progress error's "Повторить" after the Card's button; a block in the error form: its "Повторить" in the block's place. Catalog course error: "Повторить", then the "Другие курсы" links ([ES7](#ES7)) | each error's action stands where its content would |
 
@@ -1248,6 +1252,13 @@ by id. Assumptions: `courses.md` Q1-Q4, Q9.
 | <a id="RO5"></a>RO5 | the root error | it fails again | its h2 "Не удалось загрузить курсы" ([ES2](#ES2)) | the focused h2 |
 | <a id="RO6"></a>RO6 | the progress error | progress loads | the Card heading | the focused Card heading |
 | <a id="RO7"></a>RO7 | the progress error | it fails again | its h2 "Прогресс недоступен" | the focused h2 |
+
+From #525 (#536, as built): the dashboard has no course block, so a success of the root error's or the
+course error's "Повторить" that shows no Card (RO4, the no-lessons Empty included) moves focus to `main`
+itself, not to a block's h2 or the Card heading (`apps/web/app/(app)/(frame)/(dashboard)/page.tsx` `FocusOnMount` with
+the `main` target; dashboard acceptance, "Повторить"). Because the heading the row names is not rendered,
+and `main` keeps focus off `body` while the next Tab still reaches "Мои курсы" first (`frame-and-steps.md`
+F32 keyboard path).
 
 ### Focus fallback
 
@@ -1419,7 +1430,7 @@ Flows column: every flow whose Entry line or steps happen on the page.
 | sign-up | `/sign-up`, public | "Регистрация" | a new account; states form and sent (F23.4) | F23 | no, #223 |
 | reset-password | `/reset-password`, public; Better Auth's mail link returns here with `?token=` or `?error=INVALID_TOKEN` | "Восстановление пароля" | one page for the request (F25.1-F25.3) and, with a token, the new password (F25.4-F25.5) | F25 | no, #223 |
 | account | `/account` | "Аккаунт" | name, email, password, "Мои курсы" (until #525), sign out, delete the account | F2, F3, F26-F29; from #525 F30 | no, #223 |
-| my-courses | `/courses` (from #525) | "Мои курсы" | every course with its progress, a link to each course page (`frame-and-steps.md` A525-13) | F2, F3, F26 (F26.1), F30, F31 | no, #525 |
+| my-courses | `/courses` (from #525) | "Мои курсы" | every course with its progress, a link to each course page that can be read (`frame-and-steps.md` A525-13, F31 error states) | F2, F3, F26 (F26.1), F30, F31 | no, #525 |
 | dashboard | `/` | "Главная" | what to study next; course and module progress; from #35 recent attempts and "Где трудно", from #37 cost (R6, "Progress by release (#72)"); from #220 the course list ([A218-1](#A218-1)); from #525 the Card course's Card, course progress and "Программа обучения" (`frame-and-steps.md` A525-14) | F1 (F1.4), F2, F3, F4, F5 (entries: `catalog.md` F5 Entry), F18, F19 (entry F18.3, from #35), F20, F21, F26 (F26.1); from #525 F30, F31 (entry: the link "Мои курсы"), F32, F33 (entry), F37 (entry) | yes: F4 and F18.1-F18.2 only; F18.3-F18.5 are drawn in #72's author phase |
 | catalog | `/courses/[courseId]` | course title, e.g. "ИИ для разработчиков"; "Не удалось загрузить курс" while the course cannot be read | every module with summary, outcomes and its `ready` lessons; planned modules as such; from #220 "Другие курсы" ([A218-14](#A218-14)); from #525 the course page of A525-15, without "Другие курсы" | F2, F3, F5, F6, F20, F22, F26 (F26.1); from #525 F30, F33, F37 (entry), F38 (exit) | yes |
 | lesson | `/courses/[courseId]/lessons/[lessonId]` | lesson title; "Не удалось загрузить курс" while the course cannot be read | theory, task, checks, quiz, mentor review on the left; the environment on the right | F1 (F1.4 with `next`), F2, F3, F4 (F4.3), F5 (entries: `catalog.md` F5 Entry), F6, F7-F17, F19, F20, F22, F26 (F26.1) | yes: the states listed in the #50 design notes; F19 ("История попыток") is drawn in #72's author phase, on #69's Проверки panel. From #525 the route only redirects (F37), or shows the course error under the lesson step pages' header (F37 error states, `frame-and-steps.md` A525-8), and the prototype is the normative reference for the practice step's internals, not for the layout (A525-18) |
