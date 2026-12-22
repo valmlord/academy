@@ -33,6 +33,7 @@ export type CheckBarStatus =
   | { kind: "stream-not-found" }
   | { kind: "start-failed" }
   | { kind: "start-refused"; reason: "environment-maintenance" }
+  | { kind: "start-refused"; reason: "practice-locked" }
   // The machine always sets `reread`; it is optional only so that a literal without it still
   // type-checks.
   | { kind: "start-refused"; reason: "no-check-in-next-run"; reread?: RefusalReread }
@@ -371,6 +372,12 @@ export class CheckBarMachine {
           this.#follow(answer.runningAttemptId, null);
           return;
         case "refused":
+          // ADR-0015 item 3: a locked practice is no empty run, so no refusal read follows.
+          if (answer.reason === "practice-locked") {
+            this.#phase = "idle";
+            this.#publish({ kind: "start-refused", reason: "practice-locked" });
+            return;
+          }
           // checks.md B31 answers the press with the check-state read after the refusal, so the
           // phase stays starting until that read answers: no press, visibility read or reconnect
           // action comes in between.

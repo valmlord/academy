@@ -554,6 +554,21 @@ describe("CheckBarMachine start", () => {
     expect(h.statuses).toEqual([]);
   });
 
+  it("U-cb-S3f a start refused as practice-locked returns to idle with that status and reads nothing", async () => {
+    const h = harness();
+    mountIdle(h);
+    h.machine.start();
+    const readCount = h.reads.length;
+
+    nth(h.starts, 0).resolve({ kind: "refused", reason: "practice-locked" });
+    await settle();
+
+    expect(h.view().phase).toBe("idle");
+    expect(h.statuses).toEqual([{ kind: "start-refused", reason: "practice-locked" }]);
+    expect(h.reads).toHaveLength(readCount);
+    expect(h.streams).toHaveLength(0);
+  });
+
   it.each([
     {
       id: "U-cb-S3b",
