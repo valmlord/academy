@@ -37,9 +37,10 @@ export const TERMINAL_SHUTDOWN_CLOSE_MS = 2_000;
 /**
  * For the shutdown only: after `TERMINAL_SHUTDOWN_CLOSE_MS`, terminates every WebSocket the server still
  * tracks. That covers sockets ended with 1001 by `closeAll`, sockets closed earlier with 4001, 4000 or
- * another code whose peer has not answered yet, and sockets accepted late and closed by the plugin's
- * `preClose`: all of them stay in `clients` until their TCP connection closes. The timer is unref'd, so a
- * shutdown whose peers all answered exits at once instead of after the wait.
+ * another code whose peer has not answered yet, sockets that `connect` refused with 1001 after `closeAll`,
+ * and any socket the plugin's `preClose` closed: all of them stay in `clients` until their TCP connection
+ * closes. The timer is unref'd, so a shutdown whose peers all answered exits at once instead of after the
+ * wait.
  */
 export function terminateSocketsAfterShutdownGrace(app: FastifyInstance): void {
   setTimeout(() => {
