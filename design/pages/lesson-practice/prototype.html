@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="ru" data-default-state="default">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Практика: Модель, уровень ризонинга и локальные модели</title>
+  <link rel="stylesheet" href="../../system/tokens.css">
+  <link rel="stylesheet" href="../../system/proto.css">
+</head>
+<body>
+<div class="app" data-shell="step">
+  <a class="skip-link" href="#main">К содержимому</a>
+
+  <header class="topbar" data-region data-step="F30.1">
+    <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
+    <div class="topbar-end">
+      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><span class="user-email">learner@example.com</span></button>
+        <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
+          <div role="group" aria-labelledby="user-menu-label">
+            <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
+            <div class="dropdown-separator" role="separator"></div>
+            <a class="dropdown-item" role="menuitem" href="../account/prototype.html">Аккаунт</a>
+            <a class="dropdown-item" role="menuitem" href="../sign-in/prototype.html#state-signed-out">Выйти</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="notifications" data-notifications data-region>
+    <h2 class="sr-only" id="notifications-heading" data-notifications-heading>Уведомления</h2>
+    <div class="live" role="alert" aria-live="assertive" data-live-key="page-alert"></div>
+    <div class="live" role="status" aria-live="polite" data-live-key="page-status"></div>
+  </div>
+
+  <div class="step-layout" data-width="full">
+    <main class="step-main" id="main" tabindex="-1">
+      <div class="lesson-layout" data-active-pane="lesson" data-state="default starting result env-error">
+
+        <!-- Region "Урок" (left pane): the step header, then the tabs "Задание" and "Проверки" (A525-18). -->
+        <section class="pane" data-pane="lesson" data-region aria-label="Урок">
+          <div class="pane-switch">
+            <div class="tabs-list" role="tablist" aria-label="Область" data-pane-switch>
+              <button class="tabs-trigger" type="button" role="tab" data-show-pane="lesson">Урок</button>
+              <button class="tabs-trigger" type="button" role="tab" data-show-pane="environment">Окружение<span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span><span class="sr-only" data-state="env-error"> ошибка</span></button>
+            </div>
+          </div>
+          <div class="scroll-area">
+      <div class="step-header" data-step="F36.1">
+        <nav class="breadcrumb" aria-label="Навигация">
+          <ol>
+            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
+            <li><a href="prototype.html?arrive=step#state-default" data-keep-state>Модель, уровень ризонинга и локальные модели</a></li>
+          </ol>
+        </nav>
+        <h1 class="step-title" tabindex="-1">Практика: Модель, уровень ризонинга и локальные модели</h1>
+        <div class="step-header-nav">
+          <a class="button" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+        </div>
+      </div>
+            <div class="tabs">
+              <div class="tabs-list" role="tablist" aria-label="Разделы урока" data-variant="line">
+                <button class="tabs-trigger" type="button" role="tab" id="tab-task" aria-controls="panel-task" aria-selected="true" data-select-in-states="default starting env-error">Задание</button>
+                <button class="tabs-trigger" type="button" role="tab" id="tab-checks" aria-controls="panel-checks" aria-selected="false" data-select-in-states="result">Проверки</button>
+              </div>
+              <div class="tabs-content" role="tabpanel" id="panel-task" aria-labelledby="tab-task" tabindex="0" data-step="F7.4">
+            <article class="prose">
+              <h2>Задание: маршрутизация задач по моделям</h2>
+              <p>Время: около 40 минут (около 20 из них практика).</p>
+              <h3>Что в рабочей папке</h3>
+              <ul>
+                <li><code>cards.json</code>: 6 карточек задач. В каждой описана ситуация и одно ограничение, которое связывает руки; про остальные сказано, что они ослаблены.</li>
+                <li><code>routing.json</code>: шаблон ответа. Для каждой карточки (по её <code>id</code>) пять полей, все <code>null</code>: <code>tier</code>, <code>effort</code>, <code>deployment</code>, <code>binding_constraint</code>, <code>reason</code>.</li>
+                <li><code>README.md</code>: допустимые значения полей.</li>
+              </ul>
+              <h3>Что сделать</h3>
+              <p>Для каждой карточки заполните в <code>routing.json</code>:</p>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Поле</th><th>Допустимые значения</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>tier</code></td><td><code>frontier</code>, <code>large</code>, <code>mid</code>, <code>small</code> (уровни из таблицы в теории; для <code>local</code> это класс модели, которую реально запустить на железе из карточки)</td></tr>
+                    <tr><td><code>effort</code></td><td><code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td></tr>
+                    <tr><td><code>deployment</code></td><td><code>cloud</code>, <code>local</code></td></tr>
+                    <tr><td><code>binding_constraint</code></td><td><code>quality</code>, <code>latency</code>, <code>price</code>, <code>context</code>, <code>privacy</code></td></tr>
+                    <tr><td><code>reason</code></td><td>одна строка до 200 символов: почему именно так</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>Опирайтесь на теорию: какое ограничение в карточке главное, какие уровни модели и effort ему соответствуют по рекомендациям страницы Effort, допустим ли облачный запуск.</p>
+              <p>Файл должен остаться валидным JSON (без комментариев и лишних запятых).</p>
+              <h3>Что значит "готово"</h3>
+              <ul>
+                <li>В <code>routing.json</code> есть все 6 карточек, у каждой заполнены все пять полей значениями из таблицы.</li>
+                <li>Проверка <code>model-routing</code> проходит.</li>
+                <li>Квиз пройден.</li>
+              </ul>
+              <h3>Как проверяется</h3>
+              <p><strong><code>model-routing</code></strong> (команда в рабочей папке, детерминированная проверка):</p>
+              <ul>
+                <li>для каждой карточки есть набор допустимых значений <code>tier</code>, <code>effort</code> и <code>deployment</code> (одно или несколько правильных значений на поле, потому что в реальной задаче часто подходит не один вариант) и ровно одно правильное <code>binding_constraint</code>;</li>
+                <li>карточка верна, когда все четыре поля попали в допустимое и <code>reason</code> непустая строка;</li>
+                <li>проверка пройдена, когда верны не меньше 5 карточек из 6;</li>
+                <li><code>reason</code> не оценивается автоматически, его читает ментор.</li>
+              </ul>
+              <p>Сообщения проверки: ошибки формата (нет поля, значение не из списка, не JSON) называются точно, с карточкой и полем. Если формат в порядке, сообщение говорит только, сколько карточек неверно, и не говорит какие.</p>
+              <p><strong><code>models-effort-quiz</code></strong> (квиз): 6 вопросов-сценариев, нужно 5 верных. В вопросах с пометкой "выберите все верные" засчитывается только точный набор ответов.</p>
+              <h3>Попытки и подсказки</h3>
+              <ul>
+                <li><code>model-routing</code>: не больше 10 неудачных проверок. После 10-й проверка закрывается как "не пройдено", дальше разбор с ментором. Запуск, который упал на ошибке формата, не считается. Сброс урока или рабочей папки счётчик не обнуляет.</li>
+                <li>Квиз: не больше 3 попыток. После неудачи показывается только общий балл. Ответы и пояснения открываются после прохождения или после 3-й неудачной попытки, и тогда квиз закрывается как "не пройдено" с разбором у ментора.</li>
+                <li>Ментор между попытками задаёт вопросы и подсказывает направление, но не говорит, какая карточка или какой вопрос неверны. Уровни "скелет" и "скажи прямо" открываются после того, как проверка закрыта: раньше они выдали бы ключ.</li>
+              </ul>
+            </article>
+              </div>
+              <div class="tabs-content" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" tabindex="0" hidden>
+                <div class="checks-panel">
+                  <h2 id="checks-heading" tabindex="-1">Проверки</h2>
+              <ul class="check-list" data-state="default starting env-error">
+                <li data-focus-fallback="[data-check-row='model-routing']">
+                  <button class="check-row-trigger" type="button" data-check-row="model-routing" data-collapsible aria-expanded="false" aria-controls="row-notrun">
+                    <span class="status-icon" data-status="muted" aria-hidden="true"></span>
+                    <span class="check-row-title">Маршрутизация 6 задач: уровень модели, effort, запуск и ограничение</span>
+                    <span class="check-row-status">Не запускалась</span>
+                  </button>
+                  <div class="check-row-panel" id="row-notrun" data-focus-fallback="[data-check-row='model-routing']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 10</p></div>
+                </li>
+                <li data-focus-fallback="[data-check-row='models-effort-quiz']">
+                  <button class="check-row-trigger" type="button" data-check-row="models-effort-quiz" data-collapsible aria-expanded="false" aria-controls="row-quiz-a">
+                    <span class="status-icon" data-status="success" aria-hidden="true"></span>
+                    <span class="check-row-title">Квиз: effort, поверхности и локальные модели</span>
+                    <span class="check-row-status">Пройдено</span>
+                  </button>
+                  <div class="check-row-panel" id="row-quiz-a" data-focus-fallback="[data-check-row='models-effort-quiz']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 3</p></div>
+                </li>
+              </ul>
+              <ul class="check-list" data-state="result" data-step="F13.3">
+                <li data-focus-fallback="[data-check-row='model-routing']">
+                  <button class="check-row-trigger" type="button" data-check-row="model-routing" data-collapsible aria-expanded="true" aria-controls="row-failed">
+                    <span class="status-icon" data-status="destructive" aria-hidden="true"></span>
+                    <span class="check-row-title">Маршрутизация 6 задач: уровень модели, effort, запуск и ограничение</span>
+                    <span class="check-row-status">Не пройдено</span>
+                  </button>
+                  <div class="check-row-panel" id="row-failed" data-focus-fallback="[data-check-row='model-routing']" data-step="F13.5">
+                    <pre class="check-row-message">2 из 6 карточек неверны.</pre>
+                    <p class="text-sm muted">Неудачных попыток: 1 из 10</p>
+                  </div>
+                </li>
+                <li data-focus-fallback="[data-check-row='models-effort-quiz']">
+                  <button class="check-row-trigger" type="button" data-check-row="models-effort-quiz" data-collapsible aria-expanded="false" aria-controls="row-quiz-b">
+                    <span class="status-icon" data-status="success" aria-hidden="true"></span>
+                    <span class="check-row-title">Квиз: effort, поверхности и локальные модели</span>
+                    <span class="check-row-status">Пройдено</span>
+                  </button>
+                  <div class="check-row-panel" id="row-quiz-b" data-focus-fallback="[data-check-row='models-effort-quiz']" hidden><p class="text-sm muted">Неудачных попыток: 0 из 3</p></div>
+                </li>
+              </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Region "Проверка" (check bar) -->
+        <section class="check-bar" data-region aria-labelledby="check-region-heading" data-focus-fallback="[data-check-run]">
+          <h2 class="sr-only" id="check-region-heading">Проверка</h2>
+          <div class="check-bar-controls">
+            <button class="button" type="button" id="check-run" data-check-run data-state="default result" data-goto-state="result" data-focus="#check-run" data-step="F36.4">Проверить</button>
+            <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-starting" data-state="starting">Проверить</button>
+            <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-stopped" data-state="env-error">Проверить</button>
+            <button class="button" type="button" data-variant="outline" data-show-pane="environment" data-focus="[data-status-action]:not([hidden])" data-state="env-error">К окружению</button>
+            <button class="button" type="button" data-variant="ghost" data-show-pane="lesson" data-select-tab="tab-checks" data-focus="#checks-heading" data-state="result">Открыть результаты</button>
+          </div>
+          <div class="check-bar-status" data-step="F13.4">
+            <span role="status" aria-live="polite" data-live-key="check-status"></span>
+          </div>
+          <p class="disabled-reason" id="reason-check-starting" data-state="starting">Окружение запускается, проверка станет доступна после запуска</p>
+          <p class="disabled-reason" id="reason-check-stopped" data-state="env-error">Сначала запустите окружение</p>
+        </section>
+        <template data-live-source="check-status" data-state="result">Пройдено: 1 из 2</template>
+
+        <!-- Split handle: no region, between "Проверка" and "Окружение" in the DOM (R4) -->
+        <div class="resizable-handle tooltip-anchor" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Граница панелей" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" data-presets="50 35 65" data-tooltip="tip-handle" aria-describedby="tip-handle" data-step="F9.3">
+          <span class="resizable-handle-grip" aria-hidden="true"></span>
+          <span class="tooltip" role="tooltip" id="tip-handle" data-side="right">Перетащите или щёлкните, чтобы сменить ширину</span>
+        </div>
+
+        <!-- Region "Окружение" (right pane) -->
+        <section class="pane" data-pane="environment" data-region aria-labelledby="env-region-heading">
+          <h2 class="sr-only" id="env-region-heading">Окружение</h2>
+          <div class="pane-switch">
+            <div class="tabs-list" role="tablist" aria-label="Область" data-pane-switch>
+              <button class="tabs-trigger" type="button" role="tab" data-show-pane="lesson">Урок</button>
+              <button class="tabs-trigger" type="button" role="tab" data-show-pane="environment">Окружение<span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span><span class="sr-only" data-state="env-error"> ошибка</span></button>
+            </div>
+          </div>
+          <div class="env-statusbar" data-step="F8.4">
+            <div class="env-status" data-step="F36.2">
+              <span class="status-icon" data-status="success" aria-hidden="true" data-state="default result"></span>
+              <span class="status-icon" data-status="destructive" aria-hidden="true" data-state="env-error"></span>
+              <span class="spinner" aria-hidden="true" data-state="starting"></span>
+              <span class="env-status-text" role="status" aria-live="polite" data-live-key="env-status"></span>
+              <span class="timer" role="timer" data-state="starting">0:07</span>
+            </div>
+            <div class="env-actions">
+              <button class="button" type="button" data-size="sm" data-status-action data-state="env-error" data-goto-state="starting" data-focus="#actions-trigger">Повторить</button>
+              <button class="button collapsible-trigger" type="button" data-variant="ghost" data-size="sm" data-collapsible aria-expanded="false" aria-controls="env-details" data-state="env-error">Подробности</button>
+          <div class="dropdown">
+            <button class="button" type="button" data-variant="outline" data-size="sm" id="actions-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="actions-menu" data-step="F11.1">Действия</button>
+            <div class="dropdown-menu" id="actions-menu" role="menu" aria-label="Действия">
+              <button class="dropdown-item" type="button" role="menuitem" data-state="default result" data-goto-state="default" data-focus="#actions-trigger" data-step="F11.2"><span class="dropdown-item-body">Перезапустить окружение</span></button>
+              <button class="dropdown-item" type="button" role="menuitem" aria-disabled="true" aria-describedby="reason-restart-env" data-state="starting env-error"><span class="dropdown-item-body">Перезапустить окружение<span class="dropdown-item-reason" aria-hidden="true" id="reason-restart-env">Доступно, когда окружение работает</span></span></button>
+              <button class="dropdown-item" type="button" role="menuitem" data-dialog-open="reset-dialog" data-state="default result"><span class="dropdown-item-body">Сбросить рабочую папку</span></button>
+              <button class="dropdown-item" type="button" role="menuitem" aria-disabled="true" aria-describedby="reason-reset-env" data-state="starting env-error"><span class="dropdown-item-body">Сбросить рабочую папку<span class="dropdown-item-reason" aria-hidden="true" id="reason-reset-env">Доступно, когда окружение работает</span></span></button>
+              <div class="dropdown-separator" role="separator"></div>
+              <button class="dropdown-item" type="button" role="menuitemcheckbox" aria-checked="false"><span class="dropdown-check" aria-hidden="true"></span>Режим для экранного диктора</button>
+            </div>
+          </div>
+            </div>
+            <pre class="error-details" id="env-details" hidden>docker-unavailable</pre>
+            <p class="env-hint" id="env-hint" data-step="F36.3"><kbd class="kbd">F6</kbd> или <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">Shift</kbd>+<kbd class="kbd">.</kbd> (клавиша Ю): следующая область</p>
+          </div>
+          <div class="env-tabs tabs">
+            <div class="tabs-list" role="tablist" aria-label="Окружение">
+              <button class="tabs-trigger" type="button" role="tab" id="tab-terminal" aria-controls="panel-terminal" aria-selected="true">Терминал</button>
+            </div>
+            <div class="tabs-content" role="tabpanel" id="panel-terminal" aria-labelledby="tab-terminal" data-step="F8.2">
+              <div class="terminal-frame" id="terminal-session" role="group" tabindex="0" aria-label="Терминал" aria-describedby="env-hint" data-state="default result" data-step="F9.1">
+<pre class="terminal-output" data-step="F9.2"><span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ ls
+README.md  cards.json  routing.json
+<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ python3 -m json.tool routing.json &gt; /dev/null &amp;&amp; echo ok
+ok
+<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ claude
+<span class="ansi-bright-black">&gt; Прочитай cards.json и предложи маршрутизацию для карточки offline-audit</span>
+<span class="ansi-bright-black">  Карточка запрещает отправлять код внешнему сервису: binding_constraint = privacy, deployment = local.</span>
+<span class="ansi-green">learner@academy</span>:<span class="ansi-blue">~/work</span>$ <span class="terminal-cursor"> </span></pre>
+              </div>
+              <div class="terminal-placeholder" aria-hidden="true" data-state="starting" data-step="F8.1"><span class="spinner"></span>Создаём окружение</div>
+              <div class="terminal-placeholder" aria-hidden="true" data-state="env-error"></div>
+            </div>
+          </div>
+        </section>
+        <template data-live-source="env-status" data-state="default result"><span>Окружение работает</span></template>
+        <template data-live-source="env-status" data-state="starting"><span>Создаём окружение</span></template>
+        <template data-live-source="env-status" data-state="env-error"><span>Docker не запущен. Запустите Docker Desktop и нажмите "Повторить".</span></template>
+      </div>
+      <!-- From ADR-0015 (PR #356), built only once it is accepted: the quiz is neither passed nor closed, so no
+           environment starts and main holds the step header and the gate (frame-and-steps.md F36 Error states). -->
+      <section class="gated" data-state="gated" data-region aria-label="Урок">
+      <div class="step-header">
+        <nav class="breadcrumb" aria-label="Навигация">
+          <ol>
+            <li><a href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+            <li><a href="../catalog/prototype.html#introduction">Введение в разработку с ИИ</a></li>
+            <li><a href="../lesson-theory/prototype.html?arrive=step">Модель, уровень ризонинга и локальные модели</a></li>
+          </ol>
+        </nav>
+        <h1 class="step-title" tabindex="-1">Практика: Модель, уровень ризонинга и локальные модели</h1>
+        <div class="step-header-nav">
+          <a class="button" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <button class="button" type="button" data-variant="outline" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-lessons" data-dialog-open="sheet-lessons">Уроки модуля</button>
+        </div>
+      </div>
+        <div class="empty">
+          <p class="empty-title" id="gate-reason">Практика откроется, когда квиз будет пройден или закрыт</p>
+          <a class="button" href="../lesson-quiz/prototype.html?arrive=step#state-question">Открыть квиз</a>
+        </div>
+      </section>
+    </main>
+
+    <nav class="rail" aria-label="Навигация по модулю" data-region>
+        <div class="rail-body" data-state="default starting result env-error">
+          <a class="button rail-next" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline" data-step="F36.5">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
+                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+                  <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state aria-current="page">Практика</a></li>
+                </ol>
+              </li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+            </ol>
+          </div>
+        </div>
+        <div class="rail-body" data-state="gated">
+          <a class="button rail-next" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite" data-variant="outline">Далее<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <div class="rail-section">
+            <h2 class="rail-heading">Уроки модуля</h2>
+            <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. Не начат</span></span></a>
+                <ol class="nav-list" role="list">
+                  <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
+                  <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-question">Квиз</a></li>
+                  <li><a class="nav-link" href="prototype.html?arrive=step#state-gated" aria-current="page">Практика</a></li>
+                </ol>
+              </li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+            </ol>
+          </div>
+        </div>
+    </nav>
+  </div>
+
+  <dialog class="alert-dialog" id="reset-dialog" role="alertdialog" aria-labelledby="reset-title" aria-describedby="reset-description" data-focus-fallback="#actions-trigger" data-step="F11.3">
+    <h2 class="alert-dialog-title" id="reset-title">Сбросить рабочую папку?</h2>
+    <p class="alert-dialog-description" id="reset-description">Файлы урока вернутся к исходным, ваши изменения пропадут. Счётчики попыток не обнулятся.</p>
+    <div class="alert-dialog-footer">
+      <button class="button" type="button" data-variant="outline" data-dialog-close autofocus>Отмена</button>
+      <button class="button" type="button" data-variant="destructive" data-dialog-close data-goto-state="default" data-focus="#actions-trigger" data-step="F11.4">Сбросить</button>
+    </div>
+  </dialog>
+
+  <!-- The Sheet "Меню" (A525-8): the sidebar's list; no item is current on a lesson step page. -->
+  <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
+    <div class="sheet-body">
+      <nav aria-labelledby="sheet-menu-title">
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
+            <ul class="nav-list" role="list">
+              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+    </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
+  <!-- The Sheet "Уроки модуля" (A525-10): the module line and the list, below RAIL_BREAKPOINT. -->
+  <dialog class="sheet" id="sheet-lessons" data-side="right" aria-labelledby="sheet-lessons-title">
+    <div class="sheet-header"><h2 class="sheet-title" id="sheet-lessons-title">Уроки модуля</h2></div>
+      <div class="sheet-body" data-state="default starting result env-error">
+        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state><span class="status-icon" data-status="partial" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. В процессе</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
+              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-review"><span>Квиз<span class="sr-only-inline">, пройден</span></span><span class="status-icon" data-status="success" aria-hidden="true"></span></a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-default" data-keep-state aria-current="page">Практика</a></li>
+            </ol>
+          </li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+        </ol>
+      </div>
+      <div class="sheet-body" data-state="gated">
+        <div class="module-line"><p>0 из 6 уроков</p><div class="progress" aria-hidden="true" style="--progress-value: 0%"><span class="progress-indicator"></span></div></div>
+        <ol class="nav-list" role="list">
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>01. Модель, уровень ризонинга и локальные модели<span class="sr-only-inline">. Не начат</span></span></a>
+            <ol class="nav-list" role="list">
+              <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step">Теория</a></li>
+              <li><a class="nav-link" href="../lesson-quiz/prototype.html?arrive=step#state-question">Квиз</a></li>
+              <li><a class="nav-link" href="prototype.html?arrive=step#state-gated" aria-current="page">Практика</a></li>
+            </ol>
+          </li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step#state-prerequisite"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>02. Устройство агента: цикл, харнесс, инструменты, MCP<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>03. Ассистенты, тарифы и экономика цена/качество<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>04. Контекст-инжиниринг. Планирование и исполнение<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>05. Память агента и AGENTS.md<span class="sr-only-inline">. Не начат</span></span></a></li>
+          <li><a class="nav-link" href="../lesson-theory/prototype.html?arrive=step"><span class="status-icon" data-status="muted" aria-hidden="true"></span><span>06. Безопасность и контроль разрешений<span class="sr-only-inline">. Не начат</span></span></a></li>
+        </ol>
+      </div>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </dialog>
+
+  <div class="proto-chrome" lang="en">
+    <span>Prototype states:</span>
+    <nav data-state-index aria-label="Prototype states" class="row"></nav>
+    <span hidden data-state="default" data-state-label="default: environment running, before a run (quiz passed)"></span>
+    <span hidden data-state="starting" data-state-label="starting: first visit, &quot;Создаём окружение&quot;"></span>
+    <span hidden data-state="result" data-state-label="result: after a run, Проверки shown"></span>
+    <span hidden data-state="env-error" data-state-label="env-error: Docker not running"></span>
+    <span hidden data-state="gated" data-state-label="gated: from ADR-0015 (PR #356), quiz not passed or closed"></span>
+  </div>
+</div>
+
+<script src="../../system/proto.js"></script>
+<script>
+(function () {
+  // The gated state has no working surface, so its column takes the readable width, not the full one.
+  var layout = document.querySelector(".step-layout");
+  function setWidth(state) {
+    if (state === "gated") layout.removeAttribute("data-width");
+    else layout.setAttribute("data-width", "full");
+  }
+  // default, starting, result and env-error share the step header, the rail and the Sheet, so the links there
+  // that open this same step take the state they are pressed in: a re-arrival keeps the environment's state
+  // (Docker still down, a run still shown) instead of falling back to the running environment of default.
+  var sameStepLinks = document.querySelectorAll("a[data-keep-state]");
+  function keepState(state) {
+    sameStepLinks.forEach(function (link) {
+      link.setAttribute("href", "prototype.html?arrive=step#state-" + state);
+    });
+  }
+  function onState(state) {
+    setWidth(state);
+    if (state && state !== "gated") keepState(state);
+  }
+  document.addEventListener("proto:statechange", function (event) { onState(event.detail.state); });
+  onState(document.documentElement.getAttribute("data-active-state"));
+})();
+</script>
+</body>
+</html>
