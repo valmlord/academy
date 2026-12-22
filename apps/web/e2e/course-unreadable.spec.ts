@@ -15,6 +15,7 @@ import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebarLink } from "./frame";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -130,13 +131,10 @@ test("L1 a lesson whose course cannot be read shows only the course error, statu
   expect((await main.innerText()).replace(/\s/g, "")).toBe(
     `${courseErrorTitle}${retryLabel}`.replace(/\s/g, ""),
   );
-  // AC19: the top bar links the brand and the home page and marks no page as current.
+  // AC19 as A525-8 has it: the header links the brand only and marks no page as current.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
-  await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
-    "aria-current",
-    /.*/,
-  );
+  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.locator("[aria-current]")).toHaveCount(0);
 });
 
 test("L2 F6 to main on the course error lands on Повторить", async ({ page }) => {
@@ -210,11 +208,14 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   expect(response?.status(), "status of the not-found response").toBe(404);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName, homeTitle]);
+  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName]);
   await expect(main.getByRole("link", { name: openCourseLabel })).toHaveCount(0);
-  // AC4: with nothing focusable in main, the second F6 focuses main itself.
+  // AC4 and AC6: the not-found page is a frame page, so F6 stops at the sidebar between the header and main; with
+  // nothing focusable in main, the third F6 focuses main itself.
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(sidebarLink(page, homeTitle)).toBeFocused();
   await page.keyboard.press("F6");
   await expect(main).toBeFocused();
 });

@@ -99,11 +99,13 @@ export function cycleRegion(step: -1 | 1): void {
 }
 
 /**
- * Whether a modal layer owns the keys: an open alert dialog, or focus inside a menu. Radix keeps focus trapped
- * there, so a cycle would be pulled straight back; the learner closes the layer first (Esc).
+ * Whether a modal layer owns the keys: an open alert dialog, an open Sheet (a Radix Dialog), or focus inside a
+ * menu. Radix keeps focus trapped there, so a cycle would be pulled straight back; the learner closes the layer
+ * first (Esc).
  */
 function isModalLayerOpen(): boolean {
   if (document.querySelector('[role="alertdialog"]') !== null) return true;
+  if (document.querySelector('[role="dialog"][data-state="open"]') !== null) return true;
   return document.activeElement?.closest('[role="menu"]') != null;
 }
 

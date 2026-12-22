@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, homeTitle, nextLessonHeading } from "../lib/copy";
+import { brandName, nextLessonHeading } from "../lib/copy";
 import { FIRST_RUN_PROGRESS, toCatalogView } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
@@ -128,7 +128,7 @@ for (const width of WIDTHS) {
         await prefetchEnded;
         await holdDashboardRead(context, LOADING_STATE_HOLD_MS);
         const clickedAt = Date.now();
-        await page.getByRole("banner").getByRole("link", { name: homeTitle }).click();
+        await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();
         const skeletons = page.locator('[data-slot="skeleton"]');
         await expect(skeletons.first()).toBeVisible();
 

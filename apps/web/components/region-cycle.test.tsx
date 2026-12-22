@@ -214,6 +214,25 @@ describe("RegionCycle on the lesson layout (#106 design 2.6)", () => {
     expect(cancel).toHaveFocus();
   });
 
+  it("keeps focus in an open Sheet and swallows the key (ia.md R3, the two Sheets)", () => {
+    render(
+      <>
+        <section data-region>
+          <button type="button">lesson</button>
+        </section>
+        <div role="dialog" data-state="open">
+          <a href="/">home</a>
+        </div>
+        <RegionCycle />
+      </>,
+    );
+    const home = screen.getByRole("link", { name: "home" });
+    home.focus();
+
+    expect(pressF6Prevented()).toBe(true);
+    expect(home).toHaveFocus();
+  });
+
   it("skips a focusable control that is not drawn (R4)", () => {
     render(
       <>

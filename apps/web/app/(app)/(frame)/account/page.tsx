@@ -4,6 +4,7 @@ import { type EmailArrival, EmailForm } from "@/components/account/email-form";
 import { MyCourses } from "@/components/account/my-courses";
 import { NameForm } from "@/components/account/name-form";
 import { PasswordForm } from "@/components/account/password-form";
+import { FRAME_MAIN_CLASS_NAME } from "@/components/frame/frame-page";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   accountTitle,
@@ -24,7 +25,7 @@ export default async function AccountPage({
   const session = await requireSession(ACCOUNT_PATH);
   const params = await searchParams;
   return (
-    <main id="main" tabIndex={-1} data-region className="mx-auto w-full max-w-6xl px-4 py-6">
+    <main id="main" tabIndex={-1} data-region className={FRAME_MAIN_CLASS_NAME}>
       <title>{accountTitle}</title>
       <div className="flex max-w-3xl flex-col gap-8">
         <h1 className="text-2xl font-semibold">{accountTitle}</h1>

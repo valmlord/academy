@@ -9,6 +9,7 @@ import {
 import { catalogPath } from "../lib/routes";
 import { repoCatalog } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebar, sidebarLink } from "./frame";
 import { storeTheme } from "./theme";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -46,12 +47,14 @@ async function expectNotFoundPage(page: Page): Promise<void> {
   await expect(main.locator("p")).toHaveText([notFoundSentence]);
   await expect(main.getByRole("alert")).toHaveCount(0);
   await expect(main.locator("svg, img")).toHaveCount(0);
+  // AC5: the header links the brand only; the sidebar is shown (frame page at the default 1280) and marks no place
+  // current, since a not-found URL is none of its places.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
-  await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
-    "aria-current",
-    /.*/,
-  );
+  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.locator("[aria-current]")).toHaveCount(0);
+  await expect(sidebar(page)).toBeVisible();
+  await expect(sidebarLink(page, homeTitle)).toBeVisible();
+  await expect(sidebar(page).locator("[aria-current]")).toHaveCount(0);
 }
 
 for (const { kind, path, hasOpenCourse } of UNKNOWN_PATHS) {
@@ -69,9 +72,12 @@ for (const { kind, path, hasOpenCourse } of UNKNOWN_PATHS) {
     await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
     await page.keyboard.press("F6");
     await expect(page.getByRole("link", { name: brandName })).toBeFocused();
+    // AC6: the sidebar is the stop between the header and main.
+    await page.keyboard.press("F6");
+    await expect(sidebarLink(page, homeTitle)).toBeFocused();
     await page.keyboard.press("F6");
     if (!hasOpenCourse) {
-      // AC4: with nothing focusable in main, the second F6 focuses main itself.
+      // AC4: with nothing focusable in main, the third F6 focuses main itself.
       await expect(openCourse).toHaveCount(0);
       await expect(main).toBeFocused();
       return;

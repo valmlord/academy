@@ -46,6 +46,7 @@ export const courseServerFake: typeof courseServer = {
   getCourseById: (courseId) => now().reads.courseById(courseId),
   getEveryCourse: () => now().reads.everyCourse(),
   getOtherCourses: (courseId) => now().reads.otherCourses(courseId),
+  getCourseList: () => now().reads.courseList(),
   getLessonText: (lessonDir, kind) => readLessonText(nodeCourseFs, now().root, lessonDir, kind),
   getQuizFile: (lessonDir) => readQuizFile(nodeCourseFs, now().root, lessonDir),
 };

@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 import {
-  brandName,
-  homeTitle,
   lessonNotStartedLabel,
   lessonRowMeta,
   lessonTypeLabels,
@@ -15,8 +13,7 @@ import {
 } from "../lib/copy";
 import { catalogPath } from "../lib/routes";
 import { repoCatalog } from "./course";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { setTheme } from "./theme";
+import { trackLoadFailures, useOwnBucket } from "./fixtures";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -125,45 +122,6 @@ test("a prerequisite note follows its row in the Tab order (AC5)", async ({ page
   await expect(
     row.getByRole("link", { name: firstPrerequisite.title, exact: true }),
   ).toHaveAttribute("href", `${catalogPath(catalog.id)}/lessons/${firstPrerequisite.id}`);
-});
-
-test("the top bar marks no link current, F6 reaches the first module link, no horizontal scroll (AC11, AC12, AC13)", async ({
-  page,
-}) => {
-  const catalog = await repoCatalog();
-  const [first] = catalog.modules;
-  if (first === undefined) throw new Error("the course needs a module");
-
-  await page.goto(catalogPath(catalog.id));
-
-  const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
-  await expect(banner.getByRole("link", { name: homeTitle, exact: true })).not.toHaveAttribute(
-    "aria-current",
-    /.*/,
-  );
-  await expect(
-    banner.getByRole("button", { name: credentials().email, exact: true }),
-  ).toBeVisible();
-  await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(
-    page.locator("main ol").getByRole("link", { name: moduleHeading(first), exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Shift+F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-  for (const theme of ["light", "dark"] as const) {
-    await setTheme(page, theme);
-    for (const width of [375, 768, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `horizontal scroll at ${width}, ${theme}`).toBeLessThanOrEqual(0);
-    }
-  }
 });
 
 test("a rejected session fills the alert container without moving focus (AC10)", async ({

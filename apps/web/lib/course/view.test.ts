@@ -20,6 +20,7 @@ import { readyLesson } from "@/test/integration/course-tree";
 import { commandCheck, hiddenTaskCheck } from "@/test/progress-facts";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { readEveryCourse } from "./courses";
+import { CourseRootReadError } from "./errors";
 import type { CourseTree } from "./read";
 import {
   type CatalogLessonView,
@@ -32,6 +33,7 @@ import {
   toCatalogView,
   toDashboardPage,
   toDashboardView,
+  toFrameCourses,
   toLessonView,
 } from "./view";
 
@@ -624,5 +626,28 @@ sources:
     const view = toLessonView(tree, found);
 
     expect(view.hasCountedCheck).toBe(false);
+  });
+});
+
+describe("toFrameCourses", () => {
+  it("names each listed course by its title, or by its id when its course.yaml failed, in list order", () => {
+    const frameCourses = toFrameCourses({
+      kind: "courses",
+      courses: [
+        { id: "zzz-course", title: "Zzz course" },
+        { id: "aaa-course", title: undefined },
+      ],
+    });
+
+    expect(frameCourses).toEqual([
+      { id: "zzz-course", name: "Zzz course" },
+      { id: "aaa-course", name: "aaa-course" },
+    ]);
+  });
+
+  it("gives no list for a root failure, so the frame shows its two fixed places", () => {
+    expect(
+      toFrameCourses({ kind: "root-failure", error: new CourseRootReadError(".", "missing") }),
+    ).toBeNull();
   });
 });

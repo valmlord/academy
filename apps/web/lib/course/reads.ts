@@ -1,9 +1,11 @@
 import {
+  type CourseList,
   type CourseLookup,
   type CourseSource,
   type EveryCourse,
   type OtherCourseList,
   readCourseById,
+  readCourseList,
   readEveryCourse,
   readOtherCourses,
 } from "./courses";
@@ -22,6 +24,11 @@ export interface CourseReads {
    * its id and no title, none of its error.
    */
   otherCourses(courseId: string): Promise<OtherCourseList>;
+  /**
+   * Logs a root failure as `everyCourse` does, and no line for a failing course: its entry carries only its id
+   * and no title, none of its error.
+   */
+  courseList(): Promise<CourseList>;
 }
 
 export function createCourseReads(deps: {
@@ -54,6 +61,11 @@ export function createCourseReads(deps: {
       const others = await readOtherCourses(deps.source, courseId);
       if (others.kind === "root-failure") logFailure(others.error);
       return others;
+    },
+    async courseList() {
+      const list = await readCourseList(deps.source);
+      if (list.kind === "root-failure") logFailure(list.error);
+      return list;
     },
   };
 }

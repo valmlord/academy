@@ -31,6 +31,7 @@ import { catalogPath, lessonPath, moduleAnchorPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebarLink } from "./frame";
 import { storeTheme } from "./theme";
 
 // The dashboard, catalog and lesson pages over tests/fixtures/course-root, against a stack whose web serves an
@@ -86,16 +87,14 @@ function crumbs(page: Page): Locator {
   return page.getByRole("navigation", { name: breadcrumbLabel });
 }
 
+// A525-8: the header links the brand only and marks nothing current; the homeTitle link is the sidebar's, current on /.
 async function expectBannerLinks(page: Page, isHomeCurrent: boolean): Promise<void> {
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName, homeTitle]);
-  const home = banner.getByRole("link", { name: homeTitle, exact: true });
+  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.locator("[aria-current]")).toHaveCount(0);
+  const home = sidebarLink(page, homeTitle);
   if (isHomeCurrent) await expect(home).toHaveAttribute("aria-current", "page");
   else await expect(home).not.toHaveAttribute("aria-current", /.*/);
-  await expect(banner.getByRole("link", { name: brandName, exact: true })).not.toHaveAttribute(
-    "aria-current",
-    /.*/,
-  );
 }
 
 test("E1 the dashboard's top bar links the brand and the home page, the home page current (dashboard AC65)", async ({

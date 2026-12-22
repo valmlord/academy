@@ -1,11 +1,13 @@
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   brandName,
+  darkSchemeLabel,
   durationLabel,
   homeTitle,
   lessonTypeLabels,
   modulePreparingLabel,
   moduleProgressLabel,
+  myCoursesTitle,
   nextLessonHeading,
   noPassedLessonsMessage,
   notificationsHeading,
@@ -19,8 +21,9 @@ import type { LessonNode, ModuleNode } from "../lib/course/read";
 import { isLessonVisible } from "../lib/course/view";
 import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath } from "../lib/routes";
-import { repoCourse, repoDashboard } from "./course";
+import { repoCourse, repoCourses, repoDashboard } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebarLink } from "./frame";
 import {
   boundaryPrefetchOfRootEnded,
   failFullPrefetchAtNavigation,
@@ -112,19 +115,23 @@ test("the dashboard shows the first-run Card, course line and module rows (AC1, 
   expect(horizontalOverflow, "horizontal scroll at 375").toBeLessThanOrEqual(0);
 });
 
-test("Tab order runs through the top bar, the start button, the course heading link and the module rows", async ({
+test("Tab order runs through the top bar, the sidebar, the start button, the course heading link and the module rows", async ({
   page,
 }) => {
   const dashboard = await repoDashboard();
   const course = await repoCourse();
+  const courses = await repoCourses();
   await page.goto("/");
   // Not the h1: it is in the page shell, so the loading state shows it too (#334).
   await expect(page.getByRole("link", { name: startLessonLabel })).toBeVisible();
   const expected = [
     skipLinkLabel,
     brandName,
-    homeTitle,
+    darkSchemeLabel,
     credentials().email,
+    homeTitle,
+    myCoursesTitle,
+    ...courses.map((listed) => listed.title),
     startLessonLabel,
     course.title,
     ...dashboard.modules.map((module) => module.title),
@@ -138,19 +145,6 @@ test("Tab order runs through the top bar, the start button, the course heading l
   }
 
   expect(visited).toEqual(expected);
-});
-
-test("F6 cycles the top bar and the start button, Shift+F6 goes back (AC12)", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: homeTitle })).toBeVisible();
-  await waitForHydration(page.getByRole("link", { name: startLessonLabel }), "hydrated before F6");
-
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: startLessonLabel })).toBeFocused();
-  await page.keyboard.press("Shift+F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 });
 
 test("a ready module row opens its catalog section with the heading focused (AC5)", async ({
@@ -242,7 +236,7 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
   await prefetchEnded;
 
   await holdDashboardRead(page.context(), LOADING_STATE_HOLD_MS);
-  const homeLink = page.getByRole("banner").getByRole("link", { name: homeTitle });
+  const homeLink = sidebarLink(page, homeTitle);
   await homeLink.click();
   const skeletons = page.locator('[data-slot="skeleton"]');
   await expect(skeletons.first()).toBeVisible();
@@ -354,7 +348,8 @@ test("the Card and top bar walk announces the lesson title, then the home title 
   // cannot pass: no announcement yet, and the home title.
   await expect.poll(heard).toEqual({ announced: [next.title], title: next.title });
 
-  await page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }).click();
+  // A lesson page has no sidebar: the brand link is its one link to / in view.
+  await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();
   await page.waitForURL("/");
 
   await expect.poll(heard).toEqual({ announced: [next.title, homeTitle], title: homeTitle });
@@ -388,7 +383,7 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
     walkOn: async (page) => ({
       from: catalogPath((await repoCourse()).id),
       path: "/",
-      link: page.getByRole("banner").getByRole("link", { name: homeTitle, exact: true }),
+      link: sidebarLink(page, homeTitle),
       title: homeTitle,
     }),
   },

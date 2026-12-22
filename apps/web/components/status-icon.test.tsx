@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { ClockIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
+import { ClockIcon, ContrastIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { StatusIcon, type StatusIconKind } from "./status-icon";
@@ -18,6 +18,7 @@ const KIND_BY_NAME: { readonly [Kind in StatusIconKind]: Kind } = {
   running: "running",
   closed: "closed",
   chosen: "chosen",
+  partial: "partial",
 };
 const KINDS: readonly StatusIconKind[] = Object.values(KIND_BY_NAME);
 
@@ -39,6 +40,7 @@ describe("StatusIcon", () => {
     { kind: "queued", lucideName: "Clock", lucideIcon: <ClockIcon /> },
     { kind: "running", lucideName: "LoaderCircle", lucideIcon: <LoaderCircleIcon /> },
     { kind: "closed", lucideName: "Lock", lucideIcon: <LockIcon /> },
+    { kind: "partial", lucideName: "Contrast", lucideIcon: <ContrastIcon /> },
   ])("SI-2 draws $kind as the lucide $lucideName", ({ kind, lucideIcon }) => {
     const expectedShape = renderSvg(lucideIcon).innerHTML;
 

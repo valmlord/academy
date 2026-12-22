@@ -7,13 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { QUIZ_CHECK_BAR_HEADING_ID } from "@/components/lesson/quiz-check-bar";
 import {
-  brandName,
   breadcrumbLabel,
   checkRegionHeading,
   checksHeading,
   checksTabLabel,
   courseErrorTitle,
-  homeTitle,
   lessonTabsLabel,
   m0LessonNote,
   moduleAvailableLabel,
@@ -55,7 +53,7 @@ import LessonPage from "./[courseId]/lessons/[lessonId]/page";
 
 // The catalog and lesson pages over a two-course fixture root, through the real per-course
 // read (ADR-0009 item 8): an id that names no course is not found and opens no course file, a failing course
-// shows the course error, the readable course beside it renders. Then the layout's top bar, which reads no course.
+// shows the course error, the readable course beside it renders.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -679,23 +677,5 @@ describe("the lesson page's tabs and line", () => {
     expect(failingQuery).toHaveBeenCalledTimes(1);
     expect(screen.getByText("theory text")).toBeVisible();
     expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
-  });
-});
-
-describe("the (app) layout", () => {
-  async function banner(): Promise<HTMLElement> {
-    render(await AppLayout({ children: null, params: Promise.resolve({}) }));
-    return screen.getByRole("banner");
-  }
-
-  it("links the brand and the home page only, and opens no course file", async () => {
-    const top = await banner();
-
-    expect(
-      within(top)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual([brandName, homeTitle]);
-    expect(fsCalls).toEqual([]);
   });
 });

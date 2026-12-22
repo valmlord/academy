@@ -4,6 +4,9 @@
 // paths from route params, which Next hands over still percent-encoded (`/courses/a%3Fb` gives `a%3Fb`), so
 // such a path is valid as it stands; encoding it again would double every escape.
 
+/** The my-courses page (design/flows/frame-and-steps.md A525-13). */
+export const MY_COURSES_PATH = "/courses";
+
 export function catalogPath(courseId: string): string {
   return `/courses/${courseId}`;
 }

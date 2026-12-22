@@ -2,7 +2,7 @@ import type { Lesson } from "@academy/lesson-schema/schema";
 import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
-import type { ListedCourseRead } from "./courses";
+import type { CourseList, ListedCourseRead } from "./courses";
 import type { CourseTree, LessonNode, ModuleNode } from "./read";
 
 // View models are built field by field from the parsed tree (ADR-0009 item 3): they never carry checks,
@@ -404,4 +404,19 @@ export function toLessonView(tree: CourseTree, { module, node }: FoundLesson): L
       .map((source) => ({ title: source.title, url: source.url, checkedAt: source.checkedAt })),
     hasCountedCheck: countedCheckCount(lesson) >= 1,
   };
+}
+
+/** One course link of the frame's sidebar and its Sheet. */
+export interface FrameCourse {
+  id: string;
+  name: string;
+}
+
+/**
+ * The frame's course links in list order (A525-8); `null` when the root cannot be read, so the frame shows its two
+ * fixed links only (F30 error states). A course whose `course.yaml` fails is named by its id (ia.md ES10).
+ */
+export function toFrameCourses(list: CourseList): FrameCourse[] | null {
+  if (list.kind === "root-failure") return null;
+  return list.courses.map((course) => ({ id: course.id, name: course.title ?? course.id }));
 }
