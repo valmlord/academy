@@ -163,7 +163,7 @@ jobs:
     if: github.event_name != 'schedule'
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33). 90: on a workspace image cache miss the worst path
-    # below comes to 72.75 min (#316, #407: 3 for the fixture workspace start, an estimate, and 10 for the
+    # below comes to 74.75 min (#316, #543: 2, #407: 3 for the fixture workspace start, an estimate, and 10 for the
     # fixture-check e2e), and the uncapped steps took about 8.5 min in run 51093452416, so one slow mirror would
     # have timed out 75.
     timeout-minutes: 90
@@ -284,8 +284,8 @@ jobs:
       # (#258). The job's 90 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
       # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
       # 2 for the network isolation step, 7 for the volume-recreated step, 8 for the egress proxy step, 3 for the
-      # fixture workspace start (an estimate) and 10 for the fixture-check e2e, 72.75 in all, plus about 8.5 min of
-      # uncapped steps (run 51093452416). So this step times out before the job.
+      # fixture workspace start (an estimate), 10 for the fixture-check e2e and 2 for the lesson_progress restore (#543),
+      # 74.75 in all, plus about 8.5 min of uncapped steps (run 51093452416). So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -635,7 +635,7 @@ jobs:
 
   # AC68 (#334): 40 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
   # (apps/web/scripts/handover-scope.sh), 40 x 10 nightly; each handover about 5 s (measured on one worker for #334),
-  # on two workers. Its own job so the e2e job keeps its 75-minute margin (#316).
+  # on two workers. Its own job so the e2e job keeps its margin under its timeout (#316).
   e2e-handover:
     name: AC68 handover e2e
     needs: handover-scope
