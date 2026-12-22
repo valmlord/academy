@@ -1,4 +1,13 @@
-import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Response,
+  type Route,
+  test,
+} from "@playwright/test";
 import {
   brandName,
   darkSchemeLabel,
@@ -29,13 +38,14 @@ import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCatalog, repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { sidebarLink } from "./frame";
+import { menuButton, menuDialog, sidebarLink } from "./frame";
 import {
   boundaryPrefetchOfRootEnded,
   failFullPrefetchAtNavigation,
   HELD_TEST_TIMEOUT_MS,
   HOLD_RELEASE_MARGIN_MS,
   holdDashboardRead,
+  isNavigationRequest,
   LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
 import { expectFocusKept, STAY_WINDOW_MS } from "./held-refresh";
@@ -448,3 +458,190 @@ for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
     await expect(page).toHaveTitle(title);
   });
 }
+
+// ia.md NV5 as it states it, not the AC107/AC108 text of 5f52c87, which names a top-bar home link that #525
+// removed: a press of the brand link or the home link on / keeps the page, the tab's URL with its fragment, the
+// history and the scroll position, and sends no navigation request; prefetches are not counted (C4).
+test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
+  interface PressRow {
+    what: string;
+    // The test's moves before the press: the pressed link scrolled into view, so the press's own scroll into view
+    // has nothing to do; focus for an Enter press; the viewport change and opening the Sheet. They run before the
+    // record; after it the test only presses and waits, so a changed scroll position is the app's.
+    prepare: (page: Page) => Promise<void>;
+    press: (page: Page) => Promise<void>;
+    focusAfter: Locator;
+  }
+
+  interface PageState {
+    href: string;
+    historyLength: number;
+    scrollY: number;
+  }
+
+  function brandLink(page: Page): Locator {
+    return page.getByRole("banner").getByRole("link", { name: brandName, exact: true });
+  }
+
+  function clickRow(what: string, link: Locator): PressRow {
+    return {
+      what,
+      prepare: async () => {
+        await link.scrollIntoViewIfNeeded();
+      },
+      press: async () => {
+        await link.click();
+      },
+      focusAfter: link,
+    };
+  }
+
+  function enterRow(what: string, link: Locator): PressRow {
+    return {
+      what,
+      prepare: async () => {
+        await link.scrollIntoViewIfNeeded();
+        await link.focus();
+      },
+      press: async (page) => {
+        await page.keyboard.press("Enter");
+      },
+      focusAfter: link,
+    };
+  }
+
+  function pressRows(page: Page): PressRow[] {
+    const brand = brandLink(page);
+    const sidebarHome = sidebarLink(page, homeTitle);
+    const sheetHome = menuDialog(page).getByRole("link", { name: homeTitle, exact: true });
+    return [
+      clickRow("brand link click", brand),
+      enterRow("brand link Enter", brand),
+      clickRow("sidebar home link click", sidebarHome),
+      enterRow("sidebar home link Enter", sidebarHome),
+      {
+        what: "menu Sheet home link click",
+        prepare: async () => {
+          await page.setViewportSize({ width: PHONE_WIDTH, height: 800 });
+          await menuButton(page).scrollIntoViewIfNeeded();
+          await menuButton(page).click();
+          await expect(menuDialog(page)).toBeVisible();
+          await sheetHome.scrollIntoViewIfNeeded();
+        },
+        press: async () => {
+          await sheetHome.click();
+        },
+        focusAfter: menuButton(page),
+      },
+    ];
+  }
+
+  function readPageState(page: Page): Promise<PageState> {
+    return page.evaluate(() => ({
+      href: location.href,
+      historyLength: history.length,
+      scrollY: window.scrollY,
+    }));
+  }
+
+  async function expectPressKeepsPage(page: Page, row: PressRow, suffix: string): Promise<void> {
+    const what = `${row.what}${suffix}`;
+    await row.prepare(page);
+    const before = await readPageState(page);
+    const navigationRequests: string[] = [];
+    const listener = (request: Request): void => {
+      if (isNavigationRequest(request)) navigationRequests.push(request.url());
+    };
+    page.on("request", listener);
+
+    await row.press(page);
+    await sleep(STAY_WINDOW_MS);
+    page.off("request", listener);
+
+    const after = await readPageState(page);
+    expect(after.href, `${what}: tab URL`).toBe(before.href);
+    expect(after.historyLength, `${what}: history entries`).toBe(before.historyLength);
+    expect(navigationRequests, `${what}: navigation requests`).toEqual([]);
+    expect(after.scrollY, `${what}: scroll position`).toBe(before.scrollY);
+    await expect(
+      page.locator('[data-frame] > nav a[href="/"]'),
+      `${what}: home link aria-current`,
+    ).toHaveAttribute("aria-current", "page");
+    await expect(row.focusAfter, `${what}: focus`).toBeFocused();
+  }
+
+  async function openDashboard(page: Page): Promise<void> {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+    await waitForHydration(brandLink(page), "brand link hydrated before the press");
+    await waitForHydration(
+      sidebarLink(page, homeTitle),
+      "sidebar home link hydrated before the press",
+    );
+  }
+
+  test("keeps / as it is on a click or Enter on the brand link, the sidebar home link and the menu Sheet home link", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+
+    for (const row of pressRows(page)) await expectPressKeepsPage(page, row, " on /");
+  });
+
+  test("keeps /#main, its fragment and its history entry, after the skip link", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+    await page.getByRole("link", { name: skipLinkLabel }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/#main$/);
+
+    for (const row of pressRows(page).slice(0, 4)) {
+      await expectPressKeepsPage(page, row, " on /#main");
+    }
+  });
+
+  test("cancels nothing while a held link navigation to the catalog is pending, which then arrives", async ({
+    page,
+  }) => {
+    const course = await repoCourse();
+    const catalog = catalogPath(course.id);
+    await openDashboard(page);
+    let heldCount = 0;
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The catalog has no loading boundary (NV2), so its navigation cannot commit before this request answers, and
+    // the dashboard stays the page shown while it is held. A predicate, as the held helpers use: a string pattern
+    // is anchored and never matches the RSC request's ?_rsc= URL.
+    await page.route(
+      (url) => url.pathname === catalog,
+      async (route) => {
+        if (!isNavigationRequest(route.request())) {
+          await route.fallback();
+          return;
+        }
+        heldCount += 1;
+        await released;
+        await route.continue();
+      },
+    );
+    const catalogLink = page.locator(`[data-frame] > nav a[href="${catalog}"]`);
+    await catalogLink.click();
+    await expect
+      .poll(() => heldCount, { message: "the catalog navigation request is held" })
+      .toBe(1);
+
+    const clickRows = pressRows(page).filter(
+      (row) => row.what === "brand link click" || row.what === "sidebar home link click",
+    );
+    for (const row of clickRows) {
+      await expectPressKeepsPage(page, row, " during the held catalog navigation");
+    }
+
+    release();
+    await page.waitForURL((url) => url.pathname === catalog);
+    await expect(catalogLink).toHaveAttribute("aria-current", "page");
+  });
+});
