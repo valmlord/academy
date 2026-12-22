@@ -15,7 +15,7 @@ import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header
 import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
 import { sectionsOf } from "@/components/markdown/headings";
 import { courseErrorTitle, stepTitle } from "@/lib/copy";
-import { loadStepPage } from "@/lib/lesson-steps/load";
+import { startStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep } from "@/lib/lesson-steps/steps";
@@ -31,7 +31,7 @@ type TheoryPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/theory"
 export default async function TheoryPage({ params }: TheoryPageProps): Promise<ReactElement> {
   const { courseId, lessonId } = await params;
   const session = await requireSession(lessonStepPath(courseId, lessonId, "theory"));
-  const load = await loadStepPage(courseId, lessonId, "theory", session.user.id);
+  const load = await startStepPage(courseId, lessonId, "theory", session.user.id);
   if (load.kind === "not-found") notFound();
   if (load.kind === "course-error") {
     return (
@@ -48,7 +48,11 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
     lessonId: lesson.id,
     step: "theory",
     progress,
-    checkState: checkState?.kind === "state" ? checkState.state : null,
+    // A rejected read shows the failed read's look, no marks; startStepPage has logged it.
+    checkState: checkState.then(
+      (read) => (read?.kind === "state" ? read.state : null),
+      () => null,
+    ),
   });
   const markdown = await readLessonTextOrNull(found.node.dir, "theory");
   return (
