@@ -26,6 +26,7 @@ import {
   openResultsLabel,
   reconnectLabel,
   runChecksLabel,
+  signInAgainFirstReason,
   startEnvironmentFirstReason,
   toEnvironmentLabel,
   waitForCheckReason,
@@ -513,6 +514,18 @@ describe("CheckBarPanel", () => {
     expect(statusText()).toBe("");
   });
 
+  it("CB20b keeps focus on a pressed run button answered 401 and gives it the sign-in reason (B35)", async () => {
+    const bar = renderBar();
+    runButton().focus();
+    fireEvent.click(runButton());
+
+    await answer(bar.starts, { kind: "unauthenticated" });
+
+    expect(runButton()).toHaveFocus();
+    expect(runButton()).toHaveAttribute("aria-disabled", "true");
+    expect(runButton()).toHaveAccessibleDescription(signInAgainFirstReason);
+  });
+
   it("CB21 reports a session already gone on load once, through React's remount (S2)", async () => {
     const onExpired = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -524,7 +537,8 @@ describe("CheckBarPanel", () => {
       expect(onExpired).toHaveBeenCalledTimes(1);
       expect(built).toHaveLength(2);
       expect(statusText()).toBe("");
-      expect(runButton()).not.toHaveAttribute("aria-disabled");
+      expect(runButton()).toHaveAttribute("aria-disabled", "true");
+      expect(runButton()).toHaveAccessibleDescription(signInAgainFirstReason);
     } finally {
       window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
     }
@@ -649,6 +663,18 @@ describe("CheckBarPanel", () => {
 
     expect(screen.queryByRole("button", { name: reconnectLabel })).toBeNull();
     expect(runButton()).toHaveFocus();
+  });
+
+  it("CB25e focuses the run button when an expiry removes the focused environment button (B35, AC115 f)", async () => {
+    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+    button(toEnvironmentLabel).focus();
+
+    changeVisibility(false);
+    await answer(bar.reads, { kind: "unauthenticated" });
+
+    expect(screen.queryByRole("button", { name: toEnvironmentLabel })).toBeNull();
+    expect(runButton()).toHaveFocus();
+    expect(runButton()).toHaveAccessibleDescription(signInAgainFirstReason);
   });
 
   it("CB26 moves no focus when the removed control did not hold it (ia.md R2)", () => {
