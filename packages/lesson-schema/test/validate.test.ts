@@ -189,7 +189,10 @@ ${attempts}`;
 
 const limitBlock = (limit: number) => `    attempts:\n      limit: ${limit}\n`;
 
-/** One `QuizFile` question with id `q<n>`, options a and b, and a the correct one. */
+/**
+ * One `QuizFile` question in the key format of ADR-0015 item 8: id `q<n>`, single, options a to d, a the
+ * correct one.
+ */
 function quizQuestion(n: number): string {
   return `  - id: q${n}
     type: single
@@ -197,12 +200,14 @@ function quizQuestion(n: number): string {
     options:
       - { id: a, text: Option A }
       - { id: b, text: Option B }
+      - { id: c, text: Option C }
+      - { id: d, text: Option D }
     correct: [a]
     explanation: A is correct.
 `;
 }
 
-/** Writes a valid quiz.yaml with `questionCount` questions. */
+/** Writes a ready-valid quiz.yaml with `questionCount` questions in the key format. */
 function writeQuizFile(questionCount: number): void {
   const items = Array.from({ length: questionCount }, (_, i) => quizQuestion(i + 1)).join("");
   write(`${L}/quiz.yaml`, `version: 1\nquestions:\n${items}`);
