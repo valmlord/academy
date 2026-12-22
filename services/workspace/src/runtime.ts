@@ -108,8 +108,9 @@ export interface ShellHandle {
   /** The shell's exit code, `null` while it still runs or when Docker reports none. */
   exitCode(): Promise<number | null>;
   /**
-   * Starts a detached exec that sends HUP, then KILL after 2 s, to every process of the shell's session, and resolves
-   * once Docker started it; the grace runs in the container. Rejects with the runtime's classified errors.
+   * Starts a detached exec that waits up to 5 s for the shell's pid file, then sends HUP, and KILL after 2 s, to every
+   * process of the shell's session, and resolves once Docker started it; the waits run in the container. Rejects with
+   * the runtime's classified errors.
    */
   terminate(): Promise<void>;
 }

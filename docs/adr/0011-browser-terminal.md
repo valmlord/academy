@@ -202,3 +202,13 @@ WebSocket). Facts, with sources:
   is checked first: any other `Host` is refused `forbidden-host`; with an accepted `Host`, any other `Origin`
   (including `https://` for a loopback `Host`) is refused `forbidden-origin`. The value is read once when the relay is
   created; an invalid one stops web at startup (ADR-0008 item 6 as amended by #331).
+- #542 (Proposed), 2026-12-22. Item 4: the kill exec "reads the pid file" now reads "waits up to 5 s (five
+  rounds of `sleep 1`) for the pid file to be non-empty, refuses anything but a regular file, reads it". A terminal
+  ended right after it opened, before its shell wrote the file, is ended once the file appears within those 5 s,
+  unless a service start's sweep removed it while it was still empty.
+  Consequences, the #110 residuals, gain: a shell whose pid file is absent or empty 5 s after the kill started, or is
+  not a regular file, is not ended by that kill: if the wrapper writes it later (the container stalled, e.g. at its
+  CPU limit), it keeps running until the next service start's sweep (#125) ends it or the container stops; if it is
+  never written (e.g. `/tmp` full), or the learner removed, emptied or replaced it with something that is not a
+  regular file, it keeps running until the container stops, because the sweep then finds no file or removes the empty
+  or non-regular one without killing.
