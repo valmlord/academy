@@ -14,6 +14,9 @@ import {
   quizRetryLabel,
   quizReviewSwitchLabel,
   quizReviewWrongLabel,
+  quizRulesAnswersSentence,
+  quizRulesClosesLessonSentence,
+  quizRulesScoreOnlySentence,
   quizScoreLine,
   quizSendLabel,
   quizSummaryHeading,
@@ -28,12 +31,12 @@ import { REPO_COURSE_ROOT, repoCourse, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, fragmentsOf } from "./leak-fragments";
 
-// Quiz checks in the browser (#36 design 15, #521 design 11, #531): Q1-Q4 on the quiz step of the
-// course's first quiz lesson (ordinary mode), Q7 on the exam screen of a mock exam and Q8 on the
-// quiz step of a quiz-only lesson of seven-twenty. Each test signs up a fresh user, because a quiz
-// send writes progress that the seeded user's other specs must never see (leak.spec.ts reads its
-// pages). Creates users in the stack's database, so only on a disposable stack. The design shots
-// are step-shots.spec.ts.
+// Quiz checks in the browser (#36 design 15, #521 design 11, #531, #563): Q1-Q4 and Q9 on the quiz
+// step of the course's first quiz lesson (ordinary mode), Q7 on the exam screen of a mock exam and
+// Q8 on the quiz step of a quiz-only lesson of seven-twenty. Each test signs up a fresh user,
+// because a quiz send writes progress that the seeded user's other specs must never see
+// (leak.spec.ts reads its pages). Creates users in the stack's database, so only on a disposable
+// stack. The design shots are step-shots.spec.ts.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -269,6 +272,24 @@ test("Q4 three failed sends close the quiz and its row", async ({ page }) => {
   await expect(page.locator(`[data-check-row='${lesson.checkId}']`)).toContainText(
     checkStatusWords.closed,
   );
+});
+
+test("Q9 a first visit shows the quiz rules note on question 1 only", async ({ page }) => {
+  // A fresh user on a lesson with practice and a known limit: row V4 of the quiz rules note.
+  const note = [
+    quizRulesScoreOnlySentence,
+    quizRulesAnswersSentence,
+    quizRulesClosesLessonSentence,
+  ].join(" ");
+  await openQuiz(page);
+  await waitForQuiz(page);
+
+  await expect(page.locator(".quiz-intro").getByText(note, { exact: true })).toBeVisible();
+
+  await footerButton(page, quizNextLabel).click();
+
+  await expect(questionHeading(page, 1)).toBeVisible();
+  await expect(page.getByText(note, { exact: true })).toHaveCount(0);
 });
 
 // Q7 (AC126, A525-6): on the exam screen of a mock exam's quiz step, after "Следующий вопрос",

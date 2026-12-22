@@ -82,7 +82,7 @@ function answered(progress: QuizProgress, record: QuizRecord): QuizAnswer {
 // mode as given, so two questions are enough here.
 function ExamQuiz({ quiz }: { quiz: LessonQuiz }): ReactElement {
   const session = useQuizSession(quiz, { mode: "exam", draftKey: null });
-  return <QuizPanel title={quiz.title} session={session} mode="exam" />;
+  return <QuizPanel title={quiz.title} session={session} mode="exam" rulesNote={null} />;
 }
 
 function renderQuiz(

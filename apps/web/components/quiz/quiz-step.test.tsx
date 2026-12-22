@@ -16,7 +16,12 @@ import {
   quizPassedTitle,
   quizPreviousLabel,
   quizQuestionHeading,
+  quizRequiredLine,
   quizRetryLabel,
+  quizRulesAnswersSentence,
+  quizRulesClosesLessonSentence,
+  quizRulesLessonSentence,
+  quizRulesScoreOnlySentence,
   quizScoreLine,
   quizSendLabel,
   quizUnansweredTitle,
@@ -25,6 +30,7 @@ import {
   taskBlockLabel,
 } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
+import type { LessonOutcome } from "@/lib/progress/rules";
 import { type QuizAnswer, type QuizView, toQuizView } from "@/lib/quiz/view";
 import { type QuizProgress, type QuizRecord, quizViewData } from "@/lib/quiz/view-data";
 import { type CourseFixture, createCourseFixture, FIXTURE_COURSE_ID } from "@/test/course-fixture";
@@ -99,6 +105,8 @@ interface StepOptions {
   task?: ReactNode | null;
   renderId?: string;
   isPracticeLocked?: boolean;
+  lessonOutcome?: LessonOutcome | null;
+  hasPractice?: boolean;
 }
 
 interface Step {
@@ -120,6 +128,9 @@ function renderStep({
   task = null,
   renderId = newRenderId(),
   isPracticeLocked = false,
+  // A first visit to a lesson with practice: rules note row V4.
+  lessonOutcome = "not-started",
+  hasPractice = true,
 }: StepOptions = {}): Step {
   const quiz: LessonQuiz = {
     courseId: "c",
@@ -140,7 +151,15 @@ function renderStep({
           latest = state;
         }}
       />
-      <QuizStep quiz={quiz} userId={USER_ID} renderId={renderId} task={task} next={PRACTICE} />
+      <QuizStep
+        quiz={quiz}
+        userId={USER_ID}
+        renderId={renderId}
+        task={task}
+        next={PRACTICE}
+        lessonOutcome={lessonOutcome}
+        hasPractice={hasPractice}
+      />
     </StepStateProvider>
   );
   const { unmount } = render(page);
@@ -390,6 +409,44 @@ describe("QuizStep task block", () => {
     renderStep({ task, initial: viewOf(PASSED, ALL_RIGHT) });
 
     expect(screen.queryByRole("heading", { level: 2, name: taskBlockLabel })).toBeNull();
+  });
+});
+
+describe("QuizStep quiz rules note", () => {
+  const V4_NOTE = [
+    quizRulesScoreOnlySentence,
+    quizRulesAnswersSentence,
+    quizRulesClosesLessonSentence,
+  ].join(" ");
+
+  function isBefore(first: Element, second: Element): boolean {
+    return (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it("QS-note shows the lesson's note right after the quiz header on question 1 and hides it on question 2", async () => {
+    renderStep();
+
+    const note = screen.getByText(V4_NOTE);
+    expect(note.parentElement).toHaveClass("quiz-intro");
+    expect(isBefore(screen.getByText(quizRequiredLine(2, 2)), note)).toBe(true);
+    expect(isBefore(note, screen.getByRole("heading", { level: 3, name: HEADING_1 }))).toBe(true);
+
+    await pressByName(quizNextLabel);
+
+    expect(screen.queryByText(V4_NOTE)).toBeNull();
+  });
+
+  it("QS-note-no-practice shows only the lesson sentence below the task block on a lesson with no practice", () => {
+    renderStep({ task: <p>Task body</p>, hasPractice: false, lessonOutcome: "in-progress" });
+
+    const note = screen.getByText(quizRulesLessonSentence);
+    expect(isBefore(screen.getByText("Task body"), note)).toBe(true);
+  });
+
+  it("QS-note-load-error shows no note while the quiz failed to load", () => {
+    renderStep({ initial: null });
+
+    expect(screen.queryByText(quizRulesScoreOnlySentence, { exact: false })).toBeNull();
   });
 });
 

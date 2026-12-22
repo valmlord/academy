@@ -30,10 +30,11 @@ import { focusBelowStrip, focusHeading } from "./reveal";
 import type { QuizFocusTarget, QuizSession } from "./use-quiz-session";
 
 // The quiz of the quiz step (design/pages/lesson-quiz, quiz.md "Quiz panel, in DOM order"): the
-// check title and, while the quiz is open, its header; then by mode (A525-6) the ordinary question
-// card, with the result block above it on question Q's view only, or the exam screen (strip, result
-// block, one view, the navigator stacked under it); once passed or closed the result block and the
-// review. No named region but the exam summary's own.
+// check title and, while the quiz is open, its header and the quiz rules note the caller passes;
+// then by mode (A525-6) the ordinary question card, with the result block above it on question Q's
+// view only, or the exam screen (strip, result block, one view, the navigator stacked under it);
+// once passed or closed the result block and the review. No named region but the exam summary's
+// own.
 
 /** The check title: the success target of the load error's retry. */
 export const QUIZ_HEADING_ID = "quiz-heading";
@@ -44,9 +45,14 @@ export interface QuizPanelProps {
   title: string;
   session: QuizSession;
   mode: QuizMode;
+  /**
+   * The quiz rules note under the header (design/flows/quiz.md "Quiz rules note"); null on every
+   * view that shows none. Static text, read in order: no live region, no `aria-describedby`.
+   */
+  rulesNote: string | null;
 }
 
-export function QuizPanel({ title, session, mode }: QuizPanelProps): ReactElement {
+export function QuizPanel({ title, session, mode, rulesNote }: QuizPanelProps): ReactElement {
   const view = session.view;
   const rootRef = useRef<HTMLDivElement>(null);
   // Counts focus requests, so a request made before this mount is not taken: focus stays where the
@@ -67,6 +73,9 @@ export function QuizPanel({ title, session, mode }: QuizPanelProps): ReactElemen
           {title}
         </h2>
         {view?.state === "open" ? <QuizHeader view={view} /> : null}
+        {view?.state === "open" && rulesNote !== null ? (
+          <p className="text-sm text-muted-foreground">{rulesNote}</p>
+        ) : null}
       </div>
       {view === null ? <QuizLoadError /> : <FocusOnMount id={QUIZ_HEADING_ID} />}
       {view === null ? null : mode === "exam" ? (
