@@ -61,7 +61,7 @@ keeps its word during the run. From #36 the quiz check row says "Ответы н
 "Не запускалась" and uses only "Пройдено", "Не пройдено" and "Закрыта: не пройдено" besides (`quiz.md`,
 "Quiz check row in Проверки").
 
-| Status | Russian label (exact) | Token, icon shape | Counted as a failed attempt | Release | In the #69 prototype |
+| Status | Russian label (exact) | Token, icon shape (prototype) | Counted as a failed attempt | Release | In the #69 prototype |
 |--------|-----------------------|-------------------|-----------------------------|---------|----------------------|
 | not run | "Не запускалась" | `muted`, dotted ring | - | v1 | yes |
 | queued | "В очереди" | `info`, dashed ring | - | v1 | yes |
@@ -86,7 +86,11 @@ is carried by the words only ("..., попытка не засчитана"):
   gives `timeout` its own result status, so the grader did not finish), it could not read the work
   (format error), or the platform failed (`error`, runner error). Counted or not, the shape is the same.
 - `destructive` lock: closed, a final state (S2), not a result; the shape tells it from the cross.
-- `info` rings: in progress (queued, running). `muted` dotted ring: no result yet.
+- `info` shapes: in progress (queued, running). `muted` dotted ring: no result yet.
+
+The shapes in this table and list are the prototype's (`proto.css` `.status-icon`); the app draws each status
+with the lucide icon `design/system/README.md` "Custom pieces" maps to it, one shape per status there too
+(`queued` a clock, `muted` a dashed ring, `warning` a triangle), so the token and the word stay as above.
 
 Every row of the table above follows it: "Не пройдено" and its budget variant are verdicts (cross);
 "Время вышло" in both variants, "Ошибка формата..." and "Сбой проверки..." have no verdict ("!"), although
@@ -148,11 +152,21 @@ Open panel, in order, each only when the panel table below says so:
    проверки". "не пройдено" is here a group word for every latest result that is a counted or uncounted
    miss without a runner error: failed, budget spent, timeout in both variants, format error; "сбой
    проверки" is the runner error (registered so in `ia.md`, check row note);
-3. the grader message of the latest result, verbatim (`pre`), when that result has one; the UI adds no
-   detail the grader did not give and never shows an older result's message, because the message must
+3. the grader message of the latest result, verbatim (`pre`), when that result has one; a message of only
+   whitespace (spaces, tabs, line breaks) counts as none, because it would draw an empty box (#424); the UI
+   adds no detail the grader did not give and never shows an older result's message, because the message must
    describe the status shown;
-4. "Подробности" (the latest result is a runner error): a Collapsible with the raw error as the server
-   gives it;
+4. "Подробности" (the latest result is a runner error that carries a raw error, and the check is not
+   closed): a Collapsible with the raw error as the server gives it, collapsed by default. A result of
+   another attempt collapses it again, also when that result is a runner error again, because that is
+   another error the learner has not read; the app keeps the expanded state per attempt
+   (`apps/web/components/check-bar/check-rows-state.ts`). While the row shows "В очереди" or "Идёт" the
+   panel is the counter only, so the button is gone, and the run's runner error with a raw error brings a
+   new one. When the row goes from one result that shows the button straight to a newer one that shows it,
+   with no "В очереди" or "Идёт" between (a read that shows the newer result: B9, B14, B17, B31, or a
+   followed run's first read that finds the check already done), the button stays the same element,
+   collapsed, and focus on it stays; a removed button sends its focus to the row's button (Background
+   changes and focus);
 5. cost: "Стоимость попытки: $N", the cost of this check's latest result (one check, not the run), when
    the server reports one (from #37 / #39);
 6. counter: "Неудачных попыток: N" or "Неудачных попыток: N из M" (R7), in every row.
@@ -164,12 +178,17 @@ Open panel, in order, each only when the panel table below says so:
 | "Не запускалась" | - | - | - | - | - | yes |
 | "В очереди", "Идёт" | - | - | - (the last result describes files now being graded again) | - | - | yes |
 | "Пройдено", latest result a pass | - | - | if any | - | if any | yes |
-| "Пройдено", latest result not a pass (S1; a command check only, S11) | - | yes | if any | if the latest is a runner error | - (command checks spend nothing) | yes |
+| "Пройдено", latest result not a pass (S1; a command check only, S11) | - | yes | if any | if the latest is a runner error with a raw error | - (command checks spend nothing) | yes |
 | "Не пройдено", budget variant | - | - | if any | - | if any | yes |
 | "Время вышло", both variants | - | - | if any | - | if any | yes |
 | "Ошибка формата, попытка не засчитана" | - | - | yes (index and field, task.md L1, L3, L4) | - | - | yes |
-| "Сбой проверки, попытка не засчитана" | - | - | if any | yes | if any | yes |
+| "Сбой проверки, попытка не засчитана" | - | - | if any | when the result carries a raw error | if any | yes |
 | "Закрыта: не пройдено" | yes | - | the closing result's, if any (a closed check is never run again, so its latest result is the one that closed it) | - | if any | yes |
+
+A switch to the Задание tab and back closes no open row and collapses no expanded "Подробности", because the
+page keeps both above the tab panels (Radix unmounts an inactive tab's panel) and a learner who checked the
+task while reading an error expects it where it was; a newer result that arrives meanwhile collapses
+"Подробности" as item 4 says.
 
 Not in the row: the kind (above), the attempt history (from #35, `progress.md` F19, R6). From #37 the
 open panel also holds what `ia.md` A71-1 and A71-4 to A71-6 place there.
@@ -420,6 +439,15 @@ the mentor controls (`ia.md` A71-7, A71-8). R2 states the focus rule once; this 
 but the mentor controls'. The prototype and the acceptance run test each row (design
 note, author phase).
 
+"Подробности" in an open row goes by the row's data, not its word (Check row fields, item 4): when the row
+starts to show "В очереди" or "Идёт" (a followed run's read or stream event for the check, after B4-B8 or B31
+with a run going), when its latest result becomes another attempt's that is not a runner error with a raw
+error, or when the check is now closed. These are this table's "whose check the run includes" and "whose
+result changed". A newer runner error with a raw error that reaches the row with no "В очереди" or "Идёт"
+between keeps the button, collapsed, with focus on it. B34 and B35 change no row, so they remove no
+"Подробности" (one a result brought during the run, B18, stays); B29 has none to remove, because no row is
+drawn under the check-state error.
+
 | # | Transition (who triggers it) | Status line text (announced) | Controls removed or replaced | Focus, if a removed control had it |
 |---|------------------------------|------------------------------|------------------------------|------------------------------------|
 | B1 | Page load, no run going | empty (nothing to announce) | - | page start (no control had focus) |
@@ -450,13 +478,13 @@ note, author phase).
 | B26 | A quiz send is answered (from #36; `quiz.md` "Check bar after a quiz send") | emptied silently when the send makes its text untrue (P7) or leaves nothing to run (P8), nothing set, not announced (the quiz result block or the quiz notice says the outcome); otherwise unchanged | P8: "К окружению", "Переподключиться"; "Проверить" becomes `aria-disabled` "Проверки завершены", silently; "Открыть результаты" is shown (kept if it was there). A pass or close: "Пройти квиз" in an open quiz check row | "Проверить" (as B10); the quiz row's own disclosure button for "Пройти квиз" (as B8-B10, B14) |
 | B27 | Tab without a live stream becomes visible, no run going, the re-read's id equals the baseline, and the quiz check differs from what the page shows (its state or its failed count: the server recorded a quiz send this page has not shown, sent in another browser tab or by this page's own send that timed out, `quiz.md` F15 Error states; from #36) | nothing set, nothing announced: the line follows `quiz.md` "Check bar after a quiz send", row "refused", by the quiz's current state (P7: an untrue summary 7 is emptied silently; P8: nothing to run, the line empty; otherwise unchanged), because a quiz attempt record is not a run and a quiz send never sets a text in the line (P6); the quiz check row changes silently; from #35 the history applies the same read (`progress.md` F19 Loading) | P8: "К окружению", "Переподключиться"; "Проверить" becomes `aria-disabled` "Проверки завершены", silently; "Открыть результаты" is shown (kept if it was there). A pass or close: "Пройти квиз" in an open quiz check row | "Проверить" (as B10); the quiz row's own disclosure button for "Пройти квиз" |
 | B28 | Page load, the check state cannot be read (F13 error states, #406) | empty (nothing to announce) | - (the Проверки panel shows the check-state error in place of the check rows) | page start; with the attempt deep link (from #35) the error heading, once, on load (`ia.md` "Attempt deep link", row 6) |
-| B29 | After B28, a check-state read succeeds ("Повторить", a visibility re-read, or the read after a start answer or after a run's end) | the baseline is set from this read, unless the page follows a run whose end it has not shown and this read does not find that run going (the run's stream, its reconnect cycle or its end read still owes that end, B34, B15): then the page keeps no baseline, so a later read in summary 3 shows that end, never B11; a run going: summary 1 (attach, as B8), unless the line already holds it (after B5-B7 or B13): nothing set, nothing announced; nothing to run: summary 6 or 5 (as B10); no run going and the line in summary 3 for a run this page followed and whose end it has not shown (B15, B34; the page knows that run's id): the end text (4-7) of `latestFinishedAttempt` (as B9); otherwise nothing set (as B11), unless the read follows the end of a run this page followed (B14, B17 and B19 set its end text) or answers a refused press (B31 sets the text) | the check-state error ("Повторить", its heading) is replaced by the rows, from #35 with the history (its baseline set from this read, nothing announced by it, `progress.md` F19 Loading); a run going: as B8; nothing to run: as B10; the summary-3 case: as B9 ("Переподключиться" goes, "Открыть результаты" is shown, "Проверить" enabled) | the Проверки panel heading "Проверки" (`tabindex="-1"`, B25's target) when focus was in the check-state error; otherwise as B8, B9 or B10 |
+| B29 | After B28, a check-state read succeeds ("Повторить", a visibility re-read, or the read after a start answer or after a run's end) | the baseline is set from this read, unless the page follows a run whose end it has not shown and this read does not find that run going (the run's stream, its reconnect cycle or its end read still owes that end, B34, B15): then the page keeps no baseline, so a later read in summary 3 shows that end, never B11. A "Повторить" read answered while a start is pending or while the page follows a run with its stream, its reconnect cycle or its end read going only fills the view (the rows, with the followed run's words when it finds that run going): it attaches nothing, follows no other run and sets no status text, because the start answer, the stream or the end read reports the run. Any other read: a run going: summary 1 (attach, as B8), unless the line already holds it (after B5-B7 or B13): nothing set, nothing announced; nothing to run: summary 6 or 5 (as B10); no run going and the line in summary 3 for a run this page followed and whose end it has not shown (B15, B34; the page knows that run's id): the end text (4-7) of `latestFinishedAttempt` (as B9); otherwise nothing set (as B11), unless the read follows the end of a run this page followed (B14, B17 and B19 set its end text) or answers a refused press (B31 sets the text) | the check-state error ("Повторить", its heading) is replaced by the rows, from #35 with the history (its baseline set from this read, nothing announced by it, `progress.md` F19 Loading); a run going: as B8; nothing to run: as B10; the summary-3 case: as B9 ("Переподключиться" goes, "Открыть результаты" is shown, "Проверить" enabled) | the Проверки panel heading "Проверки" (`tabindex="-1"`, B25's target) when focus was in the check-state error; otherwise as B8, B9 or B10 |
 | B30 | A check-state re-read fails: a visibility re-read, or the read after a 409 attach (B5-B7) or after a held reconnect (B13); the reads after a refused press and after a run's end are B31 and B34; a 401 is B35 | unchanged, nothing set, nothing announced (B5-B7 and B13 have set summary 1 from the answer's run id or the stream); a tab in summary 3 stays in it; the next visibility change reads again | - | - |
 | B31 | "Проверить" is refused because nothing is left to run (`refused`, `no-check-in-next-run`); the page re-reads the check state | the read shows nothing to run: summary 6 or 5, the baseline becomes its id; the read shows a run going: summary 1 (attach, as B8); anything else, or the read fails (a 401: B35): summary 4; a text equal to the line is set again after the gap (Live regions: summary 4 again, or summary 5 in S12) | nothing to run: "Проверить" becomes `aria-disabled` "Проверки завершены", "Открыть результаты" is shown, "Подробности" in an open row whose result changed; a run going: as B8, "Открыть результаты", "К окружению", "Переподключиться", whichever was shown, and "Подробности" in an open row whose check the run includes; summary 4: "Открыть результаты" is shown (kept if it was there) | focus is on "Проверить" (activated), stays; that row's button (open row); a run going (as B8): "Проверить" from a removed "Открыть результаты", "К окружению" or "Переподключиться" |
 | B32 | "Проверить" is answered that a restart or reset of the environment is under way (`start-failed`, `environment-maintenance`; started in another tab or window) | summary 8; the baseline unchanged | - ("Открыть результаты" is shown, kept if it was there) | focus is on "Проверить", stays |
 | B33 | "Проверить" cannot start for another reason (`start-failed` with no reason, `failed`; a 401: B35) | summary 4; the baseline unchanged | - ("Открыть результаты" is shown, kept if it was there) | focus is on "Проверить", stays |
 | B34 | The run's end arrives (B19, or a try that delivers it, B14, B17) and the check-state read after it fails (a 401: B35) | summary 3; the baseline unchanged, so a later check-state read that succeeds shows the end text (B9; after B28, with no baseline, B29) | the timer, the spinner and the tab badge go; "Проверить" `aria-disabled` "Результат проверки ещё не получен" ("Переподключиться" is added after it); "Подробности" in an open row whose result changed (the rows are as the stream left them; after B28 there are none) | that row's button (open row); otherwise focus stays |
-| B35 | Any request of the check bar is answered 401 (the session ended): a connection to the result stream (the first one or a try), any check-state read ("Повторить" of the check-state error included), or the start answer to "Проверить"; also a read that a later press or a newer read has overtaken. Its scope, "follows a run" and the answer to a press: "The 401 rule" below the table | a run followed: summary 3 (the line already holds it: nothing set, nothing announced); no run followed: unchanged, nothing set. In both F2's alert shows (`auth.md` F2.1), announced by its own container. The baseline unchanged | in both, until the page is loaded again ("Which tabs re-read"): the bar makes no new request, later presses of "Проверить" and "Повторить" do nothing, and late answers change nothing; "Повторить" of the check-state error stays, `aria-disabled` "Сначала войдите снова". A run followed: "Проверить" `aria-disabled` "Результат проверки ещё не получен" with no "Переподключиться" (removed if shown); the timer, the spinner and the tab badge go; the rows as B34 leaves them. No run followed: "Проверить" `aria-disabled` "Сначала войдите снова", unless "Проверки завершены" holds (R1 order; `ia.md` FU38: not in the app yet), so "К окружению" goes; "Открыть результаты" stays if shown | "Проверить" (from "Переподключиться" or "К окружению"); that row's button (from "Подробности" in an open row, as B34); otherwise focus stays, also on a pressed "Проверить" or "Повторить" |
+| B35 | Any request of the check bar is answered 401 (the session ended): a connection to the result stream (the first one or a try), any check-state read ("Повторить" of the check-state error included), or the start answer to "Проверить"; also a read that a later press or a newer read has overtaken. Its scope, "follows a run" and the answer to a press: "The 401 rule" below the table | a run followed: summary 3 (the line already holds it: nothing set, nothing announced); no run followed: unchanged, nothing set. In both F2's alert shows (`auth.md` F2.1), announced by its own container. The baseline unchanged | in both, until the page is loaded again ("Which tabs re-read"): the bar makes no new request, later presses of "Проверить" and "Повторить" do nothing, and late answers change nothing; "Повторить" of the check-state error stays, `aria-disabled` "Сначала войдите снова". A run followed: "Проверить" `aria-disabled` "Результат проверки ещё не получен" with no "Переподключиться" (removed if shown); the timer, the spinner and the tab badge go; the rows as B34 leaves them. No run followed: "Проверить" `aria-disabled` "Сначала войдите снова", unless "Проверки завершены" holds (R1 order), so "К окружению" goes; "Открыть результаты" stays if shown | "Проверить" (from "Переподключиться" or "К окружению"); that row's button (from "Подробности" in an open row, as B34); otherwise focus stays, also on a pressed "Проверить" or "Повторить" |
 | B38 | A status bar action "Повторить" or "Запустить снова" (`lesson-environment.md` F8, F10) is answered 401 at its start (the session ended; `ia.md` R2 "A press answered 401", row B38) | unchanged, nothing set (F2's alert answers the press) | "К окружению" comes back after "Проверить" when the environment does not run at the answer (B22 removed it at the press; nothing was started); "Проверить" has the reason of the current state at the answer (`lesson-environment.md` A456-2). Not when the start succeeded and the ticket after it was answered 401: the environment runs | - (nothing with focus is removed) |
 
 B36-B38 are rows of `ia.md` R2 "A press answered 401", which holds every press answered 401; B38 is repeated
@@ -472,7 +500,14 @@ whichever pending request of the press brings the 401 (the start answer, the rea
 text that answers such a press instead of the alert's re-set: a new text of the status line (summary 3, a run followed);
 when the line gets no new text and the alert already showed at the press, R2 sets the alert again. A 401 that answers
 no such press never sets it again. Because the reason "Сначала войдите снова" is not live (R1), it is not the answer to
-a press. The reason and this re-set are not in the app yet (`ia.md` FU38).
+a press. The reason is in the app (#560 on "Проверить", #499 on "Повторить"); this re-set is
+not yet (#557, `ia.md` FU38).
+
+**A load answered 401** (#425): when the page's check-state read on load is answered 401, the Проверки tab shows
+its heading "Проверки" only: no check row, no empty text and no check-state error, because the page has no state
+to draw and F2's alert already says why and offers "Войти снова"; the check bar is B35 with no run followed. The
+tab panel stays a Tab stop with nothing focusable inside. Only a new page load brings the rows (after signing in,
+"Войти снова" opens the lesson again), because after the 401 the check bar makes no request (B35).
 
 A change that removes nothing the learner has focus on never moves focus: the page moves focus only when the
 focused element is removed or the dialog holding it closes.
@@ -499,6 +534,17 @@ focused element is removed or the dialog holding it closes.
 3. F13.3 In the Проверки tab each check row shows the fields of "Check row fields": while running, its
    status and the elapsed time against `timeoutSec` ("0:42 из 2:00"). Rows update as results stream in. A
    check the run does not include (closed; passed and spending tokens, S11) keeps its word and is not run.
+   From the press until the start is answered the rows keep the words they had, unless a "Действия" item
+   attaches a run first (B7), which then goes as a started one. A start that runs, or finds a run going (B4,
+   B5), changes them at whichever comes first: a successful read after the answer (the run's rows, or its
+   results when it has already ended) or the run's first stream event; while neither has come (the read
+   failed, B30, and the stream is in its reconnect cycle, B12) they stay. A press refused because nothing is
+   left to run shows the words of the read that answers it, and the run's when that read finds one going
+   (B31); when that read fails (B31, summary 4) or is answered 401 (B35) the words stay as they were. A start
+   refused for another reason or failed (practice locked, B32, B33; a 401, B35) leaves the words as they
+   were (F13 error states). On a page load during a run (B3) a running row shows "Идёт" at once, from the
+   page's own read; its time, the tab's running badge and the check bar's "Идёт проверка" follow when the
+   page becomes interactive, because they need the browser's clock and the bar's attach to the run.
 4. F13.4 When the run ends, the status line reads the end text of "Check bar status line" (for example
    "Пройдено: 2 из 3", or "Урок пройден" when the server reports every counted check passed) with "Открыть
    результаты", announced once. "Открыть результаты" shows the Проверки tab and moves focus to its heading;
@@ -687,12 +733,19 @@ second form of summary 5.
   run's end fails (B34): the status line reads "Не удалось получить результат проверки"; the
   timer, the spinner and the tab badge go; each row keeps the last status it received, so a running row
   keeps "Идёт" with its time stopped, possibly past its own limit (the status line says why; accepted, design
-  note residuals). "Проверить" is `aria-disabled` with "Результат проверки ещё не получен", followed by
+  note residuals). The rows change again when a re-read shows the run's end (B9, B10), when the page
+  follows another run (B7, B8 with a newer id: the rows become that run's) or when it is loaded again; the
+  stopped time runs again, from the run's real elapsed time, when the page follows the same run again
+  ("Переподключиться", B16; B7 or B8 with the same id), and from there the rows go as in any followed run
+  (a try after "Переподключиться" that delivers the end, B17). After a 401 (B35) none of these comes
+  before a new page load.
+  "Проверить" is `aria-disabled` with "Результат проверки ещё не получен", followed by
   "Переподключиться" (B15). After a 401 the same holds with no "Переподключиться", and F2's alert shows (B35). "Переподключиться" starts a new reconnect cycle, as the terminal's does (F9):
   the button goes, focus moves to "Проверить", and the status line reads "Соединение с проверкой потеряно.
   Переподключаемся..." with "Дождитесь окончания проверки" on "Проверить" and the tab's running badge for
   the whole cycle (B16), although the run may have ended while the page was disconnected (accepted for one
-  cycle, design note residuals). The
+  cycle, design note residuals). A stopped row time runs again from the run's real elapsed time, so it jumps
+  by the time the page was not following. The
   cycle ends with the run still going (summary 1), with its end text, or, the server still unreachable,
   with "Не удалось получить результат проверки" again and "Переподключиться" back after "Проверить"; focus
   stays on "Проверить" (B17). Each outcome is a text change, so it is announced. A run that ends while the
@@ -710,6 +763,16 @@ second form of summary 5.
   #147: it still holds. A lesson with no counted check never reaches it (no tab, below); a passed lesson with
   a check added later is never "before any run" (its other checks passed in earlier runs), so the added
   row's "Не запускалась" sits next to "Пройдено" rows with no empty text.
+  The text shows exactly while the page holds a successful read of the check state (none after a failed load,
+  B28, or a load answered 401, "A load answered 401"), no row of a run, and that read holds no finished run
+  and no result of a counted check. A row of a run is any the page holds: of the run it follows, of a run it
+  stopped following (a give-up, B15, B34, or a 401, B35, keeps them), and, before the check bar attaches on a
+  page load during a run (B3), those of the run going in the page's own read. So it can come back after a run
+  has started: when the page gave up the lesson's first run (B15, B34) and a "Действия" item then attaches a
+  newer run (B7), whose rows are empty until the page's read of that run (its rows, or its end) or its stream
+  gives them; and when Back or Forward shows the page as first read, until its re-read finds a run or a result
+  (B8, B9). A read that fails or is answered 401 (B30, B35) changes nothing, so with no stream event the text
+  stays.
 - Nothing to run (Run composition): "Проверить" `aria-disabled` with "Проверки завершены", the outcome in
   the status line and "Открыть результаты" from load. Re-read for #147: only on a lesson with a counted
   check; S3 is the stored "Не пройден", so a passed lesson whose added check closed is not in it. A load that

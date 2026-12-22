@@ -591,8 +591,8 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
     per-check "Идёт" gets `running` as well (`checks.md` "Status of one check": "`info`, spinning ring"). There the ring is live and stops with the run. The dashboard row is a snapshot never
     updated until the next load (A72-9), so a spinning ring would spin after the run ended, with no pause
     control (WCAG 2.2.2); the dashboard keeps #69's ring for #69's run word and drops only the motion. Under
-    reduced motion #69's live ring turns dotted (`proto.css` "Reduced motion"), while the motionless form
-    keeps its open side, because it does not move and the rule has nothing to stop. Not `queued` (dashed
+    reduced motion #69's live ring stops and keeps its open side (`proto.css` "Reduced motion", #448), so it
+    looks like the motionless form, which never moves in any setting. Not `queued` (dashed
     ring) or `muted` (dotted ring), because they pair with "В очереди" and "Не запускалась". The value is
     declared for the author phase (design note §5: `proto.css`, `design/system/README.md` "Custom pieces",
     `components.html`; in the app lucide `LoaderCircle`, the `Loader2Icon` of

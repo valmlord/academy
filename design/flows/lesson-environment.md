@@ -866,7 +866,7 @@ of ADR-0012 settle. Each record holds the decision's reason only. Its behaviour 
 #456: a press on the lesson page whose request is answered 401 while F2's alert already shows was silent,
 and a "Действия" item left the status bar on a false "Запускаем окружение". Decided by the orchestrator on
 Stepan's answer "по рекомендациям" (research `plans/456-research.md`, section 4, option C). The rule is stated
-once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#458) and FU39.
+once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#557) and FU39.
 
 - <a id="A456-1"></a>**A456-1. Every press answered 401 is answered by F2's alert, as "Проверить" is (#444).**
   When the alert already showed at the press it is set again; when it first appeared while the press was

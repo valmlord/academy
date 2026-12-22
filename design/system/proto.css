@@ -909,9 +909,11 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .check-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .check-list > li + li { border-top: 1px solid var(--border); }
 /* .history-plain: an attempt with no check result (A72-14), a plain li with the trigger's grid and padding
-   and no hover, because it does nothing; one rule, so the two rows of one list stay aligned. */
+   and no hover, because it does nothing; one rule, so the two rows of one list stay aligned. The middle
+   column keeps at least 7rem, as the app's check row: its title wraps anywhere, so with 1fr a long status
+   word would narrow it to a letter per line at 320px. A history row's Item content takes the same column. */
 .check-row-trigger, .history-plain {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-1) var(--space-3);
+  display: grid; grid-template-columns: auto minmax(7rem, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-3);
   padding: var(--space-3) var(--space-4);
 }
 .check-row-trigger {
@@ -919,7 +921,9 @@ html:has(> .editor-mock) { background: var(--terminal); }
   font: inherit; text-align: left; cursor: pointer;
 }
 .check-row-trigger:hover { background: var(--accent); color: var(--accent-foreground); }
-.check-row-title { font-weight: 500; }
+/* Wraps anywhere, as the app's title (wrap-anywhere) and .history-result-title: with the 7rem floor a word
+   wider than the column (".claude/settings.json") would otherwise run into the status column. */
+.check-row-title { font-weight: 500; overflow-wrap: anywhere; }
 .check-row-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
 /* The last-attempt warning (S4): warning icon first, words in foreground, not muted; on the trigger's
    hover surface the words take accent-foreground, as the trigger does. The 1.25rem icon equals the
@@ -1641,7 +1645,8 @@ html[data-active-state="narrow"] .step-main .toc { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   :root { --duration-fast: 0ms; --duration-normal: 0ms; }
-  .spinner, .status-icon[data-status="running"] { animation: none; border-right-color: currentColor; border-style: dotted; }
+  /* Stopped with their open side, as the app's motion-reduce:animate-none (#448); a dotted ring is muted's shape. */
+  .spinner, .status-icon[data-status="running"] { animation: none; }
   .skeleton { animation: none; }
   * { scroll-behavior: auto !important; transition-duration: 0ms !important; }
 }
