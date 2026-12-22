@@ -2,11 +2,14 @@ import { expect, type Page, type Response, type Route, test } from "@playwright/
 import {
   breadcrumbLabel,
   checksTabLabel,
+  moduleNavigationLabel,
   notFoundTitle,
   practiceGatedReason,
   quizClosedTitle,
   quizPassedTitle,
   quizQuestionHeading,
+  stepLinkLabels,
+  stepTitle,
   taskTabLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
@@ -66,6 +69,8 @@ class BodyCapture {
   readonly bodies = new Map<string, { url: string; body: string }>();
   /** RSC bodies read through the route, prefetches included. */
   rscResponses = 0;
+  /** The pathname of every RSC body read through the route. */
+  readonly rscPaths = new Set<string>();
   private pending: PendingBody[] = [];
   private idleAt = 0;
 
@@ -100,7 +105,10 @@ class BodyCapture {
       const response = await route.fetch();
       const text = await response.text();
       // Action responses are not counted: the navigation test's positive control is about RSC payloads.
-      if (request.headers().rsc === "1") this.rscResponses += 1;
+      if (request.headers().rsc === "1") {
+        this.rscResponses += 1;
+        this.rscPaths.add(new URL(request.url()).pathname);
+      }
       settle({ isRead: true, text });
       await route.fulfill({ response, body: text });
     } catch (error) {
@@ -152,6 +160,7 @@ class BodyCapture {
 
 let scanner: FragmentScanner;
 let theoryFragments: Map<string, string[]>;
+let taskFragments: Map<string, string[]>;
 
 test.beforeAll(async () => {
   const forbidden = await forbiddenFragments();
@@ -159,6 +168,7 @@ test.beforeAll(async () => {
   expect(forbidden.fragments.length, "forbidden fragments").toBeGreaterThanOrEqual(MIN_FRAGMENTS);
   scanner = new FragmentScanner(forbidden.fragments);
   theoryFragments = forbidden.theoryFragments;
+  taskFragments = forbidden.taskFragments;
 });
 
 function expectNoLeak(capture: BodyCapture): void {
@@ -346,6 +356,92 @@ test.describe("the open practice step of a quiz lesson", () => {
       await expect(page.getByRole("heading", { level: 1, name: lesson.view.title })).toBeVisible();
       await scanPracticeTabs(page, capture, lesson.view.id);
 
+      const controls = taskFragments.get(lesson.view.id) ?? [];
+      const bodies = [...capture.bodies.values()].map((entry) => entry.body);
+      expect(
+        controls.some((fragment) => bodies.some((body) => body.includes(fragment))),
+        "positive control: task.md fragments reach the open practice step",
+      ).toBe(true);
+      expectNoLeak(capture);
+    });
+  }
+});
+
+/** Every fragment of the lesson's task.md found in a captured body, written `<url>: <fragment>`. */
+function taskLeaks(capture: BodyCapture, fragments: string[]): string[] {
+  const taskScanner = new FragmentScanner(fragments);
+  const leaks: string[] = [];
+  for (const { url, body } of capture.bodies.values()) {
+    for (const fragment of taskScanner.scan(body)) leaks.push(`${url}: ${fragment}`);
+  }
+  return leaks;
+}
+
+// ADR-0015 item 3: while the quiz of a fresh user is unsent, its practice step serves no task text,
+// neither in the RSC payload of a client navigation to it nor in the document of a full load. Both
+// scans are soft, so one failing test reports both channels; the gate itself is asserted last, so
+// removing the page's gate is red on the scan. A fresh user per test, so only on a disposable
+// stack, as above.
+test.describe("the locked practice step of a quiz lesson", () => {
+  test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  for (const lesson of openPracticeLessons) {
+    test(`lesson ${lesson.view.id} serves no task text on its practice step while the quiz is unsent`, async ({
+      page,
+      baseURL,
+    }) => {
+      test.setTimeout(TEST_TIMEOUT_MS);
+      const fragments = taskFragments.get(lesson.view.id) ?? [];
+      expect(fragments.length, `task.md fragments of lesson ${lesson.view.id}`).toBeGreaterThan(0);
+      const practicePath = lessonStepPath(lesson.view.courseId, lesson.view.id, "practice");
+      const practiceHeading = page.getByRole("heading", {
+        level: 1,
+        name: stepTitle("practice", lesson.view.title),
+        exact: true,
+      });
+      await createConfirmedUser(page, bucketAddress);
+      const capture = await startCapture(page, baseURL);
+
+      await page.goto(lessonStepPath(lesson.view.courseId, lesson.view.id, "theory"));
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: stepTitle("theory", lesson.view.title),
+          exact: true,
+        }),
+      ).toBeVisible();
+      await capture.settle(page);
+      const practiceLink = page
+        .getByRole("navigation", { name: moduleNavigationLabel })
+        .getByRole("link", { name: stepLinkLabels.practice, exact: true });
+      await waitForHydration(practiceLink, "theory hydrated before the practice step link");
+      await practiceLink.click();
+      await expect(practiceHeading).toBeVisible();
+      await capture.settle(page);
+
+      expect(capture.rscPaths.has(practicePath), "an RSC body of the practice step was read").toBe(
+        true,
+      );
+      expect
+        .soft(
+          taskLeaks(capture, fragments),
+          "task.md fragments in served bodies while practice is locked",
+        )
+        .toEqual([]);
+
+      await page.goto(practicePath);
+      await expect(practiceHeading).toBeVisible();
+      await capture.settle(page);
+      expect
+        .soft(
+          taskLeaks(capture, fragments),
+          "task.md fragments in served bodies while practice is locked",
+        )
+        .toEqual([]);
+
+      await expect(page.getByText(practiceGatedReason, { exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: taskTabLabel })).toHaveCount(0);
       expectNoLeak(capture);
     });
   }
