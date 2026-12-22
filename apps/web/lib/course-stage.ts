@@ -1,8 +1,8 @@
-// Stages course states inside one accepted web container (lib/stack-web-container.ts) for e2e/course-states.spec.ts:
-// a chmod records the path's mode first, a directory is made only where none exists, and a file is written only
-// directly inside a directory this stage made, so undo puts back exactly what was there. A directory it made can be
-// removed early, and only such a directory. Every docker call is an argument array; a path or a file's text reaches
-// `sh -c` only as a positional argument, never inside the script.
+// Stages course states inside one accepted web container (lib/stack-web-container.ts) for e2e/course-states.spec.ts
+// and e2e/frame-states.spec.ts: a chmod records the path's mode first, a directory is made only where none exists,
+// and a file is written only directly inside a directory this stage made, so undo puts back exactly what was there. A
+// directory it made can be removed early, and only such a directory. Every docker call is an argument array; a path
+// or a file's text reaches `sh -c` only as a positional argument, never inside the script.
 // Erasable syntax only (no enum, namespace or parameter property), like its neighbour.
 
 import { posix } from "node:path";

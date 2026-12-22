@@ -313,6 +313,10 @@ const NAVIGATION_AFTER_RELEASE_MS = 15_000;
 const PEEK_HELD_TIMEOUT_MS = 30_000;
 // The navigation's own request goes out in the click's handler; anything slower means the click was not a router one.
 const NAVIGATION_REQUEST_TIMEOUT_MS = 10_000;
+// The released peek starts nothing: one action whose workspace GET is bounded by GET_TIMEOUT_MS (10 s,
+// lib/workspace/client.ts), plus Playwright's 5 s expect default, which covered the session and course reads and the
+// render on main CI.
+const PEEK_ANSWER_TIMEOUT_MS = 15_000;
 
 function startsWithPattern(text: string): RegExp {
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
@@ -395,7 +399,9 @@ test("E-nav: a link opens the next page while an action the old page sent after 
     await test.step("step 6: release the peek; the old machine calls openTerminal", async () => {
       isPeekReleased = true;
       for (const route of beforeRelease.splice(0)) await route.continue();
-      await expect(environmentStatus(page)).toHaveText(runningStatusPattern());
+      await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+        timeout: PEEK_ANSWER_TIMEOUT_MS,
+      });
     });
 
     await test.step("step 7: release the navigation's request", async () => {

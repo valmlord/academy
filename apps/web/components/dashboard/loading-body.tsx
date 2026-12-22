@@ -2,9 +2,9 @@ import type { ReactElement } from "react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// AC68: shapes after design/pages/dashboard/prototype.html `#state-loading`. The page's Suspense fallback; the h1
-// and the ES6 status container come from the page shell, so they are the same elements in the loading state and the
-// content (AC73, #334).
+// design/pages/dashboard/acceptance.md, the notes-only "Loading:" state and the Skeleton row: seven aria-hidden
+// Skeletons, a Card of three lines and four lines below it. The page's Suspense fallback; the h1 and the status
+// container come from the page shell, so they are the same elements in the loading state and the content (#334).
 export function DashboardLoadingBody(): ReactElement {
   return (
     <div aria-hidden="true" className="flex flex-col gap-4">
