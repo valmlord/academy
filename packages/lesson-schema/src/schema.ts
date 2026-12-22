@@ -30,8 +30,7 @@ export const Source = z.object({
 /**
  * Most scored submissions a bug-hunt check may allow. #15 section 2.5.6 item 6 shows score-only feedback
  * safe only within 3 scored submissions, and every guessing rate in that design is computed for this
- * number, so raising it needs a new analysis and a change of ADR-0001 item 8, not a YAML edit. apps/web
- * still caps quiz sends with it, same value, until a follow-up switches send.ts to `QUIZ_SUBMISSION_CAP`.
+ * number, so raising it needs a new analysis and a change of ADR-0001 item 8, not a YAML edit.
  */
 export const SCORE_ONLY_SUBMISSION_CAP = 3;
 
