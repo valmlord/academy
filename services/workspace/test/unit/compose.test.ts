@@ -333,8 +333,9 @@ describe("docker-compose.yml, the agent API key (U-compose-key)", () => {
   });
 });
 
-// U6 (#241): web reads the image's course unless a stack names the fixture override.
-describe("the course root of web (U6)", () => {
+// U6 (#241, #407): web reads the image's course and the workspace service ./course unless a stack
+// names the fixture override, which gives web the export and the service the raw fixture tree.
+describe("the course root of web and of the workspace service (U6)", () => {
   it("gives web in docker-compose.yml no volumes and no COURSE_ROOT", () => {
     const web = service("web");
 
@@ -342,7 +343,7 @@ describe("the course root of web (U6)", () => {
     expect(web.environment ?? {}).not.toHaveProperty("COURSE_ROOT");
   });
 
-  it("sets COURSE_ROOT in compose.fixture-course-root.yaml to a read-only bind of the export only", () => {
+  it("binds the export read-only as web's COURSE_ROOT and the fixture tree read-only at the service's /course", () => {
     expect(readYaml("compose.fixture-course-root.yaml")).toEqual({
       services: {
         web: {
@@ -353,6 +354,17 @@ describe("the course root of web (U6)", () => {
               source:
                 "${FIXTURE_COURSE_ROOT_EXPORT:?set FIXTURE_COURSE_ROOT_EXPORT to an export of tests/fixtures/course-root}",
               target: "/fixture-course-root",
+              read_only: true,
+              bind: { create_host_path: false },
+            },
+          ],
+        },
+        workspace: {
+          volumes: [
+            {
+              type: "bind",
+              source: "./tests/fixtures/course-root",
+              target: "/course",
               read_only: true,
               bind: { create_host_path: false },
             },

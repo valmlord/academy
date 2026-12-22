@@ -72,6 +72,71 @@ each rule below replaces, in this mode, the exam-mode rule named in brackets.
   clears the entry as in exam mode: a passed or closed quiz then shows its result and review, an open quiz
   shows question 1.
 
+## Quiz rules note (ADR-0015 item 9, #555)
+
+ADR-0015 item 9: before the first send the quiz step states K of Q, the limit, that a failed send shows only the
+total, that the pass or the last failure opens the answers and the practice, and that a closed quiz leaves the
+lesson not passed. The quiz header already states K of Q and the limit ("Нужно K из Q", "Попытка A из M", F15.1,
+from the server's values), so the quiz rules note carries no number: one fact gets one wording in one view, and
+"5 из 6" or "3 попытки" in a sentence under the header that says them would be a second wording of the same
+figures. The note is one `p.field-description` in `.quiz-intro`, right after the header ("Quiz panel, in DOM
+order" item 3), holding the sentences of its row joined by one space.
+
+Sentences (no placeholder: K, Q and M are in the header, so the placeholder table gets no row):
+
+| Id | Sentence |
+|----|----------|
+| N1 | После неудачной попытки квиз покажет только число верных ответов. |
+| N2 | Верные ответы и пояснения квиз покажет после прохождения или после последней попытки. |
+| N2u | Верные ответы и пояснения квиз покажет после прохождения. |
+| N3 | Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден. |
+| N3c | Если все попытки будут неудачными, квиз закроется. |
+| N4 | Если квиз закроется, урок уже не будет пройден. |
+
+Wording sources, so each fact keeps the wording it already has: N1 counts right answers, as the failed score line
+"Верно C из Q. Нужно K." does; the conditions of N2 and N2u are the failed description's (limit known and limit
+unknown, R7 table below), "верные ответы и пояснения" is the pass block's "Ниже верные ответы и пояснения."; N3 and
+N3c say "все попытки", true for any limit (M = 1 included), and "закроется" is the closed check (`ia.md` glossary
+"closed check"); "урок уже не будет пройден" is ADR-0015 item 7, never "не пройден" now, because while the quiz is
+open the lesson is never `not-passed` (ADR-0007 rule 4).
+
+Rows, the first that matches:
+
+| # | Lesson shape | Note | Practice clause |
+|---|--------------|------|-----------------|
+| V0 | quiz passed or closed, attempt number above 1, quiz load error | none | - |
+| V1 | limit unknown (`attemptLimit` null; R7; never in a visible lesson, ADR-0015 item 5) | with a practice step: N1 N2u. No practice step: none (task.md in "Задание" is the text) | as V2-V4 |
+| V2 | no practice step (most seven-twenty lessons and both mock exams), lesson not `completed`, check state read | N4 | none: there is no practice |
+| V3 | no practice step, lesson `completed` or check state unreadable (`failed`, `unauthenticated`) | none | none |
+| V4 | practice step, lesson not `completed`, check state read; gate locked (first visit) or already open by ADR-0015 item 2 (d) | N1 N2 N3 | locked: the gated "Далее" reason; open by (d): none, because it is open |
+| V5 | practice step, lesson `completed` (open by item 2 (c)) | N1 N2 N3c | none: open by (c) |
+| V6 | practice step, check state unreadable on the quiz page (status and gate unknown; the page treats the gate as open) | N1 N2 N3c | none: no gated "Далее" is rendered, so nothing claims the practice is closed |
+
+Exam mode (Q above 12) takes the row of its lesson's shape; the two mock exams are V2. V3 shows no note because
+everything the note would say is either in the "Задание" block (task.md, rendered as written) or unknown.
+
+- **The practice clause is not in the note.** Item 9's "the pass or the last failure opens ... the practice" is
+  the gated "Далее" reason "Практика откроется, когда квиз будет пройден или закрыт" (`ia.md` R1,
+  `frame-and-steps.md` A525-4), which the quiz step shows exactly while the gate is locked. Because then the
+  clause shows in exactly the shapes where it is true (locked) and nowhere else (practice already open by (c) or
+  (d), quiz-only lesson, gate unknown), with one wording, and the note needs no gate branch.
+- **When.** Quiz open, attempt number 1 (no counted send yet), on question 1's view only, in both modes.
+  Attempt 1 only, because from attempt 2 the failed result block states the score-only and answers rules in its
+  own wording and the header's "Осталась 1 попытка" marks the last attempt: the note on later attempts would put
+  the same facts in two wordings on question Q's view. Question 1's view only, the same rule as the "Задание"
+  block (A525-17), because it is read before the first answer, and on every view it would repeat unchanged text Q
+  times above the question; a learner returned to question 4 by `sessionStorage` has passed question 1 already.
+  A refused send or one that failed to send leaves attempt 1, so the note shows again on question 1: still true.
+- **A `completed` lesson gets no lesson clause.** `completed` is sticky (`apps/web/lib/progress/rules.ts`
+  `nextStoredStatus` returns `completed` whatever the derived outcome; "a "Пройден" lesson whose added quiz closes
+  is not S3", #147), so "урок уже не будет пройден" is false there today: V5 and V3. V6 drops the lesson clause too,
+  because the page cannot know the lesson is not `completed`. If a closure is ever made to move `completed` to
+  `not-passed` (its own issue, a change to rule 4), V5 merges into V4 and V6's lesson clause can return.
+- **Reading and focus.** After a step change: h1, ("Задание"), h2 check title, header, note, "Вопрос 1 из Q".
+  Static text read in order: not live, not in any `aria-describedby`, because it changes only with the view.
+  Nothing focusable is added; hiding the note on "Следующий вопрос" changes nothing for focus (focus goes to the
+  new heading).
+
 
 ## Decisions for #517
 
@@ -239,7 +304,8 @@ check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return f
 1. F15.1 Learner sees the quiz header under the panel heading (the check `title`): "Нужно 5 из 6" (P2:
    K and Q from the server), then the attempt line, "Попытка 1 из 3" when the server reports the limit and
    "Попытка 1" when it does not (R7, P3). On the last attempt with a known limit the line "Осталась 1
-   попытка" with the warning icon follows it.
+   попытка" with the warning icon follows it. On question 1's view of attempt 1 the quiz rules note follows the
+   header ("Quiz rules note (ADR-0015 item 9, #555)").
 2. F15.2 Learner answers each question, one question per view (#517): the heading "Вопрос 2 из 6", its
    prompt, and one group: a radio group for `single`, a checkbox group for `multiple`. A `multiple` question
    also shows the note "Засчитывается только точный набор ответов" (exact-set scoring, task.md) and the pick
@@ -279,6 +345,7 @@ would misinform (R7).
 |---------|---------------------|---------------------------------|
 | attempt line (F15.1, F15.4) | "Попытка A из M" | "Попытка A" |
 | last-attempt warning (F15.1) | "Осталась 1 попытка", while exactly one attempt remains | never |
+| quiz rules note (F15.1, "Quiz rules note") | N2, then N3, N3c or N4 by row | N2u (with N1, practice step only), no closure sentence |
 | failed result description (F15.4) | "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." | "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." |
 | review (F15.5) | after a pass, or after the failure that closes the quiz | after a pass; after a failure only if the server reports the quiz closed |
 | closed state (F15.6) | when the server reports it, after the warning | only when the server reports it, with no warning before |
@@ -482,6 +549,8 @@ bar of C of Q marked at K, `aria-hidden="true"`, because the line says every num
    warning (`<span data-tone="warning">` with a leading warning `.status-icon`, words not muted), because one
    string has one look wherever it shows. While the quiz is open (#517), then the timer (QV1, only with a
    declared limit) and the progress line "Отвечено D из Q" with its bar ("Views and navigation (#517)").
+   Then, on question 1's view while attempt 1 is open, the quiz rules note (`p.field-description`, "Quiz rules
+   note"), still inside the intro, before the result block (item 4).
 4. The result block, only after a send or on a return visit with a result: an Alert used as a focusable
    message (`design/system/README.md` Alert: `role="group" tabindex="-1" aria-labelledby` the title,
    `aria-describedby` the lines). Never `role="alert"`: the app's `Alert` renders `role="alert"` by default

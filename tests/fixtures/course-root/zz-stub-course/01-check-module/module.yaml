@@ -1,0 +1,9 @@
+id: check-module
+title: Модуль с проверками
+summary: Уроки для проверок, которые идут долго.
+outcomes:
+  - "Запустить долгую проверку."
+status: ready
+lessons:
+  - 01-timeout-lesson
+  - 02-hold-lesson

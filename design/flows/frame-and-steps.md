@@ -528,7 +528,8 @@ Each is a step change: focus on the h1 ("Focus after a step change").
 **Steps (6):**
 
 1. F35.1 Learner sees h1 "Квиз: <lesson title>", on a lesson with no practice step the open "Задание"
-   block with `task.md` above question 1's view, in both modes (A525-17), the quiz header ("Нужно K из Q", "Попытка A из M"; quiz.md F15.1).
+   block with `task.md` above question 1's view, in both modes (A525-17), the quiz header ("Нужно K из Q", "Попытка A из M"; quiz.md F15.1),
+   and on question 1's view of attempt 1 the quiz rules note under it (quiz.md "Quiz rules note (ADR-0015 item 9, #555)").
 2. F35.2 Ordinary mode: learner answers question 1 of Q under "Вопрос 1 из Q" with a thin bar
    (`aria-hidden="true"`), presses "Следующий вопрос", and so on; "Предыдущий вопрос" from question 2.
    Exam mode (Q above 12): the #517 exam screen (quiz.md F15.2-F15.3) with the renamed buttons, the
@@ -588,7 +589,14 @@ idle warning shows here as on the practice step, and the stop replaces it with t
 neither passed nor closed, the lesson is not finished and no practice run exists: no environment starts;
 `main` shows h1 "Практика: <lesson title>", the text "Практика откроется, когда квиз будет пройден или
 закрыт" and the link "Открыть квиз", which opens the quiz step as a step change (focus on its h1,
-"Focus after a step change"); the rail's "Далее" works as on any last step.
+"Focus after a step change"); the rail's "Далее" works as on any last step. `gated` is also reached from an
+open page (#555): a check start (`checks.md` F13) or a terminal ticket (`lesson-environment.md` F9) refused
+`practice-locked` sets no status text and re-renders the step from the server, which shows `gated`; where the
+re-render leaves focus on `body`, on `main` or inside `main`, it moves to the step h1, elsewhere it stays
+(`lesson-practice` acceptance, "practice locked under an open page"). Gate unknown (#555): on a lesson with a quiz
+and a practice step whose check state cannot be read, the practice step shows only
+"Не удалось загрузить практику" (`<title>` and h1) with "Повторить" (`ia.md` R2 page-level retry table); a lesson with no quiz keeps
+`checks.md` B28.
 
 **Empty states:** no run yet: the Проверки empty text (F13, F19).
 

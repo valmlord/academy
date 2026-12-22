@@ -392,6 +392,15 @@ by keyboard.
   icon, no one-pane switch suffix, "Действия" items and "Проверить" stay enabled, the key hint stays, the
   terminal frame stays solid with the cursor shown ([A108-5](#A108-5)); keys typed into it go nowhere.
   "Открыть здесь" takes the session back with its output, and the other tab now shows this state.
+- Practice locked (#555): a terminal ticket refused `practice-locked` on open, renewal or reconnect (a content
+  change locked the quiz gate while the practice page was open, ADR-0015 item 3). It is not `start-failed`: no
+  retry, no "Не удалось запустить окружение." and no status bar text; the page re-renders from the server, which
+  shows `gated` (`frame-and-steps.md` F36 Error states), so the terminal, the tabs and the check bar go with the
+  working surface. Where the re-render leaves focus on `body`, on `main` or inside `main`, it moves to the step h1;
+  in the header, the rail or an open Sheet it stays and nothing is announced; if an open Sheet's trigger is gone
+  when the Sheet closes, focus goes to the step h1 (`lesson-practice` acceptance, "practice locked under an open
+  page"). The environment keeps running until the idle stop (F10); the gated page shows none of it, as a reload
+  does. Because the server has just said the step is gated, and a "Повторить" would be refused again.
 - Session expired: F2. The status bar keeps the text it showed, notes included, without its status action
   ([A108-7](#A108-7)). When the 401 answers the call or the ticket of a status action or a "Действия" item
   before anything was started, restarted or reset, that text is the text of the current state at the answer
