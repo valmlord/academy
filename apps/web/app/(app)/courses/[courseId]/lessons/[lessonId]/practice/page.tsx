@@ -23,7 +23,7 @@ import {
   stepTitle,
 } from "@/lib/copy";
 import { type OlderLinkQuery, readOlderLinkQuery } from "@/lib/lesson-steps/bare-target";
-import { isPracticeLocked } from "@/lib/lesson-steps/gate";
+import { practiceAccessOf } from "@/lib/lesson-steps/gate";
 import { loadStepPage, type StepPageData } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
@@ -133,9 +133,19 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
   );
 }
 
+function StepLoadError(): ReactElement {
+  return (
+    <StepFrame rail={null}>
+      <title>{courseErrorTitle}</title>
+      <CourseError successTargetId={STEP_TITLE_ID} />
+    </StepFrame>
+  );
+}
+
 // The practice step (design/pages/lesson-practice): the working surface across the full width
-// beside the rail, or the gate while ADR-0015 keeps it closed. A check state that cannot be read
-// leaves it open: the gate fails open in this wiring. The next-step link is outline, because the
+// beside the rail, or the gate while ADR-0015 keeps it closed. On a lesson with a gate, a check
+// state that cannot be read shows the step's load error, never the task (ADR-0015 item 3); a lesson
+// without a gate opens whatever the read answered. The next-step link is outline, because the
 // run-checks button is this step's primary action.
 export default async function PracticePage({
   params,
@@ -146,17 +156,12 @@ export default async function PracticePage({
   const session = await requireSession(returnPath(courseId, lessonId, query));
   const load = await loadStepPage(courseId, lessonId, "practice", session.user.id);
   if (load.kind === "not-found") notFound();
-  if (load.kind === "course-error") {
-    return (
-      <StepFrame rail={null}>
-        <title>{courseErrorTitle}</title>
-        <CourseError successTargetId={STEP_TITLE_ID} />
-      </StepFrame>
-    );
-  }
+  if (load.kind === "course-error") return <StepLoadError />;
   const { tree, lesson, steps, progress, checkState } = load.page;
+  const access = practiceAccessOf(steps, checkState);
+  if (access === "unknown") return <StepLoadError />;
   const state = checkState?.kind === "state" ? checkState.state : null;
-  const isLocked = state !== null && isPracticeLocked(steps, state);
+  const isLocked = access === "locked";
   const width = isLocked ? "reading" : "full";
   const next = nextStepTarget(tree, lesson.id, "practice");
   const rail = toStepRailView({
