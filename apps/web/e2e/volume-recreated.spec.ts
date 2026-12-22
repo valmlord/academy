@@ -27,7 +27,6 @@ import {
   ENVIRONMENT_START_TIMEOUT_MS,
   environmentStatus,
   expectOutputRow,
-  expectTheme,
   openResetDialog,
   pathOf,
   screenshotWidthsAndThemes,
@@ -37,6 +36,7 @@ import {
   waitForAttach,
   waitForShell,
 } from "./terminal-page";
+import { setTheme, type Theme } from "./theme";
 
 // The lesson page after its working folder was removed (#192). One test: it types into one lesson's terminal so
 // its lesson_progress row exists, closes the page, removes that lesson's workspace container and then its volume
@@ -150,14 +150,10 @@ function withOklch(colours: ButtonColours): RecordedColours {
   };
 }
 
-/** The button's computed colours in `colorScheme`, read with the motion off and the pointer away from it. */
-async function buttonColours(
-  page: Page,
-  button: Locator,
-  colorScheme: "light" | "dark",
-): Promise<ButtonColours> {
-  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-  await expectTheme(page, colorScheme);
+/** The button's computed colours in `theme`, read with the motion off and the pointer away from it. */
+async function buttonColours(page: Page, button: Locator, theme: Theme): Promise<ButtonColours> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setTheme(page, theme);
   await page.mouse.move(0, 0);
   return button.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -220,8 +216,8 @@ test("V1 a lesson whose working folder was removed opens with the recreated note
   const confirm = dialogButton(dialog, resetConfirmLabel);
   const light = await buttonColours(recreated, confirm, "light");
   const dark = await buttonColours(recreated, confirm, "dark");
-  await recreated.emulateMedia({ colorScheme: "light", reducedMotion: null });
-  await expectTheme(recreated, "light");
+  await recreated.emulateMedia({ reducedMotion: null });
+  await setTheme(recreated, "light");
   const raw = { light, dark };
   mkdirSync(lessonShots, { recursive: true });
   const coloursFile = join(lessonShots, COLOURS_FILE);

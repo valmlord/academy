@@ -118,7 +118,7 @@ async function pressRetry(): Promise<void> {
 }
 
 function userMenuButton(): HTMLElement {
-  return within(screen.getByRole("banner")).getByRole("button");
+  return within(screen.getByRole("banner")).getByRole("button", { name: SESSION.user.email });
 }
 
 function fixtureCourseLink(): HTMLElement {

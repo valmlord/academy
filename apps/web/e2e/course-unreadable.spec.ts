@@ -14,7 +14,7 @@ import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-conta
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
-import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -294,7 +294,9 @@ test("E1 the dashboard while every course.yaml is unreadable shows one static er
 /** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */
 async function shiftTabToTopBar(page: Page): Promise<Locator> {
   await page.keyboard.press("Shift+Tab");
-  const userMenuButton = page.getByRole("banner").getByRole("button");
+  const userMenuButton = page
+    .getByRole("banner")
+    .getByRole("button", { name: credentials().email, exact: true });
   await expect(userMenuButton).toBeFocused();
   await expect(page.getByRole("heading", { level: 1, name: courseErrorTitle })).toBeVisible();
   return userMenuButton;

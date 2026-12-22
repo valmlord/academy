@@ -16,6 +16,7 @@ import {
 import { catalogPath } from "../lib/routes";
 import { repoCatalog } from "./course";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { setTheme } from "./theme";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -153,14 +154,14 @@ test("the top bar marks no link current, F6 reaches the first module link, no ho
   ).toBeFocused();
   await page.keyboard.press("Shift+F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
-  for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
     for (const width of [375, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
-      expect(overflow, `horizontal scroll at ${width}, ${colorScheme}`).toBeLessThanOrEqual(0);
+      expect(overflow, `horizontal scroll at ${width}, ${theme}`).toBeLessThanOrEqual(0);
     }
   }
 });

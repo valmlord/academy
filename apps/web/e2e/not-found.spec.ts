@@ -9,6 +9,7 @@ import {
 import { catalogPath } from "../lib/routes";
 import { repoCatalog } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { storeTheme } from "./theme";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -82,23 +83,22 @@ for (const { kind, path, hasOpenCourse } of UNKNOWN_PATHS) {
   });
 }
 
-test.describe("dark system", () => {
-  test.use({ colorScheme: "dark" });
+test.describe("stored dark", () => {
+  // A light OS, so a dark page can only come from the stored choice.
+  test.use({ colorScheme: "light" });
 
-  // The not-found document is the one the client renders from scratch (components/system-theme.tsx), so the
+  // The not-found document is the one the client renders from scratch (components/stored-theme.tsx), so the
   // head's theme script alone leaves it light.
   for (const { kind, path } of UNKNOWN_PATHS) {
-    test(`an ${kind} follows the system colour scheme`, async ({ page }) => {
+    test(`an ${kind} with dark stored has the dark class`, async ({ page, context }) => {
+      await storeTheme(context, "dark");
       const catalog = await repoCatalog();
 
       const response = await page.goto(path(catalog.id));
 
       expect(response?.status(), "status of the not-found response").toBe(404);
       await expectNotFoundPage(page);
-      const html = page.locator("html");
-      await expect(html).toHaveClass(/(^|\s)dark(\s|$)/);
-      await page.emulateMedia({ colorScheme: "light" });
-      await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/);
+      await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
     });
   }
 });

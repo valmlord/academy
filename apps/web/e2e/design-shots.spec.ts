@@ -11,6 +11,7 @@ import {
   holdDashboardRead,
   LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
+import { storeTheme } from "./theme";
 
 // Screenshots of the dashboard, catalog, lesson and not-found pages for the design conformance check
 // (ADR-0006 item 5), against a stack whose web serves an export of tests/fixtures/course-root. A file of its
@@ -69,11 +70,11 @@ for (const { slug, url, revealed } of PAGES) {
       test(`writes ${slug}/app-${width}-${theme}.png from ${url}`, async ({ browser }) => {
         if (shotsDir === undefined) throw new NoShotsDirError();
         const context = await browser.newContext({
-          colorScheme: theme,
           viewport: { width, height: SHOT_HEIGHT },
           storageState: STORAGE_STATE,
         });
         try {
+          await storeTheme(context, theme);
           const page = await context.newPage();
           await useOwnBucket(page);
           trackLoadFailures(page);
@@ -110,11 +111,11 @@ for (const width of WIDTHS) {
     }) => {
       if (shotsDir === undefined) throw new NoShotsDirError();
       const context = await browser.newContext({
-        colorScheme: theme,
         viewport: { width, height: SHOT_HEIGHT },
         storageState: STORAGE_STATE,
       });
       try {
+        await storeTheme(context, theme);
         const page = await context.newPage();
         await useOwnBucket(page);
         trackLoadFailures(page);

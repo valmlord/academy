@@ -14,6 +14,9 @@ export const homeTitle = "Главная";
 // design/flows/ia.md, table "Action labels", R4: the skip link.
 export const skipLinkLabel = "К содержимому";
 
+// design/flows/frame-and-steps.md A525-8, F30.5: the header's theme toggle.
+export const darkSchemeLabel = "Тёмное оформление";
+
 // design/flows/ia.md, copy register "sign-in (F1, F3)"; design/pages/sign-in/acceptance.md, Copy.
 export const signInTitle = "Вход";
 export const emailLabel = "Почта";

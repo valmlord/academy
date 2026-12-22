@@ -204,19 +204,6 @@ test("a rejected session fills the existing alert container without moving focus
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(focusedBefore);
 });
 
-test.describe("dark system", () => {
-  test.use({ colorScheme: "dark" });
-
-  test("follows the system colour scheme", async ({ page }) => {
-    await page.goto("/");
-    const html = page.locator("html");
-
-    await expect(html).toHaveClass(/(^|\s)dark(\s|$)/);
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  });
-});
-
 test("skip link is the first stop and moves focus to main, which draws the inset ring", async ({
   page,
 }) => {

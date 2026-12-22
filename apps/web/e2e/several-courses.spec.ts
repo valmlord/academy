@@ -31,6 +31,7 @@ import { catalogPath, lessonPath, moduleAnchorPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { storeTheme } from "./theme";
 
 // The dashboard, catalog and lesson pages over tests/fixtures/course-root, against a stack whose web serves an
 // export of that root (compose.fixture-course-root.yaml). Titles come from the fixture through the app's own
@@ -327,7 +328,7 @@ async function isDarkThemeOn(page: Page): Promise<boolean> {
 }
 
 /**
- * Opens `path` in a fresh context of `viewport` and `colorScheme` and measures `link` there; the context is
+ * Opens `path` in a fresh context of `viewport` with `colorScheme` stored and measures `link` there; the context is
  * always closed.
  */
 async function measureWrap(
@@ -340,11 +341,11 @@ async function measureWrap(
 ): Promise<WrapMeasure> {
   const context = await browser.newContext({
     viewport,
-    colorScheme,
     deviceScaleFactor: 2,
     storageState: STORAGE_STATE,
   });
   try {
+    await storeTheme(context, colorScheme);
     const page = await context.newPage();
     await useOwnBucket(page);
     trackLoadFailures(page);
@@ -435,7 +436,7 @@ for (const colorScheme of COLOR_SCHEMES) {
   test(`D3 the block heading link is an underlined inline-block in the heading's colour and size, with the global focus ring on keyboard focus, ${colorScheme} (dashboard AC71)`, async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme });
+    await storeTheme(page.context(), colorScheme);
     await page.goto("/");
     expect(await isDarkThemeOn(page), "html has the dark class").toBe(colorScheme === "dark");
     const link = page.locator(`#course-${longName.id}-heading > a`);
@@ -542,7 +543,7 @@ for (const colorScheme of COLOR_SCHEMES) {
   test(`E9 every breadcrumb "/" starts the line of the crumb after it, at each width from ${CRUMB_SWEEP_FROM} to ${CRUMB_SWEEP_TO}, ${colorScheme} (#474)`, async ({
     page,
   }, testInfo) => {
-    await page.emulateMedia({ colorScheme });
+    await storeTheme(page.context(), colorScheme);
     const record: Record<string, BreadcrumbMarks> = {};
     const failures: string[] = [];
     let newLineStarts = 0;
