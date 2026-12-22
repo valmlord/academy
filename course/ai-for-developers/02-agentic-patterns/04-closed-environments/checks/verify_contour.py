@@ -1,7 +1,7 @@
 """Grade the closed-contour configuration of the workspace (contour-config).
 
 Seven planted defects (G1-G7) and four guards (N1-N4), each judged by its documented effect in Claude
-Code 2.1.314 and uv (design #42 L4 and 12.9, V1-V15), never by the form or place the learner chose.
+Code 2.1.311 and uv (design #42 L4 and 12.9, V1-V15), never by the form or place the learner chose.
 The modelled session is a terminal session in a trusted folder: settings `env` applies over the shell,
 and between settings files local wins over project, project over user.
 
