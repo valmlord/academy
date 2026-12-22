@@ -12,7 +12,8 @@
 # between a record of the course root and its restore, then the lesson_progress restore (progress-restore),
 # the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
-# also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
+# also the design-shots spec, writing into that directory), then the fixture-check spec with the workspace service
+# started on the raw fixture tree (#407, line fixture-checks), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
 # (the probe workspace joins the service's or db's network), direct-egress and direct-dns (it joins the proxy's
 # network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated),
@@ -230,6 +231,12 @@ if (label === "fixture-root") {
   expect(mounts.length === 1 && mounts[0].type === "bind" && mounts[0].source === fixtureExport
     && mounts[0].target === "/fixture-course-root" && mounts[0].read_only === true
     && mounts[0].bind?.create_host_path === false, "services.web.volumes");
+  // The fixture tree replaces only the /course mount of the service; the socket and transcripts stay.
+  const serviceMounts = services.workspace?.volumes ?? [];
+  const course = serviceMounts.filter((mount) => mount.target === "/course");
+  expect(serviceMounts.length === 3 && course.length === 1 && course[0].type === "bind"
+    && course[0].source === `${root}/tests/fixtures/course-root` && course[0].read_only === true
+    && course[0].bind?.create_host_path === false, "services.workspace.volumes");
 }
 if (issues.length > 0) {
   console.log(`wrong at: ${issues.join(", ")}`);
@@ -546,6 +553,18 @@ run_e2e_stages() {
       echo "$PREFIX FAIL design-shots"
       status=1
     fi
+  fi
+  # #407: the stopped service starts on the raw fixture tree (the fixture file set mounts it at /course), so web and
+  # the service agree on the fixture lessons and their checks. service-back below recreates it on ./course.
+  if [ -z "$is_fixture_web" ]; then
+    echo "$PREFIX FAIL fixture-checks: web was not recreated over the fixture root"
+    status=1
+  elif "${fixture[@]}" up -d --no-deps --no-build --wait workspace &&
+    fixture_spec fixture-checks "${e2e_env[@]}" E2E_FIXTURE_CHECKS=1; then
+    echo "$PREFIX OK fixture-checks"
+  else
+    echo "$PREFIX FAIL fixture-checks"
+    status=1
   fi
   # Without the recreate, web's log is the one service-down filled with errors on purpose.
   if [ -z "$is_fixture_web" ]; then
