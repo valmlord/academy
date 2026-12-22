@@ -162,9 +162,11 @@ jobs:
     runs-on: ubuntu-24.04
     if: github.event_name != 'schedule'
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
-    # also builds the workspace image the lessons name (#33). 75, not 60: on a workspace image cache miss the
-    # job's worst path came to 59.75 min (#316), so one slow mirror would have timed it out.
-    timeout-minutes: 75
+    # also builds the workspace image the lessons name (#33). 90: on a workspace image cache miss the worst path
+    # below comes to 74.75 min (#316, #543: 2, #407: 3 for the fixture workspace start, an estimate, and 10 for the
+    # fixture-check e2e), and the uncapped steps took about 8.5 min in run 51093452416, so one slow mirror would
+    # have timed out 75.
+    timeout-minutes: 90
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       # compose.e2e-hold.yaml turns on the dashboard read hold (ADR-0008 item 9 as amended by #359) that the #309 focus
@@ -279,10 +281,11 @@ jobs:
           du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
           df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 75 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
+      # (#258). The job's 90 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
       # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
-      # 2 for the network isolation step, 7 for the volume-recreated step and 8 for the egress proxy step, 59.75 in all.
-      # So this step times out before the job.
+      # 2 for the network isolation step, 7 for the volume-recreated step, 8 for the egress proxy step, 3 for the
+      # fixture workspace start (an estimate), 10 for the fixture-check e2e and 2 for the lesson_progress restore (#543),
+      # 74.75 in all, plus about 8.5 min of uncapped steps (run 51093452416). So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -548,6 +551,32 @@ jobs:
         if: always() && steps.several_courses.outcome != 'skipped'
         run: |
           node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("several-courses stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected>1?0:1)' apps/web/test-results/several-courses.json
+      # #407: the stopped service starts on the raw fixture tree, which this file set mounts at /course, so web and
+      # the service agree on the fixture lessons and their checks. The cap is an estimate, not a measurement: the
+      # wait timeout plus compose overhead.
+      - name: workspace service reads the fixture course root
+        timeout-minutes: 3
+        run: docker compose up -d --no-deps --no-build --wait --wait-timeout 120 workspace
+        env:
+          COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.fixture-course-root.yaml
+          FIXTURE_COURSE_ROOT_EXPORT: ${{ runner.temp }}/fixture-course-root
+      # The cap comes from the spec's two tests at their 240 s test timeout plus the setup sign-in, not from a run.
+      - id: fixture_checks
+        name: fixture-check e2e
+        timeout-minutes: 10
+        run: pnpm --filter @academy/web exec playwright test e2e/fixture-checks.spec.ts --project=chromium --output test-results/fixture-checks --reporter=github,json
+        env:
+          E2E_BASE_URL: http://127.0.0.1:53082
+          E2E_FIXTURE_CHECKS: "1"
+          E2E_DISPOSABLE_STACK: "1"
+          DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/fixture-checks.json
+      # Exactly the setup test plus K1 and K2: a lost switch skips both and Playwright exits 0, and a test added to
+      # the spec changes this number on purpose.
+      - name: fixture-check report ran every test
+        if: always() && steps.fixture_checks.outcome != 'skipped'
+        run: |
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("fixture-checks stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected===3?0:1)' apps/web/test-results/fixture-checks.json
       - name: web logged no server error on the fixture root
         run: |
           docker compose logs --no-color web > "$RUNNER_TEMP/web-fixture.log"
@@ -606,7 +635,7 @@ jobs:
 
   # AC68 (#334): 40 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
   # (apps/web/scripts/handover-scope.sh), 40 x 10 nightly; each handover about 5 s (measured on one worker for #334),
-  # on two workers. Its own job so the e2e job keeps its 75-minute margin (#316).
+  # on two workers. Its own job so the e2e job keeps its margin under its timeout (#316).
   e2e-handover:
     name: AC68 handover e2e
     needs: handover-scope

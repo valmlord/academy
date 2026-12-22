@@ -1,0 +1,22 @@
+id: timeout-lesson
+title: Урок с проверкой дольше лимита
+type: artifact
+outcomes:
+  - "Увидеть проверку, у которой вышло время."
+estimatedMinutes: 5
+status: ready
+sources:
+  - title: "Example source"
+    url: https://example.com/timeout-lesson
+    checkedAt: "2026-12-22"
+workspace:
+  image: academy-workspace:dev
+  starter: starter
+checks:
+  - id: timeout-check
+    kind: command
+    title: Проверка дольше лимита
+    run: 'sh "$ACADEMY_CHECKS_DIR/outlast.sh"'
+    timeoutSec: 3
+    attempts:
+      limit: 3

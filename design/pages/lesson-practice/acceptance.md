@@ -93,7 +93,7 @@ resizable handle, terminal), plus the frame and rail of #525, Empty (gate block)
 | `starting` | "Создаём окружение" with spinner and timer; "Проверить" `aria-disabled` with the reason "Окружение запускается, проверка станет доступна после запуска"; "Действия" items disabled | first visit |
 | `result` | Проверки selected, the routing row failed and expanded ("2 из 6 карточек неверны.", "Неудачных попыток: 1 из 10"), the check bar "Пройдено: 1 из 2" and "Открыть результаты" | one failed run |
 | `env-error` | status "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"." with "Повторить" and "Подробности" ("docker-unavailable"); "Проверить" disabled, reason "Сначала запустите окружение", and "К окружению" | Docker down |
-| `gated` | h1, "Практика откроется, когда квиз будет пройден или закрыт" and "Открыть квиз" (default Button-styled link); no environment starts; rail "Далее" outline | quiz neither passed nor closed, no run |
+| `gated` | h1, "Практика откроется, когда квиз будет пройден или закрыт" and "Открыть квиз" (default Button-styled link); no environment starts; rail "Далее" outline. Also reached from an open page: a check start or a terminal ticket refused `practice-locked` re-renders the step as `gated` (notes-only case "practice locked under an open page") | quiz neither passed nor closed, no run |
 
 `gated` is built only after ADR-0015 (PR #356) is accepted. Until then the practice step opens whatever the quiz
 state, as today.
@@ -102,6 +102,24 @@ Notes-only cases (unchanged from `design/pages/lesson` and the flows): "Запу
 failed, image missing, limits, no workspace, reconnecting, idle warning (F10) and the stop (F10.3: the status bar
 "Окружение остановлено. ..." with "Запустить снова"; focus from the warning to it), the reset dialog open, session
 expired, check-state error, closed check, history, one-pane mode, dark scheme, the Sheets open.
+
+Notes-only cases of the quiz gate (`frame-and-steps.md` F36 Error states; `checks.md` F13; `lesson-environment.md` F9):
+- Gate unknown: on a lesson with a quiz and a practice step whose check state cannot be read, the step shows only
+  the load error: `<title>` and h1 "Не удалось загрузить практику" in a destructive Alert with "Повторить" (the
+  course error composition with its own title); no rail, no step header, no task, no check bar, no environment;
+  "Меню" in the header stays. "Повторить" reloads the step (`ia.md` R2 page-level retry table): loaded, focus on the
+  step h1 ("Практика: <lesson title>", also in `gated`) and `<title>` that h1; failed again, focus on the error h1 and
+  `<title>` "Не удалось загрузить практику"; the lesson gone after a deploy, the not-found h1. A lesson with no quiz
+  keeps the check-state error in Проверки (B28).
+- Practice locked under an open page: a check start ("Проверить") or a terminal ticket (open, renewal, reconnect)
+  refused `practice-locked` sets no check bar status line text and no environment status bar text, and the page
+  re-renders from the server as `gated` (or as the open step, if the gate opened in between; or as the gate-unknown
+  error, if the read fails). While that refresh is pending, further "Проверить" presses are ignored: no second start,
+  no text. The terminal does not retry and does not show "Не удалось запустить окружение.". Focus, by where the
+  re-render leaves it: on `body`, on `main` or inside `main`, it moves to the step h1 (the pressed "Проверить" is
+  gone with the working surface, so this is the usual case); elsewhere (header, rail, an open Sheet) it stays and
+  nothing is announced; if an open Sheet's trigger is gone when the Sheet closes, focus goes to the step h1. The
+  environment keeps running until the idle stop; the gated page shows none of it, as a reload does.
 
 ## Interactions and keyboard
 
@@ -131,6 +149,7 @@ expired, check-state error, closed check, history, one-pane mode, dark scheme, t
 | rows | Не запускалась; Не пройдено; Пройдено; 2 из 6 карточек неверны.; Неудачных попыток: 1 из 10; Неудачных попыток: 0 из 3 |
 | hint | F6 или Ctrl+Shift+. (клавиша Ю): следующая область |
 | gate | Практика откроется, когда квиз будет пройден или закрыт; Открыть квиз |
+| load error (gate unknown, notes only) | Не удалось загрузить практику; Повторить |
 | rail | Далее; Уроки модуля; 0 из 6 уроков |
 
 ## Accessibility notes
@@ -153,6 +172,11 @@ expired, check-state error, closed check, history, one-pane mode, dark scheme, t
 - AC7 In `default`, `starting`, `result` and `env-error` the lesson crumb opens this page in the same state and
   moves focus to the h1; in `gated` the lesson crumb and lesson 01's row open the theory step with focus on its h1,
   and the current "Практика" keeps `gated` and moves focus to the h1.
+- AC8 On a lesson with a quiz and a practice step whose check state cannot be read, the practice step's `<title>` and
+  h1 are "Не удалось загрузить практику", with "Повторить"; a lesson with no quiz keeps B28 in Проверки.
+- AC9 A check start or a terminal ticket refused `practice-locked` shows `gated` with no check bar status line text
+  and no environment status bar text; "Проверить" presses while the refresh is pending start nothing; focus follows
+  the rule of the notes-only case "practice locked under an open page" (from `main`, the step h1).
 
 ## Open questions
 
