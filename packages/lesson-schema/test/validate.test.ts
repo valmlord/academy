@@ -313,22 +313,28 @@ describe("check attempts", () => {
     expect(Lesson.parse(lesson).checks[0]?.attempts).toEqual({});
   });
 
-  it("requires attempts.limit on ready quiz and bug-hunt checks", () => {
+  it("requires attempts.limit on ready quiz checks", () => {
     validCourse();
     write(`${L}/quiz.yaml`, "q: 1\n");
+    const fixtureChecks = readLesson().replace(/^[\s\S]*checks:\n/, "");
+
+    withChecks(`${fixtureChecks}${quizCheck("    attempts:\n      mentorAfter: 2\n")}`);
+
+    expect(issueMessages()).toEqual([
+      'checks.2.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz checks (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("requires attempts.limit on ready bug-hunt checks", () => {
+    validCourse();
     write(`${L}/checks/answers.yaml`, "a: 1\n");
     const fixtureChecks = readLesson().replace(/^[\s\S]*checks:\n/, "");
-    const cases = [
-      { check: quizCheck, id: "q", kind: "quiz" },
-      { check: bugHuntCheck, id: "hunt", kind: "bug-hunt" },
-    ];
-    for (const { check, id, kind } of cases) {
-      withChecks(`${fixtureChecks}${check("    attempts:\n      mentorAfter: 2\n")}`);
 
-      expect(issueMessages()).toEqual([
-        `checks.2.attempts: check "${id}" (${kind}): ready lessons need attempts.limit for quiz and bug-hunt checks`,
-      ]);
-    }
+    withChecks(`${fixtureChecks}${bugHuntCheck("    attempts:\n      mentorAfter: 2\n")}`);
+
+    expect(issueMessages()).toEqual([
+      'checks.2.attempts: check "hunt" (bug-hunt): ready lessons need attempts.limit for bug-hunt checks (ADR-0001 item 8)',
+    ]);
   });
 
   it("accepts a draft quiz without attempts.limit in a draft module", () => {
@@ -341,22 +347,45 @@ describe("check attempts", () => {
     expect(validateCourses(root).issues).toEqual([]);
   });
 
-  it("caps the limit of ready quiz and bug-hunt checks at 3", () => {
+  it("caps the quiz limit at 3 at every status", () => {
     validCourse();
     writeQuizFile(5);
+    write(`${L}/task.md`, Q_TASK);
+
+    withChecks(quizCheck(limitBlock(3)));
+    expect(validateCourses(root).issues).toEqual([]);
+
+    withChecks(quizCheck(limitBlock(4)));
+    expect(issueMessages()).toEqual([
+      'checks.0.attempts.limit: check "q" (quiz): attempts.limit (4) is above 3, the most scored submissions a quiz check may allow (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("reports a draft lesson whose quiz check has limit 4", () => {
+    validCourse();
+    asDraft();
+    // Referenced files are checked at every status, so the draft quiz check needs its file too.
+    write(`${L}/quiz.yaml`, "q: 1\n");
+
+    withChecks(quizCheck(limitBlock(4)));
+
+    expect(issueMessages()).toEqual([
+      'checks.0.attempts.limit: check "q" (quiz): attempts.limit (4) is above 3, the most scored submissions a quiz check may allow (ADR-0015 item 5)',
+    ]);
+  });
+
+  it("caps the bug-hunt limit at 3 at every status", () => {
+    validCourse();
     write(`${L}/checks/answers.yaml`, "a: 1\n");
-    const cases = [
-      { check: quizCheck, id: "q", kind: "quiz", task: Q_TASK },
-      { check: bugHuntCheck, id: "hunt", kind: "bug-hunt", task: "# Task\n" },
-    ];
-    for (const { check, id, kind, task } of cases) {
-      write(`${L}/task.md`, task);
-      withChecks(check(limitBlock(3)));
+    write(`${L}/task.md`, "# Task\n");
+    for (const status of ["ready", "draft"]) {
+      if (status === "draft") asDraft();
+      withChecks(bugHuntCheck(limitBlock(3)));
       expect(validateCourses(root).issues).toEqual([]);
 
-      withChecks(check(limitBlock(4)));
+      withChecks(bugHuntCheck(limitBlock(4)));
       expect(issueMessages()).toEqual([
-        `checks.0.attempts.limit: check "${id}" (${kind}): attempts.limit (4) is above 3, the most scored submissions a quiz or bug-hunt may allow (ADR-0001 item 8)`,
+        'checks.0.attempts.limit: check "hunt" (bug-hunt): attempts.limit (4) is above 3, the most scored submissions a bug-hunt check may allow (ADR-0001 item 8)',
       ]);
     }
   });
@@ -442,7 +471,7 @@ ${bugHuntCheck(limitBlock(2))}`);
 
     expect(issueMessages()).toEqual([
       `checks.0: check "q" (quiz) has unknown key "attempt"; known keys: ${QUIZ_KEYS}`,
-      'checks.0.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz and bug-hunt checks',
+      'checks.0.attempts: check "q" (quiz): ready lessons need attempts.limit for quiz checks (ADR-0015 item 5)',
     ]);
   });
 
