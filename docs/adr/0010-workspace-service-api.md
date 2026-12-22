@@ -621,6 +621,50 @@ Checked and unchanged: items 3, 6, 11, 14 and 15.
 Checked and unchanged: item 3 (the route and its errors are the same), item 8 (a mentor run takes the lock as a
 command check does), item 9 (the run moves the idle window the same way), item 11 (the service records no result).
 
+- #39 (Proposed), 2026-12-23. A hidden-task check runs through the check route of item 14 as two execs (ADR-0002
+  item 12 as amended by #39, Hidden-task execs); web maps its end by ADR-0007 as amended by #39. Proposed until Stepan
+  accepts it in the #39 PR. Costly to change: web parses the `stdout` of a hidden-task check's `exit` line.
+  - Item 6, the row as amended by #37, reads "404 `check-not-found`, the lesson has no command, bug-hunt, rubric or
+    hidden-task check with that id".
+  - Item 14 as amended by #37, "(404 `check-not-found` when the lesson has no command, bug-hunt or rubric check of
+    that id; a command or bug-hunt check of the id is taken before a rubric check of it)" reads "(404
+    `check-not-found` when the lesson has no command, bug-hunt, rubric or hidden-task check of that id; a command or
+    bug-hunt check of the id is taken before a rubric check of it, and a rubric check before a hidden-task check)".
+  - Item 14, the `exit` end, "`stdout` (the grader's stdout after the marker, at most 64 KiB, ...)" gains after the
+    parenthesis: "; for a hidden-task check `stdout` is instead the service's object below, whose verify `stdout` is
+    at most 64 KiB and the whole object at most 384 KiB plus about 100 bytes".
+  - Item 14, "the start, 60 s from the moment the run takes its slot to `started`" gains: "(for a hidden-task check,
+    exec A's start; exec B's start comes after `started` and is bounded by the check bound)". "the decision, at most
+    5 s from the end of the grader's output to the end line" reads "the decision, at most 5 s from the end of an
+    exec's output to the end line or, after exec A of a hidden-task check, to the service's choice between the end
+    and the switch to exec B".
+  - Item 14, "After every end of a check whose exec start succeeded, the service runs the cleanup of ADR-0002 item 12
+    once" reads "After every end of a check whose exec start succeeded, the service runs the cleanup of ADR-0002 item
+    12 once for the exec that ran last; a hidden-task check that switched to exec B has run it once more, for exec A,
+    between the execs, awaited".
+  - Item 14 gains, after the #37 paragraph: "A hidden-task check id (#39) is a valid `:checkId`. Its run is one slot,
+    one lock wait per exec, one keepalive stream, one `started` line (after exec A's setup) and one end line, with
+    the lesson's `timeoutSec` counted from `started` over both execs and the cleanup between them. Both checks tars
+    are read before exec A; a refused read ends `not-started` with stage `checks-missing`. After `started` no
+    `not-started` line is sent: a failed start of exec B ends `container-ended` when the container is not running or
+    its start is refused, otherwise `no-result`; a cleanup between the execs that is not `clean` ends `no-result`
+    and makes the start untrusted. The `stdout` of its `exit` line is one JSON object built by the service: `agent`,
+    one of `finished`, `stopped`, `budget-exhausted`, `agent-error`, `copy-failed`; and `verify`, null unless `agent`
+    is `finished` or `stopped`, else an object with verify's `exitCode`, its `stdout` kept as a command check's (64
+    KiB) and `truncated`. Its `exitCode` is exec B's when exec B ended with an exit, else exec A's, and web reads the
+    object, not the code. The service replaces the agent key in verify's stdout before it builds the object, and every
+    occurrence of the key and of its JSON-string form in that `stdout` is replaced again as for a rubric check. Exec
+    A's stdout is what its run line's filter prints from the CLI's result file plus any bytes learner code of exec A
+    writes to it, and both are learner-writable (ADR-0002 item 12 as amended by #39, Hidden-task residual H4); the
+    service puts nothing of it into any line but the `agent` token and, in a log line, whether it was cut at 64 KiB.
+    Verify's `stdout` is relayed as verify and the learner code it starts print it, so it can carry whatever that
+    code read, including what learner code of either exec left in the copy (Hidden-task residuals H2, H3)."
+  - Item 14 as amended by #199, "Beyond the `stdout` of an `exit` line, no line carries stderr, ...", stays: for a
+    hidden-task check that `stdout` is the object above, whose only free text is verify's stdout.
+
+Checked and unchanged: item 3, item 8 (each exec takes the lock as a command check does), item 9, item 11; item 14's
+"`{"t":"started"}` once" and "`{"t":"end",...}` at most once" hold for the two-exec run.
+
 - #462 (Proposed), 2026-12-15. A capture reads through a helper container (ADR-0013 item 10). Proposed until
   Stepan accepts it in the #462 PR. No route, field or error code changes. The last sentence of #344's item 8 text
   is edited in place to say that #462 closed what it named.

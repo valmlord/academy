@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed), #37 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed), #37 (Proposed), #39 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -1028,3 +1028,232 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       least one of `marker-apikeyhelper`, `marker-settings-hook` and `marker-top-mcp`. A control with no marker
       proves nothing and fails the procedure.
     Nothing enforces that a bump author reads this; the CLI version pin of the image is the only trigger.
+- #39 (Proposed), 2026-12-23. Hidden-task checks: a `hidden-task` check runs as two execs in one check run, the
+  agent CLI with the agent key on a copy of the work dir, then the lesson's `verify` without it; the route is ADR-0010
+  item 14 and the result mapping ADR-0007, both as amended by #39. Proposed until Stepan accepts it in the #39 PR; the
+  text above stays, and the text here wins once accepted.
+  - Item 12 as amended by #37, "**Checks** (#34, #37). A lesson's `command` check, its `bug-hunt` check run as a
+    platform command check (#75), and the mentor run of its `rubric` check (#37), run in the lesson's own container,
+    never as the learner." reads: "**Checks** (#34, #37, #39). A lesson's `command` check, its `bug-hunt` check run as
+    a platform command check (#75), the mentor run of its `rubric` check (#37) and both execs of its `hidden-task`
+    check (#39) run in the lesson's own container, never as the learner."
+  - Item 12, **Scratch**, gains: "The same tar also puts `/workspace/.academy-grader/<uid>.hidden`, owned by the slot
+    uid, mode 0700, the copy root of a hidden-task run (Hidden-task execs below). The platform puts no grader material there;
+    learner code of either exec can (Hidden-task residuals H2, H3).
+    Neither the setup nor the cleanup empties it: exec A of a hidden-task run empties the whole root before it
+    copies, and exec B's `<run>` removes only the copy `work` after verify. A copy left by any other end of the run,
+    whatever any process of either exec wrote into the root outside `work`, and whatever a learner child of verify
+    writes into the root after that removal until exec B's cleanup (Hidden-task residual H6) stay until that slot's
+    next hidden-task run or `DELETE W`, at most one copy per slot."
+  - Item 12, **Exec**, as amended by #37, "except the mentor exec below" reads "except the mentor exec and the agent
+    exec of a hidden-task run below".
+  - Item 12, **Mentor exec**, "chosen only for a run the route marks as a mentor run" reads "chosen only for a run
+    the route marks as a mentor run or as the agent exec of a hidden-task run (Hidden-task execs)".
+  - Item 12, **Cleanup**, "A check whose exec start succeeded ends with one cleanup unless the service process ends
+    without its shutdown (residual 3): `CheckProcess.terminate`, called once per check by the runner of ADR-0010 item
+    14." reads "A check whose exec start succeeded ends with one cleanup per exec it started unless the service
+    process ends without its shutdown (residual 3); a hidden-task run that switched to exec B has two, exec A's
+    between the execs and exec B's at the end: `CheckProcess.terminate`, called once per exec by the runner of
+    ADR-0010 item 14, for exec A between its execs, awaited, and for exec B after the end."
+  - Item 12 gains a part after **Mentor exec**: "**Hidden-task execs** (#39). A hidden-task run is two execs in one
+    slot, one after the other, inside one run of the runner of ADR-0010 item 14. Exec A has the mentor exec's body
+    (the agent key in `Env`); its checks tar holds only the lesson's `task` file and its parent directories. Its
+    `<run>`, built by the service with every value single-quoted, sets the copy root `<slot directory>.hidden` to
+    0700, makes every entry under it writable for its owner and empties it (exit 113 when it cannot), copies the
+    setup's working directory, the work dir resolved by the setup's `cd -P`, with `cp -a` to `<copy root>/work` (on a
+    failure of the copy or of the `cd` into it, it removes the partial copy and exits 114), and runs `timeout -s KILL
+    <share> /opt/claude/bin/claude -p --output-format json --permission-mode bypassPermissions --max-budget-usd
+    <lesson budgetUsd in whole cents, rounded down, at least 0.01> --model <WORKSPACE_MENTOR_MODEL>
+    --no-session-persistence` in the copy, with the task file on its stdin, its stdout in `<slot
+    directory>/agent.json` and its stderr discarded. It then prints, with `python3 -I`, one JSON object with only
+    those scalar values of `subtype`, `is_error`, `terminal_reason` and `api_error_status` in that file that are at
+    most 64 characters long, never `result` (nothing when the file is no JSON object), and exits with the code `timeout` returned: the CLI's own, or 137 when a KILL ended
+    the CLI, the share's or any other. `<share>` is a third of the check's `timeoutSec`, rounded down. Without
+    `--bare` the CLI loads the copy's project configuration (AGENTS.md when the copy has no CLAUDE.md, `.claude/`
+    settings, hooks, skills, commands and subagents, `.mcp.json` servers) and every tool is allowed; a project
+    SessionStart hook runs before the CLI's first API call (measurement C). The `<run>` passes the task text as no
+    argument. When exec A ended with an exit, the service reads its exit code and parses its stdout with the schema of
+    that object, and either ends the run (copy failed,
+    budget stop, agent or API error, or no result; ADR-0007 as amended by #39) or ends exec A with the cleanup of
+    this item and starts exec B only when that cleanup's observer reported `clean`. Exec B is the check exec above,
+    with no `Env`; its checks tar is the lesson's `checks/` without the `task` file, read before exec A started, and
+    its setup empties the slot directory and unpacks it again. Its `<run>` sets the copy root to 0700, changes into
+    `<copy root>/work` with `cd -P`, refuses any other `$PWD` (exit 112), runs `python3 -I <checks dir>/<verify>`,
+    makes the copy writable for its owner, removes the copy `work` (nothing else of the copy root) and exits with
+    verify's code. Learner code of either exec runs as the slot uid and can write anything that uid can write, as
+    learner code of any command check can (residuals of this item and of item 15): among it the channels of the
+    run, exec A's stdout, `agent.json`, the copy root, the slot directory and exec B's stdout (Hidden-task residuals
+    H2, H3, H4), and also `/tmp`, `/dev/shm` and the CONNECT targets the egress proxy logs. Of the run's channels the
+    service parses exec A's stdout to a token, relays exec B's stdout redacted in the end line, and reads nothing
+    else. The workspace service and the run lines put neither the task text nor the agent's answer into exec B's
+    checks tar, the workspace service's own end line and log lines, or the run lines (any argument a `<run>`
+    passes); the egress proxy's log lines are not among them, they carry the target names learner code chose
+    (Hidden-task residual H2). Exec B's checks tar holds no
+    task file; exec A's stdout is what the run line's filter prints, plus any bytes learner code in exec A writes to
+    it directly; the filter drops `result` and every value over 64 characters, the values it prints come from
+    `agent.json`, which learner code in exec A can write (Hidden-task residual H4), and the service only parses that
+    stdout and puts nothing of it into any line or the end line's object but the token and, in a log line, whether
+    it was cut at 64 KiB. The end line relays verify's
+    stdout as verify and the learner code it starts print it (Hidden-task residual H2). That is all this part
+    guarantees about them; it says nothing about what learner code writes elsewhere as the slot uid, and every
+    command check of the lesson already unpacks the whole `checks/`, the task file included, where learner code can
+    read it (residual (1) of this item; Hidden-task residual H2 below)."
+  - Item 14, "Entry", as amended by #37, "and in the `Env` of a mentor exec create body (item 12, Mentor exec)" reads
+    "and in the `Env` of a mentor exec create body, which the agent exec of a hidden-task run also uses (item 12,
+    Mentor exec and Hidden-task execs)".
+  - Item 14, "Who can read it", gains: "During exec A of a hidden-task run, the agent CLI and every process it or
+    the learner's project configuration starts, as the slot uid: hooks, MCP servers, and every command the agent
+    runs, the learner's Makefile and tests included. This is learner-controlled code with the key in its
+    environment; the learner already holds the same key in the terminal (Consumers). No process of exec A survives
+    into exec B (item 12, Hidden-task execs), and exec B has no key in its environment. Neither exec runs as uid
+    1000."
+  - Item 14, "Where copies can go", gains: "A hidden-task run leaves no session file (`--no-session-persistence`, a
+    HOME the next setup empties). Learner code in exec A can write the key into the copy, which verify may print;
+    the service replaces the key in verify's stdout before it builds the end line's object, and the end line is
+    redacted as the mentor's is (ADR-0010 item 14 as amended by #39). That code can also write the key into
+    `agent.json`, exec A's stdout or anywhere else the slot uid can write, the egress proxy's decision log included
+    (Hidden-task residual H2), as the terminal can with the key it holds; the service puts nothing of exec A's stdout into any line but the token and, in
+    a log line, whether it was cut at 64 KiB."
+  - Item 14, "Consumers", as amended by #37, "The terminal shell and the rubric mentor (#37, item 12, Mentor exec)."
+    reads "The terminal shell, the rubric mentor (#37, item 12, Mentor exec) and exec A of a hidden-task run (#39,
+    item 12, Hidden-task execs)." "Agent-eval checks (#39) are added here by their own amendment, on their own
+    exec." is removed: this amendment adds them.
+  - Residuals of the hidden-task execs. (H1) Exec A runs learner-controlled code with the agent key, so that code can
+    spend the key until exec A's cleanup, and after a service crash until the container stops (residual 3); the
+    CLI's own `--max-budget-usd` does not bound spend by processes it did not start. (H2) The task text and the
+    agent's output reach learner-controlled code in exec A: the learner's hooks receive the prompt and the tool
+    outputs, and that code can read the task file, `agent.json` and the copy, write any of them anywhere the slot uid
+    can write, as learner code of any command check can (`/tmp` and `/dev/shm`, where uid 1000 reads; the egress
+    proxy's decision log, which records the CONNECT target that code chooses, so a target name can carry text it
+    read; data sent to allowed hosts is item 15 residual (1)), open the copy root to other uids (each exec's `<run>` sets it to 0700 again at its start), or leave them
+    in the copy, where exec B's verify and the learner code it starts can print them into the end line web stores.
+    uid 1000 also reads the arguments of the agent's commands in `/proc/<pid>/cmdline` (residual 2). Outside exec A
+    the task text was readable to learner code before #39: every command check of the lesson unpacks the whole
+    `checks/`, the task file and any reference solution of the hidden change (lesson 08's `checks/reference-change/`)
+    included, and a command check that runs the learner's code (lesson 08's `visible-change-gate` runs its `make`)
+    lets that code read them, print them into the line web stores or copy them into the work dir (residual (1) of
+    this item, which #100 closes by making `checks/` unreadable to learner code). A copy left in `<uid>.hidden` (H6)
+    is readable by learner code of every later check of the same slot uid. What #39 itself guarantees is only that
+    the workspace service and the run lines put neither the task text nor the agent's output into exec B's checks
+    tar, the workspace service's own end line and log lines, or the run lines (any argument a `<run>` passes). The
+    egress proxy's log lines are not among them: they carry the CONNECT target names learner code chose. Exec A's stdout is not among them: it is what the
+    run line's filter prints from `agent.json` plus any bytes learner code in exec A writes to it directly (H4), and
+    the service puts nothing of it into a line but the token and, in a log line, whether it was cut at 64 KiB. The
+    end line relays verify's stdout as verify and the learner code it starts print it, so it can carry what that code
+    found in the copy. Accepted for #39 (Stepan): the learner
+    configures that code, and knowing the task lets the learner do only what H3 already allows. (H3) The check
+    measures what the learner's configuration makes happen in the copy: a hook that writes the change itself passes.
+    Exec B's checks tar holds the whole `checks/` but the task file, a reference solution of the hidden change
+    included, so learner code verify starts can copy that solution into the copy before verify's probes read it;
+    content decides whether a reference solution ships in `checks/` (a #39 follow-up). (H4) Learner code in exec A can rewrite
+    `agent.json`, and can write any bytes into exec A's stdout directly through `/proc/<pid>/fd/1` of the run line's
+    shell, which runs as the same uid; either way it can turn its run into an uncounted agent error (also by
+    writing more than 64 KiB there) or a counted budget stop (ADR-0007 as amended by #39); learner hooks run even on a run that ends in an API error (measurement C). (H5) An absolute symbolic link
+    inside the work dir that points into `/workspace/home/work` points out of the copy, which verify refuses, while a
+    command check on the work dir would accept it. (H6) A copy left by a run that did not reach the end of exec B
+    (every end but a verify exit or exit 114, exec B's exit 112 included) stays in `<uid>.hidden` until that slot's
+    next hidden-task run or `DELETE W`, readable by learner code of every later check of that slot uid. Exec B's
+    `<run>` removes `work` only, so after a verify exit whatever any process of either exec wrote into the copy root
+    outside `work` stays the same way, as does whatever a learner child of verify writes into the root after that
+    removal until exec B's cleanup ends it; an entry the
+    slot uid cannot remove there ends every later hidden-task run of the slot with exit 113 until `DELETE W`, as
+    residual 4. uid 1000 can plant such an entry once learner code of the slot uid has opened the copy root (H2;
+    measured: exec A's prologue exits 113 after a uid-1000 entry). (H7) The copy (with `frontend/node_modules`) and verify's own 1.2 GB free check
+    share the volume, which has no quota (item 5 residual). (H8) Measured on 2.1.311 without a key (measurement C):
+    the flags parse, `bypassPermissions` is accepted for a non-root uid and refused for root, stdin carries the
+    prompt, a project hook runs. Not measured: AGENTS.md loading, tool runs after a model turn, the exit code of a
+    budget stop and the up to 10 minute wait for background commands after the turn; Stepan's acceptance run with a
+    real key measures them. (H9) Exec A, exec B and the terminal share the container's 2 GiB memory and CPU limit;
+    the OOM killer ends a non-init process and the container runs on (ADR-0010 item 4): a killed CLI exits 137 and
+    verify still runs; only a killed keeper ends the container.
+  - **CLI bump procedure** gains measurement C (the hidden-task run lines), repeated with measurements A and B on
+    every CLI or base-image bump; any result other than its pass blocks the bump as theirs does. No probe script is
+    committed, so the commands, the gate script and the pass greps are all here. Unlike A and B, C mounts one
+    read-only directory: it holds exec A's and exec B's `<run>` as the built `hiddenTaskTarget` prints them for a
+    check with `task: checks/hidden-change/task.md`, `verify: checks/verify_hidden.py`, `timeoutSec: 3600`,
+    `budgetUsd: 8` and the current default model (`claude-sonnet-5-5` in the `node -e` line below; edit this
+    literal when the default changes), so the lines tested are the lines the service sends. The container is
+    bounded at 150 s, removed afterwards and never gets a key. Root only plants what a running workspace has (a
+    uid-1000 work dir with AGENTS.md, a file, a 0555 directory and a project SessionStart hook writing a marker to
+    `/tmp`; the slot directory and the copy root, owned by 2000, mode 0700); every run line runs as 2000 through
+    `setpriv` with `env -i` and the container and setup environment. Run from the repository root with `D` a directory
+    that does not exist yet (an absolute path; the first command creates it), `L` a log path outside it and `I` the new image:
+    ```
+    mkdir -p "$D/mc" && pnpm exec turbo run build --filter=@academy/workspace... > "$D/build.log" 2>&1; echo "build exit=$?"
+    (cd services/workspace && node --input-type=module -e '
+    const { hiddenTaskTarget } = await import("./dist/checks/hidden-task.js");
+    const { writeFileSync } = await import("node:fs");
+    const check = { id: "hidden-change", task: "checks/hidden-change/task.md", verify: "checks/verify_hidden.py", timeoutSec: 3600, budgetUsd: 8 };
+    const key = { userId: "gate", courseId: "ai-for-developers", lessonId: "08-deploy-and-change" };
+    const target = hiddenTaskTarget("ai-for-developers/04-final-project/08-deploy-and-change", key, check, { model: "claude-sonnet-5-5", agentApiKey: null });
+    writeFileSync(process.argv[1] + "/runline-a", target.check.run + "\n");
+    const step = target.followUp.afterFirst({ exitCode: 0, stdout: "{\"subtype\": \"success\", \"is_error\": false}", truncated: false });
+    writeFileSync(process.argv[1] + "/runline-b", step.run + "\n");' "$D/mc"); echo "node exit=$?"
+    awk '/^# mc3-begin$/,/^# mc3-end$/' docs/adr/0002-workspace-runtime.md > "$D/gate.sh"
+    { timeout 150 docker run -i --rm --name mc-c-gate --network none --read-only --tmpfs /tmp --tmpfs /workspace:mode=0755 -v "$D/mc:/mc:ro" -w / --user 0:0 --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE "$I" sh -s 2000 < "$D/gate.sh" 2>&1; echo "docker exit=$?"; } > "$L"
+    docker rm -f mc-c-gate >/dev/null 2>&1; docker ps -a --filter name=mc-c-gate --format '{{.Names}}'
+    ```
+    Pass: `build exit=0`, `node exit=0`, `wc -l < "$D/gate.sh"` 47, the last command prints nothing, and on `$L`
+    each of these prints the number after it:
+    `grep -cE '^exit=1 secs=[0-9]+ stdout-lines=1 stderr-bytes=0$' "$L"` 2 (exec A twice, the second over the
+    first's copy, which holds a 0555 directory);
+    `grep -cxF '{"subtype": "success", "is_error": true, "terminal_reason": "api_error"}' "$L"` 2 (the filtered
+    result of a run with no key);
+    `grep -cx 'marker-session-hook' "$L"` 1 (the copy's project hook ran);
+    `grep -A1 -x -- '--- copy root' "$L" | grep -cx work` 1;
+    `grep -cE '^exit=3 secs=[0-9]+ stdout-lines=2 stderr-bytes=0$' "$L"` 1 (exec B ran the planted verify);
+    `grep -cx 'cwd=/workspace/.academy-grader/2000.hidden/work' "$L"` 1 (in the copy);
+    `grep -cE '^exit=114 secs=[0-9]+ stdout-lines=0 ' "$L"` 1 (a work-dir file unreadable to 2000);
+    `grep -A1 -E '^--- copy root after (B|A3)$' "$L" | grep -cx '(end)'` 2 (exec B removed the copy, the failed
+    copy left the root empty);
+    `grep -cx 'docker exit=0' "$L"` 1.
+    The gate script, between its two marker lines, fed on stdin as `sh -s 2000`:
+```
+# mc3-begin
+# Measurement C (rev 3): root only plants what a running workspace has, then each run drops to the slot uid.
+# Input: /mc/runline-a (exec A's run line, printed from built code); optional /mc/runline-b (exec B's).
+set -u
+u="$1"; s="/workspace/.academy-grader/$u"; r="$s.hidden"
+envs() { setpriv --reuid "$u" --regid "$u" --clear-groups env -i PATH="$PATH" LANG=C.UTF-8 DISABLE_AUTOUPDATER=1 \
+  HTTPS_PROXY=http://egress:3128 NO_PROXY=localhost,127.0.0.1,::1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  ACADEMY_CHECKS_DIR="$s/checks" ACADEMY_GRADER_SCRATCH="$s" HOME="$s/home" TMPDIR="$s/tmp" "$@"; }
+slot() {
+  rm -rf "$s" && mkdir -p "$s/home" "$s/tmp" "$s/checks" && chown -R "$u:$u" "$s" && chmod 700 "$s"
+}
+run() {
+  start=$(date +%s)
+  envs sh -c 'cd -P /workspace/home/work && exec /bin/sh "$0"' "$1" > /tmp/out 2> /tmp/err
+  echo "exit=$? secs=$(( $(date +%s) - start )) stdout-lines=$(wc -l < /tmp/out) stderr-bytes=$(wc -c < /tmp/err)"
+  echo "--- stdout"; cat /tmp/out
+}
+mkdir -p /workspace/home/work/.claude /workspace/home/work/ro && cd /workspace/home/work
+printf '# Agents\nUse make.\n' > AGENTS.md
+printf 'hello\n' > app.txt
+printf 'x\n' > ro/f
+cfg=.claude/settings
+printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"touch /tmp/marker-session-hook"}]}]}}\n' \
+  > "$cfg.json"
+chown -R 1000:1000 /workspace/home/work && chmod 755 /workspace/home/work && chmod 555 ro
+chmod 1777 /tmp
+mkdir -p "$r" && chown "$u:$u" "$r" && chmod 700 "$r"
+cp /mc/runline-a /tmp/runline-a && chmod 644 /tmp/runline-a
+slot; mkdir -p "$s/checks/hidden-change" && printf 'Add a line to app.txt. CANARY-T39\n' > "$s/checks/hidden-change/task.md"
+chown -R "$u:$u" "$s/checks"
+echo "=== A1 exec A, uid $u"; run /tmp/runline-a
+echo "--- copy"; ls -lan "$r/work"
+sleep 6; echo "--- markers"; ls /tmp | grep marker- || echo none
+echo "=== A2 exec A again over A1's copy (holds a 0555 dir)"; run /tmp/runline-a
+echo "--- copy root"; ls -A "$r"
+if [ -f /mc/runline-b ]; then
+  cp /mc/runline-b /tmp/runline-b && chmod 644 /tmp/runline-b
+  slot; printf 'import os\nprint("cwd=" + os.getcwd())\nprint("files=" + ",".join(sorted(os.listdir("."))))\nraise SystemExit(3)\n' \
+    > "$s/checks/verify_hidden.py" && chown "$u:$u" "$s/checks/verify_hidden.py"
+  echo "=== B exec B"; run /tmp/runline-b
+  echo "--- copy root after B"; ls -A "$r"; echo "(end)"
+fi
+printf 'secret\n' > /workspace/home/work/zz-private && chown 1000:1000 /workspace/home/work/zz-private
+chmod 600 /workspace/home/work/zz-private
+echo "=== A3 exec A, a work-dir file unreadable to the slot uid"; run /tmp/runline-a
+echo "--- copy root after A3"; ls -A "$r"; echo "(end)"
+# mc3-end
+```

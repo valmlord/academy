@@ -1232,3 +1232,41 @@ Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stay
 4. The attempts limit of ADR-0001 item 8 applies. After the last failed attempt the quiz is a closed
    check, and the existing rules decide the lesson status.
 5. Lessons completed before this change stay completed.
+
+### Amended by #39 (Proposed), 2026-12-23
+
+Item 5: ships the `hidden-task` kind and says how web stores its end (ADR-0010 item 14 and ADR-0002 item 12, both
+as amended by #39). Proposed until Stepan accepts it in the #39 PR; the ADR's status stays Accepted. Where a point
+replaces a sentence, the original stays above and this text wins once accepted. No schema change:
+`is_budget_exhausted` and its check constraint exist. The result is written by the existing writer, in its own
+READ COMMITTED transaction inside the run's attempt (item 5); no route taking an attempt id is added (item 8).
+
+- Rule 1, as amended by #36, reads "(`apps/web/lib/progress/shipped-kinds.ts`: `command`, `bug-hunt` from #75,
+  `rubric` from #37, `quiz` from #36, and `hidden-task` from #39)".
+- R34-4 as amended by #37: "The `exit` end of a `rubric` check is mapped by `mentorEnd`
+  (`apps/web/lib/check-run/mentor-end.ts`)" reads "The `exit` end of a `rubric` check is mapped by `mentorEnd`
+  (`apps/web/lib/check-run/mentor-end.ts`), that of a `hidden-task` check by `hiddenTaskEnd`
+  (`apps/web/lib/check-run/hidden-task-end.ts`)".
+- Rule 3 gains a bullet: "A `hidden-task` check's `exit` end is read from the service's object in its `stdout`
+  (ADR-0010 item 14 as amended by #39), never from its exit code. `agent` `finished` or `stopped`: verify's
+  `exitCode` and `stdout` are classified exactly as a command check's exit (0 `passed`, 3 `failed` with
+  `is_format_error`, other `failed`; the message is verify's normalised stdout). `budget-exhausted`: `failed` with
+  `is_budget_exhausted` (rule 2), counted, no message. `copy-failed`: `error` `hidden-task: copy-failed`;
+  `agent-error`: `error` `hidden-task: agent-error`; an object web cannot read: `error` `hidden-task: no-result`; all
+  three uncounted. For `agent-error` learner code (the learner's hooks, measured, and the agent's commands) ran after
+  the start, which departs from D11 as #37 did: a provider outage, a missing key or a CLI fault is not the learner's
+  doing, and verify never ran, so the result shows no message derived from grader material. The price: learner code
+  can force such an end (ADR-0002 item 12 as amended by #39, residual H4); on a check with no attempt limit, as
+  lesson 08's `hidden-change`, that gains nothing. Every other end of a hidden-task check is mapped by
+  `classifyResult` as for a command check; a `timeout-kill` is a counted `timeout`."
+- Item 4 additions, `raw_error`, as amended by #37, gains the labels `hidden-task: copy-failed`, `hidden-task:
+  agent-error` and `hidden-task: no-result`.
+- New: a `hidden-task` result writes `is_budget_exhausted` (true only for `budget-exhausted`); it writes neither
+  `score` nor `cost_usd` (NULL: unknown). `is_budget_exhausted` is not part of the committed result the registry and
+  the stream carry (ADR-0009 as amended by #101); the stored read carries it. The check row never reads a failed,
+  uncounted result with `is_budget_exhausted` as a sign of an earlier pass (#424).
+- Rule 7 step b: on the first start with hidden-task counted, a stored `not-passed` lesson with a hidden-task check
+  derives `in-progress` (the new check is open) and is written so; `completed` stays; `in-progress` stays.
+
+Checked and unchanged: rule 2, rule 5, R34-15 (the whole check ends within `timeoutSec` from `started`, so
+`timeoutSec` + 70 s holds), item 11.
