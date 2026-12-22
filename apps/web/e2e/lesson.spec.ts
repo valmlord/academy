@@ -192,27 +192,50 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
     .toBe(`${path}?tab=task`);
 });
 
-test("the table of contents and the copy button keep the theory URL (AC18)", async ({ page }) => {
-  const path = theoryPath(lessonWithCode);
-  const [firstSection] = sectionsOf(lessonWithCode.theory);
-  if (firstSection === undefined) throw new Error("the lesson's theory needs a ## section");
+// The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
+// tableOfContentsHeading inside the rail's nav, below it as a nav of its own at the top of the text, `xl:hidden`.
+// Each width reads the copy it shows, so both links are clicked.
+const TOC_CASES: { width: number; tableOfContents: (page: Page) => Locator }[] = [
+  {
+    width: 1280,
+    tableOfContents: (page) =>
+      page
+        .getByRole("navigation", { name: moduleNavigationLabel })
+        .getByRole("list", { name: tableOfContentsHeading }),
+  },
+  {
+    width: 1024,
+    tableOfContents: (page) => page.getByRole("navigation", { name: tableOfContentsHeading }),
+  },
+];
 
-  await page.goto(path);
-  const tocLink = page
-    .getByRole("navigation", { name: tableOfContentsHeading })
-    .getByRole("link", { name: firstSection.text, exact: true });
-  await waitForHydration(tocLink, "hydrated before the TOC click");
-  await tocLink.click();
+for (const { width, tableOfContents } of TOC_CASES) {
+  test(`the table of contents and the copy button keep the theory URL at ${width} (AC18)`, async ({
+    page,
+  }) => {
+    const path = theoryPath(lessonWithCode);
+    const [firstSection] = sectionsOf(lessonWithCode.theory);
+    if (firstSection === undefined) throw new Error("the lesson's theory needs a ## section");
 
-  await expect(page.locator(`#${firstSection.id}`)).toBeFocused();
-  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(
-    path,
-  );
-  await page.getByRole("button", { name: copyLabel }).first().click();
-  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(
-    path,
-  );
-});
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    const tocLink = tableOfContents(page).getByRole("link", {
+      name: firstSection.text,
+      exact: true,
+    });
+    await waitForHydration(tocLink, "hydrated before the TOC click");
+    await tocLink.click();
+
+    await expect(page.locator(`#${firstSection.id}`)).toBeFocused();
+    expect(
+      new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash,
+    ).toBe(path);
+    await page.getByRole("button", { name: copyLabel }).first().click();
+    expect(
+      new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash,
+    ).toBe(path);
+  });
+}
 
 // The practice lesson has a `workspace`, so its practice step has the environment region (#32 design
 // 3.6, 10.5), and a counted check, so the check bar comes after the lesson pane in DOM order (#416);
@@ -238,7 +261,7 @@ test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, 
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
   ).toHaveText([terminalTabLabel]);
   const crumb = page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: practiceLesson.view.courseTitle, exact: true });
 
   await page.keyboard.press("F6");
@@ -307,7 +330,7 @@ test("the module crumb, the tab trigger and the tab panel draw the global focus 
 }) => {
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("tab", { name: taskTabLabel }), "hydrated before the Tab");
-  const crumbs = page.getByRole("navigation", { name: breadcrumbLabel });
+  const crumbs = page.getByRole("navigation", { name: breadcrumbLabel, exact: true });
   // The module crumb has the same named hover fade as Item (breadcrumb.tsx), so its ring is read right
   // after the Tab, before any retrying assertion.
   await crumbs.getByRole("link", { name: practiceLesson.view.courseTitle, exact: true }).focus();
@@ -844,7 +867,9 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectFitted(page, "W1 before W2");
   // getBoundingClientRect lays out at once, while the panel's ResizeObserver runs only at the next rendering
-  // update, so this reads the frame before xterm is refitted (73 % is the largest split at 1280, S2).
+  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (62 % at 1280
+  // beside the rail), so the grid's minmax(20rem, 1fr) holds the environment pane at its 20rem floor, the
+  // narrowest the layout draws it.
   const narrowed = await page.evaluate(() => {
     document.querySelector<HTMLElement>(".lesson-layout")?.style.setProperty("--split-left", "73%");
     const frame = document.querySelector<HTMLElement>("[data-terminal-frame]");
@@ -882,10 +907,16 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
     .toBe(true);
 });
 
+// splitRange keeps 20rem (320 px) per pane beside the 1.5rem handle, so 65 % stays unclamped only on a layout at
+// least (320 + 24) / 0.35 = 983 px wide. Beside the 18rem rail and the practice frame's gutters the layout is
+// about 366 px narrower than the window (914 px at 1280, where 65 % clamps to 62), so the window needs about
+// 1349 px; at 1440 the layout is about 1074 px and its range about 30-67, which holds 35 and 65.
+const SPLIT_PRESETS_VIEWPORT_WIDTH = 1440;
+
 test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F9.3)", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: SPLIT_PRESETS_VIEWPORT_WIDTH, height: 800 });
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(separator(page), "hydrated after the goto");
 
@@ -1071,7 +1102,7 @@ test("E-f6-one-pane-crumb: in one pane the course crumb is the next Tab after th
 
   await expect(
     page
-      .getByRole("navigation", { name: breadcrumbLabel })
+      .getByRole("navigation", { name: breadcrumbLabel, exact: true })
       .getByRole("link", { name: firstLesson.view.courseTitle, exact: true }),
   ).toBeFocused();
 });

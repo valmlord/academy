@@ -366,7 +366,7 @@ test("a client navigation's RSC payloads serve no grader fragment", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
   await page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: catalogForTests.title, exact: true })
     .click();
   await expect(page.getByRole("heading", { level: 1, name: catalogForTests.title })).toBeVisible();

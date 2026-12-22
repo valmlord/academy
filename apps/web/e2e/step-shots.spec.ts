@@ -3,7 +3,9 @@ import { type QuizFile, requiredCorrect } from "@academy/lesson-schema/schema";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   environmentCreatingStatus,
+  environmentPaneTabLabel,
   environmentStartingStatus,
+  lessonPaneTabLabel,
   openCourseLabel,
   practiceGatedReason,
   prerequisiteNotePrefix,
@@ -22,7 +24,13 @@ import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
-import { CHECK_RUN_TIMEOUT_MS, runButton, waitUntilRunnable } from "./check-run-page";
+import {
+  CHECK_RUN_TIMEOUT_MS,
+  runButton,
+  switchTab,
+  TWO_PANES_MIN_WIDTH,
+  waitUntilRunnable,
+} from "./check-run-page";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourses, repoLessons } from "./course";
 import {
   createConfirmedUser,
@@ -278,14 +286,18 @@ for (const width of WIDTHS) {
 
       await passQuiz(user.email, introLesson);
       await page.goto(practicePath);
-      await expect(environmentStatus(page)).toHaveText(
-        new RegExp(`^(${environmentCreatingStatus}|${environmentStartingStatus})`),
+      await inEnvironmentPane(page, width, () =>
+        expect(environmentStatus(page)).toHaveText(
+          new RegExp(`^(${environmentCreatingStatus}|${environmentStartingStatus})`),
+        ),
       );
       await writeShot(page, "lesson-practice", "starting", width);
 
-      await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
-        timeout: ENVIRONMENT_START_TIMEOUT_MS,
-      });
+      await inEnvironmentPane(page, width, () =>
+        expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+          timeout: ENVIRONMENT_START_TIMEOUT_MS,
+        }),
+      );
       await writeShot(page, "lesson-practice", "default", width);
 
       // A run grades in the workspace, which plain runs keep out of (D12).
@@ -299,6 +311,29 @@ for (const width of WIDTHS) {
       await writeShot(page, "lesson-practice", "result", width);
     });
   });
+}
+
+/**
+ * Runs `read` with the environment pane shown. Below 64rem one pane shows at a time and the lesson pane is the
+ * one on arrival, so the environment's status is out of the accessibility tree until the pane switch shows it;
+ * the prototype's starting, default and result states show the lesson pane at 375, so the switch goes back to
+ * it before the shot.
+ */
+async function inEnvironmentPane(
+  page: Page,
+  width: number,
+  read: () => Promise<void>,
+): Promise<void> {
+  if (width >= TWO_PANES_MIN_WIDTH) {
+    await read();
+    return;
+  }
+  const environmentSwitch = switchTab(page, environmentPaneTabLabel);
+  await waitForHydration(environmentSwitch, "practice step hydrated before the pane switch");
+  await environmentSwitch.click();
+  await read();
+  await switchTab(page, lessonPaneTabLabel).click();
+  await expect(switchTab(page, lessonPaneTabLabel)).toHaveAttribute("aria-selected", "true");
 }
 
 async function withFreshUser(

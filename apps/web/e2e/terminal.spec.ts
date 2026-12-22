@@ -333,7 +333,7 @@ test("E-nav: a link opens the next page while an action the old page sent after 
   let isPeekReleased = false;
   let isNavigationHoldArmed = false;
   const courseLink = page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: lesson.view.courseTitle, exact: true });
 
   try {

@@ -1,12 +1,14 @@
+import { rmSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type StepState,
   StepStateProvider,
   useStepState,
 } from "@/components/lesson-steps/step-state-context";
 import {
+  lessonTextErrorTitle,
   quizErrorEntry,
   quizFlagLabel,
   quizNavigatorTitle,
@@ -18,15 +20,19 @@ import {
   quizScoreLine,
   quizSendLabel,
   quizUnansweredTitle,
+  retryLabel,
   stepNextLabel,
   taskBlockLabel,
 } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import { type QuizAnswer, type QuizView, toQuizView } from "@/lib/quiz/view";
 import { type QuizProgress, type QuizRecord, quizViewData } from "@/lib/quiz/view-data";
+import { type CourseFixture, createCourseFixture, FIXTURE_COURSE_ID } from "@/test/course-fixture";
+import { useCourseRoot } from "@/test/course-server-fake";
 import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import { quizDraftKey } from "./quiz-draft";
 import { QuizStep } from "./quiz-step";
+import { TaskBlockBody } from "./task-block";
 import type { LessonQuiz, ReadLessonQuiz, SendQuizAnswers } from "./use-quiz-session";
 
 // U-quiz (#531): the quiz step in the ordinary mode (one question per screen, the send on the
@@ -35,6 +41,11 @@ import type { LessonQuiz, ReadLessonQuiz, SendQuizAnswers } from "./use-quiz-ses
 // exam screen is quiz-panel.test.tsx's.
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// TaskBlockBody reads task.md through it; the fake reads a fixture root from disk.
+vi.mock(
+  "@/lib/course/server",
+  async () => (await import("@/test/course-server-fake")).courseServerFake,
+);
 
 const QUIZ = quizOf([{ correct: ["a"] }, { correct: ["b"] }]);
 // passScore 0.8 of two questions needs both right.
@@ -379,5 +390,43 @@ describe("QuizStep task block", () => {
     renderStep({ task, initial: viewOf(PASSED, ALL_RIGHT) });
 
     expect(screen.queryByRole("heading", { level: 2, name: taskBlockLabel })).toBeNull();
+  });
+});
+
+describe("QuizStep task block over task.md", () => {
+  const lessonDir = `${FIXTURE_COURSE_ID}/00-basics/01-first`;
+  let fixture: CourseFixture;
+
+  beforeEach(() => {
+    fixture = createCourseFixture();
+    useCourseRoot(fixture.root);
+  });
+  afterEach(() => fixture.remove());
+
+  /** The body the block's h2 trigger controls. */
+  function blockBody(): HTMLElement {
+    const trigger = screen.getByRole("button", { name: taskBlockLabel });
+    const body = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+    if (body === null) throw new Error(`the ${taskBlockLabel} trigger controls no element`);
+    return body;
+  }
+
+  it("QS-task-text shows task.md inside the task block", async () => {
+    renderStep({ task: await TaskBlockBody({ lessonDir }) });
+
+    expect(within(blockBody()).getByText("Do the first task.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: lessonTextErrorTitle })).toBeNull();
+  });
+
+  it("QS-task-error shows the text error with its retry inside the task block when task.md cannot be read", async () => {
+    rmSync(fixture.path(`${lessonDir}/task.md`));
+
+    renderStep({ task: await TaskBlockBody({ lessonDir }) });
+
+    const body = blockBody();
+    expect(
+      within(body).getByRole("heading", { level: 2, name: lessonTextErrorTitle }),
+    ).toBeVisible();
+    expect(within(body).getByRole("button", { name: retryLabel })).toBeInTheDocument();
   });
 });

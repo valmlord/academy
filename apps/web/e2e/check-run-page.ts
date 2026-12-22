@@ -83,7 +83,7 @@ export const AC13_SIZES: readonly ViewportSize[] = [
   { width: 1280, height: 800 },
 ];
 /** 64rem: below it the lesson page shows one pane at a time (globals.css). */
-const TWO_PANES_MIN_WIDTH = 1024;
+export const TWO_PANES_MIN_WIDTH = 1024;
 
 /** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
 export function switchTab(page: Page, name: string): Locator {

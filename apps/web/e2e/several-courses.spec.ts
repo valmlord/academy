@@ -89,7 +89,7 @@ function countedLessonsOf(course: CourseTree): LessonNode[] {
 }
 
 function crumbs(page: Page): Locator {
-  return page.getByRole("navigation", { name: breadcrumbLabel });
+  return page.getByRole("navigation", { name: breadcrumbLabel, exact: true });
 }
 
 // A525-8: the header links the brand only and marks nothing current; the homeTitle link is the sidebar's, current on /.

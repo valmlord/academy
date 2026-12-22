@@ -1,6 +1,7 @@
 import type { QuizFile } from "@academy/lesson-schema/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  accountTitle,
   breadcrumbLabel,
   environmentCreatingStatus,
   environmentRegionHeading,
@@ -297,7 +298,7 @@ test("S-focus: the lesson crumb reopens theory with the h1 focused; Back from th
   await signUpFresh(page);
   await page.goto(stepPath("theory"));
   const lessonCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: lesson.view.title, exact: true });
   await waitForHydration(lessonCrumb, "theory hydrated before the crumb");
 
@@ -385,7 +386,7 @@ test("S-crumb-practice: the lesson crumb on a running practice step lands on pra
   await page.goto(stepPath("practice"));
   await waitForShell(page);
   const lessonCrumb = page
-    .getByRole("navigation", { name: breadcrumbLabel })
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
     .getByRole("link", { name: lesson.view.title, exact: true });
   await waitForHydration(lessonCrumb, "practice hydrated before the crumb");
   const committed: string[] = [];
@@ -442,8 +443,16 @@ test("S-draft: ordinary answers survive a step change and a reload; an explicit 
     .getByRole("banner")
     .getByRole("button", { name: user.email, exact: true });
   await waitForHydration(userButton, "hydrated before the user menu");
-  await userButton.click();
-  await page.getByRole("menuitem", { name: signOutLabel }).click();
+  // The quiz footer left the page scrolled below the header, and a pointer click on the item of a menu opened
+  // there once waited for the item until the test timeout. The menu is driven by the keyboard from the top of
+  // the page instead, as sign-out.spec opens it; each wait on focus lets Radix finish moving it first.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await userButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: accountTitle })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: signOutLabel })).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.waitForURL(/\/sign-in/);
   await signInByApi(page, address, user);
   await page.goto(stepPath("quiz"));
