@@ -77,7 +77,9 @@ WORD = re.compile(r"\w+")
 INVISIBLE_LETTERS = frozenset({"\u115f", "\u1160", "\u3164", "\uffa0", "\u034f"})
 VARIATION_SELECTOR_RANGES = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 SPEC_FIELDS = frozenset({"name", "description", "license", "compatibility", "metadata", "allowed-tools"})
-# The 20 fields of the Claude Code 2.1.312 skills page frontmatter reference (the spec's six included).
+# The 20 fields of the Claude Code skills page frontmatter reference (the spec's six included), taken
+# as the 2.1.311 set. Page read 2026-10-29 at 2.1.312; on 2026-12-22 it lists the same 20 rows, and no
+# changelog entry after 2.1.311 adds a frontmatter field.
 CLAUDE_CODE_FIELDS = SPEC_FIELDS | frozenset(
     {
         "when_to_use",
@@ -449,7 +451,7 @@ def locate(name: str, errors: list[str]) -> Path | None:
     if is_present(PORTABLE_SKILLS_DIR / name / "SKILL.md", stat.S_ISREG):
         errors.append(
             f"{skill_file}: не найден; скилл лежит только в {PORTABLE_SKILLS_DIR / name}/, а страница скиллов "
-            "Claude Code 2.1.312 этот каталог не называет: Claude Code ищет скиллы проекта в .claude/skills/"
+            "Claude Code 2.1.311 этот каталог не называет: Claude Code ищет скиллы проекта в .claude/skills/"
         )
     else:
         errors.append(f"{skill_file}: не найден")
