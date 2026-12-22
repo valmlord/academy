@@ -613,7 +613,8 @@ States of the attempt history (#72; F19, from #35 unless marked). Each names its
 timeline (Prototype). Tab Проверки in all of them. "Check bar as before a run": "Проверить" enabled, status
 line empty. "Check bar of №8's run": as `#state-check-running` (spinner, "Идёт проверка", timer,
 "Проверить" `aria-disabled` "Дождитесь окончания проверки", tab name as in `#state-check-running` (#69;
-its stray space before the comma is follow-up valmlord/academy#139), "Действия"
+"Проверки, идёт проверка": the label and its hidden part in one span, the hidden part `.sr-only-inline`,
+README "Component inventory"; #139), "Действия"
 items `aria-disabled`). "The seven attempts": "№ 7. 5 ноября, 15:05. Пройдено проверок: 1 из 3. Проверок с
 незасчитанной попыткой: 2" (`warning`), "№ 6. 5 ноября, 14:50. Пройдено проверок: 0 из 3. Проверок с
 незасчитанной попыткой: 2" (`destructive`), "№ 5. 5 ноября, 14:35. Пройдено проверок: 0 из 3. Проверок с
@@ -1451,7 +1452,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
 | check bar status (notes after "Пройдено: N из M" (summary 7) and after "Урок пройден. Пройдено: N из M" (summary 5, second form), joined with ". ") | Закрытых проверок: N / Осталась 1 попытка / Проверок на последней попытке: N / Проверок со сбоем: N |
-| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
+| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Все проверки, кроме квиза, завершены (#134; not drawn, AC21) / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
 | check-state error (Проверки; #406) | Не удалось загрузить результаты проверок / Повторить |
 | budget confirmation (from #37 / #39) | Потратить до $N с вашего ключа API? / Эта проверка расходует токены: (one listed check) / Эти проверки расходуют токены: (two or more) / <check title>: до $N / Отмена / Запустить |
 | split handle name | Граница панелей |
@@ -1534,12 +1535,14 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   the item's description only and not repeated in its name). One reason at a time: during a run
   "Дождитесь окончания проверки" wins. "К окружению" follows a "Сначала запустите окружение" button; then
   "Открыть результаты" when a run ended on this page. Order of the check reasons: "Дождитесь окончания
-  проверки", "Результат проверки ещё не получен", "Проверки завершены", "Сначала войдите снова" (after a 401 of the control's own request: B35 for "Проверить",
+  проверки", "Результат проверки ещё не получен", "Проверки завершены" or, with the quiz open,
+  "Все проверки, кроме квиза, завершены" (#134), "Сначала войдите снова" (after a 401 of the control's own request: B35 for "Проверить",
   B37 for the "Действия" items), then the environment reasons; on the "Действия" items "Сначала войдите снова" also
   wins over "Доступно, когда окружение работает";
-  "Переподключиться" follows "Результат проверки ещё не получен"; "Проверки завершены" is offered with
-  "Открыть результаты" only, never with "К окружению". "Проверки завершены" is the one reason that never
-  acts later while the lesson's checks and the shipped kinds stay as they are (S3, S12); a lesson with no
+  "Переподключиться" follows "Результат проверки ещё не получен"; the two nothing-to-run reasons are offered
+  with "Открыть результаты" only, never with "К окружению". Each of them is a reason that never
+  acts later while the lesson's checks and the shipped kinds stay as they are (S3, S12, the third case); a
+  quiz pass or close only replaces the quiz-open reason with "Проверки завершены"; a lesson with no
   counted check has no check bar. The control stays in place so the bar, `F6` and the Tab order are the same in
   every state.
 - **R2, live containers, all present from load (the history and quiz load status containers from the render
@@ -1996,6 +1999,13 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   from page load, the status line holds "Урок завершён: не пройден. Пройдено: N из M" or "Урок пройден"
   from page load without an announcement, and `F6` to "Проверка" lands on "Проверить" (`#state-closed`,
   `#state-closed-limit-unknown`, `#state-passed-paid-only`); a load that could not read the check state shows none of it until a read succeeds (B28, B29, AC113).
+  From #134 (not drawn): with the lesson's quiz neither passed nor closed and no check left for a run (the
+  lesson "В процессе", the third case of `checks.md` "Nothing to run", or a "Пройден" lesson whose quiz was
+  added after completion), the reason is "Все проверки, кроме квиза, завершены" and the status line holds
+  "Пройдено: N из M" with its notes (third case) or "Урок пройден. Пройдено: N из M" from page load, the rest
+  as above; AC113, AC114, AC115 and the acc rows B2, B10, B29, B31 and B35 read the same way (summary 7 in the
+  third case, the quiz-open reason in both); a quiz pass or close there replaces the reason with
+  "Проверки завершены", silently (AC40). Unit test in the app follow-up of #134.
 - AC22, closed row: lock icon, "Закрыта: не пройдено" and no meta; the open panel starts with "Проверка
   закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют." and keeps the
   closing message; "Проверить" never runs it again: in `#state-mixed-running` and
@@ -2898,9 +2908,9 @@ which builds the re-set; each check names what else it waits for.
    closed by #406 (`checks.md` B28, deep link row 6, AC113). The
    meantime rules of `progress.md` apply; none blocks this page.
 10. **Quiz follow-ups (#70, `ia.md` "Open follow-ups"), none blocking these notes:** FU7 (decided by #101,
-    ADR-0007 rule 4; the page shows what the server reports, AC39); FU8
-    ("Проверить" when every `command` check is closed and the quiz is open: not drawn, the reason is the
-    checks design's); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
+    ADR-0007 rule 4; the page shows what the server reports, AC39); FU8 (decided by #134: the reason
+    "Все проверки, кроме квиза, завершены", AC21; not drawn, because the third case is reached only through
+    practice attempts written outside the ADR-0015 gate; the app follow-up of #134 builds it); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
     it, with #36, AC51; `ia.md` FU11 as narrowed by #108).
 11. **Code block follow-ups (#136, `ia.md` "Open follow-ups"), none blocking these notes:** FU17 (the app side
     of "Scrollable code", AC75 and AC45); FU18 (keyboard scrolling of wide prose tables, `.prose .table-wrap`);
