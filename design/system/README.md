@@ -373,9 +373,14 @@ and leaves the line box unchanged (the row measures the same height with either 
 only inside a text run: a child of a flex or grid container (`.tabs-trigger`, `.check-row-trigger`,
 `.item-content`) is blockified and the space comes back, so it sits inside the field's own span
 (`<span class="item-title">№ 3<span class="sr-only-inline">. </span></span>`), or the text and it are wrapped
-in one span. Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
-`.sr-only-inline` only for hidden text joined to visible text. The app's equivalent is a span with the same
-four declarations (Tailwind's `sr-only` is the absolute one, so it is not that).
+in one span (the running Проверки tab: `<span>Проверки<span class="sr-only-inline">, идёт проверка</span></span>`,
+then the status icon; #139). Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
+`.sr-only-inline` only for hidden text joined to visible text. One instance keeps `.sr-only`: the one-pane
+switch's " остановлено" and " ошибка" after "Окружение", a direct child of the flex `.tabs-trigger` after
+the status icon, whose separator is a space. The space Chromium puts before that blockified span is the
+separator ("Окружение остановлено", measured in #134), and the app builds the same name with a space text node
+before Tailwind's `sr-only` span (`apps/web/components/lesson/pane-switch.tsx:73-80`). The app's equivalent is a
+span with the same four declarations (Tailwind's `sr-only` is the absolute one, so it is not that).
 
 Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.topbar-menu`, `.topbar-end`,
 `.topbar-label`, `.user-email`; `.topbar-nav` is removed in #525, "Header rules"), the frame and step shells
