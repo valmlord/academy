@@ -292,7 +292,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 |------------------|-----------------|---------|----------------|
 | Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon; `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
 | Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, dashboard (the "Следующий урок" Card, #525), sign-up, reset-password, account (from #525 the sections "Профиль", "Пароль", "Выход и удаление") | one |
-| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block) | default, `aria-invalid="true"` |
+| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block; `.field-description` also for the quiz rules note in `.quiz-intro`) | default, `aria-invalid="true"` |
 | RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Not in `apps/web` yet |
 | Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. Not in `apps/web` yet (only the menu's `DropdownMenuCheckboxItem`, `ui/dropdown-menu.tsx:76`, a menu item, not a form control) |
 | Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the API key note). A message that takes focus instead of a live region (sign-in, R2; the quiz result block, error summary and send error) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` of links after the title (the quiz error summary), each link at least `--hit-min` tall; a link Button entry (`li > .button[data-variant="link"]`, the pre-send error summary) wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
@@ -611,6 +611,7 @@ Markup, in DOM order (ids are the page's):
       <p>Попытка 3 из 3</p>
       <span data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталась 1 попытка</span>
     </div>
+    <!-- on question 1's view of attempt 1 only: <p class="field-description" id="quiz-rules-note">...</p> -->
   </div>
   <!-- result block, error summary: focusable Alerts (below) -->
   <div class="question" data-anchor-block>
@@ -627,7 +628,8 @@ Markup, in DOM order (ids are the page's):
 </div>
 ```
 
-- `.quiz`: parts `space-6` apart; `.quiz-intro` keeps the heading and the header `space-2` apart. The button
+- `.quiz`: parts `space-6` apart; `.quiz-intro` keeps its parts (heading, the visually hidden load status
+  container, header, the quiz rules note) `space-2` apart. The button
   keeps its own width.
 - `.quiz-header`: muted `text-sm` items, wrapping, as in `.lesson-meta` (the colour, size and wrap; not its
   gap): `space-4` between items in a line, `space-1` between wrapped lines; the warning is the
