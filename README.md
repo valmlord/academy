@@ -169,8 +169,10 @@ ignored when it comes from `.env`. Run the suite once per stack: `check-run.spec
 files, and its passing run leaves the answers in them. That run needs python3 in the workspace: it is skipped with that
 reason on `isolated-stack.sh` and must run in CI.
 `E2E_COURSE_UNREADABLE=1` is set only by CI and `isolated-stack.sh --e2e`, together with `E2E_DISPOSABLE_STACK=1`
-and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`, which makes
-`course.yaml` unreadable inside that stack's web container.
+and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`,
+`course-states.spec.ts` and `frame-states.spec.ts`, which make course files unreadable or stage a course inside that
+stack's web container. `frame-states.spec.ts` also needs `DATABASE_URL` naming that stack's database: it renames
+`lesson_progress` there and back, after checking that the database holds the user it signed up through the stack.
 `E2E_VOLUME_RECREATED=1` is set only by CI and `isolated-stack.sh --e2e`, together with
 `E2E_DISPOSABLE_STACK=1`, `E2E_COMPOSE_PROJECT` and `E2E_WORKSPACE_INSTANCE` naming that stack's compose project and
 workspace instance (never `local`); it runs `volume-recreated.spec.ts`, which removes one lesson's workspace container
@@ -180,6 +182,9 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
+`E2E_FIXTURE_CHECKS=1` (with `E2E_DISPOSABLE_STACK=1` and `DATABASE_URL`) runs `fixture-checks.spec.ts`, a timed-out
+check and the grader's checks dir during a run, against a stack whose web serves that export and whose workspace
+service reads `tests/fixtures/course-root` itself; CI and `isolated-stack.sh --e2e` set it in the fixture-root stage.
 `E2E_HANDOVER=1` runs `handover.spec.ts`, the AC68 handovers (#334), against a web with the e2e read hold below;
 `E2E_HANDOVER_REPETITIONS` (1 to 10, default 10) sets the repetitions per case. CI's `e2e-handover` job and
 `isolated-stack.sh --handover` set them.
@@ -257,15 +262,18 @@ is its other member. A workspace that was running when you upgraded keeps its ol
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
-over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the
-terminal specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line
-`volume-recreated`), the course-unreadable spec
-with a check that the web user can read `course.yaml` again, the service-down spec and the fixture-root stage.
+over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the terminal
+specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line `volume-recreated`), the
+course-unreadable, course-states and frame-states specs with a check that the web user can read `course.yaml` again
+(line `course-restore`) and that `lesson_progress` is back under its name (line `progress-restore`, after a line naming
+the state it found), the service-down spec and the fixture-root stage.
 That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
 the seeded user and the stopped workspace service. It runs `several-courses.spec.ts` (line `fixture-root`) and, with
 `--design-shots=<dir>`, `design-shots.spec.ts`, which writes its screenshots under `<dir>` (line `design-shots`); each
 fails unless its JSON report counts no unexpected and no skipped test and more passed tests than the one setup
-test. It then checks the recreated web's log for a
+test. For this stage only, the workspace service is then started on the raw fixture tree and
+`fixture-checks.spec.ts` runs (line `fixture-checks`, with the same report check); `service-back` later puts the
+service back on `course/`. It then checks the recreated web's log for a
 server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
 With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
 hold above).

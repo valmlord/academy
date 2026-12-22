@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { practiceGatedReason } from "@/lib/copy";
 import type { CheckStateView } from "@/lib/progress/check-state";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
@@ -33,6 +34,7 @@ const FINISHED = "Проверки завершены";
 const ENV_STARTING = "Окружение запускается, проверка станет доступна после запуска";
 const ENV_FIRST = "Сначала запустите окружение";
 const ENV_NOT_RUNNING = "Доступно, когда окружение работает";
+const SIGN_IN = "Сначала войдите снова";
 
 function lesson(fields: Partial<CheckStateView>): CheckStateView {
   return { ...idleState(), ...fields };
@@ -111,6 +113,12 @@ describe("statusLineChange", () => {
       id: "U-line-8",
       status: { kind: "start-refused", reason: "environment-maintenance" },
       expected: change("environment-maintenance", MAINTENANCE, true),
+    },
+    {
+      // The gate reason of the practice step's acceptance copy, reused as the line's text.
+      id: "U-line-L",
+      status: { kind: "start-refused", reason: "practice-locked" },
+      expected: change("practice-locked", practiceGatedReason, true),
     },
     { id: "U-line-E", status: ended, expected: change("checks-count", "Пройдено: 0 из 1") },
     {
@@ -622,11 +630,11 @@ describe("checkBarDisplay", () => {
     ),
     bar(
       "U-bar-17",
-      "follows the environment reasons after the session expired with no run followed",
+      "gives the sign-in reason over a stopped environment, without the environment button, after the session expired with no run followed",
       barView("session-expired"),
       "checks-count",
       "not-running",
-      shown(ENV_FIRST, ENV_NOT_RUNNING, "environment", "results"),
+      shown(SIGN_IN, ENV_NOT_RUNNING, "results"),
     ),
     bar(
       "U-bar-18",
@@ -651,6 +659,30 @@ describe("checkBarDisplay", () => {
       "empty",
       "running",
       shown(null, null),
+    ),
+    bar(
+      "U-bar-21",
+      "gives the sign-in reason with the environment running after the session expired with no run followed",
+      barView("session-expired"),
+      "checks-count",
+      "running",
+      shown(SIGN_IN, null, "results"),
+    ),
+    bar(
+      "U-bar-22",
+      "puts the sign-in reason before the starting environment after the session expired with no run followed",
+      barView("session-expired"),
+      "empty",
+      "starting",
+      shown(SIGN_IN, ENV_NOT_RUNNING),
+    ),
+    bar(
+      "U-bar-23",
+      "keeps the finished reason over the sign-in reason after the session expired with nothing left to run",
+      barView("session-expired", { state: S3 }),
+      "lesson-not-passed",
+      "not-running",
+      shown(FINISHED, ENV_NOT_RUNNING, "results"),
     ),
   ])("$id $behaviour", ({ view, line: decided, environment, expected }) => {
     const display = checkBarDisplay({ view, line: decided, environment });
@@ -680,13 +712,14 @@ const SUMMARIES: readonly LineSummary[] = [
   "lesson-not-passed",
   "checks-count",
   "environment-maintenance",
+  "practice-locked",
 ];
 // The display reads the state only through null and nothing-to-run: these four cover both.
 const STATES: readonly (CheckStateView | null)[] = [null, idleState(), S3, S12];
 const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
-// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 9 lines
+// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 10 lines
 // x 3 environments.
-const EVERY_BAR_INPUT_COUNT = 7776;
+const EVERY_BAR_INPUT_COUNT = 8640;
 
 function everyBarView(): CheckBarView[] {
   return PHASES.flatMap((phase) =>
@@ -710,6 +743,23 @@ const EVERY_BAR_INPUT: readonly CheckBarInput[] = everyBarView().flatMap((view) 
 
 function violations(holds: (display: CheckBarDisplay) => boolean): CheckBarInput[] {
   return EVERY_BAR_INPUT.filter((input) => !holds(checkBarDisplay(input)));
+}
+
+function violationsAmong(
+  isIncluded: (input: CheckBarInput) => boolean,
+  holds: (display: CheckBarDisplay) => boolean,
+): CheckBarInput[] {
+  return EVERY_BAR_INPUT.filter((input) => isIncluded(input) && !holds(checkBarDisplay(input)));
+}
+
+function isExpiredWithNoRunFollowed(input: CheckBarInput): boolean {
+  return input.view.phase === "session-expired" && input.view.attemptId === null;
+}
+
+// S3 and S12 are matched by identity, not by isNothingToRun, so the expectation does not lean on
+// the code under test.
+function isNothingLeftToRun(input: CheckBarInput): boolean {
+  return input.view.state === S3 || input.view.state === S12;
 }
 
 describe("checkBarDisplay over every input", () => {
@@ -747,6 +797,24 @@ describe("checkBarDisplay over every input", () => {
 
   it("U-bar-P4 shows the timer only with the spinner", () => {
     const found = violations((display) => !display.isTimerShown || display.isSpinnerShown);
+
+    expect(found).toEqual([]);
+  });
+
+  it("U-bar-P5 gives the sign-in reason and no environment button whenever the session expired with no run followed and something is left to run", () => {
+    const found = violationsAmong(
+      (input) => isExpiredWithNoRunFollowed(input) && !isNothingLeftToRun(input),
+      (display) => display.runChecksReason === SIGN_IN && !display.isToEnvironmentShown,
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it("U-bar-P6 keeps the finished reason after the session expired with nothing left to run", () => {
+    const found = violationsAmong(
+      (input) => isExpiredWithNoRunFollowed(input) && isNothingLeftToRun(input),
+      (display) => display.runChecksReason === FINISHED,
+    );
 
     expect(found).toEqual([]);
   });

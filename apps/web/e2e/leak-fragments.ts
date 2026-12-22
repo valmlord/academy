@@ -79,6 +79,11 @@ export interface ForbiddenFragments {
   fragments: string[];
   /** Per lesson id, the fragments of its theory.md: the positive control of the scan. */
   theoryFragments: Map<string, string[]>;
+  /**
+   * Per lesson id, the fragments of its task.md that no learner text other than a task.md holds:
+   * what a locked practice step must not serve (ADR-0015 item 3).
+   */
+  taskFragments: Map<string, string[]>;
 }
 
 export async function forbiddenFragments(): Promise<ForbiddenFragments> {
@@ -91,6 +96,7 @@ export async function forbiddenFragments(): Promise<ForbiddenFragments> {
   // Every course's learner text joins one corpus, so a check title of one course also allows a fragment of
   // another course's grader file (ADR-0009, #148 entry as amended by #219).
   const allowed: string[] = [];
+  const tasks = new Map<string, string>();
   const theoryFragments = new Map<string, string[]>();
   for (const tree of await repoCourses()) {
     allowed.push(tree.id, tree.title, tree.description);
@@ -125,16 +131,25 @@ export async function forbiddenFragments(): Promise<ForbiddenFragments> {
           allowed.push(source.title, source.url, source.checkedAt);
         const lessonDir = path.join(REPO_COURSE_ROOT, node.dir);
         const theory = await readOptional(path.join(lessonDir, "theory.md"));
-        allowed.push(theory, await readOptional(path.join(lessonDir, "task.md")));
+        allowed.push(theory);
+        tasks.set(lesson.id, await readOptional(path.join(lessonDir, "task.md")));
         theoryFragments.set(lesson.id, fragmentsOf(theory));
       }
     }
   }
-  const corpus = allowed.join("\n");
+  const corpusWithoutTasks = allowed.join("\n");
+  const corpus = [corpusWithoutTasks, ...tasks.values()].join("\n");
   const fragments = [...forbidden].filter(
     (fragment) => !corpus.includes(fragment) && !KNOWN_COLLISIONS.has(fragment),
   );
-  return { fragments, theoryFragments };
+  const taskFragments = new Map<string, string[]>();
+  for (const [lessonId, task] of tasks) {
+    taskFragments.set(
+      lessonId,
+      fragmentsOf(task).filter((fragment) => !corpusWithoutTasks.includes(fragment)),
+    );
+  }
+  return { fragments, theoryFragments, taskFragments };
 }
 
 /** Finds every fragment in a body by a 24-character prefix index (design 7.2: one pass per body). */

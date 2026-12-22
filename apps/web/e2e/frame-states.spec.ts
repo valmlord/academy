@@ -1,0 +1,368 @@
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  brandName,
+  courseErrorTitle,
+  homeTitle,
+  myCoursesTitle,
+  progressUnavailableCardNote,
+  progressUnavailableTitle,
+  retryLabel,
+  startLessonLabel,
+} from "../lib/copy";
+import { type CourseStage, createCourseStage } from "../lib/course-stage";
+import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
+import { COURSE_DIR, type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
+import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
+import { countedLessonIds } from "./all-done-user";
+import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
+import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebarLink } from "./frame";
+import { createProgressFault, type ProgressFault } from "./progress-read-fault";
+import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-sweep";
+
+// The frame pages in their error states on a running app (#543): dashboard AC11, my courses AC7 and catalog AC10
+// (no horizontal scroll at every width, light and dark) in the course error and progress error states, and the F6
+// landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course can produce.
+// The course tests stage their state inside the stack's web container with `docker exec -u 0` through
+// lib/course-stage.ts, the progress tests rename lesson_progress in the DATABASE_URL database through
+// progress-read-fault.ts, and each test undoes its own change after. So the spec has the same gate as
+// course-states.spec.ts: the switch, the destructive decision and E2E_COMPOSE_PROJECT. The tests run in file order
+// with one worker.
+
+test.skip(
+  !isSwitchOn("E2E_COURSE_UNREADABLE"),
+  "needs a disposable stack whose course root the spec may change: E2E_COURSE_UNREADABLE=1",
+);
+// Not serial: in serial mode a failure skips the remaining tests, and with them the other outcomes.
+test.describe.configure({ mode: "default" });
+
+class FrameStatesRefusedError extends Error {
+  constructor(reason: string) {
+    super(`the destructive e2e decision refused this stack: ${reason}`);
+    this.name = "FrameStatesRefusedError";
+  }
+}
+
+class NoCourseStageError extends Error {
+  constructor() {
+    super("no course stage was made for this test, so its course root cannot change");
+    this.name = "NoCourseStageError";
+  }
+}
+
+class TooFewRepoCoursesError extends Error {
+  constructor(found: number) {
+    super(`F6-M1 needs at least 2 courses in course/, found ${found}`);
+    this.name = "TooFewRepoCoursesError";
+  }
+}
+
+class NoProgressFaultError extends Error {
+  constructor() {
+    super("no progress fault was made for this test, so lesson_progress cannot be hidden");
+    this.name = "NoProgressFaultError";
+  }
+}
+
+class NoCountedLessonError extends Error {
+  constructor(courseId: string) {
+    super(`course ${courseId} counts no lesson, so its row shows no progress line`);
+    this.name = "NoCountedLessonError";
+  }
+}
+
+class StagedCourseIdTakenError extends Error {
+  constructor(id: string) {
+    super(`course/ holds a course with the staged id ${id}`);
+    this.name = "StagedCourseIdTakenError";
+  }
+}
+
+const execFileAsync = promisify(execFile);
+const docker: DockerRun = async (args) => (await execFileAsync("docker", [...args])).stdout;
+
+const courses = await repoCourses();
+const course = await repoCourse();
+const repoCourseFile = `${COURSE_DIR}/${course.id}/course.yaml`;
+
+// The committed fixture course with one planned module: it passes the lesson schema beside the repo's courses and
+// has no visible lesson, so with every repo course unreadable the dashboard shows its no-lessons form.
+const STAGED_ID = "zzz-empty-course";
+const STAGED = `${COURSE_DIR}/${STAGED_ID}`;
+const STAGED_MODULE_DIR = "00-planned-module";
+const STAGED_FILES = ["course.yaml", `${STAGED_MODULE_DIR}/module.yaml`];
+
+// The F6 tests need the sidebar between the header and main, which shows from 64rem.
+const F6_VIEWPORT = { width: 1280, height: 800 };
+
+let stage: CourseStage | undefined;
+let progressFault: ProgressFault | undefined;
+// Set by the beforeEach below before every test: the one address of the test's own rate-limit bucket, which a fresh
+// user's sign-up and sign-in requests must carry too.
+let address: string;
+
+test.beforeEach(async () => {
+  stage = undefined;
+  progressFault = undefined;
+  if (!DESTRUCTIVE_E2E.isAllowed) throw new FrameStatesRefusedError(DESTRUCTIVE_E2E.reason);
+  const containerId = await resolveStackWebContainer(
+    { hostPort: new URL(baseURL).port, expectedProject: STACK_COMPOSE_PROJECT },
+    docker,
+  );
+  stage = createCourseStage(containerId, docker);
+  progressFault = createProgressFault();
+});
+
+test.beforeEach(async ({ page }) => {
+  address = await useOwnBucket(page);
+  trackLoadFailures(page);
+});
+
+// Both undos run; a failure of either fails the test.
+test.afterEach(async () => {
+  try {
+    await progressFault?.restoreIfHidden();
+  } finally {
+    await stage?.undo();
+  }
+});
+
+function staged(): CourseStage {
+  if (stage === undefined) throw new NoCourseStageError();
+  return stage;
+}
+
+function faulted(): ProgressFault {
+  if (progressFault === undefined) throw new NoProgressFaultError();
+  return progressFault;
+}
+
+/** Makes course.yaml of every course of course/ unreadable, so no repo course reads. */
+async function makeEveryRepoCourseUnreadable(): Promise<void> {
+  for (const tree of courses) await staged().chmod(`${COURSE_DIR}/${tree.id}/course.yaml`, "a-r");
+}
+
+/**
+ * Asserts that `target` has the focus. Only when it has not, attaches the outer HTML of the element focused at that
+ * moment as `focused-element` and rethrows the assertion's error unchanged.
+ */
+async function expectFocused(page: Page, target: Locator, what: string): Promise<void> {
+  try {
+    await expect(target, what).toBeFocused();
+  } catch (error: unknown) {
+    const focused = await page.evaluate(
+      () => document.activeElement?.outerHTML.slice(0, 200) ?? "no focused element",
+    );
+    await test.info().attach("focused-element", { body: focused, contentType: "text/plain" });
+    throw error;
+  }
+}
+
+/**
+ * Called right after a load, while nothing has the focus: presses F6 three times and asserts each stop, the header's
+ * brand link, the sidebar's home link, then `landing` in main.
+ */
+async function expectThirdF6LandsOn(page: Page, landing: Locator, what: string): Promise<void> {
+  await page.keyboard.press("F6");
+  await expectFocused(
+    page,
+    page.getByRole("banner").getByRole("link", { name: brandName, exact: true }),
+    "the 1st F6 focuses the brand link",
+  );
+  await page.keyboard.press("F6");
+  await expectFocused(
+    page,
+    sidebarLink(page, homeTitle),
+    "the 2nd F6 focuses the sidebar's home link",
+  );
+  await page.keyboard.press("F6");
+  await expectFocused(page, landing, `the 3rd F6 focuses ${what}`);
+}
+
+test("S-CE-D the dashboard course error scrolls sideways at no width in either theme (AC11)", async ({
+  page,
+}) => {
+  test.setTimeout(SWEEP_TIMEOUT_MS);
+  await makeEveryRepoCourseUnreadable();
+
+  await page.goto("/");
+  await expect(page.locator("#course-error-title")).toBeVisible();
+
+  await expectNoHorizontalScrollEverywhere(page, "the dashboard course error");
+});
+
+// The rows sit in the Table's own overflow-x-auto container, which scrolls inside itself and never widens the page,
+// so this sweep cannot see a row that overflows; it sees the page around the table.
+test("S-CE-M my courses shows an error row per unreadable course and scrolls sideways at no width in either theme (AC7)", async ({
+  page,
+}) => {
+  test.setTimeout(SWEEP_TIMEOUT_MS);
+  await makeEveryRepoCourseUnreadable();
+
+  await page.goto(MY_COURSES_PATH);
+  const rows = page.locator("main tbody tr");
+  await expect(rows).toHaveCount(courses.length);
+  for (const index of courses.keys()) {
+    await expect(rows.nth(index).locator("td").nth(1)).toHaveText(courseErrorTitle);
+  }
+
+  await expectNoHorizontalScrollEverywhere(page, "my courses with course errors");
+});
+
+test("S-CE-C the catalog course error scrolls sideways at no width in either theme (AC10)", async ({
+  page,
+}) => {
+  test.setTimeout(SWEEP_TIMEOUT_MS);
+  await staged().chmod(repoCourseFile, "a-r");
+
+  await page.goto(catalogPath(course.id));
+  await expect(page.locator("#course-error-title")).toBeVisible();
+
+  await expectNoHorizontalScrollEverywhere(page, "the catalog course error");
+});
+
+test("F6-M1 on my courses with the first course unreadable the third F6 lands on the first readable course link (F31)", async ({
+  page,
+}) => {
+  const [first, second] = courses;
+  if (first === undefined || second === undefined) throw new TooFewRepoCoursesError(courses.length);
+  await staged().chmod(`${COURSE_DIR}/${first.id}/course.yaml`, "a-r");
+  await page.setViewportSize(F6_VIEWPORT);
+
+  await page.goto(MY_COURSES_PATH);
+  await waitForHydration(page.locator("#my-courses-title"), "my courses hydrated");
+
+  const link = page.getByRole("main").getByRole("link", { name: second.title, exact: true });
+  await expectThirdF6LandsOn(page, link, `the link of ${second.id}`);
+});
+
+test("F6-M2 on my courses with no row linked the third F6 lands on main (F31)", async ({
+  page,
+}) => {
+  await makeEveryRepoCourseUnreadable();
+  await page.setViewportSize(F6_VIEWPORT);
+
+  await page.goto(MY_COURSES_PATH);
+  await waitForHydration(page.locator("#my-courses-title"), "my courses hydrated");
+
+  await expectThirdF6LandsOn(page, page.getByRole("main"), "main");
+});
+
+test("F6-M3 on the my courses root error the third F6 lands on the retry button (F31)", async ({
+  page,
+}) => {
+  await staged().chmod(COURSE_DIR, "a-r");
+  await page.setViewportSize(F6_VIEWPORT);
+
+  await page.goto(MY_COURSES_PATH);
+  await waitForHydration(page.locator("#root-error-title"), "root error hydrated");
+
+  const retry = page.getByRole("main").getByRole("button", { name: retryLabel, exact: true });
+  await expectThirdF6LandsOn(page, retry, "the retry button");
+});
+
+test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands on the my courses link (F32)", async ({
+  page,
+}) => {
+  if (courses.some((tree) => tree.id === STAGED_ID)) throw new StagedCourseIdTakenError(STAGED_ID);
+  await staged().makeDir(STAGED);
+  await staged().makeDir(`${STAGED}/${STAGED_MODULE_DIR}`);
+  for (const file of STAGED_FILES) {
+    const text = await readFile(path.join(FIXTURE_COURSE_ROOT, STAGED_ID, file), "utf8");
+    await staged().writeFile(`${STAGED}/${file}`, text);
+  }
+  await makeEveryRepoCourseUnreadable();
+  await page.setViewportSize(F6_VIEWPORT);
+
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const myCoursesLink = main.getByRole("link", { name: myCoursesTitle, exact: true });
+  await waitForHydration(myCoursesLink, "dashboard hydrated");
+  const stagedTitle = (await fixtureCourse(STAGED_ID)).title;
+  await expect(main.getByText(stagedTitle, { exact: true })).toBeVisible();
+
+  await expectThirdF6LandsOn(page, myCoursesLink, "the my courses link");
+});
+
+// The progress read fails for every page load (progress-read-fault.ts renames lesson_progress), so each test signs a
+// fresh user up first, whose email proves that DATABASE_URL is this stack's database. Last in the file: a table
+// left hidden can only reach the tests of this describe.
+test.describe("progress error", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  /** Signs a fresh user up and in, then hides lesson_progress. */
+  async function signInWithProgressFailing(page: Page): Promise<void> {
+    const user = await createConfirmedUser(page, address);
+    await faulted().hide(user.email);
+  }
+
+  // The first course's row shows the progress-unavailable line only when it counts a lesson: a course with nothing
+  // to count reads the same whether the progress read worked or not.
+  function requireFirstCourseCounts(): void {
+    if (countedLessonIds(course).length === 0) throw new NoCountedLessonError(course.id);
+  }
+
+  test("S-PE-D the dashboard progress error shows the Card note and scrolls sideways at no width in either theme (AC11)", async ({
+    page,
+  }) => {
+    test.setTimeout(SWEEP_TIMEOUT_MS);
+    await signInWithProgressFailing(page);
+
+    await page.goto("/");
+    const main = page.getByRole("main");
+    await expect(main.getByText(progressUnavailableCardNote, { exact: true })).toBeVisible();
+    await expect(main.getByRole("link", { name: startLessonLabel, exact: true })).toBeVisible();
+
+    await expectNoHorizontalScrollEverywhere(page, "the dashboard progress error");
+  });
+
+  // The rows sit in the Table's own overflow-x-auto container, which scrolls inside itself and never widens the
+  // page, so this sweep cannot see a row that overflows; it sees the page around the table.
+  test("S-PE-M my courses with the progress read failing shows progress unavailable and scrolls sideways at no width in either theme (AC7)", async ({
+    page,
+  }) => {
+    test.setTimeout(SWEEP_TIMEOUT_MS);
+    requireFirstCourseCounts();
+    await signInWithProgressFailing(page);
+
+    await page.goto(MY_COURSES_PATH);
+    const firstLine = page.locator("main tbody tr").first().locator("td").nth(1);
+    await expect(firstLine).toHaveText(progressUnavailableTitle);
+
+    await expectNoHorizontalScrollEverywhere(page, "my courses with the progress error");
+  });
+
+  test("S-PE-C the catalog with the progress read failing shows progress unavailable and scrolls sideways at no width in either theme (AC10)", async ({
+    page,
+  }) => {
+    test.setTimeout(SWEEP_TIMEOUT_MS);
+    await signInWithProgressFailing(page);
+
+    await page.goto(catalogPath(course.id));
+    await expect(
+      page.getByRole("main").getByText(progressUnavailableTitle, { exact: true }).first(),
+    ).toBeVisible();
+
+    await expectNoHorizontalScrollEverywhere(page, "the catalog progress error");
+  });
+
+  test("F6-M4 on my courses with the progress read failing the third F6 lands on the first course link (F31)", async ({
+    page,
+  }) => {
+    requireFirstCourseCounts();
+    await signInWithProgressFailing(page);
+    await page.setViewportSize(F6_VIEWPORT);
+
+    await page.goto(MY_COURSES_PATH);
+    await waitForHydration(page.locator("#my-courses-title"), "my courses hydrated");
+    const firstLine = page.locator("main tbody tr").first().locator("td").nth(1);
+    await expect(firstLine).toHaveText(progressUnavailableTitle);
+
+    const link = page.getByRole("main").getByRole("link", { name: course.title, exact: true });
+    await expectThirdF6LandsOn(page, link, `the link of ${course.id}`);
+  });
+});

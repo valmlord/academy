@@ -7,7 +7,7 @@ questions:
   - id: user-invocable-false
     type: single
     prompt: |
-      Claude Code 2.1.312. У скилла `glossary-lookup` стоит `user-invocable: false`. Кто может его
+      Claude Code 2.1.311. У скилла `glossary-lookup` стоит `user-invocable: false`. Кто может его
       вызвать?
     options:
       - { id: a, text: "Только вы через `/glossary-lookup`; модель его вообще не видит" }
@@ -38,7 +38,7 @@ questions:
   - id: project-skill-location
     type: single
     prompt: |
-      Claude Code 2.1.312. Вы положили скилл проекта в `.agents/skills/deploy/SKILL.md`. Что важно
+      Claude Code 2.1.311. Вы положили скилл проекта в `.agents/skills/deploy/SKILL.md`. Что важно
       знать?
     options:
       - { id: a, text: "Это основной каталог скиллов Claude Code, другие каталоги проекта он вообще не читает" }
@@ -53,7 +53,7 @@ questions:
   - id: verify-name-bridge
     type: single
     prompt: |
-      Claude Code 2.1.312. В проекте появился скилл `verify`, который запускает unit-тесты. Что
+      Claude Code 2.1.311. В проекте появился скилл `verify`, который запускает unit-тесты. Что
       изменилось?
     options:
       - { id: a, text: "Ничего: встроенный `/verify` всегда важнее скилла проекта" }

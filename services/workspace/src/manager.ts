@@ -4,6 +4,8 @@ import {
   DockerUnavailableError,
   LessonHasNoWorkspaceError,
   LessonNotFoundError,
+  OperationAbortedError,
+  throwIfAborted,
   WorkspaceNotFoundError,
   WorkspaceNotRunningError,
 } from "./errors.js";
@@ -261,26 +263,43 @@ export class WorkspaceManager implements SlotTrust {
 
   /**
    * Stops every workspace whose idle time is up (design 6.4). Each is re-checked after its lock is taken,
-   * because activity may have moved its window while the sweep waited behind an ensure.
+   * because activity may have moved its window while the sweep waited behind an ensure. After `signal` aborted
+   * (#481) it stops no further workspace and ends with one info line.
    */
-  async sweepIdle(): Promise<void> {
+  async sweepIdle(signal?: AbortSignal): Promise<void> {
+    try {
+      await this.#sweepIdle(signal);
+    } catch (error: unknown) {
+      if (!(error instanceof OperationAbortedError)) throw error;
+      this.#options.log.info(`idle sweep: ${error.message}`);
+    }
+  }
+
+  async #sweepIdle(signal: AbortSignal | undefined): Promise<void> {
     const { tracker, now } = this.#options;
     for (const due of tracker.due(now())) {
       await this.#options.mutex.run(this.lockKey(due.key), async () => {
+        throwIfAborted(signal, "lock", due.id);
         const window = tracker.idleOf(due.id);
         if (window === null || now() < window.stopAt) return;
-        await this.#idleStop(due.id, due.key);
+        await this.#idleStop(due.id, due.key, signal);
       });
     }
   }
 
-  /** A failure is logged and the sweep goes on; only Docker being unavailable keeps the entry for a retry. */
-  async #idleStop(id: string, key: WorkspaceKey): Promise<void> {
+  /**
+   * A failure is logged and the sweep goes on; only Docker being unavailable keeps the entry for a retry. An abort
+   * (#481) ends the sweep and keeps the entry.
+   */
+  async #idleStop(id: string, key: WorkspaceKey, signal: AbortSignal | undefined): Promise<void> {
     const { runtime, tracker, log } = this.#options;
     try {
-      await this.#stopping(id, () => runtime.stop(key));
+      await this.#stopping(id, () => runtime.stop(key, signal));
       log.info(`idle stop: ${id}`);
     } catch (error: unknown) {
+      if (error instanceof OperationAbortedError) {
+        throw new OperationAbortedError(error.operation, id, { cause: error });
+      }
       log.warn(`idle stop failed: ${id}: ${errorKind(error)}`);
       if (error instanceof DockerUnavailableError) return;
     }

@@ -7,7 +7,7 @@ questions:
   - id: reserve-skipped-agent-files
     type: multiple
     prompt: |
-      В проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.317 пропустит и не загрузит
+      В проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.311 пропустит и не загрузит
       как субагента.
 
       - `.claude/agents/x.md`: `---` в первой строке, `name: -reviewer`, `description: Review`.
@@ -48,7 +48,7 @@ questions:
     prompt: |
       Главная сессия идёт на Opus 5 (`claude-opus-5`) через Anthropic API. В `env` проекта
       `"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"`, FORCE не задан. У субагента `model: opus`. Вызов модель не
-      называет. На какой модели работает субагент в Claude Code 2.1.317?
+      называет. На какой модели работает субагент в Claude Code 2.1.311?
     options:
       - { id: a, text: "Haiku 5.5: переменная окружения задаёт модель всем субагентам" }
       - { id: b, text: "Opus 5.5: алиас `opus` указывает на Opus 5.5" }
@@ -64,7 +64,7 @@ questions:
     type: multiple
     prompt: |
       У субагента `tools: Read, Grep, Glob, Bash`. В сессии подключён MCP-сервер `tracker`. Отметьте всё,
-      что этот субагент может сделать в Claude Code 2.1.317.
+      что этот субагент может сделать в Claude Code 2.1.311.
     options:
       - { id: a, text: "Запустить команду оболочки инструментом Bash" }
       - { id: b, text: "Вызвать инструменты MCP-сервера `tracker`" }
@@ -80,7 +80,7 @@ questions:
     type: single
     prompt: |
       У субагента `tools: Read, Grep, Glob` и `memory: project`, автопамять в проекте включена. Какие
-      инструменты у него есть в Claude Code 2.1.317?
+      инструменты у него есть в Claude Code 2.1.311?
     options:
       - { id: a, text: "Только Read, Grep, Glob" }
       - { id: b, text: "Read, Grep, Glob, а также Write и Edit" }

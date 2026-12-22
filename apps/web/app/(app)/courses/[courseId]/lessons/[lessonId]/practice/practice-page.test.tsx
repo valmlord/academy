@@ -4,6 +4,7 @@ import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import {
   checksTabLabel,
+  courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
   openQuizLabel,
@@ -61,6 +62,9 @@ vi.mock("server-only", () => ({}));
 
 const PRACTICE_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson/practice`;
 const ATTEMPT_ID = "0b5e7c1e-8a3f-4d2b-9c6a-1f2e3d4c5b6a";
+const QUIZ_PASSED_ATTEMPT: AttemptSpec = {
+  results: [{ checkId: "quiz-check", kind: "quiz", status: "passed" }],
+};
 
 let fixture: CourseFixture;
 
@@ -123,8 +127,22 @@ describe("the practice step page", () => {
     expect(document.querySelectorAll("main")).toHaveLength(1);
   });
 
-  it("opens the working surface when the check state cannot be read: the gate fails open", async () => {
+  it("shows the course error and no task, tabs, environment or check bar when the check state cannot be read", async () => {
     vi.mocked(readFirstCheckState).mockResolvedValue({ kind: "failed" });
+
+    await renderPractice();
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(courseErrorTitle);
+    expect(document.title).toBe(courseErrorTitle);
+    expect(screen.queryByText("task text")).toBeNull();
+    expect(screen.queryByText(practiceGatedReason)).toBeNull();
+    expect(screen.queryByRole("tablist", { name: lessonTabsLabel })).toBeNull();
+    expect(EnvironmentRegion).not.toHaveBeenCalled();
+    expect(CheckBarSlot).not.toHaveBeenCalled();
+  });
+
+  it("opens the working surface once the quiz is passed", async () => {
+    await useAttempts([QUIZ_PASSED_ATTEMPT]);
 
     await renderPractice();
 
@@ -148,7 +166,7 @@ describe("the practice step page", () => {
   });
 
   it("opens on the checks tab and returns to sign-in with the tab and attempt it accepts", async () => {
-    await useAttempts([{ results: [{ checkId: "quiz-check", kind: "quiz", status: "passed" }] }]);
+    await useAttempts([QUIZ_PASSED_ATTEMPT]);
 
     await renderPractice({ tab: "checks", attempt: ATTEMPT_ID });
 
@@ -162,6 +180,8 @@ describe("the practice step page", () => {
   });
 
   it("returns to sign-in without a tab the step lacks or an attempt that is no attempt id", async () => {
+    await useAttempts([QUIZ_PASSED_ATTEMPT]);
+
     await renderPractice({ tab: "theory", attempt: "../../x" });
 
     expect(requireSession).toHaveBeenCalledWith(PRACTICE_PATH);

@@ -3,7 +3,7 @@ questions:
   - id: skipped-agent-files
     type: multiple
     prompt: |
-      В новом проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.317 пропустит и не
+      В новом проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.311 пропустит и не
       загрузит как субагента.
 
       - `.claude/agents/a.md`: frontmatter открывается `---` в первой строке, в нём `name: a-review` и
@@ -28,7 +28,7 @@ questions:
     type: single
     prompt: |
       В проекте два корректных файла с `name: code-reviewer`: `.claude/agents/reviewer.md` и
-      `.claude/agents/old/reviewer.md`. Какое определение загрузит Claude Code 2.1.317?
+      `.claude/agents/old/reviewer.md`. Какое определение загрузит Claude Code 2.1.311?
     options:
       - { id: a, text: "Из `.claude/agents/reviewer.md`: файл верхнего уровня важнее вложенного" }
       - { id: b, text: "Из `.claude/agents/old/reviewer.md`: вложенный файл переопределяет верхний" }
@@ -47,7 +47,7 @@ questions:
       В `.claude/settings.json` в `env` стоят `"CLAUDE_CODE_SUBAGENT_MODEL": "opus"` и
       `"CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "Yes"`. У субагента в frontmatter `model: haiku`. Главная сессия
       идёт на Sonnet 5 через Anthropic API, вызов модель не называет. На какой модели работает субагент
-      в Claude Code 2.1.317?
+      в Claude Code 2.1.311?
     options:
       - { id: a, text: "Haiku 5.5: модель из frontmatter важнее переменной окружения" }
       - { id: b, text: "Opus 5.5" }
@@ -66,7 +66,7 @@ questions:
     prompt: |
       У субагента в frontmatter из инструментов задано только `disallowedTools: Write, Edit`, поля `tools`
       нет. В сессии подключён MCP-сервер `tracker`. Отметьте всё, что этот субагент по-прежнему может
-      сделать в Claude Code 2.1.317.
+      сделать в Claude Code 2.1.311.
     options:
       - { id: a, text: "Изменить файл инструментом Edit" }
       - { id: b, text: "Запустить команду оболочки инструментом Bash" }

@@ -46,7 +46,8 @@ export function isSwitchOn(
     | "E2E_COURSE_UNREADABLE"
     | "E2E_FIXTURE_COURSE_ROOT"
     | "E2E_VOLUME_RECREATED"
-    | "E2E_HANDOVER",
+    | "E2E_HANDOVER"
+    | "E2E_FIXTURE_CHECKS",
 ): boolean {
   const value = process.env[name];
   if (value === undefined || value === "") return false;
@@ -74,6 +75,7 @@ isSwitchOn("E2E_DISPOSABLE_STACK");
 isSwitchOn("E2E_FIXTURE_COURSE_ROOT");
 isSwitchOn("E2E_VOLUME_RECREATED");
 isSwitchOn("E2E_HANDOVER");
+isSwitchOn("E2E_FIXTURE_CHECKS");
 
 // #106 design 2.8: e2e/environment-actions.spec.ts resets a working folder and e2e/check-run.spec.ts passes a
 // lesson, so they run only on a disposable stack (isolated-stack.sh --e2e, CI) and skip with this decision's
@@ -82,9 +84,11 @@ isSwitchOn("E2E_HANDOVER");
 // config fails at load instead.
 const rootEnvKeys = readRootEnvKeys({ env: process.env, file: rootEnvFile });
 export const DESTRUCTIVE_E2E = destructiveE2eDecision({ env: process.env, rootEnvKeys, baseURL });
-// e2e/course-unreadable.spec.ts and e2e/course-states.spec.ts change only a container of this compose project,
-// and e2e/volume-recreated.spec.ts removes workspace objects only when this project's workspace service runs with
-// STACK_WORKSPACE_INSTANCE; their stage names it.
+// e2e/course-unreadable.spec.ts, e2e/course-states.spec.ts and e2e/frame-states.spec.ts change only a container of
+// this compose project, and e2e/volume-recreated.spec.ts removes workspace objects only when this project's workspace
+// service runs with STACK_WORKSPACE_INSTANCE; their stage names it. (frame-states.spec.ts also renames lesson_progress
+// in the DATABASE_URL database, after checking that it holds the user the spec signed up through this stack:
+// e2e/progress-read-fault.ts.)
 export const STACK_COMPOSE_PROJECT = expectedProjectFromShell(process.env, rootEnvKeys);
 // e2e/volume-recreated.spec.ts removes workspace objects of this instance only, which its stage names.
 export const STACK_WORKSPACE_INSTANCE = expectedInstanceFromShell(process.env, rootEnvKeys);

@@ -16,7 +16,9 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
+  practiceGatedReason,
   runnerErrorChecksNote,
+  signInAgainFirstReason,
   startEnvironmentFirstReason,
   waitForCheckReason,
 } from "../copy";
@@ -45,7 +47,9 @@ export type LineSummary =
   | "lesson-passed" // 5, either form
   | "lesson-not-passed" // 6
   | "checks-count" // 7
-  | "environment-maintenance"; // 8
+  | "environment-maintenance" // 8
+  // A start refused while practice is locked (ADR-0015 item 3); not one of checks.md's summaries.
+  | "practice-locked";
 
 export interface StatusLine {
   summary: LineSummary;
@@ -211,6 +215,12 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
       if (status.reason === "no-check-in-next-run") {
         return { line: refusalLine(status.reread), isReannounce: true };
       }
+      if (status.reason === "practice-locked") {
+        return {
+          line: { summary: "practice-locked", text: practiceGatedReason },
+          isReannounce: true,
+        };
+      }
       return {
         line: { summary: "environment-maintenance", text: checkMaintenanceStatus },
         isReannounce: true,
@@ -265,6 +275,10 @@ function runChecksReason(input: CheckBarInput): string | null {
     (view.phase === "session-expired" && view.attemptId !== null);
   if (isResultLost) return checkResultPendingReason;
   if (view.state !== null && isNothingToRun(view.state)) return checksFinishedReason;
+  // R1 order: after checksFinishedReason (signing in would not enable the button there either),
+  // before the environment reasons: before signing in nothing else enables it, so no environment
+  // button.
+  if (view.phase === "session-expired") return signInAgainFirstReason;
   if (input.environment === "starting") return environmentStartingReason;
   if (input.environment === "not-running") return startEnvironmentFirstReason;
   return null;

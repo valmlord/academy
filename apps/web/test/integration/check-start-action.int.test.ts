@@ -35,7 +35,7 @@ import {
 } from "./check-run-port";
 import { readyLesson, tree } from "./course-tree";
 import { type TestDatabase, testDatabase } from "./db";
-import { COURSE_ID, seedUser } from "./progress-seed";
+import { COURSE_ID, insertAttempt, insertResult, seedProgress, seedUser } from "./progress-seed";
 
 // I-act: the check start action over a migrated database, one fresh database per test, with the
 // real startCheckRun and each started run launched on a scripted port. Every run is awaited before
@@ -51,7 +51,8 @@ const COMMAND_LESSON: Lesson = {
   ...readyLesson("command-lesson", [commandCheck("a"), commandCheck("b")]),
   workspace: WORKSPACE,
 };
-// Refused: a quiz is counted but never in a run (#36), so no check is in the next run.
+// A quiz and a workspace: practice is locked until the quiz passes or closes (ADR-0015), and once
+// it has, no check is in the next run, because a quiz is counted but never in a run (#36).
 const QUIZ_LESSON: Lesson = {
   ...readyLesson("quiz-lesson", [quizCheck("q")]),
   workspace: WORKSPACE,
@@ -270,15 +271,35 @@ describe("createCheckStartAction: a start that reaches startCheckRun", () => {
     }
   });
 
-  it("I-act-refused passes the refusal of a run with no check through and launches nothing", async () => {
+  it("I-act-locked passes the practice-locked refusal through, writes no attempt and launches nothing", async () => {
     const db = await fresh();
     await seedUser(db.db, USER_ID);
     const h = harness(db, {});
 
     const answer = await h.startCheck(sessionOf(USER_ID), COURSE_ID, "quiz-lesson");
 
-    expect(answer).toEqual({ kind: "refused", reason: "no-check-in-next-run" });
+    expect(answer).toEqual({ kind: "refused", reason: "practice-locked" });
     expect(await db.rows(ATTEMPTS)).toEqual([]);
+    expect(h.launches).toEqual([]);
+    expect(h.lines).toEqual([]);
+    expectNoSecret(h);
+  });
+
+  it("I-act-refused passes the refusal of a run with no check through and launches nothing", async () => {
+    const db = await fresh();
+    const quizKey = { userId: USER_ID, courseId: COURSE_ID, lessonId: "quiz-lesson" };
+    await seedProgress(db.db, quizKey);
+    const quizAttemptId = await insertAttempt(db.db, quizKey, {
+      status: "passed",
+      included: [{ checkId: "q", checkKind: "quiz" }],
+    });
+    await insertResult(db.db, quizAttemptId, { checkId: "q", checkKind: "quiz", status: "passed" });
+    const h = harness(db, {});
+
+    const answer = await h.startCheck(sessionOf(USER_ID), COURSE_ID, "quiz-lesson");
+
+    expect(answer).toEqual({ kind: "refused", reason: "no-check-in-next-run" });
+    expect(await db.rows(ATTEMPTS)).toEqual([{ id: quizAttemptId, status: "passed" }]);
     expect(h.launches).toEqual([]);
     expect(h.lines).toEqual([]);
     expectNoSecret(h);

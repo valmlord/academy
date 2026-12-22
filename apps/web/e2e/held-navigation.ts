@@ -34,7 +34,12 @@ function isFullPrefetch(request: Request): boolean {
   );
 }
 
-// A navigation's own RSC request: not a prefetch, full or segment (both carry next-router-prefetch).
+// A navigation's own RSC request: rsc 1 and no next-router-prefetch. Next's prefetches send that header: 1 on the
+// loading-boundary prefetch (what isFullPrefetch matches) and on the /_tree and segment data prefetches, 2 or 3 on the
+// PPR-runtime and runtime-shell ones. A FetchStrategy.Full prefetch sends rsc 1 and no header (Next 16.4.5
+// segment-cache/cache.js:1680-1683), so headers cannot tell it from a navigation; only prefetch={true}, a FULL
+// router.prefetch, or a hover or touch on a Link with unstable_dynamicOnHover while experimental.dynamicOnHover is
+// set (components/links.js:243-245) sends one, and the app uses none of them.
 export function isNavigationRequest(request: Request): boolean {
   const headers = request.headers();
   return headers.rsc === "1" && headers["next-router-prefetch"] === undefined;
