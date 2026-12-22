@@ -283,6 +283,35 @@ test("E-nv3-catalog: Back to the skip link's entry on a catalog shows the catalo
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
+test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its URL names (NV3, defect iii)", async ({
+  page,
+}) => {
+  const catalog = await repoCatalog();
+  const checksTab = page
+    .getByRole("tablist", { name: lessonTabsLabel })
+    .getByRole("tab", { name: checksTabLabel, exact: true });
+  const courseCrumb = page
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
+    .locator(`a[href="${catalogPath(practiceLesson.view.courseId)}"]`);
+
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(checksTab, "hydrated before the checks tab click");
+  await checksTab.click();
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).search).toBe("?tab=checks");
+  await courseCrumb.click();
+  await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect.poll(() => new URL(page.url()).search).toBe("?tab=checks");
+  await expect
+    .poll(() => selectedTab(page), { message: "the tab shown after Back" })
+    .toBe(checksTabLabel);
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+});
+
 // The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
 // tableOfContentsHeading inside the rail's nav, below it as a nav of its own at the top of the text, `xl:hidden`.
 // Each width reads the copy it shows, so both links are clicked.

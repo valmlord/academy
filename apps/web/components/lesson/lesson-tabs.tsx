@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   type ReactElement,
   type ReactNode,
@@ -16,7 +17,13 @@ import { isRunShown } from "@/lib/check-bar/status-line";
 import { checksRunningTabSuffix, checksTabLabel, lessonTabsLabel, taskTabLabel } from "@/lib/copy";
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
-import { LESSON_PANEL_IDS, LESSON_TRIGGER_IDS, type LessonTab, lessonTabOf } from "./lesson-panels";
+import {
+  LESSON_PANEL_IDS,
+  LESSON_TRIGGER_IDS,
+  type LessonTab,
+  lessonTabOf,
+  practiceTabOf,
+} from "./lesson-panels";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
@@ -27,7 +34,10 @@ export interface LessonTabsProps {
   quizHref: string | null;
 }
 
-// design/pages/lesson F2.4, AC4, AC17: the tab comes from `?tab=` on arrival, and each selection replaces
+// design/pages/lesson F2.4, AC4, AC17: the first tab comes from the URL's `?tab=` (the page's `initialTab` when the
+// router gives none), so a Back or Forward that restores a stored page shows the tab its entry names (ia.md NV3).
+// Only the first render reads it: a Back or Forward from another page mounts the step anew, which needs
+// `cacheComponents` off, and a restore of the same page keeps the tab shown (NV5). Each selection replaces
 // `?tab=` with history.replaceState (no new history entry), keeping the other parameters and the hash.
 // Radix Tabs gives the roving tabindex, arrows, Home, End and automatic activation.
 export function LessonTabs({
@@ -36,7 +46,12 @@ export function LessonTabs({
   hasChecksTab,
   quizHref,
 }: LessonTabsProps): ReactElement {
-  const [tab, setTab] = useState<LessonTab>(initialTab);
+  // Both hooks return null outside a router (the unit tests), though Next types them as non-null.
+  const searchParams: URLSearchParams | null = useSearchParams();
+  const pathname: string | null = usePathname();
+  const [tab, setTab] = useState<LessonTab>(() =>
+    tabOnMount(searchParams, initialTab, hasChecksTab),
+  );
   const layout = useLessonLayout();
   const showPane = layout?.showPane;
   const setOpenCheckResults = layout?.setOpenCheckResults;
@@ -54,17 +69,17 @@ export function LessonTabs({
     if (!hasChecksTab || showPane === undefined || setOpenCheckResults === undefined) return;
     setOpenCheckResults(() => {
       showPane("lesson");
-      writeTabParam("checks");
+      writeTabParam("checks", pathname);
       if (!checksHeading.focusNow()) setTab("checks");
     });
     return () => setOpenCheckResults(null);
-  }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading]);
+  }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading, pathname]);
 
   function select(value: string): void {
     const selected = lessonTabOf(value);
     if (selected === undefined) return;
     setTab(selected);
-    writeTabParam(selected);
+    writeTabParam(selected, pathname);
   }
 
   return (
@@ -150,8 +165,27 @@ function usePendingHeadingFocus(): PendingHeadingFocus {
   return useMemo(() => ({ attach, focusNow }), [attach, focusNow]);
 }
 
-/** Replaces `?tab=` (AC17, AC18), keeping the other parameters and the hash. */
-function writeTabParam(tab: LessonTab): void {
+/**
+ * The tab shown on mount, by the server page's rule: a `tab` given once, else none. With no router search
+ * params, the page's `initialTab`.
+ */
+function tabOnMount(
+  searchParams: URLSearchParams | null,
+  initialTab: LessonTab,
+  hasChecksTab: boolean,
+): LessonTab {
+  if (searchParams === null) return initialTab;
+  const tabValues = searchParams.getAll("tab");
+  const singleTabValue = tabValues.length === 1 ? (tabValues[0] ?? null) : null;
+  return practiceTabOf(singleTabValue, hasChecksTab);
+}
+
+/**
+ * Replaces `?tab=` (AC17, AC18), keeping the other parameters and the hash. Writes nothing while the URL names
+ * another page than `renderedPathname`, the one rendered (a Back or Forward that has not shown its page, ia.md NV9).
+ */
+function writeTabParam(tab: LessonTab, renderedPathname: string | null): void {
+  if (renderedPathname !== null && window.location.pathname !== renderedPathname) return;
   const url = new URL(window.location.href);
   url.searchParams.set("tab", tab);
   // State null on purpose: Next's patched replaceState treats a state carrying its own `__NA`
