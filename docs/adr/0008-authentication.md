@@ -159,11 +159,14 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     and authenticate themselves; `disabledPaths` could close them later.
   - Playwright traces of a failed CI run hold that run's seed password (the `fill()` value and the body of
     `POST /api/auth/sign-in/email`) and its session cookies, and the HTML report in `playwright-report`
-    embeds the same traces; both are uploaded as the `e2e-report` artifact. Accepted, and `test-results`
-    stays uploaded: the password is random per run (`openssl rand -hex 24`), the user and its sessions live
-    only in the job's database, which `docker compose down -v` destroys at the end of the job, the
-    repository is private, the artifact is uploaded only on failure and kept 7 days, and the traces are the
-    main evidence for debugging a failed e2e run. `BETTER_AUTH_SECRET` never reaches a trace (it stays on
+    embeds the same traces; both are uploaded as the `e2e-report` artifact. The `e2e-handover` job uploads
+    its own `test-results`, with the same kind of traces, as `e2e-handover-report`. The repository is public
+    (ADR-0014), so the artifacts are not limited to its members. Accepted, and `test-results` stays uploaded,
+    because nothing in a trace outlives its job: each job seeds its own random password
+    (`openssl rand -hex 24`), and the user and its sessions live only in that job's database, which
+    `docker compose down -v` destroys at the end of the job. `e2e-report` is uploaded only on failure,
+    `e2e-handover-report` on failure or cancel, both are kept 7 days, and the traces are the main evidence
+    for debugging a failed e2e run. `BETTER_AUTH_SECRET` never reaches a trace (it stays on
     the server). A local trace can hold the typed seed password too (`test-results/` is git-ignored).
 - Enabling TLS later flips `useSecureCookies` and the base URL protocol; that is an update of this ADR.
 - Upgrading Better Auth is its own task: re-run the seed and schema-check integration tests and re-read
