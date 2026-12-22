@@ -5,14 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { inlineLinkClassName } from "@/components/ui/link-styles";
 import { durationLabel, nextLessonHeading, prerequisiteNotePrefix } from "@/lib/copy";
+import { lessonLineTitle } from "@/lib/course/line-text";
 import type { LessonLineView } from "@/lib/course/view";
 import { lessonPath } from "@/lib/routes";
 import { LESSON_STATUS } from "./lesson-status";
-
-// Exported so code that needs the served line text calls this template instead of copying it.
-export function lessonLineTitle(lesson: Pick<LessonLineView, "number" | "title">): string {
-  return `${lesson.number}. ${lesson.title}`;
-}
 
 export interface LessonLineProps {
   courseId: string;

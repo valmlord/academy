@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { courseLineText } from "../components/course/course-line";
 import {
   courseColumnHeading,
   myCoursesTitle,
@@ -8,6 +7,7 @@ import {
   progressColumnHeading,
   progressValueText,
 } from "../lib/copy";
+import { courseLineText } from "../lib/course/line-text";
 import { FIRST_RUN_PROGRESS, toCourseProgram } from "../lib/course/view";
 import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCourses } from "./course";

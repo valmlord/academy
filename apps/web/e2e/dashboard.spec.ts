@@ -1,6 +1,4 @@
 import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
-import { moduleHeading } from "../components/catalog/module-section";
-import { lessonLineTitle } from "../components/course/lesson-line";
 import {
   brandName,
   darkSchemeLabel,
@@ -20,6 +18,7 @@ import {
   skipLinkLabel,
   startLessonLabel,
 } from "../lib/copy";
+import { lessonLineTitle, moduleHeading } from "../lib/course/line-text";
 import type { LessonNode, ModuleNode } from "../lib/course/read";
 import { isLessonVisible } from "../lib/course/view";
 import { countedCheckCount } from "../lib/progress/rules";

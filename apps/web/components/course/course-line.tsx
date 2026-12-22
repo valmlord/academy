@@ -3,18 +3,12 @@ import { IconNote } from "@/components/dashboard/icon-note";
 import { Progress } from "@/components/ui/progress";
 import {
   noCountedLessonsInCourseMessage,
-  noPassedLessonsMessage,
   noReadyLessonsMessage,
-  passedLessonsLine,
   progressUnavailableTitle,
   progressValueText,
 } from "@/lib/copy";
+import { courseLineText } from "@/lib/course/line-text";
 import type { CourseLineView } from "@/lib/course/view";
-
-/** Copy "course line" of the count form: the passed count once a counted lesson is completed, else first-run text. */
-export function courseLineText(passed: number, total: number): string {
-  return passed >= 1 ? passedLessonsLine(passed, total) : noPassedLessonsMessage;
-}
 
 const LINE_CLASS_NAME = "flex min-w-36 flex-col gap-2";
 const TEXT_CLASS_NAME = "text-sm";

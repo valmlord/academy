@@ -1,7 +1,4 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { moduleHeading } from "../components/catalog/module-section";
-import { courseLineText } from "../components/course/course-line";
-import { lessonLineTitle } from "../components/course/lesson-line";
 import {
   durationLabel,
   lessonNotStartedLabel,
@@ -15,6 +12,7 @@ import {
   sessionExpiredMessage,
   signInAgainLabel,
 } from "../lib/copy";
+import { courseLineText, lessonLineTitle, moduleHeading } from "../lib/course/line-text";
 import type { CourseLineView, CourseProgramView } from "../lib/course/view";
 import { catalogPath, lessonPath } from "../lib/routes";
 import { repoCatalog } from "./course";

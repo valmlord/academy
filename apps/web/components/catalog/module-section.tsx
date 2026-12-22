@@ -3,16 +3,13 @@ import { LessonLine } from "@/components/course/lesson-line";
 import { OutcomesDisclosure } from "@/components/course/outcomes-disclosure";
 import { ItemGroup } from "@/components/ui/item";
 import { noModuleLessonsMessage } from "@/lib/copy";
+import { moduleHeading } from "@/lib/course/line-text";
 import type { CourseModuleView } from "@/lib/course/view";
 
 // Exported so code that needs the heading id calls this template instead of copying it. FragmentFocus
 // builds the same id on its own to focus the heading on a `#<moduleId>` arrival, so both must change together.
 export function moduleHeadingId(moduleId: string): string {
   return `${moduleId}-heading`;
-}
-
-export function moduleHeading(module: Pick<CourseModuleView, "number" | "title">): string {
-  return `${module.number}. ${module.title}`;
 }
 
 function outcomesListId(moduleId: string): string {

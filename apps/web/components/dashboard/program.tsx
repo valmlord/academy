@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
-import { moduleHeading } from "@/components/catalog/module-section";
 import { LessonLine } from "@/components/course/lesson-line";
 import { ModuleLine } from "@/components/course/module-line";
 import { ItemGroup } from "@/components/ui/item";
 import { noModuleLessonsMessage, programHeading } from "@/lib/copy";
+import { moduleHeading } from "@/lib/course/line-text";
 import type { CourseModuleView, CourseProgramView } from "@/lib/course/view";
 
 const PROGRAM_HEADING_ID = "program-heading";

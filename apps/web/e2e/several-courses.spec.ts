@@ -1,5 +1,4 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { lessonLineTitle } from "../components/course/lesson-line";
 import {
   brandName,
   breadcrumbLabel,
@@ -18,6 +17,7 @@ import {
   taskTabLabel,
   theoryTabLabel,
 } from "../lib/copy";
+import { lessonLineTitle } from "../lib/course/line-text";
 import type { CourseTree, LessonNode } from "../lib/course/read";
 import {
   FIRST_RUN_PROGRESS,

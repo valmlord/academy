@@ -1,7 +1,6 @@
 import { htmlEscapeJsonString } from "next/dist/shared/lib/htmlescape";
 import { Fragment, isValidElement } from "react";
-import { moduleHeading, moduleHeadingId } from "@/components/catalog/module-section";
-import { lessonLineTitle } from "@/components/course/lesson-line";
+import { moduleHeadingId } from "@/components/catalog/module-section";
 import { programModuleHeadingId } from "@/components/dashboard/program";
 import { Sources } from "@/components/lesson/sources";
 import { CopyButton } from "@/components/markdown/copy-button";
@@ -11,6 +10,7 @@ import { ScrollableCode } from "@/components/markdown/scrollable-code";
 import { durationLabel } from "@/lib/copy";
 import type { ListedCourseRead } from "@/lib/course/courses";
 import { courseElementId } from "@/lib/course/element-id";
+import { lessonLineTitle, moduleHeading } from "@/lib/course/line-text";
 import { nodeCourseFs } from "@/lib/course/node-fs";
 import type { CourseTree } from "@/lib/course/read";
 import { readLessonText } from "@/lib/course/text";
