@@ -5,6 +5,7 @@ import { CourseError } from "@/components/course-error";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
+import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
 import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { QuizStep } from "@/components/quiz/quiz-step";
 import { TaskBlockBody } from "@/components/quiz/task-block";
@@ -78,6 +79,14 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
         }
       >
         <title>{stepTitle("quiz", lesson.title)}</title>
+        {hasStep(steps, "practice") ? (
+          <StepIdleWatch
+            courseId={tree.id}
+            lessonId={lesson.id}
+            gatePath={lessonStepPath(tree.id, lesson.id, "quiz")}
+            practiceHref={lessonStepPath(tree.id, lesson.id, "practice")}
+          />
+        ) : null}
         <StepHeader
           lesson={lesson}
           step="quiz"

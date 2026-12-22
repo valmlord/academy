@@ -12,11 +12,13 @@ import { RailTableOfContents } from "@/components/lesson/toc";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { StepEndNav, StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
+import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
 import { sectionsOf } from "@/components/markdown/headings";
 import { courseErrorTitle, stepTitle } from "@/lib/copy";
 import { loadStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
+import { hasStep } from "@/lib/lesson-steps/steps";
 import { lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 
@@ -39,7 +41,7 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
       </StepFrame>
     );
   }
-  const { tree, found, lesson, progress, checkState } = load.page;
+  const { tree, found, lesson, steps, progress, checkState } = load.page;
   const next = nextStepTarget(tree, lesson.id, "theory");
   const rail = toStepRailView({
     tree,
@@ -62,6 +64,14 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
       }
     >
       <title>{stepTitle("theory", lesson.title)}</title>
+      {hasStep(steps, "practice") ? (
+        <StepIdleWatch
+          courseId={tree.id}
+          lessonId={lesson.id}
+          gatePath={lessonStepPath(tree.id, lesson.id, "theory")}
+          practiceHref={lessonStepPath(tree.id, lesson.id, "practice")}
+        />
+      ) : null}
       <StepHeader
         lesson={lesson}
         step="theory"

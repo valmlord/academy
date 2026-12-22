@@ -131,6 +131,11 @@ export function idleWarningMessage(minutes: number): string {
 }
 export const continueWorkLabel = "Продолжить работу";
 
+// design/pages/lesson-theory/acceptance.md, Copy "idle stop line" and "idle stop link" (F36 time limits): the
+// theory and quiz steps draw no status bar, so the stop shows here.
+export const idleStopMessage = "Окружение остановлено. Файлы в рабочей папке сохранены.";
+export const openPracticeLabel = "Открыть практику";
+
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the empty state (dashboard AC7).
 export const noReadyLessonsMessage = "В курсе пока нет готовых уроков";
 
