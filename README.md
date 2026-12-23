@@ -308,7 +308,7 @@ server error (line `web-log-fixture`) and recreates web with the run's own file 
 With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
 hold above).
 `--design-shots` needs `--e2e` and the absolute path of an existing directory. `--handover` (needs `--e2e`) runs
-`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 40 cases with
+`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 20 cases with
 `E2E_HANDOVER_REPETITIONS` repetitions each (passed through from your shell, 10 when unset), on two workers.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.

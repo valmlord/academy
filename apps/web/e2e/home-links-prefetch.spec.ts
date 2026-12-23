@@ -22,8 +22,6 @@ import {
 // the load, a clock that did not stale the cache, a hover or touch that never reached the link). The tests never
 // navigate to /, so every request for it counts.
 
-test.fail(true, "#646: the links to / still prefetch until the fix commit");
-
 test.beforeEach(async ({ page }) => {
   await useOwnBucket(page);
   trackLoadFailures(page);

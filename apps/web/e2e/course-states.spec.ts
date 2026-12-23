@@ -151,7 +151,6 @@ test("E-R3 a catalog retry that loads focuses the course h1 (catalog AC8)", asyn
 test(`PF-retry ${retryLabel} on the catalog course error sends no request for / from the header or the sidebar link (#646)`, async ({
   page,
 }) => {
-  test.fail();
   test.setTimeout(PREFETCH_CHECK_TIMEOUT_MS);
   await staged().chmod(repoCourseFile, "a-r");
   const root = watchRequests(page, isRequestForPath("/"));
