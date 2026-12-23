@@ -231,7 +231,7 @@ are sample data. `#state-checks-weak` draws the three checks of lesson P (`02-ag
 `hook-blocks-generated` (limit 10, 9 counted failures); prototype limit: they are drawn on this page (h1 L,
 L's history), as the dashboard Card's "Продолжить" opens this one page for any lesson. Each state names its
 moment in the States table; its check rows and check bar are that moment's (§5.0, "L's check rows and the
-check bar, by moment"). The two quiz states of the history (from #36, `#state-history-quiz`, `-open`) add
+check bar, by moment"). The two quiz states of the history (from #723, `#state-history-quiz`, `-open`) add
 one event after §5.0's last: at 5 ноября, 15:22, while №8 still runs, the learner sends L's quiz
 `models-effort-quiz` (the #70 sample: 6 questions, K 5, limit 3) for the first time, with the answers of
 `#state-quiz-failed` ("Верно 4 из 6. Нужно 5."); #36 records it as №9, a quiz attempt record (`progress.md`
@@ -335,8 +335,8 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F17.3 | the received level "Вопрос" (focused) | `#state-mentor-hint-one`; "Скажи прямо" on the closed check in `#state-mentor-closed-direct` (from #37) |
 | F17.4 | "Следующая подсказка" (it asks "Скелет"), `aria-disabled`, with "Откроется, когда проверка будет закрыта" after the row | `#state-mentor-hint-locked`; the locked "Скелет" and "Скажи прямо" also in `-offer`, `-review-done`, `-review-no-transcript`, `-review-failed`, `-review-budget`, `-hint-one`, `-hint-failed`, `-hint-budget` (from #37) |
 
-| F19.1 | the attempt list (`ul` labelled by the h3 "История попыток") | `#state-history` (also every `history-*` state with attempts, `#state-checks-weak`); with a quiz attempt record "№ 9" in `#state-history-quiz` (from #36) |
-| F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #36) |
+| F19.1 | the attempt list (`ul` labelled by the h3 "История попыток") | `#state-history` (also every `history-*` state with attempts, `#state-checks-weak`); with a quiz attempt record "№ 9" in `#state-history-quiz` (from #723) |
+| F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #723) |
 | F19.3 | the expanded disclosure button of "№ 3" (collapses it, focus stays) | `#state-history-open` |
 | F22.1 | the breadcrumb `nav` "Навигация", its first crumb the course name (A218-8) | `#state-theory` (from #220: every state but `#state-m0`) |
 | F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0` and the mock exam A states, whose course crumb is the sample course's, with no id) |
@@ -382,8 +382,9 @@ builds each part is asked in `ia.md` FU36 Q3.
 The #456 changes (`ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401), rows B35-B38;
 `lesson-environment.md` A456-1 to A456-5) add two states: `#state-actions-session-expired` (B37, from #486, FU39)
 and `#state-quiz-session-expired-send` (B36, from #36). The re-set of an alert that showed at the press is built by
-#557 (FU38) for every row; the "Действия" items, the status bar actions and "Продолжить работу" bind #486; the
-quiz send binds #36. AC116-AC125 hold them, each marked with what it waits for. What binds #34-#37 otherwise is
+#557 (FU38) for every row; the "Действия" items, the status bar actions and "Продолжить работу" came with #486,
+#570 and #569 (FU39); the quiz send with #36, and its press report has no issue yet. AC116-AC125 hold them; a
+check that still waits names what it waits for. What binds #34-#37 otherwise is
 unchanged. Counts recorded before #456 (states measured, quiz states, names) are of the prototype before
 these two states and were not measured again.
 
@@ -399,8 +400,9 @@ drawn for #37 / #39. From #35 the Проверки tab also holds the attempt hi
 `progress.md`), reached from the tab or from a dashboard "Последние попытки" row by the attempt deep link;
 its cost elements come with #37 and the budget word with #39 (`ia.md` R6, "Progress by release (#72)"). `#state-quiz`
 and the `#state-quiz-*` states draw #36 without #35 (no history section); `#state-history-quiz` and
-`#state-history-quiz-open` draw #36 with #35, where every answered quiz send is a quiz attempt record in the
-history (`progress.md` A72-17, `quiz.md` "Requirements for #36" item 11). From #37 the open panel of a check
+`#state-history-quiz-open` draw #723, where every answered quiz send is a quiz attempt record in the history
+(`progress.md` A72-17, `quiz.md` "Requirements for #36" item 11); #713 builds #35's history without quiz records
+(`progress.md` F19, "As #713 builds F19"). From #37 the open panel of a check
 row also holds the mentor review and the hint ladder, and the closed quiz block the mentor review (F16, F17,
 `mentor.md`; `ia.md` A71-1 to A71-13). From #40 the "Окружение" tab list adds the Редактор tab, the editor
 next to the terminal (F12, `lesson-environment.md`; ADR-0012).
@@ -506,7 +508,7 @@ list, and the list `ul.check-list` labelled by the h3. An attempt row is `li > b
 (status icon, then the Item content above) with its `.check-row-panel`, which holds `ul.history-results`:
 one `li` per result with the check title (`p.history-result-title`) or the check id in `code` and the note
 "Этой проверки больше нет в уроке", the status icon and word (`span.check-row-status` in a `p`), the grader
-message (`pre.check-row-message`; for a quiz result, from #36, "Верно C из Q." in a `p.text-sm` in its
+message (`pre.check-row-message`; for a quiz result, from #723, "Верно C из Q." in a `p.text-sm` in its
 place, never `details`, `progress.md` A72-17), "Подробности" and the cost (`p.text-sm.muted`). A plain item
 (no check result) is `li.history-plain` with `tabindex="-1"`, the same icon and Item content and no button.
 The attempt row, the plain item and the result list are the system composition "Attempt row and attempt
@@ -646,7 +648,7 @@ draw "Последние попытки" (dashboard notes, Flows), so they are p
 | `#state-history-empty` | before №1 | check rows as `#state-checks-before`; h3 "История попыток" and "Попыток пока нет. Нажмите "Проверить", когда будете готовы." in place of the list; "Проверить" starts `#state-history-empty-running` | not moved |
 | `#state-history-empty-running` | №1 running | A "Идёт" "0:12 из 0:30", panel "Неудачных попыток: 0"; check bar as `#state-check-running`; h3 and "Попыток пока нет" alone | not moved |
 | `#state-history-first` | №1 ended | A "Пройдено" (panel: "Пройдено: не меньше 5 из 6 карточек верны.", "Неудачных попыток: 0"), status "Урок пройден" with "Открыть результаты"; one attempt "№ 1. 28 октября, 13:30. Пройдено проверок: 1 из 1" (`success`; read that day, so no year) | not moved |
-| `#state-history-error-after-run` | №1 ended, the re-read failed | rows and bar of `#state-history-first`; the h3 reads "История попыток недоступна" with "Повторить" (-> `#state-history-first`, focus on the h3 "История попыток", the container emptied); the history status container holds "История попыток недоступна", set at least the text gap (150 ms in the prototype) after "Урок пройден" | not moved |
+| `#state-history-error-after-run` | №1 ended, the re-read failed | rows and bar of `#state-history-first`; the h3 reads "История попыток недоступна" with "Повторить" (-> `#state-history-first`, focus on the h3 "История попыток", the container emptied); from #723 the history status container holds "История попыток недоступна", set at least the text gap (150 ms in the prototype) after "Урок пройден" | not moved |
 | `#state-history` | 5 ноября after №7, no run | A "Пройдено" (counter 0), B "Время вышло, попытка не засчитана" with "лимит 0:30" (counter 1), C "Сбой проверки, попытка не засчитана" (counter 1, "Подробности"); check bar as before a run; the seven attempts, collapsed; "Проверить" starts `#state-history-deep-link-running` (the screen of №8's run) | not moved |
 | `#state-history-open` | as `#state-history` | "№ 3" expanded: A "Пройдено" with its message; then `cost-estimate` in `code`, "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана", "Подробности" collapsed | not moved |
 | `#state-history-deep-link` | 4 ноября, 14:10, no run; deep link row 1 from dashboard `#state-attempts-mixed` row 1 | rows A "Пройдено" (counter 0) and D "Сбой проверки, попытка не засчитана" (counter 0, "Подробности"); check bar as before a run; list "№ 3", "№ 2", "№ 1" (as in the seven attempts); "№ 3" expanded: A "Пройдено" with its message, D by its title (still a check of the lesson), "Сбой проверки, попытка не засчитана", "Подробности" | "№ 3" button |
@@ -665,8 +667,8 @@ draw "Последние попытки" (dashboard notes, Flows), so they are p
 | `#state-history-cost-at-least-deep-link-4` (from #37) | from `#state-cost-at-least` row 5; R2 reported no cost | as `#state-history-cost-deep-link-4`, but "№ 4. 5 ноября, 14:20. Пройдено проверок: 2 из 5. Потрачено: не меньше $0.04" and no cost line in R2's item or check row panel | "№ 4" button |
 | `#state-history-cost-no-data-deep-link-4` (from #37) | from `#state-cost-no-data` row 5; no cost reported | as above, "... Потрачено: нет данных", no cost line in R1's or R2's item or panel | "№ 4" button |
 | `#state-history-cost-budget` (from #39; sample) | as `#state-history-cost`, R2 a `hidden-task` check | R2's check row "Пройдено" (open: "Стоимость попытки: $1.20", "Неудачных попыток: 1"); "№ 5. 5 ноября, 14:35. Пройдено проверок: 1 из 4. Проверок с незасчитанной попыткой: 3. Потрачено: $1.20" (`warning`); "№ 4. 5 ноября, 14:20. Пройдено проверок: 1 из 5. Потрачено: $2.04" (`destructive`) expanded: A, B, C "Не пройдено", R1 "Пройдено" "Стоимость попытки: $0.04", R2 "Не пройдено: исчерпан бюджет $2.00" "Стоимость попытки: $2.00"; no dashboard state stands next to it | not moved |
-| `#state-history-quiz` (from #36) | 5 ноября, 15:22, №8 still running; the learner sent the quiz in Квиз (attempt 1 of 3, "Верно 4 из 6. Нужно 5."), then selected Проверки | rows of №8's run (A "Идёт" "0:12 из 0:30", B and C "В очереди", counters 0, 1, 1), then the quiz check row "Не пройдено", open: "Неудачных попыток: 1 из 3" and "Пройти квиз" (open as in every quiz state); check bar of №8's run (a quiz send sets no text, `quiz.md` P6); the tab list reads Теория, Задание, Проверки, Квиз; the list: "№ 9. 5 ноября, 15:22. Пройдено проверок: 0 из 1" (`destructive`; the quiz attempt record, `progress.md` A72-17, numbered after the running №8, which joins below it by `started_at` when the run ends, A72-9) above the seven attempts, all collapsed; the row has no quiz line ("Попытка 1 из 3" stays in Квиз, A72-17); the Квиз panel, when shown, holds the `#state-quiz-failed` content (header "Попытка 2 из 3", the result block not focused) | not moved |
-| `#state-history-quiz-open` (from #36) | as `#state-history-quiz` | "№ 9" expanded: "Квиз: effort, поверхности и локальные модели", "Не пройдено" (`destructive` icon), then "Верно 4 из 6." in place of a grader message; no "Нужно 5.", no answers, no verdicts, no cost line (A72-17) | not moved |
+| `#state-history-quiz` (from #723) | 5 ноября, 15:22, №8 still running; the learner sent the quiz in Квиз (attempt 1 of 3, "Верно 4 из 6. Нужно 5."), then selected Проверки | rows of №8's run (A "Идёт" "0:12 из 0:30", B and C "В очереди", counters 0, 1, 1), then the quiz check row "Не пройдено", open: "Неудачных попыток: 1 из 3" and "Пройти квиз" (open as in every quiz state); check bar of №8's run (a quiz send sets no text, `quiz.md` P6); the tab list reads Теория, Задание, Проверки, Квиз; the list: "№ 9. 5 ноября, 15:22. Пройдено проверок: 0 из 1" (`destructive`; the quiz attempt record, `progress.md` A72-17, numbered after the running №8, which joins below it by `started_at` when the run ends, A72-9) above the seven attempts, all collapsed; the row has no quiz line ("Попытка 1 из 3" stays in Квиз, A72-17); the Квиз panel, when shown, holds the `#state-quiz-failed` content (header "Попытка 2 из 3", the result block not focused) | not moved |
+| `#state-history-quiz-open` (from #723) | as `#state-history-quiz` | "№ 9" expanded: "Квиз: effort, поверхности и локальные модели", "Не пройдено" (`destructive` icon), then "Верно 4 из 6." in place of a grader message; no "Нужно 5.", no answers, no verdicts, no cost line (A72-17) | not moved |
 
 Prototype limit: "Проверить" in the #72 states with no drawn next moment (`#state-history-deep-link`,
 `-1`, `-plain`, `#state-history-error`, `#state-history-deep-link-error`, `#state-history-first`,
@@ -689,8 +691,8 @@ row reads "Ответы не отправлялись" (`#state-quiz`, `#state-q
 `-notice-send-error`; not `#state-quiz-open-finished`, whose `model-routing` has attempts); every other quiz state shows no text there (`quiz.md` "Empty states", AC41). These
 states draw #36 without #35. With #35 shipped, Проверки in each of them also holds F19 below the rows: the
 empty text of F19 while no record exists (every `command` row "Не запускалась", the quiz row "Ответы не
-отправлялись"), and after an answered send its quiz attempt record, which the re-read after the send lists in
-the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-history-quiz`).
+отправлялись"), and from #723, after an answered send, its quiz attempt record, which the re-read after the send
+lists in the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-history-quiz`).
 
 Since #517 each state shows one view (the rows below keep the content; where a row says "above the
 questions" or lists every question, read the view): question 1 in `#state-quiz`, `-row`, `-open-finished`; question 4 in
@@ -1316,11 +1318,13 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   In the app Back after either control leaves the lesson page, as from any tab, and a notice removed by
   "Открыть квиз" is not restored (`quiz.md`, "Prototype and history requirements").
 - **Attempt history (F19, from #35; `progress.md` F19, A72-5 to A72-19).**
-  - **List (F19.1):** every finished attempt record of this lesson and user (runs and, from #36, quiz
+  - **List (F19.1):** every finished attempt record of this lesson and user (runs and, from #723, quiz
     attempt records, `progress.md` A72-17), newest first by `started_at`, no paging; a running attempt is not
     listed (it is in the check rows). Each row is a disclosure button
     whose accessible name is its visible text in DOM order with the fields joined by ". " (A72-19): "№ N"
-    (oldest = 1, every attempt numbered, runner errors and quiz attempt records included), the date and time (`<time datetime>`
+    (oldest = 1, every attempt numbered, runner errors and quiz attempt records included; until #723 a quiz attempt
+    record is numbered but not listed, so the list may start above "№ 1" and skip numbers, `progress.md` F19 "As #713
+    builds F19"), the date and time (`<time datetime>`
     with the ISO value, the learner's local time, "4 ноября, 14:05", the year only when it is not the
     current one: "28 октября 2025, 13:30"), the summary (set "attempt summary", first match: "Сбой
     проверки, попытка не засчитана" for no result or only runner errors, else "Пройдено проверок: N из M"
@@ -1340,22 +1344,27 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     `code` with "Этой проверки больше нет в уроке"; the status icon and the result's own word (set "check
     status", result words only: never the check row's sticky "Пройдено", so a failure after the check's
     first pass reads "Не пройдено", as A in "№ 6"); the grader message verbatim, when the result has one;
-    "Подробности" (collapsed) with the raw error, for a runner error; from #37 / #39 "Стоимость попытки:
-    $N" when the result spends. A quiz result (from #36, A72-17): the quiz check's title, "Пройдено" or "Не
+    "Подробности" with the raw error, for a runner error, collapsed whenever the panel is drawn (a switch to
+    another tab and back included, unlike a check row's); from #37 / #39 "Стоимость попытки: $N" when the result
+    spends. A quiz result (from #723, A72-17): the quiz check's title, "Пройдено" or "Не
     пройдено" (never "Закрыта: не пройдено"), and in place of the grader message "Верно C из Q." with C and Q
     of that send as #36 stored them; never `details` (the sent answers), verdicts or "Нужно K."; no cost
     line and no "Подробности"; the row has no quiz line ("Попытка A" stays in the Квиз header). Samples: "№ 7" A "Пройдено", B "Время вышло, попытка не засчитана", C "Сбой
     проверки, попытка не засчитана"; "№ 6" A "Не пройдено", B "Ошибка формата, попытка не засчитана", C
     "Время вышло, попытка не засчитана"; "№ 5" A and B "Ошибка формата, попытка не засчитана", C "Сбой
     проверки, попытка не засчитана"; "№ 4" A, B, C "Не пройдено" (from #37 also R1, R2 "Пройдено" with
-    their cost); "№ 9" (from #36) the quiz "Не пройдено", "Верно 4 из 6.". The panel's list has no name of
+    their cost); "№ 9" (from #723) the quiz "Не пройдено", "Верно 4 из 6.". The panel's list has no name of
     its own; before #37 no mentor review is drawn; from #37 a done review of a result follows that result's
     items, with no control (`#state-mentor-history`, A71-10); no hint in any release designed so far (A71-11).
   - **Empty forms:** "Попыток пока нет. Нажмите "Проверить", когда будете готовы." in place of the list
-    while no finished attempt and no run is known; "Попыток пока нет" alone from the moment the first run
-    makes "Проверить" `aria-disabled` ("Дождитесь окончания проверки", "Результат проверки ещё не
-    получен") until the history re-read after that run returns. While "Проверить" is `aria-disabled` for
-    an environment reason, and after a start the service refuses, the first form stays. Neither change is
+    while no finished attempt and no run is known; "Попыток пока нет" alone from the first run's first row
+    in the check list (the result stream's first event after the start, `checks.md` B4-B7, or a read that
+    finds the run going and gives its rows, B8, B13, B31, deep link row 3) until the history re-read after
+    that run returns. From the press of "Проверить" until that row (the button `aria-disabled`; the start
+    answer and a 409 attach clear the rows and fill none, `progress.md` F19 empty states), while "Проверить" is
+    `aria-disabled` for an environment reason, and after a start the service refuses, the first form stays.
+    Until #723, on a lesson whose quiz has a result, the empty history reads "Попыток пока нет" alone
+    before the first run too (`progress.md` F19, "As #713 builds F19"). Neither change is
     announced and neither moves focus. On a lesson whose check bar shows "Пройти квиз" in place of
     "Проверить" (quiz only, from #36; drawn with mock exam A sample data in `#state-quiz-exam`) the first form is "Попыток пока нет" alone,
     because the long text names a button that is not there (A72-17).
@@ -1375,9 +1384,10 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
     error state: a loaded re-read inserts the new attempt at the top silently, every shown row keeps its
     expanded state and focus stays; a failed re-read keeps the list as it was, unannounced; when the
     history was empty (the first run) a failed re-read shows the error state in the same h3 element (focus
-    on it stays) and writes the history status container once (Accessibility notes). A run that ends while
-    a "Повторить" request is pending: that request, when it loads, is followed by one more background
-    re-read; when it fails, the error state stays. From #36 the check-state re-read after an answered or
+    on it stays) and, from #723, writes the history status container once (Accessibility notes). From #723 a
+    run that ends while a "Повторить" request is pending: that request, when it loads, is followed by one more
+    background re-read; when it fails, the error state stays; until then that run's attempt shows at the next
+    run's end or page load. From #723 the check-state re-read after an answered or
     refused quiz send, and every visibility re-read, carry the history in the same server read (`quiz.md`
     "Requirements for #36" item 11): a quiz attempt record appears at the top silently, in the same render
     as the changed quiz check row, by the same rules as a run's row; a quiz send never ends a run and never
@@ -1397,7 +1407,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | 2 | a finished attempt with no check result | its plain item scrolled into view | the plain item (`tabindex="-1"`) | `#state-history-deep-link-plain` |
   | 3 | an attempt still running; history with earlier attempts or empty | nothing expanded; the run in the check rows and bar; an empty history reads "Попыток пока нет" alone | the h3 "История попыток" | `#state-history-deep-link-running`, `-running-empty`; from #37 `#state-history-cost-deep-link-running` |
   | 4 | any value; the history cannot be read | h3 "История попыток недоступна", "Повторить" | the error h3 | `#state-history-deep-link-error` |
-  | 5 | an id the dashboard does not emit for this lesson (malformed, unknown, another user's, another lesson's); history read | nothing expanded | not moved | `#state-history` loaded with any `attempt` |
+  | 5 | an id the dashboard does not emit for this lesson (malformed, unknown, another user's, another lesson's), and until #723 a quiz attempt record's id; history read | nothing expanded | not moved | `#state-history` loaded with any `attempt` |
   | 6 | any value; the check state cannot be read | the check-state error: h3 "Не удалось загрузить результаты проверок", "Повторить", no check rows, no history section | the error h3 | not drawn (AC113) |
   | 7 | any value; the Проверки tab is not shown (before #35, or no check the platform runs) | the `tab` fallback: Теория, or Задание | not moved | `#state-no-checks`, `#state-m0` |
   | 8 | any value; the URL is not-found way (4), from #220 way (3) or (4) (`ia.md` page inventory) | the not-found page | not moved | `../not-found/prototype.html` |
@@ -1468,16 +1478,16 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | checks empty (before #35 the tab's own empty state; from #35 the history's first empty form) | Попыток пока нет. Нажмите "Проверить", когда будете готовы. |
 | history heading (from #35; also the name of its list) | История попыток |
 | history error heading (from #35) | История попыток недоступна |
-| history status container (hidden, from #35; one case only) | История попыток недоступна |
+| history status container (hidden, from #723; one case only) | История попыток недоступна |
 | history retry (from #35) | Повторить |
-| history empty while the first run disables "Проверить" (from #35) | Попыток пока нет |
+| history empty from the first run's first row in the check list (from #35) | Попыток пока нет |
 | attempt number (from #35) | № N |
 | attempt date and time (from #35; data, format fixed) | D месяца, ЧЧ:ММ ("4 ноября, 14:05") / D месяца ГГГГ, ЧЧ:ММ when not the current year ("28 октября 2025, 13:30") |
 | attempt summary (from #35, first match) | Сбой проверки, попытка не засчитана / Пройдено проверок: N из M; note after "Пройдено проверок: N из M" only, joined with ". ": Проверок с незасчитанной попыткой: N |
 | attempt cost (from #37, joined with ". ") | Потрачено: $N / Потрачено: не меньше $N / Потрачено: нет данных |
 | field joint (hidden where no visible punctuation) | ". " |
 | removed check (from #35) | Этой проверки больше нет в уроке |
-| quiz result in an attempt panel (from #36, in place of a grader message) | Верно C из Q. |
+| quiz result in an attempt panel (from #723, in place of a grader message) | Верно C из Q. |
 | result words in an attempt panel (from #35; the budget variant from #39) | Пройдено / Не пройдено / Время вышло / Время вышло, попытка не засчитана / Ошибка формата, попытка не засчитана / Сбой проверки, попытка не засчитана / Не пройдено: исчерпан бюджет $N |
 | check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
@@ -1547,7 +1557,7 @@ Every string above is in the `ia.md` register (closed sets, page copy "lesson, a
 closed sets "quiz (D2; designed in #70)", "check status", "check row meta", "check row note" and "page alert"
 (the quiz notice), the page copy row "lesson, quiz (F15; #70, from #36)" and the action labels "take the
 quiz" and "open the quiz outcome from the quiz notice". "Верно C из Q." in an open quiz attempt record
-(F19.2, from #36) is the quiz set's, and its "Пройдено" / "Не пройдено" the check status set's (`ia.md`,
+(F19.2, from #723) is the quiz set's, and its "Пройдено" / "Не пройдено" the check status set's (`ia.md`,
 their Where columns). "Идёт проверка" of the set "attempt summary" is the dashboard's only: the history
 lists finished attempts. The letters A, C, I, K, Q, U (and from #517 D, F, P, S, W, X, Y) have one meaning each (`quiz.md` "Placeholders"), and
 every number comes from the server; the page never computes K. Check titles, check ids, grader messages,
@@ -1613,12 +1623,12 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
 - **R2, the history status container (from #35; `ia.md` R2, `progress.md` F19 error states).** A visually
   hidden `role="status"` element with an explicit `aria-live="polite"` (R2, every live container), inside
   the history section, present and empty whenever the section is rendered, before any text is set; never
-  inserted with its text. One case only writes it, once per page view, with "История попыток
-  недоступна": a history re-read after a new record fails while the history was empty (a run's end; from
-  #36 also an answered quiz send or a visibility re-read that finds a record), and the Проверки tab panel
+  inserted with its text. From #723 (until then nothing writes it, `ia.md` FU15) one case only writes it, once per
+  page view, with "История попыток недоступна": a history re-read after a new record fails while the history was empty
+  (a run's end, an answered quiz send or a visibility re-read that finds a record), and the Проверки tab panel
   is shown (one-pane: area "Урок"); otherwise nothing is written and the learner meets the error h3 on
   opening the tab. The text is set no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the check bar's end
-  text is set, or from #36 after the quiz notice text when one was set (after that text when it still
+  text is set, or after the quiz notice text when one was set (after that text when it still
   waits for its own gap), so the run's or the quiz's outcome is read first. The prototype draws the run
   case only (`#state-history-error-after-run`). "Повторить" loading the history empties it without a
   word. It stays empty on a load in the error state (`#state-history-error`, `#state-history-deep-link-error`): the error was there
@@ -1709,7 +1719,7 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   `#state-quiz`, the `#state-quiz-*` states and the two quiz states of the history (`#state-history-quiz`,
   `#state-history-quiz-open`) draw them (`quiz.md` "Release scope"). The attempt history only from #35 (the
   `history-*` and `checks-weak` states; no #69 or #70 state draws it, and `attempt` is ignored before #35);
-  a quiz attempt record in it only from #36 with #35. Before #37: no mentor or hint control, review block,
+  a quiz attempt record in it only from #723. Before #37: no mentor or hint control, review block,
   score line or mentor reason, and no "Разобрать с ментором" in the closed quiz block; from #37 all of them,
   drawn only in the `#state-mentor-*` states (A71-12, one boundary). Before #40 no Редактор tab, Редактор
   panel or editor status container; from #40 all of them, on a lesson with the "Окружение" region, drawn only
@@ -1808,11 +1818,11 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   Backs each) and "Войти снова" `next` matching the selected tab in all 33 / 42 checks.
 - **Evidence, #72 (headless, `plans/72-lesson-check.mjs`, Playwright 1.64.1 Chromium; re-run on the merge
   with #70).** The scripts named here are local design scripts in the git-ignored `plans/` and are not in
-  the repository; the dev testers of #35, #36, #37 and #39 do not run them and re-check the behaviour AC71
-  and AC72 list instead, each in the states of its release. The 29 #72 states (the two quiz states of the
-  history added) loaded at 1280x800, 375x667 and 320x500 (87 loads): selected tab, Квиз tab shown only in
-  the two quiz states, heading, empty text, list names and icons, plain item, expanded rows, open panel
-  words, costs and the quiz line "Верно 4 из 6." (no `pre`), check rows and check bar of the moment, focus
+  the repository; the dev testers of #35, #36, #37, #39 and #723 (the two quiz states of the history) do not
+  run them and re-check the behaviour AC71 and AC72 list instead, each in the states of its release. The 29 #72 states
+  (the two quiz states of the history added) loaded at 1280x800, 375x667 and 320x500 (87 loads): selected tab, Квиз
+  tab shown only in the two quiz states, heading, empty text, list names and icons, plain item, expanded rows, open
+  panel words, costs and the quiz line "Верно 4 из 6." (no `pre`), check rows and check bar of the moment, focus
   on load, history status container, `scrollWidth`; 1099 Cyrillic strings matched against the register;
   58 `F6` cycles; 29 AC13 checks at 375x667 with "Урок" shown; 4 history status transitions (written once,
   150 ms or more after "Урок пройден", focus kept on the h3, emptied by "Повторить", not written again in
@@ -2185,8 +2195,9 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   reads "Не запускалась" and the quiz check row "Ответы не отправлялись" (`quiz.md` "Empty states"); after
   the first quiz send the server counts (failed, passed or closed) it is gone, so it never stands under
   "Неудачных попыток: N"; a send error, which counts nothing, leaves it as it was. From #35 that text is
-  F19's first empty form under the h3 "История попыток" (AC62), and after the first answered send the
-  history lists its record in its place (AC72).
+  F19's first empty form under the h3 "История попыток" (AC62). From #723, after the first answered send
+  the history lists its record in its place (AC72); until then the empty history reads "Попыток пока нет"
+  alone once the quiz has a result (`progress.md` F19, "As #713 builds F19").
 - AC42, send error ("Error states", first bullet; "Focus targets" row 6): a failed send (network, server,
   timeout) with the learner not away focuses "Ответы не отправлены. Попробуйте снова.", right before
   "Отправить ответы", scrolled into view; the answers stay selected and editable; there is no "Повторить";
@@ -2303,7 +2314,8 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
   icons `warning`, `destructive`, `warning`, `destructive`, `warning`, `warning`, `success`; the `ul` is
   labelled by the h3 "История попыток"; the `section` has no accessible name; the year shows only for a
   date of another year ("28 октября 2025, 13:30", but "28 октября, 13:30" in `#state-history-first`); each
-  date is a `<time>` with the ISO value. From #36 the list holds quiz attempt records too (AC72).
+  date is a `<time>` with the ISO value. From #723 the list holds quiz attempt records too (AC72); until then it lists
+  runs only, numbered among every record, so on a lesson with a quiz the first run reads "№ 2" or higher.
 - AC59, summary and icon (from #35, A72-6, A72-8): every row's summary counts its panel: M the results, N
   those reading "Пройдено", the note's N the results whose word contains "попытка не засчитана"; no
   result or only runner errors read "Сбой проверки, попытка не засчитана" (`warning`); all passed
@@ -2315,20 +2327,23 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
 - AC61, panel (from #35, F19.2, F19.3): Enter, Space or a click toggles an attempt's panel and leaves focus
   on its button; the panel lists the results in `lesson.yaml` order, then removed checks by id in `code`
   with "Этой проверки больше нет в уроке" (`#state-history-open`: "№ 3", `cost-estimate`), each with its own
-  word and #69's icon, its grader message verbatim, and for a runner error "Подробности" collapsed; a
+  word and #69's icon, its grader message verbatim, and for a runner error "Подробности" collapsed, also after a
+  switch to Задание and back with the attempt still open; a
   failure after a pass shows its own word ("№ 6": A "Не пройдено" while A's check row reads "Пройдено");
-  no hint; no mentor review before #37 (from #37: AC86); a quiz result (from #36) as AC72.
+  no hint; no mentor review before #37 (from #37: AC86); a quiz result (from #723) as AC72.
 - AC62, empty forms (from #35): with no finished attempt the h3 is followed by "Попыток пока нет. Нажмите
-  "Проверить", когда будете готовы." (`#state-history-empty`) and no `ul`; once the first run makes
-  "Проверить" `aria-disabled` ("Дождитесь окончания проверки" or "Результат проверки ещё не получен") by
-  "Попыток пока нет" alone (`#state-history-empty-running`) until the re-read after that run returns; the
+  "Проверить", когда будете готовы." (`#state-history-empty`) and no `ul`; once the first run's first row is
+  in the check list (the result stream's first event after the start, `checks.md` B4-B7, or a read that finds the
+  run going and gives its rows, B8, B13, B31) by "Попыток пока нет" alone (`#state-history-empty-running`) until
+  the re-read after that run returns; from the press of "Проверить" until that row, the start answer and a 409
+  attach included, the first form stays next to the `aria-disabled` button; the
   first form stays while "Проверить" is disabled for an environment reason or after a refused start;
   neither change is announced or moves focus.
-- AC63, attempt deep link (from #35): each row 1-10 of the "Attempt deep link" table in Interactions shows
-  what it says and moves focus once, on load, to the target it names, at 1280 and 375 px (one-pane: area
-  "Урок" in rows 1-6), each prototype state by the tester of its release (the "from #37" states of rows 1
-  and 3 by the #37 tester, the others by the #35 tester); in rows 5-10 nothing is expanded; focus is not
-  moved in rows 5, 7 and 8, moves once, on load, to the check-state error h3 in row 6 (AC113), and rows 9 and 10
+- AC63, attempt deep link (from #35): each row 1-10 of the "Attempt deep link" table in Interactions (a quiz attempt
+  record's id is row 5 until #723) shows what it says and moves focus once, on load, to the target it names, at 1280
+  and 375 px (one-pane: area "Урок" in rows 1-6), each prototype state by the tester of its release (the "from #37"
+  states of rows 1 and 3 by the #37 tester, the others by the #35 tester); in rows 5-10 nothing is expanded; focus is
+  not moved in rows 5, 7 and 8, moves once, on load, to the check-state error h3 in row 6 (AC113), and rows 9 and 10
   follow their own rules; a background re-read and "Повторить" never apply `attempt` again; `?tab=checks` with no `attempt`
   (a "Где трудно" row, `#state-checks-weak`) selects Проверки, expands nothing and moves no focus.
 - AC64, error state (from #35, R2 row "lesson attempt history"): when the history cannot be read and the
@@ -2343,17 +2358,19 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
   shown; otherwise focus stays where the learner put it and nothing is announced, because the error is
   unchanged on screen and a load that succeeds is page content ([retry focus guard](../../flows/ia.md#retry-focus-guard), `ia.md` R2).
 - AC65, history status container (from #35): present and empty in every state that renders the section,
-  never inserted with its text, `role="status"` with an explicit `aria-live="polite"` (`ia.md` R2); written
-  exactly once per page view, with "История попыток недоступна", only when a re-read after a new record
-  (a run's end; from #36 also an answered quiz send or a visibility re-read that finds a record) fails
+  never inserted with its text, `role="status"` with an explicit `aria-live="polite"` (`ia.md` R2); from #723 (until
+  then never written: the error h3 and "Повторить" show unannounced) written exactly once per page view, with "История
+  попыток недоступна", only when a re-read after a new record
+  (a run's end, an answered quiz send or a visibility re-read that finds a record) fails
   while the history was empty and the Проверки panel is shown, at least `CHECK_STATUS_TEXT_GAP_MS` after
-  the check bar's end text (from #36: or after the quiz notice text, when one was set); focus on the h3 stays (the same
+  the check bar's end text (or after the quiz notice text, when one was set); focus on the h3 stays (the same
   element); "Повторить" that loads empties it silently; it stays empty on a load in the error state.
 - AC66, run end (from #35): a run's end (B19, B14, B17, B9, B10) re-reads the history in the background
   outside the error state; the new attempt appears at the top, rows keep their expanded state, focus stays,
-  nothing is announced by the history; a failed re-read of a list changes nothing; B11 does not re-read; a
-  run that ends while "Повторить" is pending gets one more re-read after that request loads. From #36 the
-  same holds for the re-read after an answered quiz send (AC72).
+  nothing is announced by the history; a failed re-read of a list changes nothing; B11 does not re-read; from #723 a
+  run that ends while "Повторить" is pending gets one more re-read after that request loads (until then its
+  attempt shows at the next run's end or page load), and the same holds for the re-read after an answered quiz
+  send (AC72).
 - AC67, cost (from #37): an attempt row shows "Потрачено: $N" (or "не меньше $N", "нет данных", ADR-0007
   item 11) only when the attempt holds anything that spends; an attempt of free checks only shows no cost;
   a panel item shows "Стоимость попытки: $N" only for a result that spends and reports one
@@ -2368,30 +2385,32 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
   error state, else each attempt's button newest first and inside an open panel its "Подробности", before
   the next attempt; Shift+Tab goes back; the plain item is skipped; `F6` lands as in the landing table in
   every #72 state of the release under test (the untagged rows of "States of the attempt history" from #35,
-  the rows tagged "(from #37)" from #37, the one tagged "(from #39)" from #39, the two tagged "(from #36)"
-  from #36 with #35); the deep-link focus target shows the inset `:focus-visible` ring.
+  the rows tagged "(from #37)" from #37, the one tagged "(from #39)" from #39, the two tagged "(from #723)"
+  from #723); the deep-link focus target shows the inset `:focus-visible` ring. The full Tab and `F6` sweep of
+  every #35 state is still to be run in #723.
 - AC70, history copy (from #35): every string of the section and its panels is from the `ia.md` row
   "lesson, attempt history (F19; #72)", the sets "attempt summary", "cost", "check status" and, for a quiz
-  result from #36, "Верно C из Q." of the set "quiz", or data
+  result from #723, "Верно C из Q." of the set "quiz", or data
   (titles, ids, grader messages, raw errors, dates); the Copy table rows of the release under test equal
   the app strings (a row tagged "from #37" or "from #39", or that part of a row, is checked from that
   release; before it the string does not appear).
 - AC71, history behaviour across states (from #35; each state from the release its row is tagged with):
   the design scripts of Accessibility notes, "Evidence", are local and not in the repository; the dev
-  tester of each release asserts the same behaviour in the app, at 1280, 375 and 320 px, in the states of
+  tester of each release asserts the same behaviour in the app, at 1280, 375 and 320 px (#713 checked the list at
+  320 px only; the full 320 px sweep is still to be run in #723), in the states of
   "States of the attempt history" that release ships: the #35 tester in the untagged rows
   (`history-empty` to `history-error` and `checks-weak`), the #37 tester also in the six rows tagged
   "(from #37)" (`history-cost`, `-cost-deep-link-4` .. `-7`, `-cost-deep-link-running`,
   `-cost-at-least-deep-link-4`, `-cost-no-data-deep-link-4`), the #39 tester also in
-  `history-cost-budget`, the #36 tester (with #35 shipped) also in the two rows tagged "(from #36)"
+  `history-cost-budget`, the #723 tester also in the two rows tagged "(from #723)"
   (`history-quiz`, `history-quiz-open`). In each: the selected tab, the h3 text, the empty text, the
   buttons' names, the plain item's text and the icons (AC58, AC59, AC60), the expanded row and its panel,
   focus on load (deep-link table), the history status container (Accessibility notes, F19), the `F6` cycle
   and AC13 with "Урок" shown, no horizontal scroll, and that no control changes the tab or the query except
   a tab, "Открыть результаты" and from #36 "Пройти квиз", `attempt` kept. Each of these breaks fails the app test: a deep-link focus target removed,
-  a zero history text gap, a wrong row icon, the plain item without `tabindex="-1"`, "Повторить" focusing
+  from #723 a zero history text gap, a wrong row icon, the plain item without `tabindex="-1"`, "Повторить" focusing
   "Проверить", and the container written twice.
-- AC72, quiz attempt record (from #36 with #35; `progress.md` A72-17, `quiz.md` "Requirements for #36"
+- AC72, quiz attempt record (from #723; `progress.md` A72-17, `quiz.md` "Requirements for #36"
   item 11): every answered quiz send (failed, passed or closing) adds exactly one record to the history,
   numbered "№ N" among the lesson's records by `started_at` (a running run keeps its number, so the list may
   skip it until it ends); a refused send and a repeated client attempt id add none. Its row reads "№ N", the
@@ -2805,7 +2824,9 @@ Alert and "Войти снова" the same elements as before the press (referen
 The announcer log is a `MutationObserver` with timestamps on the `role="alert"` container of "Уведомления" and on the
 status bar's `role="status"` container: with the re-set it shows the alert's text set twice, with F2.1 first shown at
 the 401 once. Each check with a 401 runs both F2.1 cases. FU38 (#557) built the re-set and sends its report
-from the check bar; a re-set clause of another row is expected to fail until that row's press sends the report: B37, B38 and "Продолжить работу" with #486 (FU39), B36 with no issue yet; each check names what else it waits for.
+from the check bar; a re-set clause of another row is expected to fail until that row's press sends the report: B37,
+B38 and "Продолжить работу" send it since #569 (FU39 item 4; their lock and pressed-state text came with #486,
+the kept connection with #570); B36 has no issue yet; each check names what else it waits for.
 - AC116, a quiz send answered 401 (B36, `quiz.md` "Sending", "Session expired while answering"; from #36): Квиз
   shown, every question answered, "Отправить ответы" pressed (click, then in a second run Enter), the send answered 401.
   The busy state and the lock end as at every answer; the button reads "Отправить ответы", `aria-disabled="true"`,
@@ -2828,15 +2849,14 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   with "Сбросить рабочую папку", "Сбросить" in the dialog: "Создаём окружение" from the press, then as (a); focus on
   "Действия", where the dialog returned it; `marker.txt` still there. (c) The restart answered as usual and the ticket
   that opens the new session answered 401: the environment was restarted, so the bar keeps the text it shows then
-  (`lesson-environment.md` A108-7), and both items are `aria-disabled` "Сначала войдите снова" as in (a). Expected to
-  fail until #486 (FU39).
+  (`lesson-environment.md` A108-7); F2.1 shows, or the re-set runs; both items are `aria-disabled` "Сначала войдите
+  снова" as in (a).
 - AC118, the notes after a restart or reset answered 401 (A456-2; from #486): (a) with an agent API key set, after a
   reset that succeeded, the bar shows "Окружение работает" with "Рабочая папка сброшена" (`#state-reset-done`); a second reset answered 401 ends
   on "Окружение работает" without "Рабочая папка сброшена". (b) With an agent API key set, after the recreated note
   ("Рабочая папка не найдена, создано новое окружение из исходных файлов урока.", `#state-volume-recreated`), a restart answered 401 ends on
   "Окружение работает" without it. (c) With no agent API key (the key note shown, `#state-api-key`), a restart
-  answered 401 ends on "Окружение работает" with the key note. In none does "Запуск идёт дольше обычного" show. Expected
-  to fail until #486 (FU39).
+  answered 401 ends on "Окружение работает" with the key note. In none does "Запуск идёт дольше обычного" show.
 - AC119, the Терминал panel while a restart or reset is pending (A456-3; from #486): the environment running and the
   terminal attached, the restart (then in a second run the reset) held 3 s by the fixture. Per frame from the press to
   the answer: the Терминал tab panel has no `aria-busy="true"` and the cursor is not hidden by the call; the status bar
@@ -2844,8 +2864,8 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   the call answered 401, and in a third run answered 409 (a run going, F11 error states), the terminal's WebSocket
   object is the same before the press and after the answer, and no new terminal connection is made. With the call
   answered as usual: F8.2 (the panel `aria-busy`, the cursor hidden) until the new session attaches, and the shell where
-  `echo pending` ran has ended (the accepted cost, A456-3). Expected to fail until #486 (FU39): today the connection
-  is dropped at the press.
+  `echo pending` ran has ended (the accepted cost, A456-3). The 409 and reset runs have no e2e fixture yet; #717
+  covers the restart answered 401.
 - AC120, the current state at the answer (A456-2, A456-3; from #486): the restart held as in AC119. (a) During the
   call the fixture drops the terminal connection and holds its reconnect: the call answered 401 ends with the status
   bar on "Соединение с терминалом потеряно. Переподключаемся...", not on "Окружение работает", and "Проверить" as in
@@ -2853,7 +2873,7 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   "Терминал открыт в другой вкладке." without "Открыть здесь", "Проверить" as in `#state-taken-over`. (c) The restart
   pressed while reconnecting (`#state-reconnecting`), the connection attached during the call, no agent API key: the
   call answered 401 ends on "Окружение работает" with the key note. In each the status text comes no sooner than
-  `CHECK_STATUS_TEXT_GAP_MS` after the alert's text. Expected to fail until #486 (FU39).
+  `CHECK_STATUS_TEXT_GAP_MS` after the alert's text.
 - AC121, a restart or reset refused because a run is going (409, F11 error states; from #486): the environment running
   with an agent API key set and the terminal attached, this page idle (no run it started or follows, so both "Действия"
   items enabled). A run is started on the same lesson elsewhere (#34 lock, `lesson-environment.md` F11 error states "A
@@ -2868,12 +2888,11 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   `aria-disabled` "Дождитесь окончания проверки"), focus on "Действия"; the terminal's WebSocket object is the same
   before the press and after the answer; the Терминал panel is never `aria-busy` from the press to the answer; the status
   bar shows the text of the current state at the answer, "Окружение работает" here, with no reset note and no
-  recreated note. Expected to fail until #486 (FU39): today the connection is dropped at the press and opened again at
-  the refusal.
+  recreated note.
 - AC122, a restart or reset whose start fails (F8 error states; every release): the call answered with a start
   failure: "Не удалось запустить окружение." with "Повторить" and no "Подробности" (`#state-start-failed`), or the
   Docker or image text of `#state-docker-down` and `#state-image-missing` for those codes; focus as F8 error states say.
-  No 401 and no F2.1 is involved; the check holds today and must still hold after #486.
+  No 401 and no F2.1 is involved; the check holds today (after #570).
 - AC123, a status bar action answered 401 (B38, `checks.md` B38; from #486): each action from its state, its request
   answered 401: "Повторить" from `#state-start-failed` and from `#state-docker-down` (the start), "Запустить снова"
   from `#state-stopped` (the start), "Переподключиться" from `#state-reconnect-failed` (the ticket), "Открыть здесь"
@@ -2885,20 +2904,19 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   "Проверить" has that state's reason ("Сначала запустите окружение" for the start failures and the stopped
   environment; enabled, with no reason, after the other three). After "Повторить" and "Запустить снова", "К окружению" is back right after "Проверить" (B22 removed it
   at the press) and focus is not moved to or from it. The start answered as usual and the ticket after it answered
-  401: the bar keeps "Окружение работает" and "К окружению" does not come back. Expected to fail until #486 (FU39).
+  401: F2.1 shows, or the re-set runs; the bar keeps "Окружение работает" and "К окружению" does not come back.
 - AC124, "Продолжить работу" answered 401 (F10 error states; from #486): the idle warning shown (a short warning time
   in the fixture), "Продолжить работу" pressed (click, then Enter), the activity call answered 401, and in a second run
   the activity call answered as usual and the read after it answered 401. The warning goes at the press and focus moves
   as AC30 says; F2.1 shows, or the re-set runs; nothing else changes on the page and no further focus move is made.
-  Expected to fail until #486 (FU39).
 - AC125, the two live texts in a screen reader (`ia.md` R2 "Two live texts from one 401"; from #486; manual, results
-  recorded in the PR of #486): VoiceOver with Safari and NVDA with Firefox, each with the cases: the restart answered
+  recorded in #738): VoiceOver with Safari and NVDA with Firefox, each with the cases: the restart answered
   401 (B37) and "Повторить" from `#state-start-failed` answered 401 (B38, an action whose activation moved focus to
   "Действия"), each once with F2.1 shown at the press and once with F2.1 first shown at the 401. Passes when, in every
   run, the alert "Сессия закончилась. Файлы в рабочей папке сохранены." is heard in full and first, and the status
   text comes after it; the announcer log shows the status text set no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the
   alert's text. A status text not spoken is recorded and accepted (it stays readable in the status bar, `F6` to
-  "Окружение"); an alert not spoken or cut off fails. Expected to fail until #486 (FU39); the re-set came with #557 (FU38).
+  "Окружение"); an alert not spoken or cut off fails. Not yet run; the re-set came with #557 (FU38).
 - AC126, views (#517, "Views and navigation (#517)"): one question per view; "Назад" not rendered on question 1,
   "Далее" reads "К отправке" on question Q; every view change moves focus as Interactions "Views and
   navigation (#517)" says; the navigator and the review switch take one Tab stop each and answer the keys
@@ -2964,7 +2982,7 @@ from the check bar; a re-set clause of another row is expected to fail until tha
    panel"), and the field joint is `.sr-only-inline`, which adds no space to a name from content. The
    history status container's timing (one text gap after the check bar's end text) stays page script; it
    reads the gap from `window.proto.statusTextGapMs`. A quiz result's "Верно C из Q." is a `p.text-sm` in
-   the result `li` (from #36), drawn with the composition's existing spacing.
+   the result `li` (from #723), drawn with the composition's existing spacing.
 9. **Questions handed to other tasks (`ia.md` FU13, numbered FU9 before the merge with #70), still open on
    `main`:** Q4 (#69, #39, the word of a budget-spent result reported not counted; until then it is left out
    of the summary note), Q5 (#69, the tab's own empty text during the first run before #35, open for a
@@ -2994,7 +3012,8 @@ from the check bar; a re-set clause of another row is expected to fail until tha
     held and then goes silent), Q2 (#410, summaries 1, 2 and 3 on every return for a run the server will not
     finish), Q3 (#408, #409, #410, who builds B28-B35; since #456 B35 is a row of `ia.md` R2 "A press answered
     401", and its reason came with #458 and its re-set with #557, FU38), Q4 closed by #444 (`checks.md` B35). The other rows of that
-    rule have their builders: B36 #36, B37 and B38 #486 (FU39), so #456 adds no open question here.
+    rule have their builders: B36 #36, B37 and B38 #486, #570 and #569 (FU39). B36's press report has no issue
+    yet; #456 adds no other open question here.
 15. **ADR items of #517 (contract change, Stepan approves), not blocking: each piece shows only when its
     field exists.** (1) `timeLimitMinutes` on the quiz check, a server attempt `startedAt`, when a new
     attempt's clock starts after a failed one, clock skew between server and browser; (2) quiz `domains[{id,
