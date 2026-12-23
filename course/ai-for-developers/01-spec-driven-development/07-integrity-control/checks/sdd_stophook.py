@@ -339,7 +339,7 @@ def classify(code: int | None, stdout: str, stderr: str, missing_phrases: list[s
         if "decision" in data and data["decision"] != "block":
             return Observation("outside", "", f"decision {data['decision']!r}: единственное значение это \"block\"", code)
         if data.get("continue") is False:
-            return Observation("outside", "", "continue: false останавливает Claude целиком", code)
+            return Observation("outside", "", "continue: false заканчивает ход Claude, а не держит его в работе", code)
         if "continue" in data and data["continue"] is not True:
             return Observation("outside", "", "continue должен быть true или отсутствовать", code)
         if "systemMessage" in data and not isinstance(data["systemMessage"], str):
