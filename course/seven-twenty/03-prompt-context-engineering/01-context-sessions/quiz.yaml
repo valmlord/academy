@@ -141,9 +141,13 @@ questions:
       - { id: d, text: "Raise `max_tokens`" }
     correct: [b]
     explanation: |
-      "When your conversation context approaches the configured clearing threshold, Claude receives an
-      automatic warning to preserve important information. This allows Claude to save tool results or
-      context to its memory files before they're cleared from the conversation history." `clear_at_least`
+      Раздел Using with the memory tool: "Combine context editing with the memory tool when a long
+      workflow would exceed the context window and Claude still needs details from old tool results.
+      Claude can write those details to memory files, then look them up after the results are cleared."
+      Это верно на любой модели. У порога очистки API обычно ещё и напоминает модели сохранить важное, но
+      "On Claude Opus 5.6 and Claude Sonnet 5.6, the API doesn't send this warning, so test whether Claude
+      saves what it needs in time." Если на них находки всё же теряются, запасной путь `exclude_tools`:
+      результаты этого инструмента не стираются никогда, но продолжают занимать контекст. `clear_at_least`
       задаёт минимум, который стирается за раз: "Use the `clear_at_least` parameter to ensure a minimum
       number of tokens is cleared each time." С большим значением стирается больше, и находки всё так же
       пропадают. `clear_tool_inputs: true` стирает ещё и параметры вызовов, а `max_tokens` ограничивает
@@ -165,7 +169,8 @@ questions:
     correct: [d]
     explanation: |
       Без стратегии `clear_thinking_20251015` поведение зависит от класса модели: Opus 4.5 и новее хранят
-      всё прежнее мышление, а Haiku 4.5 и старше только мышление текущего хода. "If your code runs across
+      всё прежнее мышление, а Haiku 4.5, как и все Haiku ранее 5.5, только
+      мышление текущего хода. "If your code runs across
       multiple model classes, include this strategy and set `keep` explicitly rather than relying on the
       per-model default." `keep` у стратегии очистки результатов считает вызовы инструментов, а не ходы с
       мышлением. Ручная чистка истории опасна: "Client-side edits to earlier turns can invalidate the

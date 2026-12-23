@@ -98,7 +98,7 @@ questions:
     correct: [c]
     explanation: |
       "Whether the API accepts a prefill depends on the model, not on the API version": Claude 4.5 и
-      старше его принимают, остальные модели возвращают 400, и старая версия API это не меняет. Заголовка,
+      ранее (из не выведенных из эксплуатации) его принимают, остальные модели возвращают 400, и старая версия API это не меняет. Заголовка,
       возвращающего prefill, нет. Замена из раздела Alternatives to a prefill: правило начала ответа в
       system prompt, а "Unlike a prefill, a system prompt instruction doesn't guarantee how the response
       starts, so check the response's text in your code." Маленький `max_tokens` обрежет письмо, а не
@@ -122,8 +122,9 @@ questions:
     explanation: |
       "In `2026-10-21`, a request that sends `temperature`, `top_p`, or `top_k` returns a 400 error, even
       at the parameter's default value", и "No other setting replaces it". Остаются средства
-      согласованности со страницы Increase output consistency: structured outputs с `enum` дают
-      гарантированно допустимую метку, примеры ("Constrain with examples") выравнивают выбор, а eval
+      согласованности со страницы Increase output consistency: structured outputs с `enum` сводят метку к
+      значениям из схемы (на Opus 5.6 и Sonnet 5.6 в точности, на моделях 5.5 и ранее регистр может
+      отличаться, поэтому там код сравнивает метку без учёта регистра), примеры ("Constrain with examples") выравнивают выбор, а eval
       показывает, стало ли лучше. Двойной запрос удваивает цену и не делает метку согласованной, а фраза
       про temperature в промпте параметром не является.
       До `2026-10-21` (и на моделях, которые принимали другие значения): низкий `temperature` делал вывод
