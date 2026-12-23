@@ -18,15 +18,23 @@
 segments".
 
 Ключевое правило записи: "Cache writes occur only at your breakpoint." Точка записывает одну
-запись, хэш префикса до этого блока. При следующем запросе система смотрит назад от точки не
-дальше 20 блоков ("The lookback window is 20 blocks") и ищет записи, которые уже сделали прошлые
-запросы. Стабильный текст перед точкой сам по себе не кэшируется.
+запись, хэш префикса до этого блока. При следующем запросе система идёт назад от каждой точки и
+ищет записи, которые уже сделали прошлые запросы: "The lookback window is 20 blocks." Проверяется
+не больше 20 позиций, и сама точка считается первой. Если в этом окне совпадения нет, поиск
+останавливается (или продолжается от другой, более ранней явной точки, если она есть). Стабильный текст
+перед точкой сам по себе не кэшируется.
+
+Что считается позицией, на Claude API уточнено: серия подряд идущих блоков `tool_use` это одна
+позиция, и серия подряд идущих `tool_result` тоже. Поэтому ход с множеством параллельных вызовов
+инструментов сам по себе не выталкивает запись прошлого запроса из окна. Для других платформ
+документация этого правила не описывает.
 
 Два способа включить:
 
 - **Автоматический**: одно поле `cache_control` на верхнем уровне запроса. "The system
   automatically applies the cache breakpoint to the last cacheable block and moves it forward as
-  conversations grow." Pricing называет его "the recommended starting point for most use cases".
+  conversations grow." Совет из Best practices на той же странице: "Start with automatic caching
+  for multi-turn conversations."
 - **Явный**: `cache_control` на отдельных блоках. Всего "up to 4 cache breakpoints";
   автоматическая точка занимает один из четырёх слотов.
 
@@ -67,15 +75,25 @@ segments".
 
 Слова "rolling" в документации нет. В терминах этого модуля "rolling breakpoint" из гайда это
 автоматическая точка, которая каждый ход переезжает на последний блок. Она работает, пока
-"each turn adds fewer than 20 blocks". Если ход добавляет больше, нужно "Add a second breakpoint
-closer to that position from the start".
+"each turn adds fewer than 20 blocks" (на Claude API серия подряд идущих `tool_use` или
+`tool_result` считается одним блоком-позицией). Если ход добавляет больше, нужно "Add a second
+breakpoint closer to that position from the start".
 
 ## Лимиты и TTL
 
-Минимальная длина кэшируемого префикса зависит от модели: 512 токенов на Fable 5.x, Mythos 5.x,
-Opus 5.5, Opus 5, Sonnet 5.5 и Haiku 5.5; 1,024, 2,048 или 4,096 на более старых. Короче
-минимума "processed without caching, and no error is returned": нули в полях кэша и никакой
-ошибки.
+Минимальная длина кэшируемого префикса зависит от модели (таблица Cache limitations):
+
+| Минимум | Модели |
+|---|---|
+| 512 токенов | Fable 5.2, 5.1 и 5; Mythos 5.2, 5.1 и 5; Opus 5.6, 5.5 и 5; Sonnet 5.6 и 5.5; Haiku 5.5 |
+| 1,024 | Opus 4.8, Opus 4.1, Sonnet 5, Sonnet 4.6 |
+| 2,048 | Mythos Preview, Opus 4.7 |
+| 4,096 | Opus 4.6, Opus 4.5, Haiku 4.5 |
+
+Обратите внимание: Sonnet 5 в группе 1,024, а не 512. Эти минимумы действуют на Claude API, Claude
+Platform on AWS, Google Cloud (Google managed) и Microsoft Foundry; у Bedrock свои. Короче
+минимума: "The API processes a prompt below the minimum without caching it, even if you mark it
+for caching, and returns no error." В `usage` это нули в обоих полях кэша.
 
 TTL по умолчанию 5 минут, и он "refreshed for no additional cost each time the cached content is
 used". Есть 1 час: `"cache_control": {"type": "ephemeral", "ttl": "1h"}`. Запись на 1 час должна
@@ -92,19 +110,21 @@ used". Есть 1 час: `"cache_control": {"type": "ephemeral", "ttl": "1h"}`.
 |---|---|
 | Запись на 5 минут | 1.25x |
 | Запись на 1 час | 2x |
-| Чтение | 0.1x на большинстве моделей; 0.05x на Opus 5.5 и Sonnet 5.5; 0.025x на Fable 5.2 и 5.1 |
+| Чтение | 0.1x на большинстве моделей (в том числе на Fable 5 и Mythos 5); 0.05x на Opus 5.6, Opus 5.5, Sonnet 5.6 и Sonnet 5.5; 0.025x на Fable 5.2 и 5.1 и Mythos 5.2 и 5.1 |
 
-Окупаемость: запись на 5 минут "after one cache read", на 1 час "after two cache reads". Цена
+Окупаемость: "The 5-minute cache saves money after one read, and the 1-hour cache after two." Цена
 чтения от TTL не зависит. Множители складываются со скидкой Batch (урок 4).
 
 ## Что сбрасывает кэш
 
-Таблица "What invalidates the cache":
+Выдержка из таблицы "What invalidates the cache" (в ней есть ещё строки про результаты, которые
+передают в запросы с thinking, и про отброшенные блоки thinking):
 
 | Что изменилось | Что теряется |
 |---|---|
 | Определения инструментов (имена, описания, параметры) | весь кэш: tools, system, messages |
 | Включение web search или citations | system и messages |
+| Переключение между `speed: "fast"` и стандартной скоростью | system и messages |
 | `tool_choice` | только messages |
 | Добавили или убрали картинки | только messages |
 | Настройки thinking (режим, `budget_tokens`) | messages всегда; tools и system на части моделей |
@@ -121,7 +141,8 @@ used". Есть 1 час: `"cache_control": {"type": "ephemeral", "ttl": "1h"}`.
 
 "total_input_tokens = cache_read_input_tokens + cache_creation_input_tokens + input_tokens".
 
-Ещё два факта. Кэш не делится между организациями, а на Claude API ещё и между workspace.
+Ещё два факта. Кэш не делится между организациями, а на Claude API, Claude Platform on AWS и
+Microsoft Foundry ещё и между workspace.
 Кэшированные токены по-прежнему занимают контекстное окно (урок 1).
 
 ## Расчёт для ассистента выплат
@@ -144,7 +165,9 @@ used". Есть 1 час: `"cache_control": {"type": "ephemeral", "ttl": "1h"}`.
 - Меняющееся значение внутри кэшируемого префикса: дата в system prompt, имя пользователя в
   описании инструмента.
 - Считать кэш сломанным, когда префикс короче минимума.
-- Менять `tool_choice` или effort между ходами и ждать попаданий по сообщениям.
+- Менять `tool_choice` или effort на верхнем уровне запроса между ходами и ждать попаданий по
+  сообщениям. На моделях с effort на уровне сообщения смена effort в сообщении `role: "system"`
+  внутри `messages` кэшированный префикс не трогает.
 - Ставить 1 час там, где запросы идут чаще раза в 5 минут.
 
 ## Что в квизе
