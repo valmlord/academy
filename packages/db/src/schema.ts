@@ -1,9 +1,10 @@
 /**
  * Schema v1 (ADR-0007). One FK chain users -> enrollments -> lesson_progress -> {attempts ->
- * {check_results, mentor_reviews}, check_closures}, every FK ON DELETE CASCADE. Lessons are referenced by
- * (course_id, lesson_id) from course/ (ADR-0001), never through a lessons table. Every constraint and
- * index is named, so a later migration can drop or replace it by name. Column names are explicit
- * snake_case (no `casing` option), which survives the Drizzle 1.0 upgrade.
+ * {check_results, mentor_reviews}, check_closures}, every FK ON DELETE CASCADE. `account_deletions`
+ * stands outside the chain, with no FK (#78). Lessons are referenced by (course_id, lesson_id) from
+ * course/ (ADR-0001), never through a lessons table. Every constraint and index is named, so a later
+ * migration can drop or replace it by name. Column names are explicit snake_case (no `casing` option),
+ * which survives the Drizzle 1.0 upgrade.
  */
 import type { Check } from "@academy/lesson-schema";
 import { sql } from "drizzle-orm";
@@ -131,6 +132,19 @@ export const verifications = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("verifications_identifier_idx").on(t.identifier)],
+);
+
+/**
+ * One row per account whose deletion has started (#78, ADR-0007 item 6 as amended by #78). No FK to
+ * users: the row must outlive the user row, and the cascade would delete it with that row.
+ */
+export const accountDeletions = pgTable(
+  "account_deletions",
+  {
+    userId: text("user_id").primaryKey(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("account_deletions_user_id_check", sql`${t.userId} <> ''`)],
 );
 
 export const enrollments = pgTable(

@@ -64,12 +64,12 @@ const EVERY_KEY_THEN_TRANSCRIPTS = [
   `removeTranscripts ${USER_ID}`,
 ];
 
-describe("removeBeforeDelete", () => {
+describe("removeAll", () => {
   it("removes every lesson key of every course, drafts included, then the transcripts", async () => {
     makeBrokenCourseReadable(fixture);
     const { files, calls, lines } = harness({});
 
-    const removed = await files.removeBeforeDelete(USER_ID);
+    const removed = await files.removeAll(USER_ID);
 
     expect(removed).toBe(true);
     expect(calls).toEqual(EVERY_KEY_THEN_TRANSCRIPTS);
@@ -82,21 +82,21 @@ describe("removeBeforeDelete", () => {
       remove: (key) => (key.lessonId === "first-lesson" ? { kind: "busy" } : { kind: "removed" }),
     });
 
-    const removed = await files.removeBeforeDelete(USER_ID);
+    const removed = await files.removeAll(USER_ID);
 
     expect(removed).toBe(false);
     expect(calls).toEqual(EVERY_KEY_THEN_TRANSCRIPTS.slice(0, 2));
-    expect(lines).toEqual(["web: account delete refused: workspace busy"]);
+    expect(lines).toEqual(["web: account files not removed: workspace busy"]);
   });
 
   it("refuses without a request when one course cannot be read", async () => {
     const { files, calls, lines } = harness({});
 
-    const removed = await files.removeBeforeDelete(USER_ID);
+    const removed = await files.removeAll(USER_ID);
 
     expect(removed).toBe(false);
     expect(calls).toEqual([]);
-    expect(lines).toEqual(["web: account delete refused: course content unreadable"]);
+    expect(lines).toEqual(["web: account files not removed: course content unreadable"]);
   });
 
   it("refuses without a request when the course root cannot be read", async () => {
@@ -107,22 +107,22 @@ describe("removeBeforeDelete", () => {
       }),
     });
 
-    const removed = await files.removeBeforeDelete(USER_ID);
+    const removed = await files.removeAll(USER_ID);
 
     expect(removed).toBe(false);
     expect(calls).toEqual([]);
-    expect(lines).toEqual(["web: account delete refused: course content unreadable"]);
+    expect(lines).toEqual(["web: account files not removed: course content unreadable"]);
   });
 
   it("refuses when the transcripts are not removed", async () => {
     makeBrokenCourseReadable(fixture);
     const { files, calls, lines } = harness({ removeTranscripts: () => ({ kind: "docker-down" }) });
 
-    const removed = await files.removeBeforeDelete(USER_ID);
+    const removed = await files.removeAll(USER_ID);
 
     expect(removed).toBe(false);
     expect(calls).toEqual(EVERY_KEY_THEN_TRANSCRIPTS);
-    expect(lines).toEqual(["web: account delete refused: transcripts docker-down"]);
+    expect(lines).toEqual(["web: account files not removed: transcripts docker-down"]);
   });
 });
 

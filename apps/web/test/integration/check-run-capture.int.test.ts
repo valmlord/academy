@@ -1,5 +1,9 @@
 import type { Database } from "@academy/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  isAccountDeletionStarted,
+  recordAccountDeletionStart,
+} from "@/lib/account/deletion-record";
 import { type DriverOutcome, launchCheckRun, type RunHandle } from "@/lib/check-run/driver";
 import type { CheckRunLog, CheckRunLogRecord } from "@/lib/check-run/log";
 import { CheckRunRegistry } from "@/lib/check-run/registry";
@@ -363,7 +367,9 @@ describe("a transcript capture whose path is not stored", () => {
       await s.db.rows(statement);
     }, STORED);
 
-    await captureAfterRun(s.db.db, { ...s.run, ...captured }, s.deps.log, port, "finished");
+    await captureAfterRun(s.db.db, { ...s.run, ...captured }, s.deps.log, port, "finished", (id) =>
+      isAccountDeletionStarted(s.db.db, id),
+    );
 
     expect(port.requests).toHaveLength(1);
     expect(Object.values(await paths(s.db))).toEqual(left);
@@ -403,6 +409,18 @@ describe("a transcript capture whose path is not stored", () => {
     expect(refused).toEqual(row.refused);
     expect(port.requests).toHaveLength(1);
     expect(await paths(s.db)).toEqual({ [s.run.attemptId]: null });
+  });
+
+  it("I-cap-10 sends no capture for a finished run while the user's account deletion record exists", async () => {
+    const s = await startRun(await fresh());
+    await recordAccountDeletionStart(s.db.db, USER_ID);
+    const port = scriptedCapture([STORED]);
+
+    await expectCaptured(await launch(s, port));
+
+    expect(port.requests).toEqual([]);
+    expect(await paths(s.db)).toEqual({ [s.run.attemptId]: null });
+    expectLogged(s, [{ event: "capture-skipped-deletion", ...IDS }]);
   });
 });
 

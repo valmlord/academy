@@ -5,7 +5,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { z } from "zod";
 import type { PublicOrigin } from "../../server/public-origin.ts";
-import type { AccountFiles } from "../account/files";
+import type { AccountDeletion, DeleteRefusal } from "../account/deletion";
 import type { MailSender } from "../mail/sender";
 import type { AuthLog } from "./logger";
 
@@ -25,7 +25,7 @@ export interface AuthOptionsInput {
   log: AuthLog;
   publicOrigin: PublicOrigin | null;
   mail: MailSender;
-  accountFiles: AccountFiles;
+  accountDeletion: AccountDeletion;
 }
 
 // The built-in sign-in rule's numbers: /delete-user checks a password, and Better Auth gives it only the default 100
@@ -45,14 +45,19 @@ const refuseDeleteWithoutPassword = createAuthMiddleware(async (ctx) => {
   });
 });
 
-// Thrown by beforeDelete, which Better Auth runs before it deletes any row.
-function userFilesNotRemoved(): APIError {
-  return new APIError("SERVICE_UNAVAILABLE", {
+// Thrown by beforeDelete, which Better Auth runs before it deletes any row; every code answers 503 and the account
+// page shows its server error for each (lib/auth-outcome.ts rule 5).
+const DELETE_REFUSALS: Readonly<Record<DeleteRefusal, { code: string; message: string }>> = {
+  "not-recorded": {
+    code: "DELETION_NOT_RECORDED",
+    message: "the account deletion could not be recorded; nothing was deleted",
+  },
+  "files-kept": {
     code: "USER_FILES_NOT_REMOVED",
     message:
       "the account's working folders or transcripts could not be removed; nothing was deleted",
-  });
-}
+  },
+};
 
 /** The one Better Auth configuration of the app, shared by the server, the seed and the tests. */
 export function createAuthOptions({
@@ -61,7 +66,7 @@ export function createAuthOptions({
   log,
   publicOrigin,
   mail,
-  accountFiles,
+  accountDeletion,
 }: AuthOptionsInput): BetterAuthOptions {
   return {
     database: drizzleAdapter(db, {
@@ -90,9 +95,10 @@ export function createAuthOptions({
       deleteUser: {
         enabled: true,
         beforeDelete: async (user) => {
-          if (!(await accountFiles.removeBeforeDelete(user.id))) throw userFilesNotRemoved();
+          const refusal = await accountDeletion.beforeDelete(user.id);
+          if (refusal !== null) throw new APIError("SERVICE_UNAVAILABLE", DELETE_REFUSALS[refusal]);
         },
-        afterDelete: async (user) => accountFiles.removeTranscriptsAfterDelete(user.id),
+        afterDelete: async (user) => accountDeletion.afterDelete(user.id),
       },
     },
     hooks: { before: refuseDeleteWithoutPassword },
