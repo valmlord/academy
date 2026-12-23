@@ -2,15 +2,11 @@ import "server-only";
 import { createDb, type Database } from "@academy/db";
 import { type Auth, betterAuth } from "better-auth";
 import { readPublicOrigin } from "../../server/public-origin.ts";
+import { createAppAccountFiles } from "../account/app-files";
 import { createAccountDeletion } from "../account/deletion";
-import { createAccountFiles } from "../account/files";
-import { readEveryCourse } from "../course/courses";
-import { nodeCourseFs } from "../course/node-fs";
-import { courseRoot } from "../course/root";
 import { describeDbError } from "../db-error";
 import { readSmtpConfig } from "../mail/env";
 import { createMailSender } from "../mail/sender";
-import { workspaceClient } from "../workspace/client";
 import { readAuthSecret } from "./env";
 import { createAuthLog } from "./logger";
 import { createAuthOptions, withoutNextCookies } from "./options";
@@ -67,13 +63,7 @@ function buildAuthInstances(): AuthInstances {
     SMTP_FROM: process.env.SMTP_FROM,
   });
   const mail = createMailSender({ smtp, log: (line) => console.log(line) });
-  const accountFiles = createAccountFiles({
-    // Not lib/course/server: its reads are per-request cache() of React, and both instances outlive requests.
-    readCourses: () =>
-      readEveryCourse({ fs: nodeCourseFs, root: () => courseRoot(process.env, process.cwd()) }),
-    workspace: workspaceClient,
-    log: (line) => console.error(line),
-  });
+  const accountFiles = createAppAccountFiles();
   const accountDeletion = createAccountDeletion({
     db: getDb(),
     files: accountFiles,

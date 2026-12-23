@@ -2,9 +2,10 @@ import type { EveryCourse } from "../course/courses";
 import type { WorkspaceClient } from "../workspace/client";
 
 // The account's files outside Postgres (ADR-0008 item 12 as amended by #223 and #78): every working folder and
-// every transcript, removed through the workspace service. A workspace can exist without a progress row (ADR-0007
-// as amended by #32), so the keys come from the course content, not from the database: every lesson of every module,
-// drafts included, because DELETE W answers 204 for a key with nothing.
+// every transcript, removed through the workspace service. Removed before Better Auth deletes any row, and again by
+// the account deletion sweep once the rows are gone (deletion-sweep.ts). A workspace can exist without a progress
+// row (ADR-0007 as amended by #32), so the keys come from the course content, not from the database: every lesson of
+// every module, drafts included, because DELETE W answers 204 for a key with nothing.
 
 export interface AccountFiles {
   /** True only when every working folder and the transcripts are gone; false is already logged. */

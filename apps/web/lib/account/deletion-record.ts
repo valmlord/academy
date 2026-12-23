@@ -1,5 +1,5 @@
 import { accountDeletions, type Database, users } from "@academy/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 
 // The statements on `account_deletions` (ADR-0007 item 6 as amended by #78). Each rejects with the driver's error;
 // callers log it through describeDbError only (ADR-0008 item 11). Ages are compared on the database clock, never
@@ -59,4 +59,48 @@ export async function isAccountDeletionStarted(db: Database, userId: string): Pr
     .where(eq(accountDeletions.userId, userId))
     .limit(1);
   return rows.length > 0;
+}
+
+/** The record is at least `minAgeMs` old on the database clock; the age is a bound parameter. */
+function isStartedAtLeast(minAgeMs: number): SQL {
+  return sql`${accountDeletions.startedAt} <= now() - make_interval(secs => ${minAgeMs / 1000}::double precision)`;
+}
+
+/** Drops every record at least `minAgeMs` old whose user row still exists; answers how many went. */
+export async function dropAccountDeletionsOfExistingUsers(
+  db: Database,
+  minAgeMs: number,
+): Promise<number> {
+  const dropped = await db
+    .delete(accountDeletions)
+    .where(
+      and(
+        isStartedAtLeast(minAgeMs),
+        sql`EXISTS (SELECT 1 FROM ${users} WHERE ${users.id} = ${accountDeletions.userId})`,
+      ),
+    )
+    .returning({ userId: accountDeletions.userId });
+  return dropped.length;
+}
+
+/** The user ids of records at least `minAgeMs` old whose user row is gone, oldest start first. */
+export async function selectAccountDeletionsOfDeletedUsers(
+  db: Database,
+  minAgeMs: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ userId: accountDeletions.userId })
+    .from(accountDeletions)
+    .where(
+      and(
+        isStartedAtLeast(minAgeMs),
+        sql`NOT EXISTS (SELECT 1 FROM ${users} WHERE ${users.id} = ${accountDeletions.userId})`,
+      ),
+    )
+    .orderBy(asc(accountDeletions.startedAt));
+  return rows.map((row) => row.userId);
+}
+
+export async function dropAccountDeletion(db: Database, userId: string): Promise<void> {
+  await db.delete(accountDeletions).where(eq(accountDeletions.userId, userId));
 }

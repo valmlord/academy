@@ -6,7 +6,7 @@ import type { AccountFiles } from "./files";
 // The account deletion's record (ADR-0007 item 6 as amended by #78): written before any file of the account is
 // removed, so a record exists whenever a deletion may have happened. A refused deletion drops it only while the user
 // row exists, no other deletion of the user in this process has begun writing it, and it still carries the start
-// this deletion wrote; every other record stays.
+// this deletion wrote; the account deletion sweep (deletion-sweep.ts) drops the rest.
 
 export type DeleteRefusal = "not-recorded" | "files-kept";
 
