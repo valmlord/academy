@@ -142,7 +142,7 @@ questions:
       - id: b
         text: "`structuredContent` holding an object that conforms to the tool's `outputSchema`."
       - id: c
-        text: "A short human-readable summary in a text block, in place of the serialized JSON."
+        text: "`structuredContent` holding the whole forecast as a single JSON-encoded string."
       - id: d
         text: "The same JSON, serialized, in a text content block inside `content`."
     correct: [b, d]
@@ -151,7 +151,10 @@ questions:
       conform to this schema": это `structuredContent`. Для старых клиентов спецификация просит
       (SHOULD, не MUST) продублировать данные: "For backwards compatibility, a tool that returns
       structured content SHOULD also return the serialized JSON in a TextContent block". Пустой
-      `content` оставит старых клиентов без данных. Короткое описание вместо JSON нарушает
-      рекомендацию: дублировать нужно сам сериализованный JSON. Оба правила есть в ревизиях
-      2025-11-25 и 2026-07-28.
+      `content` оставит старых клиентов без данных. Прогноз, закодированный в одну JSON-строку,
+      не соответствует объектной `outputSchema` и нарушает MUST: в `structuredContent` кладут
+      сам JSON-объект, а сериализованная строка нужна только в текстовом блоке. В спецификации
+      есть пример `list_users` с кратким описанием в тексте вместо JSON; он отходит от SHOULD,
+      а нормативное правило - сериализованный JSON, его и проверяет вопрос. Оба правила есть в
+      ревизиях 2025-11-25 и 2026-07-28.
       Источник: MCP Specification 2026-07-28, Tools, https://modelcontextprotocol.io/specification/2026-07-28/server/tools, разделы Structured Content и Output Schema; MCP Specification 2025-11-25, Tools, https://modelcontextprotocol.io/specification/2025-11-25/server/tools, разделы Structured Content и Output Schema

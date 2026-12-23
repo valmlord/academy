@@ -46,29 +46,59 @@ If the user has no tracking number, ask for it instead of calling the tool.
 
 ## strict, tool_choice и фиксированная форма ответа
 
-`strict: true` гарантирует две вещи (Strict tool use): `input` вызова строго следует
-`input_schema`, и `name` всегда валидно. Типы верные (`2`, а не `"2"`), обязательные поля на
-месте. Смысл значения strict не проверяет: `"Kazan"` это валидная строка, и схема её пропустит.
+`strict: true` даёт гарантии с условием. Strict tool use: "Guarantees when the stop reason is
+`tool_use`": `input` вызова строго следует `input_schema`, и `name` всегда валидно (из ваших
+инструментов или server tools). Типы верные (`2`, а не `"2"`), обязательные поля на месте. Смысл
+значения strict не проверяет: `"Kazan"` это валидная строка, и схема её пропустит.
 
-`tool_choice` бывает четырёх видов: `auto` (по умолчанию при наличии `tools`) позволяет Claude
-самому решить, вызывать ли инструмент; `any` требует вызвать какой-нибудь; `tool` требует вызвать
-названный; `none` запрещает вызовы. Принудительные `any` и `tool` на Claude Fable 5.2, Mythos 5.2,
-Opus 5.5, Sonnet 5.5, Fable 5.1 и Mythos 5.1 возвращают ошибку 400. Вместо них Define tools
-предлагает `auto` со strict tool use "to guarantee schema-valid tool inputs" или structured
-outputs "when you need a response in a fixed JSON shape".
+Вызов, который не совпал со схемой, всё же бывает. На Opus 5.6 и Sonnet 5.6 ("models later than
+Claude 5.5") такой вызов может просто пропасть из ответа: вызовов меньше, чем вы ждали, и ошибки
+нет. Изредка ответ останавливается с `stop_reason: "schema_enforcement_failed"`. Такой ответ
+выбрасывают и его вызовы не исполняют: "Discard such a response, and don't run its calls". При
+стриминге исполняют вызовы, только если поток закончился `message_stop` со `stop_reason`
+`tool_use`.
+
+Пропавший вызов замечают только сами: сравните блоки `tool_use` в ответе с тем, что ожидали.
+
+На 5.5 и раньше, а также на Claude Mythos Preview (это отдельная модель, не Mythos 5.2 и 5.1)
+`schema_enforcement_failed` не бывает, а регистр букв в значениях `enum` и `const` не гарантирован
+(Structured outputs on Claude 5.5 and earlier). Гарантии strict и там действуют, только когда
+`stop_reason` равен `tool_use`.
+
+`tool_choice` бывает четырёх видов: `auto` (по умолчанию при наличии `tools`, "Claude determines
+whether to call a tool"); `any` требует вызвать какой-нибудь; `tool` требует вызвать названный;
+`none` запрещает вызовы. Define tools: принудительные `any` и `tool` возвращают 400 "regardless of
+thinking settings" на Claude Fable 5.2 и 5.1, Mythos 5.2 и 5.1, Opus 5.6 и 5.5, Sonnet 5.6 и 5.5.
+Остальные модели их принимают: с adaptive thinking это работает, а с ручным extended thinking
+(`thinking: {type: "enabled"}`) вернётся ошибка.
+
+Вместо принудительного вызова Define tools советует оставить `auto`, "which works on every model",
+и выбрать подход по цели: для входа по схеме "Tool inputs that match your schema: Use strict tool
+use", для формы ответа "A response in a fixed JSON shape: Use structured outputs". Если нужен
+вызов конкретного инструмента, его просят в сообщении `user` и проверяют, что в ответе есть блок
+`tool_use`.
 
 Разница важна. `auto` со strict проверяет вход, если вызов случился, но вызов не обязателен:
 модель может ответить текстом. Structured outputs (`output_config.format`) задают форму самого
-ответа. Оговорка со страницы Structured outputs: схема соблюдается "in most cases", а при отказе
-(`stop_reason: "refusal"`) или обрыве на `max_tokens` ответ может со схемой не совпасть.
+ответа. Оговорка со страницы Structured outputs: "In rare cases, a response might not match your
+schema." Troubleshooting structured outputs добавляет правило: "Parse JSON output only when
+`stop_reason` is `end_turn`, and a strict tool's input only when it's `tool_use`." Отказ
+(`stop_reason: "refusal"`) или обрыв на лимите токенов дают ответ, который со схемой может не
+совпасть.
+
+Prefill тоже не выход: на Claude 4.6 и новее и на Mythos Preview запрос с заполненным последним
+сообщением `assistant` возвращает 400 "This model does not support assistant message prefill"
+(Claude API errors).
 
 Ещё одна деталь из Define tools: смена `tool_choice` между запросами сбрасывает кэш блоков
 сообщений; определения инструментов и system prompt остаются в кэше.
 
 ## Ответ инструмента: только то, что нужно
 
-На каждый `tool_use` идёт ровно один `tool_result`, "even if the tool failed", и в сообщении
-`user` блоки `tool_result` стоят первыми (Handle tool calls).
+В следующем сообщении `user` идёт один `tool_result` на каждый `tool_use`, "even if the tool
+failed", и блоки `tool_result` стоят в нём первыми (Handle tool calls). У асинхронных инструментов
+(необязательное поле `status` в блоке `tool_result`) этот первый результат можно отправить до конца работы, а итог прислать позже
+отдельным `tool_result`.
 
 Содержимое ответа проектируют так же, как схему. Define tools: возвращать только "high-signal
 information", семантические стабильные идентификаторы вместо внутренних ссылок, и только поля,

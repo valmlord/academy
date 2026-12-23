@@ -96,9 +96,14 @@ Claude Code поддерживает оба транспорта: stdio-серв
 ## Подключение к Messages API
 
 MCP connector позволяет Messages API самому ходить в удалённый MCP-сервер, без клиента MCP в
-вашем коде. Запрос несёт бета-заголовок `anthropic-beta: mcp-client-2025-11-20`, массив
-`mcp_servers` с `type: "url"`, `url`, `name` и необязательным `authorization_token`, и
+вашем коде. Connector в бете. Запрос несёт бета-заголовок `anthropic-beta: mcp-client-2026-11-21`,
+массив `mcp_servers` с `type: "url"`, `url`, `name` и необязательным `authorization_token`, и
 `mcp_toolset` в `tools`, чьё поле `mcp_server_name` совпадает с именем сервера из `mcp_servers`.
+
+`mcp-client-2026-11-21` это текущая версия заголовка. Принимаются и `mcp-client-2026-09-15`,
+`mcp-client-2025-11-20`, но на Claude Platform on AWS и Microsoft Foundry только 2026-11-21 и
+2025-11-20. Запрос с `mcp-client-2026-11-21` вместе с другой версией `mcp-client` в том же
+`anthropic-beta` возвращает 400.
 
 Ограничения со страницы MCP connector:
 
@@ -106,8 +111,8 @@ MCP connector позволяет Messages API самому ходить в уд�
 - "The server must be publicly exposed through HTTP (supports both Streamable HTTP and SSE
   transports). Local STDIO servers cannot be connected directly";
 - `url` должен начинаться с `https://`;
-- OAuth делаете вы: "API consumers are expected to handle the OAuth flow and obtain the access
-  token prior to making the API call, and to refresh the token as needed";
+- OAuth делаете вы: "Complete the OAuth flow to get the token before you call the API. Refresh the
+  token as needed.";
 - "The MCP connector is not covered by ZDR arrangements."
 
 Для агента в чате это значит: сервер вики развёрнут по HTTPS с публичным адресом, приложение само
