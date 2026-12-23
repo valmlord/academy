@@ -16,6 +16,8 @@ import type { CheckFollowUp, CheckRunTarget, ExecOutput, FollowUpStep } from "./
  * 2400 s of its 3600 s, which leaves the agent 1200 s. An estimate, not a measurement; #39 FU1 measures and retunes.
  */
 export const HIDDEN_TASK_AGENT_SHARE_DIVISOR = 3;
+/** GNU `timeout` reads a duration of 0 as no limit, and the schema allows `timeoutSec` from 1 (#669). */
+export const HIDDEN_TASK_AGENT_MIN_SECONDS = 1;
 /**
  * The verify exec's run line found no copy to enter, or a `work` that resolves elsewhere. 112 to 114 are free:
  * CHECK_SCRIPT exits 119 to 125, Docker 125 to 127, a signal 128 and up, and #100's design takes 116 and 120.
@@ -134,7 +136,7 @@ function agentRun(check: HiddenTaskCheck, settings: HiddenTaskSettings): string 
   const share = Math.floor(check.timeoutSec / HIDDEN_TASK_AGENT_SHARE_DIVISOR);
   const cli = [
     "timeout -s KILL",
-    shellQuote(String(share)),
+    shellQuote(String(Math.max(HIDDEN_TASK_AGENT_MIN_SECONDS, share))),
     words(settings.cli ?? MENTOR_CLI),
     "-p --output-format",
     shellQuote("json"),

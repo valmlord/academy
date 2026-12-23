@@ -1068,7 +1068,8 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
     directory>/agent.json` and its stderr discarded. It then prints, with `python3 -I`, one JSON object with only
     those scalar values of `subtype`, `is_error`, `terminal_reason` and `api_error_status` in that file that are at
     most 64 characters long, never `result` (nothing when the file is no JSON object), and exits with the code `timeout` returned: the CLI's own, or 137 when a KILL ended
-    the CLI, the share's or any other. `<share>` is a third of the check's `timeoutSec`, rounded down. Without
+    the CLI, the share's or any other. `<share>` is a third of the check's `timeoutSec`, rounded down, at least 1
+    (`timeout` reads 0 as no limit, #669). Without
     `--bare` the CLI loads the copy's project configuration (AGENTS.md when the copy has no CLAUDE.md, `.claude/`
     settings, hooks, skills, commands and subagents, `.mcp.json` servers) and every tool is allowed; a project
     SessionStart hook runs before the CLI's first API call (measurement C). The `<run>` passes the task text as no
