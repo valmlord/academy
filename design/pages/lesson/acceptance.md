@@ -99,14 +99,15 @@ course error is the catalog's `#state-error` (from #220 [ES8](../../flows/ia.md#
 drawn inside the A525-8 frame, where the old `#state-course-error` and `#state-root-error` became this one state);
 a pointer here, not a link.
 
-**From #36, the 31 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
+**From #36, the 32 `#state-quiz-*` states** (`quiz.md`, F15) draw the Квиз tab with the real quiz of this
 lesson: `models-effort-quiz` "Квиз: effort, поверхности и локальные модели", 6 questions in file order (2
 `multiple`), K = 5 (`passScore` 0.8, task.md "нужно 5 верных"), the limit 3 drawn as known (task.md "Квиз: не
 больше 3 попыток"; the server reports it from #68), and the quiz check counted, so the counts are "из 2".
 **Sample data** in the quiz states: the answers chosen in each state (page script `QUIZ_ANSWERS`), the lesson
 05 question with a directory tree (`#state-quiz-code`, `05-memory-agents-md/quiz.yaml`, "Нужно 6 из 8"), the
 check bar after a run on this page view (`#state-quiz-passed-after-run`), the closed `command` check that
-lets a quiz close finish the lesson (`#state-quiz-closed-finished`, `#state-quiz-notice-env`), the away
+lets a quiz close finish the lesson (`#state-quiz-closed-finished`, `#state-quiz-notice-env`), the closed
+`command` check and the open quiz of a passed lesson (`#state-quiz-open-finished`), the away
 answers (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`) and the
 refusals (`#state-quiz-refused`, `#state-quiz-refused-closed`). A send keeps everything the state it starts
 from shows except the button and the lock (`quiz.md` "Sending"), so each attempt has its own sending state:
@@ -166,7 +167,9 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
    show no mentor control, review block, ladder or score line; from #37 their rows and attempt panels follow
    the `#state-mentor-*` states (AC77, AC79, AC81, AC86): for example the passed rubric row of
    `#state-statuses-agent` with its score line, and its budget-spent row with "Разобрать с ментором" and the
-   ladder. (e) The prototype never writes the mentor status container (AC85), and draws it only in the 20
+   ladder. `#state-mentor-history` shares the check rows of `#state-history-cost`, so its open timeout row
+   shows no "Разобрать с ментором" either (A71-1); the state draws the done review in the history (F19.2).
+   (e) The prototype never writes the mentor status container (AC85), and draws it only in the 20
    `#state-mentor-*` states.
 9. The split handle drag (`lesson-environment.md` F9 "Split handle", #106 deviation 5): the prototype moves
    the split to the pointer, so the grab offset is lost (measured in Chromium at 1280x800: grabbed 22 px into
@@ -198,6 +201,11 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
     снова" in `#state-editor-env-stopped`, the "Действия" items) opens it with the one-tab list, so the
     selected Редактор falls back to Терминал. In the app the tab list keeps Редактор selected and its panel
     follows the load rule (F12 "States of the Редактор panel").
+18. Some rows are drawn open where `checks.md` rule 1 draws them closed on a load: the quiz row "Ответы не
+    отправлялись" in the quiz states (`data-open-in-states`, P:2485) and `#state-quiz-code`, the mock exam
+    row, and passed rubric rows (`#state-passed-paid-only`, `#state-statuses-agent`,
+    `#state-budget-dialog-one`, `#state-budget-running-one`, `#state-mentor-rubric`); read them as rows the
+    learner opened (rule 3). The app follows AC132.
 
 Limit known and limit unknown are both drawn (Stepan's decision B0, `ia.md` R7): the states marked "limit
 known (from #68)" show "из M" and the last-attempt warning; every other state shows the counter without
@@ -303,7 +311,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F12.5 | the editor frame with focus inside, its ring drawn (from #40) | `#state-editor-focused` |
 | F12.6 | the environment tab list, the way back after the region keys (from #40) | every `#state-editor-*` state |
 | F12 error states, the editor does not respond | "Редактор не отвечает" in the editor status container and "Перезагрузить редактор" (an error state has no step id; from #40) | `#state-editor-not-responding` |
-| F13.1 | "Проверить" (enabled) | `#state-theory`; the budget confirmation it opens in `#state-budget-dialog` and `#state-budget-dialog-one` (from #37 / #39); nothing to run in `#state-passed-paid-only` (and `#state-closed`, F14.4) |
+| F13.1 | "Проверить" (enabled) | `#state-theory`; the budget confirmation it opens in `#state-budget-dialog` and `#state-budget-dialog-one` (from #37 / #39); nothing to run in `#state-passed-paid-only` and `#state-quiz-open-finished` (and `#state-closed`, F14.4) |
 | F13.2 | the check bar timer | `#state-check-running` (also `#state-budget-running`, `#state-limit-known-running`, `#state-limit-warning-running`) |
 | F13.3 | the check list while running | `#state-check-running` (Проверки tab); also `#state-limit-known-running`, `#state-limit-warning-running`, `#state-mixed-running`, `#state-budget-running`, `#state-budget-running-one`, `#state-passed-check-closed-running` |
 | F13.4 | the check bar status (the end texts of `checks.md` "Check bar status line") | `#state-results`, `#state-lesson-passed`, `#state-results-limit-known`, `#state-limit-warning`, `#state-closed`, `#state-mixed`, `#state-passed-last-failed`, `#state-runner-error`, `#state-statuses-agent`, `#state-passed-check-closed` |
@@ -311,7 +319,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F14.1 | the last-attempt warning "Осталась 1 попытка" in the row meta | `#state-limit-warning` |
 | F14.2 | "Проверить" pressed on the last attempt (its own variant in the prototype); the run it starts keeps the row's "Осталась 1 попытка" and "Неудачных попыток: 9 из 10" | `#state-limit-warning`; the run `#state-limit-warning-running` |
 | F14.3 | the closed row's open panel: closed note, closing message, "Неудачных попыток: 10 из 10" | `#state-closed` |
-| F14.4 | S3: the reason "Проверки завершены" of the `aria-disabled` "Проверить" (status "Урок завершён: не пройден. Пройдено: 0 из 1"); a passed lesson whose added check closed: the end text "Урок пройден. Пройдено: 1 из 2. Закрытых проверок: 1" in the check bar status (the F13.4 element) with "Проверить" enabled | `#state-closed`, `#state-closed-limit-unknown`; mixed outcome in `#state-mixed`; `#state-passed-check-closed` |
+| F14.4 | S3: the reason "Проверки завершены" of the `aria-disabled` "Проверить" (status "Урок завершён: не пройден. Пройдено: 0 из 1"); a passed lesson whose added check closed: the end text "Урок пройден. Пройдено: 1 из 2. Закрытых проверок: 1" in the check bar status (the F13.4 element) with "Проверить" enabled; a passed lesson whose added quiz is open: the reason "Все проверки, кроме квиза, завершены" with "Урок пройден. Пройдено: 0 из 2. Закрытых проверок: 1" | `#state-closed`, `#state-closed-limit-unknown`; mixed outcome in `#state-mixed`; `#state-passed-check-closed`; `#state-quiz-open-finished` |
 | F15.1 | the quiz header ("Нужно 5 из 6", the attempt line, the last-attempt warning) | `#state-quiz` and every `#state-quiz-*` state with questions; the warning in `#state-quiz-last-attempt`, `-notice-two-pane`, `-refused`, `-sending-last`, `-sending-refused` (from #36) |
 | F15.2 | the radio group of question 1 | `#state-quiz`, `#state-quiz-partial` and every state with inputs (from #36) |
 | F15.3 | "Отправить ответы" | `#state-quiz`; blocked in `#state-quiz-blocked`; busy in `#state-quiz-sending`, `-sending-failed`, `-sending-last`, `-sending-refused`, `-sending-limit-unknown`; `aria-disabled` "Сначала войдите снова" after its own 401 in `#state-quiz-session-expired-send` (B36) (from #36) |
@@ -591,7 +599,7 @@ enabled, status line empty), tab Теория.
 | `#state-closed` | F14.3-F14.4 limit known, S3: the server reports the lesson "Не пройден": row lock icon, "Закрыта: не пройдено", no meta; open: "Проверка закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют.", "2 из 6 карточек неверны.", "Неудачных попыток: 10 из 10". Check bar: "Проверить" `aria-disabled` "Проверки завершены", no "К окружению", "Открыть результаты", status "Урок завершён: не пройден. Пройдено: 0 из 1" rendered with the page (in the markup of the container, not announced) |
 | `#state-closed-limit-unknown` | as `#state-closed` on a later visit (index tab Теория), the counter "Неудачных попыток: 10" |
 | `#state-mixed` | F14.4 sample data, four checks: (a) "Пройдено", no meta, open: "Проверка уже засчитана. Последний результат: сбой проверки", "Подробности" (collapsed), "Неудачных попыток: 0"; (b) lock, "Закрыта: не пройдено", "Неудачных попыток: 10 из 10"; (c) "Не пройдено", "Осталась 1 попытка", "Неудачных попыток: 9 из 10"; (d) "Время вышло", "лимит 0:30", "Осталась 1 попытка", "Неудачных попыток: 2 из 3" (sample limit). Status "Пройдено: 1 из 4. Закрытых проверок: 1. Проверок на последней попытке: 2. Проверок со сбоем: 1"; "Проверить" enabled, "Открыть результаты" |
-| `#state-mixed-running` | the run of `#state-mixed`: (b) stays "Закрыта: не пройдено", no time; (a) and (c) "Идёт" "0:12 из 0:30", (c) also "Осталась 1 попытка"; (d) "В очереди" with "Осталась 1 попытка"; open panels show only the counter. Check bar as `#state-check-running` |
+| `#state-mixed-running` | the run of `#state-mixed`: (b) stays "Закрыта: не пройдено", no time; (a) and (c) "Идёт" "0:12 из 0:30", (c) also "Осталась 1 попытка"; (d) "В очереди" with "Осталась 1 попытка"; (a), (c) and (d) open with only the counter, (b) open as in `#state-mixed`. Check bar as `#state-check-running` |
 | `#state-passed-last-failed` | S1: row "Пройдено", no meta; open: "Проверка уже засчитана. Последний результат: не пройдено", "2 из 6 карточек неверны.", "Неудачных попыток: 3"; status "Урок пройден" with "Открыть результаты"; "Проверить" enabled |
 | `#state-runner-error` | row warning icon "Сбой проверки, попытка не засчитана"; open: "Подробности" (collapsed; the raw error in English), "Неудачных попыток: 3"; status "Сбой проверки, попытка не засчитана" with "Открыть результаты"; "Проверить" enabled; no "Повторить" anywhere |
 | `#state-stream-lost` | the result stream dropped (also the cycle "Переподключиться" starts): spinner, "Соединение с проверкой потеряно. Переподключаемся...", timer "0:18", "Проверить" `aria-disabled` "Дождитесь окончания проверки", tab badge, "Действия" items `aria-disabled` "Дождитесь окончания проверки"; row "Идёт" "0:18 из 0:30"; index tab Теория |
@@ -678,14 +686,14 @@ row reads "Ответы не отправлялись" (`#state-quiz`, `#state-q
 `-sending`, `-row`, `-send-error`, `-load-error`, `-load-error-fails-again`, `-session-expired`,
 `-session-expired-send`, `-restored`,
 `-code`,
-`-notice-send-error`); every other quiz state shows no text there (`quiz.md` "Empty states", AC41). These
+`-notice-send-error`; not `#state-quiz-open-finished`, whose `model-routing` has attempts); every other quiz state shows no text there (`quiz.md` "Empty states", AC41). These
 states draw #36 without #35. With #35 shipped, Проверки in each of them also holds F19 below the rows: the
 empty text of F19 while no record exists (every `command` row "Не запускалась", the quiz row "Ответы не
 отправлялись"), and after an answered send its quiz attempt record, which the re-read after the send lists in
 the same render as the changed quiz row (`progress.md` A72-17; drawn in `#state-history-quiz`).
 
 Since #517 each state shows one view (the rows below keep the content; where a row says "above the
-questions" or lists every question, read the view): question 1 in `#state-quiz`, `-row`; question 4 in
+questions" or lists every question, read the view): question 1 in `#state-quiz`, `-row`, `-open-finished`; question 4 in
 `-partial`, `-restored` (question 2 flagged); question 2 of 8 in `-code`; the pre-send summary in
 `-blocked`, `-blocked-one`, every `-sending*`, `-send-error`, `-session-expired*`, `-notice-send-error`, and
 under the result block in `-failed`, `-last-attempt`, `-limit-unknown`, `-refused`, `-answered-away`,
@@ -730,6 +738,7 @@ follows the view in every open state; every score line reads "Верно C из 
 | `#state-quiz-code` | sample data, lesson 05 (header "Нужно 6 из 8", "Попытка 1 из 3"), one question "Вопрос 2 из 8" whose prompt holds a directory tree (`/srv/app`): its lines overflow at 320 and 375 px and fit at 1280 px two-pane (`pre` `scrollWidth` / `clientWidth` in the #517 card, headless Chromium: 403 / 252, 403 / 307, 524 / 524; WebKit not measured again since #517). Where they overflow the `pre` takes `tabindex="0"`, `role="group"`, `aria-label="Код к вопросу"` and scrolls inside itself; where they fit it has none of them (decided by script on load and resize) |
 | `#state-quiz-passed-after-run` | sample data, P7: as `#state-quiz-passed`, after a run on this page view had shown "Пройдено: 1 из 2"; the status line is empty (emptied silently, nothing set), "Открыть результаты" still after "Проверить", "Проверить" enabled |
 | `#state-quiz-closed-finished` | sample data, P8 (S3): as `#state-quiz-closed`, on a lesson whose `command` check is closed; the result block's last line "Урок завершён: не пройден. Пройдено: 0 из 2"; status line empty; "Проверить" `aria-disabled` "Проверки завершены"; "Открыть результаты" after it |
+| `#state-quiz-open-finished` | sample data, S12 with the quiz added after completion (the app's QO1): tab Проверки; `model-routing` lock "Закрыта: не пройдено", open (closed note, "2 из 6 карточек неверны.", "Неудачных попыток: 10 из 10"); quiz row "Ответы не отправлялись", collapsed ("Неудачных попыток: 0 из 3", "Пройти квиз"); status "Урок пройден. Пройдено: 0 из 2. Закрытых проверок: 1" rendered with the page; "Проверить" `aria-disabled` "Все проверки, кроме квиза, завершены", "Открыть результаты"; no "К окружению"; the Квиз panel, when shown, as `#state-quiz-row`; "Отправить ответы" (Квиз tab) opens #70's `#state-quiz-sending`, which draws the check bar before any run, so the check bar there is not this state's nothing-to-run one; the app keeps this check bar through the send |
 | `#state-quiz-answered-away` | sample data, P9: the learner pressed "Отправить ответы", then selected Проверки; the failed result arrived there: tab Проверки, focus on the Проверки tab (unchanged); quiz row "Не пройдено", "Неудачных попыток: 1 из 3"; check bar unchanged; "Уведомления" a region with "Ответы квиза проверены. Верно 4 из 6. Нужно 5." and "Открыть квиз"; the Квиз panel, when shown, holds the `#state-quiz-failed` content, result block not focused |
 | `#state-quiz-notice-env` | sample data: one-pane mode with "Окружение" shown (the learner switched there during the send), focus on the switch tab "Окружение" ("Действия" with two panes); the closing failure reached S3: notice "Квиз не пройден: попытки исчерпаны. Урок завершён: не пройден. Пройдено: 0 из 2." with "Открыть квиз"; check bar per P8 (as `#state-quiz-closed-finished`) |
 | `#state-quiz-notice-send-error` | sample data: tab Теория (the learner went back to read), focus on the Теория tab; the send failed: notice "Ответы квиза не отправлены. Попробуйте снова." with "Открыть квиз"; the Квиз panel, when shown, holds the send error before the button, answers kept and unlocked |
@@ -790,17 +799,6 @@ shows "Окружение". Every row is tagged "(from #40)".
 | `#state-editor-session-expired` (from #40) | "Уведомления" and the status bar of `#state-session-expired`; in the panel only the muted line "Редактор откроется после входа"; no frame |
 | `#state-editor-one-pane` (from #40) | F12.1 at 375 px: the composition of `#state-one-pane-env` (area switched to "Окружение", a fresh terminal session in the hidden Терминал panel) with the Редактор panel of `#state-editor-ready` |
 
-Which rows a state draws open is a sample: the prototype predates #609 and is not redrawn by it. The rule is
-`checks.md` "When a row is open" (AC132), and the app opens every row whose latest result is not a pass. These
-states draw such a row closed: `#state-statuses` (both "Время вышло" rows), `#state-mixed` (rows b, c and d;
-c and d got their result from the run itself, so rule 3 opens them), `#state-mixed-running` (row b),
-`#state-checks-weak` (X1-X3), `#state-history`, `#state-history-open`, `#state-history-error`,
-`#state-history-deep-link`, `#state-history-deep-link-1`, `#state-history-deep-link-plain`,
-`#state-history-deep-link-error`, `#state-history-cost`, `#state-history-cost-budget`, `#state-mentor-history`
-(their check rows "Время вышло, попытка не засчитана" or "Сбой проверки, попытка не засчитана"),
-`#state-quiz-closed-finished` and `#state-quiz-notice-env` (the quiz row "Закрыта: не пройдено"). The product
-designer redraws them in a later pass (#698).
-
 Not drawn, each specified by its AC: every change between these states (a load ending, the editor no
 longer responding while its panel is shown or hidden, a restart or a reset reloading the frame, the
 environment stopping under the frame, AC91-AC96); the other rows of F12 "States of the Редактор panel" (the
@@ -814,7 +812,7 @@ of `#state-quiz-load-error` (destructive `.alert`, `.status-icon`, `h3.alert-tit
 проверок", in the "Повторить" targets (`#checks-heading` when it loads, the error h3 when it fails again) and in
 staying rendered while its retry runs, and during a run started from it. After a 401 (B35) its "Повторить" is `aria-disabled`, with "Сначала войдите снова" as a `p.disabled-reason` right after the button's `.alert-actions`, in the Alert's text column, and `aria-describedby="<reason id> <title id>"`, the reason first (README, the mentor "Повторить"). The bar after a press that started no
 run (B31-B33, AC114): summary 6 with the controls of `#state-closed`, or summary 5 (S12, from #37) with those of
-`#state-passed-paid-only`; summary 4 with those of `#state-runner-error`; or summary 8 with those of
+`#state-passed-paid-only` (with the quiz open, of `#state-quiz-open-finished`); summary 4 with those of `#state-runner-error`; or summary 8 with those of
 `#state-runner-error`; summary 8 (47 characters) is shorter than summary 2 (52), which `#state-stream-lost` wraps
 at 320 px (Open question 6). After a failed read at the run's end (B34, AC115): `#state-stream-failed` with the
 rows as received. After a 401 (B35, AC115) with a run followed: `#state-stream-failed` without "Переподключиться", with the F2 alert
@@ -835,7 +833,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | from #40: `#state-editor-terminal-selected`, `-loading`, `-ready`, `-focused`, `-not-responding`, `-one-pane` (two panes) | "Академия" | no stop | course crumb | "Проверить" | "Действия" |
   | idle warning | "Академия" | "Продолжить работу" | course crumb | "Проверить" | "Действия" |
   | from #36: quiz notice only (`#state-quiz-answered-away`, `-notice-env`, `-notice-send-error`, `-notice-two-pane`); with the session alert or the idle warning beside it, the two rows above | "Академия" | "Открыть квиз" | course crumb | "Проверить" | "Действия" |
-  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired` and `-session-expired-send`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`) | "Действия" |
+  | from #36: every other quiz state | "Академия" | no stop ("Войти снова" in `#state-quiz-session-expired` and `-session-expired-send`) | course crumb | "Проверить" (enabled, or `aria-disabled` "Проверки завершены" in `#state-quiz-closed-finished`, `-notice-env`, or "Все проверки, кроме квиза, завершены" in `#state-quiz-open-finished`) | "Действия" |
   | Docker not running, image missing, start failed | "Академия" | no stop | course crumb | "Проверить" | "Повторить" |
   | stopped, limits, after a run with the environment stopped (from #40 also `#state-editor-env-stopped`) | "Академия" | no stop | course crumb | "Проверить" | "Запустить снова" |
   | rejected | "Академия" | no stop | course crumb | "Проверить" | "Открыть курс" |
@@ -911,7 +909,8 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   every such run; otherwise it starts the run at once. With nothing to run (`#state-closed`,
   `#state-closed-limit-unknown`, `#state-passed-paid-only`) it is `aria-disabled` "Проверки завершены" on
   every visit and does nothing; "К окружению" is not offered with that reason, even with the environment
-  stopped (R1 order).
+  stopped (R1 order). `#state-quiz-open-finished` is the same with "Все проверки, кроме квиза, завершены"
+  (AC21).
 - **Budget confirmation (F13.1, from #37 / #39):** focus starts on "Отмена"; Tab and Shift+Tab cycle inside
   the dialog; `F6` does nothing while it is open. Esc or "Отмена" close it, nothing runs, focus returns to
   "Проверить" (B24; the dialog's own `data-focus-fallback`, because a dialog opened by a state has no
@@ -1050,7 +1049,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   | # | Change | Status text | Focus when it removed the focused control | Prototype |
   |---|--------|-------------|-------------------------------------------|-----------|
   | B1 | load, no run | empty | page start | `#state-theory` |
-  | B2 | load, nothing to run | summary 6 or 5 in the markup, not announced | page start | `#state-closed`, `#state-passed-paid-only` |
+  | B2 | load, nothing to run | summary 6 or 5 in the markup, not announced | page start | `#state-closed`, `#state-passed-paid-only`, `#state-quiz-open-finished` |
   | B3 | load, a run is going (attach) | "Идёт проверка" when the read returns | page start | `#state-check-running` |
   | B4 | "Проверить" starts the run | "Идёт проверка" | stays on "Проверить" | `#state-results-limit-known` -> "Проверить" |
   | B5 | "Проверить" refused (409), attach | "Идёт проверка" | stays on "Проверить" | as B4 (same UI, S8) |
@@ -1483,7 +1482,7 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
 | check bar status (notes after "Пройдено: N из M" (summary 7) and after "Урок пройден. Пройдено: N из M" (summary 5, second form), joined with ". ") | Закрытых проверок: N / Осталась 1 попытка / Проверок на последней попытке: N / Проверок со сбоем: N |
-| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Все проверки, кроме квиза, завершены (#134; not drawn, AC21) / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
+| disabled reasons | Окружение запускается, проверка станет доступна после запуска / Сначала запустите окружение / Дождитесь окончания проверки / Результат проверки ещё не получен / Проверки завершены / Все проверки, кроме квиза, завершены (#134, AC21; `#state-quiz-open-finished`) / Сначала войдите снова (#444: "Проверить"; #456: the "Действия" items, from #486, and "Отправить ответы", from #36) / Доступно, когда окружение работает |
 | check-state error (Проверки; #406) | Не удалось загрузить результаты проверок / Повторить |
 | budget confirmation (from #37 / #39) | Потратить до $N с вашего ключа API? / Эта проверка расходует токены: (one listed check) / Эти проверки расходуют токены: (two or more) / <check title>: до $N / Отмена / Запустить |
 | split handle name | Граница панелей |
@@ -1597,7 +1596,7 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   focus unless the learner is away. The four v1 containers (five from #36 on a lesson with a quiz, and the
   quiz load status container, empty from the start of each load) are empty on load,
   except the check status line in the nothing-to-run states (`#state-closed`, `#state-closed-limit-unknown`,
-  `#state-passed-paid-only`): there its text is part of the page markup, so it is not announced on load,
+  `#state-passed-paid-only`, `#state-quiz-open-finished`): there its text is part of the page markup, so it is not announced on load,
   and it is still never inserted together with the container. Standalone timers (check bar, environment
   status bar) are `role="timer"`, siblings of their status container and outside it; the running time
   inside a check row is `.check-row-time`, no role, part of the row button's name (a button's children are
@@ -1889,6 +1888,17 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   leaves its tip visible, and a double click at one spot goes 50 to 65 % (item 12). `scrollWidth` equals
   `clientWidth` (320 or 375) for the seven states at 320x800 and 375x800 in Chromium with classic scrollbars
   and in WebKit: 28 loads, 0 mismatches.
+- **Evidence, #698 (headless, `plans/698-tab-order.mjs`, Playwright 1.64.1 Chromium, 2026-12-23).** The four
+  runner-error rows among the 19 rows #698 opened add one Tab stop each, "Подробности" right after the row
+  button, in the 10 states that draw them (`#state-history`, `-open`, `-error`, `-deep-link-error`,
+  `-deep-link`, `-deep-link-1`, `-deep-link-plain`, `-cost`, `-cost-budget`, `#state-mentor-history`): 17 to 24
+  stops before and 18 to 25 after at 1280x800, 14 to 21 before and 15 to 22 after at 375x667, one more per
+  state. The other 6 states of the change (`#state-quiz-closed-finished` and `#state-quiz-notice-env` also with
+  Проверки selected) keep their stops: 15 to 24 at 1280x800 and 12 to 21 at 375x667, before and after. In
+  all 36 measurements every other stop is in the same order and the arrival focus is unchanged (the
+  `STATE_FOCUS` target in B26's end states). `#state-quiz-open-finished`: 16 stops at 1280x800 and 13 at
+  375x667, the `aria-disabled` "Проверить" among them, "Пройти квиз" in the collapsed quiz row not. The #69
+  and #72 counts above predate #698 and are not re-run.
 - **Handle hit area (2.5.8).** The visible handle is `0.75rem`, its hit box `min-width: var(--hit-min)`
   (24 px; measured 24 px wide at 1280, re-measured on the merge) across the full pane height.
 - **Handle tooltip (1.4.13).** Opens on hover and on focus, stays while the pointer is over it until a
@@ -1917,7 +1927,9 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   dialog, at 375x667, 320x500 and 320x200 with "Урок" and with "Окружение" shown, and at 1280x800 with both
   panes: 0 covered, 0 outside the viewport (the #69 run: 500 checks over the 61 states, not re-run on the
   merge; the #72 run on the merge adds 29 AC13 checks at 375x667, 0 covered). In #50, with the environment
-  pane's overflow forced to `visible`, 27 of 83 were covered at 375x667, so the check can fail.
+  pane's overflow forced to `visible`, 27 of 83 were covered at 375x667, so the check can fail. 640x480 was
+  not measured on the prototype, which is static; growth after the focus is tested in the app
+  (`apps/web/e2e/lesson.spec.ts` `E-ac13-growth` at 320x200, `E-ac13-growth-top` at 640x480 and 900x480).
 - **"Открыть результаты" while the environment restarts.** It stays from the end of a run until the next run
   starts or the learner leaves the page, through a restart (`#state-after-run-starting`) and a stop
   (`#state-after-run-stopped`). The status line keeps "Пройдено: N из M".
@@ -1984,9 +1996,10 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   "Сбросить" ends with "Окружение работает" plus "Рабочая папка сброшена" and focus on "Действия"; counters
   unchanged.
 - AC12: Each status action that removes itself moves focus to "Действия", never to `body`.
-- AC13: At 375x667, 320x500, 320x200 (400 % zoom) and 1280x800, in every state and with each pane shown in
-  one-pane mode, a focused "Проверить" is the element at its own centre (`elementFromPoint`) and inside the
-  viewport: no pane, the check bar or another element covers it.
+- AC13: At 375x667, 320x500, 320x200 (400 % zoom), 640x480 and 1280x800, in every state and with each pane
+  shown in one-pane mode, a focused "Проверить" is the element at its own centre (`elementFromPoint`) and
+  inside the viewport: no pane, the check bar or another element covers it. It stays so when content of the
+  shown pane above it grows after the focus (#447).
 - AC14: Copy denial changes the label to "Не скопировано, выделите текст вручную"; VoiceOver and NVDA
   announce the new name with focus on the button.
 - AC15: Every status, note, reason, label and accessible name in the UI is from the `ia.md` register
@@ -2030,13 +2043,14 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   from page load, the status line holds "Урок завершён: не пройден. Пройдено: N из M" or "Урок пройден"
   from page load without an announcement, and `F6` to "Проверка" lands on "Проверить" (`#state-closed`,
   `#state-closed-limit-unknown`, `#state-passed-paid-only`); a load that could not read the check state shows none of it until a read succeeds (B28, B29, AC113).
-  From #134 (not drawn): with the lesson's quiz neither passed nor closed and no check left for a run (the
-  lesson "В процессе", the third case of `checks.md` "Nothing to run", or a "Пройден" lesson whose quiz was
-  added after completion), the reason is "Все проверки, кроме квиза, завершены" and the status line holds
-  "Пройдено: N из M" with its notes (third case) or "Урок пройден. Пройдено: N из M" from page load, the rest
-  as above; AC113, AC114, AC115 and the acc rows B2, B10, B29, B31 and B35 read the same way (summary 7 in the
-  third case, the quiz-open reason in both); a quiz pass or close there replaces the reason with
-  "Проверки завершены", silently (AC40). Unit test in the app follow-up of #134.
+  From #134: with the lesson's quiz neither passed nor closed and no check left for a run (the lesson "В
+  процессе", the third case of `checks.md` "Nothing to run", or a "Пройден" lesson whose quiz was added after
+  completion), the reason is "Все проверки, кроме квиза, завершены" and the status line holds "Пройдено: N из
+  M" with its notes (third case) or "Урок пройден. Пройдено: N из M" with its notes from page load, the rest as
+  above (`#state-quiz-open-finished`, the passed lesson; the third case is tested in the app,
+  `apps/web/e2e/quiz-open-reason.spec.ts` QO2); AC113, AC114, AC115 and the acc rows B2, B10, B29, B31 and B35
+  read the same way (summary 7 in the third case, the quiz-open reason in both); a quiz pass or close there
+  replaces the reason with "Проверки завершены", silently (AC40).
 - AC22, closed row: lock icon, "Закрыта: не пройдено" and no meta; the open panel starts with "Проверка
   закрыта: попытки исчерпаны. Сброс рабочей папки и перезапуск окружения её не откроют." and keeps the
   closing message; "Проверить" never runs it again: in `#state-mixed-running` and
@@ -2262,7 +2276,8 @@ From #36, the quiz (`quiz.md`; each AC names its source):
   sign-in) moves no focus and sets no notice (a client load that fails after page load is announced by
   the quiz load status container, AC44).
 - AC56, headless quiz run (design note §4, author item W2): the #70 quiz run (Chromium and WebKit) passes:
-  every `#state-quiz-*` state at 1280x800, 375x667 and 320x640 in both themes (tab, panel content, header,
+  every `#state-quiz-*` state of its time (not `#state-quiz-open-finished`, added by #698 on 2026-12-23) at
+  1280x800, 375x667 and 320x640 in both themes (tab, panel content, header,
   result, quiz row, check bar, notice, live container attributes (`#quiz-load-status` included), focus, no
   sideways scroll, option labels
   at least 24 px), every rendered control clicked at 1280 and 375 px with Back and Forward after it, reload,
@@ -2959,9 +2974,7 @@ from the check bar; a re-set clause of another row is expected to fail until tha
    closed by #406 (`checks.md` B28, deep link row 6, AC113). The
    meantime rules of `progress.md` apply; none blocks this page.
 10. **Quiz follow-ups (#70, `ia.md` "Open follow-ups"), none blocking these notes:** FU7 (decided by #101,
-    ADR-0007 rule 4; the page shows what the server reports, AC39); FU8 (decided by #134: the reason
-    "Все проверки, кроме квиза, завершены", AC21; not drawn, because the third case is reached only through
-    practice attempts written outside the ADR-0015 gate; the app follow-up of #134 builds it); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
+    ADR-0007 rule 4; the page shows what the server reports, AC39); FU11 (explicit `aria-live` on the quiz notice container and no live role inside
     it, with #36, AC51; `ia.md` FU11 as narrowed by #108).
 11. **Code block follow-ups (#136, `ia.md` "Open follow-ups"), none blocking these notes:** FU17 (the app side
     of "Scrollable code", AC75 and AC45); FU18 (keyboard scrolling of wide prose tables, `.prose .table-wrap`);
