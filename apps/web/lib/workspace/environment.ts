@@ -104,6 +104,8 @@ export interface EnvironmentDeps {
   decideMaintenance: (key: WorkspaceKey) => Promise<MaintenanceDecision>;
   /** ADR-0015 item 2 for the signed-in learner; rejects when the facts cannot be read. */
   readPracticeLocked: (target: OutcomeTarget) => Promise<boolean>;
+  /** Whether the user's account deletion has started (ADR-0007 item 6 as amended by #78); rejects when unread. */
+  readDeletionStarted: (userId: string) => Promise<boolean>;
 }
 
 // ADR-0010 item 7: the caller retries DELETE on any non-204 answer. Bounded, so a volume that stays busy cannot
@@ -256,6 +258,9 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
     key: WorkspaceKey,
     isStartedBefore: boolean,
   ): Promise<EnvironmentResult> {
+    // PUT W is the one call that creates a container, and start, restart and reset reach it only here: no workspace
+    // is created while the account deletion's record exists or cannot be read.
+    if (await isDeletionStartedOrUnread(key.userId)) return { kind: "failed" };
     const answer = await deps.client.ensure(key);
     // PUT never answers 404 workspace-not-found; a stopped answer would break ADR-0010's contract.
     if (answer.kind === "not-found") return { kind: "failed" };
@@ -267,6 +272,15 @@ export function createEnvironmentActions(deps: EnvironmentDeps): EnvironmentActi
       outcome: workspace.outcome ?? null,
       isVolumeRecreated: isStartedBefore && workspace.outcome === "created",
     };
+  }
+
+  async function isDeletionStartedOrUnread(userId: string): Promise<boolean> {
+    try {
+      return await deps.readDeletionStarted(userId);
+    } catch (error: unknown) {
+      deps.log(`web: account deletion read failed: ${describeDbError(error)}`);
+      return true;
+    }
   }
 
   // Read before the first service call, so a row another tab writes while this call creates the workspace does

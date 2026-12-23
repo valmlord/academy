@@ -22,6 +22,7 @@ import {
 
 const BROKEN_MIGRATIONS = fileURLToPath(new URL("./fixtures/broken-migrations", import.meta.url));
 const SCHEMA_TABLES = [
+  "account_deletions",
   "accounts",
   "attempts",
   "check_closures",

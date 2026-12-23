@@ -1,7 +1,7 @@
 import { mentorReviews } from "@academy/db";
 import type { Auth } from "better-auth";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPublicOrigin } from "@/server/public-origin";
 import {
   APP_ORIGIN,
@@ -527,6 +527,13 @@ describe("I-delete: account deletion asks for the password and removes the files
     return counts;
   }
 
+  async function isDeletionRecorded(db: TestDatabase, userId: string): Promise<boolean> {
+    const result = await db.db.execute(
+      sql`SELECT 1 FROM account_deletions WHERE user_id = ${userId}`,
+    );
+    return result.rows.length > 0;
+  }
+
   const ONE_ROW_EACH = Object.fromEntries(ROW_TABLES.map((table) => [table, 1]));
   const NO_ROW = Object.fromEntries(ROW_TABLES.map((table) => [table, 0]));
 
@@ -569,7 +576,7 @@ describe("I-delete: account deletion asks for the password and removes the files
     expect(await rowsOf(database, anna)).toEqual(ONE_ROW_EACH);
   });
 
-  it("I-delete-3 answers 503 USER_FILES_NOT_REMOVED and deletes no row when the files stay", async () => {
+  it("I-delete-3 answers 503 USER_FILES_NOT_REMOVED and deletes no row when the files stay, and keeps no deletion record", async () => {
     database = await testDatabase();
     const { auth, files } = testAuth(database);
     const anna = await userWithRows(database, auth, ANNA);
@@ -580,12 +587,13 @@ describe("I-delete: account deletion asks for the password and removes the files
     expect(response.status).toBe(503);
     expect(await codeOf(response)).toBe("USER_FILES_NOT_REMOVED");
     expect(files.calls).toEqual([
-      { method: "removeBeforeDelete", userId: anna.userId, userRowExisted: true },
+      { method: "removeAll", userId: anna.userId, userRowExisted: true, deletionRecorded: true },
     ]);
     expect(await rowsOf(database, anna)).toEqual(ONE_ROW_EACH);
+    expect(await isDeletionRecorded(database, anna.userId)).toBe(false);
   });
 
-  it("I-delete-4 deletes every row of the user, clears the cookie, keeps another user's rows and removes the transcripts again after", async () => {
+  it("I-delete-4 deletes every row of the user, clears the cookie, keeps another user's rows, removes the transcripts again after, records the deletion before the files go and keeps the record", async () => {
     database = await testDatabase();
     const { auth, files } = testAuth(database);
     const anna = await userWithRows(database, auth, ANNA);
@@ -602,9 +610,67 @@ describe("I-delete: account deletion asks for the password and removes the files
     expect(await rowsOf(database, anna)).toEqual(NO_ROW);
     expect(await rowsOf(database, other)).toEqual(ONE_ROW_EACH);
     expect(files.calls).toEqual([
-      { method: "removeBeforeDelete", userId: anna.userId, userRowExisted: true },
-      { method: "removeTranscriptsAfterDelete", userId: anna.userId, userRowExisted: false },
+      { method: "removeAll", userId: anna.userId, userRowExisted: true, deletionRecorded: true },
+      {
+        method: "removeTranscriptsAfterDelete",
+        userId: anna.userId,
+        userRowExisted: false,
+        deletionRecorded: true,
+      },
     ]);
+    expect(await isDeletionRecorded(database, anna.userId)).toBe(true);
+    expect(await isDeletionRecorded(database, other.userId)).toBe(false);
+  });
+
+  it("I-delete-6 answers 503 DELETION_NOT_RECORDED, sends no file call and deletes no row when the record cannot be written", async () => {
+    database = await testDatabase();
+    const { auth, files, deletionLines } = testAuth(database);
+    const anna = await userWithRows(database, auth, ANNA);
+    await database.db.execute(sql`ALTER TABLE account_deletions RENAME TO account_deletions_gone`);
+
+    const response = await deleteUser(auth, anna.cookie, { password: ANNA_PASSWORD });
+
+    expect(response.status).toBe(503);
+    expect(await codeOf(response)).toBe("DELETION_NOT_RECORDED");
+    expect(files.calls).toEqual([]);
+    expect(await rowsOf(database, anna)).toEqual(ONE_ROW_EACH);
+    expect(deletionLines).toHaveLength(1);
+    expect(deletionLines[0]).toMatch(/^web: account delete refused: deletion not recorded: /);
+    expect(deletionLines[0]).not.toContain(anna.userId);
+    expect(deletionLines[0]).not.toContain(ANNA);
+  });
+
+  it("I-delete-7 a refused delete keeps the record while another delete of the same user has passed its record write", async () => {
+    database = await testDatabase();
+    const { auth, files } = testAuth(database);
+    const anna = await userWithRows(database, auth, ANNA);
+    const secondCookie = sessionCookieOf(await signIn(auth, ANNA, ANNA_PASSWORD));
+    let openGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    files.queued.push(
+      async () => {
+        await gate;
+        return true;
+      },
+      async () => false,
+    );
+
+    const first = deleteUser(auth, anna.cookie, { password: ANNA_PASSWORD });
+    await vi.waitFor(() => expect(files.calls).toHaveLength(1));
+    const refused = await deleteUser(auth, secondCookie, { password: ANNA_PASSWORD });
+
+    expect(refused.status).toBe(503);
+    expect(await codeOf(refused)).toBe("USER_FILES_NOT_REMOVED");
+    expect(await isDeletionRecorded(database, anna.userId)).toBe(true);
+
+    openGate();
+    const deleted = await first;
+
+    expect(deleted.status).toBe(200);
+    expect(await rowsOf(database, anna)).toEqual(NO_ROW);
+    expect(await isDeletionRecorded(database, anna.userId)).toBe(true);
   });
 
   it("I-delete-5 answers 429 to the fourth delete within 10 s from one address, and 400 to another address", async () => {

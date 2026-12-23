@@ -1,6 +1,10 @@
 import type { Database } from "@academy/db";
 import type { Lesson } from "@academy/lesson-schema/schema";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  isAccountDeletionStarted,
+  recordAccountDeletionStart,
+} from "@/lib/account/deletion-record";
 import { type DriverOutcome, launchCheckRun, type RunHandle } from "@/lib/check-run/driver";
 import { CheckRunRegistry } from "@/lib/check-run/registry";
 import type { CheckRun, StartDeps } from "@/lib/check-run/start";
@@ -181,6 +185,7 @@ function harness(
       return handle;
     },
     log: (line) => lines.push(line),
+    readDeletionStarted: (userId) => isAccountDeletionStarted(db.db, userId),
     ...overrides,
   });
   return { collected, port, capturePort, made, launches, lines, startCheck };
@@ -351,6 +356,22 @@ describe("createCheckStartAction: a start that reaches startCheckRun", () => {
 });
 
 describe("createCheckStartAction: a start that never reaches startCheckRun", () => {
+  it("I-act-deletion answers failed, writes no attempt and launches nothing while the account deletion record exists", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER_ID);
+    await recordAccountDeletionStart(db.db, USER_ID);
+    const h = harness(db, { a: PASS, b: PASS });
+
+    const answer = await h.startCheck(sessionOf(USER_ID), COURSE_ID, "command-lesson");
+
+    expect(answer).toEqual({ kind: "failed" });
+    expect(await db.rows(ATTEMPTS)).toEqual([]);
+    expect(h.made).toEqual([]);
+    expect(h.launches).toEqual([]);
+    expect(h.port.calls).toEqual([]);
+    expect(h.lines).toEqual([]);
+  });
+
   it("I-act-throw answers failed and logs one closed line when the session read rejects", async () => {
     const db = await fresh();
     const h = harness(db, {});
