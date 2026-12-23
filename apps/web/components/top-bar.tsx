@@ -20,7 +20,10 @@ export function TopBar({ email, signOut }: TopBarProps): ReactElement {
       data-region
       className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-4 py-2 max-[30rem]:gap-2 max-[30rem]:px-3"
     >
-      <PageLink href="/" className="font-semibold text-foreground no-underline">
+      {/* prefetch={false}: no page prefetch of / from the brand link, nor from the homeTitle row of the sidebar and
+      the Sheet (frame-nav.tsx): ia.md FU30 "Decided by #495", #646. A page prefetch of / still in flight at a press
+      holds the dashboard's first frame until it ends, which #334 and #449 measured past LD3's 1 s. */}
+      <PageLink href="/" prefetch={false} className="font-semibold text-foreground no-underline">
         {brandName}
       </PageLink>
       <MenuSheet />
