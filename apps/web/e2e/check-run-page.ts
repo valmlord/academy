@@ -21,6 +21,7 @@ import {
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
+import { firstLineOf, RequestFailedError } from "./request-error";
 import { escapeRegExp } from "./running-status";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
@@ -303,18 +304,41 @@ export async function countCheckStateReads(
   const reads: CheckStateReads = { count: 0 };
   await page.route(
     (url) => url.pathname === pathOf(lesson),
-    async (route) => {
-      if (route.request().headers()["next-action"] === undefined) {
-        await route.fallback();
-        return;
-      }
-      const response = await route.fetch();
-      const body = await response.text();
-      await route.fulfill({ response, body });
-      if (body.includes(CHECK_STATE_KEY)) reads.count += 1;
-    },
+    (route) => forwardCheckStateRead(route, reads),
   );
   return reads;
+}
+
+/** The parts of a route `forwardCheckStateRead` uses, so a unit test can pass a route without a page. */
+export type CheckStateRoute = Pick<Route, "fetch" | "fulfill" | "fallback"> & {
+  request(): Pick<Request, "headers" | "method" | "url">;
+};
+
+/**
+ * Passes a server action on and counts it when its answer is a check-state read. A failure is rethrown at once, so the
+ * test fails on it rather than on a read that never came; the request carries the test user's session cookie, so only
+ * a `RequestFailedError` leaves.
+ */
+export async function forwardCheckStateRead(
+  route: CheckStateRoute,
+  reads: CheckStateReads,
+): Promise<void> {
+  const request = route.request();
+  if (request.headers()["next-action"] === undefined) {
+    await route.fallback();
+    return;
+  }
+  try {
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({ response, body });
+    if (body.includes(CHECK_STATE_KEY)) reads.count += 1;
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      { method: request.method(), url: request.url(), failure: "could not be passed on" },
+      error,
+    );
+  }
 }
 
 /**
@@ -428,10 +452,6 @@ function isLessonArguments(postData: string | null, lesson: RepoLesson): boolean
   );
 }
 
-function firstLine(text: string): string {
-  return text.split("\n", 1)[0] ?? "";
-}
-
 function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
@@ -500,13 +520,14 @@ export async function answerNextStart(
       } catch (error: unknown) {
         // Reached by a failed check and by any throw of route.fetch, response.text() or route.fulfill. Aborted, never
         // continued: continuing would send the real start, which would be granted and count an attempt.
-        // Only the first line and no `cause`: Playwright's message goes on with a call log of every request header,
-        // and the armed action's headers carry the test user's session cookie, which must not reach the CI log.
+        // Only the first line and no `cause`: Playwright's message goes on with a call log of every request and
+        // response header, and the armed action's headers carry the test user's session cookie, which must not reach
+        // the CI log.
         errors.push(
           error instanceof StartStubError
             ? error
             : new StartStubError(
-                `the armed server action could not be fetched or answered: ${firstLine(String(error))}`,
+                `the armed server action could not be fetched or answered: ${firstLineOf(error)}`,
               ),
         );
         await route
@@ -514,7 +535,7 @@ export async function answerNextStart(
           .catch((abortError: unknown) =>
             errors.push(
               new StartStubError(
-                `the armed server action could not be aborted: ${firstLine(String(abortError))}`,
+                `the armed server action could not be aborted: ${firstLineOf(abortError)}`,
               ),
             ),
           );
@@ -562,8 +583,16 @@ export async function waitForRunEnd(page: Page, streamUrl: string): Promise<void
   await expect
     .poll(
       async () => {
-        const response = await page.request.get(streamUrl, { timeout: CHECK_RUN_TIMEOUT_MS });
-        return (await response.text()).includes('"type":"end"');
+        // The request carries the page's session cookie; expect.poll rethrows this at once.
+        try {
+          const response = await page.request.get(streamUrl, { timeout: CHECK_RUN_TIMEOUT_MS });
+          return (await response.text()).includes('"type":"end"');
+        } catch (error: unknown) {
+          throw new RequestFailedError(
+            { method: "GET", url: streamUrl, failure: "could not be read" },
+            error,
+          );
+        }
       },
       { message: "the run's end on its stream", timeout: CHECK_RUN_TIMEOUT_MS },
     )
@@ -599,8 +628,8 @@ async function referenceAnswers(lesson: RepoLesson): Promise<string> {
 }
 
 /**
- * Types the reference answers into answers.json and waits until the file has their size. A failed test's trace, which
- * CI uploads, holds the typed answers: fine only while the reference file itself is public.
+ * Types the reference answers into answers.json and waits until the file has their size. A failed local test's trace
+ * holds the typed answers; CI records no traces.
  */
 export async function writeReferenceAnswers(page: Page, lesson: RepoLesson): Promise<void> {
   const answers = await referenceAnswers(lesson);
