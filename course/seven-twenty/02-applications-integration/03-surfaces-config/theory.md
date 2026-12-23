@@ -83,7 +83,9 @@ Claude доступен в claude.ai и приложениях, через API �
   never trusted".
 - `--bare` пропускает "hooks, skills, custom commands, subagents, MCP servers, auto memory, and
   CLAUDE.md". Критерии ревью тогда надо передать другим путём, например в промпте.
-- GitHub Action без `--model` в `claude_args` "uses the Claude Code default model".
+- GitHub Action без `--model` в `claude_args`: "Without this argument, Claude Code uses the
+  default model for your account type and for the version that the action installs. That version
+  can be older than the latest release".
 
 ## Закрепление модели
 
@@ -93,11 +95,15 @@ Claude доступен в claude.ai и приложениях, через API �
   обслуживающей инфраструктуры.
 - **До 4.6** ID были с датой (`claude-haiku-4-5-20251001`), а алиасы моделей 4.5 на Claude API
   указывали на последний снимок.
-- **Claude Code.** Алиасы `opus`, `sonnet`, `haiku`, `fable` плавают: "Aliases point to the
-  recommended version for your provider and update over time." Один алиас у разных провайдеров
-  означает разные модели. Закрепить: полное имя модели или переменные вида
-  `ANTHROPIC_DEFAULT_OPUS_MODEL`. Для сторонних провайдеров документация советует задать эти
-  переменные с конкретными ID при начальной настройке.
+- **Claude Code.** Алиасы `opus`, `sonnet`, `haiku`, `fable` плавают. Model configuration:
+  "Aliases update over time. To pin a model version, use its full name, such as `claude-opus-5-5`,
+  or set the alias's environment variable, such as `ANTHROPIC_DEFAULT_OPUS_MODEL`." Это не
+  `ANTHROPIC_DEFAULT_MODEL` из порядка выбора выше: та задаёт стартовую модель сессии, а
+  `ANTHROPIC_DEFAULT_OPUS_MODEL` задаёт, во что раскрывается алиас `opus` (для остальных алиасов
+  есть свои `ANTHROPIC_DEFAULT_SONNET_MODEL` и так далее). Сейчас `haiku` это Haiku 5.5 на
+  Anthropic API и Haiku 4.5 на Bedrock и других облачных провайдерах. В CLI курса (2.1.311)
+  расходится и `sonnet`: Sonnet 5.5 на Anthropic API, Sonnet 4.5 на Bedrock Invoke API. Для
+  сторонних провайдеров версии моделей закрепляют до раскатки Claude Code.
 
 ## Зависимости плагинов
 
@@ -113,15 +119,15 @@ semver-диапазоном (`~2.1.0`, `^2.0`, `>=1.4`, `=2.1.0`).
 ## Версии промпта и агента
 
 Отдельной страницы про "prompt versioning" у Anthropic нет. Документированный механизм есть в
-Managed Agents: агент это "a reusable, versioned configuration" (модель, системный промпт,
-инструменты, MCP-серверы, skills).
+Managed Agents (beta, заголовок `managed-agents-2026-04-01`): агент это "a reusable, versioned
+configuration" (модель, системный промпт, инструменты, MCP-серверы, skills).
 
 - `version` начинается с 1 и растёт с каждым изменением агента.
 - Сессия, созданная с ID агента строкой, получает последнюю версию.
 - Чтобы закрепить сессию за версией, передают объект с ID и версией. Так продакшен остаётся на
   проверенной версии, а новая раскатывается отдельно.
 - `version` в запросе на обновление агента это проверка конкурентного изменения (409 при
-  несовпадении), а не закрепление.
+  несовпадении), а не закрепление. `version` необязателен; без него побеждает последняя запись.
 
 Хранить промпты в git и прогонять регрессионный eval перед релизом это общая инженерная практика,
 не правило вендора.

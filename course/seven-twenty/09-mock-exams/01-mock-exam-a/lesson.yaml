@@ -10,16 +10,16 @@ prerequisites:
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1, разделы 4, 5, 7, 8"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Handle tool calls"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Streaming messages"
     url: https://platform.claude.com/docs/en/build-with-claude/streaming
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Context windows"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Compaction on demand"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
     checkedAt: "2026-12-17"
@@ -37,10 +37,10 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Prompt caching"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Define tools"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Managed Agents: Self-hosted sandboxes"
     url: https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes
     checkedAt: "2026-12-17"
@@ -61,10 +61,16 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Tool use with Claude"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Structured outputs"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs schema rules"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Using a raw JSON schema for structured outputs"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema
+    checkedAt: "2026-12-23"
   - title: "Claude Code: How Claude remembers your project"
     url: https://code.claude.com/docs/en/memory
     checkedAt: "2026-12-17"

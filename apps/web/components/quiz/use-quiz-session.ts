@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import type { QuizMode } from "@/lib/quiz/mode";
 import type { QuizAnswer, QuizView } from "@/lib/quiz/view";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
@@ -85,6 +86,7 @@ const FIRST_QUESTION: QuizShown = { kind: "question", index: 0 };
 const NO_FLAGS: ReadonlySet<string> = new Set();
 
 export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings): QuizSession {
+  const router = useRouter();
   const [view, setView] = useState(quiz.initial);
   const [answers, setAnswers] = useState<QuizAnswers>(quiz.initial?.lastAnswers ?? {});
   const [status, setStatus] = useState<QuizStatus>("idle");
@@ -194,6 +196,13 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
           if (draftKey !== null) clearQuizDraft(draftKey);
           showView(answer.view, answer.kind === "refused");
           requestFocus("result");
+          // The rail's lesson status and module line are server-rendered (A525-10), and this answer
+          // holds a quiz state newer than the page's render. The refresh is a transition asked after
+          // the result's updates, so the result block commits first and never waits for a page
+          // render (#608).
+          startTransition(() => {
+            router.refresh();
+          });
           return;
         }
         if (answer.kind === "unauthenticated") {
@@ -208,7 +217,7 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
         setStatus("send-error");
         requestFocus("send-error");
       });
-  }, [quiz, view, isSending, status, answers, draftKey, showView, requestFocus]);
+  }, [quiz, view, isSending, status, answers, draftKey, showView, requestFocus, router]);
 
   // A page the router restored from its cache shows the quiz as it was then; one read brings what
   // the server holds now. A send pressed before it lands is answered as the existing refusal.

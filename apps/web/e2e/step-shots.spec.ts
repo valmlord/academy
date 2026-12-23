@@ -5,7 +5,9 @@ import {
   environmentCreatingStatus,
   environmentPaneTabLabel,
   environmentStartingStatus,
+  lessonInProgressLabel,
   lessonPaneTabLabel,
+  moduleNavigationLabel,
   openCourseLabel,
   practiceGatedReason,
   prerequisiteNotePrefix,
@@ -15,6 +17,7 @@ import {
   quizRetryLabel,
   quizScoreLine,
   quizSendLabel,
+  railLessonStatusText,
   stepNextLabel,
   stepTitle,
   taskBlockLabel,
@@ -25,6 +28,7 @@ import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
 import {
+  ACTION_TIMEOUT_MS,
   CHECK_RUN_TIMEOUT_MS,
   runButton,
   switchTab,
@@ -42,18 +46,19 @@ import {
 import { passQuiz } from "./quiz-pass";
 import { runningStatusPattern } from "./running-status";
 import { ENVIRONMENT_START_TIMEOUT_MS, environmentStatus } from "./terminal-page";
-import { storeTheme } from "./theme";
+import { setTheme, storeTheme, type Theme } from "./theme";
 
 // Screenshots of the lesson step pages for the design conformance check of #531
 // (design/pages/lesson-theory, lesson-quiz, lesson-practice), written to
-// <E2E_DESIGN_SHOTS_DIR>/<page>/app-<state>-<width>-light.png beside the prototype's proto-* shots:
-// the theory step of lesson 01 and of lesson 02 with its prerequisite; the quiz step's question,
-// failed and review states on lesson 01, the exam screen of mock exam A and the course's last step
-// (mock exam B's quiz, "Открыть курс"); the practice step of lesson 01 gated, starting, running
-// and, with E2E_TERMINAL=1, after a check run. Full-page shots: the step pages scroll as a
-// document. Not shot: the quiz load error and the environment error, which need an unreadable quiz
-// or a failing service. Each test signs up a fresh user, because the states send answers and start
-// workspaces, so it runs only on a disposable stack.
+// <E2E_DESIGN_SHOTS_DIR>/<page>/app-<state>-<width>-<theme>.png beside the prototype's proto-*
+// shots, all light but the quiz step's failed state, which is also written dark (#608): the theory
+// step of lesson 01 and of lesson 02 with its prerequisite; the quiz step's question, failed and
+// review states on lesson 01, the exam screen of mock exam A and the course's last step (mock exam
+// B's quiz, "Открыть курс"); the practice step of lesson 01 gated, starting, running and, with
+// E2E_TERMINAL=1, after a check run. Full-page shots: the step pages scroll as a document. Not
+// shot: the quiz load error and the environment error, which need an unreadable quiz or a failing
+// service. Each test signs up a fresh user, because the states send answers and start workspaces,
+// so it runs only on a disposable stack.
 
 class NoShotsDirError extends Error {
   constructor() {
@@ -73,6 +78,8 @@ interface ShotLesson {
   lessonId: string;
   quiz: QuizFile;
   required: number;
+  /** The rail row's visible name: the lesson's number and title. */
+  railName: string;
 }
 
 async function shotLesson(courseId: string, lessonId: string): Promise<ShotLesson> {
@@ -88,6 +95,7 @@ async function shotLesson(courseId: string, lessonId: string): Promise<ShotLesso
     lessonId,
     quiz,
     required: requiredCorrect(check.passScore, quiz.questions.length),
+    railName: `${found.node.number}. ${found.node.lesson.title}`,
   };
 }
 
@@ -181,16 +189,48 @@ async function sendAndWait(page: Page, until: Locator): Promise<void> {
   await expect(until).toBeFocused();
 }
 
+/**
+ * The lesson's row in the step rail, named with the status `statusLabel` the row announces. Hidden
+ * elements count, because below the rail's breakpoint the rail is in the DOM but not displayed.
+ */
+function railRow(page: Page, lesson: ShotLesson, statusLabel: string): Locator {
+  return page
+    .getByRole("navigation", { name: moduleNavigationLabel, includeHidden: true })
+    .getByRole("link", {
+      name: `${lesson.railName}${railLessonStatusText(statusLabel)}`,
+      exact: true,
+      includeHidden: true,
+    });
+}
+
+/** Expects `element`'s computed background to be `token`'s colour, read from a page probe. */
+async function expectBackground(element: Locator, token: "--primary"): Promise<void> {
+  const colours = await element.evaluate((drawn, name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    drawn.after(probe);
+    const read = {
+      fill: getComputedStyle(drawn).backgroundColor,
+      token: getComputedStyle(probe).color,
+    };
+    probe.remove();
+    return read;
+  }, token);
+  expect(colours.fill, `the background is ${token}`).toBe(colours.token);
+}
+
 for (const width of WIDTHS) {
-  test(`step-shots ${width} light: writes the quiz step states and the last step`, async ({
+  test(`step-shots ${width}: writes the quiz step states and the last step, the failed state in dark too`, async ({
     browser,
   }) => {
     test.setTimeout(240_000);
-    const write = async (page: Page, state: string): Promise<void> => {
+    const write = async (page: Page, state: string, theme: Theme = "light"): Promise<void> => {
       if (shotsDir === undefined) throw new NoShotsDirError();
-      await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+      const html = page.locator("html");
+      if (theme === "dark") await expect(html).toHaveClass(/(^|\s)dark(\s|$)/);
+      else await expect(html).not.toHaveClass(/(^|\s)dark(\s|$)/);
       await page.screenshot({
-        path: path.join(shotsDir, "lesson-quiz", `app-${state}-${width}-light.png`),
+        path: path.join(shotsDir, "lesson-quiz", `app-${state}-${width}-${theme}.png`),
         fullPage: true,
       });
     };
@@ -210,8 +250,21 @@ for (const width of WIDTHS) {
         name: quizScoreLine(total - FAILED_WRONG.size, total, intro.required),
       });
       await sendAndWait(page, result);
-      await expect(result.getByRole("button", { name: quizRetryLabel })).toBeVisible();
+      const retry = result.getByRole("button", { name: quizRetryLabel });
+      await expect(retry).toBeVisible();
+      // The shot proves state row failed (acceptance.md:114) only once the background refresh that
+      // follows the result has drawn the row in progress (#608).
+      await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
+        timeout: ACTION_TIMEOUT_MS,
+      });
       await write(page, "failed");
+
+      // Buttons drop their fill transition under reduced motion, so the dark shot and the probe
+      // cannot catch a fill still on its way from the light colour.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await setTheme(page, "dark");
+      await expectBackground(retry, "--primary");
+      await write(page, "failed", "dark");
     });
 
     await run(async (page) => {
@@ -220,6 +273,10 @@ for (const width of WIDTHS) {
         number === 1 ? wrongPick(intro, number) : rightPick(intro, number),
       );
       await sendAndWait(page, page.getByRole("group", { name: quizPassedTitle }));
+      // State row review (acceptance.md:115), drawn by the same refresh.
+      await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
+        timeout: ACTION_TIMEOUT_MS,
+      });
       await write(page, "review");
     });
 

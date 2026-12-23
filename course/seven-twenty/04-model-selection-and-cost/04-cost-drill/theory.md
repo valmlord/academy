@@ -48,8 +48,10 @@ generated tokens, whereas `task_budget` is an advisory cap across the full agent
   часа; "Batches expire if processing does not complete within 24 hours";
 - результаты "can be returned in any order", сопоставлять их с запросами нужно по `custom_id`;
 - запросы со статусом `errored`, `canceled`, `expired`: "You aren't billed for these requests";
-- в batch нельзя `stream: true`, `speed` (fast mode), `fallbacks` и `max_tokens: 0`. Fast mode
-  даёт "up to 2.5x higher output tokens per second at premium pricing" и в Batch недоступен.
+- в batch нельзя `stream: true`; `speed` (fast mode, "up to 2.5x higher output tokens per second
+  at premium pricing"); `fallbacks`; `max_tokens: 0`; async tools (`status` в блоке `tool_result`
+  вместе с инструментом `wait_20261101`); `server_timeout_minutes` (server timeout, beta). Такой
+  запрос не проходит валидацию. Resumable Messages (beta) в batch тоже недоступны.
 
 Batch и кэш работают вместе: "Batch API and prompt caching discounts can be combined". Но в batch
 попадания "are provided on a best-effort basis", а обработка может идти дольше 5 минут, поэтому

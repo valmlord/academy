@@ -32,6 +32,9 @@ sources:
   - title: "Gloaguen et al.: Evaluating AGENTS.md (arXiv:2602.11988 v3, 2026-09-29; инструкции хорошо исполняются)"
     url: https://arxiv.org/abs/2602.11988
     checkedAt: "2026-10-30"
+  - title: "Python docs: typing (аннотации не проверяются во время выполнения)"
+    url: https://docs.python.org/3/library/typing.html
+    checkedAt: "2026-12-23"
 checks:
   - id: rule-placement
     title: "Правила CLAUDE.md разложены по ступеням, ушедшие на другие ступени убраны из памяти"

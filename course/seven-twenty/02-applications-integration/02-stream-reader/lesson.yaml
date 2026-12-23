@@ -14,21 +14,24 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Messages API Mechanics, Integration Resilience"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude API: Streaming messages (порядок событий, index, ping, неизвестные события, usage в message_delta, error, восстановление)"
+  - title: "Claude API: Streaming messages (порядок событий, index, ping, неизвестные события, usage в message_delta, error, восстановление, исключение для structured outputs и strict tools, incomplete: true)"
     url: https://platform.claude.com/docs/en/build-with-claude/streaming
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Handling stop reasons (stop_reason в потоке, таблица значений)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Stop reasons and fallback (stop_reason в потоке, таблица значений)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Handle errors (ошибка в потоке, ветвление по error.type, обрыв без события error)"
     url: https://platform.claude.com/docs/en/api/handle-errors
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Claude API errors (SDK не повторяет ошибку в потоке; обрыв посреди потока по SDK: Python TransportError, PHP поток кончается без ошибки)"
     url: https://platform.claude.com/docs/en/api/errors
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Handle streaming refusals (сброс контекста после refusal)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Streaming refusals (отклонённый ход в истории, замена частичного текста, fallback на другую модель)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Resumable Messages (beta, resumption-2026-10-08)"
+    url: https://platform.claude.com/docs/en/build-with-claude/resumption
+    checkedAt: "2026-12-23"
   - title: "Claude API: Using the Messages API (prefill на 4.6+ и продолжение через сообщение user)"
     url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
     checkedAt: "2026-12-17"

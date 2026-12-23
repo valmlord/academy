@@ -14,7 +14,7 @@ items:
     key: "неблокирующая ошибка: на Stop exit 2 с пустым stdout и фразой о ненайденном файле не блокирует"
   - id: continue-false
     output: 'exit 0, stdout {"continue": false, "stopReason": "red"}'
-    key: "Claude останавливается целиком: continue false важнее решения; хук должен держать агента в работе, а не останавливать"
+    key: "ход заканчивается: continue false заканчивает ход Claude после хука; хук должен держать агента в работе, а не отпускать"
   - id: active-true
     output: "stdin stop_hook_active true, тесты красные; хук печатает JSON-блок"
     key: "блок ещё раз, риск цикла; хук должен пропускать при stop_hook_active true"

@@ -13,28 +13,34 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API Docs: Models overview (линейка, цены, задержка, thinking и effort по умолчанию)"
     url: https://platform.claude.com/docs/en/models/overview
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API Docs: Choosing a model (две стратегии, матрица выбора, решение о смене модели, Combine models)"
     url: https://platform.claude.com/docs/en/about-claude/models/choosing-a-model
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API Docs: Model IDs and versioning (dateless id как снапшот, алиасы до 4.6, serving infrastructure)"
     url: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Model deprecations (жизненный цикл, 60 дней, 404, аудит использования)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API Docs: Model deprecations (жизненный цикл, 60 дней, 404, аудит использования, даты вывода Opus 5.5 и Sonnet 5.5)"
     url: https://platform.claude.com/docs/en/about-claude/model-deprecations
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Effort (Recommended effort levels: Opus 5.5, Sonnet 5.5)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API Docs: Effort (Recommended effort levels: Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5)"
     url: https://platform.claude.com/docs/en/build-with-claude/effort
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Thinking (thinking по умолчанию по моделям)"
-    url: https://platform.claude.com/docs/en/build-with-claude/thinking
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API Docs: Thinking configuration (типы thinking по моделям)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+    checkedAt: "2026-12-23"
   - title: "Claude API Docs: Pricing (цены моделей, токенизатор, Cost optimization strategies)"
     url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API Docs: Token counting (пересчёт под модель)"
     url: https://platform.claude.com/docs/en/build-with-claude/token-counting
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API Docs: Migrating to API version 2026-10-21 (Sampling parameters are removed)"
+    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
+    checkedAt: "2026-12-23"
+  - title: "Claude API Docs: Release notes (2026-12-21: Opus 5.6 и Sonnet 5.6, effort по умолчанию medium на Sonnet 5.6)"
+    url: https://platform.claude.com/docs/en/release-notes/overview
+    checkedAt: "2026-12-23"
 checks:
   - id: tiers-releases-quiz
     title: "Квиз: выбор модели, снапшоты, переход между релизами, жизненный цикл"

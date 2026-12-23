@@ -68,24 +68,28 @@ questions:
   - id: ccd-config-alias-per-provider
     type: multiple
     prompt: |
-      The committed Claude Code settings say `"model": "sonnet"`. Developers use the Anthropic API, CI uses
+      The committed Claude Code settings say `"model": "haiku"`. Developers use the Anthropic API, CI uses
       Amazon Bedrock, and the outputs differ.
 
       Which TWO are true? Select TWO.
     options:
-      - { id: a, text: "Dateless IDs such as `claude-sonnet-5-5` move to new snapshots over time" }
+      - { id: a, text: "Dateless IDs such as `claude-haiku-5-5` move to new snapshots over time" }
       - { id: b, text: "Bedrock serves different weights under the same model ID" }
-      - { id: c, text: "The `sonnet` alias resolves to a different model per provider" }
+      - { id: c, text: "The `haiku` alias resolves to a different model per provider" }
       - { id: d, text: "The model environment variables should be set to specific version IDs" }
     correct: [c, d]
     explanation: |
-      "Aliases point to the recommended version for your provider and update over time." По таблице
-      Claude Code `sonnet` на Anthropic API это Sonnet 5.5, а на Amazon Bedrock это Sonnet 4.5. Для
-      сторонних провайдеров документация говорит: "Set the model environment variables to specific version
-      IDs as part of your initial setup." Сам ID API закреплён: "A common misconception is that dateless
-      model IDs ... behave as evergreen pointers ... That is not the case", и "Model weights are fixed for
-      a given ID". Заметное расхождение на одном ID документация объясняет изменениями обслуживающей
-      инфраструктуры, а не весами.
+      "Aliases update over time. To pin a model version, use its full name, such as `claude-opus-5-5`, or
+      set the alias's environment variable, such as `ANTHROPIC_DEFAULT_OPUS_MODEL`." По таблице алиасов
+      Claude Code `haiku` на Anthropic API это Haiku 5.5, а на Amazon Bedrock это Haiku 4.5, так что
+      разработчики и CI работают на разных моделях. Для сторонних провайдеров раздел Pin models for
+      third-party deployments говорит: "Pin model versions before rolling out Claude Code on Amazon
+      Bedrock, Google Cloud's Agent Platform, Microsoft Foundry, Claude Platform on AWS, or Claude Models
+      on Google Cloud (Anthropic managed). Pinning lets you control when your users move to a new model."
+      Для `haiku` это `ANTHROPIC_DEFAULT_HAIKU_MODEL` с конкретным ID версии. Сам ID API закреплён:
+      "A common misconception is that dateless model IDs ... behave as evergreen pointers ... That is
+      not the case", и "Model weights are fixed for a given ID". Заметное расхождение на одном ID
+      документация объясняет изменениями обслуживающей инфраструктуры, а не весами.
       До Claude 4.6: ID были с датой (`claude-haiku-4-5-20251001`), а алиасы 4.5 в API указывали на
       последний снимок своей версии.
       Источник: Claude Code model configuration, https://code.claude.com/docs/en/model-config; Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions

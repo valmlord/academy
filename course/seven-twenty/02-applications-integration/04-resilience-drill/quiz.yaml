@@ -15,11 +15,12 @@ questions:
     correct: [c]
     explanation: |
       400 `invalid_request_error` значит, что не так сам запрос: повтор, другой ключ и другая модель
-      получат тот же ответ. Числовые ограничения вроде `minimum` structured outputs не поддерживают, и
-      "If you use an unsupported feature, you'll receive a 400 error with details." Исправление: убрать
+      получат тот же ответ. Числовые ограничения вроде `minimum` structured outputs не поддерживают:
+      "These features return a 400 error with details:", и в списке стоит "Numerical constraints (such as
+      `minimum`, `maximum`, `multipleOf`)". Исправление: убрать
       ключевое слово из схемы и проверить границу в коде после разбора. Батч ошибку не обходит: API
       проверяет `params` асинхронно, и такой запрос вернётся с результатом `errored`.
-      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing
+      Источник: Claude API errors, https://platform.claude.com/docs/en/api/errors; Structured outputs schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules; Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing
 
   - id: ccd-res-retry-after
     type: single
@@ -53,8 +54,10 @@ questions:
       - { id: d, text: "A 500 with `x-should-retry: false`" }
     correct: [b, d]
     explanation: |
-      429 со spend cap имеет тот же тип `rate_limit_error`, но "has no `retry-after` header and keeps
-      failing until access resumes"; отличить его можно по `error.details.error_code`. Про 500 страница
+      429 при месячном потолке расходов тарифа (spend cap) имеет тот же тип `rate_limit_error`, но "A
+      tier spend-cap 429 has no `retry-after` header and keeps failing until access resumes"; отличить его
+      можно по `error.details.error_code`. Свой лимит расходов организации или workspace приходит
+      другим ответом: 400 `invalid_request_error` (лимиты на workspace Claude Code могут дать 429). Про 500 страница
       ошибок говорит: "Don't retry if the response's `x-should-retry` header is `false`", и SDK тоже
       следует этому заголовку. 529 `overloaded_error` при пиковой нагрузке и 504 `timeout_error`
       временные: SDK повторяет 429 и статусы 500 и выше с backoff от 0.5 до 8 секунд.

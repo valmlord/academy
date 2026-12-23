@@ -78,8 +78,8 @@ Treat a result as a failure when the result's `is_error` is `true` or `structure
 
 1. Успех без вывода: `structured_output` нет. Это ровно случай из начала урока.
 2. `success` при сбое: `is_error` равен `true`. Пример на той же странице: "the final model request
-   ended in an API error or a refusal". Headless: при сбое внутри запуска, например без аутентификации,
-   Claude Code "prints the failure as the result on stdout". На Claude Code 2.1.267 курс наблюдал такой
+   ended in an API error or a refusal". Headless: "Some failures inside the run, such as missing
+   authentication, print as the result on stdout." На Claude Code 2.1.267 курс наблюдал такой
    ответ: `subtype: "success"`, `is_error: true`, `result: "Failed to authenticate: ..."`, код выхода 1. На
    2.1.311 текст зависит от причины: с неверным ключом `"Invalid API key · Fix external API key"`, без
    учётных данных `"Not logged in · Please run /login"`; форма та же: `subtype: "success"`,
@@ -97,8 +97,8 @@ Treat a result as a failure when the result's `is_error` is `true` or `structure
 ### MCP и доверие к папке
 
 Строка `--tools` в CLI reference: "The flag doesn't affect MCP tools; to deny those too, use
-`--disallowedTools "mcp__*"`." Headless добавляет: "Without `--bare`, a `-p` session runs the hooks in
-a project's `.claude/settings.json` and connects the servers in its `.mcp.json`, even in a folder
+`--disallowedTools "mcp__*"`." Headless добавляет: "If you omit `--bare`, `claude -p` runs the hooks in
+a project's `.claude/settings.json` and connects the MCP servers in its `.mcp.json`, even in a folder
 you've never trusted."
 
 Значит, `--tools Read,Grep,Glob` ещё не делает роль читателем: инструменты серверов MCP остаются.
@@ -112,8 +112,9 @@ you've never trusted."
   не разбирает);
 - `--strict-mcp-config` без `--mcp-config`: только серверы из `--mcp-config`, а их нет.
 
-Есть и четвёртый способ, `--safe-mode`: по его строке в CLI reference не загружаются CLAUDE.md,
-skills, плагины, хуки, MCP-серверы, свои команды и агенты. Урок его не разбирает, поэтому в вызове роли его нет (правило C10 в задании).
+Есть и четвёртый способ, `--safe-mode`: по странице Debug your configuration (раздел "Test against a
+clean configuration") не загружаются CLAUDE.md, skills, плагины, хуки, MCP-серверы, свои команды и
+агенты, а "Authentication, model selection, built-in tools, and permissions work normally." Урок его не разбирает, поэтому в вызове роли его нет (правило C10 в задании).
 
 Что из проекта работает под `-p` в папке, которой никто не доверял (permissions, таблица "What runs
 before you trust a folder"):
@@ -153,12 +154,12 @@ hook, `canUseTool` callback, or `--permission-prompt-tool`." Кодер без �
   tools that edit files" (permissions).
 - `auto`: команды оболочки проверяет отдельная модель-классификатор. В курсе кодер так не работает:
   команду там одобряет классификатор, а не правило, записанное в вызове.
-- `plan`: "Reads, plus classifier-approved commands when auto mode is available". Он может одобрить
+- `plan`: "Reads, plus commands that the auto mode classifier reviews and approves". Он может одобрить
   команды, поэтому как режим читателя в курсе не годится.
 - `dontAsk`: отказывает в каждом вызове, который спросил бы разрешения, хотя установленный мод
   (в документации "mod", расширение из раздела о плагинах; урок их не разбирает) ещё может одобрить
   часть таких вызовов.
-- `bypassPermissions`: в таблице режимов "Everything"; в курсе не используется.
+- `bypassPermissions`: в таблице режимов "Everything, with a few exceptions"; в курсе не используется.
 
 ### Строка вызова
 

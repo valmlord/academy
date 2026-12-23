@@ -13,7 +13,7 @@ workspace:
 sources:
   - title: "Claude Code: Best practices (What you can stop doing; акценты и хуки; строка про typecheck против Stop-хука; хуки для предпочтений; /clear после двух поправок)"
     url: https://code.claude.com/docs/en/best-practices
-    checkedAt: "2026-10-30"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: How Claude remembers your project (CLAUDE.md в подкаталогах загружается по требованию)"
     url: https://code.claude.com/docs/en/memory
     checkedAt: "2026-10-30"

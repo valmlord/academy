@@ -22,7 +22,7 @@ sources:
     checkedAt: "2026-10-27"
   - title: "MCP specification changelog (ревизия 2026-07-28)"
     url: https://modelcontextprotocol.io/specification/latest/changelog
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
   - title: "MCP: Security best practices"
     url: https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices
     checkedAt: "2026-10-27"

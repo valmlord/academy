@@ -14,10 +14,13 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude Code: Settings files and precedence (уровни settings.json, порядок, объединение списков, доверие к папке, облачные сессии)"
     url: https://code.claude.com/docs/en/settings
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Let Claude coordinate ongoing work with Projects (проект как координирующий разговор, треды проекта)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Let Claude coordinate ongoing work with Projects (проект как координирующий разговор, треды проекта, публичная бета, веб и вкладка Code десктопа)"
     url: https://code.claude.com/docs/en/claude-projects
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Cloud environments (что переносится в облачную сессию: хуки, deny и ask из .claude/settings.json; allow и additionalDirectories не действуют без доверия к папке)"
+    url: https://code.claude.com/docs/en/cloud-environments
+    checkedAt: "2026-12-23"
   - title: "Claude Code: All settings (область ключа language)"
     url: https://code.claude.com/docs/en/settings-reference
     checkedAt: "2026-12-17"

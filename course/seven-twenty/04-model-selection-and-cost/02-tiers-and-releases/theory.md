@@ -21,9 +21,16 @@
 | Модель | Id | Цена | Задержка | Effort по умолчанию |
 |---|---|---|---|---|
 | Fable 5.2 | `claude-fable-5-2` | 8 / 40 | Moderate | `high` |
-| Opus 5.5 | `claude-opus-5-5` | 4 / 20 | Moderate | `medium` |
-| Sonnet 5.5 | `claude-sonnet-5-5` | 2 / 10 | Fast | `high` |
+| Opus 5.6 | `claude-opus-5-6` | 4 / 20 | Moderate | `medium` |
+| Sonnet 5.6 | `claude-sonnet-5-6` | 2 / 10 | Fast | `medium` |
 | Haiku 5.5 | `claude-haiku-5-5` | от 0.10 / от 0.50 | Fastest | `medium` |
+
+Opus 5.6 и Sonnet 5.6 вышли 2026-12-21, после экзаменационного гайда (2026-12-07). Opus 5.5 и
+Sonnet 5.5 по-прежнему Active (вывод Opus 5.5 не раньше 2027-09-22, Sonnet 5.5 не раньше
+2027-09-28), цены у них те же. Отличий между 5.5 и 5.6 несколько, например effort по умолчанию
+(у Sonnet 5.5 `high`) и калибровка уровней effort (см. раздел "План перехода"). Release notes
+предупреждают, что код для 5.5 может сломаться на 5.6, например если он выключает thinking
+(Sonnet, урок 1) или правит system prompt, tools или прошлые сообщения разговора.
 
 Цены меняются, наизусть их учить не нужно: в вопросах курса с расчётом они даны в тексте
 вопроса. Нужна логика выбора. Страница Choosing a model:
@@ -31,16 +38,16 @@
 | Нужно | Начать с |
 |---|---|
 | Максимальные возможности | Fable 5.2 |
-| Сложный агентный код и enterprise-работа | Opus 5.5 |
-| Скорость и возможности для чётко ограниченных задач | Sonnet 5.5 |
+| Сложный агентный код и enterprise-работа | Opus 5.6 |
+| Скорость и возможности для чётко ограниченных задач | Sonnet 5.6 |
 | "The lowest latency and price" (real-time, большой объём, субагенты) | Haiku 5.5 |
 
 И общий совет из Models overview: "If you're unsure which model to use, start with Claude Opus
-5.5 for most workloads."
+5.6 for most workloads."
 
 ## Две стартовые стратегии
 
-**Capability-first.** Начать с Opus 5.5, настроить промпты, проверить на evals, потом снижать
+**Capability-first.** Начать с Opus 5.6, настроить промпты, проверить на evals, потом снижать
 effort или переходить на модель меньше. Если "your evals at `xhigh` or `max` effort still fall
 short" на сложных рассуждениях или долгой агентной работе, перейти на Fable 5.2. Подходит, когда
 точность важнее цены.
@@ -51,7 +58,7 @@ specific capability gaps". Подходит для жёстких требова
 
 Два правила для обеих:
 
-- "Tuning effort is often a better lever than switching models." Сначала попробуйте другой
+- "Tuning effort often works better than switching models." Сначала попробуйте другой
   уровень effort на той же модели.
 - Сравнивайте не цену за токен, а "cost per completed task" (Pricing, Cost optimization
   strategies). Модель с низкой ценой за токен может тратить больше токенов или решать меньше
@@ -91,9 +98,11 @@ When an updated version is available, it ships under a new model ID."
    30% больше токенов на тот же текст.
 4. Явный effort. Значения по умолчанию отличаются между релизами. Страница Effort: у Opus 5.5
    по умолчанию `medium`, а "Claude Opus 5 and earlier Opus models default to `high`, so a
-   request that omits `effort` runs one level lower on Claude Opus 5.5". Про Sonnet 5.5: "Run a
+   request that omits `effort` ... runs one level lower on Claude Opus 5.5". Про Sonnet 5.5: "Run a
    fresh effort sweep on your evals rather than carrying over the setting you used on Claude
-   Sonnet 5."
+   Sonnet 5." У Opus 5.6 и Sonnet 5.6 по умолчанию тоже `medium`, но тот же уровень работает не
+   так, как на 5.5. Про Sonnet 5.6: "The levels' calibration is different from Claude Sonnet
+   5.5's." Совет для обеих 5.6: "Start with `medium`, the default."
 5. Сравнение стоимости за выполненную задачу, а не цены за токен.
 6. Смена id после того, как eval прошёл.
 

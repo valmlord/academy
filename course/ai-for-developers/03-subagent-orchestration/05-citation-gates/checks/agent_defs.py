@@ -97,13 +97,20 @@ INHERIT = "inherit"
 # 2.1.311 binary has no `claude-fable-5-2` (research #553, M3-1).
 ALIAS_MODELS = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5",
                 "fable": "claude-fable-5-1"}
-# Claude API IDs and API aliases from the models overview and the legacy model pages it links
-# (platform.claude.com, checked 2026-11-03; Fable 5.2 added and Fable 5.1 moved to the legacy pages on
-# 2026-11-11, judge_content round 1 of #43). Opus 4.5 and Haiku 4.5 have dated snapshot IDs and dateless
-# API aliases; every later model's ID is dateless.
+# Claude API IDs and API aliases from the models overview and every model page its "All models" table links,
+# current, legacy and limited-availability alike (platform.claude.com, checked 2026-11-03; Fable 5.2 added and
+# Fable 5.1 moved to the legacy pages on 2026-11-11, judge_content round 1 of #43). Opus 4.5 and Haiku 4.5 have
+# dated snapshot IDs and dateless API aliases; every later model's ID is dateless. Opus 5.6 and Sonnet 5.6 were
+# added on 2026-12-23 (#626): the overview lists them, and rule 2 accepts any ID it lists, not only the models
+# the 2.1.311 aliases select. Mythos 5.2, 5.1 and 5 were added the same day (#694): the overview lists them as
+# limited availability (verified organizations only), and rule 2 is about the list, not about access.
+# claude-mythos-preview stays out: it is deprecated and the overview no longer links it. No Claude Code alias
+# selects a Mythos model, so MODEL_FAMILIES has no "mythos" entry.
 FULL_MODEL_IDS = (
-    "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1",
-    "claude-fable-5", "claude-opus-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+    "claude-opus-5-6", "claude-sonnet-5-6",
+    "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+    "claude-fable-5-1", "claude-mythos-5-1", "claude-fable-5", "claude-mythos-5", "claude-opus-5", "claude-sonnet-5",
+    "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
     "claude-opus-4-5", "claude-opus-4-5-20251101", "claude-sonnet-4-6", "claude-haiku-4-5", "claude-haiku-4-5-20251001",
 )
 MODEL_FAMILIES = ("fable", "opus", "sonnet", "haiku")

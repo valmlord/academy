@@ -4,6 +4,9 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 import {
   checkStatusWords,
   environmentRegionHeading,
+  lessonInProgressLabel,
+  lessonNotStartedLabel,
+  moduleNavigationLabel,
   quizClosedTitle,
   quizNavItemLabel,
   quizNavigatorTitle,
@@ -20,6 +23,7 @@ import {
   quizScoreLine,
   quizSendLabel,
   quizSummaryHeading,
+  railLessonStatusText,
   taskBlockLabel,
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
@@ -27,6 +31,7 @@ import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
+import { ACTION_TIMEOUT_MS } from "./check-run-page";
 import { REPO_COURSE_ROOT, repoCourse, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { FragmentScanner, forbiddenFragments, fragmentsOf } from "./leak-fragments";
@@ -48,6 +53,8 @@ interface QuizLesson {
   quiz: QuizFile;
   checkId: string;
   required: number;
+  /** The rail row's visible name: the lesson's number and title. */
+  railName: string;
 }
 
 async function quizLesson(): Promise<QuizLesson> {
@@ -63,6 +70,7 @@ async function quizLesson(): Promise<QuizLesson> {
     quiz,
     checkId: check.id,
     required: requiredCorrect(check.passScore, quiz.questions.length),
+    railName: `${found.node.number}. ${found.node.lesson.title}`,
   };
 }
 
@@ -167,6 +175,14 @@ async function expectInsetRing(block: Locator): Promise<void> {
   });
 }
 
+/** The lesson's row in the step rail, named with the status `statusLabel` the row announces. */
+function railLesson(page: Page, statusLabel: string): Locator {
+  return page.getByRole("navigation", { name: moduleNavigationLabel }).getByRole("link", {
+    name: `${lesson.railName}${railLessonStatusText(statusLabel)}`,
+    exact: true,
+  });
+}
+
 async function waitForQuiz(page: Page): Promise<void> {
   await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated");
 }
@@ -193,17 +209,26 @@ async function expectIconColour(
   expect(colours.icon, `the result icon draws in ${token}`).toBe(colours.token);
 }
 
-test("Q1 a failed send from the keyboard shows the score in a ringed block and keeps the answers, with no explanation in the page", async ({
+test("Q1 a failed send from the keyboard shows the score in a ringed block and keeps the answers, with no explanation in the page, and the rail shows the lesson in progress", async ({
   page,
 }) => {
   await openQuiz(page);
   await waitForQuiz(page);
+  // A fresh user's lesson starts unstarted, so the in-progress row after the send is a change.
+  await expect(railLesson(page, lessonNotStartedLabel)).toBeVisible();
   await answerAll(page, wrongPick);
 
   await sendByKeyboard(page);
 
   const result = page.getByRole("group", { name: ZERO_LINE });
   await expect(result).toBeFocused();
+  // The row commits with the background refresh that follows the result: one page render that can
+  // queue behind a server action already running, so it gets the action budget. Before the reload
+  // below, which would show the row without the refresh (#608).
+  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  // The refresh moved neither focus nor scroll.
+  await expect(result).toBeFocused();
+  await expect(result).toBeInViewport();
   await expectInsetRing(result);
   await expectIconColour(result, "--destructive");
   // The ordinary mode has no summary: the result block sits above the last question's view.
@@ -245,6 +270,8 @@ test("Q3 a pass shows the review with the explanations", async ({ page }) => {
 
   const result = page.getByRole("group", { name: quizPassedTitle });
   await expect(result).toBeFocused();
+  // design/pages/lesson-quiz state row review: the lesson stays in progress until practice passes.
+  await expect(railLesson(page, lessonInProgressLabel)).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
   await expectIconColour(result, "--success");
   await expect(page.getByRole("button", { name: quizSendLabel })).toHaveCount(0);
   await expect(

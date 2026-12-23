@@ -68,7 +68,12 @@ List the commits since the last tag and group them into Added, Changed and Fixed
   `disallowedTools` убирает инструменты из него.
 - `model`: алиас семейства моделей Claude (`sonnet`, `opus`, `haiku` или `fable`), полный ID или
   `inherit`.
-- Каждый субагент начинает с чистого контекста и не видит историю разговора.
+- Каждый субагент начинает с чистого контекста и не видит историю разговора. Исключение: форк,
+  субагент, который "inherits the entire conversation so far instead of starting fresh". Форк
+  запускает сам Claude (режим форков включён по умолчанию), а вы запускаете его командой
+  `/subtask <задача>`. Навык с `context: fork` выше форком не является: он выполняется в обычном
+  субагенте и тоже начинает без истории разговора ("In both cases the subagent starts without
+  your conversation history").
 - Задачу ему передают по `description`, упоминанием `@agent-<name>` или запуском `claude --agent
   <name>` на всю сессию.
 - `permissionMode` игнорируется, если основной разговор в `bypassPermissions`, `acceptEdits` или

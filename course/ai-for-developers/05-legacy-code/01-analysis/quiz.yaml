@@ -16,8 +16,8 @@ questions:
     explanation: |
       Страница про субагентов, раздел "Built-in subagents": "Explore and Plan start without your
       CLAUDE.md files and the git status snapshot to keep research fast and inexpensive". В разделе
-      "What loads at startup" про иерархию CLAUDE.md сказано "The built-in Explore and Plan agents skip
-      this". Позже при работе с файлами до Explore доходят только `CLAUDE.md` подкаталога и подходящие
+      "What loads at startup" про иерархию CLAUDE.md сказано "The built-in Explore, Plan, and `web-fetch`
+      agents skip this". Позже при работе с файлами до Explore доходят только `CLAUDE.md` подкаталога и подходящие
       правила с `paths`, а корневой файл к ним не относится. Модель Explore на это не влияет.
 
   - id: explore-area-note
@@ -37,8 +37,8 @@ questions:
       `omitClaudeMd`, a subdirectory's `CLAUDE.md` and matching path-scoped rules still load when the
       subagent works with files there". Это `loans/CLAUDE.md` и правило с `paths`, которое совпадает с
       `loans/export.py`. Корневой `CLAUDE.md` и правило без `paths` загружаются при запуске основной
-      сессии, а иерархию CLAUDE.md вместе с правилами проекта Explore пропускает: "The built-in Explore
-      and Plan agents skip this". Отдельный раздел в корневом файле этого не меняет.
+      сессии, а иерархию CLAUDE.md вместе с правилами проекта Explore пропускает: "The built-in Explore,
+      Plan, and `web-fetch` agents skip this". Отдельный раздел в корневом файле этого не меняет.
 
   - id: explore-cannot-edit
     type: single
@@ -52,9 +52,14 @@ questions:
       - { id: d, text: "Инструментами Write и Edit Explore её не сделает: они у него запрещены" }
     correct: [d]
     explanation: |
-      Раздел "Built-in subagents": Explore это "A fast, read-only agent optimized for searching and
-      analyzing codebases", и его инструменты "read-only tools; Write and Edit are denied". Запрет
-      задаёт сам Claude Code, а не текст поручения, и разрешение на эти инструменты не спрашивается.
+      Раздел "Built-in subagents": Explore это "A fast agent optimized for searching and analyzing
+      codebases", и про его инструменты сказано "includes Bash and MCP tools; excludes Edit, Write, and
+      NotebookEdit". Этот список задаёт сам Claude Code, а не текст поручения, и разрешение на
+      исключённые инструменты не спрашивается. Bash у Explore остаётся, а команда оболочки может менять
+      файлы, так что полностью "только для чтения" он не является: спросит ли Claude Code про такую
+      команду, решают режим разрешений и правила сессии, а не Explore. Остальные варианты обещают правку
+      как следствие поручения, согласия на Edit или режима сессии, и ни одно из этого правку не
+      гарантирует.
 
   - id: plan-mode-shell
     type: single
@@ -70,10 +75,10 @@ questions:
     correct: [b]
     explanation: |
       Страница про режимы разрешений: "Claude reads files, runs shell commands to explore, and writes a
-      plan, but does not edit your source. Except in interactive terminal sessions with bypass
-      permissions available, edits stay blocked until you approve the plan." Plan mode держит правки, а
-      для команд оболочки срабатывает первый подходящий случай. Bypass недоступен, auto mode тоже, значит
-      это третий случай: команды вне встроенного набора только для чтения спрашивают разрешение, и сам
+      plan. Edits through Claude's file tools are usually blocked until you approve the edit or the plan,
+      but a shell command that runs during planning can change your files." Plan mode держит правки
+      файловыми инструментами, а для команд оболочки срабатывает первый подходящий случай. Bypass
+      недоступен, auto mode тоже, значит это третий случай: команды вне встроенного набора только для чтения спрашивают разрешение, и сам
       plan mode команду не останавливает. Классификатор работает только во втором случае, когда auto mode
       доступен, а без вопроса и классификатора команды идут только в первом, когда доступен bypass.
 

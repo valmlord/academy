@@ -41,9 +41,12 @@ sources:
   - title: "Claude Code: Claude Code on mobile (клиент облачных сессий и Remote Control)"
     url: https://code.claude.com/docs/en/mobile
     checkedAt: "2026-12-17"
-  - title: "Claude Code: Settings files and precedence (/config только в терминале, allow ждёт доверия к папке, облачные сессии)"
+  - title: "Claude Code: Settings files and precedence (/config часть терминального интерфейса, чат VS Code его не открывает, /config на claude.ai/code, allow ждёт доверия к папке, облачные сессии)"
     url: https://code.claude.com/docs/en/settings
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Desktop (/config в десктопном приложении открывает Settings > Code или Settings > Claude Code)"
+    url: https://code.claude.com/docs/en/desktop
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Automate actions with hooks (хук PermissionRequest отвечает на запрос разрешения)"
     url: https://code.claude.com/docs/en/hooks-guide
     checkedAt: "2026-12-17"

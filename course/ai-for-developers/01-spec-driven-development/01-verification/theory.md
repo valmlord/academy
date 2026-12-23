@@ -55,7 +55,8 @@ model* to decide".
 - **Exit 0 с `hookSpecificOutput.additionalContext`**: это не блок, но "The conversation continues
   so Claude can act on it"; в этой практике такой вывод не используется.
 - **Exit 1 или другой без валидного JSON**: неблокирующая ошибка, ход заканчивается.
-- **`continue: false`** в любом объекте останавливает Claude целиком (Справка).
+- **`continue: false`** в любом объекте заканчивает ход: "If `false`, Claude ends its turn after
+  the hook runs" (Справка).
 
 **`stop_hook_active`** равен `true`, когда Claude уже продолжает работу из-за Stop-хука. Его
 проверяют, чтобы не блокировать снова и снова на условии, которое не разрешится.
@@ -80,9 +81,10 @@ any letter case, Claude Code assumes a missing script, so exit 2 is a non-blocki
 
 ### Где запускать тесты и что считать зелёным
 
-`${CLAUDE_PROJECT_DIR}` это корень проекта, где началась сессия, он "stays put". Поле `cwd` во
-входном JSON "follows Claude": после входа в worktree или `cd` оно указывает туда. В практике тесты
-запускаются в `$CLAUDE_PROJECT_DIR`, это сознательный выбор.
+`${CLAUDE_PROJECT_DIR}` "remains the same": по справке по хукам, "it still points at the directory
+the session started in", то есть в корень проекта, где началась сессия. Поле `cwd` во входном JSON
+"follows Claude": после входа в worktree или `cd` оно указывает туда. В практике тесты запускаются
+в `$CLAUDE_PROJECT_DIR`, это сознательный выбор.
 
 Ноль тестов не зелёный цвет. Обе версии печатают `Ran 0 tests`, но Python 3.11 добавляет `OK` и
 выходит с кодом 0, а 3.12 пишет `NO TESTS RAN` и выходит с кодом 5. Хук читает строку
@@ -90,7 +92,7 @@ any letter case, Claude Code assumes a missing script, so exit 2 is a non-blocki
 
 ## Тест, который может упасть
 
-Скилл `tdd` Matt Pocock (v1.3.2) называет главный антипаттерн: "the assertion recomputes the
+Скилл `tdd` Matt Pocock (v1.3.2) среди антипаттернов называет такой: "the assertion recomputes the
 expected value the way the code does". Ожидаемое значение берут из независимого источника, например
 из требования, посчитав руками:
 
@@ -173,8 +175,9 @@ Böckeler): ответы, захардкоженные под входы тес�
 
 Обычный текст это всё, что не один JSON-объект: в том числе JSON-массив и строка в кавычках.
 
-- `continue: false` "Takes precedence over any event-specific decision fields": с ним Claude "stops
-  processing entirely after the hook runs"; вместе с блоком его не пишут.
+- `continue: false` сильнее exit 2: на `Stop` и `SubagentStop` "the field takes precedence over exit
+  code 2, so Claude or the subagent ends its turn. To keep Claude or the subagent working, leave the
+  field out."; вместе с блоком его не пишут.
 - `matcher` у `Stop` не поддерживается: "it is silently ignored".
 - `SubagentStop`: matcher по типу агента, блок оставляет субагента работать. `TaskCompleted`: exit 2
   не даёт отметить задачу выполненной.

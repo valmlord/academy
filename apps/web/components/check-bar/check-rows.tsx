@@ -103,19 +103,22 @@ function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): 
         data-check-row={checkId}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        // 7rem: without a floor, a long status word narrows the title to one letter per line at 320 px
-        // (AC1). On the practice step at 320 the row has 220 px: the frame's 2 x 1rem gutters, the box's
-        // 1 px borders, the pane's 2 x 1rem padding, the list's borders and the row's own 2 x 1rem padding
-        // come off. The 20 px icon, two 12 px gaps and 7rem leave 64 px for the status word, which
-        // needs about 52 at its longest word (8rem left 48 and the row overflowed by 4 px).
-        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(7rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
+        // Two columns: the title and its status share the second. The status sits at the end of the title's line while
+        // the title keeps its 12rem basis beside it, and wraps under the title otherwise. A third `auto` column gave a
+        // whole status phrase its full width and broke the title mid-word (#607), and at 320 px left a status word less
+        // than it needs (#648). 12rem is above the 188 px this column gets on the practice step at 320 px (a 220 px row
+        // less the 20 px icon and one 12 px gap), so there the status always takes its own line. The title still wraps
+        // anywhere for a single word wider than the column, such as a file path.
+        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
         onClick={() => rows.toggleRow(checkId)}
       >
         <StatusIcon kind={icon} />
-        <span className="font-medium wrap-anywhere">{check.title}</span>
-        <span className="text-sm">{word}</span>
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="min-w-0 grow basis-48 font-medium wrap-anywhere">{check.title}</span>
+          <span className="text-sm">{word}</span>
+        </span>
         {meta.length === 0 ? null : (
-          <span className="col-[2/-1] flex flex-wrap gap-2 text-sm text-muted-foreground">
+          <span className="col-start-2 flex flex-wrap gap-2 text-sm text-muted-foreground">
             {meta.map((item) => (
               <MetaItem key={item.kind} item={item} />
             ))}

@@ -73,8 +73,9 @@ questions:
       Запись с TTL 5 минут живёт 5 минут и бесплатно продлевается при каждом чтении, но только пока
       она жива: при паузах 10-40 минут она истекает, отсюда новые записи. Документация советует
       1 час "when you have prompts that are likely used less frequently than every 5 minutes, but
-      more frequently than every hour". Запись на 1 час стоит 2x базовой цены входа и окупается
-      "after two cache reads"; две-три уточняющие реплики за сессию это дают. Цена чтения от TTL
+      more frequently than every hour". Запись на 1 час стоит 2x базовой цены входа, а Pricing
+      говорит: "The 5-minute cache saves money after one read, and the 1-hour cache after two."
+      Две-три уточняющие реплики за сессию это дают. Цена чтения от TTL
       не зависит: у модели одна цена "Cache hits and refreshes".
       Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, раздел 1-hour cache duration; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Prompt caching
 
@@ -87,15 +88,15 @@ questions:
 
       How should the ticket be resolved?
     options:
-      - { id: a, text: "The prefix is under the minimum cacheable length; nothing is broken." }
+      - { id: a, text: "The prefix is below the minimum cacheable length; nothing broke." }
       - { id: b, text: "Caching is switched off for the workspace; an admin has to turn it on." }
       - { id: c, text: "A single breakpoint never writes; add a second one on the same block." }
       - { id: d, text: "Short prefixes need the 1-hour TTL; set `\"ttl\": \"1h\"` on the block." }
     correct: [a]
     explanation: |
-      Для Opus 5.5 минимальная кэшируемая длина - 512 токенов. Более короткие префиксы "are
-      processed without caching, and no error is returned", а признак этого - нули в обоих полях
-      `cache_creation_input_tokens` и `cache_read_input_tokens`. Одна точка обычно и есть
+      Для Opus 5.5 минимальная кэшируемая длина - 512 токенов. "The API processes a prompt below
+      the minimum without caching it, even if you mark it for caching, and returns no error", а
+      признак этого - нули в обоих полях `cache_creation_input_tokens` и `cache_read_input_tokens`. Одна точка обычно и есть
       рекомендуемый вариант ("a single cache breakpoint at the end of your static content is
       sufficient"), а TTL на минимальную длину не влияет.
       Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, раздел Cache limitations
@@ -172,13 +173,14 @@ questions:
       блоке даёт именно такую картину ("if that block changes (timestamps, per-request context, the
       incoming message), the prefix hash never matches"). Effort тоже входит в промпт: "Changing the
       `output_config.effort` value can invalidate message blocks", так что при новом значении на
-      каждом запросе кэш сообщений каждый раз пишется заново. Страница Thinking советует: "Treat
-      any thinking or top-level effort change as invalidating the whole cache."
+      каждом запросе кэш сообщений каждый раз пишется заново. Страница о thinking и кэше советует:
+      "Plan as if any change to the thinking type, the budget, or the top-level effort invalidates
+      the whole cache."
       Если бы точка стояла перед документом, документ попал бы в `input_tokens` ("tokens after the
       last cache breakpoint"), а там всего 96. Срок жизни тоже ни при чём: запросы идут раз в 2
       минуты, внутри 5-минутного TTL, а запись "is refreshed for no additional cost each time the
       cached content is used".
-      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы How prompt caching works, What invalidates the cache, Tracking cache performance и Troubleshooting common issues; Claude API, Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking, раздел Thinking and prompt caching
+      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы How prompt caching works, What invalidates the cache, Tracking cache performance и Troubleshooting common issues; Claude API, Thinking context and caching, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching, раздел Prompt caching
 
   - id: ccd-tool-choice-flips
     type: single
@@ -192,7 +194,7 @@ questions:
       - { id: a, text: "Add a cache breakpoint after every single message in the history." }
       - { id: b, text: "Keep alternating `tool_choice`, but give the history breakpoint the 1-hour TTL." }
       - { id: c, text: "Stop alternating: drop the `tools` array on turns that need no tool call." }
-      - { id: d, text: "Send the same `tool_choice` setting on every single turn of the loop." }
+      - { id: d, text: "Send one and the same `tool_choice` setting on every single turn of the agent loop." }
     correct: [d]
     explanation: |
       В таблице инвалидации: "Changes to the `tool_choice` parameter only affect message blocks".

@@ -76,19 +76,19 @@ questions:
       - id: b
         text: 'Input plus `max_tokens` passes the window, which Haiku 4.5 then rejects with 400'
       - id: c
-        text: 'Haiku 4.5 has a 200k-token context window, while the current models have 1M'
+        text: 'Haiku 4.5 has a 200k-token context window, while Sonnet 5.5 has a 1M window'
       - id: d
         text: 'Haiku 4.5 rejects inputs over 100,000 tokens unless the long-context price tier is on'
     correct: [c]
     explanation: |
-      Домен 5 (Generation Mechanics and Model Options). Окно 1M токенов есть у текущих моделей
-      (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5 и ряда предыдущих), "Other Claude models have a
-      200k-token context window". Haiku 4.5 в списке 1M нет, и вход в 350k сам по себе больше её
-      окна: это 400 "prompt is too long" на любой модели. Решение: отбирать или сокращать вход либо
-      остаться на модели с окном 1M. Новый токенизатор с примерно 30% больше токенов у моделей 4.7
-      и новее, а не у Haiku 4.5. Вход плюс `max_tokens` больше окна на Claude 4.5 и новее запрос не
-      отклоняет: генерация останавливается со `stop_reason: "model_context_window_exceeded"`. Порог
-      100,000 токенов это ценовой порог Haiku 5.5 (урок 04/04), а не ограничение входа.
+      Домен 5 (Generation Mechanics and Model Options). Context windows: "Most Claude models have
+      a 1M-token context window." В таблице All models у Sonnet 5.5 окно 1M, а у Haiku 4.5 200K,
+      и вход в 350k сам по себе больше её окна: это 400 "prompt is too long" на любой модели.
+      Решение: отбирать или сокращать вход либо остаться на модели с окном 1M. Новый токенизатор,
+      дающий примерно на 30% больше токенов, появился у моделей 4.7 и новее, а не у Haiku 4.5. Вход
+      плюс `max_tokens` больше окна на Claude 4.5 и новее запрос не отклоняет: генерация
+      останавливается со `stop_reason: "model_context_window_exceeded"`. Порог 100,000 токенов это
+      ценовой порог Haiku 5.5 (урок 04/04), а не ограничение входа.
       Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
 
   - id: ccd-mock2-meeting-tags
@@ -176,37 +176,43 @@ questions:
       результатов инструментов это мера против indirect injection, где пользователь доверенный, а
       противник автор стороннего контента; здесь стороннего контента нет, а пользователь как раз
       недоверенный. Убрать свободный ввод значит сломать функцию чат-бота, а гайд требует мер
-      "without breaking the agent's function".
-      Источник: урок курса 07/01 Prompt injection и jailbreak: модели угрозы и слоистая защита; Claude API: Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+      "without breaking the agent's function". При этом инструмент данных должен отдавать только
+      рецепты и заметки вошедшего пользователя (минимальные права, урок 07/02): меры в промпте
+      снижают шансы атаки, а чужие данные не выпускает именно такое ограничение.
+      Источник: урок курса 07/01 Prompt injection и jailbreak: модели угрозы и слоистая защита; урок курса 07/02 Детерминированные ограничения и минимальные права; Claude API: Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
 
   - id: ccd-mock2-action-consolidation
     type: multiple
     prompt: |
       An operations agent loads 38 tools from three services: a ticket tracker, a CI system and a
-      pager. Several names clash across services (`list`, `get_status`, `create`), and traces show
-      the agent calling the CI system's `get_status` when the user asked about a ticket.
+      pager. Their names are generic and near-identical (CI `get_status`, tracker `status`, pager
+      `check_status`), and traces show the agent calling CI `get_status` when the user asked about
+      a ticket.
 
       Which TWO changes address the wrong picks? Select TWO.
     options:
       - id: a
-        text: 'Give each tool a service prefix in its name, such as `tracker_get_status`'
+        text: 'Give each tool a service prefix in its name, for example `tracker_status`'
       - id: b
         text: 'Copy the full description of every service''s tools into the system prompt, too'
       - id: c
-        text: 'Mark all 38 tools `defer_loading: true` and add tool search to find them'
+        text: 'Mark every tool `strict: true` so each call goes to the right service'
       - id: d
         text: 'Merge related operations of a service into one tool with an `action` parameter'
     correct: [a, d]
     explanation: |
       Домен 8 (Tool Design and Response Shaping). Define tools советует объединять родственные
       операции в один инструмент с параметром `action` и давать имена с префиксом сервиса
-      (`github_list_prs`): инструментов становится меньше, и одинаковых имён больше нет. Описание
-      в system prompt оторвано от инструмента, а решает описание самого инструмента; второй
-      экземпляр текста не убирает совпадающие имена. Пометить все инструменты `defer_loading:
-      true` нельзя: хотя бы один должен остаться не отложенным, иначе 400. Tool search включают с
-      3-5 самыми частыми инструментами, оставленными загруженными, и имена от этого не перестают
-      совпадать.
-      Источник: урок курса 05/01 Проектирование инструмента; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API: Tool search tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+      (`github_list_prs`): инструментов становится меньше, а префикс "makes tool selection
+      unambiguous". Описание в system prompt оторвано от инструмента, а решает описание самого
+      инструмента; второй экземпляр текста не делает похожие имена различимыми. `strict: true`
+      по странице Strict tool use "makes Claude's tool inputs follow your JSON Schema": он
+      ограничивает аргументы вызова, а не выбор инструмента, и CI `get_status` с правильными по
+      схеме аргументами остаётся неверным выбором. Tool search это отдельная мера для большой
+      библиотеки, но похожих имён он не исправляет: Define tools пишет, что префикс "makes tool
+      selection unambiguous as your library grows, and is especially important when using tool
+      search".
+      Источник: урок курса 05/01 Проектирование инструмента; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API: Tool search tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
 
   - id: ccd-mock2-grade-outcome
     type: multiple
@@ -333,7 +339,7 @@ questions:
       Which model should ship?
     options:
       - id: a
-        text: 'Opus 5.5, the documented starting point for most workloads'
+        text: 'Opus 5.5, the highest-scoring model on the eval'
       - id: b
         text: 'Sonnet 5.5, at the effort that yielded its top result'
       - id: c
@@ -346,12 +352,12 @@ questions:
       после подбора effort, и он уже сделан: в данных лучший результат каждой модели по всем
       уровням effort. Порог 92% проходят Opus 5.5 и Sonnet 5.5, маржа зависит от стоимости
       выполненной задачи, и Sonnet 5.5 дешевле Opus 5.5 ($2 / $10 против $4 / $20 за миллион).
-      Совет "start with Claude Opus 5.5 for most workloads" для случая, когда неясно, какую модель
-      брать; здесь eval уже ответил, а баллы Opus сверх порога продукту не нужны. "Tuning effort is
-      often a better lever than switching models", но sweep уже включал `max`, и 87% это лучший
-      результат Haiku 5.5: доказанный разрыв возможностей. Связку Haiku 5.5 с Opus 5.5 в роли
-      советника этот eval не проверял, а смену модели делают после того, как eval прошёл; цифр за
-      связку у команды нет.
+      Совет "start with Claude Opus 5.6 for most workloads" (Models overview) дан для случая, когда
+      неясно, какую модель брать; здесь eval уже ответил, а баллы Opus сверх порога продукту не
+      нужны. "Tuning effort often works better than switching models", но sweep уже включал `max`, и
+      87% это лучший результат Haiku 5.5: доказанный разрыв возможностей. Связку Haiku 5.5 с Opus
+      5.5 в роли советника этот eval не проверял, а смену модели делают после того, как eval прошёл;
+      цифр за связку у команды нет.
       Источник: урок курса 04/02 Выбор модели по качеству, задержке и цене, переход между релизами; Claude API Docs: Choosing a model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
 
   - id: ccd-mock2-bedrock-unavailable
@@ -496,32 +502,40 @@ questions:
   - id: ccd-mock2-key-order-parse
     type: single
     prompt: |
-      An expense parser uses `output_config.format` with a schema whose properties are, in order,
-      `merchant`, an optional `note`, `date` and `total`. The code takes `list(data.values())` and
-      reads the values by position. On receipts that have a note, the date and the total land in
-      the wrong fields.
+      An expense parser on Claude Sonnet 5.5 uses `output_config.format` with a schema whose
+      properties are, in order, `merchant`, an optional `note`, `date` and `total`. The code takes
+      `list(data.values())` and reads the values by position. On some receipts the `date` and
+      `total` values land in the wrong fields; the JSON of those responses is valid.
 
       What is the cause and the fix?
     options:
       - id: a
-        text: 'The optional field skipped the grammar; mark `note` as required in the schema'
+        text: 'Responses without a note were cut off at `max_tokens`; raise `max_tokens`'
       - id: b
-        text: 'Optional properties follow the required ones; read each value by its key name'
+        text: 'Claude can leave out the optional `note`, shifting later values; read values by key'
       - id: c
-        text: "Structured outputs sort keys alphabetically; sort the schema's properties the same way"
+        text: 'Claude writes optional properties after the required ones; read the last value as `note`'
       - id: d
         text: 'The optional field broke the order; add `additionalProperties: false` to the schema'
     correct: [b]
     explanation: |
-      Домен 6 (Structured Output and Defensive Parsing). Документация Structured outputs: "required
-      properties appear first, followed by optional properties", и код не должен зависеть от
-      порядка ключей. `note` в схеме стоит вторым, но в ответе идёт после всех обязательных полей,
-      и позиции сдвигаются. Значения читают по имени ключа. Порядок задаёт правило "сначала
-      обязательные", а не алфавит. Грамматика применяется ко всему прямому выводу модели, и
-      необязательное поле её не обходит; сделать `note` обязательным значит лечить симптом, а код
-      всё так же зависит от порядка. `additionalProperties: false` запрещает лишние ключи, но
-      порядок свойств не меняет.
-      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Домен 6 (Structured Output and Defensive Parsing). Страница о Claude 5.5 и более ранних
+      моделях: "Claude writes properties in the order that your schema lists them, whether they're
+      required or optional. It can skip an optional property, and it can't go back to that property
+      after it writes a later one." Ответы с заметкой идут в порядке схемы и разбираются верно, а в
+      ответе без `note` на втором месте оказывается `date`, и все значения после `merchant`
+      сдвигаются на одну позицию. Правило schema rules: "Read values by key, not by position". Если
+      нужно ещё и не терять саму заметку, та же страница советует сделать все свойства
+      обязательными и разрешить `null` для значения, которого во входе может не быть. На более
+      новых моделях (Opus 5.6, Sonnet 5.6) обязательные свойства идут в порядке схемы, а
+      необязательное "can appear in any position", так что чтение по ключу нужно и там. Вариант c
+      повторяет старое правило "сначала обязательные, потом необязательные", которого на текущих
+      страницах документации нет: на 5.5 и более ранних моделях порядок задаёт схема. Будь оно
+      верным, `date` и `total` сдвигались бы в каждом ответе, а не на некоторых чеках, и чтение
+      последнего значения как `note` осталось бы чтением по позиции. Обрыв по `max_tokens` дал
+      бы неполный JSON, а здесь JSON валиден. `additionalProperties: false` для объектов и так
+      обязателен и порядок свойств не меняет.
+      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Claude API: Structured outputs schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
 
   - id: ccd-mock2-stream-index
     type: single
@@ -749,7 +763,10 @@ questions:
       Домен 1 (Agent SDK Construction and Hooks). Хук, который упал, это non-blocking error, и
       действие выполняется: так и уходят внешние письма (урок 07/02, fail-open). Правило "никогда"
       урок 01/04 отдаёт хуку `PreToolUse`, который отказывает: `permissionDecision: "deny"`
-      блокирует вызов, а `permissionDecisionReason` сообщает модели, почему вызов не прошёл. `ask`
+      блокирует вызов, а `permissionDecisionReason` сообщает модели, почему вызов не прошёл.
+      `onFailure: "block"` на матчере остановил бы отправку и при падении хука, но тогда Claude не
+      видит текста ошибки и не сможет объяснить пользователю причину; `deny` с
+      `permissionDecisionReason` выполняет оба требования. `ask`
       показывает вызов пользователю на одобрение, и одобренное письмо уйдёт, а правило не допускает
       ни одного. `updatedInput` заменяет вход целиком и без `permissionDecision` проходит обычную
       проверку разрешений: письмо уйдёт внутренним адресатам, а модель не узнает, что внешних
@@ -777,15 +794,19 @@ questions:
         text: 'A workspace with its own key for each of development, staging and production'
     correct: [c]
     explanation: |
-      Домен 7 (API Key and Credential Handling). Статья поддержки API key best practices: отдельные
-      ключи под разные цели, чтобы при утечке отключить только одно применение; тогда утечка в логе
-      batch-задачи останавливает только batch-задачу. Ключ после утечки не включают обратно: его
+      Домен 7 (API Key and Credential Handling). Статья поддержки API key best practices, пункт "5.
+      Use separate keys for different purposes": "If possible, use different API keys for
+      development, testing, and production environments. ... If your API Key is compromised, this
+      allows you to quickly disable just that use case and limit any potential damage." Вариант c
+      следует заявленной цели статьи, "disable just that use case": утечка в логе batch-задачи
+      останавливает только batch-задачу. Ключ после утечки не включают обратно: его
       удаляют, создают новый и обновляют приложения, так что общий ключ снова остановит всё, пока
       замена не развёрнута. Ключ со scope на организацию называет workspace заголовком
       `anthropic-workspace-id` в каждом запросе, но ключ при этом один, и его отключение опять
-      останавливает все три применения. Workspace на development, staging и production разделяют
-      окружения, а все три применения здесь работают в production и делили бы ключ этого
-      workspace.
+      останавливает все три применения. Вариант d это пример окружений из самой статьи, но здесь
+      свой ключ получили бы только CI eval (тестирование), а чат-бот и batch-задача остались бы на
+      одном production-ключе: утечка в логе batch снова остановила бы чат-бот, а именно это
+      отключение postmortem называет главным вредом.
       Источник: урок курса 07/03 Ключи Claude API; Claude Help Center: API key best practices, https://support.claude.com/en/articles/9767949; Claude API: Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys; Claude API: Workspaces, https://platform.claude.com/docs/en/manage-claude/workspaces
 
   - id: ccd-mock2-zdr-mcp-client
@@ -846,7 +867,8 @@ questions:
     prompt: |
       A release gate for a support-reply generator checks two things: (1) the JSON reply has the
       `ticket_id`, `category` and `reply` fields, and (2) the tone of `reply` suits a customer.
-      Today one LLM judge call grades both, and its verdicts often differ from human reviewers'.
+      Today one Claude Haiku 5.5 judge call, sent with `thinking: {"type": "disabled"}`, grades
+      both, and its verdicts often differ from human reviewers'.
 
       Which TWO changes improve the gate? Select TWO.
     options:
@@ -857,7 +879,7 @@ questions:
       - id: c
         text: 'Score the tone with a regex list of polite and impolite words'
       - id: d
-        text: 'Turn on thinking for the judge model that scores the tone of `reply`'
+        text: 'Turn thinking back on for the Haiku 5.5 judge that scores the tone of `reply`'
     correct: [b, d]
     explanation: |
       Домен 4 (Evaluation Design). Документация советует самый быстрый, надёжный и масштабируемый
@@ -865,8 +887,9 @@ questions:
       LLM-судья, и одно измерение на одного изолированного судью, а не один судья на всё; более
       длинная рубрика для общего судьи этого не исправляет. Модель-грейдер с включённым thinking
       рассуждает до оценки, и по документации это улучшает оценку там, где нужно сложное суждение.
-      Список слов в регулярном выражении это код без нюансов: тон он не оценит.
-      Источник: урок курса 06/01 Дизайн eval; Claude API: Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      На Haiku 5.5 thinking включают, убрав `disabled`: без поля `thinking` модель думает
+      адаптивно. Список слов в регулярном выражении это код без нюансов: тон он не оценит.
+      Источник: урок курса 06/01 Дизайн eval; Claude API: Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests; Claude API Docs: Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 
   - id: ccd-mock2-haiku-disabled-effort
     type: single
@@ -887,13 +910,13 @@ questions:
         text: 'Keep effort at `max` and set `display: "omitted"` to turn the thinking off'
     correct: [b]
     explanation: |
-      Домен 5 (Generation Mechanics and Model Options). Таблица урока: на Haiku 5.5
-      `thinking: {"type": "disabled"}` работает на effort `high` и ниже, поэтому с `max` запрос
-      получает 400. Без поля `thinking` модель не выключает размышления: на Claude 5 и новее
-      "thinking is already on and needs no configuration". На Sonnet 5.5 `disabled` даёт 400 на
+      Домен 5 (Generation Mechanics and Model Options). Таблица Thinking types by model для Haiku
+      5.5: `disabled` значит "Off, at `high` or lower", то есть запрос работает на `low`, `medium` и
+      `high` и получает 400 на `xhigh` и `max`. Без поля `thinking` размышления не выключаются: в
+      той же таблице это режим Adaptive. На Sonnet 5.5 `disabled` даёт 400 на
       любом effort. `display: "omitted"` только скрывает текст размышлений: блок приходит пустым,
       а сами токены thinking всё равно оплачиваются как вывод, то есть thinking не выключается.
-      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking; Claude API Docs: Effort, https://platform.claude.com/docs/en/build-with-claude/effort; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
+      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking; Claude API Docs: Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration; Claude API Docs: Effort, https://platform.claude.com/docs/en/build-with-claude/effort; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
 
   - id: ccd-mock2-citation-locations
     type: multiple

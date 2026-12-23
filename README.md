@@ -292,7 +292,11 @@ is its other member. A workspace that was running when you upgraded keeps its ol
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
-over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the terminal
+over from an earlier run, or when a Docker listing fails. A run of this version or later first claims its slot
+(`/tmp/academy-isolated-stack-<uid>-<run>.lock`); a second such run of the same slot stops at once and names the
+holder's pid, branch and worktree. A claim left by a killed run is taken over by the next run, except after a killed
+takeover, whose STOP message names the two paths to remove. Runs from worktrees without this change take no claim and
+are not seen. `--e2e` adds the seed, the whole e2e suite with the terminal
 specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line `volume-recreated`), the
 course-unreadable, course-states and frame-states specs with a check that the web user can read `course.yaml` again
 (line `course-restore`) and that `lesson_progress` and `attempts` are back under their names (line `progress-restore`,

@@ -408,7 +408,7 @@ Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.
 `.question-progress`), `.notifications` (R2), `.env-statusbar` (`.env-status`, `.env-status-text`,
 `.env-status-note`, `.env-status-note[data-tone="warning"]` with a leading warning `.status-icon` for
 the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-bar` (`.check-bar-controls`,
-`.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-title`, `.check-row-status`,
+`.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-line` with `.check-row-title` and `.check-row-status`,
 `.check-row-meta` with `.check-row-time` and `[data-tone="warning"]`) / `.check-row-panel` /
 `.check-row-message` / `.error-details`, the mentor block and hint ladder (`.mentor-block`, `.hint-levels`,
 `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy`; "Hint ladder" below), the attempt row and attempt panel (`.history-plain`,
@@ -464,8 +464,8 @@ hidden>...</ul></div>`. Pages define none of them.
 
 Check row (F13.3, F14; `design/flows/checks.md` "Check row fields" decides which item shows for which status
 word):
-- Collapsed: `button.check-row-trigger` holds, in order, the status icon, `.check-row-title`,
-  `.check-row-status` and, when the meta table says so, `.check-row-meta` with the running time
+- Collapsed: `button.check-row-trigger` holds, in order, the status icon, `span.check-row-line` holding
+  `.check-row-title` and `.check-row-status`, and, when the meta table says so, `.check-row-meta` with the running time
   (`span.check-row-time`), "лимит M:SS" (a plain `span`), then the last-attempt warning
   `<span data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталась 1 попытка</span>`.
   The warning's words are `foreground`, not muted (S4 asks for a visible warning, and colour alone is not
@@ -474,17 +474,22 @@ word):
   `.env-status-note[data-tone="warning"]`. The quiz header shows the same element with the same markup
   (`.quiz-header > [data-tone="warning"]`, one rule with the row's in `proto.css`), because one string has
   one look wherever it shows (`quiz.md`, "Quiz panel, in DOM order").
-  The trigger is a three-column grid whose title column is at least 7rem (`minmax(7rem, 1fr)`), and the title
-  wraps anywhere (`overflow-wrap: anywhere`, the app's `wrap-anywhere`), so a long title word stays in its
-  column: without the floor a long status word narrows the title to a letter per line at 320px. The floor
-  does not make every status word fit: on the practice step at 320px the row's content box is 220px and the
-  icon, the floor and two gaps take 156px, leaving 64px, so "Не запускалась" ("запускалась", 84px) ends
-  about 20px past the row's content edge and 3px past the list border, and the quiz row's "Ответы не
-  отправлялись" ("отправлялись", 93px) about 29px and 12px past them. The page does not scroll sideways (AC1
-  holds) and the word stays readable over the pane's padding. The app builds the same three columns
-  (`apps/web/components/check-bar/check-rows.tsx`); how far the word runs there is not measured here. The
-  history's attempt rows share the grid rule (`.history-plain` and the history `.check-row-trigger`); their
-  columns are unchanged by the floor.
+  The trigger is a two-column grid (`grid-template-columns: auto minmax(0, 1fr)`): the status icon, then
+  `.check-row-line`, one wrapping flex line with the title and the status word, and `.check-row-meta` under
+  it in the second column. The title has a 12rem basis and grows (`flex: 1 1 12rem`) and wraps anywhere
+  (`overflow-wrap: anywhere`, the app's `wrap-anywhere`), so a single word wider than the column, such as a
+  file path, stays in it. The status word sits at the end of the title's line while the title keeps its 12rem
+  beside it, and otherwise wraps under the title, left-aligned, because it then starts where the title
+  starts. The line's items share the text baseline. The icon and `.check-row-line` share the grid's first
+  row and the meta sits under them in the second, so the icon is centred on the line with the title and
+  the status word, a wrapped status included (`align-items: center`), not on the meta below. 12rem (192px)
+  is wider than the 188px the title column gets on the practice step at 320px (320px less 16px page padding
+  on each side, the lesson layout's 1px borders, the pane's 16px padding on each side and the list's 1px
+  borders leaves the row 252px; less its 16px padding on each side, 220px; less the 20px icon and one 12px
+  gap, 188px), so there the status always takes its own line. The app builds the same two columns
+  (`apps/web/components/check-bar/check-rows.tsx`, #607, #648). The history's attempt rows share the grid
+  rule (`.history-plain` and the history `.check-row-trigger`): each has two children, the status icon and
+  `.item-content` in the second column, and no `.check-row-line`.
 - Open: `.check-row-panel` holds, in order, the closed note and the sticky-pass note (`p.text-sm`), the
   grader message (`pre.check-row-message`), "Подробности" (`button.button.collapsible-trigger`, ghost, sm,
   `data-collapsible`, collapsed by default, controlling one `pre.error-details`: the environment's markup

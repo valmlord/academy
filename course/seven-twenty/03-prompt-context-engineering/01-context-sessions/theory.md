@@ -70,8 +70,14 @@ automatically clears the oldest tool results in chronological order" и став
 размышления, более старые модели только текущего хода. Документация: "If your code runs across
 multiple model classes, include this strategy and set `keep` explicitly".
 
-С memory tool очистка работает вместе: у порога "Claude receives an automatic warning to preserve
-important information", и модель может записать важное в память до очистки.
+С memory tool очистка работает вместе: модель записывает детали из старых результатов в файлы
+памяти и читает их оттуда после очистки ("Claude can write those details to memory files, then
+look them up after the results are cleared"). На Opus 5.6 и Sonnet 5.6 API не предупреждает
+модель о близкой очистке: "the API doesn't send this warning, so test whether Claude saves what it
+needs in time". На других моделях у порога приходит предупреждение сохранить важное ("the API also
+warns Claude to save important information before it's cleared"). Если модель всё же теряет нужное из
+результатов какого-то инструмента, этот инструмент вносят в `exclude_tools`: его результаты не
+очищаются никогда, но и место в контексте занимают дальше.
 
 ## Compaction через API (beta)
 
@@ -85,6 +91,11 @@ server". Два режима:
   `trigger` по умолчанию 150,000 входных токенов, минимум 50,000. `instructions` заменяет
   стандартный промпт пересказа целиком. `pause_after_compaction: true` возвращает ответ со
   `stop_reason: "compaction"`, чтобы приложение могло что-то добавить перед продолжением.
+
+`max_tokens` запроса ограничивает и сводку. По порогу: "If the limit is too low, the summary can be
+cut off or missing, and the API returns no error". По запросу лимит покрывает весь вызов, и вызов,
+упёршийся в него, сводки не возвращает. Opus 5.6 пишет длинные сводки, на нём документация просит
+"at least 16,000".
 
 Важная деталь: инструкции из сообщений `role: "system"` посреди разговора, попавшие в сжатый
 диапазон, "stop applying once the block replaces them". Их повторяют: снова отправляют сообщением

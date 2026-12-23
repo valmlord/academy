@@ -17,7 +17,16 @@ sources:
     checkedAt: "2026-10-27"
   - title: "Claude Code: Best practices (план, проверка, Esc, /clear после двух исправлений, что перестать делать)"
     url: https://code.claude.com/docs/en/best-practices
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Changelog (/goal с 2.1.139)"
+    url: https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Commands (/goal: работа ход за ходом до выполнения условия)"
+    url: https://code.claude.com/docs/en/commands
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Hooks reference (Stop: когда Claude закончил ответ; блокировка отправляет его работать дальше)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-23"
   - title: "Claude Code: How Claude Code works (компакция, Compact Instructions, /context, tool search, субагенты)"
     url: https://code.claude.com/docs/en/how-claude-code-works
     checkedAt: "2026-10-27"

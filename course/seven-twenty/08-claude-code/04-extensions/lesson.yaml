@@ -18,9 +18,9 @@ sources:
   - title: "Claude Code: Skills (команды слиты с навыками, места навыков, frontmatter, приоритет при совпадении имён)"
     url: https://code.claude.com/docs/en/skills
     checkedAt: "2026-12-17"
-  - title: "Claude Code: Subagents (файлы и frontmatter, tools и disallowedTools, приоритет областей, permissionMode, поля плагинных субагентов)"
+  - title: "Claude Code: Subagents (файлы и frontmatter, tools и disallowedTools, приоритет областей, permissionMode, поля плагинных субагентов, форк наследует разговор, /subtask)"
     url: https://code.claude.com/docs/en/sub-agents
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Hooks reference (места хуков, слияние по уровням, коды выхода, exit 2 по событиям, stdout SessionStart добавляется в контекст)"
     url: https://code.claude.com/docs/en/hooks
     checkedAt: "2026-12-17"
