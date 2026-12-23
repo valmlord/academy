@@ -204,6 +204,14 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    (apps/web/lib/check-run/transcript-capture.ts).
    Amended by #223: the account-deletion flow (ADR-0008 item 12 as amended by #223) deletes the store before and
    after the database delete and records no deletion start, so the gap above stays as stated.
+   Amended by #78 (Proposed until Stepan accepts it in the #78 PR): web records the start of an account deletion
+   (ADR-0007 item 6 as amended by #78) before it removes any file, and sends no capture try, the first or the second,
+   while that record exists or cannot be read. Web drops a deleted user's record only after a store delete for that
+   user answered 204 at least 180 s after the record's `started_at`, and tries that delete at its start and 5 minutes
+   after the end of each pass until then. A try whose check ran before the record existed has reached the store's
+   user lock by then, and so runs before that delete, unless its request took longer than web's 120 s bound to reach
+   the service; such a late capture can still leave files that no row names. That is the gap of this residual that stays;
+   ADR-0008 item 12 as amended by #78 lists the other gaps of the account deletion.
 8. A change of the CLI's file layout makes captures keep nothing, without an alert.
 9. Readers: the service; every holder of the Docker socket; anyone with the Docker VM's volume directory or a copy;
    and web and every holder of the service secret through the read route.

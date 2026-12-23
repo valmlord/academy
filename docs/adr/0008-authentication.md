@@ -285,3 +285,28 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
+- Amended by #78 (Proposed), 2026-12-23: the start of an account deletion is recorded. Proposed until Stepan accepts
+  it in the #78 PR; the text above stays, and the text here wins once accepted.
+  - Item 12 reads in full: deletion requires the password, checked on the server (a before-hook refuses
+    `/delete-user` without one). Web first records that the deletion has started (ADR-0007 item 6 as amended by
+    #78); if that write fails, nothing is deleted and the request fails. Before any row is deleted, web removes the
+    user's working folders (every lesson of the course content) and transcripts through the workspace service; if
+    that fails or the service is down, nothing is deleted, the request fails, and the record is removed only while
+    the user row exists, no other deletion of the same user in this web process has begun writing it, and the record
+    still carries this deletion's start. The FK cascade then removes progress, attempts, check results, closures,
+    mentor reviews, sessions and accounts; the transcripts are deleted once more afterwards. While the record exists
+    web starts no environment, no check and no transcript capture for the user. A sweep in web, at its start and 5
+    minutes after the end of each pass, removes a deleted user's working folders and transcripts again once the
+    record is 180 s old, and removes the record only after that succeeded.
+  - Residuals: "ADR-0013 residual 7 stays: web records no deletion start and checks none before a capture." is
+    replaced by these:
+    - ADR-0013 residual 7 as amended by #78: a capture try whose check ran before the record existed and that
+      reached the service only after the sweep's last delete can leave transcript files that no row names.
+    - The same holds for an environment start (PUT W) whose check ran before the record existed and that reached
+      the service more than 120 s later, after the sweep's last delete: a working folder that no row names.
+    - A deletion that fails after its record was written and before the record could be removed (web stopped, the
+      database failed in between, or the record write was applied after web gave up on it at its 20 s statement
+      bound) keeps the user from starting an environment, a check or a capture until web's next start, or for a day
+      at most.
+    - If the database clock steps back between the record writes of two deletions of the same user, a refused one
+      can remove the record that the later one relies on, and that deletion's files may then be left with no record.

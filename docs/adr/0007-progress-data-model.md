@@ -1232,3 +1232,26 @@ Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stay
 4. The attempts limit of ADR-0001 item 8 applies. After the last failed attempt the quiz is a closed
    check, and the existing rules decide the lesson status.
 5. Lessons completed before this change stay completed.
+
+### Amended by #78 (Proposed), 2026-12-23
+
+Item 10: changes item 6 (as replaced by the #101 amendment) and item 7 (as amended by #38 and #344). Proposed until
+Stepan accepts it in the #78 PR; the ADR's status stays Accepted.
+
+- Item 6 gains: "`account_deletions` (`user_id text` primary key, never empty by `account_deletions_user_id_check`;
+  `started_at timestamptz NOT NULL DEFAULT now()`) records each account deletion that has started. It has no FK to
+  `users` and is not part of the chain or its cascade, because it must outlive the user row. Web writes it before it
+  removes any file of the account; a write for a user who already has one sets `started_at` to the later of the
+  stored value and the write's own time, never back. A refused deletion deletes it only while the user row exists, no
+  other deletion of that user in the web process has begun writing it, and `started_at` is still the value that
+  deletion's write returned. The account deletion sweep deletes the rest: a deleted user's once the files were
+  removed again (ADR-0013 residual 7 as amended by #78); an existing user's at web's start, or once `started_at` is a
+  day old."
+- Item 7 (as amended by #344) gains: "Before each try web reads whether the user's account deletion has started. It
+  sends no try when the row is there or the read fails, and logs one record: `capture-skipped-deletion`, or
+  `capture-deletion-read-failed` with the failure class."
+
+Checked and unchanged: the Consequences bullet "Transcripts survive the database cascade; the account-deletion flow
+(#78) deletes them."; "one web process assumed", on which the account deletion sweep also relies (it drops existing
+users' records at start, before web listens, and a refusal counts the other deletions of the user in its own process
+only); item 8 (apps/web stays the only writer).
