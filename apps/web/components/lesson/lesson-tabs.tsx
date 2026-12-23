@@ -15,6 +15,7 @@ import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
 import { checksRunningTabSuffix, checksTabLabel, lessonTabsLabel, taskTabLabel } from "@/lib/copy";
+import { CHECK_STATE_ERROR_TITLE_ID } from "./check-state-error";
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
 import {
@@ -52,6 +53,13 @@ export function LessonTabs({
   const [tab, setTab] = useState<LessonTab>(() =>
     tabOnMount(searchParams, initialTab, hasChecksTab),
   );
+  // Attempt deep link row 6 (design/pages/lesson Interactions, AC63, AC113): an `attempt` given once moves focus to
+  // the check-state error's h3. The h3 exists only while the checks tab is shown and ChecksPanel draws that error,
+  // which is the row's condition, so the effect only looks it up. Read at mount, like the tab: a tab selection
+  // rewrites the URL (writeTabParam), which can give new search params, and no later render repeats the move. A
+  // Back or Forward from another page mounts the step anew, an arrival on which ia.md NV6 lets the deep link move
+  // focus.
+  const [hasAttemptOnMount] = useState(() => searchParams?.getAll("attempt").length === 1);
   const layout = useLessonLayout();
   const showPane = layout?.showPane;
   const setOpenCheckResults = layout?.setOpenCheckResults;
@@ -74,6 +82,11 @@ export function LessonTabs({
     });
     return () => setOpenCheckResults(null);
   }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading, pathname]);
+
+  useEffect(() => {
+    if (!hasAttemptOnMount) return;
+    document.getElementById(CHECK_STATE_ERROR_TITLE_ID)?.focus();
+  }, [hasAttemptOnMount]);
 
   function select(value: string): void {
     const selected = lessonTabOf(value);

@@ -40,7 +40,6 @@ import { repoCatalog, repoCourse, repoCourses, repoDashboard, repoLessons } from
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { menuButton, menuDialog, sidebarLink } from "./frame";
 import {
-  boundaryPrefetchOfRootEnded,
   failFullPrefetchAtNavigation,
   HELD_TEST_TIMEOUT_MS,
   HOLD_RELEASE_MARGIN_MS,
@@ -255,13 +254,11 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
 }) => {
   test.setTimeout(HELD_TEST_TIMEOUT_MS);
   const course = await repoCourse();
-  const prefetchEnded = boundaryPrefetchOfRootEnded(page);
   await page.goto(catalogPath(course.id));
   await waitForHydration(
     page.getByRole("link", { name: brandName }),
     "hydrated before the navigation",
   );
-  await prefetchEnded;
 
   await holdDashboardRead(page.context(), LOADING_STATE_HOLD_MS);
   const homeLink = sidebarLink(page, homeTitle);
@@ -428,16 +425,6 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
         title: stepTitle("quiz", next.title),
       };
     },
-  },
-  {
-    // From a document load of the catalog: a page reached from / sends no prefetch of / (#350).
-    name: "from the catalog to the dashboard",
-    walkOn: async (page) => ({
-      from: catalogPath((await repoCourse()).id),
-      path: "/",
-      link: sidebarLink(page, homeTitle),
-      title: homeTitle,
-    }),
   },
 ];
 

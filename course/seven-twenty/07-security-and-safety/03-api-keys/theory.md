@@ -59,7 +59,7 @@ SDK опция `dangerouslyAllowBrowser: true`. Ключ при этом всё 
 
 Бывает и вызов совсем без ключа:
 
-- CLI sign-in на своём компьютере;
+- вход через CLI `ant` (`ant auth login`, CLI для Claude API, не Claude Code) на своём компьютере;
 - Workload Identity Federation в CI и на серверах, где есть identity provider: короткоживущий
   токен, "no key to create, copy, or rotate";
 - App Attest для приложений iOS и macOS: приложение вызывает Claude с устройства без ключа внутри.

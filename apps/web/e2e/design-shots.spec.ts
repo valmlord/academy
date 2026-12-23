@@ -6,11 +6,7 @@ import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import {
-  boundaryPrefetchOfRootEnded,
-  holdDashboardRead,
-  LOADING_STATE_HOLD_MS,
-} from "./held-navigation";
+import { holdDashboardRead, LOADING_STATE_HOLD_MS } from "./held-navigation";
 import { storeTheme } from "./theme";
 
 // Screenshots of the dashboard, my courses, catalog, lesson theory and not-found pages for the design conformance check
@@ -120,13 +116,11 @@ for (const width of WIDTHS) {
         const page = await context.newPage();
         await useOwnBucket(page);
         trackLoadFailures(page);
-        const prefetchEnded = boundaryPrefetchOfRootEnded(page);
         await page.goto(catalogPath(stub.id));
         await waitForHydration(
           page.getByRole("link", { name: brandName }),
           "hydrated before the navigation",
         );
-        await prefetchEnded;
         await holdDashboardRead(context, LOADING_STATE_HOLD_MS);
         const clickedAt = Date.now();
         await page.getByRole("banner").getByRole("link", { name: brandName, exact: true }).click();

@@ -408,7 +408,7 @@ Decided for the notes of summary 7, which a later run's end text carries:
 - "Проверок со сбоем: N" counts the checks of the run, never the quiz (it is never in a run).
 
 A lesson "В процессе" with no check left for a run while its quiz is open is the third case of `checks.md`
-"Nothing to run" (#134, which closed FU8): "Проверить" `aria-disabled`
+"Nothing to run" (#134): "Проверить" `aria-disabled`
 "Все проверки, кроме квиза, завершены" and summary 7 from page load. A send that passes or closes the quiz there finishes the lesson, in
 S3 (P8) or, by a pass with every other counted check passed, in S12 (next sentence); either way
 "Проверки завершены" replaces the quiz-open reason, silently. A lesson that a
@@ -1342,13 +1342,13 @@ phase's, built against main after #69 merges (Stepan's decision for round 4), no
 
 Each item is a line the merge or the author phase's rebase must change; none is mechanical. "main" below
 is main at e469b09 (#69 merged), before this branch's merge; the merge of e469b09 applied every item
-except FU8's, which #134 closed (below), and the author phase's.
+except the third case of "Nothing to run", which #134 closed (below), and the author phase's.
 
 - `checks.md` "Status of one check" picks "Не запускалась" when nothing else holds; for the quiz check row
   that word is "Ответы не отправлялись" (above). One sentence in `checks.md` pointing here is needed when
   #69 has merged.
 - "Nothing to run" in `checks.md` covered S3 and S12. A lesson whose `command` checks are all closed while
-  its quiz is open has nothing for "Проверить" to run and was neither case (`ia.md` FU8). Closed by #134: it
+  its quiz is open has nothing for "Проверить" to run and was neither case. Closed by #134: it
   is the third case of `checks.md` "Nothing to run", with its own reason
   "Все проверки, кроме квиза, завершены".
 - The check bar after a quiz send ("Check bar after a quiz send" above) reads `checks.md` "Check bar status

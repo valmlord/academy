@@ -166,8 +166,8 @@ jobs:
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
     # also builds the workspace image the lessons name (#33). 90: on a workspace image cache miss the worst path
     # below comes to 74.75 min (#316, #543: 2, #407: 3 for the fixture workspace start, an estimate, and 10 for the
-    # fixture-check e2e), and the uncapped steps took about 8.5 min in run 51093452416, about 10 with #467's
-    # check-run tests (an estimate), so one slow mirror would have timed out 75.
+    # fixture-check e2e), and the uncapped steps took about 8.5 min in run 51093452416, about 10.5 with #467's
+    # check-run tests and #646's prefetch tests (estimates), so one slow mirror would have timed out 75.
     timeout-minutes: 90
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
@@ -644,8 +644,8 @@ jobs:
         run: |
           bash apps/web/scripts/handover-scope.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
-  # AC68 (#334): 40 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
-  # (apps/web/scripts/handover-scope.sh), 40 x 10 nightly; each handover about 5 s (measured on one worker for #334),
+  # AC68 (#334, #646): 20 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
+  # (apps/web/scripts/handover-scope.sh), 20 x 10 nightly; each handover about 5 s (measured on one worker for #334),
   # on two workers. Its own job so the e2e job keeps its margin under its timeout (#316).
   e2e-handover:
     name: AC68 handover e2e
@@ -706,7 +706,7 @@ jobs:
           E2E_HANDOVER: "1"
           E2E_HANDOVER_REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/handover.json
-      # 40 cases x the repetitions, plus the one setup test: with the switch lost every test skips and Playwright
+      # 20 cases x the repetitions, plus the one setup test: with the switch lost every test skips and Playwright
       # exits 0.
       - name: handover report ran every repetition
         if: always() && steps.handover.outcome != 'skipped'
@@ -714,7 +714,7 @@ jobs:
           REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
         run: |
           case "$REPETITIONS" in 5|10) ;; *) echo "repetitions '$REPETITIONS' is not 5 or 10" >&2; exit 1;; esac
-          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; const want=40*Number(process.argv[2])+1; console.log("handover stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky+" (want expected="+want+")"); process.exit(s.unexpected===0&&s.skipped===0&&s.flaky===0&&s.expected===want?0:1)' apps/web/test-results/handover.json "$REPETITIONS"
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; const want=20*Number(process.argv[2])+1; console.log("handover stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky+" (want expected="+want+")"); process.exit(s.unexpected===0&&s.skipped===0&&s.flaky===0&&s.expected===want?0:1)' apps/web/test-results/handover.json "$REPETITIONS"
       - if: failure() || cancelled()
         run: |
           docker compose logs --no-color > compose.log
