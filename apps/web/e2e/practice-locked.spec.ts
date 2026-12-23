@@ -14,6 +14,7 @@ import {
 import { createConfirmedUser, type TestUser, useOwnBucket, withDatabase } from "./fixtures";
 import { type HeldRefresh, holdRefresh, STAY_WINDOW_MS } from "./held-refresh";
 import { passQuiz } from "./quiz-pass";
+import { RequestFailedError } from "./request-error";
 import { runningStatusPattern } from "./running-status";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
@@ -62,8 +63,11 @@ interface PracticeActions {
   count(): number;
   /** Server actions of the practice page sent and not yet answered to it. */
   inFlight(): number;
-  /** Errors from passing an action through the route; an answer not read could hide a refusal. */
-  unreadable: unknown[];
+  /**
+   * Errors from passing an action through the route; an answer not read could hide a refusal. Line 1 of each only:
+   * the request carries the test user's session cookie, which the full error prints in its call log.
+   */
+  unreadable: RequestFailedError[];
 }
 
 /**
@@ -74,7 +78,7 @@ interface PracticeActions {
 async function trackPracticeActions(page: Page): Promise<PracticeActions> {
   let count = 0;
   let inFlight = 0;
-  const unreadable: unknown[] = [];
+  const unreadable: RequestFailedError[] = [];
   await page.route(
     (url) => url.pathname === practicePath,
     async (route) => {
@@ -90,10 +94,25 @@ async function trackPracticeActions(page: Page): Promise<PracticeActions> {
         if (body.includes(LOCKED_START_MARK)) count += 1;
         await route.fulfill({ response, body });
       } catch (error: unknown) {
-        unreadable.push(error);
+        const request = route.request();
+        unreadable.push(
+          new RequestFailedError(
+            { method: request.method(), url: request.url(), failure: "could not be passed on" },
+            error,
+          ),
+        );
         // Aborted, not continued: the request may already have reached the server once, and a second startCheck
         // would be a second attempt.
-        await route.abort().catch((abortError: unknown) => unreadable.push(abortError));
+        await route
+          .abort()
+          .catch((abortError: unknown) =>
+            unreadable.push(
+              new RequestFailedError(
+                { method: request.method(), url: request.url(), failure: "could not be aborted" },
+                abortError,
+              ),
+            ),
+          );
       } finally {
         inFlight -= 1;
       }
