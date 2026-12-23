@@ -13,13 +13,10 @@ import {
   SAMPLER_WINDOW_MS,
 } from "./handover-sampler";
 import {
-  type BoundaryPrefetches,
   HANDOVER_READ_HOLD_MS,
   HELD_TEST_TIMEOUT_MS,
   HOLD_RELEASE_MARGIN_MS,
-  holdBoundaryPrefetchOfRootUntilNavigation,
   holdDashboardRead,
-  trackBoundaryPrefetchesOfRoot,
 } from "./held-navigation";
 
 // #334 AC68 (the dashboard acceptance notes of #334): every press of a home link on a page other than / is a handover
@@ -28,7 +25,8 @@ import {
 // sidebar shows at 1280), in the menu Sheet on the lesson page, which has no sidebar. The lesson page is the next
 // lesson's theory step: the user has not started it, so its bare URL redirects there, on a document load and on the
 // Card's client navigation alike. Each repetition is a test of its own in a fresh context, so the router cache and
-// the announcer start clean.
+// the announcer start clean. The links to / send no page prefetch (ia.md FU30 "Decided by #495", #646), so AC68's
+// prefetch dimension is gone: 2 links, 2 presses and 5 arrivals, 20 cases.
 
 export class InvalidHandoverRepetitionsError extends Error {
   constructor(value: string) {
@@ -54,7 +52,6 @@ test.describe.configure({ mode: "parallel", timeout: HELD_TEST_TIMEOUT_MS });
 
 type PreviousPage = "catalog" | "lesson page" | "not-found page";
 type Arrival = "a document load" | "a client navigation from /";
-type Prefetch = "ended" | "held until the activation's request";
 
 const LINKS = [homeTitle, brandName];
 const PRESSES: ("click" | "Enter")[] = ["click", "Enter"];
@@ -65,7 +62,6 @@ const PREVIOUS: [PreviousPage, Arrival][] = [
   ["catalog", "a client navigation from /"],
   ["lesson page", "a client navigation from /"],
 ];
-const PREFETCHES: Prefetch[] = ["ended", "held until the activation's request"];
 
 async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Promise<void> {
   const course = await repoCourse();
@@ -114,103 +110,70 @@ async function homeLink(page: Page, name: string, previous: PreviousPage): Promi
   return dialog.getByRole("link", { name, exact: true });
 }
 
-// Step 4 of the procedure: the prefetch condition the case needs at the activation.
-function isPrefetchReady(
-  prefetch: Prefetch,
-  arrival: Arrival,
-  prefetches: BoundaryPrefetches,
-): boolean {
-  if (prefetch === "ended") {
-    return arrival === "a document load"
-      ? prefetches.started() >= 1 && prefetches.inFlight() === 0
-      : prefetches.inFlight() === 0;
-  }
-  // Under #334 a page reached from / sends no boundary prefetch of / (#350), so the held case has no requirement.
-  return arrival === "a document load" ? prefetches.inFlight() >= 1 : true;
-}
-
 for (const name of LINKS) {
   for (const press of PRESSES) {
     for (const [previous, arrival] of PREVIOUS) {
-      for (const prefetch of PREFETCHES) {
-        for (let repetition = 1; repetition <= REPETITIONS; repetition += 1) {
-          test(`AC68 "${name}" by ${press} from the ${previous} reached by ${arrival}, prefetch ${prefetch}, repetition ${repetition}/${REPETITIONS}`, async ({
-            browser,
-          }) => {
-            const context = await browser.newContext({
-              storageState: STORAGE_STATE,
-              viewport: { width: 1280, height: 800 },
-            });
-            let page: Page | undefined;
-            let prefetchHold: { release(): void } | undefined;
-            try {
-              await context.addInitScript(installHandoverSampler, {
-                key: SAMPLER_KEY,
-                windowMs: SAMPLER_WINDOW_MS,
-              });
-              page = await context.newPage();
-              await useOwnBucket(page);
-              trackLoadFailures(page);
-              const prefetches = trackBoundaryPrefetchesOfRoot(page);
-              if (prefetch !== "ended") {
-                prefetchHold = await holdBoundaryPrefetchOfRootUntilNavigation(page);
-              }
-
-              await arrive(page, previous, arrival);
-              const startedAtArrival = prefetches.started();
-              const link = await homeLink(page, name, previous);
-              await waitForHydration(link, "the home link hydrated before the press");
-              const onArrival = await page.evaluate(() => ({
-                title: document.title,
-                announcer:
-                  document
-                    .querySelector("next-route-announcer")
-                    ?.shadowRoot?.querySelector("#__next-route-announcer__")?.textContent ?? null,
-              }));
-              test
-                .info()
-                .annotations.push({ type: "arrival", description: JSON.stringify(onArrival) });
-              await expect
-                .poll(() => isPrefetchReady(prefetch, arrival, prefetches), {
-                  message: `boundary prefetch of / ${prefetch} at the activation`,
-                })
-                .toBe(true);
-              test.info().annotations.push({
-                type: "boundary prefetch of /",
-                description: `in flight at the activation: ${prefetches.inFlight()}; started since the arrival: ${prefetches.started() - startedAtArrival}`,
-              });
-
-              await holdDashboardRead(context, HANDOVER_READ_HOLD_MS);
-              if (press === "click") await link.click();
-              else {
-                await link.focus();
-                await page.keyboard.press("Enter");
-              }
-              await page.waitForFunction(
-                (key) => {
-                  const shown: unknown = Reflect.get(window, key);
-                  return (
-                    typeof shown === "object" &&
-                    shown !== null &&
-                    Reflect.get(shown, "isDone") === true
-                  );
-                },
-                SAMPLER_KEY,
-                { timeout: SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS },
-              );
-              const record = HandoverRecordSchema.parse(
-                await page.evaluate((key): unknown => Reflect.get(window, key), SAMPLER_KEY),
-              );
-
-              expect(handoverViolations(record), swapSummary(record)).toEqual([]);
-              await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
-            } finally {
-              prefetchHold?.release();
-              await page?.unrouteAll({ behavior: "ignoreErrors" });
-              await context.close();
-            }
+      for (let repetition = 1; repetition <= REPETITIONS; repetition += 1) {
+        test(`AC68 "${name}" by ${press} from the ${previous} reached by ${arrival}, repetition ${repetition}/${REPETITIONS}`, async ({
+          browser,
+        }) => {
+          const context = await browser.newContext({
+            storageState: STORAGE_STATE,
+            viewport: { width: 1280, height: 800 },
           });
-        }
+          let page: Page | undefined;
+          try {
+            await context.addInitScript(installHandoverSampler, {
+              key: SAMPLER_KEY,
+              windowMs: SAMPLER_WINDOW_MS,
+            });
+            page = await context.newPage();
+            await useOwnBucket(page);
+            trackLoadFailures(page);
+
+            await arrive(page, previous, arrival);
+            const link = await homeLink(page, name, previous);
+            await waitForHydration(link, "the home link hydrated before the press");
+            const onArrival = await page.evaluate(() => ({
+              title: document.title,
+              announcer:
+                document
+                  .querySelector("next-route-announcer")
+                  ?.shadowRoot?.querySelector("#__next-route-announcer__")?.textContent ?? null,
+            }));
+            test
+              .info()
+              .annotations.push({ type: "arrival", description: JSON.stringify(onArrival) });
+
+            await holdDashboardRead(context, HANDOVER_READ_HOLD_MS);
+            if (press === "click") await link.click();
+            else {
+              await link.focus();
+              await page.keyboard.press("Enter");
+            }
+            await page.waitForFunction(
+              (key) => {
+                const shown: unknown = Reflect.get(window, key);
+                return (
+                  typeof shown === "object" &&
+                  shown !== null &&
+                  Reflect.get(shown, "isDone") === true
+                );
+              },
+              SAMPLER_KEY,
+              { timeout: SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS },
+            );
+            const record = HandoverRecordSchema.parse(
+              await page.evaluate((key): unknown => Reflect.get(window, key), SAMPLER_KEY),
+            );
+
+            expect(handoverViolations(record), swapSummary(record)).toEqual([]);
+            await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+          } finally {
+            await page?.unrouteAll({ behavior: "ignoreErrors" });
+            await context.close();
+          }
+        });
       }
     }
   }

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -33,6 +34,7 @@ import {
   firstPracticeLesson,
   pathOf,
 } from "./terminal-page";
+import { setTheme } from "./theme";
 
 // The frame pages in their error states on a running app (#543): dashboard AC11, my courses AC7 and catalog AC10
 // (no horizontal scroll at every width, light and dark) in the course error and progress error states, the F6
@@ -391,18 +393,19 @@ test.describe("progress error", () => {
 });
 
 // The check-state read fails (#491, lesson AC113): progress-read-fault.ts renames attempts, so the checks tab of a
-// practice step with no quiz shows its error Alert, where a quiz would make the gate show the step error instead. Not
-// covered here: the attempt deep link (not built in the app yet), the retry guard while the panel is hidden (unit
-// tests), the 401 clauses (#458), the Alert kept while a retry runs, the check bar's no-timer clause and the re-reads
-// on visibility.
+// practice step with no quiz shows its error Alert, where a quiz would make the gate show the step error instead.
+// CSE-3 adds `attempt` (#662, attempt deep link row 6). Not covered here: that the deep link's focus move is not made
+// again after a tab selection or a new view (checks-tab.test.tsx AD-3, AD-4), the retry guard while the panel is
+// hidden (unit tests), the 401 clauses (#458), the Alert kept while a retry runs, the check bar's no-timer clause and
+// the re-reads on visibility.
 test.describe("check-state error", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  /** Signs a fresh user up and in, hides attempts, then opens the checks tab. */
-  async function openChecksWithAttemptsHidden(page: Page): Promise<void> {
+  /** Signs a fresh user up and in, hides attempts, then opens the checks tab with `query` appended to its URL. */
+  async function openChecksWithAttemptsHidden(page: Page, query = ""): Promise<void> {
     const user = await createConfirmedUser(page, address);
     await faulted().hide("attempts", user.email);
-    await page.goto(CHECKS_TAB_PATH);
+    await page.goto(`${CHECKS_TAB_PATH}${query}`);
   }
 
   test("CSE-1 the checks tab with the check-state read failing shows the error Alert, a failed retry focuses its h3 and a good one shows the rows and focuses the heading (AC113)", async ({
@@ -478,4 +481,42 @@ test.describe("check-state error", () => {
       "scrollWidth at 320x500",
     ).toBe(320);
   });
+
+  // Row 6 holds for any value of attempt: a uuid at 1280 px, a value that is no attempt id at 375 px (AC63: both widths).
+  for (const { width, height, attempt } of [
+    { width: 1280, height: 800, attempt: randomUUID() },
+    { width: 375, height: 812, attempt: "not-an-attempt-id" },
+  ]) {
+    test(`CSE-3 at ${width} px an attempt deep link with the check-state read failing focuses the error h3 on load (AC63 row 6, AC113)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openChecksWithAttemptsHidden(page, `&attempt=${attempt}`);
+
+      const title = page.locator("#check-state-error-title");
+      await waitForHydration(title, "the checks tab hydrated");
+      if (width === 375) {
+        await expect(page.locator(".lesson-layout")).toHaveAttribute("data-active-pane", "lesson");
+      }
+      await expectFocused(page, title, "the deep link focuses the error h3");
+
+      // The row 6 shots for the Design conformance section (ADR-0006 item 5), each taken with the h3 focused.
+      await setTheme(page, "light");
+      await page.screenshot({ path: test.info().outputPath(`app-row6-${width}-light.png`) });
+      const lightBackground = await page
+        .locator("body")
+        .evaluate((node) => getComputedStyle(node).backgroundColor);
+      // Buttons have no background transition under reduced motion (button.tsx motion-reduce:transition-none), and
+      // the dark shot fast-forwards the other transitions (animations "disabled"), so it catches no colour on its way.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await setTheme(page, "dark");
+      // The body's background is bg-background (globals.css), so a changed colour shows the dark theme was applied.
+      await expect(page.locator("body")).not.toHaveCSS("background-color", lightBackground);
+      await expectFocused(page, title, "the h3 keeps focus through the theme switch");
+      await page.screenshot({
+        path: test.info().outputPath(`app-row6-${width}-dark.png`),
+        animations: "disabled",
+      });
+    });
+  }
 });
