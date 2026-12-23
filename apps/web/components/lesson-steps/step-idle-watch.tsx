@@ -15,6 +15,7 @@ import {
   IdleWatcher,
 } from "@/lib/environment/idle";
 import { navigationGates } from "@/lib/navigation-gate";
+import { isSessionAlertShown, reportPressSessionExpired } from "@/lib/session-expiry";
 import { browserClock } from "@/lib/terminal/machine";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import type { IdleResult } from "@/lib/workspace/environment";
@@ -53,6 +54,9 @@ export function StepIdleWatch({
     gate.noteMounted(window.location.pathname);
     let lastRead: LastRead | null = null;
     let isUnmounting = false;
+    // Read at the press. A continue the watcher ignores means it stopped, and a stopped watcher reports nothing, so
+    // no earlier reading needs keeping.
+    let isAlertShownAtContinue = false;
     const dispatchLater = (event: Event): void => queueMicrotask(() => window.dispatchEvent(event));
     // The outcome is recorded before the watcher's own handler runs, which is chained after this one.
     const actions: IdleActions = {
@@ -91,10 +95,21 @@ export function StepIdleWatch({
           new CustomEvent(IDLE_CLEARED_EVENT, { detail: { isEnvironmentStopped: false } }),
         );
       },
-      onSessionExpired: () => dispatchLater(new Event(SESSION_EXPIRED_EVENT)),
+      // Not through dispatchLater: the report needs no event built in advance. One event per 401: the press report
+      // for continue working's own request (ia.md R2), the plain event otherwise.
+      onSessionExpired: (isPressRequest) => {
+        const report = isPressRequest ? { isAlertShownAtPress: isAlertShownAtContinue } : null;
+        queueMicrotask(() => {
+          if (report === null) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+          else reportPressSessionExpired(report);
+        });
+      },
     });
     const onVisibilityChange = (): void => watcher.setHidden(document.hidden);
-    const onContinue = (): void => watcher.continue();
+    const onContinue = (): void => {
+      isAlertShownAtContinue = isSessionAlertShown();
+      watcher.continue();
+    };
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener(IDLE_CONTINUE_EVENT, onContinue);
     // No visibilitychange fires for a tab that was already hidden, so the start is told.
