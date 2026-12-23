@@ -235,12 +235,13 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
  * - the refusal read (from starting) and the end read (from ending) report a status;
  * - a refusal, end, visibility or restore read that finds a run going reports `running`, and so
  *   does a retry read in idle;
- * - an attach read (after a start answer, an attach or a confirmed reconnect) publishes the view
- *   only, while the line holds the `running` status that came with it or a later status;
+ * - an attach read (after a start answer, an attach or a confirmed reconnect) answered in following
+ *   or reconnecting publishes the view only, while the line holds the `running` status that came
+ *   with it or a later status;
  * - a retry read in starting, following, reconnecting or ending publishes the view only: the line
  *   holds summary 1 or 2, or the pending start answer or end read sets it;
- * - a visibility or retry read in a reconnect phase (summary 3) reports `running` or `ended`, or,
- *   when no run has finished, publishes the view only and summary 3 stays.
+ * - a visibility, retry or attach read in a reconnect phase (summary 3) reports `running` or
+ *   `ended`, or, when no run has finished, publishes the view only and summary 3 stays.
  */
 export function firstReadLine(previous: CheckBarView, next: CheckBarView): StatusLine | null {
   if (previous.state !== null || next.state === null) return null;

@@ -37,8 +37,9 @@ export type CheckBarStatus =
   // The machine always sets `reread`; it is optional only so that a literal without it still
   // type-checks.
   | { kind: "start-refused"; reason: "no-check-in-next-run"; reread?: RefusalReread }
-  // `isReannounce` only on an end a visibility or retry read found (B9, B10, B29): checks.md Live
-  // regions has that text set again even when the line already holds it.
+  // `isReannounce` only on an end found by a visibility, retry or attach read answered in a
+  // `VISIBILITY_READ_PHASES` phase: such an end is B9 or B10, or one that B29 shows "as B9", and
+  // checks.md Live regions sets the text of B9 or B10 again even when the line already holds it.
   | { kind: "ended"; attemptId: string; state: CheckStateView; isReannounce?: true }
   // An end the restore read found (a page restored from the client router cache, #419): not
   // re-announced. The line becomes what a load with that read renders, so a new non-empty text is
@@ -146,8 +147,12 @@ export const RECONNECT_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhas
 // checks.md "Which tabs re-read": a tab that holds no live stream re-reads when it becomes visible.
 // Not while starting: the start reads the state itself under the lesson lock and its answer sets
 // the line (B4, B5, B31-B33). Not while ending: the end read reports the run. Not after the session
-// expired (B35), where the machine ignores every later input. A retry read answered in one of these
-// phases reports the lesson as this read does (B29).
+// expired (B35), where the machine ignores every later input. A retry or attach read answered in
+// one of these phases reports the lesson as this read does, because no stream is held there to
+// report the run. checks.md "Baseline of a re-read": on a tab in summary 3 a re-read re-attaches
+// to the followed run if it is still going (B8) and otherwise shows the end text (B9). B30 calls
+// the reads after a 409 attach and after a held reconnect check-state re-reads. After B28, B29
+// gives the same outcomes to the retry read and to the read after a start answer.
 const VISIBILITY_READ_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
   "idle",
   "stream-failed",
@@ -639,8 +644,13 @@ export class CheckBarMachine {
       this.#onRefusalRead(answer);
       return;
     }
-    if (read.purpose.kind === "visibility" && answer.kind === "state") {
-      this.#onVisibilityState(answer.state, baseline, read.purpose.isRestore);
+    // A give-up or a 404 (B15) moves to a reconnect phase, and a retry read that shows the end
+    // (B29) moves to idle, without issuing a read, so the current attach read can be answered in
+    // one of these phases. It then takes the visibility read's rules (VISIBILITY_READ_PHASES says
+    // why); an attach read never reports `restored`.
+    if (answer.kind === "state" && VISIBILITY_READ_PHASES.has(this.#phase)) {
+      const isRestore = read.purpose.kind === "visibility" && read.purpose.isRestore;
+      this.#onVisibilityState(answer.state, baseline, isRestore);
       return;
     }
     if (answer.kind === "state") {
@@ -682,8 +692,9 @@ export class CheckBarMachine {
       this.#onVisibilityState(answer.state, baseline, false);
       return "loaded";
     }
-    // Starting, following, reconnecting or ending: the pending start answer, the stream or the end
-    // read reports the run, so this read only adds the followed run's rows, like an attach read.
+    // Starting, following, reconnecting or ending: the pending start answer, the stream or its
+    // reconnect cycle, or the end read reports the run, so this read only adds the followed run's
+    // rows, as an attach read answered in starting, following or reconnecting does.
     const runningAttempt = answer.state.runningAttempt;
     if (runningAttempt !== null && runningAttempt.attemptId === this.#attemptId) {
       this.#takeRun(runningAttempt);

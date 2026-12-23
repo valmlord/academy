@@ -16,7 +16,12 @@ import {
 import { toDashboardView } from "../course/view";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { lessonPath, lessonStepPath } from "../routes";
-import { type StepRailInput, type StepRailView, toStepRailView } from "./rail-view";
+import {
+  type RailStepView,
+  type StepRailInput,
+  type StepRailView,
+  toStepRailView,
+} from "./rail-view";
 import { StepOutsideCourseError } from "./steps";
 
 const CURRENT = stepLesson("current", "TQP");
@@ -54,7 +59,7 @@ function railOf(overrides: Partial<StepRailInput> = {}): StepRailView {
   });
 }
 
-function marksOf(spec: StateSpec): Record<string, string | null> {
+function marksOf(spec: StateSpec): Record<string, RailStepView["mark"]> {
   const current = railOf({ checkState: stepCheckState(CURRENT, spec) }).lessons.find(
     (lesson) => lesson.id === "current",
   );

@@ -18,7 +18,10 @@ export const IDLE_CLEARED_EVENT = "academy:idle-cleared";
 export const IDLE_CONTINUE_EVENT = "academy:idle-continue";
 /** Theory and quiz only: the environment stopped; the detail `{ practiceHref }` is the link of the stop line. */
 export const IDLE_STOPPED_EVENT = "academy:idle-stopped";
-/** Theory and quiz only: the step page unmounted, so its warning or stop line goes and focus stays. */
+/**
+ * A step page unmounted (StepIdleWatch on theory and quiz, the environment panel on practice), so its warning or
+ * stop line goes and focus stays.
+ */
 export const IDLE_STEP_LEFT_EVENT = "academy:idle-step-left";
 
 // The service accepts ENVIRONMENT_IDLE_WARNING_MINUTES from 1 to the stop minutes less one, whose maximum is 1440

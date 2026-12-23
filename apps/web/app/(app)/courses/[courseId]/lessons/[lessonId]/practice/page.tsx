@@ -5,7 +5,7 @@ import { CheckBarSlot } from "@/components/check-bar/check-bar-slot";
 import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { LessonLayout } from "@/components/lesson/lesson-layout";
-import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
+import { LESSON_PANE_IDS, practiceTabOf } from "@/components/lesson/lesson-panels";
 import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import { LessonText } from "@/components/lesson/lesson-text";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
@@ -100,7 +100,7 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
           <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>
             {header}
             <LessonTabs
-              initialTab={query.tab === "checks" && hasChecksTab ? "checks" : "task"}
+              initialTab={practiceTabOf(query.tab, hasChecksTab)}
               hasChecksTab={hasChecksTab}
               quizHref={steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null}
               task={<LessonText lessonDir={found.node.dir} />}

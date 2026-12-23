@@ -40,7 +40,11 @@ import {
   volumeRecreatedNote,
   workspaceResetNote,
 } from "@/lib/copy";
-import { IDLE_CLEARED_EVENT, IDLE_WARNING_EVENT } from "@/lib/environment/idle";
+import {
+  IDLE_CLEARED_EVENT,
+  IDLE_STEP_LEFT_EVENT,
+  IDLE_WARNING_EVENT,
+} from "@/lib/environment/idle";
 import { SCREEN_READER_MODE_KEY } from "@/lib/environment/screen-reader-mode";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
@@ -917,6 +921,22 @@ describe("EnvironmentPanel idle watcher (#106 design 5)", () => {
 
     expect(env.restarts).toHaveLength(1);
     expect(cleared).toEqual([{ isEnvironmentStopped: false }]);
+  });
+
+  it("sends the step-left event and no clear when the panel unmounts with a warning shown (NV6)", async () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const stepLeft = recordDetails(IDLE_STEP_LEFT_EVENT);
+    const cleared = recordDetails(IDLE_CLEARED_EVENT);
+    const env = setup();
+    await reachRunning(env);
+    await answer(env.idleReads, WARNING);
+    await flushMicrotasks();
+
+    env.unmount();
+    await flushMicrotasks();
+
+    expect(stepLeft).toHaveLength(1);
+    expect(cleared).toEqual([]);
   });
 
   it("reads nothing in a tab hidden when the environment starts running, and reads once it shows (P12)", async () => {

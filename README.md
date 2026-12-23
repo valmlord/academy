@@ -50,6 +50,33 @@ bash scripts/build-workspace-image.sh
 docker compose up -d --build --wait
 ```
 
+### Chromium on the same Linux host as Docker
+
+With Docker Engine installed on a Linux machine itself, Chromium and Chrome on that machine can fail requests with
+`ERR_NETWORK_CHANGED` right after a lesson environment starts, stops, restarts or is reset, in every tab (#204). Each
+workspace start and stop adds or removes an IPv6 link-local (`fe80::`) address on a `veth` interface on the host, and
+no Docker option prevents it. Docker Desktop on macOS is not affected, its interfaces stay inside its VM. The VPS
+setup (`docs/deploy-vps.md`) is not affected either, the browser runs on another device. Docker Desktop on Windows or
+Linux, WSL2 and Firefox were not checked.
+
+A workaround, opt-in and at your own risk. Stop running lesson environments first (command under "Workspace
+service"; `docker compose restart` leaves them running), run this, then start the stack or run
+`docker compose restart`:
+
+```bash
+sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+```
+
+Every interface created afterwards on the host, outside containers, gets no IPv6: Docker `veth` interfaces, network
+cards plugged in later and VPN interfaces. A VPN that connects while the setting is on can fail to connect or let
+IPv6 traffic go around the tunnel (inferred from kernel behaviour, not tried), so connect a VPN before you run it, or
+undo the setting first. Interfaces that already exist keep IPv6. The setting is gone after a reboot: run it again,
+then restart the stack. Do not put it in `/etc/sysctl.d`: at boot it can take IPv6 off the machine's own network
+card. To undo, run `sudo sysctl -w net.ipv6.conf.default.disable_ipv6=0`; interfaces created in the meantime stay
+without IPv6 until they are created again. CI sets the same value on its runner (`.github/workflows/ci.yml`, #201).
+A udev rule that took IPv6 off new `veth` interfaces only was tried in #204 and lost the race: one interface still
+got its address first.
+
 ## Web app
 
 `apps/web` applies the database migrations at startup and exits if the database is down or a migration

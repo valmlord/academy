@@ -25,7 +25,8 @@ export interface RailStepView {
   step: LessonStep;
   href: string;
   isCurrent: boolean;
-  mark: StepMark | null;
+  /** A promise while the check state is still being read (the theory step, #471). */
+  mark: StepMark | null | Promise<StepMark | null>;
 }
 
 export interface RailLessonView {
@@ -55,7 +56,7 @@ export interface StepRailInput {
   /**
    * Null for a lesson with no counted check and for a check-state read that failed: no marks then.
    */
-  checkState: CheckStateView | null;
+  checkState: CheckStateView | null | Promise<CheckStateView | null>;
   shippedKinds?: ReadonlySet<CheckKind>;
 }
 
@@ -71,6 +72,15 @@ function stepMark(step: LessonStep, state: CheckStateView | null): StepMark | nu
   return practiceChecks.length > 0 && practiceChecks.every((check) => check.hasPassed)
     ? "passed"
     : null;
+}
+
+function markOf(
+  step: LessonStep,
+  checkState: StepRailInput["checkState"],
+): StepMark | null | Promise<StepMark | null> {
+  if (step === "theory") return null;
+  if (!(checkState instanceof Promise)) return stepMark(step, checkState);
+  return checkState.then((state) => stepMark(step, state));
 }
 
 // The counts come from toDashboardView itself, so the rail and the dashboard cannot disagree on a
@@ -120,7 +130,7 @@ export function toStepRailView(input: StepRailInput): StepRailView {
                 step: candidate,
                 href: lessonStepPath(tree.id, lesson.id, candidate),
                 isCurrent: candidate === step,
-                mark: stepMark(candidate, input.checkState),
+                mark: markOf(candidate, input.checkState),
               }),
             ),
     }),

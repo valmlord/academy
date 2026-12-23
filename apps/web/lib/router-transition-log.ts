@@ -4,7 +4,8 @@ import { lessonPathParts } from "./routes";
 // it is dispatched, so this is where a step change is recognised: the control that was pressed leaves with its
 // page (design/flows/frame-and-steps.md "Focus after a step change"), and only the hook still sees where the
 // navigation came from. The arriving step page takes the mark and focuses its h1. A plain module, no React, so
-// the unit tests drive it directly.
+// the unit tests drive it directly. A router replace started from a null-state popstate (NullStateTraversal) is
+// recorded as a traversal.
 
 /** Next's navigation types (next/dist/client/router-transition-types.d.ts). */
 export type RouterTransitionType = "push" | "replace" | "traverse";
@@ -23,6 +24,9 @@ const listeners = new Set<RouterTransitionListener>();
 
 /** The target pathname of the step change in flight; null when the last start was no step change. */
 let stepChangeTarget: string | null = null;
+
+/** True while runAsTraversal runs its navigation; a start recorded then gets the type "traverse". */
+let isTraversalReplaceRunning = false;
 
 // A link from a step page to a step page or to a bare lesson URL sets the mark. The bare URL answers with a
 // redirect that Next follows with a `replace` from the bare URL to a step of the same lesson; that leg keeps
@@ -51,11 +55,21 @@ export function recordTransitionStart(
   const current = new URL(currentHref);
   const start: RouterTransitionStart = {
     pathname: new URL(url, current).pathname,
-    type,
+    type: isTraversalReplaceRunning ? "traverse" : type,
     currentPathname: current.pathname,
   };
   stepChangeTarget = markAfter(stepChangeTarget, start);
   for (const listener of listeners) listener(start);
+}
+
+/** Runs `navigate`; every transition start recorded while it runs gets the type "traverse". */
+export function runAsTraversal(navigate: () => void): void {
+  isTraversalReplaceRunning = true;
+  try {
+    navigate();
+  } finally {
+    isTraversalReplaceRunning = false;
+  }
 }
 
 export function subscribeTransitionStarts(listener: RouterTransitionListener): () => void {

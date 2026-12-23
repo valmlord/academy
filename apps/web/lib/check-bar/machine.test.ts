@@ -3127,7 +3127,7 @@ describe("CheckBarMachine baseline while a followed run's end is owed (B29, B34)
     ]);
   });
 
-  it("U-cb-BL8d an attach read answered after the give-up: a later read shows it", async () => {
+  it("U-cb-BL8d an end the attach read showed after the give-up is not announced again by a later read", async () => {
     const h = harness();
     h.machine.mount({ kind: "failed" });
     h.machine.attach("a1");
@@ -3147,5 +3147,169 @@ describe("CheckBarMachine baseline while a followed run's end is owed (B29, B34)
       UNREACHABLE,
       visibilityEnded("a1", finishedState("a1")),
     ]);
+  });
+});
+
+describe("CheckBarMachine attach read answered with no stream held (B29, B8, B9)", () => {
+  const PHASES: Record<
+    "stream-failed" | "stream-not-found",
+    { arrange(h: Harness): void; prior: readonly CheckBarStatus[] }
+  > = {
+    "stream-failed": {
+      arrange(h: Harness): void {
+        h.machine.mount({ kind: "failed" });
+        h.machine.attach("a1");
+        h.lastStream().fail();
+        for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+      },
+      prior: [RUNNING, RECONNECTING, UNREACHABLE],
+    },
+    "stream-not-found": {
+      arrange(h: Harness): void {
+        h.machine.mount({ kind: "failed" });
+        h.machine.attach("a1");
+        h.lastStream().refuse(404);
+      },
+      prior: [RUNNING, NOT_FOUND],
+    },
+  };
+
+  it.each([
+    { id: "U-cb-BL9a", phase: "stream-failed", latest: "a1" },
+    { id: "U-cb-BL9b", phase: "stream-failed", latest: "a2" },
+    { id: "U-cb-BL9c", phase: "stream-not-found", latest: "a1" },
+    { id: "U-cb-BL9d", phase: "stream-not-found", latest: "a2" },
+  ] as const)(
+    "$id an attach read answered in $phase that finds $latest ended shows that end",
+    async ({ phase, latest }) => {
+      const h = harness();
+      PHASES[phase].arrange(h);
+      expect(h.view().phase).toBe(phase);
+
+      nth(h.reads, 0).resolve(stateResult(finishedState(latest)));
+      await settle();
+
+      expect(h.statuses).toEqual([
+        ...PHASES[phase].prior,
+        visibilityEnded(latest, finishedState(latest)),
+      ]);
+      expect(h.view().phase).toBe("idle");
+      expect(h.view().attemptId).toBeNull();
+    },
+  );
+
+  it.each([
+    { id: "U-cb-BL9e", phase: "stream-failed" },
+    { id: "U-cb-BL9f", phase: "stream-not-found" },
+  ] as const)(
+    "$id an attach read answered in $phase that finds the followed run going attaches again",
+    async ({ phase }) => {
+      const h = harness();
+      PHASES[phase].arrange(h);
+      const streamCount = h.streams.length;
+      const readCount = h.reads.length;
+
+      nth(h.reads, 0).resolve(
+        stateResult(runningState("a1", { startedAt: T1, checks: [queuedRow("c1")] })),
+      );
+      await settle();
+
+      expect(h.streams).toHaveLength(streamCount + 1);
+      expect(h.lastStream().attemptId).toBe("a1");
+      expect(h.reads).toHaveLength(readCount);
+      expect(h.view().phase).toBe("following");
+      expect(h.view().attemptChecks).toEqual([queuedRow("c1")]);
+      expect(h.statuses).toEqual([...PHASES[phase].prior, RUNNING]);
+    },
+  );
+
+  it.each([
+    { id: "U-cb-BL9g", phase: "stream-failed" },
+    { id: "U-cb-BL9h", phase: "stream-not-found" },
+  ] as const)(
+    "$id an attach read answered in $phase that finds another run going follows that run",
+    async ({ phase }) => {
+      const h = harness();
+      PHASES[phase].arrange(h);
+      const streamCount = h.streams.length;
+      const readCount = h.reads.length;
+
+      nth(h.reads, 0).resolve(
+        stateResult(runningState("a2", { startedAt: T1, checks: [queuedRow("c2")] })),
+      );
+      await settle();
+
+      expect(h.streams).toHaveLength(streamCount + 1);
+      expect(h.lastStream().attemptId).toBe("a2");
+      expect(h.reads).toHaveLength(readCount);
+      expect(h.view().attemptId).toBe("a2");
+      expect(h.view().phase).toBe("following");
+      expect(h.statuses).toEqual([...PHASES[phase].prior, RUNNING]);
+    },
+  );
+
+  async function toIdleAfterRetry(h: Harness): Promise<void> {
+    h.machine.mount({ kind: "failed" });
+    const retry = pressRetry(h);
+    h.machine.attach("a1");
+    h.lastStream().fail();
+    for (let attempt = 0; attempt < h.reconnectAttempts; attempt += 1) failTry(h);
+    retry.resolve(stateResult(finishedState("a1")));
+    await settle();
+    expect(h.view().phase).toBe("idle");
+  }
+
+  it("U-cb-BL9i after a retry read showed the end, the attach read that finds another run going follows it", async () => {
+    const h = harness();
+    await toIdleAfterRetry(h);
+    const streamCount = h.streams.length;
+
+    nth(h.reads, 1).resolve(stateResult(finishedState("a1", { runningAttemptId: "a2" })));
+    await settle();
+
+    expect(h.streams).toHaveLength(streamCount + 1);
+    expect(h.lastStream().attemptId).toBe("a2");
+    expect(h.view().phase).toBe("following");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      visibilityEnded("a1", finishedState("a1")),
+      RUNNING,
+    ]);
+  });
+
+  it("U-cb-BL9j an attach read answered after a start was pressed leaves the start to report the run", async () => {
+    const h = harness();
+    await toIdleAfterRetry(h);
+    h.machine.start();
+    const streamCount = h.streams.length;
+
+    nth(h.reads, 1).resolve(stateResult(runningState("a2")));
+    await settle();
+
+    expect(h.streams).toHaveLength(streamCount);
+    expect(h.view().phase).toBe("starting");
+    expect(h.statuses).toEqual([
+      RUNNING,
+      RECONNECTING,
+      UNREACHABLE,
+      visibilityEnded("a1", finishedState("a1")),
+    ]);
+  });
+
+  it("U-cb-BL9k on a page that read the state, the attach read after a start answered after a 404 shows the run's end", async () => {
+    const h = harness();
+    h.machine.mount(stateResult(finishedState("a0")));
+    h.machine.start();
+    nth(h.starts, 0).resolve({ kind: "started", attemptId: "a1" });
+    await settle();
+    h.lastStream().refuse(404);
+
+    nth(h.reads, 0).resolve(stateResult(finishedState("a1")));
+    await settle();
+
+    expect(h.statuses).toEqual([RUNNING, NOT_FOUND, visibilityEnded("a1", finishedState("a1"))]);
+    expect(h.view().phase).toBe("idle");
   });
 });
