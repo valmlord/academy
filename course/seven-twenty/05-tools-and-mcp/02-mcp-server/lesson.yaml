@@ -33,9 +33,9 @@ sources:
   - title: "MCP Specification 2026-07-28: Caching (ttlMs, cacheScope)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching
     checkedAt: "2026-12-17"
-  - title: "MCP Specification 2026-07-28: Tools (tools/list, tools/call, structuredContent, два вида ошибок)"
+  - title: "MCP Specification 2026-07-28: Tools (tools/list, tools/call, structuredContent и outputSchema, два вида ошибок)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "MCP Specification 2026-07-28: Server overview (prompts, resources, tools и кто ими управляет)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/index
     checkedAt: "2026-12-17"

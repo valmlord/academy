@@ -11,21 +11,27 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Tool Design and Response Shaping"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude API: Define tools (поля определения, лучшие практики описаний, input_examples, tool_choice и 400 на forced tool use)"
+  - title: "Claude API: Define tools (поля определения, лучшие практики описаний, input_examples, tool_choice, 400 на forced tool use и альтернативы)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Tool use overview (client и server tools, недостающие параметры)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Handle tool calls (tool_result на каждый tool_use, is_error, инструктивные ошибки)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Handle tool calls (tool_result на каждый tool_use, даже при ошибке, is_error, инструктивные ошибки, async-результаты)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Strict tool use (что гарантирует strict: true)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Strict tool use (гарантии при stop_reason tool_use, выпавшие вызовы и schema_enforcement_failed на моделях новее 5.5)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Structured outputs (output_config.format, когда ответ может не совпасть со схемой)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs (output_config.format, в редких случаях ответ не совпадает со схемой, проверка stop_reason)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Troubleshooting structured outputs (разбирать JSON только при end_turn, вход strict-инструмента только при tool_use)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (нет schema_enforcement_failed, регистр enum и const не гарантирован)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
+    checkedAt: "2026-12-23"
   - title: "Claude API: Tool search tool (30-50 инструментов, defer_loading, когда включать)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
     checkedAt: "2026-12-17"
@@ -35,9 +41,9 @@ sources:
   - title: "Claude Code: Extend Claude Code (инструкция в CLAUDE.md это просьба, хук PreToolUse это принуждение)"
     url: https://code.claude.com/docs/en/features-overview
     checkedAt: "2026-12-17"
-  - title: "Claude API: Thinking (prefill и принудительный tool_choice при включённом thinking)"
-    url: https://platform.claude.com/docs/en/build-with-claude/thinking
-    checkedAt: "2026-12-17"
+  - title: "Claude API: Errors (Prefill not supported на Claude 4.6 и новее и Mythos Preview, Forced tool use not supported)"
+    url: https://platform.claude.com/docs/en/api/errors
+    checkedAt: "2026-12-23"
 checks:
   - id: tool-design-quiz
     title: "Квиз: описание и схема, strict и tool_choice, форма ответа, ошибки, сторона исполнения, подтверждение, набор инструментов"

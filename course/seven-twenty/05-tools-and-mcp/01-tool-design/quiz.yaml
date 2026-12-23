@@ -25,19 +25,20 @@ questions:
       в каком он формате (`INV-2026-00412` как пример), и что делать, если id не дан: спросить
       пользователя. Правило в системном промпте уже есть и не помогло, повтор капсом ничего не
       добавляет: указание на самом инструменте сильнее. Принудительный `tool_choice` не исправляет
-      аргумент, а на Opus 5.5 и других новых моделях forced tool use возвращает 400. Инструмент
+      аргумент, а на Opus 5.6 и Sonnet 5.6 (как и на 5.5) forced tool use возвращает 400. Инструмент
       поиска по поставщику прячет проблему: пользователь так и не назвал счёт, а модель гадает.
       Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, разделы Best practices for tool definitions и Forcing tool use; Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел When required parameters are missing
 
   - id: ccd-strict-shipment-guarantees
     type: multiple
     prompt: |
-      A shipping agent calls `create_shipment(weight_kg: number, postcode: string)`, with both
-      parameters required. Sometimes `weight_kg` arrives as the string "2", and some calls have
-      no `postcode` at all. The team turns on `strict: true` for the tool, and a reviewer asks
-      which checks the downstream code may now drop.
+      A shipping agent on Claude Opus 5.6 calls `create_shipment(weight_kg: number,
+      postcode: string)`, with both parameters required. Sometimes `weight_kg` arrives as the
+      string "2", and some calls have no `postcode` at all. The team turns on `strict: true` for
+      the tool, and a reviewer asks which checks the downstream code may now drop for the calls
+      in a response whose `stop_reason` is `tool_use`.
 
-      Which TWO can the code rely on? Select TWO.
+      Which TWO can the code rely on for those calls? Select TWO.
     options:
       - id: a
         text: "Every call's input matches the schema: `weight_kg` is a number and `postcode` is present."
@@ -49,11 +50,16 @@ questions:
         text: "The tool name in every `tool_use` block is one of the tools defined in the request."
     correct: [a, d]
     explanation: |
-      `strict: true` гарантирует две вещи: "Tool `input` strictly follows the `input_schema`" и
-      "Tool `name` is always valid". Значит, типы и обязательные поля можно больше не проверять,
-      как и имя инструмента. Strict проверяет форму, а не смысл: любой почтовый индекс в
-      правильном формате пройдёт, даже если он от другого адреса. Когда модель спрашивает
-      недостающий параметр, а когда подставляет правдоподобное значение, от strict не зависит:
+      Документация перечисляет "Guarantees when the stop reason is `tool_use`": "Tool `input`
+      strictly follows the `input_schema`" и "Tool `name` is always valid (from provided tools or
+      server tools)". Значит, в таком ответе типы и обязательные поля можно больше не проверять,
+      как и имя инструмента. На моделях новее 5.5, в том числе Opus 5.6, вызов, который не
+      совпал со схемой, просто выпадает из ответа без ошибки, а изредка ответ останавливается с
+      `schema_enforcement_failed`: такой ответ отбрасывают и его вызовы не запускают. Поэтому
+      гарантия и привязана к `stop_reason: tool_use`. Strict проверяет форму, а не смысл: любой
+      почтовый индекс в правильном формате пройдёт, даже если он от другого адреса. Когда
+      модель спрашивает недостающий параметр, а когда подставляет правдоподобное значение, от
+      strict не зависит:
       это поведение модели (Opus спрашивает чаще, Sonnet может додумать).
       Источник: Claude API, Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел When required parameters are missing
 
@@ -62,7 +68,7 @@ questions:
     prompt: |
       An extraction pipeline sends every request with
       `tool_choice: {"type": "tool", "name": "record_invoice"}` so that each response carries
-      the extracted fields as JSON. After the switch to Claude Opus 5.5, every such request
+      the extracted fields as JSON. After the switch to Claude Opus 5.6, every such request
       fails with a 400 error. The pipeline still needs schema-valid JSON on every request.
 
       What should the team switch to?
@@ -77,15 +83,17 @@ questions:
         text: "Prefill the assistant turn with an opening brace, so the reply starts as JSON."
     correct: [b]
     explanation: |
-      На Opus 5.5, Sonnet 5.5 и моделях Fable и Mythos 5.1 и 5.2 принудительный вызов
-      инструмента (`any` и `tool`) возвращает 400. Документация называет две замены: `auto` со
-      strict-инструментами "to guarantee schema-valid tool inputs" или structured outputs "when
-      you need a response in a fixed JSON shape". Здесь нужен JSON в каждом ответе, это второй
-      случай: схема в `output_config.format`. С `auto` строгими будут входы, только если вызов
-      случился, а `auto` "allows Claude to determine whether to call any provided tools", так
-      что ответ может прийти без JSON. `any` - тоже forced use и тоже 400. Prefill последнего
-      хода assistant на моделях 4.6 и новее тоже возвращает 400.
-      Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Forcing tool use; Claude API, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API, Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking, раздел Response prefill and forced tool use
+      Принудительный вызов инструмента (`any` и `tool`) возвращает 400 "regardless of thinking
+      settings" на Claude Fable 5.2 и 5.1, Claude Mythos 5.2 и 5.1, Claude Opus 5.6 и 5.5,
+      Claude Sonnet 5.6 и 5.5. Вместо него документация советует оставить `auto` и выбрать
+      подход по цели: "Tool inputs that match your schema: Use strict tool use" или "A response
+      in a fixed JSON shape: Use structured outputs". Здесь нужен JSON в каждом ответе, это
+      второй случай: схема в `output_config.format`. С `auto` строгими будут входы, только если
+      вызов случился, а при `auto` "Claude determines whether to call a tool", так что ответ
+      может прийти без JSON. `any` - тоже forced use и тоже 400. Prefill последнего хода
+      assistant тоже возвращает 400: "Claude 4.6 and later models and Claude Mythos Preview do
+      not support prefilling assistant messages", а Opus 5.6 из их числа.
+      Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Forcing tool use; Claude API, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API, Errors, https://platform.claude.com/docs/en/api/errors, разделы Prefill not supported и Forced tool use not supported
 
   - id: ccd-crm-record-shaping
     type: single
@@ -136,10 +144,10 @@ questions:
       Ошибку инструмента возвращают как `tool_result` с `is_error: true`, и текст должен
       объяснять: "Instead of generic errors such as "failed", include what went wrong and what
       Claude should try next". Модель может повторить вызов, поэтому число повторов в цикле
-      ограничивают. На каждый `tool_use` нужен ровно один `tool_result`, "even if the tool
-      failed", так что пропустить его нельзя. Пустой результат без `is_error` выглядит как успех
-      без данных и ничему не учит. Исключение, которое рвёт цикл, лишает модель шанса исправить
-      дату или выбрать другую комнату.
+      ограничивают. Следующее сообщение user несёт "one `tool_result` block for each `tool_use`
+      block in that content, even if the tool failed", так что пропустить его нельзя. Пустой
+      результат без `is_error` выглядит как успех без данных и ничему не учит. Исключение,
+      которое рвёт цикл, лишает модель шанса исправить дату или выбрать другую комнату.
       Источник: Claude API, Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls, раздел Handling errors with is_error
 
   - id: ccd-inventory-client-tool
@@ -218,6 +226,7 @@ questions:
       больше 10k токенов определений: редкие инструменты помечают `defer_loading: true`, 3-5
       самых частых оставляют загруженными (хотя бы один должен быть не отложенным). Описание -
       главный фактор правильного вызова, и сокращение до одной строки ухудшит выбор. Принудительный
-      `tool_choice` требует заранее знать нужный инструмент и на новых моделях возвращает 400.
+      `tool_choice` требует заранее знать нужный инструмент и на Opus 5.6 и Sonnet 5.6 (и других
+      моделях из списка Define tools) возвращает 400.
       Случайные 20 инструментов часто не содержат нужного.
       Источник: Claude API, Tool search tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool; Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Best practices for tool definitions

@@ -23,9 +23,9 @@ sources:
   - title: "MCP Specification 2026-07-28: Overview (авторизация для HTTP и для stdio)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/index
     checkedAt: "2026-12-17"
-  - title: "Claude API: MCP connector (mcp_servers, mcp_toolset, только публичный HTTP, токен от вызывающей стороны, только tools)"
+  - title: "Claude API: MCP connector (beta-заголовки mcp-client-2026-11-21, 2026-09-15 и 2025-11-20, mcp_servers, mcp_toolset, только публичный HTTP, OAuth-токен получает и обновляет вызывающая сторона, только tools)"
     url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Connect Claude Code to tools via MCP (транспорты, области local, project и user, .mcp.json, лимиты вывода, имена mcp__)"
     url: https://code.claude.com/docs/en/mcp
     checkedAt: "2026-12-17"
