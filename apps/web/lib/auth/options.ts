@@ -90,7 +90,7 @@ export function createAuthOptions({
       deleteUser: {
         enabled: true,
         beforeDelete: async (user) => {
-          if (!(await accountFiles.removeBeforeDelete(user.id))) throw userFilesNotRemoved();
+          if (!(await accountFiles.removeAll(user.id))) throw userFilesNotRemoved();
         },
         afterDelete: async (user) => accountFiles.removeTranscriptsAfterDelete(user.id),
       },

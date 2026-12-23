@@ -34,7 +34,7 @@ process.exitCode = await runSeed({
         publicOrigin: null,
         mail: { send: async () => {} },
         accountFiles: {
-          removeBeforeDelete: async () => false,
+          removeAll: async () => false,
           removeTranscriptsAfterDelete: async () => {},
         },
       }),

@@ -580,7 +580,7 @@ describe("I-delete: account deletion asks for the password and removes the files
     expect(response.status).toBe(503);
     expect(await codeOf(response)).toBe("USER_FILES_NOT_REMOVED");
     expect(files.calls).toEqual([
-      { method: "removeBeforeDelete", userId: anna.userId, userRowExisted: true },
+      { method: "removeAll", userId: anna.userId, userRowExisted: true },
     ]);
     expect(await rowsOf(database, anna)).toEqual(ONE_ROW_EACH);
   });
@@ -602,7 +602,7 @@ describe("I-delete: account deletion asks for the password and removes the files
     expect(await rowsOf(database, anna)).toEqual(NO_ROW);
     expect(await rowsOf(database, other)).toEqual(ONE_ROW_EACH);
     expect(files.calls).toEqual([
-      { method: "removeBeforeDelete", userId: anna.userId, userRowExisted: true },
+      { method: "removeAll", userId: anna.userId, userRowExisted: true },
       { method: "removeTranscriptsAfterDelete", userId: anna.userId, userRowExisted: false },
     ]);
   });

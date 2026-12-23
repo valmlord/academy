@@ -23,10 +23,10 @@ export interface SentMail {
 
 /** The account files port with an answer the test switches and a log of every call, in order. */
 export interface FakeAccountFiles {
-  /** What `removeBeforeDelete` answers; true unless the test sets it. */
+  /** What `removeAll` answers; true unless the test sets it. */
   answer: boolean;
   calls: {
-    method: "removeBeforeDelete" | "removeTranscriptsAfterDelete";
+    method: "removeAll" | "removeTranscriptsAfterDelete";
     userId: string;
     /** Whether the user's row was still in `users` when the call came. */
     userRowExisted: boolean;
@@ -64,9 +64,9 @@ export function testAuth(
       },
     },
     accountFiles: {
-      removeBeforeDelete: async (userId) => {
+      removeAll: async (userId) => {
         files.calls.push({
-          method: "removeBeforeDelete",
+          method: "removeAll",
           userId,
           userRowExisted: await userRowExisted(userId),
         });

@@ -1,14 +1,14 @@
 import type { EveryCourse } from "../course/courses";
 import type { WorkspaceClient } from "../workspace/client";
 
-// The account's files outside Postgres (ADR-0008 item 12 as amended by #223): every working folder and every
-// transcript, removed through the workspace service before Better Auth deletes any row. A workspace can exist
-// without a progress row (ADR-0007 as amended by #32), so the keys come from the course content, not from the
-// database: every lesson of every module, drafts included, because DELETE W answers 204 for a key with nothing.
+// The account's files outside Postgres (ADR-0008 item 12 as amended by #223 and #78): every working folder and
+// every transcript, removed through the workspace service. A workspace can exist without a progress row (ADR-0007
+// as amended by #32), so the keys come from the course content, not from the database: every lesson of every module,
+// drafts included, because DELETE W answers 204 for a key with nothing.
 
 export interface AccountFiles {
   /** True only when every working folder and the transcripts are gone; false is already logged. */
-  removeBeforeDelete(userId: string): Promise<boolean>;
+  removeAll(userId: string): Promise<boolean>;
   /** Removes the transcripts once more after the rows are gone; never rejects. */
   removeTranscriptsAfterDelete(userId: string): Promise<void>;
 }
@@ -42,23 +42,23 @@ function lessonKeys(every: EveryCourse): LessonKey[] | null {
 export function createAccountFiles(deps: AccountFilesDeps): AccountFiles {
   const { workspace, log } = deps;
 
-  async function removeBeforeDelete(userId: string): Promise<boolean> {
+  async function removeAll(userId: string): Promise<boolean> {
     const keys = lessonKeys(await deps.readCourses());
     if (keys === null) {
-      log("web: account delete refused: course content unreadable");
+      log("web: account files not removed: course content unreadable");
       return false;
     }
     // One at a time: each DELETE W takes the key's lock and may wait behind a start.
     for (const key of keys) {
       const answer = await workspace.remove({ userId, ...key });
       if (answer.kind !== "removed") {
-        log(`web: account delete refused: workspace ${answer.kind}`);
+        log(`web: account files not removed: workspace ${answer.kind}`);
         return false;
       }
     }
     const transcripts = await workspace.removeTranscripts(userId);
     if (transcripts.kind !== "removed") {
-      log(`web: account delete refused: transcripts ${transcripts.kind}`);
+      log(`web: account files not removed: transcripts ${transcripts.kind}`);
       return false;
     }
     return true;
@@ -76,5 +76,5 @@ export function createAccountFiles(deps: AccountFilesDeps): AccountFiles {
     if (kind !== "removed") log(`web: transcripts left after account delete: ${kind}`);
   }
 
-  return { removeBeforeDelete, removeTranscriptsAfterDelete };
+  return { removeAll, removeTranscriptsAfterDelete };
 }
