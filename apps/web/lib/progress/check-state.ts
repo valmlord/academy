@@ -10,6 +10,7 @@ import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
 import { hasPracticeGate, isPracticeLocked } from "../lesson-steps/gate";
 import { lessonSteps } from "../lesson-steps/steps";
+import { type AttemptHistoryView, toAttemptHistory } from "./attempt-history";
 import {
   type DbTransaction,
   type LessonKey,
@@ -371,6 +372,23 @@ export async function readCheckState(
     runningAttempt,
     hasPracticeAttemptIn(facts.attempts),
   );
+}
+
+/**
+ * The learner's finished runs of the lesson from one snapshot. Rejects on a database error or a
+ * StoredFactError; the caller decides.
+ */
+export async function readAttemptHistory(
+  db: Database,
+  target: OutcomeTarget,
+  deps: Pick<ReadDeps, "shippedKinds"> = {},
+): Promise<AttemptHistoryView> {
+  const { facts, evaluation } = await readSnapshot(
+    db,
+    target,
+    deps.shippedKinds ?? SHIPPED_CHECK_KINDS,
+  );
+  return toAttemptHistory(target.lesson, facts.attempts, evaluation);
 }
 
 /** Null for an unknown id, another user's attempt and an attempt of another lesson alike. */

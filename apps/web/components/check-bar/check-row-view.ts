@@ -18,6 +18,7 @@ import type { StatusIconKind } from "../status-icon";
 // What one row of the checks tab says (design/flows/checks.md "Status of one check" and "Check row
 // fields"): the word, its icon, the meta items and the open panel's items. Kept apart from the
 // component so those tables are tested without rendering.
+// The attempt history's panels take the word and icon of one result from here too.
 
 export interface CheckRowInput {
   /** A counted check of the last check-state read; the caller filters by `isCounted`. */
@@ -140,7 +141,21 @@ function checkStatus(
   return resultStatus(result);
 }
 
-function resultStatus(result: ResultView): CheckStatus {
+type ResultStatusInput = Pick<ResultView, "status" | "isFormatError" | "isCounted">;
+
+/**
+ * What one stored result says on its own, without the row's sticky pass: an attempt panel shows
+ * each result as it was (design/pages/lesson/acceptance.md AC61).
+ */
+export function resultWordAndIcon(result: ResultStatusInput): {
+  word: string;
+  icon: StatusIconKind;
+} {
+  const status = resultStatus(result);
+  return { word: checkStatusWords[status], icon: STATUS_ICONS[status] };
+}
+
+function resultStatus(result: ResultStatusInput): CheckStatus {
   switch (result.status) {
     case "passed":
       return "passed";
