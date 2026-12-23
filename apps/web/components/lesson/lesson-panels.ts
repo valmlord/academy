@@ -7,6 +7,11 @@
  */
 export type LessonTab = "task" | "checks";
 
+/** The practice tab a `?tab=` value opens: the checks tab when it names it and the lesson has it, else the task. */
+export function practiceTabOf(tabValue: string | null, hasChecksTab: boolean): LessonTab {
+  return tabValue === "checks" && hasChecksTab ? "checks" : "task";
+}
+
 /** Fixed ids, so a retry can name the panel it focuses (the prototype's `panel-*` ids). */
 export const LESSON_PANEL_IDS: Record<LessonTab, string> = {
   task: "panel-task",

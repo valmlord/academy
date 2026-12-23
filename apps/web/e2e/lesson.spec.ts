@@ -20,14 +20,17 @@ import {
   lessonRegionHeading,
   lessonTabsLabel,
   moduleNavigationLabel,
+  nextLessonHeading,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
   runChecksLabel,
   sessionExpiredMessage,
   signInAgainLabel,
+  skipLinkLabel,
   splitHandleLabel,
   splitHandleTooltip,
+  startLessonLabel,
   tableOfContentsHeading,
   taskTabLabel,
   terminalTabLabel,
@@ -36,7 +39,7 @@ import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
 import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
-import { type RepoLesson, repoCatalog, repoLessons } from "./course";
+import { type RepoLesson, repoCatalog, repoDashboard, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import {
@@ -190,6 +193,123 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
     .toBe(`${path}?tab=task`);
+});
+
+const RELOAD_MARKER = "__nv3Marker";
+
+/** Sets a window property that a document load would drop, so a check after Back can tell a reload. */
+async function setReloadMarker(page: Page): Promise<void> {
+  await page.evaluate((key) => Reflect.set(window, key, true), RELOAD_MARKER);
+}
+
+function hasReloadMarker(page: Page): Promise<boolean> {
+  return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
+}
+
+/**
+ * Presses the skip link, the page's first Tab stop, and checks that its entry has the browser's null state: an
+ * entry made before hydration gets Next's state at hydration, and a Back to it would pass by Next's restore.
+ */
+async function pressSkipLink(page: Page): Promise<void> {
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(
+    await page.evaluate(() => ({ hash: window.location.hash, state: window.history.state })),
+    "the skip link's entry",
+  ).toEqual({ hash: "#main", state: null });
+}
+
+test("E-nv3-dashboard: Back to the skip link's entry on / shows the dashboard by a client navigation (NV3, NV4)", async ({
+  page,
+}) => {
+  const { next } = await repoDashboard();
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  const start = card.getByRole("link", { name: startLessonLabel });
+  const lessonHeading = page.getByRole("heading", { level: 1, name: next.title });
+
+  await page.goto("/");
+  await waitForHydration(start, "the Card link hydrated before the skip link");
+  await pressSkipLink(page);
+  await start.click();
+  await expect(lessonHeading).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(card).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname + url.hash).toBe("/#main");
+  await expect(lessonHeading).toBeHidden();
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
+test("E-nv3-catalog: Back to the skip link's entry on a catalog shows the catalog by a client navigation (NV3)", async ({
+  page,
+}) => {
+  const catalog = await repoCatalog();
+  const module = catalog.modules.find((candidate) => candidate.id === firstLesson.view.module.id);
+  const row = module?.lessons.find((candidate) => candidate.id === firstLesson.view.id);
+  if (module === undefined || row === undefined)
+    throw new Error("the first lesson is not in the catalog");
+  const rowLink = page
+    .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: `${row.number}. ${row.title}` })
+    .getByRole("link")
+    .first();
+  const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
+  const lessonHeading = page.getByRole("heading", { level: 1, name: firstLesson.view.title });
+
+  await page.goto(catalogPath(catalog.id));
+  await waitForHydration(rowLink, "the lesson row hydrated before the skip link");
+  await pressSkipLink(page);
+  await rowLink.click();
+  await expect(lessonHeading).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(catalogHeading).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname).toBe(catalogPath(catalog.id));
+  expect(url.hash).toBe("#main");
+  await expect(lessonHeading).toBeHidden();
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
+test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its URL names (NV3, defect iii)", async ({
+  page,
+}) => {
+  const catalog = await repoCatalog();
+  const checksTab = page
+    .getByRole("tablist", { name: lessonTabsLabel })
+    .getByRole("tab", { name: checksTabLabel, exact: true });
+  const courseCrumb = page
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
+    .locator(`a[href="${catalogPath(practiceLesson.view.courseId)}"]`);
+
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(checksTab, "hydrated before the checks tab click");
+  await checksTab.click();
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).search).toBe("?tab=checks");
+  await courseCrumb.click();
+  await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect.poll(() => new URL(page.url()).search).toBe("?tab=checks");
+  await expect
+    .poll(() => selectedTab(page), { message: "the tab shown after Back" })
+    .toBe(checksTabLabel);
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
 });
 
 // The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
