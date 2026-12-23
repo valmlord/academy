@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { FrameCoursesProvider } from "@/components/frame/frame-courses";
 import { Notifications } from "@/components/notifications";
+import { NullStateTraversal } from "@/components/null-state-traversal";
 import { RegionCycle } from "@/components/region-cycle";
 import { TopBar } from "@/components/top-bar";
 import { getCourseList } from "@/lib/course/server";
@@ -26,6 +27,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">): Promise
         {children}
         <RegionCycle />
       </FrameCoursesProvider>
+      <NullStateTraversal />
     </div>
   );
 }

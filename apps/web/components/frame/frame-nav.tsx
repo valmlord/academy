@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactElement } from "react";
+import { PageLink } from "@/components/page-link";
 import { homeTitle, myCoursesTitle } from "@/lib/copy";
 import { catalogPath, MY_COURSES_PATH } from "@/lib/routes";
 import { useFrameCourses } from "./frame-courses";
@@ -16,7 +16,10 @@ export type FrameNavTone = "sidebar" | "sheet";
 
 export interface FrameNavProps {
   tone: FrameNavTone;
-  /** Called on a link's click: the Sheet closes at the press. */
+  /**
+   * Passed as each link's onClick, so it also runs on a press PageLink cancels (ia.md NV5): the Sheet closes at the
+   * press.
+   */
   onNavigate?: () => void;
 }
 
@@ -45,17 +48,19 @@ interface NavLinkProps {
   children: string;
 }
 
-// Exact match only: a lesson URL, the account page and a not-found URL mark nothing (A525-8).
+// Exact match only: a lesson URL, the account page and a not-found URL mark nothing (A525-8). The same match
+// decides which press PageLink cancels (ia.md NV5), so the link marked current and the cancelled press never
+// diverge.
 function NavLink({ href, pathname, tone, onNavigate, children }: NavLinkProps): ReactElement {
   return (
-    <Link
+    <PageLink
       href={href}
       aria-current={pathname === href ? "page" : undefined}
       className={cn(LINK_CLASS_NAME, TONE_CLASS_NAME[tone])}
       onClick={onNavigate}
     >
       {children}
-    </Link>
+    </PageLink>
   );
 }
 

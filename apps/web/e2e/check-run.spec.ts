@@ -21,6 +21,8 @@ import {
   reconnectLabel,
   restartEnvironmentLabel,
   sessionExpiredMessage,
+  signInAgainFirstReason,
+  signInAgainLabel,
   startEnvironmentFirstReason,
   toEnvironmentLabel,
   waitForCheckReason,
@@ -267,6 +269,28 @@ test("E-check-gave-up: a tab that lost its result finds it when shown and keeps 
   expect(await shownTextValues(page)).toEqual([FAILED_RUN_TEXT]);
   await expect(reconnect).toHaveCount(0);
   await expect(runButton(page)).toBeFocused();
+});
+
+// #457: without the cookie the proxy lets the action call through and the start action answers it itself. No run
+// starts, so the failing-run count the other tests rely on is unchanged.
+test("E-check-no-cookie: a press after the session cookie is gone reads as a lost session (B35)", async ({
+  page,
+  context,
+}) => {
+  await openCheckLesson(page, lesson);
+  await context.clearCookies();
+
+  await runButton(page).click();
+
+  await expect(page.locator('[data-notifications] > [role="alert"]')).toContainText(
+    sessionExpiredMessage,
+    { timeout: ACTION_TIMEOUT_MS },
+  );
+  await expect(page.getByRole("link", { name: signInAgainLabel })).toHaveAttribute(
+    "href",
+    `/sign-in?next=${encodeURIComponent(pathOf(lesson))}`,
+  );
+  await expect(runButton(page)).toHaveAccessibleDescription(signInAgainFirstReason);
 });
 
 test("E-check-reconnecting: the run button stays in view while the page reconnects, and a 401 answering the reconnect press keeps summary 3 and the selected tab (AC13, AC1, AC18, B35)", async ({

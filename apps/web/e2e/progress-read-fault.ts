@@ -3,14 +3,22 @@ import { eq, sql } from "drizzle-orm";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
 import { withDatabase } from "./fixtures";
 
-// The progress error of the frame pages on a running app: lesson_progress is renamed in the DATABASE_URL database,
-// so web's next progress read fails (42P01) and the pages show their progress error, and renamed back after. A REVOKE
+// The read faults on a running app: one of ADR-0007's progress tables, lesson_progress or attempts, is renamed in the
+// DATABASE_URL database, so web's next read of it fails (42P01), and renamed back after. Hiding lesson_progress gives
+// the frame pages their progress error, hiding attempts the practice step its check-state error (#491). A REVOKE
 // would change nothing: web and the tests connect as the image's POSTGRES_USER, a superuser. The rename takes ACCESS
 // EXCLUSIVE, so it runs under a short lock_timeout and fails instead of queueing every web read behind it. The
-// isolated-stack.sh progress-restore line and ci.yml's "lesson_progress visible again" step name the same two tables.
+// isolated-stack.sh progress-restore line and ci.yml's "lesson_progress and attempts visible again" step name the
+// same tables and hidden names.
 
-const TABLE = "lesson_progress";
-const HIDDEN_TABLE = "lesson_progress_hidden_by_e2e";
+// Adding a table here means adding its rename back to ci.yml's restore step and isolated-stack.sh progress-restore:
+// both are shell and cannot import this list.
+export const PROGRESS_TABLES = ["lesson_progress", "attempts"] as const;
+export type ProgressTable = (typeof PROGRESS_TABLES)[number];
+
+function hiddenNameOf(table: ProgressTable): string {
+  return `${table}_hidden_by_e2e`;
+}
 
 /*
  * None of these errors is built with a cause or quotes a caught error, a URL, a host or a credential: the
@@ -35,18 +43,19 @@ export class DatabaseIsNotStackError extends Error {
 }
 
 interface TablePlaces {
+  table: ProgressTable;
   isTablePresent: boolean;
   isHiddenTablePresent: boolean;
 }
 
-function describePlaces({ isTablePresent, isHiddenTablePresent }: TablePlaces): string {
-  return `${TABLE} present: ${isTablePresent}, ${HIDDEN_TABLE} present: ${isHiddenTablePresent}`;
+function describePlaces({ table, isTablePresent, isHiddenTablePresent }: TablePlaces): string {
+  return `${table} present: ${isTablePresent}, ${hiddenNameOf(table)} present: ${isHiddenTablePresent}`;
 }
 
 export class ProgressTableLeftHiddenError extends Error {
   constructor(places: TablePlaces) {
     super(
-      `${TABLE} is not in place before this test (${describePlaces(places)}): an earlier undo failed`,
+      `${places.table} is not in place before this hide (${describePlaces(places)}): an earlier undo failed, or this test hid it already`,
     );
     this.name = "ProgressTableLeftHiddenError";
   }
@@ -54,39 +63,39 @@ export class ProgressTableLeftHiddenError extends Error {
 
 export class ProgressTableHideError extends Error {
   constructor(places: TablePlaces) {
-    super(`the rename did not hide ${TABLE} (${describePlaces(places)})`);
+    super(`${places.table}: the rename did not hide it (${describePlaces(places)})`);
     this.name = "ProgressTableHideError";
   }
 }
 
 export class ProgressTableRestoreError extends Error {
   constructor(places: TablePlaces) {
-    super(`the undo did not put ${TABLE} back (${describePlaces(places)})`);
+    super(`${places.table}: the undo did not put it back (${describePlaces(places)})`);
     this.name = "ProgressTableRestoreError";
   }
 }
 
 /** A to_regclass answer that is not one row of two booleans: not what the query below returns. */
 class TablePlacesShapeError extends Error {
-  constructor() {
-    super(`the ${TABLE} lookup did not answer one row of two booleans`);
+  constructor(table: ProgressTable) {
+    super(`${table}: the lookup did not answer one row of two booleans`);
     this.name = "TablePlacesShapeError";
   }
 }
 
 /** Where the table is now. to_regclass reads the catalog and takes no table lock. */
-async function tablePlaces(db: Database): Promise<TablePlaces> {
+async function tablePlaces(db: Database, table: ProgressTable): Promise<TablePlaces> {
   const { rows } = await db.execute(
-    sql`SELECT to_regclass(${`public.${TABLE}`}::text) IS NOT NULL AS "isTablePresent",
-      to_regclass(${`public.${HIDDEN_TABLE}`}::text) IS NOT NULL AS "isHiddenTablePresent"`,
+    sql`SELECT to_regclass(${`public.${table}`}::text) IS NOT NULL AS "isTablePresent",
+      to_regclass(${`public.${hiddenNameOf(table)}`}::text) IS NOT NULL AS "isHiddenTablePresent"`,
   );
   const [row] = rows;
-  if (rows.length !== 1 || row === undefined) throw new TablePlacesShapeError();
+  if (rows.length !== 1 || row === undefined) throw new TablePlacesShapeError(table);
   const { isTablePresent, isHiddenTablePresent } = row;
   if (typeof isTablePresent !== "boolean" || typeof isHiddenTablePresent !== "boolean") {
-    throw new TablePlacesShapeError();
+    throw new TablePlacesShapeError(table);
   }
-  return { isTablePresent, isHiddenTablePresent };
+  return { table, isTablePresent, isHiddenTablePresent };
 }
 
 function isInPlace(places: TablePlaces): boolean {
@@ -95,42 +104,42 @@ function isInPlace(places: TablePlaces): boolean {
 
 // Both renames run in their own transaction under `SET LOCAL lock_timeout = '2s'`.
 
-async function hideTable(db: Database): Promise<void> {
+async function hideTable(db: Database, table: ProgressTable): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
     await tx.execute(
-      sql`ALTER TABLE ${sql.identifier(TABLE)} RENAME TO ${sql.identifier(HIDDEN_TABLE)}`,
+      sql`ALTER TABLE ${sql.identifier(table)} RENAME TO ${sql.identifier(hiddenNameOf(table))}`,
     );
   });
 }
 
 /** A no-op, with a notice, when the hidden name does not exist: a hide that never renamed undoes nothing. */
-async function restoreTable(db: Database): Promise<void> {
+async function restoreTable(db: Database, table: ProgressTable): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL lock_timeout = '2s'`);
     await tx.execute(
-      sql`ALTER TABLE IF EXISTS ${sql.identifier(HIDDEN_TABLE)} RENAME TO ${sql.identifier(TABLE)}`,
+      sql`ALTER TABLE IF EXISTS ${sql.identifier(hiddenNameOf(table))} RENAME TO ${sql.identifier(table)}`,
     );
   });
 }
 
 export interface ProgressFault {
   /**
-   * Hides lesson_progress, after checking that this is the gated stage, that the DATABASE_URL database holds the
-   * fresh user `email` the test signed up through the stack, and that the table is in place.
+   * Hides `table`, after checking that this is the gated stage, that the DATABASE_URL database holds the fresh user
+   * `email` the test signed up through the stack, and that every progress table is in place.
    */
-  hide(email: string): Promise<void>;
-  /** Puts lesson_progress back and checks it, when this object renamed it; otherwise does nothing. */
+  hide(table: ProgressTable, email: string): Promise<void>;
+  /** Puts back the table this object hid and checks it; otherwise does nothing. */
   restoreIfHidden(): Promise<void>;
 }
 
 /** One fault per test: each object undoes only a rename it started itself. */
 export function createProgressFault(): ProgressFault {
   // Set right before the rename, so a rename that committed but whose answer was lost is still undone.
-  let hasRenamed = false;
+  let renamedTable: ProgressTable | undefined;
 
   return {
-    async hide(email) {
+    async hide(table, email) {
       if (!DESTRUCTIVE_E2E.isAllowed) throw new ProgressFaultRefusedError(DESTRUCTIVE_E2E.reason);
       if (!isSwitchOn("E2E_COURSE_UNREADABLE")) {
         throw new ProgressFaultRefusedError("E2E_COURSE_UNREADABLE is not 1");
@@ -138,24 +147,29 @@ export function createProgressFault(): ProgressFault {
       await withDatabase(async (db) => {
         const found = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
         if (found.length !== 1) throw new DatabaseIsNotStackError(found.length);
-        const before = await tablePlaces(db);
-        if (!isInPlace(before)) throw new ProgressTableLeftHiddenError(before);
-        hasRenamed = true;
-        await hideTable(db);
-        const after = await tablePlaces(db);
+        // Every progress table, so no test ever runs with two hidden.
+        for (const progressTable of PROGRESS_TABLES) {
+          const before = await tablePlaces(db, progressTable);
+          if (!isInPlace(before)) throw new ProgressTableLeftHiddenError(before);
+        }
+        renamedTable = table;
+        await hideTable(db, table);
+        const after = await tablePlaces(db, table);
         if (after.isTablePresent || !after.isHiddenTablePresent) {
           throw new ProgressTableHideError(after);
         }
       });
     },
     async restoreIfHidden() {
-      if (!hasRenamed) return;
+      // A const: TypeScript does not keep a let's narrowing inside the callback below.
+      const table = renamedTable;
+      if (table === undefined) return;
       await withDatabase(async (db) => {
-        await restoreTable(db);
-        const after = await tablePlaces(db);
+        await restoreTable(db, table);
+        const after = await tablePlaces(db, table);
         if (!isInPlace(after)) throw new ProgressTableRestoreError(after);
       });
-      hasRenamed = false;
+      renamedTable = undefined;
     },
   };
 }

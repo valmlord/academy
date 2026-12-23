@@ -284,9 +284,9 @@ jobs:
       # (#258). The job's 90 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
       # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
       # 2 for the network isolation step, 7 for the volume-recreated step, 8 for the egress proxy step, 3 for the
-      # fixture workspace start (an estimate), 10 for the fixture-check e2e and 2 for the lesson_progress restore (#543),
-      # 74.75 in all, plus about 8.5 min of uncapped steps (run 51093452416) and about 1.5 for #467's tests (an
-      # estimate). So this step times out before the job.
+      # fixture workspace start (an estimate), 10 for the fixture-check e2e and 2 for the lesson_progress and
+      # attempts restore (#543, #491), 74.75 in all, plus about 8.5 min of uncapped steps (run 51093452416) and about
+      # 1.5 for #467's tests (an estimate). So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -477,9 +477,10 @@ jobs:
       # the frame pages' course errors and F6 landings (frame-states.spec.ts). Called directly, not through turbo,
       # whose strict env would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT (turbo.json test:e2e
       # passThroughEnv). The specs change the course root only in a web container of the compose project
-      # E2E_COMPOSE_PROJECT names. #543 also: the frame pages' progress error, for which frame-states.spec.ts renames
-      # lesson_progress in the DATABASE_URL database and back (e2e/progress-read-fault.ts); the step after the course
-      # restore puts it back whatever the spec did.
+      # E2E_COMPOSE_PROJECT names. #543, #491 also: the frame pages' progress error and the practice step's
+      # check-state error, for which frame-states.spec.ts renames lesson_progress or attempts in the DATABASE_URL
+      # database and back (e2e/progress-read-fault.ts); the step after the course restore puts both back whatever the
+      # spec did.
       - id: course_unreadable
         name: course-unreadable e2e
         run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts e2e/frame-states.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
@@ -500,26 +501,33 @@ jobs:
           docker compose exec -T web sh -c 'ls -1A /app/course' | diff "$RUNNER_TEMP/course-listing.txt" -
           docker compose exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" | diff "$RUNNER_TEMP/course-modes.txt" -
           docker compose exec -T web sh -c 'cat /app/course/*/course.yaml >/dev/null'
-      # #543: whatever frame-states.spec.ts did, service-down and the fixture-root web below read lesson_progress, so
-      # it is put back under its name and checked; the output names the state found first. One psql session, so the
-      # SETs bound the ALTER; -q drops the command tags and client_min_messages the IF EXISTS notice.
-      - name: lesson_progress visible again
+      # #543, #491: whatever frame-states.spec.ts did, service-down and the fixture-root web below read
+      # lesson_progress and attempts, so each is put back under its name and checked; the output names the state
+      # found first. One psql session, so the SETs bound the ALTERs; -q drops the command tags and
+      # client_min_messages the IF EXISTS notices. ON_ERROR_STOP ends the session at the first failing command, so a
+      # failed lesson_progress rename skips the attempts one and the step fails loudly.
+      - name: lesson_progress and attempts visible again
         if: always() && steps.course_unreadable.outcome != 'skipped'
         timeout-minutes: 2
         run: |
           # The table names are owned by apps/web/e2e/progress-read-fault.ts.
           if ! out=$(docker compose exec -T db psql -U academy -d academy -v ON_ERROR_STOP=1 -qtA \
             -c "SET client_min_messages = warning" -c "SET lock_timeout = '5s'" -c "SET statement_timeout = '10s'" \
-            -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'hidden_before=no' ELSE 'hidden_before=yes' END" \
+            -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_hidden_before=no' ELSE 'lesson_progress_hidden_before=yes' END" \
             -c "ALTER TABLE IF EXISTS lesson_progress_hidden_by_e2e RENAME TO lesson_progress" \
-            -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'restored=yes' ELSE 'restored=no' END" 2>&1); then
+            -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_restored=yes' ELSE 'lesson_progress_restored=no' END" \
+            -c "SELECT CASE WHEN to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_hidden_before=no' ELSE 'attempts_hidden_before=yes' END" \
+            -c "ALTER TABLE IF EXISTS attempts_hidden_by_e2e RENAME TO attempts" \
+            -c "SELECT CASE WHEN to_regclass('public.attempts') IS NOT NULL AND to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_restored=yes' ELSE 'attempts_restored=no' END" 2>&1); then
             echo "$out"
-            echo "psql failed while putting lesson_progress back"
+            echo "psql failed while putting lesson_progress and attempts back"
             exit 1
           fi
           echo "$out"
-          grep -qxE 'hidden_before=(yes|no)' <<<"$out"
-          grep -qx 'restored=yes' <<<"$out"
+          grep -qxE 'lesson_progress_hidden_before=(yes|no)' <<<"$out"
+          grep -qx 'lesson_progress_restored=yes' <<<"$out"
+          grep -qxE 'attempts_hidden_before=(yes|no)' <<<"$out"
+          grep -qx 'attempts_restored=yes' <<<"$out"
       - name: course-unreadable report counts
         if: always() && steps.course_unreadable.outcome != 'skipped'
         run: |
