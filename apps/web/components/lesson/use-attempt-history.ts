@@ -5,6 +5,7 @@ import { isFocusLeftToRetry } from "@/components/retry-button";
 import type { CheckBarView } from "@/lib/check-bar/machine";
 import type { HistoryResult } from "@/lib/check-run/reads";
 import { HISTORY_HEADING_ID, type HistoryStatus, historyStatusOf } from "./attempt-history-view";
+import { useHistoryStatusText } from "./use-history-status-text";
 
 // What the attempt history remembers (progress.md F19). Radix unmounts an inactive tab's panel, so
 // this lives in the lesson tabs beside the check rows' state, and a tab switch loses neither the
@@ -18,6 +19,8 @@ export interface AttemptHistoryOptions {
   checkView: CheckBarView | null;
   /** Deep link row 1: the attempt open on the first render, so the page's HTML has it open. */
   initialOpenAttemptId: string | null;
+  /** `CHECK_STATUS_TEXT_GAP_MS`: the status container's text waits this long after the check bar's. */
+  statusTextGapMs: number;
 }
 
 export interface AttemptHistoryState {
@@ -28,6 +31,10 @@ export interface AttemptHistoryState {
   retry(event: MouseEvent<HTMLButtonElement>): void;
   /** The section, the block of the retry focus guard. */
   sectionRef: RefObject<HTMLElement | null>;
+  /** The history status container's text (use-history-status-text.ts). */
+  statusText: string;
+  /** The history status container's ref callback. */
+  attachStatusContainer(node: HTMLDivElement | null): void;
 }
 
 const FAILED: HistoryResult = { kind: "failed" };
@@ -60,8 +67,18 @@ export function useAttemptHistory({
   read,
   checkView,
   initialOpenAttemptId,
+  statusTextGapMs,
 }: AttemptHistoryOptions): AttemptHistoryState {
   const [status, setStatus] = useState<HistoryStatus>(() => historyStatusOf(initial));
+  // Mirrors `status` for decisions made outside a render: an updater must stay pure (React may call
+  // it twice), so the announce is decided from this ref, and every write goes through applyStatus.
+  const statusRef = useRef(status);
+  const applyStatus = useCallback((next: HistoryStatus): void => {
+    statusRef.current = next;
+    setStatus(next);
+  }, []);
+  const statusText = useHistoryStatusText(statusTextGapMs);
+  const { announce, clear } = statusText;
   const [openAttemptIds, setOpenAttemptIds] = useState<ReadonlySet<string>>(
     () => new Set(initialOpenAttemptId === null ? [] : [initialOpenAttemptId]),
   );
@@ -94,9 +111,14 @@ export function useAttemptHistory({
     const readNumber = readCountRef.current;
     void readOrFailed(read).then((result) => {
       if (readNumber !== readCountRef.current) return;
-      setStatus((held) => afterBackgroundRead(held, result));
+      const held = statusRef.current;
+      const next = afterBackgroundRead(held, result);
+      // A failure that empties a loaded list: from loaded, afterBackgroundRead gives error exactly for a
+      // failed read of an empty list. The recovery read holds unread, so its failure spends nothing.
+      if (held.kind === "loaded" && next.kind === "error") announce();
+      applyStatus(next);
     });
-  }, [read]);
+  }, [read, announce, applyStatus]);
 
   useEffect(() => {
     const hasNewRecord =
@@ -106,6 +128,7 @@ export function useAttemptHistory({
     const pressBaselines = retryAnswerBaselinesRef.current;
     retryAnswerBaselinesRef.current = null;
     // AC66: a record that came while the retry was pending gets one more read once the retry loads.
+    // Compared here, against this render's ids, not in the retry's callback, where the refs may lag.
     const hasMovedSincePress =
       pressBaselines !== null &&
       (pressBaselines.run !== baselineId || pressBaselines.record !== recordId);
@@ -141,7 +164,9 @@ export function useAttemptHistory({
         if (readNumber !== readCountRef.current || result.kind === "unauthenticated") return;
         if (result.kind === "history") {
           retryAnswerBaselinesRef.current = retryBaselinesRef.current;
-          setStatus({ kind: "loaded", history: result.history });
+          applyStatus({ kind: "loaded", history: result.history });
+          // AC65: the retry loading empties the status container without a word.
+          clear();
         }
         // One target for both outcomes: the loaded and the error heading are one element.
         const section = sectionRef.current;
@@ -149,8 +174,16 @@ export function useAttemptHistory({
         document.getElementById(HISTORY_HEADING_ID)?.focus();
       });
     },
-    [read],
+    [read, applyStatus, clear],
   );
 
-  return { status, openAttemptIds, toggle, retry, sectionRef };
+  return {
+    status,
+    openAttemptIds,
+    toggle,
+    retry,
+    sectionRef,
+    statusText: statusText.text,
+    attachStatusContainer: statusText.attachContainer,
+  };
 }

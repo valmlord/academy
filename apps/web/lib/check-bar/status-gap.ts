@@ -1,5 +1,12 @@
 import type { MachineClock } from "../terminal/machine";
 
+/**
+ * Dispatched on window, a plain Event with no detail, each time the check bar status line's text is
+ * written, so another live text of the page, the attempt history's status container, can count
+ * CHECK_STATUS_TEXT_GAP_MS from it (ia.md R2).
+ */
+export const CHECK_STATUS_TEXT_SET_EVENT = "academy:check-status-text-set";
+
 // Paces the check bar status line (checks.md "Live regions", text gap; ia.md R2). Browsers compare
 // the accessibility tree once per frame, so two texts inside one frame can reach a screen reader as
 // one change; the gap makes each its own. A text due sooner waits, only the newest waiting text is

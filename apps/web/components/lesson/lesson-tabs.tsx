@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
 import type { HistoryResult } from "@/lib/check-run/reads";
 import { checksRunningTabSuffix, checksTabLabel, lessonTabsLabel, taskTabLabel } from "@/lib/copy";
+import { STATUS_TEXT_GAP_MS } from "@/lib/workspace/env";
 import {
   type AttemptDeepLinkTarget,
   attemptDeepLinkTarget,
@@ -46,6 +47,8 @@ export interface LessonTabsProps {
   initialHistory?: HistoryResult | null;
   /** Reads the history again; absent on a page that shows none. */
   readHistory?: () => Promise<HistoryResult>;
+  /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server; absent: the setting's fallback. */
+  statusTextGapMs?: number;
 }
 
 // design/pages/lesson F2.4, AC4, AC17: the first tab comes from the URL's `?tab=` (the page's `initialTab` when the
@@ -62,6 +65,7 @@ export function LessonTabs({
   quizHref,
   initialHistory = null,
   readHistory,
+  statusTextGapMs = STATUS_TEXT_GAP_MS.fallback,
 }: LessonTabsProps): ReactElement {
   // Both hooks return null outside a router (the unit tests), though Next types them as non-null.
   const searchParams: URLSearchParams | null = useSearchParams();
@@ -97,6 +101,7 @@ export function LessonTabs({
     checkView,
     initialOpenAttemptId:
       deepLinkTarget.kind === "attempt-button" ? deepLinkTarget.attemptId : null,
+    statusTextGapMs,
   });
   // AC6: exactly while the check bar shows the run going, the trigger gains the running icon and
   // words that are read, not shown; the icon is `aria-hidden`, so only the words join the name.

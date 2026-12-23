@@ -46,6 +46,9 @@ export interface AttemptHistoryProps {
   onToggle(attemptId: string): void;
   onRetry(event: MouseEvent<HTMLButtonElement>): void;
   sectionRef: RefObject<HTMLElement | null>;
+  /** The status container's text, written by use-history-status-text.ts. */
+  statusText: string;
+  attachStatusContainer(node: HTMLDivElement | null): void;
 }
 
 // The ". " between the fields of a row, read but not shown (A72-19).
@@ -80,6 +83,8 @@ export function AttemptHistory({
   onToggle,
   onRetry,
   sectionRef,
+  statusText,
+  attachStatusContainer,
 }: AttemptHistoryProps): ReactElement {
   const isError = status.kind === "error";
   return (
@@ -95,8 +100,17 @@ export function AttemptHistory({
           historyHeading
         )}
       </h3>
-      {/* Present and empty: nothing writes it in this release. */}
-      <div id="history-status" className="sr-only" role="status" aria-live="polite" />
+      {/* One case writes it, once per page view (use-history-status-text.ts). Outside the status
+          branch below, so the error to loaded change keeps the same element. */}
+      <div
+        ref={attachStatusContainer}
+        id="history-status"
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+      >
+        {statusText}
+      </div>
       {status.kind === "error" ? (
         <Button
           type="button"
