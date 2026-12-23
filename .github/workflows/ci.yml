@@ -374,6 +374,22 @@ jobs:
             echo "web log: stale sweep summary at line ${swept:-none}, recompute summary at line ${recomputed:-none}; the sweep must log first"
             exit 1
           fi
+      # #78: runStartup must start the account deletion sweep, after the lesson outcome recompute (startup-node.ts).
+      # The armed line prints at every start that reaches the sweep, also with no deletion record and when the
+      # sweep's start drop fails, so this fresh database is enough.
+      - name: web armed the account deletion sweep after the outcome recompute
+        run: |
+          docker compose logs --no-color web > "$RUNNER_TEMP/web-startup.log" 2>&1
+          recomputed=$(grep -m 1 -nF 'web: lesson outcomes recomputed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          armed=$(grep -m 1 -nF 'web: account deletion sweep armed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          if [ -z "$recomputed" ] && [ -z "$armed" ]; then
+            echo "web log: neither the recompute summary nor the armed line found; the log may come from another stack, or web logged nothing"
+            exit 1
+          fi
+          if [ -z "$recomputed" ] || [ -z "$armed" ] || [ "$recomputed" -ge "$armed" ]; then
+            echo "web log: recompute summary at line ${recomputed:-none}, deletion sweep armed at line ${armed:-none}; the sweep must be armed after the recompute"
+            exit 1
+          fi
       # P7: root without capabilities can use the mounted socket. 404 workspace-not-found means the service asked
       # Docker and got an answer; 503 means it could not reach the socket. The secret stays in the container.
       - name: workspace service reaches Docker

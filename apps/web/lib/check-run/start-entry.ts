@@ -36,6 +36,8 @@ export interface CheckStartActionDeps {
   capturePort: TranscriptCapturePort;
   launch: typeof launchCheckRun;
   log: (line: string) => void;
+  /** Whether the user's account deletion has started (ADR-0007 item 6 as amended by #78); rejects when unread. */
+  readDeletionStarted: (userId: string) => Promise<boolean>;
 }
 
 export type StartCheck = (
@@ -63,6 +65,9 @@ export function createCheckStartAction(deps: CheckStartActionDeps): StartCheck {
       const lookup = await lookupWorkspaceKey(readSession, deps.getCourseById, courseId, lessonId);
       if (lookup.kind !== "key") return lookup;
       const { key } = lookup;
+      // A running check holds its workspace, and a DELETE W under it answers workspace-busy, which refuses the
+      // account deletion; a read that rejects reaches the catch below.
+      if (await deps.readDeletionStarted(key.userId)) return { kind: "failed" };
       const target = await lookupCheckTarget(
         deps.getCourseById,
         key.userId,
