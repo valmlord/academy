@@ -525,13 +525,14 @@ export const openResultsLabel = "Открыть результаты";
 export const toEnvironmentLabel = "К окружению";
 
 // design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
-// "disabled reasons" (the seventh is environmentNotRunningReason above).
+// "disabled reasons" (the eighth is environmentNotRunningReason above).
 export const environmentStartingReason =
   "Окружение запускается, проверка станет доступна после запуска";
 export const startEnvironmentFirstReason = "Сначала запустите окружение";
 export const waitForCheckReason = "Дождитесь окончания проверки";
 export const checkResultPendingReason = "Результат проверки ещё не получен";
 export const checksFinishedReason = "Проверки завершены";
+export const quizOpenChecksFinishedReason = "Все проверки, кроме квиза, завершены";
 export const signInAgainFirstReason = "Сначала войдите снова";
 
 // design/flows/ia.md, closed set "check bar status line", summaries;

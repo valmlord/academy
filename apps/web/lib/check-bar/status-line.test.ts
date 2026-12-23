@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CheckStateView } from "@/lib/progress/check-state";
+import type { CheckStateView, CheckView } from "@/lib/progress/check-state";
 import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
 import type { CheckBarPhase, CheckBarStatus, CheckBarView, RefusalReread } from "./machine";
@@ -35,6 +35,7 @@ const ENV_STARTING = "Окружение запускается, проверк�
 const ENV_FIRST = "Сначала запустите окружение";
 const ENV_NOT_RUNNING = "Доступно, когда окружение работает";
 const SIGN_IN = "Сначала войдите снова";
+const QUIZ_OPEN_REASON = "Все проверки, кроме квиза, завершены";
 
 function lesson(fields: Partial<CheckStateView>): CheckStateView {
   return { ...idleState(), ...fields };
@@ -54,6 +55,103 @@ const S3 = lesson({ outcome: "not-passed", passedCount: 0, countedCount: 1, clos
 const S12 = lesson({ outcome: "passed", passedCount: 1, countedCount: 1, hasNextRun: false });
 const NO_COUNTED = lesson({ outcome: "passed", countedCount: 0, hasNextRun: false });
 const NOT_PASSED_TEXT = "Урок завершён: не пройден. Пройдено: 0 из 1";
+
+function checkRead(fields: Partial<CheckView>): CheckView {
+  return {
+    checkId: "c1",
+    kind: "command",
+    title: "Check",
+    timeoutSec: 30,
+    isCounted: true,
+    spendsTokens: false,
+    maxSpendUsd: null,
+    failedCount: 0,
+    attemptLimit: null,
+    mentorAfter: null,
+    hasPassed: false,
+    isClosed: false,
+    isInNextRun: true,
+    latestResult: null,
+    ...fields,
+  };
+}
+
+const CLOSED_RUN_CHECK = checkRead({
+  failedCount: 10,
+  attemptLimit: 10,
+  isClosed: true,
+  isInNextRun: false,
+});
+// S11: a passed token-spending check leaves the next run.
+const PASSED_TOKEN_CHECK = checkRead({
+  kind: "hidden-task",
+  spendsTokens: true,
+  hasPassed: true,
+  isInNextRun: false,
+});
+const OPEN_QUIZ = checkRead({ checkId: "q1", kind: "quiz", attemptLimit: 3, isInNextRun: false });
+const PASSED_QUIZ = { ...OPEN_QUIZ, hasPassed: true };
+const CLOSED_QUIZ = { ...OPEN_QUIZ, failedCount: 3, isClosed: true };
+const UNCOUNTED_OPEN_QUIZ = { ...OPEN_QUIZ, isCounted: false };
+
+// FU8 corner (#36): the run check is closed and the quiz, counted but never in a run, is open, so the
+// stored outcome is in progress and a run would include no check (the third case of checks.md
+// "Nothing to run").
+const QUIZ_OPEN_RUN_CLOSED = lesson({
+  checks: [CLOSED_RUN_CHECK, OPEN_QUIZ],
+  outcome: "in-progress",
+  passedCount: 0,
+  countedCount: 2,
+  closedCount: 1,
+  hasNextRun: false,
+});
+// S12 with a quiz added after the lesson was passed.
+const S12_QUIZ_OPEN = lesson({
+  checks: [PASSED_TOKEN_CHECK, OPEN_QUIZ],
+  outcome: "passed",
+  passedCount: 1,
+  countedCount: 2,
+  hasNextRun: false,
+});
+const S12_QUIZ_PASSED = lesson({
+  checks: [PASSED_TOKEN_CHECK, PASSED_QUIZ],
+  outcome: "passed",
+  passedCount: 2,
+  countedCount: 2,
+  hasNextRun: false,
+});
+const S12_QUIZ_CLOSED = lesson({
+  checks: [PASSED_TOKEN_CHECK, CLOSED_QUIZ],
+  outcome: "passed",
+  passedCount: 1,
+  countedCount: 2,
+  closedCount: 1,
+  hasNextRun: false,
+});
+const S12_UNCOUNTED_QUIZ_OPEN = lesson({
+  checks: [PASSED_TOKEN_CHECK, UNCOUNTED_OPEN_QUIZ],
+  outcome: "passed",
+  passedCount: 1,
+  countedCount: 1,
+  hasNextRun: false,
+});
+// S3 with a quiz a deploy added after the lesson was finished not passed.
+const S3_QUIZ_OPEN = lesson({
+  checks: [CLOSED_RUN_CHECK, OPEN_QUIZ],
+  outcome: "not-passed",
+  passedCount: 0,
+  countedCount: 2,
+  closedCount: 1,
+  hasNextRun: false,
+});
+const S3_QUIZ_PASSED = lesson({
+  checks: [CLOSED_RUN_CHECK, PASSED_QUIZ],
+  outcome: "not-passed",
+  passedCount: 1,
+  countedCount: 2,
+  closedCount: 1,
+  hasNextRun: false,
+});
 
 function line(summary: LineSummary, text = ""): StatusLine {
   return { summary, text };
@@ -391,6 +489,15 @@ describe("initialStatusLine", () => {
 
     expect(initialLine).toEqual({ summary: "lesson-passed", text: "Урок пройден" });
   });
+
+  it("U-init-9 holds summary 6 in S3 with an open quiz", () => {
+    const initialLine = initialStatusLine(stateResult(S3_QUIZ_OPEN));
+
+    expect(initialLine).toEqual({
+      summary: "lesson-not-passed",
+      text: "Урок завершён: не пройден. Пройдено: 0 из 2",
+    });
+  });
 });
 
 describe("sessionExpiredLine", () => {
@@ -673,6 +780,70 @@ describe("checkBarDisplay", () => {
       "not-running",
       shown(FINISHED, "results"),
     ),
+    bar(
+      "U-bar-24",
+      "names the quiz in the reason, with no environment button, when only the quiz is open in progress",
+      barView("idle", { state: QUIZ_OPEN_RUN_CLOSED }),
+      "checks-count",
+      "not-running",
+      shown(QUIZ_OPEN_REASON, "results"),
+    ),
+    bar(
+      "U-bar-25",
+      "names the quiz in the reason on a passed lesson whose quiz is open",
+      barView("idle", { state: S12_QUIZ_OPEN }),
+      "lesson-passed",
+      "running",
+      shown(QUIZ_OPEN_REASON, "results"),
+    ),
+    bar(
+      "U-bar-26",
+      "says the checks are finished on a passed lesson whose quiz is passed",
+      barView("idle", { state: S12_QUIZ_PASSED }),
+      "lesson-passed",
+      "running",
+      shown(FINISHED, "results"),
+    ),
+    bar(
+      "U-bar-27",
+      "says the checks are finished on a passed lesson whose quiz is closed",
+      barView("idle", { state: S12_QUIZ_CLOSED }),
+      "lesson-passed",
+      "running",
+      shown(FINISHED, "results"),
+    ),
+    bar(
+      "U-bar-28",
+      "keeps the finished reason in S3 with an open quiz",
+      barView("idle", { state: S3_QUIZ_OPEN }),
+      "lesson-not-passed",
+      "not-running",
+      shown(FINISHED, "results"),
+    ),
+    bar(
+      "U-bar-29",
+      "keeps the finished reason in S3 with a passed quiz",
+      barView("idle", { state: S3_QUIZ_PASSED }),
+      "lesson-not-passed",
+      "not-running",
+      shown(FINISHED, "results"),
+    ),
+    bar(
+      "U-bar-30",
+      "puts the quiz reason before the sign-in and environment reasons after the session expired with no run followed",
+      barView("session-expired", { state: S12_QUIZ_OPEN }),
+      "lesson-passed",
+      "not-running",
+      shown(QUIZ_OPEN_REASON, "results"),
+    ),
+    bar(
+      "U-bar-31",
+      "says the checks are finished on a passed lesson whose open quiz is not counted",
+      barView("idle", { state: S12_UNCOUNTED_QUIZ_OPEN }),
+      "lesson-passed",
+      "running",
+      shown(FINISHED, "results"),
+    ),
   ])("$id $behaviour", ({ view, line: decided, environment, expected }) => {
     const display = checkBarDisplay({ view, line: decided, environment });
 
@@ -887,12 +1058,21 @@ const SUMMARIES: readonly LineSummary[] = [
   "checks-count",
   "environment-maintenance",
 ];
-// The display reads the state only through null and nothing-to-run: these four cover both.
-const STATES: readonly (CheckStateView | null)[] = [null, idleState(), S3, S12];
+// The display reads the state only through null, nothing-to-run and an open counted quiz: these
+// seven cover all three.
+const STATES: readonly (CheckStateView | null)[] = [
+  null,
+  idleState(),
+  S3,
+  S12,
+  QUIZ_OPEN_RUN_CLOSED,
+  S12_QUIZ_OPEN,
+  S3_QUIZ_OPEN,
+];
 const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
-// 9 phases x 2 attempt ids x 2 start times x 4 states x 2 unreadable flags x 9 lines
+// 9 phases x 2 attempt ids x 2 start times x 7 states x 2 unreadable flags x 9 lines
 // x 3 environments.
-const EVERY_BAR_INPUT_COUNT = 7776;
+const EVERY_BAR_INPUT_COUNT = 13608;
 
 function everyBarView(): CheckBarView[] {
   return PHASES.flatMap((phase) =>
@@ -929,10 +1109,25 @@ function isExpiredWithNoRunFollowed(input: CheckBarInput): boolean {
   return input.view.phase === "session-expired" && input.view.attemptId === null;
 }
 
-// S3 and S12 are matched by identity, not by isNothingToRun, so the expectation does not lean on
-// the code under test.
+// The five nothing-to-run states (S3, S12, QUIZ_OPEN_RUN_CLOSED, S12_QUIZ_OPEN, S3_QUIZ_OPEN) are
+// matched by identity, not by isNothingToRun, so the expectation does not lean on the code under
+// test.
+const NOTHING_TO_RUN_STATES: ReadonlySet<CheckStateView> = new Set([
+  S3,
+  S12,
+  QUIZ_OPEN_RUN_CLOSED,
+  S12_QUIZ_OPEN,
+  S3_QUIZ_OPEN,
+]);
+
 function isNothingLeftToRun(input: CheckBarInput): boolean {
-  return input.view.state === S3 || input.view.state === S12;
+  return input.view.state !== null && NOTHING_TO_RUN_STATES.has(input.view.state);
+}
+
+// By identity too: the quiz reason only where the quiz is the one open check and the lesson is not
+// finished not passed.
+function expectedNothingToRunReason(state: CheckStateView | null): string {
+  return state === QUIZ_OPEN_RUN_CLOSED || state === S12_QUIZ_OPEN ? QUIZ_OPEN_REASON : FINISHED;
 }
 
 describe("checkBarDisplay over every input", () => {
@@ -988,10 +1183,12 @@ describe("checkBarDisplay over every input", () => {
     expect(found).toEqual([]);
   });
 
-  it("U-bar-P6 keeps the finished reason after the session expired with nothing left to run", () => {
-    const found = violationsAmong(
-      (input) => isExpiredWithNoRunFollowed(input) && isNothingLeftToRun(input),
-      (display) => display.runChecksReason === FINISHED,
+  it("U-bar-P6 keeps the nothing-to-run reason of the state after the session expired with nothing left to run", () => {
+    const found = EVERY_BAR_INPUT.filter(
+      (input) =>
+        isExpiredWithNoRunFollowed(input) &&
+        isNothingLeftToRun(input) &&
+        checkBarDisplay(input).runChecksReason !== expectedNothingToRunReason(input.view.state),
     );
 
     expect(found).toEqual([]);
@@ -999,17 +1196,7 @@ describe("checkBarDisplay over every input", () => {
 });
 
 describe("isNothingToRun", () => {
-  // FU8 corner (#36): the run check is closed and the quiz, counted but never in a run, is open, so the
-  // stored outcome is in progress and a run would include no check.
-  const QUIZ_OPEN_RUN_CLOSED = lesson({
-    outcome: "in-progress",
-    passedCount: 0,
-    countedCount: 2,
-    closedCount: 1,
-    hasNextRun: false,
-  });
-
-  it("U-line-FU8 answers the refused press in the quiz corner with the counts, not a runner error", () => {
+  it("U-line-FU8 answers the refused press in the quiz corner with the counts, not a runner error, and names the quiz in the reason", () => {
     const isNothing = isNothingToRun(QUIZ_OPEN_RUN_CLOSED);
     const decided = statusLineChange({
       kind: "start-refused",
@@ -1019,8 +1206,15 @@ describe("isNothingToRun", () => {
         : { kind: "state", state: QUIZ_OPEN_RUN_CLOSED },
     });
 
+    const display = checkBarDisplay({
+      view: barView("idle", { state: QUIZ_OPEN_RUN_CLOSED }),
+      line: decided.line,
+      environment: "running",
+    });
+
     expect(isNothing).toBe(true);
     expect(decided.line.text).toBe("Пройдено: 0 из 2. Закрытых проверок: 1");
+    expect(display.runChecksReason).toBe(QUIZ_OPEN_REASON);
   });
 
   it("keeps something to run while a run would include a check, and nothing before the start", () => {
