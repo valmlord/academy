@@ -49,6 +49,12 @@ function afterBackgroundRead(held: HistoryStatus, result: HistoryResult): Histor
   return hasList ? held : { kind: "error" };
 }
 
+/** The two baselines of a check view: its latest finished run and its newest attempt record. */
+interface Baselines {
+  run: string | null;
+  record: string | null;
+}
+
 export function useAttemptHistory({
   initial,
   read,
@@ -65,29 +71,52 @@ export function useAttemptHistory({
   const readCountRef = useRef(0);
   const isRetryPendingRef = useRef(false);
 
-  // progress.md:415: a run ended exactly when the run baseline changed, so watching it needs no
-  // change to the check bar's machine.
+  // progress.md F19 "History baseline": a new attempt record is a change of either baseline between two
+  // check views, so watching them needs no change to the check bar's machine. A quiz send, also one from
+  // another browser tab, moves only the record id; the run baseline still catches a run whose finish
+  // committed with an older now() than the newest record's.
   const baselineId = checkView?.state?.latestFinishedAttempt?.attemptId ?? null;
+  const recordId = checkView?.state?.latestAttemptRecordId ?? null;
   const isStateReadable = checkView?.state != null;
   const baselineRef = useRef(baselineId);
+  const recordBaselineRef = useRef(recordId);
+  // The baselines when the retry started its read. The first render's until the first press.
+  const retryBaselinesRef = useRef<Baselines>({ run: baselineId, record: recordId });
+  // Set when the retry's read answers a history, and compared by the effect of the render that shows
+  // it: the baseline refs above are written by passive effects, so in the answer's callback they may
+  // still hold an older view than the one already committed.
+  const retryAnswerBaselinesRef = useRef<Baselines | null>(null);
   const statusKind = status.kind;
-  useEffect(() => {
-    const hasBaselineChanged = baselineRef.current !== baselineId;
-    baselineRef.current = baselineId;
+
+  const startBackgroundRead = useCallback((): void => {
     if (read === null) return;
-    // AC64: a run's end in the error state reads nothing. An unread history is read once the check
-    // state reads (B29), so the section appears with it.
-    const isDue =
-      (statusKind === "loaded" && hasBaselineChanged) ||
-      (statusKind === "unread" && isStateReadable);
-    if (!isDue) return;
     readCountRef.current += 1;
     const readNumber = readCountRef.current;
     void readOrFailed(read).then((result) => {
       if (readNumber !== readCountRef.current) return;
       setStatus((held) => afterBackgroundRead(held, result));
     });
-  }, [baselineId, isStateReadable, statusKind, read]);
+  }, [read]);
+
+  useEffect(() => {
+    const hasNewRecord =
+      baselineRef.current !== baselineId || recordBaselineRef.current !== recordId;
+    baselineRef.current = baselineId;
+    recordBaselineRef.current = recordId;
+    const pressBaselines = retryAnswerBaselinesRef.current;
+    retryAnswerBaselinesRef.current = null;
+    // AC66: a record that came while the retry was pending gets one more read once the retry loads.
+    const hasMovedSincePress =
+      pressBaselines !== null &&
+      (pressBaselines.run !== baselineId || pressBaselines.record !== recordId);
+    // AC64: a new record in the error state reads nothing; if the retry is pending then, the press
+    // snapshot catches it once the retry loads. An unread history is read once the check state reads
+    // (B29), so the section appears with it.
+    const isDue =
+      (statusKind === "loaded" && (hasNewRecord || hasMovedSincePress)) ||
+      (statusKind === "unread" && isStateReadable);
+    if (isDue) startBackgroundRead();
+  }, [baselineId, recordId, isStateReadable, statusKind, startBackgroundRead]);
 
   const toggle = useCallback((attemptId: string): void => {
     setOpenAttemptIds((held) => {
@@ -103,13 +132,17 @@ export function useAttemptHistory({
       event.currentTarget.focus();
       if (read === null || isRetryPendingRef.current) return;
       isRetryPendingRef.current = true;
+      retryBaselinesRef.current = { run: baselineRef.current, record: recordBaselineRef.current };
       readCountRef.current += 1;
       const readNumber = readCountRef.current;
       void readOrFailed(read).then((result) => {
         isRetryPendingRef.current = false;
         // The check bar's own session handling owns a 401, so nothing changes and focus stays.
         if (readNumber !== readCountRef.current || result.kind === "unauthenticated") return;
-        if (result.kind === "history") setStatus({ kind: "loaded", history: result.history });
+        if (result.kind === "history") {
+          retryAnswerBaselinesRef.current = retryBaselinesRef.current;
+          setStatus({ kind: "loaded", history: result.history });
+        }
         // One target for both outcomes: the loaded and the error heading are one element.
         const section = sectionRef.current;
         if (section === null || !isFocusLeftToRetry(section, document.activeElement)) return;

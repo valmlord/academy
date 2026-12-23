@@ -2315,37 +2315,61 @@ describe("the attempt history (AH, #713)", () => {
   });
 });
 
-// AH (#723): quiz attempt records in the history and the quiz part of the empty-text rule.
+// AH (#723): quiz attempt records in the history, the quiz part of the empty-text rule, and the
+// re-reads after a new attempt record and after a pending retry.
 const QUIZ = "quiz";
 const QUIZ_TITLE = "Quiz on sessions";
 const QUIZ_RECORD = attemptId(7);
 const QUIZ_SENT_AT = new Date(T1.getTime() + 60_000);
 
-function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
+function quizRecordAttempt(quizCounts: QuizCountsView | null): HistoryAttemptView {
   return {
-    kind: "history",
-    history: {
-      attempts: [
-        {
-          attemptId: QUIZ_RECORD,
-          number: 4,
-          startedAt: QUIZ_SENT_AT,
-          results: [
-            {
-              checkId: QUIZ,
-              title: QUIZ_TITLE,
-              status: "failed",
-              isCounted: true,
-              isFormatError: false,
-              message: null,
-              rawError: null,
-              quizCounts,
-            },
-          ],
-        },
-      ],
-    },
+    attemptId: QUIZ_RECORD,
+    number: 4,
+    startedAt: QUIZ_SENT_AT,
+    results: [
+      {
+        checkId: QUIZ,
+        title: QUIZ_TITLE,
+        status: "failed",
+        isCounted: true,
+        isFormatError: false,
+        message: null,
+        rawError: null,
+        quizCounts,
+      },
+    ],
   };
+}
+
+function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
+  return { kind: "history", history: { attempts: [quizRecordAttempt(quizCounts)] } };
+}
+
+/** historyOf()'s runs below a quiz record sent after them. */
+function quizRecordOnTop(): HistoryResult {
+  const runs = historyOf();
+  if (runs.kind !== "history") throw new Error("historyOf gave no history");
+  const quizRecord = quizRecordAttempt({ correctCount: 1, questionCount: 1 });
+  return { kind: "history", history: { attempts: [quizRecord, ...runs.history.attempts] } };
+}
+
+/** The same check state with another newest attempt record, as after a quiz send. */
+function withRecordId(result: CheckStateResult, recordId: string): CheckStateResult {
+  if (result.kind !== "state") throw new Error("only a read state has a newest record");
+  return stateResult({ ...result.state, latestAttemptRecordId: recordId });
+}
+
+/** History failed on load, its retry pressed, the retry's read pending. */
+async function pressRetryAfterFailedLoad(): Promise<Page> {
+  const page = renderPage({
+    initial: AFTER_RECENT,
+    initialTab: "checks",
+    history: { kind: "failed" },
+  });
+  fireEvent.click(historyRetryButton());
+  expect(page.historyReads).toHaveLength(1);
+  return page;
 }
 
 describe("the attempt history (AH, #723)", () => {
@@ -2394,5 +2418,101 @@ describe("the attempt history (AH, #723)", () => {
     });
 
     expect(within(historySection()).getByText(checksEmptyText)).toBeInTheDocument();
+  });
+
+  it("RB-1 a visibility re-read with a new record id and the same run reads the history once, and the quiz record lands on top", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
+    expect(page.historyReads).toHaveLength(1);
+    await answerHistory(page, quizRecordOnTop());
+
+    expect(historyItemIds()[0]).toBe(`history-attempt-${QUIZ_RECORD}`);
+  });
+
+  it("RB-2 a visibility re-read with the same run and record ids reads no history", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith(RECENT, failure(RECENT)));
+
+    expect(page.historyReads).toHaveLength(0);
+  });
+
+  it("RB-3 a visibility re-read with a new run and the same record id reads the history once", async () => {
+    const page = renderPage({
+      initial: withRecordId(AFTER_RECENT, QUIZ_RECORD),
+      initialTab: "checks",
+      history: historyOf(),
+    });
+
+    showBrowserTabAgain();
+    await answerRead(page, withRecordId(finishedWith(NEXT_RUN, failure(NEXT_RUN)), QUIZ_RECORD));
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-1 (a) a run that ends while the retry is pending gets one more read once the retry loads", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    await runToEnd(page);
+    expect(page.historyReads).toHaveLength(1);
+
+    await answerHistory(page, EMPTY_HISTORY);
+    expect(within(historySection()).getByText(historyEmptyText)).toBeInTheDocument();
+    expect(page.historyReads).toHaveLength(2);
+    await answerHistory(page, historyOf([...HISTORY_SPECS, NEXT_RUN_SPEC]));
+
+    expect(historyItemIds()[0]).toBe(`history-attempt-${NEXT_RUN}`);
+  });
+
+  it("RP-2 a run that ends while the retry is pending gets no more read when the retry fails", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    await runToEnd(page);
+
+    await answerHistory(page, { kind: "failed" });
+
+    expect(page.historyReads).toHaveLength(1);
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+  });
+
+  it("RP-3 a retry that loads with no record since the press reads nothing more", async () => {
+    const page = await pressRetryAfterFailedLoad();
+
+    await answerHistory(page, EMPTY_HISTORY);
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-4 a run that ended before the press, unread in the error state, gets no read after the retry loads", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: { kind: "failed" },
+    });
+    await runToEnd(page);
+    expect(page.historyReads).toHaveLength(0);
+
+    fireEvent.click(historyRetryButton());
+    await answerHistory(page, EMPTY_HISTORY);
+
+    expect(page.historyReads).toHaveLength(1);
+  });
+
+  it("RP-5 a run's end read and the retry's answer landing in one act give exactly one more read", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    endRun(page);
+    const endRead = page.reads.at(-1);
+    const retryRead = page.historyReads.at(-1);
+    if (endRead === undefined || retryRead === undefined) throw new Error("no pending reads");
+
+    await act(async () => {
+      endRead.resolve(finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+      retryRead.resolve(EMPTY_HISTORY);
+    });
+
+    expect(page.historyReads).toHaveLength(2);
   });
 });
