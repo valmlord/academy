@@ -10,7 +10,10 @@ import {
   checksHeading,
   courseErrorTitle,
   homeTitle,
+  mentorRemarksErrorText,
+  mentorRemarksHeading,
   myCoursesTitle,
+  programHeading,
   progressUnavailableCardNote,
   progressUnavailableTitle,
   retryLabel,
@@ -28,6 +31,7 @@ import { sidebarLink } from "./frame";
 import { createProgressFault, type ProgressFault } from "./progress-read-fault";
 import { runningStatusPattern } from "./running-status";
 import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-sweep";
+import { shootElementInThemes, shotsRoot } from "./shots";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   environmentStatus,
@@ -39,12 +43,12 @@ import { setTheme } from "./theme";
 // The frame pages in their error states on a running app (#543): dashboard AC11, my courses AC7 and catalog AC10
 // (no horizontal scroll at every width, light and dark) in the course error and progress error states, the F6
 // landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course can produce,
-// and the practice step's check-state error (lesson AC113).
+// the dashboard's mentor remarks error (dashboard AC12, #741) and the practice step's check-state error (lesson AC113).
 // The course tests stage their state inside the stack's web container with `docker exec -u 0` through
-// lib/course-stage.ts; the progress tests rename lesson_progress and the check-state tests (#491) attempts in the
-// DATABASE_URL database through progress-read-fault.ts; each test undoes its own change after. So the spec has the same gate as
-// course-states.spec.ts: the switch, the destructive decision and E2E_COMPOSE_PROJECT. The tests run in file order
-// with one worker.
+// lib/course-stage.ts; the progress tests rename lesson_progress and the remarks and check-state tests (#491)
+// attempts in the DATABASE_URL database through progress-read-fault.ts; each test undoes its own change after. So the
+// spec has the same gate as course-states.spec.ts: the switch, the destructive decision and E2E_COMPOSE_PROJECT. The
+// tests run in file order with one worker.
 
 test.skip(
   !isSwitchOn("E2E_COURSE_UNREADABLE"),
@@ -313,9 +317,9 @@ test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands
 });
 
 // The progress read fails for every page load (progress-read-fault.ts renames lesson_progress), so each test signs a
-// fresh user up first, whose email proves that DATABASE_URL is this stack's database. The check-state describe follows
-// and is last in the file, so a table left hidden can only reach the tests of these two describes, whose hide refuses
-// it by name.
+// fresh user up first, whose email proves that DATABASE_URL is this stack's database. The remarks-error and
+// check-state describes follow, and check-state is last in the file, so a table left hidden can only reach the tests
+// of these three describes, whose hide refuses it by name.
 test.describe("progress error", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -389,6 +393,33 @@ test.describe("progress error", () => {
 
     const link = page.getByRole("main").getByRole("link", { name: course.title, exact: true });
     await expectThirdF6LandsOn(page, link, `the link of ${course.id}`);
+  });
+});
+
+// The mentor remarks read fails (#741, dashboard AC12): progress-read-fault.ts renames attempts, which on the
+// dashboard only the remarks read uses, so the Card and the program render as without the failure. Here and not in
+// mentor-remarks.spec.ts, because that spec runs in the main suite, where a renamed table would break parallel specs.
+test.describe("remarks error", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("MR-E the dashboard with the remarks read failing shows the section's error text beside the Card and the program, and scrolls sideways at no width in either theme (AC11, AC12)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(SWEEP_TIMEOUT_MS + 60_000);
+    const user = await createConfirmedUser(page, address);
+    await faulted().hide("attempts", user.email);
+
+    await page.goto("/");
+    const main = page.getByRole("main");
+    const section = main.getByRole("region", { name: mentorRemarksHeading, exact: true });
+    await expect(section.getByText(mentorRemarksErrorText, { exact: true })).toBeVisible();
+    await expect(section.getByRole("list")).toHaveCount(0);
+    await expect(main.locator('section[aria-labelledby="next-lesson-heading"]')).toBeVisible();
+    await expect(main.getByRole("region", { name: programHeading, exact: true })).toBeVisible();
+    await expect(main.getByRole("alert")).toHaveCount(0);
+
+    await shootElementInThemes(page, section, shotsRoot(testInfo), "app-remarks-error");
+    await expectNoHorizontalScrollEverywhere(page, "the dashboard with the remarks error");
   });
 });
 
