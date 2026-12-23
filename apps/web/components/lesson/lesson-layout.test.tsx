@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactElement, useEffect } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
 import { EnvironmentPanel } from "@/components/environment/environment-panel";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
@@ -35,6 +35,7 @@ import { PaneSwitch } from "./pane-switch";
 // LL1-LL4 (#106 design 7.1): the layout's context, its show-pane listener, its observer and the split value.
 // LL5-LL9 (#416): the check bar's place, and what it shares with the panes through the context.
 // LL10-LL13 (#420): a check run and the actions menu, over both real panels and their machines.
+// LL14-LL16 (#447): a focused check bar control that a resize of the root moved out of the viewport.
 
 const lessonPane = (
   <section id={LESSON_PANE_IDS.lesson} data-region data-pane="lesson" data-testid="lesson">
@@ -160,6 +161,46 @@ async function openResetDialog(): Promise<HTMLElement> {
 
 function runButton(): HTMLElement {
   return screen.getByRole("button", { name: runChecksLabel });
+}
+
+/** Renders the layout with a check bar that holds one control and returns that control. */
+function renderWithCheckControl(): HTMLElement {
+  render(
+    <LessonLayout
+      lesson={lessonPane}
+      checks={
+        <section className="check-bar">
+          <button type="button">check control</button>
+        </section>
+      }
+      environment={environmentPane}
+    />,
+  );
+  return screen.getByRole("button", { name: "check control" });
+}
+
+// jsdom has no layout and no scrollIntoView, so the box and the scroll are set on the element itself.
+function stubScrollIntoView(element: HTMLElement): Mock<HTMLElement["scrollIntoView"]> {
+  const scrollIntoView = vi.fn<HTMLElement["scrollIntoView"]>();
+  element.scrollIntoView = scrollIntoView;
+  return scrollIntoView;
+}
+
+// Any size: the decision reads only the top and bottom edges.
+const BOX_SIZE_PX = 36;
+
+function placeTopAt(element: HTMLElement, top: number): void {
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, top, BOX_SIZE_PX, BOX_SIZE_PX),
+  );
+}
+
+function notifyRootResize(): void {
+  const observer = RecordingResizeObserver.instances.find((instance) =>
+    instance.observed.includes(layoutRoot()),
+  );
+  if (observer === undefined) throw new Error("nothing observes the layout root");
+  act(() => observer.callback([], observer));
 }
 
 beforeEach(() => {
@@ -469,5 +510,45 @@ describe("LessonLayout", () => {
     fireEvent.keyDown(restart, { key: "Enter" });
     expect(screen.getByRole("menu")).toBeInTheDocument();
     expect(fakes.restarts).toHaveLength(0);
+  });
+
+  it.each([
+    ["below", () => window.innerHeight - BOX_SIZE_PX + 1],
+    ["above", () => -1],
+  ])(
+    "LL14 scrolls a focused check bar control that a resize left partly %s the viewport back into view (#447)",
+    (_, top) => {
+      const control = renderWithCheckControl();
+      const scrollIntoView = stubScrollIntoView(control);
+      control.focus();
+      placeTopAt(control, top());
+
+      notifyRootResize();
+
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+    },
+  );
+
+  it("LL15 leaves the page alone on a resize while the focused check bar control is in view (#447)", () => {
+    const control = renderWithCheckControl();
+    const scrollIntoView = stubScrollIntoView(control);
+    control.focus();
+    placeTopAt(control, window.innerHeight - BOX_SIZE_PX);
+
+    notifyRootResize();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("LL16 leaves the page alone on a resize when focus is outside the check bar (#447)", () => {
+    renderWithCheckControl();
+    const outside = screen.getByRole("button", { name: "environment" });
+    const scrollIntoView = stubScrollIntoView(outside);
+    outside.focus();
+    placeTopAt(outside, window.innerHeight - BOX_SIZE_PX + 1);
+
+    notifyRootResize();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });

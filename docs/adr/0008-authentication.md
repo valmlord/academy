@@ -279,3 +279,9 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     log. Working folders of lessons no longer in the course content are not removed on deletion. ADR-0013 residual
     7 stays: web records no deletion start and checks none before a capture.
   - Out of scope: public hosting, billing, who pays for a learner's agent tokens, an active-sessions list.
+- Amended by #457 (Proposed), 2026-12-23: server action calls without a session cookie. Proposed until Stepan
+  accepts it in the #457 PR; the text above stays, and the text here wins once accepted.
+  - Item 8: a server action call (a `POST` carrying Next's `next-action` header) passes the proxy without a session
+    cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
+    shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
+    a cookie, a `GET` with that header included, is still redirected.

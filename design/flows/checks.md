@@ -500,8 +500,7 @@ whichever pending request of the press brings the 401 (the start answer, the rea
 text that answers such a press instead of the alert's re-set: a new text of the status line (summary 3, a run followed);
 when the line gets no new text and the alert already showed at the press, R2 sets the alert again. A 401 that answers
 no such press never sets it again. Because the reason "Сначала войдите снова" is not live (R1), it is not the answer to
-a press. The reason is in the app (#560 on "Проверить", #499 on "Повторить"); this re-set is
-not yet (#557, `ia.md` FU38).
+a press. Both are in the app since `ia.md` FU38 (the reason #458, the re-set #557).
 
 **A load answered 401** (#425): when the page's check-state read on load is answered 401, the Проверки tab shows
 its heading "Проверки" only: no check row, no empty text and no check-state error, because the page has no state

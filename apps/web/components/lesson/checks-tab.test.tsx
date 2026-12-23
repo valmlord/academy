@@ -63,6 +63,13 @@ import { LessonTabs } from "./lesson-tabs";
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
+
+const router = vi.hoisted((): { pathname: string | null } => ({ pathname: null }));
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  usePathname: () => router.pathname,
+}));
 const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
 const RUNNING_ICON = 'svg[data-status="running"]';
 // Not the default (5), so the give-up row counts its own tries.
@@ -243,6 +250,8 @@ beforeEach(() => {
   RecordingResizeObserver.instances.length = 0;
   vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
   window.history.replaceState(null, "", LESSON_URL);
+  // Null is what the hook returns outside a router.
+  router.pathname = null;
 });
 
 afterEach(() => {
@@ -390,6 +399,21 @@ describe("the check bar's results button (AC7, B25)", () => {
     expect(layoutRoot()).toHaveAttribute("data-active-pane", "lesson");
     expect(document.activeElement).toHaveAttribute("id", "checks-heading");
     expect(seen.pane, "the pane shown when the heading took focus").toBe("lesson");
+  });
+
+  it("CT-open-hold the results button selects and focuses the checks heading and writes no ?tab= while the URL names another page (NV9)", () => {
+    router.pathname = "/courses/c/lessons/m/practice";
+    renderPage({ initial: stateResult(closedState()) });
+    const urlBefore = window.location.href;
+
+    pressOpenResults();
+
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
+    expect(window.location.href).toBe(urlBefore);
   });
 
   it("CT-open-3 is not drawn on a lesson without the checks tab", () => {

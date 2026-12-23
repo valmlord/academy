@@ -1,5 +1,5 @@
 import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
-import type { CheckStateResult } from "@/lib/check-run/reads";
+import { type CheckStateResult, checkFailureFields } from "@/lib/check-run/reads";
 import type { CourseTree } from "@/lib/course/read";
 import { getCourseById } from "@/lib/course/server";
 import {
@@ -34,6 +34,16 @@ export type StepPageLoad =
   | { kind: "not-found" }
   | { kind: "ready"; page: StepPageData };
 
+/** The same data with the check-state read still running, for a page that streams what depends on it (#471). */
+export interface StepPageStartData extends Omit<StepPageData, "checkState"> {
+  checkState: Promise<CheckStateResult | null>;
+}
+
+export type StepPageStart =
+  | { kind: "course-error" }
+  | { kind: "not-found" }
+  | { kind: "ready"; page: StepPageStartData };
+
 function unpassedPrerequisites(
   prerequisites: LessonLink[],
   progress: ProgressRead,
@@ -46,12 +56,12 @@ function unpassedPrerequisites(
   );
 }
 
-export async function loadStepPage(
+export async function startStepPage(
   courseId: string,
   lessonId: string,
   step: LessonStep,
   userId: string,
-): Promise<StepPageLoad> {
+): Promise<StepPageStart> {
   const course = await getCourseById(courseId);
   if (course.kind === "not-found") return { kind: "not-found" };
   if (course.kind !== "course") return { kind: "course-error" };
@@ -60,14 +70,36 @@ export async function loadStepPage(
   if (found === undefined) return { kind: "not-found" };
   const steps = lessonSteps(found.node.lesson);
   if (!steps.includes(step)) return { kind: "not-found" };
-  const [progress, checkState] = await Promise.all([
-    getStoredProgress(userId),
-    readFirstCheckState({ lesson: found.node.lesson, courseId: tree.id, lessonId }),
-  ]);
+  // Started before the progress read is awaited, so the two still run side by side.
+  const checkState = readFirstCheckState({
+    lesson: found.node.lesson,
+    courseId: tree.id,
+    lessonId,
+  });
+  // The read answers its failures as results. Should it ever reject, this logs it and keeps it from being reported
+  // as unhandled while the progress read below is awaited, before any page attaches; loadStepPage still rethrows it.
+  // Both ids are safe to log: the course was found and findLesson matched, so they come from the course tree.
+  checkState.catch((error: unknown) => {
+    console.error(
+      `web: check state read rejected courseId=${tree.id} lessonId=${lessonId} ${checkFailureFields(error)}`,
+    );
+  });
+  const progress = await getStoredProgress(userId);
   const view = toLessonView(tree, found);
   const lesson = {
     ...view,
     prerequisites: unpassedPrerequisites(view.prerequisites, progress, tree.id),
   };
   return { kind: "ready", page: { tree, found, lesson, steps, progress, checkState } };
+}
+
+export async function loadStepPage(
+  courseId: string,
+  lessonId: string,
+  step: LessonStep,
+  userId: string,
+): Promise<StepPageLoad> {
+  const start = await startStepPage(courseId, lessonId, step, userId);
+  if (start.kind !== "ready") return start;
+  return { kind: "ready", page: { ...start.page, checkState: await start.page.checkState } };
 }

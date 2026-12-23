@@ -3,6 +3,7 @@ import {
   clearStepChangeMark,
   type RouterTransitionType,
   recordTransitionStart,
+  runAsTraversal,
   subscribeTransitionStarts,
   takeStepChangeMark,
 } from "./router-transition-log";
@@ -103,5 +104,30 @@ describe("the transition starts", () => {
     expect(listener.mock.calls).toEqual([
       [{ pathname: "/courses/c", type: "push", currentPathname: `${LESSON}/theory` }],
     ]);
+  });
+});
+
+describe("a navigation run as a traversal", () => {
+  it("records a replace run as a traversal as traverse and sets no step mark", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeTransitionStarts(listener);
+
+    runAsTraversal(() => {
+      recordTransitionStart(`${LESSON}/theory`, "replace", `${ORIGIN}${LESSON}/theory`);
+    });
+    unsubscribe();
+
+    expect(listener.mock.calls).toEqual([
+      [{ pathname: `${LESSON}/theory`, type: "traverse", currentPathname: `${LESSON}/theory` }],
+    ]);
+    expect(takeStepChangeMark(`${LESSON}/theory`)).toBe(false);
+  });
+
+  it("records the start after a traversal run with its own type", () => {
+    runAsTraversal(() => {});
+
+    start(`${LESSON}/theory`, `${LESSON}/quiz`, "push");
+
+    expect(takeStepChangeMark(`${LESSON}/quiz`)).toBe(true);
   });
 });
