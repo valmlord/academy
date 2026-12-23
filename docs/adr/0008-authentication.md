@@ -285,3 +285,42 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
+- Amended by #574 (Proposed), 2026-12-23: one learner on a deploy with a public origin. Proposed until Stepan
+  accepts it in the #574 PR; the text above stays, and the text here wins once accepted.
+  - Item 1 as amended by #223, "Item 1: sign-up, required email confirmation and password reset are on;
+    `disableSignUp` is gone." reads: "Item 1: required email confirmation and password reset are on. Sign-up is on
+    when `ACADEMY_PUBLIC_ORIGIN` is unset or empty, and off (`disableSignUp: true`, Better Auth answers
+    `/sign-up/email` with 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`) when it is set and not empty. Nothing else switches
+    it."
+  - Why: the workspace runtime was accepted for one learner. Every account's terminal holds the operator's agent key
+    (ADR-0002 item 14), the workspaces of one instance share one network (ADR-0002 as amended by #293), and nothing
+    caps or bounds their number and size (ADR-0014 residuals 6 and 7). A deploy that browsers on other devices use
+    needs the public origin, because Better Auth refuses every other non-loopback `Host` (item 6 as amended by #331);
+    that check stops DNS rebinding and is not access control. The compose stacks without the origin publish web on
+    `127.0.0.1` only, so their callers are the machine's own; `pnpm dev` listens on every interface (see the
+    residuals).
+  - Item 8 as amended by #223 gains: "With sign-up off, `/sign-up` redirects to `/sign-in` before it renders."
+  - Item 10 as amended by #223 gains: "With sign-up off, the seed is the only way an account is created."
+  - Consequences as amended by #223, "Several learners sign up since #223; items 7, 8, 10 and 12 were reviewed for
+    it." reads "Several learners sign up since #223 on a stack without a public origin; items 7, 8, 10 and 12 were
+    reviewed for it. On a deploy with a public origin (ADR-0014) sign-up is off since #574 while a release with #574
+    runs, and the seeded owner is meant to be the one learner: Context's 'one learner, who is also its operator'
+    describes the accounts there as long as the runbook's listing of `users` shows only the owner (residuals below)."
+  - Not built: a multi-tenant workspace runtime; an agent key per learner; a network per workspace or per learner; a
+    cap on running workspaces or a volume quota; an invite flow; an email allowlist; a "first account only" rule; a
+    switch that opens sign-up on a deploy with a public origin; any block on signing in for accounts that already
+    exist; a deploy-tool refusal of releases without #574.
+  - Residuals: sign-up is off only while a release with #574 runs. Any release without it that runs on a deploy (a
+    rollback while the previous release predates #574, a deploy of an older commit, a recovery deploy; ADR-0014 items
+    4 and 5) has sign-up on for as long as it runs, for every device that reaches the origin; a restore can bring back
+    accounts from a dump written before #574 or during such a run. Accounts that exist when a deploy runs a release
+    with #574 keep signing in. A fresh deploy's database holds only the seeded owner; the runbook (docs/deploy-vps.md,
+    part 2) lists `users` after the first deploy with #574, after every rollback, deploy of a commit id and restore,
+    and once more when a release with #574 runs again, so the operator sees any row besides the owner. A sign-up page
+    opened before a deploy with #574 and submitted after it shows the server error. The sign-in page keeps its
+    sign-up link, which leads back to sign-in on such a deploy; both wait for the DESIGN issue #712. On a stack
+    without a public origin any client that reaches web's port directly with a loopback `Host` reaches sign-up: a LAN
+    peer of `pnpm dev`, which listens on every interface, or anything behind a proxy that rewrites `Host` to a
+    loopback value; the compose stacks publish on `127.0.0.1` only. ADR-0002 items 14 and 15 and ADR-0014 residuals 1,
+    6, 7 and 14 stay as accepted for one learner: admitting a second learner on a deploy needs their review and its
+    own decision.

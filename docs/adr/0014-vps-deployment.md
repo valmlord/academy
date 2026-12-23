@@ -1,6 +1,6 @@
 # ADR-0014: Deployment on a VPS inside the tailnet
 
-- Status: Proposed
+- Status: Proposed; amended by #574 (Proposed)
 - Date: 2026-12-04
 - Issues: #332 (configuration, `check-config`), #345 (backup, restore), #313 (deploy, rollback, seed, acceptance)
 
@@ -140,3 +140,22 @@ exists (ADR-0002 item 10). Migrations are forward-only and run at web start (ADR
       kind and its rotation; the store is a learning record the operator can live without, while the database is not.
 - The editor of ADR-0012 needs its own public origin on a deploy (ADR-0012 as amended by #331; the deploy is #313).
 - A Postgres major upgrade is a dump and restore (`backup`, `restore`, #345), not an image bump.
+
+## Amendments
+- #574 (Proposed), 2026-12-23. One app account. Proposed until Stepan accepts it in the #574 PR; the text above
+  stays, and the text here wins once accepted.
+  - Consequences, "Residuals, accepted for a single-user host reachable only from the operator's tailnet, whose users
+    and host-networked containers are all the operator's (residual 14)." reads "Residuals, accepted for a single-user
+    host reachable only from the operator's tailnet, whose users and host-networked containers are all the
+    operator's (residual 14), and whose one app account is meant to be the operator's: while a release with #574
+    runs, web has sign-up off because this deploy sets `ACADEMY_PUBLIC_ORIGIN` (ADR-0008 as amended by #574), and the
+    seed (item 7) creates the account; residual 16 names when other accounts can exist."
+  - Item 6 gains: "`ACADEMY_PUBLIC_ORIGIN` is a required key also because sign-up is off only while it is set."
+  - Residual 16: sign-up is off only while a release with #574 runs. Any release without it that runs on this host has
+    sign-up on while it runs, for every device that reaches the origin: a `rollback` while the previous release
+    predates #574 (true right after the first deploy with #574, until a second one is deployed), a deploy of an older
+    commit, a recovery deploy of item 4. `restore` and `--restore-db` can bring back accounts from a dump written
+    before #574 or during such a run. Accounts made before #574 or in such a window are neither removed nor blocked;
+    runbook part 2 lists `users` after the first deploy with #574, after every rollback, deploy of a commit id and
+    restore, and once more when a release with #574 runs again. A second learner on this host needs a decision that
+    reviews ADR-0002 items 14 and 15 and residuals 1, 6, 7 and 14 of this ADR for several learners.
