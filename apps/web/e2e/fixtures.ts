@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createDb, type Database, users } from "@academy/db";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type APIResponse, expect, type Locator, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { skipLinkLabel } from "../lib/copy";
 import { baseURL } from "../playwright.config";
+import { RequestFailedError } from "./request-error";
 
 export const SESSION_COOKIE = "better-auth.session_token";
 
@@ -88,10 +89,23 @@ export async function confirmEmail(email: string): Promise<void> {
 
 /** Signs `user` in through the API; the session cookie lands in the page's context. */
 export async function signInByApi(page: Page, address: string, user: TestUser): Promise<void> {
-  const response = await page.request.post("/api/auth/sign-in/email", {
+  const options = {
     data: { email: user.email, password: user.password },
     headers: authHeaders(address),
-  });
+  };
+  let response: APIResponse;
+  try {
+    response = await page.request.post("/api/auth/sign-in/email", options);
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      {
+        method: "POST",
+        url: "/api/auth/sign-in/email",
+        failure: `threw (sign-in of ${user.email})`,
+      },
+      error,
+    );
+  }
   expect(response.status(), `sign-in status of ${user.email}`).toBe(200);
 }
 
@@ -105,10 +119,23 @@ export async function createConfirmedUser(
   { isSignedIn = true }: { isSignedIn?: boolean } = {},
 ): Promise<TestUser> {
   const user = newTestUser();
-  const response = await page.request.post("/api/auth/sign-up/email", {
+  const options = {
     data: { ...user, callbackURL: "/sign-in?verified=1" },
     headers: authHeaders(address),
-  });
+  };
+  let response: APIResponse;
+  try {
+    response = await page.request.post("/api/auth/sign-up/email", options);
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      {
+        method: "POST",
+        url: "/api/auth/sign-up/email",
+        failure: `threw (sign-up of ${user.email})`,
+      },
+      error,
+    );
+  }
   expect(response.status(), `sign-up status of ${user.email}`).toBe(200);
   await confirmEmail(user.email);
   if (isSignedIn) await signInByApi(page, address, user);

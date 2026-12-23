@@ -1,5 +1,5 @@
 import type { QuizFile } from "@academy/lesson-schema/schema";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   accountTitle,
   breadcrumbLabel,
@@ -39,6 +39,7 @@ import {
   waitForHydration,
 } from "./fixtures";
 import { failQuizOnce, passQuiz } from "./quiz-pass";
+import { RequestFailedError } from "./request-error";
 import { runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
@@ -238,9 +239,17 @@ function afterRendering(page: Page): Promise<void> {
 
 /** The path and query the bare lesson URL answers with, read with redirects off. */
 async function bareRedirect(page: Page, query = ""): Promise<{ status: number; target: string }> {
-  const response = await page.request.get(`${lessonPath(courseId, LESSON_ID)}${query}`, {
-    maxRedirects: 0,
-  });
+  const path = `${lessonPath(courseId, LESSON_ID)}${query}`;
+  const options = { maxRedirects: 0 };
+  let response: APIResponse;
+  try {
+    response = await page.request.get(path, options);
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      { method: "GET", url: path, failure: "threw (the bare lesson URL, redirects off)" },
+      error,
+    );
+  }
   const location = response.headers().location ?? "";
   const target = new URL(location, "http://x");
   return { status: response.status(), target: target.pathname + target.search };
