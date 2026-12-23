@@ -7,7 +7,7 @@ import { sweepStaleAttemptsOnStartup } from "./progress/stale-sweep";
 import { migrateOnStartup } from "./startup";
 
 // Node-only wiring of the startup steps: migrateOnStartup, then the stale-attempt sweep, then the
-// lesson outcome recompute, so the recompute sees the swept attempts.
+// lesson outcome recompute, then the account deletion sweep, so the recompute sees the swept attempts.
 
 /**
  * The steps after migrate: the stale sweep first, so the recompute sees the swept attempts
@@ -65,4 +65,8 @@ export async function runStartup(): Promise<void> {
     logError: (line) => console.error(line),
     logInfo: (line) => console.log(line),
   });
+  // Loaded here, not imported at the top: the sweep removes files through the workspace client, whose server-only
+  // marker throws outside Next's bundler, and startup.int.test.ts imports this module.
+  const { startAccountDeletionSweepOnStartup } = await import("./account/deletion-sweep-start");
+  await startAccountDeletionSweepOnStartup({ databaseUrl });
 }

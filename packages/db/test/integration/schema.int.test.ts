@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Database, type DbHandle } from "../../src/client.js";
 import { migrateDatabase } from "../../src/migrate.js";
 import {
+  accountDeletions,
   accounts,
   attempts,
   checkClosures,
@@ -462,6 +463,30 @@ describe("Better Auth tables (#29)", () => {
     expect(await failureOf(duplicateAccount)).toEqual({
       code: "23505",
       constraint: "accounts_provider_account_unique",
+    });
+  });
+});
+
+describe("account deletions (#78)", () => {
+  it("I-db-4 an account deletion record outlives the delete of its user", async () => {
+    await db.insert(users).values({ id: "u-db4", name: "Learner", email: "u-db4@example.invalid" });
+    await db.insert(accountDeletions).values({ userId: "u-db4" });
+
+    await db.delete(users).where(eq(users.id, "u-db4"));
+
+    const records = await db
+      .select()
+      .from(accountDeletions)
+      .where(eq(accountDeletions.userId, "u-db4"));
+    expect(records.length).toBe(1);
+  });
+
+  it("I-db-5 refuses an account deletion record with an empty user id", async () => {
+    const insert = raw.query("INSERT INTO account_deletions (user_id) VALUES ('')");
+
+    expect(await failureOf(insert)).toEqual({
+      code: "23514",
+      constraint: "account_deletions_user_id_check",
     });
   });
 });

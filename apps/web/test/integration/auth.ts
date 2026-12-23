@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { type Auth, betterAuth } from "better-auth";
 import { sql } from "drizzle-orm";
 import { vi } from "vitest";
+import { createAccountDeletion } from "@/lib/account/deletion";
 import { createAuthLog } from "@/lib/auth/logger";
 import { createAuthOptions, withoutNextCookies } from "@/lib/auth/options";
 import type { MailKind } from "@/lib/mail/texts";
@@ -23,13 +24,17 @@ export interface SentMail {
 
 /** The account files port with an answer the test switches and a log of every call, in order. */
 export interface FakeAccountFiles {
-  /** What `removeBeforeDelete` answers; true unless the test sets it. */
+  /** What `removeAll` answers once `queued` is empty; true unless the test sets it. */
   answer: boolean;
+  /** Answers of the next `removeAll` calls, taken in call order before `answer` applies. */
+  queued: (() => Promise<boolean>)[];
   calls: {
-    method: "removeBeforeDelete" | "removeTranscriptsAfterDelete";
+    method: "removeAll" | "removeTranscriptsAfterDelete";
     userId: string;
     /** Whether the user's row was still in `users` when the call came. */
     userRowExisted: boolean;
+    /** Whether the user's `account_deletions` row existed when the call came. */
+    deletionRecorded: boolean;
   }[];
 }
 
@@ -42,6 +47,8 @@ export interface TestAuth {
   /** Every mail the auth instance asked to send, in order. */
   mails: SentMail[];
   files: FakeAccountFiles;
+  /** Every line the account deletion logged. */
+  deletionLines: string[];
 }
 
 export function testAuth(
@@ -50,9 +57,37 @@ export function testAuth(
 ): TestAuth {
   const sink = vi.fn<(line: string) => void>();
   const mails: SentMail[] = [];
-  const files: FakeAccountFiles = { answer: true, calls: [] };
+  const files: FakeAccountFiles = { answer: true, queued: [], calls: [] };
+  const deletionLines: string[] = [];
   const userRowExisted = async (userId: string): Promise<boolean> =>
     (await database.db.execute(sql`SELECT 1 FROM users WHERE id = ${userId}`)).rows.length > 0;
+  const deletionRecorded = async (userId: string): Promise<boolean> =>
+    (await database.db.execute(sql`SELECT 1 FROM account_deletions WHERE user_id = ${userId}`)).rows
+      .length > 0;
+  const accountDeletion = createAccountDeletion({
+    db: database.db,
+    files: {
+      removeAll: async (userId) => {
+        files.calls.push({
+          method: "removeAll",
+          userId,
+          userRowExisted: await userRowExisted(userId),
+          deletionRecorded: await deletionRecorded(userId),
+        });
+        const next = files.queued.shift();
+        return next === undefined ? files.answer : next();
+      },
+      removeTranscriptsAfterDelete: async (userId) => {
+        files.calls.push({
+          method: "removeTranscriptsAfterDelete",
+          userId,
+          userRowExisted: await userRowExisted(userId),
+          deletionRecorded: await deletionRecorded(userId),
+        });
+      },
+    },
+    log: (line) => deletionLines.push(line),
+  });
   const options = createAuthOptions({
     db: database.db,
     secret: randomBytes(32).toString("hex"),
@@ -63,27 +98,11 @@ export function testAuth(
         mails.push({ kind, to, url });
       },
     },
-    accountFiles: {
-      removeBeforeDelete: async (userId) => {
-        files.calls.push({
-          method: "removeBeforeDelete",
-          userId,
-          userRowExisted: await userRowExisted(userId),
-        });
-        return files.answer;
-      },
-      removeTranscriptsAfterDelete: async (userId) => {
-        files.calls.push({
-          method: "removeTranscriptsAfterDelete",
-          userId,
-          userRowExisted: await userRowExisted(userId),
-        });
-      },
-    },
+    accountDeletion,
   });
   const auth = betterAuth(options);
   const readAuth = betterAuth(withoutNextCookies(options));
-  return { auth, readAuth, sink, mails, files };
+  return { auth, readAuth, sink, mails, files, deletionLines };
 }
 
 /**
