@@ -11,7 +11,7 @@ questions:
       Which change targets the dominant cost?
     options:
       - { id: a, text: "Add prompt caching to the shared system prompt and tool definitions." }
-      - { id: b, text: "Lower `output_config.effort`, which cuts thinking and reply tokens." }
+      - { id: b, text: "Lower `output_config.effort`, cutting thinking and reply tokens." }
       - { id: c, text: "Move the requests to the Message Batches API for the 50% discount." }
       - { id: d, text: "Set thinking `display` to `\"omitted\"` so thinking is no longer billed." }
     correct: [b]
@@ -20,9 +20,9 @@ questions:
       основном это thinking. Effort - основной рычаг объёма рассуждений: он "affects all tokens in
       the response", а качество подтверждают eval-ом. Кэширование действует только на вход ($200).
       Batch не подходит: он для "non-time-sensitive tasks", а ответы нужны в реальном времени.
-      `display: "omitted"` и так по умолчанию на Claude 5+, и при нём "You're still charged for the
-      full thinking tokens. Omitting reduces latency, not cost."
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, раздел How effort works; Claude API, Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking, раздел Controlling thinking display; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Cost optimization strategies
+      `display: "omitted"` и так по умолчанию на Sonnet 5.5, а счёт от него не зависит: "The bill
+      is the same for every `display` value. Hiding the text doesn't lower it."
+      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, раздел How effort works; Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, раздел How usage is counted; Claude API, Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration, раздел Display defaults by model; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Cost optimization strategies
 
   - id: ccd-nightly-scoring-batch
     type: single
@@ -79,7 +79,7 @@ questions:
     options:
       - { id: a, text: "Skip caching: requests inside a batch cannot read a cached prefix." }
       - { id: b, text: "Use the 5-minute TTL; a batch finishes long before an entry expires." }
-      - { id: c, text: "Use the 1-hour TTL on the prefix; hits are best-effort, discounts stack." }
+      - { id: c, text: "Use the 1-hour TTL on the shared prefix; hits are best-effort, discounts stack." }
       - { id: d, text: "Send the 10,000 requests in real time instead, so cache hits are certain." }
     correct: [c]
     explanation: |
@@ -217,7 +217,7 @@ questions:
       - { id: a, text: "Recount sample prompts with the token counting endpoint and `claude-sonnet-5-5`." }
       - { id: b, text: "Reuse last month's Sonnet 4.6 counts and multiply them by the new price." }
       - { id: c, text: "Count characters in the prompts and divide by four for the token count." }
-      - { id: d, text: "Send a few live requests to `claude-sonnet-4-6` and read their `usage.input_tokens`." }
+      - { id: d, text: "Send a few live requests to `claude-sonnet-4-6`, read `usage.input_tokens`." }
     correct: [a]
     explanation: |
       Claude 4.7 и новее используют новый токенизатор, который "produces approximately 30% more
