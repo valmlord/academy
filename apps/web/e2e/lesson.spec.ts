@@ -30,11 +30,14 @@ import {
   splitHandleLabel,
   splitHandleTooltip,
   startLessonLabel,
+  stepNextLabel,
+  stepTitle,
   tableOfContentsHeading,
   taskTabLabel,
   terminalTabLabel,
 } from "../lib/copy";
 import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
+import { hasStep } from "../lib/lesson-steps/steps";
 import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
@@ -79,6 +82,8 @@ const lessonWithPrerequisite = lessonWith(
   (lesson) => lesson.view.prerequisites.length > 0,
   "with a prerequisite",
 );
+// The quiz step follows theory and starts no environment for the shared seeded user.
+const lessonWithQuiz = lessonWith((lesson) => hasStep(lesson.steps, "quiz"), "with a quiz");
 
 function theoryPath(lesson: RepoLesson): string {
   return lessonStepPath(lesson.view.courseId, lesson.view.id, "theory");
@@ -301,6 +306,123 @@ test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its
     .poll(() => selectedTab(page), { message: "the tab shown after Back" })
     .toBe(checksTabLabel);
   expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+});
+
+test("E-nv6-skip-back: Back from a step to the skip link's entry of the step before shows it with no h1 focus (NV3, NV6)", async ({
+  page,
+}) => {
+  const { title } = lessonWithQuiz.view;
+  const theory = theoryPath(lessonWithQuiz);
+  const next = page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByRole("link", { name: stepNextLabel, exact: true });
+  const theoryHeading = page.getByRole("heading", {
+    level: 1,
+    name: stepTitle("theory", title),
+    exact: true,
+  });
+  const quizHeading = page.getByRole("heading", {
+    level: 1,
+    name: stepTitle("quiz", title),
+    exact: true,
+  });
+
+  await page.goto(theory);
+  await waitForHydration(next, "the rail's next link hydrated before the skip link");
+  await pressSkipLink(page);
+  await next.click();
+  // The step change moves focus to the h1 in this walk, so the check after Back can fail.
+  await expect(quizHeading).toBeFocused();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(theoryHeading).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname + url.hash).toBe(`${theory}#main`);
+  // A reload would also leave the focus on the body, so the marker tells it from a client navigation.
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+    "focus after Back",
+  ).toBe(true);
+});
+
+const HREF_AFTER_POPSTATE = "__nv5HrefAfterPopstate";
+
+/** Records path, query and fragment in the frame after the next popstate (NV5: "by the frame after popstate"). */
+async function recordHrefAfterPopstate(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    Reflect.deleteProperty(window, key);
+    // Capture on window runs before the app's own popstate listeners, so the frame it asks for is the first one
+    // after their synchronous work.
+    window.addEventListener(
+      "popstate",
+      () =>
+        requestAnimationFrame(() =>
+          Reflect.set(window, key, location.pathname + location.search + location.hash),
+        ),
+      { once: true, capture: true },
+    );
+  }, HREF_AFTER_POPSTATE);
+}
+
+function hrefAfterPopstate(page: Page): Promise<unknown> {
+  return page.evaluate((key) => Reflect.get(window, key) ?? null, HREF_AFTER_POPSTATE);
+}
+
+function hrefOf(page: Page): Promise<string> {
+  return page.evaluate(() => location.pathname + location.search + location.hash);
+}
+
+test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and write it onto the entry (NV5, AC107)", async ({
+  page,
+}) => {
+  const path = practicePath(practiceLesson);
+  const lessonTabs = page.getByRole("tablist", { name: lessonTabsLabel });
+  const checksTab = lessonTabs.getByRole("tab", { name: checksTabLabel, exact: true });
+  const taskTab = lessonTabs.getByRole("tab", { name: taskTabLabel, exact: true });
+
+  await page.goto(`${path}?tab=task`);
+  await waitForHydration(checksTab, "hydrated before the skip link");
+  await pressSkipLink(page);
+  await checksTab.click();
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(await hrefOf(page)).toBe(`${path}?tab=checks#main`);
+  const lengthBefore = await page.evaluate(() => window.history.length);
+  await setReloadMarker(page);
+  await recordHrefAfterPopstate(page);
+
+  await page.goBack();
+
+  await expect
+    .poll(() => hrefAfterPopstate(page), { message: "the URL in the frame after popstate" })
+    .toBe(`${path}?tab=checks`);
+  expect(await selectedTab(page), "the tab shown after Back").toBe(checksTabLabel);
+  await expect(checksTab).toBeFocused();
+  expect(await page.evaluate(() => window.history.length), "history length").toBe(lengthBefore);
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await hrefOf(page), "the URL after the router's commit").toBe(`${path}?tab=checks`);
+
+  await taskTab.click();
+  await expect(taskTab).toHaveAttribute("aria-selected", "true");
+  expect(await hrefOf(page)).toBe(`${path}?tab=task`);
+  await recordHrefAfterPopstate(page);
+
+  await page.goForward();
+
+  await expect
+    .poll(() => hrefAfterPopstate(page), {
+      message: "the URL in the frame after popstate, Forward",
+    })
+    .toBe(`${path}?tab=task#main`);
+  expect(await selectedTab(page), "the tab shown after Forward").toBe(taskTabLabel);
+  await afterRendering(page);
+  expect(await hrefOf(page), "the URL after the router's commit, Forward").toBe(
+    `${path}?tab=task#main`,
+  );
 });
 
 // The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
