@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { EnvironmentResult } from "@/lib/workspace/environment";
 import {
   type FakeSocket,
+  type Harness,
   harness,
   RIS,
   RUNNING,
@@ -11,6 +13,7 @@ import {
   toAttachPending,
   toRunning,
 } from "@/test/terminal-machine";
+import type { TerminalStatus } from "./state";
 
 // U-machine (design 10.3 and Delta 2 section 2.2): the browser terminal state machine of 3.6.1, one group of
 // rows per describe. The slow threshold is 7 s, not the default 10.
@@ -539,6 +542,114 @@ describe("user actions and unmount (rows 33-38)", () => {
     expect(h.opens).toHaveLength(0);
   });
 
+  it.each<{ name: string; reach: (h: Harness) => Promise<void>; shown: TerminalStatus }>([
+    {
+      name: "Retry from start-failed (the start)",
+      reach: (h) => toPeekAnswer(h, { kind: "failed" }),
+      shown: { kind: "failed", failure: { kind: "start-failed" } },
+    },
+    {
+      name: "Retry from docker-down (the start)",
+      reach: (h) => toPeekAnswer(h, { kind: "docker-down" }),
+      shown: { kind: "failed", failure: { kind: "docker-down" } },
+    },
+    {
+      name: "Start again from stopped (the start)",
+      reach: (h) => toClosedBy(h, 4002),
+      shown: { kind: "stopped", isMemoryLimit: false },
+    },
+    {
+      name: "Reconnect from reconnect-failed (the ticket)",
+      reach: toReconnectFailed,
+      shown: { kind: "failed", failure: { kind: "reconnect-failed" } },
+    },
+    {
+      name: "Open here from taken-over (the ticket)",
+      reach: (h) => toClosedBy(h, 4001),
+      shown: { kind: "taken-over" },
+    },
+    {
+      name: "Open a new session from shell-exited (the ticket)",
+      reach: (h) => toClosedBy(h, 4000),
+      shown: { kind: "shell-exited" },
+    },
+  ])(
+    "shows the pressed state when the request of $name answers unauthenticated (MB-1)",
+    async ({ reach, shown }) => {
+      const h = harness({ reconnectAttempts: 1 });
+      await reach(h);
+
+      h.machine.act();
+      const request = h.starts.at(-1) ?? h.lastOpen();
+      request.resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(h.status()).toEqual({ kind: "session-expired", shown });
+    },
+  );
+
+  it("shows reconnect-failed when a later try of the cycle Reconnect started answers unauthenticated (MB-2)", async () => {
+    const h = harness({ reconnectAttempts: 1 });
+    await toReconnectFailed(h);
+    h.machine.act();
+    h.lastOpen().reject(new Error("network"));
+    await settle();
+    vi.advanceTimersByTime(1000);
+
+    h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.status()).toEqual({
+      kind: "session-expired",
+      shown: { kind: "failed", failure: { kind: "reconnect-failed" } },
+    });
+  });
+
+  it.each<{ name: string; reach: (h: Harness) => Promise<void> }>([
+    {
+      name: "the ticket after Start again's start answered running",
+      reach: async (h) => {
+        await toClosedBy(h, 4002);
+        h.machine.act();
+        h.starts[0]?.resolve(RUNNING);
+        await settle();
+      },
+    },
+    {
+      name: "a try after Open here's ticket was rejected",
+      reach: async (h) => {
+        await toClosedBy(h, 4001);
+        h.machine.act();
+        h.lastOpen().reject(new Error("network"));
+        await settle();
+        vi.advanceTimersByTime(1000);
+      },
+    },
+    {
+      name: "a try after Reconnect attached and the connection was lost",
+      reach: async (h) => {
+        await toReconnectFailed(h);
+        h.machine.act();
+        h.lastOpen().resolve(ticket("t2"));
+        await settle();
+        h.lastSocket().attached(false);
+        h.lastSocket().closedBy(1006);
+        vi.advanceTimersByTime(1000);
+      },
+    },
+  ])(
+    "shows the status at the answer when $name answers unauthenticated, outside the press window (MB-3)",
+    async ({ reach }) => {
+      const h = harness({ reconnectAttempts: 1 });
+      await reach(h);
+
+      h.lastOpen().resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(h.status()).toEqual({ kind: "session-expired", shown: { kind: "connecting" } });
+    },
+  );
+
   it("closes every socket, clears every timer and disposes the terminal last on unmount", async () => {
     const h = harness();
     const old = await toRenewing(h);
@@ -561,4 +672,24 @@ async function toRenewing(h: ReturnType<typeof harness>): Promise<FakeSocket> {
   const old = await toRunning(h, 60_000);
   vi.advanceTimersByTime(60_000);
   return old;
+}
+
+async function toPeekAnswer(h: Harness, result: EnvironmentResult): Promise<void> {
+  h.machine.mount();
+  h.peeks[0]?.resolve(result);
+  await settle();
+}
+
+async function toClosedBy(h: Harness, code: number): Promise<void> {
+  const socket = await toRunning(h);
+  socket.closedBy(code);
+}
+
+/** Running, the connection lost, the one try rejected (the harness allows one attempt). */
+async function toReconnectFailed(h: Harness): Promise<void> {
+  const socket = await toRunning(h);
+  socket.closedBy(1006);
+  vi.advanceTimersByTime(1000);
+  h.lastOpen().reject(new Error("network"));
+  await settle();
 }

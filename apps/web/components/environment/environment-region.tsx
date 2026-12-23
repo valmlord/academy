@@ -38,6 +38,8 @@ export interface EnvironmentRegionProps {
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS`, read on the server (#32 Delta 2.1). */
   startSlowSeconds: number;
+  /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server. */
+  statusTextGapMs: number;
 }
 
 const createXterm: TerminalFactory = (options) => new Terminal(options);
@@ -49,6 +51,7 @@ export function EnvironmentRegion({
   gatePath,
   reconnectAttempts,
   startSlowSeconds,
+  statusTextGapMs,
 }: EnvironmentRegionProps): ReactElement {
   const gate = useMemo(() => navigationGates.gateFor(gatePath), [gatePath]);
   useEffect(() => {
@@ -77,6 +80,7 @@ export function EnvironmentRegion({
       courseHref={courseHref}
       reconnectAttempts={reconnectAttempts}
       startSlowSeconds={startSlowSeconds}
+      statusTextGapMs={statusTextGapMs}
     />
   );
 }

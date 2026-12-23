@@ -5,6 +5,7 @@ import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
 import type { CheckBarPhase, CheckBarStatus, CheckBarView, RefusalReread } from "./machine";
 import {
+  actionsDisabledReason,
   type CheckBarDisplay,
   type CheckBarEnvironment,
   type CheckBarInput,
@@ -497,6 +498,30 @@ function bar(
 const IDLE = barView("idle");
 const FOLLOWING = barView("following", { attemptId: "a1", runStartedAt: T1 });
 const RESULT_LOST = { attemptId: "a1", runStartedAt: T1 };
+
+describe("actionsDisabledReason", () => {
+  it.each<CheckBarEnvironment>(["starting", "not-running", "running"])(
+    "gives the sign-in reason after the restart or reset answered 401 whatever the environment: %s (U-act-1)",
+    (environment) => {
+      expect(actionsDisabledReason(barView("idle"), environment, true)).toBe(SIGN_IN);
+    },
+  );
+
+  it("keeps the wait reason over the sign-in reason while a run is shown (U-act-2)", () => {
+    expect(actionsDisabledReason(barView("following"), "running", true)).toBe(WAIT);
+  });
+
+  it.each<{ environment: CheckBarEnvironment; reason: string | null }>([
+    { environment: "starting", reason: ENV_NOT_RUNNING },
+    { environment: "running", reason: null },
+    { environment: "not-running", reason: ENV_NOT_RUNNING },
+  ])(
+    "follows the environment reasons without that 401: $environment gives $reason (U-act-3)",
+    ({ environment, reason }) => {
+      expect(actionsDisabledReason(null, environment, false)).toBe(reason);
+    },
+  );
+});
 
 describe("checkBarDisplay", () => {
   it.each<BarRow>([
