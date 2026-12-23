@@ -285,8 +285,8 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
-- Amended by #78 (Proposed), 2026-12-23: the start of an account deletion is recorded. Proposed until Stepan accepts
-  it in the #78 PR; the text above stays, and the text here wins once accepted.
+- Amended by #78 (Accepted), 2026-12-23: the start of an account deletion is recorded. Accepted by Stepan on
+  2026-12-23 in the #749 PR; the text above stays, and the text here wins.
   - Item 12 reads in full: deletion requires the password, checked on the server (a before-hook refuses
     `/delete-user` without one). Web first records that the deletion has started (ADR-0007 item 6 as amended by
     #78); if that write fails, nothing is deleted and the request fails. Before any row is deleted, web removes the

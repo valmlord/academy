@@ -204,7 +204,7 @@ shipped with #38; the capture (#327) shipped as its archive read and redactor (#
    (apps/web/lib/check-run/transcript-capture.ts).
    Amended by #223: the account-deletion flow (ADR-0008 item 12 as amended by #223) deletes the store before and
    after the database delete and records no deletion start, so the gap above stays as stated.
-   Amended by #78 (Proposed until Stepan accepts it in the #78 PR): web records the start of an account deletion
+   Amended by #78 (accepted by Stepan on 2026-12-23 in the #749 PR): web records the start of an account deletion
    (ADR-0007 item 6 as amended by #78) before it removes any file, and sends no capture try, the first or the second,
    while that record exists or cannot be read. Web drops a deleted user's record only after a store delete for that
    user answered 204 at least 180 s after the record's `started_at`, and tries that delete at its start and 5 minutes

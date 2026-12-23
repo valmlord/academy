@@ -1233,10 +1233,10 @@ Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stay
    check, and the existing rules decide the lesson status.
 5. Lessons completed before this change stay completed.
 
-### Amended by #78 (Proposed), 2026-12-23
+### Amended by #78 (Accepted), 2026-12-23
 
-Item 10: changes item 6 (as replaced by the #101 amendment) and item 7 (as amended by #38 and #344). Proposed until
-Stepan accepts it in the #78 PR; the ADR's status stays Accepted.
+Item 10: changes item 6 (as replaced by the #101 amendment) and item 7 (as amended by #38 and #344). Accepted by
+Stepan on 2026-12-23 in the #749 PR; the ADR's status stays Accepted.
 
 - Item 6 gains: "`account_deletions` (`user_id text` primary key, never empty by `account_deletions_user_id_check`;
   `started_at timestamptz NOT NULL DEFAULT now()`) records each account deletion that has started. It has no FK to
