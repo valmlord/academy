@@ -62,10 +62,12 @@ DELAY_MS_RANGE = (150, 250)
 RULE_A_LIMIT = 0.5  # x delay
 RULE_B_SEND, RULE_B_WINDOW = 0.3, 0.9  # x delay after the release
 RULE_C_SEND = 0.5  # x delay after the release
-# U, the latest a rule-c 409 may arrive (x delay after the release). Design 3.2.8 "U from S4": the honest forms'
-# latest 409 was 1.339 x delay (S4, under load), plus 10 ms at the shortest delay (0.067 x 150 ms) gives 1.41. Bare
-# modernc BEGIN IMMEDIATE reached 1.386, which would need U >= 1.45, so task.md says to wrap it in a Go mutex. The
-# unlocked-check forms cannot answer before 0.5 + 1.0 x delay, so they still fail (B3 check-notes, S4).
+# U, the latest a rule-c 409 may arrive (x delay after the release). Design 3.2.8 "U from S4": the in-memory honest
+# forms' latest 409 was 1.339 x delay (S4, under load); adding the 10 ms margin at the shortest delay (0.067 x 150 ms)
+# gives 1.339 + 0.067 = 1.41. A bare modernc SQLite BEGIN IMMEDIATE store measured 1.386, already inside 1.41 but
+# with only 0.024 of margin; giving it the same 0.067 would mean U = 1.386 + 0.067 = 1.45. The course no longer offers
+# SQLite (#633: Go modules cannot be downloaded in the workspace), so U stays at 1.41. The unlocked-check forms
+# cannot answer before 0.5 + 1.0 x delay, so they still fail (B3 check-notes, S4).
 RULE_C_LATEST = 1.41
 # How much earlier than the winner's 201 a correct 409 may arrive: an honest server releases its lock before it
 # writes the winner's response, and a waiting request can overtake it (6 ms seen under load in S4, B3 notes). The
