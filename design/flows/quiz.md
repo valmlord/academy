@@ -247,7 +247,7 @@ alert set, and of the page copy row "lesson, quiz" in `ia.md`) each letter has o
 
 | Letter | Meaning | Strings |
 |--------|---------|---------|
-| Q | the number of questions in the quiz; in the attempt history's "Верно C из Q." (`progress.md` F19.2, from #35) the number of questions of that quiz attempt record, as #36 stored it with the result (item 11 of "Requirements for #36"), because the quiz may change later | "Нужно K из Q", "Верно C из Q. Нужно K.", "Верно C из Q.", "Вопрос I из Q", "Вопрос I из Q: выберите ответ", "Вопрос I из Q: выберите хотя бы один вариант", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
+| Q | the number of questions in the quiz; in the attempt history's "Верно C из Q." (`progress.md` F19.2, from #723) the number of questions of that quiz attempt record, as #36 stored it with the result (item 11 of "Requirements for #36"), because the quiz may change later | "Нужно K из Q", "Верно C из Q. Нужно K.", "Верно C из Q.", "Вопрос I из Q", "Вопрос I из Q: выберите ответ", "Вопрос I из Q: выберите хотя бы один вариант", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
 | I | the position of one question, 1 to Q | "Вопрос I из Q", the summary links |
 | K | the required number of correct answers (`requiredCorrect`) | "Нужно K из Q", "Верно C из Q. Нужно K.", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
 | C | the number of correct answers of the attempt shown (after a refusal, the latest attempt of another browser tab; in the attempt history, F19.2, that quiz attempt record's, item 11) | "Верно C из Q. Нужно K.", "Верно C из Q.", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
@@ -1291,7 +1291,7 @@ the issue named.
      attempt number) writes none; a send repeated with the same client attempt id returns the recorded
      result and writes none, so one client attempt id has at most one record.
    - C and Q per result. C and Q of that send are stored with its result (for example as fields of
-     `check_results.details` beside the answers of item 7, Q as the quiz stood at that send), and the
+     `check_results.details` beside the answers of item 7, Q as the quiz stood at that send), and from #723 the
      history read serves a quiz result as its status and C and Q only: never `details`, the answers, the
      verdicts or `correct` (item 1).
    - Run-only fields (#34, which serves the check-state read). `latestFinishedAttempt` and
@@ -1299,7 +1299,8 @@ the issue named.
      quiz send never changes the run baseline (`checks.md` "Baseline of a re-read"), never makes a re-read
      B8, B9 or B10, never sets a run's end text and never attaches; a visibility re-read that finds only a
      quiz change is `checks.md` B27 (P7 or P8, silent).
-   - History read (#35). The check-state read serves `latestAttemptRecordId`, the newest finished record of
+   - History read (#723; #713 builds #35's history without quiz records, `progress.md` F19, "As #713 builds
+     F19"). The check-state read serves `latestAttemptRecordId`, the newest finished record of
      the lesson of either kind (`progress.md` F19 Loading, "History baseline"); the check-state re-read after
      an answered or refused send, and every visibility re-read, read the history in the same server read;
      the history lists quiz attempt records with the runs, numbered "№ N" (`progress.md` A72-10).
@@ -1307,12 +1308,12 @@ the issue named.
    - Mentor review (#37). A mentor review asked for by "Разобрать с ментором" in the closed quiz block (F15.6) is
      stored with the quiz attempt record of the closing send as its `attempt_id` and the quiz check as its
      `check_id`, so the history shows it in that record's panel (`progress.md` F19.2).
-   - Tests: two answered sends in one page view give two records and two history rows; a refusal and a
+   - Tests: two answered sends in one page view give two records and, from #723, two history rows; a refusal and a
      repeated client attempt id add none; after a send the next visibility re-read sets no text in the
      status line and shows no run's end (B11 or B27, never B9); a send in another browser tab followed by a
-     visibility re-read sets no status line text, applies P7 or P8 silently, and from #35 shows the new
-     history row in the same render as the changed quiz check row; the history response for a quiz result
-     holds C and Q and no `details`.
+     visibility re-read sets no status line text, applies P7 or P8 silently, and from #723 shows the new
+     history row in the same render as the changed quiz check row; from #723 the history response for a quiz
+     result holds C and Q and no `details`.
 12. Code blocks in the quiz (from #136): a fenced block in a prompt and in an explanation renders as a `pre`
    of the `.code-block` composition without its header, so neither has "Копировать" ("Question block");
    both use FU17's component (`ia.md` "Open follow-ups"), named "Код к вопросу" in a prompt and "Блок кода"
