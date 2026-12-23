@@ -14,9 +14,12 @@ sources:
   - title: "Claude Code: Choose a permission mode (таблица режимов, классификатор auto, acceptEdits, dontAsk, bypassPermissions, защищённые пути, стартовый режим)"
     url: https://code.claude.com/docs/en/permission-modes
     checkedAt: "2026-12-17"
-  - title: "Claude Code: Configure permissions (порядок deny, ask, allow; синтаксис Bash, Read и Edit, MCP, WebFetch; правила, хуки и плагины; CLAUDE.md не меняет правила; Bash-правило не граница безопасности, PreToolUse и песочница)"
+  - title: "Claude Code: Configure permissions (порядок deny, ask, allow; синтаксис Bash, снимаемые обёртки и присваивания VAR=x, Read и Edit, MCP, WebFetch; правила, хуки и плагины; CLAUDE.md не меняет правила; Bash-правило не граница безопасности, PreToolUse и песочница)"
     url: https://code.claude.com/docs/en/permissions
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: CLI reference (--permission-mode: manual как алиас default, claude --help показывает manual, оба значения работают)"
+    url: https://code.claude.com/docs/en/cli-reference
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Mods overview (мод как плагин с обработчиками событий внутри Claude Code, может одобрить вызов инструмента)"
     url: https://code.claude.com/docs/en/plugins/mods/overview
     checkedAt: "2026-12-17"

@@ -130,15 +130,21 @@ can allow it." Пример из документации: deny в пользо�
 
 Терминал, расширения VS Code и JetBrains и десктопное приложение на одной машине читают одни и те
 же файлы настроек. Облачная сессия работает на другой машине, на свежем клоне репозитория.
-Облачную сессию можно запустить отдельно или внутри проекта (Projects в Claude Code на вебе): проект
+Облачную сессию можно запустить отдельно или внутри проекта (Projects, публичная бета: в Claude Code
+на вебе и во вкладке Code десктопного приложения): проект
 это один координирующий разговор, в котором Claude запускает на каждую задачу отдельную сессию,
 тред проекта. Что читается в облаке:
 
 - `~/.claude/settings.json` и `.claude/settings.local.json` там не читаются;
 - `managed-settings.json` или MDM-профиль на вашем устройстве туда не доходят, server-managed
   settings организации доходят;
-- закоммиченный `.claude/settings.json` "read in a session with one repository outside a project's
-  threads";
+- закоммиченный `.claude/settings.json` "read if the session started with one repository and none
+  was added since";
+- даже из прочитанного файла в облачной сессии на инфраструктуре Anthropic (как на claude.ai/code)
+  не действуют `allow` и `additionalDirectories`: "These need workspace trust, which the session
+  starts without" (что такое доверие, в разделе "Доверие к папке" выше). Хуки, `deny` и `ask`
+  действуют, кроме сессий, которые загружают файл не целиком, как треды проекта из следующего
+  пункта;
 - но "in a cloud thread in a project, none of a repository's `.claude/settings.json` permission
   rules, hooks, or `env` apply".
 
