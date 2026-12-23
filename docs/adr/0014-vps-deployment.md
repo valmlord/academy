@@ -1,6 +1,6 @@
 # ADR-0014: Deployment on a VPS inside the tailnet
 
-- Status: Proposed; amended by #574 (Proposed)
+- Status: Proposed; amended by #574 (Accepted, Stepan 2026-12-23)
 - Date: 2026-12-04
 - Issues: #332 (configuration, `check-config`), #345 (backup, restore), #313 (deploy, rollback, seed, acceptance)
 
@@ -142,8 +142,7 @@ exists (ADR-0002 item 10). Migrations are forward-only and run at web start (ADR
 - A Postgres major upgrade is a dump and restore (`backup`, `restore`, #345), not an image bump.
 
 ## Amendments
-- #574 (Proposed), 2026-12-23. One app account. Proposed until Stepan accepts it in the #574 PR; the text above
-  stays, and the text here wins once accepted.
+- #574 (Accepted, Stepan 2026-12-23 in #721). One app account. The text above stays; the text here wins.
   - Consequences, "Residuals, accepted for a single-user host reachable only from the operator's tailnet, whose users
     and host-networked containers are all the operator's (residual 14)." reads "Residuals, accepted for a single-user
     host reachable only from the operator's tailnet, whose users and host-networked containers are all the

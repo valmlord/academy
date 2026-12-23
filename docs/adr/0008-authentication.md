@@ -285,8 +285,8 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
-- Amended by #574 (Proposed), 2026-12-23: one learner on a deploy with a public origin. Proposed until Stepan
-  accepts it in the #574 PR; the text above stays, and the text here wins once accepted.
+- Amended by #574 (Accepted, Stepan 2026-12-23 in #721): one learner on a deploy with a public origin. The text
+  above stays; the text here wins.
   - Item 1 as amended by #223, "Item 1: sign-up, required email confirmation and password reset are on;
     `disableSignUp` is gone." reads: "Item 1: required email confirmation and password reset are on. Sign-up is on
     when `ACADEMY_PUBLIC_ORIGIN` is unset or empty, and off (`disableSignUp: true`, Better Auth answers
