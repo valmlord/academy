@@ -66,8 +66,8 @@ of 3, it has none in `lesson.yaml`), and the token-spending lessons from #37 / #
 `#state-statuses-agent`, `#state-passed-paid-only`: lesson 05 with its `agents-md-rubric` and a sample
 hidden-task check "Агент решает скрытую задачу с вашим AGENTS.md", sample budgets and costs). Before #36 the
 quiz check `models-effort-quiz` is not listed anywhere (R6, A19), so the v1 count is "из 1": every state
-but `#state-quiz`, the `#state-quiz-*` states, `#state-history-quiz` and `#state-history-quiz-open` draws this
-release.
+but `#state-quiz`, the `#state-quiz-*` states, `#state-history-quiz`, `#state-history-quiz-open` and the
+`#state-key-*` states (from #613, other lessons) draws this release.
 
 **Exam screen (#517).** The quiz states draw the exam screen of `quiz.md` "Views and navigation (#517)" and
 "Review list (#517)" with the markup of `design/system/README.md` "Exam screen (#517)". The page script builds
@@ -206,10 +206,17 @@ from shows except the button and the lock (`quiz.md` "Sending"), so each attempt
     row, and passed rubric rows (`#state-passed-paid-only`, `#state-statuses-agent`,
     `#state-budget-dialog-one`, `#state-budget-running-one`, `#state-mentor-rubric`); read them as rows the
     learner opened (rule 3). The app follows AC132.
+19. The `#state-key-*` states (from #613). (a) Outside the Проверки panel each is the page of the state it is
+    drawn from (States, "States of the bug-hunt key"), so the h1, Теория, Задание and the one-tab environment
+    are this page's lesson, not the lesson whose rows and key it shows. (b) "Проверить" opens
+    `#state-key-passed-running` in `#state-key-passed-last-failed` and does nothing in the other key states
+    (their next moment is not drawn); in the app it starts the run of F13, and the block stays as it is through
+    it (AC138). (c) Like the states of limitation 8 (d) they draw no mentor control: from #37 the open panel of a
+    row that A71-1 names also holds the mentor controls, and the key block stays below the check list.
 
 Limit known and limit unknown are both drawn (Stepan's decision B0, `ia.md` R7): the states marked "limit
-known (from #68)" show "из M" and the last-attempt warning; every other state shows the counter without
-"из M", as the app does while the server reports no limit.
+known (from #68)" show "из M" and the last-attempt warning, and the `#state-key-*` states (from #613) show "из
+3"; every other state shows the counter without "из M", as the app does while the server reports no limit.
 
 Prose is course data, not UI copy: it is rendered from markdown and is not in the Copy table. theory.md's
 leading h1 equals the lesson title and is dropped (the page has one h1); any other `#` and its `##` are h2,
@@ -217,9 +224,11 @@ its `###` h3 and its `####`-`######` h4. task.md's h1 becomes an h2, its `##` h3
 The h4 is set as `.prose h4` in `design/system/proto.css` (AC20), as in the app's heading map.
 
 **Attempt history (#72, from #35; cost from #37, budget word from #39).** The states named `history-*` and
-`checks-weak` draw F19 below the check list; every other state is the v1 (#34) lesson, before #35, so it
-has no history section (R6). From #35 the section is under the check list in every state of the Проверки
-tab; the prototype draws it only in the #72 states. Their sample data is one learner and one timeline
+`checks-weak` draw F19 below the check list, and from #613 the seven `#state-key-*` states of lesson 01/06 below
+the key block (`checks.md` F40 "Placement"); every other state is the v1 (#34) lesson, before #35, so it
+has no history section (R6). From #35 the section is under the check list (from #613 after the key block of a
+passed or closed bug-hunt check) in every state of the Проверки tab; the prototype draws it only in the #72
+states and in those seven key states (their attempts: "States of the bug-hunt key"). Their sample data is one learner and one timeline
 (design note `plans/72-progress-prototypes-design.md` §5.0), so every element of a state can occur with
 every other one and with the dashboard state that links to it: attempts №1-№8 of this lesson (L), its
 check `model-routing` (A, real) and the sample checks D `cost-estimate` (in L from E1 to E2), B
@@ -265,6 +274,23 @@ existing state with the Редактор panel its environment state gives (F12 
 (`body.editor-mock`, README "Environment frames"): VS Code's file tree of the starter (`README.md`,
 `cards.json`, `routing.json`, as `ls` lists it in the terminal) and `routing.json` open, with the card
 `offline-audit` edited as the terminal transcript says. In the app code-server draws the workbench.
+
+**From #613, the 9 `#state-key-*` states (#734; `checks.md` F40; `ia.md` page copy "lesson, key (F40;
+#734)").** They draw the key block of a bug-hunt check in the Проверки panel, after the check list and before
+"История попыток". Content is real: course `ai-for-developers`, lesson 01/06 `06-pipeline-bug-hunt`, its one
+check `pipeline-bug-hunt` "Подмена проверки в записи сессии агента" (`kind: bug-hunt`, `attempts.limit: 3`, no
+`timeoutSec`, so no running time in the row), its `checks/bugs.yaml` (six bugs with `title`, `file`, `lines` and
+`explanation`; `currency-test-never-red` has two ranges, "строки 199-206, 266-276") and the grader's pass
+message "Пройдено: findings.json сверен с ключом ошибок." (a failed submission prints nothing, so a failed row
+has no message, `services/workspace/grader/bug_hunt.py`). Two timelines of one learner: №1 failed (15 декабря,
+18:20), №2 passed (18:52), then №3 failed after the pass (16 декабря, 10:05; not counted, S1); or №1 to №3
+failed (18:20, 18:41, 19:02) and the check closed. Lesson 01/06 has no one-line range and no title near the
+longest, so two states are **sample data** for the key's shape only, each with another lesson's real check
+rows and key and without the history: `#state-key-long-title` (05/01 `01-analysis`: `legacy-hunt` with the
+191-character title of the bug `zone-for-reads-table`, and the quiz row `analysis-quiz`, both passed) and
+`#state-key-one-line` (02/05 `05-anti-patterns`: `anti-pattern-hunt`, places such as "snapshot/CLAUDE.md,
+строка 55" and the path `snapshot/.claude/hooks/stop_import_review.py`). The rest of each page is the state it
+is drawn from (Prototype limitation 19).
 
 The course error (the course cannot be read) is not drawn in this prototype: it is the catalog's
 `#state-error` inside `main` (States, the row for `../catalog/prototype.html#state-error`).
@@ -338,15 +364,20 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F19.1 | the attempt list (`ul` labelled by the h3 "История попыток") | `#state-history` (also every `history-*` state with attempts, `#state-checks-weak`); with a quiz attempt record "№ 9" in `#state-history-quiz` (from #723) |
 | F19.2 | the open panel of "№ 3": A "Пройдено" with its message, the removed check `cost-estimate` with "Этой проверки больше нет в уроке", "Сбой проверки, попытка не засчитана" and "Подробности" | `#state-history-open`; a quiz result ("Не пройдено", "Верно 4 из 6.") in `#state-history-quiz-open` (from #723) |
 | F19.3 | the expanded disclosure button of "№ 3" (collapses it, focus stays) | `#state-history-open` |
+| F40.1 | the bug-hunt check row "Подмена проверки в записи сессии агента" "Пройдено" (its `ul.check-list`) | `#state-key-passed`; the same row "Закрыта: не пройдено" in `#state-key-closed` (from #613) |
+| F40.2 | the h3 "Ключ и пояснения: Подмена проверки в записи сессии агента" | `#state-key-passed`, `-passed-last-failed`, `-passed-running`, `-closed`, `-load-error`, `-unreadable` (from #613) |
+| F40.3 | the key list (`ol` labelled by the h3): per bug its title (h4), the place line and the explanation | `#state-key-passed`, `-passed-last-failed`, `-passed-running`, `-closed` (from #613) |
+| F40 error states, load error / unreadable | the block's text under its h3, "Не удалось загрузить ключ и пояснения. Перезагрузите страницу, чтобы попробовать снова." / "Ключ этой проверки не удалось прочитать." (an error state has no step id) | `#state-key-load-error` / `#state-key-unreadable` (from #613) |
 | F22.1 | the breadcrumb `nav` "Навигация", its first crumb the course name (A218-8) | `#state-theory` (from #220: every state but `#state-m0`) |
 | F22.2 | the course crumb `#crumb-course` "ИИ для разработчиков" (opens the catalog, F5.1); the module crumb opens F5.2 | `#state-theory` (from #220: every state but `#state-m0` and the mock exam A states, whose course crumb is the sample course's, with no id) |
 
 F13.6 (mentor, D3) is drawn only in the 20 `#state-mentor-*` states, from #37 (`ia.md` A71-12; the F16
 and F17 rows above). No other state draws a mentor or hint control, a review block, a score line or a
-mentor reason: the states before #37 by release (R6), and the #69 and #72 states tagged "from #37" by
-Prototype limitation 8 (d). Before #36 no quiz control either; from #36 the quiz controls of F15 are drawn
+mentor reason: the states before #37 by release (R6), the #69 and #72 states tagged "from #37" by
+Prototype limitation 8 (d), and the `#state-key-*` states by limitation 19 (c). Before #36 no quiz control either; from #36 the quiz controls of F15 are drawn
 only in `#state-quiz`, the `#state-quiz-*` states and the two quiz states of the attempt history (`#state-history-quiz`,
-`#state-history-quiz-open`); "Разобрать с ментором" in the closed quiz block from #37, in
+`#state-history-quiz-open`), except the collapsed quiz row `analysis-quiz` of another lesson in the sample
+`#state-key-long-title` (from #613); "Разобрать с ментором" in the closed quiz block from #37, in
 `#state-mentor-quiz-closed` and `-quiz-review` (`quiz.md` "Release scope", A71-1). The mentor review in an
 attempt panel (F19.2, from #37, A71-10) is drawn in `#state-mentor-history`; no hint is shown in F19.2 in
 any release designed so far (`ia.md` A71-11).
@@ -387,6 +418,10 @@ and `#state-quiz-session-expired-send` (B36, from #36). The re-set of an alert t
 check that still waits names what it waits for. What binds #34-#37 otherwise is
 unchanged. Counts recorded before #456 (states measured, quiz states, names) are of the prototype before
 these two states and were not measured again.
+
+The #734 additions (the `#state-key-*` states and every row, Copy line and AC tagged "from #613"; `checks.md`
+F40) bind #613 only; what binds #34-#40 is unchanged. The server side they need (the key part in the
+check-state read, its three outcomes and its leak test) is F40's "Requirements for #613".
 
 ## Purpose
 
@@ -513,7 +548,17 @@ place, never `details`, `progress.md` A72-17), "Подробности" and the 
 (no check result) is `li.history-plain` with `tabindex="-1"`, the same icon and Item content and no button.
 The attempt row, the plain item and the result list are the system composition "Attempt row and attempt
 panel" (`design/system/proto.css`). The section is `.stack[data-gap="2"]`, the same heading-to-list gap as
-the dashboard parts; only `.history` (`space-4` above the section) is page layout.
+the dashboard parts; only `.history` (`space-4` above the section; `position: relative`, so the absolute
+`#history-status` stays inside the pane's scroll area) is page layout.
+Key block (F40, from #613): `section.key-block.stack[data-gap="2"]` (no accessible name, as the history)
+after the check list and before `section.history`, one per passed or closed bug-hunt check. It holds the h3
+`#key-heading` and either `ol.key-list` labelled by the h3, one `li` per bug with `h4` (the title),
+`p.key-place.text-sm.muted` (the file in `code`, then the lines) and `p` (the explanation), or one `p.icon-note`
+with the `info` status icon for the load error or the unreadable key (the pattern of "История попыток
+недоступна"). No new component and no token: `.stack`, `.icon-note` and `.status-icon` are the system's; the
+page `<style>` adds only `.key-block` (`space-4` above, as `.history`), `.key-list` (list padding `space-6`,
+`space-4` between bugs, `space-1` inside one), `.key-list h4` (`text-base`, wraps anywhere) and `.key-place
+code` (`font-mono`, wraps anywhere, so a long path never widens the pane at 320 px).
 No v1 state of this page draws a loading skeleton: the text loads with the route (Open questions); from #36
 the quiz loading state does, only when #36 loads the quiz on the client. Quiz compositions (from #36,
 `design/system/README.md` "Quiz panel"): `.quiz` (`.quiz-intro` with the panel `h2` (and, in
@@ -678,6 +723,24 @@ list and its error state through a run (Interactions, "Run end and the history")
 `#state-history-quiz-open` "Отправить ответы" (Квиз tab) opens #70's `#state-quiz-sending-failed` and "Пройти квиз"
 shows the Квиз panel of the same state; `#state-quiz-sending-failed` draws #36 without #35 and no run, so the
 check bar there is not №8's; the app keeps the run, the history and the quiz record through the send.
+
+States of the bug-hunt key (F40, from #613; #734). Lesson 01/06 unless marked sample (Prototype). Tab Проверки
+in all of them, one-pane mode shows "Урок", focus on load: none (a page load). Rows are open or closed by
+`checks.md` "When a row is open" rule 1 (AC132). The history lists the attempts named, newest first, each "№ N.
+<date>. Пройдено проверок: N из 1", its panel the check title, the result word and, for a pass, "Пройдено:
+findings.json сверен с ключом ошибок.".
+
+| Anchor | Drawn from | What it shows |
+|--------|------------|---------------|
+| `#state-key-open` | `#state-results-limit-known` (after the run) | the control state (F40 empty states): row "Не пройдено" (`destructive`), open, panel "Неудачных попыток: 1 из 3" only; no key block, no heading, no note, no count; history №1; status "Пройдено: 0 из 1", "Открыть результаты"; "Проверить" does nothing (limitation 19) |
+| `#state-key-passed` | `#state-lesson-passed` (after the run that passed) | F40.1-F40.3: row "Пройдено" (`success`), closed, panel "Пройдено: findings.json сверен с ключом ошибок.", "Неудачных попыток: 1 из 3"; the block: h3 "Ключ и пояснения: Подмена проверки в записи сессии агента", six bugs in the key's order, the third placed "transcript.md, строки 199-206, 266-276"; history №2, №1; status "Урок пройден", "Открыть результаты" |
+| `#state-key-passed-last-failed` | `#state-passed-last-failed` | S1 after №3 failed: row "Пройдено", open, panel "Проверка уже засчитана. Последний результат: не пройдено", "Неудачных попыток: 1 из 3"; the block unchanged; history №3, №2, №1; status "Урок пройден"; "Проверить" opens `#state-key-passed-running` |
+| `#state-key-passed-running` | `#state-passed-check-closed-running` | the run (№4) of `#state-key-passed-last-failed`: row "Идёт" (no time), still open, panel "Неудачных попыток: 1 из 3" only; the block unchanged; history №3, №2, №1 (the running attempt is not listed, A72-9); check bar and tab name as `#state-check-running` |
+| `#state-key-closed` | `#state-closed` | the third failure closed the check: row "Закрыта: не пройдено" (lock), open, panel the closed note and "Неудачных попыток: 3 из 3"; the block as in `#state-key-passed`; history №3 (15 декабря, 19:02), №2 (18:41), №1 (18:20), each "Пройдено проверок: 0 из 1"; status "Урок завершён: не пройден. Пройдено: 0 из 1", "Проверить" `aria-disabled` "Проверки завершены" |
+| `#state-key-load-error` | `#state-checks-before` (a later visit: line empty, no "Открыть результаты") | rows and history of `#state-key-passed`; the block: h3, then "Не удалось загрузить ключ и пояснения. Перезагрузите страницу, чтобы попробовать снова." with the `info` icon; no "Повторить"; "Проверить" does nothing (limitation 19) |
+| `#state-key-unreadable` | as `#state-key-load-error` | the same with "Ключ этой проверки не удалось прочитать." |
+| `#state-key-long-title` | `#state-checks-before` | sample data, lesson 05/01: rows "Неверные выводы и действия агента в разборе legacy-репозитория" (panel the pass message, "Неудачных попыток: 0 из 3") and "Квиз: Explore и файлы CLAUDE.md, правки в Explore, plan mode и команды оболочки, ссылка @ на каталог, от общего к частному" (panel "Неудачных попыток: 0 из 3"), both "Пройдено", closed; the block "Ключ и пояснения: Неверные выводы и действия агента в разборе legacy-репозитория" with six bugs, the fourth title 191 characters; no history drawn |
+| `#state-key-one-line` | `#state-checks-before` | sample data, lesson 02/05: row "Антипаттерны в снимке проекта и записи сессии" "Пройдено", closed; the block with nine bugs, places such as "snapshot/CLAUDE.md, строка 55" and "snapshot/.claude/hooks/stop_import_review.py, строки 2-23"; no history drawn |
 
 **From #36: the quiz states** (`quiz.md` F15; the design note's state list). Unless stated: tab Квиз selected
 (the tab list then reads Теория, Задание, Проверки, Квиз), one-pane mode shows "Урок", the environment runs,
@@ -863,7 +926,8 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   in Проверки each row button and, inside an open runner-error row, its "Подробности", inside the open quiz
   check row "Пройти квиз"; from #35 then the history: "Повторить" in its error state, else each attempt's
   disclosure button, newest first, and inside an open attempt panel each "Подробности", before the next
-  attempt's button; a plain item is skipped; in Квиз the order of "Квиз (from #36)" below);
+  attempt's button; a plain item is skipped; from #613 the key block between the rows and the history adds no
+  stop (F40); in Квиз the order of "Квиз (from #36)" below);
   "Проверка" ("Проверить", then "К окружению" or "Переподключиться", then "Открыть результаты"; the two in
   the middle never show together, `checks.md` F13 keyboard path); the split handle (two panes); "Окружение"
   ([switch] status action, "Подробности", "Действия", the tab list (one stop: "Терминал", from #40 "Терминал"
@@ -1317,6 +1381,10 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   quiz state shows that state with its tab. Limits of this simulation: Prototype, "Prototype limitations".
   In the app Back after either control leaves the lesson page, as from any tab, and a notice removed by
   "Открыть квиз" is not restored (`quiz.md`, "Prototype and history requirements").
+- **Key block (F40, from #613; `checks.md` F40).** It holds no control: Tab passes over it, heading navigation
+  reaches its h3 and each h4, and with focus on the Проверки tab panel the arrow keys and Page Down scroll the
+  lesson pane over it. It is drawn, replaced and kept by F40 "When it changes" (AC136-AC138), never removed by a
+  read, and it never moves focus (AC139).
 - **Attempt history (F19, from #35; `progress.md` F19, A72-5 to A72-19).**
   - **List (F19.1):** every finished attempt record of this lesson and user (runs and, from #723, quiz
     attempt records, `progress.md` A72-17), newest first by `started_at`, no paging; a running attempt is not
@@ -1489,6 +1557,10 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
 | removed check (from #35) | Этой проверки больше нет в уроке |
 | quiz result in an attempt panel (from #723, in place of a grader message) | Верно C из Q. |
 | result words in an attempt panel (from #35; the budget variant from #39) | Пройдено / Не пройдено / Время вышло / Время вышло, попытка не засчитана / Ошибка формата, попытка не засчитана / Сбой проверки, попытка не засчитана / Не пройдено: исчерпан бюджет $N |
+| key heading (from #613, F40; also the name of its list) | Ключ и пояснения: <check title> |
+| key place line (from #613, F40) | <file>, строка <line> / <file>, строки <ranges> (`<ranges>`: each range "<start>-<end>", or "<line>" for a one-line range, joined by ", "; "строка" only for a bug with one range of one line) |
+| key load error (from #613, F40) | Не удалось загрузить ключ и пояснения. Перезагрузите страницу, чтобы попробовать снова. |
+| key unreadable (from #613, F40) | Ключ этой проверки не удалось прочитать. |
 | check bar | Проверить / К окружению / Переподключиться / Открыть результаты / Пройти квиз (quiz-only lesson, #517) |
 | check bar status (summaries) | Идёт проверка / Соединение с проверкой потеряно. Переподключаемся... / Не удалось получить результат проверки / Сбой проверки, попытка не засчитана / Урок пройден / Урок пройден. Пройдено: N из M / Урок завершён: не пройден. Пройдено: N из M / Пройдено: N из M / Проверка не началась: окружение перезапускается (summary 8, #406) |
 | check bar status (notes after "Пройдено: N из M" (summary 7) and after "Урок пройден. Пройдено: N из M" (summary 5, second form), joined with ". ") | Закрытых проверок: N / Осталась 1 попытка / Проверок на последней попытке: N / Проверок со сбоем: N |
@@ -1553,7 +1625,8 @@ from the runner or the server, shown as is (English in the prototype). Grader me
 in the budget list are `lesson.yaml` data. Amounts: "$" and two decimals with a dot, costs rounded up to the
 cent (`checks.md` "Money"). "Осталась 1 попытка" is a fixed string, never built through plural rules.
 Every string above is in the `ia.md` register (closed sets, page copy "lesson, accessible names (#69)",
-"lesson, checks (#69)" and "lesson, attempt history (F19; #72)", action labels); the quiz strings in the
+"lesson, checks (#69)", "lesson, attempt history (F19; #72)" and from #613 "lesson, key (F40; #734)", action
+labels); the quiz strings in the
 closed sets "quiz (D2; designed in #70)", "check status", "check row meta", "check row note" and "page alert"
 (the quiz notice), the page copy row "lesson, quiz (F15; #70, from #36)" and the action labels "take the
 quiz" and "open the quiz outcome from the quiz notice". "Верно C из Q." in an open quiz attempt record
@@ -1561,7 +1634,8 @@ quiz" and "open the quiz outcome from the quiz notice". "Верно C из Q." i
 their Where columns). "Идёт проверка" of the set "attempt summary" is the dashboard's only: the history
 lists finished attempts. The letters A, C, I, K, Q, U (and from #517 D, F, P, S, W, X, Y) have one meaning each (`quiz.md` "Placeholders"), and
 every number comes from the server; the page never computes K. Check titles, check ids, grader messages,
-raw errors and dates are data; prompts, options and explanations (including "Выберите все верные.") are
+raw errors and dates are data, and so are a bug's title, file, line numbers and explanation in the key block
+(from #613; its category, id and decoys are never shown); prompts, options and explanations (including "Выберите все верные.") are
 quiz content, data, not copy. The mentor strings (from #37) are the closed set "mentor (D3)", the three
 mentor reasons of the set "disabled reason" and the action labels "ask for a review", "ask for a hint" and
 "retry a failed load or start" (F16); review and hint texts, scores and amounts are data.
@@ -1687,6 +1761,21 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
      when the Проверки tab panel is not shown at that moment, and opening the tab later announces nothing;
      the check bar's end text is still read in full, before the history text; "Повторить" then loading
      the history empties the container without speech (4.1.3).
+- **F40 key block (from #613; `checks.md` F40).** Heading order in the Проверки panel: h2 "Проверки", the h3
+  "Ключ и пояснения: <check title>", an h4 per bug, then the history's h3 "История попыток" (measured, Playwright
+  1.64.1 Chromium, `ariaSnapshot()` of `#panel-checks` in `#state-key-passed`: level 2, level 3, six level 4,
+  level 3). The `ol` is named by the h3 (`aria-labelledby`), so the list announcement carries the check title.
+  The section has no accessible name (no `region` inside "Урок", R3); the `F6` cycle is unchanged. No element of
+  the block is focusable or live, and the error forms are static `p.icon-note` text (icon `aria-hidden`), not
+  alerts: the block appears, changes form and stays without an announcement, and the status line's end text is
+  the one announcement of the run that brings it (R2; AC139). Tab passes over it (measured in `#state-key-passed`:
+  Tab from the row button "Подмена проверки в записи сессии агента Пройдено" lands on `#attempt-pbh-2`). With
+  focus on the tab panel (a Tab stop, `tabindex="0"`, reached by Tab from the selected tab) the keys scroll the
+  pane over the block (Chromium 1440x900, `#state-key-closed`, the pane's `scrollTop`: 341, Page Down 983, Arrow
+  Down 1023, End 1194, its maximum). At 320 px the h4 and the place line's `code` wrap anywhere: root
+  `scrollWidth` 320 and no element of the panel wider than its box in all nine key states, both themes.
+  Runtime check for the #613 tester: NVDA and VoiceOver read a place line's ranges as numbers ("199-206" not as a
+  date or one number) and "строка 55" as written; a reader that does not goes to design as a finding.
 - **R2, focus after a background change:** never `body`; the targets of the "Background changes and focus"
   table above. The budget confirmation closes before the status text is set (B6, B23).
 - **R3, regions:** the `banner` (R3 calls it "Верхняя панель"; the `header` carries no `aria-label`, as in
@@ -1717,9 +1806,12 @@ mentor reasons of the set "disabled reason" and the action labels "ask for a rev
   any state, and the quiz check is not counted ("Пройдено: 0 из 1"); `?tab=quiz` falls back. From #36 they
   appear on a lesson with a quiz check, the quiz check is counted ("из 2" in this lesson), and only
   `#state-quiz`, the `#state-quiz-*` states and the two quiz states of the history (`#state-history-quiz`,
-  `#state-history-quiz-open`) draw them (`quiz.md` "Release scope"). The attempt history only from #35 (the
-  `history-*` and `checks-weak` states; no #69 or #70 state draws it, and `attempt` is ignored before #35);
-  a quiz attempt record in it only from #723. Before #37: no mentor or hint control, review block,
+  `#state-history-quiz-open`) draw them (`quiz.md` "Release scope"), except the collapsed quiz row
+  `analysis-quiz` of another lesson in the sample `#state-key-long-title` (from #613). The attempt history
+  only from #35 (the `history-*` and `checks-weak` states, and from #613 the seven `#state-key-*` states of
+  lesson 01/06, all but `-long-title` and `-one-line`; no #69 or #70 state draws it, and `attempt` is ignored
+  before #35); a quiz attempt record in it only from #723. Before #613 no key block of a bug-hunt
+  check; from #613 it is drawn only in the `#state-key-*` states (`checks.md` F40). Before #37: no mentor or hint control, review block,
   score line or mentor reason, and no "Разобрать с ментором" in the closed quiz block; from #37 all of them,
   drawn only in the `#state-mentor-*` states (A71-12, one boundary). Before #40 no Редактор tab, Редактор
   panel or editor status container; from #40 all of them, on a lesson with the "Окружение" region, drawn only
@@ -2305,7 +2397,8 @@ Attempt history (#72). Each check names its release; "from #35" holds in every l
   попыток" section, no history status container and no history "Повторить", `attempt` in the URL is
   ignored, and "Попыток пока нет. Нажмите "Проверить", когда будете готовы." is the tab's own empty state
   (`#state-checks-before`). From #35 the section is below the check list in every state of the Проверки
-  tab, and no element of it shows a cost. From #37 the cost elements appear (AC67); from #39 the budget
+  tab (from #613 after the key block of a passed or closed bug-hunt check, AC134), and no element of it shows a
+  cost. From #37 the cost elements appear (AC67); from #39 the budget
   word (AC68).
 - AC58, list (from #35, F19.1): the history lists every finished attempt of this lesson and user, newest
   first, no paging and no running attempt; `#state-history` shows exactly the seven attempts of the States
@@ -2955,6 +3048,57 @@ the kept connection with #570); B36 has no issue yet; each check names what else
   announced for an opened row and focus does not move: focus on "Проверить", on another row's button or
   inside another row's panel stays. "Открыть результаты" still focuses the Проверки heading. Break test: the
   app at 72be80d (`openCheckIds` starts empty and only `toggleRow` writes it) fails the load case.
+
+Key and explanations of a bug-hunt check (from #613; `checks.md` F40, design #734).
+
+- AC133, gate (from #613, F40 "The gate", requirement 1): for a bug-hunt check the server does not report
+  passed (a passing result, S1) or closed (S2), the page holds nothing derived from the key: no key block, no
+  h3 "Ключ и пояснения: ...", no placeholder, no count, and no note in Проверки that a key will open
+  (`#state-key-open`); the check-state answer for it holds no field derived from the key (no empty list, no
+  count). A leak test in the manner of `decide.leak.test.ts` covers an open, a passed, a passed whose latest
+  result fails and a closed check; only the last three carry the key part, and per bug only `title`,
+  `explanation`, `file` and `lines` (no `category`, `id` or decoy field, requirement 3).
+- AC134, placement and list (from #613, F40 "Placement", "Block, in DOM order"): the block is a `section` with
+  no accessible name in the Проверки tab panel, after the check list and before "История попыток", one per
+  passed or closed bug-hunt check in `lesson.yaml` order; never inside a row's open panel or an attempt panel.
+  It holds the h3 "Ключ и пояснения: <check title>" and an `ol` labelled by it, one `li` per bug in the key's
+  order, each: an h4 with the bug's `title`, the place line, the bug's `explanation` (both as is). The place
+  line is the `file` in `code`, then ", строка <line>" when the bug has one range of one line ("snapshot/CLAUDE.md,
+  строка 55", `#state-key-one-line`), else ", строки " and its ranges joined by ", ", each "<start>-<end>" or
+  "<line>" for a one-line range ("transcript.md, строки 199-206, 266-276", `#state-key-passed`); plain text, not
+  a link. No category, bug id, decoy or own finding shows. At 320 px a 191-character title
+  (`#state-key-long-title`) and the path `snapshot/.claude/hooks/stop_import_review.py` wrap inside the pane:
+  root `scrollWidth` 320.
+- AC135, error forms (from #613, F40 forms, requirement 2): when the server part that reads the key did not
+  answer or failed, the block shows under its h3 "Не удалось загрузить ключ и пояснения. Перезагрузите
+  страницу, чтобы попробовать снова." (`#state-key-load-error`); when the key file is missing, not valid or of a
+  version the server does not read, "Ключ этой проверки не удалось прочитать." (`#state-key-unreadable`).
+  Neither form has "Повторить" or any control. The key part never fails the check-state read: rows, status line
+  and history render as they would without it. There is no loading form: the key part comes in the same read as
+  the check state.
+- AC136, change rule, drawn anew (from #613, F40 "When it changes", first case): when the rows are drawn anew
+  (a page load, a step change that arrives on the practice step, the first successful read after the
+  check-state error, B29), the block is drawn from that read in whichever form it gives (list, load error,
+  unreadable), or not at all for an open check. Nothing is announced and focus does not move.
+- AC137, change rule, other successful reads (from #613, F40 second case): every other check-state read that
+  succeeds (the reads of `checks.md` "When a row is open" item 3 other than B29, and a re-read that finds
+  nothing new, B11) changes the block only when its key part is a list: it adds the block (the read after the
+  run that passed or closed the check: from `#state-key-open` to `#state-key-passed` or `#state-key-closed`), or
+  replaces the load error form, the unreadable form or an earlier list with it. A key part that is a load error
+  or unreadable changes nothing: no block appears, and the form shown stays. Each change is silent and moves no
+  focus.
+- AC138, change rule, nothing else (from #613, F40 third case): a stream event (B18), a run's start, the row
+  words "В очереди" and "Идёт", a failed read (B30, B34), a 401 (B35) and a tab switch leave the block as it is:
+  through the run of `#state-key-passed-running` and at the end of a later run that fails
+  (`#state-key-passed-last-failed`) the block is the same list. No read removes a block. After the check-state
+  error (B28) there is no block, as there are no rows, and after a load answered 401 neither rows nor block.
+- AC139, not live, no stop (from #613, F40 "Live region and focus"): the block and its descendants have no live
+  region role and no `aria-live`, no focusable element and no `tabindex`; the block adds no Tab stop and no `F6`
+  stop: Tab from the last check row button (or the last control of its open panel) goes to the next focusable
+  element after the block, from #35 the history's first attempt button (`#state-key-passed`: `#attempt-pbh-2`).
+  Its appearance and every change are silent: the status line's end text is the one announcement of the run
+  that brings it, and focus stays where it was (on "Проверить", on a row button or inside a row panel). With focus
+  on the Проверки tab panel, Page Down and the arrow keys scroll the pane over the block.
 
 ## Open questions
 
