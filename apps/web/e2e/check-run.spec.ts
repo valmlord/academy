@@ -7,6 +7,7 @@ import {
   type WebSocketRoute,
 } from "@playwright/test";
 import { STREAM_OUTCOME_MS } from "../lib/check-bar/machine";
+import type { StartCheckResult } from "../lib/check-run/start-entry";
 import {
   checkMaintenanceStatus,
   checkResultPendingReason,
@@ -19,7 +20,6 @@ import {
   lessonPassedStatus,
   openResultsLabel,
   reconnectLabel,
-  restartEnvironmentLabel,
   sessionExpiredMessage,
   signInAgainFirstReason,
   signInAgainLabel,
@@ -33,6 +33,7 @@ import { CLOSE_CODE } from "../lib/terminal/protocol";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
   ACTION_TIMEOUT_MS,
+  answerNextStart,
   CHECK_RUN_TIMEOUT_MS,
   CHECK_STREAM_URL,
   checkRegion,
@@ -62,8 +63,6 @@ import { repoCourse } from "./course";
 import { createConfirmedUser, signInByApi, type TestUser, useOwnBucket } from "./fixtures";
 import { passQuiz } from "./quiz-pass";
 import {
-  actionsTrigger,
-  ENVIRONMENT_START_TIMEOUT_MS,
   environmentRegion,
   expectOutputRow,
   pathOf,
@@ -79,7 +78,7 @@ import {
 // needs the pass (ADR-0015), so a second run on the same stack meets new users and is safe. The visibility tests
 // override `document.hidden` and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
 // The check bar state tests (#467) also move the work dir of the lesson's workspace away and back, close the page's
-// terminal socket, and restart the environment from a second tab.
+// terminal socket, and answer one start with the maintenance refusal.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 // In order in one worker, because the command check stays passed once the last test passed it. Not "serial", which would
@@ -143,6 +142,14 @@ async function failRunInAnotherTab(context: BrowserContext): Promise<void> {
 // grader cannot start. The counter's number differs the same way; the limit is the lesson's.
 const FAILED_ROW_WORD = new RegExp(`${checkStatusWords.failed}|${checkStatusWords.formatError}`);
 const COUNTER = new RegExp(`^${failedAttemptsCounter(0, 10).replace("0", "\\d+")}$`);
+// The start's refusal while a restart or reset holds the lesson's maintenance mark (lib/check-run/start.ts).
+const MAINTENANCE_ANSWER = {
+  kind: "start-failed",
+  reason: "environment-maintenance",
+} satisfies StartCheckResult;
+// 5 s past the stub's route.fetch timeout (ACTION_TIMEOUT_MS), so a fetch timeout is recorded as a stub error first.
+// The extra time covers the body check before the fetch and response.text() and route.fulfill after it.
+const STUB_OUTCOME_TIMEOUT_MS = ACTION_TIMEOUT_MS + 5_000;
 
 interface OpenRow {
   row: Locator;
@@ -366,12 +373,14 @@ test("E-check-runner-error: a run whose work dir is gone ends as a runner error 
     "the run button through a whole run keeps the selected tab and ?tab= (AC18)",
   ).toEqual(tabsBeforeRun);
   await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
-  await expectRunButtonHitAtEverySize(page, "summary 4, a runner error");
+  // Before the size sweep: the terminal sends its resize 100 ms after the sweep restores the viewport, and the shell's
+  // redraw on that resize can overwrite the output row of a command typed right after it.
   await expectOutputRow(
     page,
     `mv ${WORK_DIR_AWAY} ${WORK_DIR} && echo work-moved-back`,
     "work-moved-back",
   );
+  await expectRunButtonHitAtEverySize(page, "summary 4, a runner error");
 
   // A renewal may have opened a later socket, so the last pair is the live one. The page reads the 4002 as the
   // environment stopped; the shell survives a close from the client side.
@@ -398,103 +407,51 @@ test("E-check-runner-error: a run whose work dir is gone ends as a runner error 
   ).toEqual(tabsBeforeToEnvironment);
 });
 
-// 1005 and 1006 are reserved: an endpoint never sends them in a close frame (RFC 6455 section 7.4.1). For them, and
-// for a close with no code, the page gets a close with no code.
-const UNSENT_CLOSE_CODES: ReadonlySet<number> = new Set([1005, 1006]);
-
-/** Passes a close from the server on to the page. */
-async function forwardClose(
-  route: WebSocketRoute,
-  code: number | undefined,
-  reason: string | undefined,
-): Promise<void> {
-  if (code === undefined || UNSENT_CLOSE_CODES.has(code)) {
-    await route.close();
-    return;
-  }
-  await route.close({ code, reason });
-}
-
-test("E-check-maintenance: a press while another tab restarts the environment is refused with summary 8 and keeps the selected tab and the run button in view (AC13, AC1, AC18, B32)", async ({
+test("E-check-maintenance: a press answered environment-maintenance shows summary 8 only and keeps the selected tab and the run button in view (AC13, AC1, AC18, B32)", async ({
   page,
-  context,
 }) => {
-  // Tab A's workspace start and tab B's restart may each take the 120 s PUT timeout.
-  test.setTimeout(360_000);
-  // The service closes a session with 4002 only while it stops the container, and the web stops it only after it set
-  // the maintenance mark, so tab A's 4002 shows that the mark is set. With a close handler Playwright no longer
-  // passes the server's close on, so tab A's terminal still reads running and its run button stays enabled; any
-  // other close is passed on by hand.
-  let isStopped = false;
-  await page.routeWebSocket(/\/api\/terminal\/socket/, (route) => {
-    const server = route.connectToServer();
-    server.onClose(async (code, reason) => {
-      if (code === CLOSE_CODE.environmentStopped) {
-        isStopped = true;
-        return;
-      }
-      await forwardClose(route, code, reason);
-    });
-  });
+  // The stub answers the start, so nothing here depends on when a restart's maintenance mark is released (#673). The
+  // server half, a start refused while the mark is set, is covered by check-run-start.int.test.ts,
+  // check-start-action.int.test.ts and environment-lock.int.test.ts.
+  const stub = await answerNextStart(page, lesson, MAINTENANCE_ANSWER);
   await page.goto(`${pathOf(lesson)}?tab=task`);
   await waitUntilRunnable(page);
+  // A connecting terminal already counts as runnable; only the shell's output proves that the attach, and the agent
+  // key read a fresh attach issues, were issued, so the settle below waits for their answers too.
   await waitForShell(page);
+  await stub.settle();
+  await recordStatusLine(page);
+  const tabs = await lessonTabState(page);
+  expect(tabs.tabParam).toBe("task");
+  // Right before the click, which issues the start in the press, so the start is the first action after the arm.
+  stub.arm();
 
-  const other = await context.newPage();
-  try {
-    await useOwnBucket(other);
-    // A socket with no server behind it, so tab B never attaches and never takes tab A's terminal over.
-    let otherSockets = 0;
-    await other.routeWebSocket(/\/api\/terminal\/socket/, () => {
-      otherSockets += 1;
-    });
-    await other.goto(pathOf(lesson));
-    await actionsTrigger(other).click();
-    const restart = other.getByRole("menuitem", { name: restartEnvironmentLabel });
-    // A connecting terminal counts as running, so the item enables once tab B's start answered.
-    await expect(restart).not.toHaveAttribute("aria-disabled", "true", {
-      timeout: ENVIRONMENT_START_TIMEOUT_MS,
-    });
-    await recordStatusLine(page);
-    const tabs = await lessonTabState(page);
-    expect(tabs.tabParam).toBe("task");
+  await runButton(page).click();
 
-    await restart.click();
-    // Read after the click: before it, tab B's machine may still open a socket on its own reconnect timer. The
-    // restart releases the connection and clears that timer in the click handler, so from here a new socket comes
-    // from the restart's answer.
-    const socketsAtRestart = otherSockets;
-    await expect
-      .poll(() => isStopped, {
-        intervals: [10],
-        timeout: ACTION_TIMEOUT_MS,
-        message: "the service closed tab A's terminal with 4002",
-      })
-      .toBe(true);
-    await runButton(page).click();
-
-    // A granted start would have shown checkRunningStatus first.
-    await expect(statusLine(page)).toHaveText(checkMaintenanceStatus, {
-      timeout: ACTION_TIMEOUT_MS,
-    });
-    expect(await shownTextValues(page)).toEqual([checkMaintenanceStatus]);
-    await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
-    expect(
-      await lessonTabState(page),
-      "the run button press refused for maintenance keeps the selected tab and ?tab= (AC18)",
-    ).toEqual(tabs);
-    await expectRunButtonHitAtEverySize(page, "summary 8, a restart in another tab");
-    // So that the next test meets no restart under way.
-    await expect
-      .poll(() => otherSockets, {
-        message: "tab B opened a terminal socket after the restart answered",
-        timeout: ENVIRONMENT_START_TIMEOUT_MS,
-      })
-      .toBeGreaterThan(socketsAtRestart);
-  } finally {
-    await other.close();
-  }
+  // Waits on an answer or an error, so a failed stub reaches the errors assert below, whose output names it. A failed
+  // abort adds a second error, hence greater than 0 rather than 1.
+  await expect
+    .poll(() => stub.handled() + stub.errors.length, {
+      message: "the stub answered or failed the armed start",
+      timeout: STUB_OUTCOME_TIMEOUT_MS,
+    })
+    .toBeGreaterThan(0);
+  // String() prints "StartStubError: <message>"; a wrapped throw's message holds the first line of its text.
+  expect(stub.errors.map(String), "the start stub recorded no error").toEqual([]);
+  expect(stub.handled(), "the armed start was answered by the stub once").toBe(1);
+  // A granted start would have shown checkRunningStatus first.
+  await expect(statusLine(page)).toHaveText(checkMaintenanceStatus, {
+    timeout: ACTION_TIMEOUT_MS,
+  });
+  expect(await shownTextValues(page)).toEqual([checkMaintenanceStatus]);
+  await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
+  await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
+  expect(
+    await lessonTabState(page),
+    "the run button press refused for maintenance keeps the selected tab and ?tab= (AC18)",
+  ).toEqual(tabs);
+  await expectRunButtonHitAtEverySize(page, "summary 8, a start refused for maintenance");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 // Last: the command check stays passed, and with the quiz passed in beforeAll so does the lesson. ci.yml finds this

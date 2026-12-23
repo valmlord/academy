@@ -1,6 +1,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Locator, type Page, type ViewportSize } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+  type ViewportSize,
+} from "@playwright/test";
+import type { StartCheckResult } from "../lib/check-run/start-entry";
 import {
   checkRegionHeading,
   checksPassedStatus,
@@ -325,6 +333,202 @@ export async function showUntilReadApplied(page: Page, reads: CheckStateReads): 
       { message: "check-state reads after the tab was shown", timeout: ACTION_TIMEOUT_MS },
     )
     .toBeGreaterThanOrEqual(2);
+}
+
+/**
+ * A check of the start stub failed, or route.fetch, response.text() or route.fulfill threw (wrapped, with the first
+ * line of the throw's text in the message), so the stub aborted the armed server action instead of passing it on.
+ * A throw of that abort is wrapped the same way.
+ */
+export class StartStubError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "StartStubError";
+  }
+}
+
+// Outside the lesson slug grammar `[a-z0-9]+(?:-[a-z0-9]+)*` (lesson-schema), so no lesson can ever carry this id and
+// the forwarded action can never reach a real lesson. For the start, lookupWorkspaceKey answers `failed` before any
+// write or launch.
+const UNKNOWN_LESSON_ID = "E2E_no_such_lesson";
+// `satisfies`, so a renamed result kind breaks typecheck rather than the e2e.
+const HARMLESS_ANSWER = { kind: "failed" } satisfies StartCheckResult;
+const CHECK_INTERVAL_MS = 100;
+// Consecutive checks with no action in flight before the page counts as settled, as in practice-locked.spec.ts.
+const QUIET_TICKS = 5;
+
+export interface StartStub {
+  /** Waits until no server action of the page has been in flight on `QUIET_TICKS` checks in a row. */
+  settle(): Promise<void>;
+  /** The stub takes the next server action of the page; every later one goes through. */
+  arm(): void;
+  /** Armed server actions answered with the stub's answer. */
+  handled(): number;
+  /** Why the stub aborted the armed server action, and any error of that abort. */
+  errors: unknown[];
+}
+
+function isServerAction(request: Request, lesson: RepoLesson): boolean {
+  return (
+    request.method() === "POST" &&
+    new URL(request.url()).pathname === pathOf(lesson) &&
+    request.headers()["next-action"] !== undefined
+  );
+}
+
+/** Listeners, not a route, so the count changes no request and cannot hide or delay one. */
+function trackActionsInFlight(page: Page, lesson: RepoLesson): () => number {
+  const inFlight = new Set<Request>();
+  page.on("request", (request) => {
+    if (isServerAction(request, lesson)) inFlight.add(request);
+  });
+  const settled = (request: Request): void => {
+    inFlight.delete(request);
+  };
+  page.on("requestfinished", settled);
+  page.on("requestfailed", settled);
+  return () => inFlight.size;
+}
+
+async function settleActions(inFlight: () => number): Promise<void> {
+  let quietTicks = 0;
+  await expect
+    .poll(
+      () => {
+        quietTicks = inFlight() === 0 ? quietTicks + 1 : 0;
+        return quietTicks;
+      },
+      {
+        message: "no server action of the page in flight on consecutive checks",
+        timeout: ACTION_TIMEOUT_MS,
+        intervals: [CHECK_INTERVAL_MS],
+      },
+    )
+    .toBeGreaterThanOrEqual(QUIET_TICKS);
+}
+
+/**
+ * Guards only against the zero- and three-argument actions: eleven actions of the lesson page take
+ * `(courseId, lessonId)`, so this does not tell the start from them.
+ */
+function isLessonArguments(postData: string | null, lesson: RepoLesson): boolean {
+  if (postData === null) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(postData);
+  } catch {
+    // A body that is not JSON is not the two arguments; the caller names it in its error.
+    return false;
+  }
+  return (
+    Array.isArray(parsed) &&
+    parsed.length === 2 &&
+    parsed[0] === lesson.view.courseId &&
+    parsed[1] === lesson.view.id
+  );
+}
+
+function firstLine(text: string): string {
+  return text.split("\n", 1)[0] ?? "";
+}
+
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
+/**
+ * Sends the action on for an unknown lesson and puts `answer` in place of the harmless answer it gets, so the reply
+ * keeps Next's real framing and headers.
+ */
+async function answerArmedAction(
+  route: Route,
+  lesson: RepoLesson,
+  answer: StartCheckResult,
+): Promise<void> {
+  const postData = route.request().postData();
+  if (!isLessonArguments(postData, lesson)) {
+    throw new StartStubError(
+      `the armed server action's body was \`${String(postData)}\`, not the two lesson arguments ` +
+        `[${lesson.view.courseId}, ${lesson.view.id}]`,
+    );
+  }
+  const response = await route.fetch({
+    postData: JSON.stringify([lesson.view.courseId, UNKNOWN_LESSON_ID]),
+    timeout: ACTION_TIMEOUT_MS,
+  });
+  const text = await response.text();
+  const harmless = JSON.stringify(HARMLESS_ANSWER);
+  const count = occurrences(text, harmless);
+  if (count !== 1) {
+    throw new StartStubError(`the fetched answer held ${harmless} ${count} times, not once`);
+  }
+  // The new body has another length, and fulfill keeps a given content-length instead of counting the body.
+  const headers = Object.fromEntries(
+    Object.entries(response.headers()).filter(([name]) => name.toLowerCase() !== "content-length"),
+  );
+  await route.fulfill({
+    response,
+    body: text.replace(harmless, JSON.stringify(answer)),
+    headers,
+  });
+}
+
+/**
+ * Answers the first server action of the lesson page after `arm()` with `answer`, built from the real answer of the
+ * same action for an unknown lesson. Call it before `page.goto`, so the tracker sees every action of the page.
+ */
+export async function answerNextStart(
+  page: Page,
+  lesson: RepoLesson,
+  answer: StartCheckResult,
+): Promise<StartStub> {
+  const inFlight = trackActionsInFlight(page, lesson);
+  let isArmed = false;
+  let handled = 0;
+  const errors: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === pathOf(lesson),
+    async (route) => {
+      if (!isArmed || !isServerAction(route.request(), lesson)) {
+        await route.fallback();
+        return;
+      }
+      isArmed = false;
+      try {
+        await answerArmedAction(route, lesson, answer);
+        handled += 1;
+      } catch (error: unknown) {
+        // Reached by a failed check and by any throw of route.fetch, response.text() or route.fulfill. Aborted, never
+        // continued: continuing would send the real start, which would be granted and count an attempt.
+        // Only the first line and no `cause`: Playwright's message goes on with a call log of every request header,
+        // and the armed action's headers carry the test user's session cookie, which must not reach the CI log.
+        errors.push(
+          error instanceof StartStubError
+            ? error
+            : new StartStubError(
+                `the armed server action could not be fetched or answered: ${firstLine(String(error))}`,
+              ),
+        );
+        await route
+          .abort()
+          .catch((abortError: unknown) =>
+            errors.push(
+              new StartStubError(
+                `the armed server action could not be aborted: ${firstLine(String(abortError))}`,
+              ),
+            ),
+          );
+      }
+    },
+  );
+  return {
+    settle: () => settleActions(inFlight),
+    arm: () => {
+      isArmed = true;
+    },
+    handled: () => handled,
+    errors,
+  };
 }
 
 export interface HeldStreams {
