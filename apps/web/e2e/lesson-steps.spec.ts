@@ -5,6 +5,7 @@ import {
   breadcrumbLabel,
   environmentCreatingStatus,
   environmentRegionHeading,
+  environmentStartingStatus,
   moduleLessonsHeading,
   moduleNavigationLabel,
   openCourseLabel,
@@ -65,12 +66,45 @@ const QUIZ_ONLY_LESSON_ID = "ccd-exam-format";
 const LAST_LESSON_ID = "ccd-mock-exam-b";
 // Any text in the attempt id form, so the redirect must keep it.
 const ATTEMPT_ID = "0b0e7a52-3c3b-4b8e-9a8e-2f5d1c4e6a10";
+const ENVIRONMENT_STATUS_HISTORY_KEY = "__e2eEnvironmentStatusHistory";
+// The init script runs inside the page before any Playwright locator can, so it needs a CSS selector; the region
+// holds one status only (status-bar.tsx).
+const ENVIRONMENT_STATUS_SELECTOR = '#environment-pane [role="status"]';
+const CREATED_FROM_OPEN_KINDS: readonly string[] = ["starting", "creating", "running"];
+const CREATED_FROM_OPEN_MESSAGE =
+  "the first practice entry after a pass shows the starting copy, then the creating copy, then the running text";
 
 class StepSpecSetupError extends Error {
   constructor(needed: string) {
     super(`the repository course needs ${needed}`);
     this.name = "StepSpecSetupError";
   }
+}
+
+class EnvironmentStatusNotRecordedError extends Error {
+  constructor(received: unknown) {
+    super(
+      received === undefined
+        ? `no environment status history under window.${ENVIRONMENT_STATUS_HISTORY_KEY}; recordEnvironmentStatusFromOpen must run before page.goto`
+        : `malformed environment status history under window.${ENVIRONMENT_STATUS_HISTORY_KEY} (received ${describeHistoryValue(received)}); the recorder stores strings only`,
+    );
+    this.name = "EnvironmentStatusNotRecordedError";
+  }
+}
+
+// typeof null is "object", which would describe a null as if it were a record.
+function typeName(value: unknown): string {
+  return value === null ? "null" : typeof value;
+}
+
+function describeHistoryValue(value: unknown): string {
+  if (!Array.isArray(value)) return typeName(value);
+  const entries: readonly unknown[] = value;
+  const badIndex = entries.findIndex((entry) => typeof entry !== "string");
+  const length = `an array of length ${entries.length}`;
+  return badIndex === -1
+    ? length
+    : `${length} whose entry ${badIndex} is ${typeName(entries[badIndex])}`;
 }
 
 const lesson = (await repoLessons()).find((candidate) => candidate.view.id === LESSON_ID);
@@ -116,6 +150,68 @@ async function signUpFresh(page: Page): Promise<FreshUser> {
   trackLoadFailures(page);
   const user = await createConfirmedUser(page, address);
   return { user, address };
+}
+
+/**
+ * Records each new non-empty text of the environment status, from the start of every later document. The creating
+ * copy can last less than one poll gap of `toHaveText` (#714), so a live assertion misses it. An init script, not
+ * `page.evaluate` after `goto`: the pane is in the server HTML, and the peek can answer before `goto` returns.
+ */
+async function recordEnvironmentStatusFromOpen(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ key, selector }) => {
+      const history: string[] = [];
+      Reflect.set(window, key, history);
+      new MutationObserver(() => {
+        const text = document.querySelector(selector)?.textContent;
+        if (text === null || text === undefined || text === "" || text === history.at(-1)) return;
+        history.push(text);
+      }).observe(document, { childList: true, characterData: true, subtree: true });
+    },
+    { key: ENVIRONMENT_STATUS_HISTORY_KEY, selector: ENVIRONMENT_STATUS_SELECTOR },
+  );
+}
+
+async function environmentStatusHistory(page: Page): Promise<string[]> {
+  const value: unknown = await page.evaluate(
+    (key): unknown => Reflect.get(window, key),
+    ENVIRONMENT_STATUS_HISTORY_KEY,
+  );
+  if (
+    Array.isArray(value) &&
+    value.every((text: unknown): text is string => typeof text === "string")
+  ) {
+    return value;
+  }
+  throw new EnvironmentStatusNotRecordedError(value);
+}
+
+function startStatusKind(text: string, running: RegExp): string {
+  if (text.startsWith(environmentStartingStatus)) return "starting";
+  if (text.startsWith(environmentCreatingStatus)) return "creating";
+  if (running.test(text)) return "running";
+  return `unexpected: ${text}`;
+}
+
+function startStatusKinds(texts: readonly string[]): string[] {
+  const running = runningStatusPattern();
+  const kinds: string[] = [];
+  for (const text of texts) {
+    const kind = startStatusKind(text, running);
+    if (kind !== kinds.at(-1)) kinds.push(kind);
+  }
+  // Only up to the first running text: what follows depends on the socket's timing (a reconnect text, for one)
+  // and is not this claim; the running wait checks the final state.
+  const firstRunning = kinds.indexOf("running");
+  return firstRunning === -1 ? kinds : kinds.slice(0, firstRunning + 1);
+}
+
+async function expectCreatedFromOpen(page: Page): Promise<void> {
+  const history = await environmentStatusHistory(page);
+  expect(
+    startStatusKinds(history),
+    `${CREATED_FROM_OPEN_MESSAGE}; recorded ${JSON.stringify(history)}`,
+  ).toEqual([...CREATED_FROM_OPEN_KINDS]);
 }
 
 function rail(page: Page): Locator {
@@ -351,14 +447,15 @@ test("S-env: no environment on theory and quiz; the first practice entry after a
     await expect(environment, `no environment on ${step}`).toHaveCount(0);
   }
   await passQuiz(user.email, lesson);
+  await recordEnvironmentStatusFromOpen(page);
 
   await page.goto(stepPath("practice"));
 
-  await expect(environmentStatus(page)).toHaveText(new RegExp(`^${environmentCreatingStatus}`));
   // Anchored at both ends: the lost-folder note a quiz send's progress row would wrongly raise fails it.
   await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
+  await expectCreatedFromOpen(page);
 });
 
 test("S-gate: practice before a quiz pass shows the gate, and Открыть квиз lands on the quiz with the h1 focused", async ({

@@ -25,6 +25,7 @@ import {
   IdleWatcher,
 } from "@/lib/environment/idle";
 import { readScreenReaderMode, writeScreenReaderMode } from "@/lib/environment/screen-reader-mode";
+import { isSessionAlertShown, reportPressSessionExpired } from "@/lib/session-expiry";
 import {
   browserClock,
   type EnvironmentActions,
@@ -140,6 +141,9 @@ export function EnvironmentPanel({
   const frameRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const machineRef = useRef<TerminalMachine | null>(null);
+  // ia.md R2 "A press answered 401": whether the session alert showed at the last press the machine took, read at
+  // the press. A press the machine ignores keeps the reading of the press still waiting for its answer.
+  const isAlertShownAtActionRef = useRef(false);
   const terminalRef = useRef<PanelTerminal | null>(null);
   // Off on the server and on the first client render, so both render the same markup; the remembered value is
   // read after mount (D7). The ref holds the value the effects apply, the state only re-renders the menu.
@@ -205,7 +209,13 @@ export function EnvironmentPanel({
         return { cols: size.cols, rows: size.rows };
       },
       clock: browserClock,
-      onSessionExpired: () => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)),
+      // One event per 401: the press report for a press's own request (ia.md R2), which Notifications reads as the
+      // plain event plus the re-set when the alert showed at the press.
+      onSessionExpired: (isPressRequest) => {
+        if (isPressRequest)
+          reportPressSessionExpired({ isAlertShownAtPress: isAlertShownAtActionRef.current });
+        else window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      },
       onStatus: setStatus,
       onCheckRunning: (attemptId) => attachCheckRun?.(attemptId),
       // AC9: no status bar text and no retry; the page renders again from the server.
@@ -261,6 +271,9 @@ export function EnvironmentPanel({
   // (ia.md NV6, NV7).
   useEffect(() => {
     if (!isRunning) return;
+    // Read at the press. A continue the watcher ignores means it stopped, and a stopped watcher reports nothing, so
+    // no earlier reading needs keeping.
+    let isAlertShownAtContinue = false;
     const dispatchLater = (event: Event): void => queueMicrotask(() => window.dispatchEvent(event));
     const watcher = new IdleWatcher({
       actions,
@@ -278,10 +291,19 @@ export function EnvironmentPanel({
           );
         });
       },
-      onSessionExpired: () => dispatchLater(new Event(SESSION_EXPIRED_EVENT)),
+      onSessionExpired: (isPressRequest) => {
+        const report = isPressRequest ? { isAlertShownAtPress: isAlertShownAtContinue } : null;
+        queueMicrotask(() => {
+          if (report === null) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+          else reportPressSessionExpired(report);
+        });
+      },
     });
     const onVisibilityChange = (): void => watcher.setHidden(document.hidden);
-    const onContinue = (): void => watcher.continue();
+    const onContinue = (): void => {
+      isAlertShownAtContinue = isSessionAlertShown();
+      watcher.continue();
+    };
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener(IDLE_CONTINUE_EVENT, onContinue);
     // No visibilitychange fires for a tab that was already hidden, so the start is told.
@@ -294,9 +316,10 @@ export function EnvironmentPanel({
     };
   }, [isRunning, actions]);
 
-  // The gap counts from the session event's dispatch, which the machine makes right before it reports the status;
-  // counting from the moment the alert's text is set is #569's. A newer expired status arms it again, so the
-  // text comes later, never sooner.
+  // The gap counts from the session event's dispatch, which the machine makes right before it reports the status.
+  // After a press report that sets a shown alert again, the alert's text comes back two frames after that dispatch,
+  // so the status text can come up to two frames short of the gap: Notifications exposes no moment of the set text
+  // (a follow-up of #569). A newer expired status arms it again, so the text comes later, never sooner.
   useEffect(() => {
     if (!isBarStatusHeld) return;
     const timer = setTimeout(() => setBarStatus(status), statusTextGapMs);
@@ -319,8 +342,15 @@ export function EnvironmentPanel({
     setCheckEnvironment?.(checkEnvironment);
   }, [checkEnvironment, setCheckEnvironment]);
 
+  function press(run: (machine: TerminalMachine) => boolean): void {
+    const machine = machineRef.current;
+    if (machine === null) return;
+    const isAlertShown = isSessionAlertShown();
+    if (run(machine)) isAlertShownAtActionRef.current = isAlertShown;
+  }
+
   function act(): void {
-    machineRef.current?.act();
+    press((machine) => machine.act());
     // AC12: the action removes itself, so focus goes to the actions menu trigger, which every state keeps.
     actionsTriggerRef.current?.focus();
   }
@@ -359,8 +389,8 @@ export function EnvironmentPanel({
               status?.kind === "session-expired" && status.isMaintenanceUnauthenticated === true,
             )}
             isScreenReaderMode={isScreenReaderMode}
-            onRestart={() => machineRef.current?.restart()}
-            onReset={() => machineRef.current?.reset()}
+            onRestart={() => press((machine) => machine.restart())}
+            onReset={() => press((machine) => machine.reset())}
             onScreenReaderModeChange={changeScreenReaderMode}
             triggerRef={actionsTriggerRef}
           />

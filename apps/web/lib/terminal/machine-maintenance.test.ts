@@ -775,3 +775,222 @@ describe("kept connection while the call is pending (#570)", () => {
     expect(h.machine.status).toEqual(before);
   });
 });
+
+// ia.md R2 B37: the restart's or reset's own call, and the ticket after a call that answered running, are the
+// press's requests, so their 401 is reported as the press's; a 401 the call did not send is reported as no press.
+describe("the press report of a restart or reset (B37)", () => {
+  const UNAUTHENTICATED = { kind: "unauthenticated" } as const;
+  const CHECK_RUNNING = { kind: "check-running", runningAttemptId: "attempt-1" } as const;
+
+  /** Restart from running, then a drop: the backoff's try asks for a ticket that is still pending. */
+  async function toPendingTry(h: Harness): Promise<void> {
+    const old = await toRunning(h);
+    h.machine.restart();
+    old.closedBy(1006);
+    vi.advanceTimersByTime(1000);
+  }
+
+  /** The renewal's ticket answered 401: an expiry another request found, shown running. */
+  async function toRenewalExpired(h: Harness): Promise<void> {
+    await toRunning(h, RENEW_IN_MS);
+    vi.advanceTimersByTime(RENEW_IN_MS);
+    h.lastOpen().resolve(UNAUTHENTICATED);
+    await settle();
+  }
+
+  it.each([
+    {
+      name: "restart",
+      act: (h: Harness) => h.machine.restart(),
+      calls: (h: Harness) => h.restarts,
+    },
+    { name: "reset", act: (h: Harness) => h.machine.reset(), calls: (h: Harness) => h.resets },
+  ])(
+    "reports the press when the $name call answers unauthenticated with the connection kept (MM-R1)",
+    async ({ act, calls }) => {
+      const h = harness();
+      await toRunning(h);
+
+      act(h);
+      calls(h)[0]?.resolve(UNAUTHENTICATED);
+      await settle();
+
+      expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+    },
+  );
+
+  it("reports the press once when a try's 401 was held and the call answers unauthenticated (MM-R2)", async () => {
+    const h = harness();
+    await toPendingTry(h);
+    h.lastOpen().resolve(UNAUTHENTICATED);
+    await settle();
+
+    h.restarts[0]?.resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+  });
+
+  it("reports the press for a restart pressed from an expiry another request found (MM-R3)", async () => {
+    const h = harness();
+    await toRenewalExpired(h);
+
+    h.machine.restart();
+    h.restarts[0]?.resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.sessionExpired.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it("reports the press when the ticket after a restart that answered running answers unauthenticated (MM-R4)", async () => {
+    const h = harness();
+    await toRunning(h);
+    h.machine.restart();
+    h.restarts[0]?.resolve(RUNNING);
+    await settle();
+
+    h.lastOpen().resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+  });
+
+  it("reports no press for a held try's 401 when the call is refused by a running check (MM-R5)", async () => {
+    const h = harness();
+    await toPendingTry(h);
+    h.lastOpen().resolve(UNAUTHENTICATED);
+    await settle();
+
+    h.restarts[0]?.resolve(CHECK_RUNNING);
+    await settle();
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.sessionExpired).not.toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    {
+      name: "a try after the kept connection dropped, the restart pressed from running",
+      arrange: async (h: Harness): Promise<void> => {
+        const old = await toRunning(h);
+        h.machine.restart();
+        h.restarts[0]?.resolve(UNAUTHENTICATED);
+        await settle();
+        old.closedBy(1006);
+        vi.advanceTimersByTime(1000);
+      },
+    },
+    {
+      name: "an Open here ticket pending at the restart",
+      arrange: async (h: Harness): Promise<void> => {
+        const old = await toRunning(h);
+        old.closedBy(4001);
+        h.machine.act();
+        h.machine.restart();
+        h.restarts[0]?.resolve(UNAUTHENTICATED);
+        await settle();
+      },
+    },
+  ])(
+    "reports no press for the 401 of $name after the call's own 401 (MM-R6)",
+    async ({ arrange }) => {
+      const h = harness();
+      await arrange(h);
+
+      h.lastOpen().resolve(UNAUTHENTICATED);
+      await settle();
+
+      expect(h.sessionExpired).toHaveBeenCalledTimes(2);
+      expect(h.sessionExpired.mock.calls[1]).not.toEqual([true]);
+    },
+  );
+
+  it("reports no press when the ticket that a restart pressed from an expiry opened after a refusal answers unauthenticated (MM-R7)", async () => {
+    const h = harness();
+    await toRenewalExpired(h);
+    h.machine.restart();
+    h.restarts[0]?.resolve(CHECK_RUNNING);
+    await settle();
+
+    h.lastOpen().resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.sessionExpired.mock.calls.at(-1)).not.toEqual([true]);
+  });
+
+  it.each([
+    {
+      name: "true for a restart from running",
+      run: async (h: Harness): Promise<boolean[]> => {
+        await toRunning(h);
+        return [h.machine.restart()];
+      },
+      returns: [true],
+    },
+    {
+      name: "true for a reset from running",
+      run: async (h: Harness): Promise<boolean[]> => {
+        await toRunning(h);
+        return [h.machine.reset()];
+      },
+      returns: [true],
+    },
+    {
+      name: "false for a second call while one is pending",
+      run: async (h: Harness): Promise<boolean[]> => {
+        await toRunning(h);
+        return [h.machine.restart(), h.machine.reset()];
+      },
+      returns: [true, false],
+    },
+    {
+      name: "false after the call's own 401",
+      run: async (h: Harness): Promise<boolean[]> => {
+        await toRunning(h);
+        const first = h.machine.restart();
+        h.restarts[0]?.resolve(UNAUTHENTICATED);
+        await settle();
+        return [first, h.machine.restart()];
+      },
+      returns: [true, false],
+    },
+    {
+      name: "false while starting at page open",
+      run: async (h: Harness): Promise<boolean[]> => {
+        h.machine.mount();
+        return [h.machine.restart()];
+      },
+      returns: [false],
+    },
+    {
+      name: "false after unmount",
+      run: async (h: Harness): Promise<boolean[]> => {
+        await toRunning(h);
+        h.machine.unmount();
+        return [h.machine.reset()];
+      },
+      returns: [false],
+    },
+  ])(
+    "restart() and reset() return whether the call was sent: $name (MM-R9)",
+    async ({ run, returns }) => {
+      const h = harness();
+
+      const results = await run(h);
+
+      expect(results).toEqual(returns);
+    },
+  );
+
+  it("reports nothing when the panel unmounts before the restart call answers unauthenticated (MM-R10)", async () => {
+    const h = harness();
+    await toRunning(h);
+    h.machine.restart();
+
+    h.machine.unmount();
+    h.restarts[0]?.resolve(UNAUTHENTICATED);
+    await settle();
+
+    expect(h.sessionExpired).not.toHaveBeenCalled();
+  });
+});
