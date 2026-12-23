@@ -105,7 +105,8 @@ questions:
       response, so your main agent's context grows by a summary". `max_tokens` ограничивает
       длину ответа, а не вход; меньшая модель не освобождает окно. Ранние инструкции могут не
       пережить и сжатие контекста, поэтому постоянные правила держат в CLAUDE.md, который
-      подставляется заново в каждый запрос.
+      подставляется заново в каждый запрос, если он загружен через `settingSources` (по
+      умолчанию загружается; не загружается, если в `settingSources` нет "project" или он `[]`).
       Источник: Claude API, Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing; Claude Agent SDK, How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop
 
   - id: ccd-resume-two-changed

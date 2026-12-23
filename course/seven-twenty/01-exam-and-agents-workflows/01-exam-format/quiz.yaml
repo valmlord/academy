@@ -94,14 +94,15 @@ questions:
       Going by the domain weights of the current guide, which should get the day first?
     options:
       - { id: a, text: "Domain 6, because it carries a larger share of the scored items." }
-      - { id: b, text: "Domain 4, because its weight rose the most since the November guide." }
+      - { id: b, text: "Domain 4, because its 10% weight is the share of its items you must get right, and that bar is easiest to clear quickly." }
       - { id: c, text: "Split the day evenly between the two weak domains." }
       - { id: d, text: "Domain 4, because the guide gives its items more time than others." }
     correct: [a]
     explanation: |
       В гайде v1.1 от 7 декабря 2026 у домена 6 вес 15%, у домена 4 - 10%, а вес домена -
       "the approximate proportion of scored items drawn from each domain". Значит, по домену 6
-      будет больше оцениваемых пунктов. Решает текущий вес, а не то, насколько он вырос.
+      будет больше оцениваемых пунктов. Вес не порог для домена: процент верных по доменам
+      справочный и pass/fail не решает, решает итоговый масштабированный балл.
       Равная доля не следует из весов, а время в гайде одно на весь экзамен (120 минут на 70
       пунктов), отдельного времени по доменам нет.
       Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, разделы 4 и 5
