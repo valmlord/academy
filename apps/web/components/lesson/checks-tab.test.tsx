@@ -61,14 +61,21 @@ import { LessonTabs } from "./lesson-tabs";
 // the bar's view, and the bar's results button opens the tab.
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
+// AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
-const router = vi.hoisted((): { pathname: string | null } => ({ pathname: null }));
+const router = vi.hoisted(
+  (): { pathname: string | null; searchParams: URLSearchParams | null } => ({
+    pathname: null,
+    searchParams: null,
+  }),
+);
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => router.pathname,
+  useSearchParams: () => router.searchParams,
 }));
 const RUNNING_NAME = `${checksTabLabel}${checksRunningTabSuffix}`;
 const RUNNING_ICON = 'svg[data-status="running"]';
@@ -250,8 +257,9 @@ beforeEach(() => {
   RecordingResizeObserver.instances.length = 0;
   vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
   window.history.replaceState(null, "", LESSON_URL);
-  // Null is what the hook returns outside a router.
+  // Null is what both hooks return outside a router.
   router.pathname = null;
+  router.searchParams = null;
 });
 
 afterEach(() => {
@@ -1383,5 +1391,102 @@ describe("the check-state error (B28, AC113)", () => {
     expect(document.querySelectorAll(ROW_SELECTOR).length).toBeGreaterThan(0);
     expect(checksPanel().querySelector('[data-slot="alert"]')).toBeNull();
     expect(screen.queryByRole("button", { name: retryLabel })).toBeNull();
+  });
+});
+
+const DEEP_LINK_ATTEMPT_ID = "6f1c2a9e-4b7d-4e2a-9c3f-8d5b1e7a0c42";
+
+function arriveWith(query: string): void {
+  router.searchParams = new URLSearchParams(query);
+}
+
+describe("the attempt deep link while the check state cannot be read (row 6, AC63, AC113)", () => {
+  it.each([
+    `tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`,
+    "tab=checks&attempt=not-an-attempt-id",
+    "tab=checks&attempt=",
+  ])("AD-1 moves focus to the error h3 on load for attempt %s", (query) => {
+    arriveWith(query);
+
+    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+
+    expect(errorTitle()).toHaveFocus();
+  });
+
+  it.each<{
+    id: string;
+    case: string;
+    query: string;
+    initial: CheckStateResult;
+    expectShown?(): void;
+  }>([
+    {
+      id: "AD-2a",
+      case: "no attempt",
+      query: "tab=checks",
+      initial: UNREADABLE,
+      expectShown: () => expect(errorTitle()).toBeInTheDocument(),
+    },
+    {
+      id: "AD-2b",
+      case: "no tab",
+      query: `attempt=${DEEP_LINK_ATTEMPT_ID}`,
+      initial: UNREADABLE,
+      expectShown: () => expect(screen.queryByRole("heading", { level: 3 })).toBeNull(),
+    },
+    {
+      id: "AD-2c",
+      case: "attempt given twice",
+      query: "tab=checks&attempt=a&attempt=b",
+      initial: UNREADABLE,
+    },
+    {
+      id: "AD-2d",
+      case: "the state was read",
+      query: `tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`,
+      initial: stateResult(idleState()),
+    },
+    {
+      id: "AD-2e",
+      case: "the load answered 401",
+      query: `tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`,
+      initial: { kind: "unauthenticated" },
+    },
+  ])("$id moves no focus on load: $case", async ({ query, initial, expectShown }) => {
+    arriveWith(query);
+    renderPage({ initial, initialTab: "checks" });
+    await act(async () => undefined);
+
+    expectShown?.();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("AD-3 a later selection of the checks tab moves no focus to the h3", () => {
+    const query = `tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`;
+    arriveWith(query);
+    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const checksTrigger = document.getElementById(LESSON_TRIGGER_IDS.checks);
+    if (checksTrigger === null) throw new Error("no checks tab");
+    checksTrigger.focus();
+    selectTab("task");
+
+    // Next syncs useSearchParams after writeTabParam's replaceState (its comment): the same entries in a new object.
+    arriveWith(query);
+    selectTab("checks");
+
+    expect(errorTitle()).toBeInTheDocument();
+    expect(checksTrigger).toHaveFocus();
+  });
+
+  it("AD-4 a new view after load moves no focus to the h3", () => {
+    arriveWith(`tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`);
+    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    runButton().focus();
+
+    // A run start publishes a new view, so LessonTabs renders again with a new checkView.
+    fireEvent.click(runButton());
+
+    expect(errorTitle()).toBeInTheDocument();
+    expect(runButton()).toHaveFocus();
   });
 });
