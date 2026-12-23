@@ -12,7 +12,7 @@ questions:
       - { id: a, text: "Catch the exception and skip that call, sending results for the calls that worked" }
       - { id: b, text: "Catch the exception and send an empty string as that call's `tool_result`" }
       - { id: c, text: "Catch it and return a `tool_result` with `is_error: true` and the error text" }
-      - { id: d, text: "Catch it, return the error text as that call's plain `tool_result` content, and continue" }
+      - { id: d, text: "Catch it and report the error in a `user` text block instead of a `tool_result` for that call" }
     correct: [c]
     explanation: |
       Домен 1 (Agent SDK Construction and Hooks). Исключение в обработчике не должно ронять цикл:
@@ -21,8 +21,10 @@ questions:
       пользователю. Пропустить вызов нельзя: на каждый `tool_use` идёт ровно один `tool_result` с
       тем же id, даже если инструмент упал. Пустая строка вместо результата и перехват исключения
       без `is_error: true` урок прямо называет частыми ошибками: модель не узнаёт, что вызов не
-      удался. Текст ошибки в обычном `tool_result` без флага и есть второй из этих случаев: для
-      модели это успешный результат вызова, а не сбой, который надо обработать.
+      удался. Текстовый блок в сообщении `user` вместо `tool_result` нарушает то же правило: на
+      каждый вызов результат идёт блоком `tool_result` сразу за своим `tool_use`, иначе API
+      отклоняет запрос с ошибкой "tool_use ids were found without tool_result blocks immediately
+      after".
       Источник: урок курса 01/02 Агентный цикл на stop_reason; Claude API: Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Claude API: Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
 
   - id: ccd-mock1-stream-whole-blocks
@@ -75,11 +77,11 @@ questions:
       и совет страницы Context windows: отбирать то, что лежит в контексте, так же важно, как размер
       окна. Кэширование окно не освобождает: "Cached prompt prefixes still occupy the context
       window: prompt caching changes what you pay for those tokens, not whether they count." Opus
-      5.5 не поможет: у всех текущих моделей окно 1M, больше нет ни у одной.
+      5.5 не поможет: у Opus 5.5 окно тоже 1M, как у Sonnet 5.5, а больше 1M нет ни у одной модели.
       `model_context_window_exceeded` это `stop_reason` принятого запроса (ответ 200), когда вход
       плюс `max_tokens` больше окна и генерация дошла до края. Здесь запрос отклонён до генерации,
       никакого `stop_reason` нет.
-      Источник: урок курса 04/01 Механика генерации: токены, окно, сэмплирование, thinking и effort; Claude API Docs: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
+      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
 
   - id: ccd-mock1-compaction-block-resend
     type: single
@@ -467,10 +469,12 @@ questions:
       Домен 2 (Application Boundary and Surface Behavior). API добавляет системные промпты от
       себя. Tool use overview: "When you use `tools`, the API also automatically includes a special
       system prompt for the model that enables tool use." Structured outputs: "Claude automatically
-      receives an additional system prompt explaining the expected output format." Эти промпты
+      receives an additional system prompt that explains the output format." Эти промпты
       оплачиваются входными токенами. Системный промпт claude.ai и приложений в API не действует:
-      "These updates do not apply to the Claude API." Токены thinking оплачиваются как вывод и
-      входят в `max_tokens`, поэтому они видны в `output_tokens`, а не в `input_tokens`.
+      "These updates do not apply to the Claude API." Токены thinking оплачиваются как вывод в том
+      запросе, где они сгенерированы, и входят в `max_tokens`, поэтому они видны в `output_tokens`,
+      а не в `input_tokens`. Сохранённые блоки thinking идут входом только в последующих запросах,
+      а здесь запрос один.
       Источник: урок курса 02/03 Поверхности, граница приложения и конфигурация; Claude API: Tool use with Claude, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API: System prompts release notes, https://platform.claude.com/docs/en/release-notes/system-prompts/overview
 
   - id: ccd-mock1-subdir-claudemd
@@ -514,16 +518,19 @@ questions:
       - { id: d, text: "The new helper drops `additionalProperties: false`, which let the longer field through" }
     correct: [c]
     explanation: |
-      Домен 6 (Structured Output and Defensive Parsing). `maxLength` structured outputs не
-      поддерживают. SDK преобразует схему перед отправкой: убирает ограничение, дописывает его в
-      описание поля и добавляет `additionalProperties: false`. Модель видит "не длиннее 120" как
+      Домен 6 (Structured Output and Defensive Parsing). Schema rules: "The API accepts
+      `minLength` and `maxLength` but doesn't enforce them". SDK преобразует схему перед
+      отправкой: убирает ограничение, дописывает его в описание поля и добавляет
+      `additionalProperties: false`. Модель видит "не длиннее 120" как
       подсказку, грамматика этого не гарантирует. `zodOutputFormat()` после ответа проверял
       результат по исходной схеме и падал на длинной строке. `jsonSchemaOutputFormat()` по
       умолчанию преобразует схему так же, но "doesn't validate the response", поэтому длинная
-      строка проходит. Схему без изменений он отправляет только с `{ transform: false }`, и тогда
-      неподдерживаемое ключевое слово дало бы 400, а не тихую запись. `additionalProperties: false`
-      преобразование добавляет, а не убирает, и к длине строки оно не относится.
-      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      строка проходит. Схему без изменений он отправляет только с `{ transform: false }`: тогда
+      схема ушла бы как есть, и `maxLength` дошёл бы до API, который его тоже не применяет. В
+      отличие от прежней формулировки урока 03/03, ошибки 400 здесь нет: API принимает
+      `maxLength`, просто не соблюдает его. `additionalProperties: false` преобразование
+      добавляет, а не убирает, и к длине строки оно не относится.
+      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API: Structured outputs schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules; Claude API: Using a raw JSON schema for structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema
 
   - id: ccd-mock1-mcp-stateless-meta
     type: multiple
@@ -810,27 +817,38 @@ questions:
   - id: ccd-mock1-lookback-twenty-blocks
     type: single
     prompt: |
-      A coding agent uses automatic prompt caching with one top-level `cache_control`. Each turn
-      adds about 25-30 content blocks of tool calls and results. After the first turns,
-      `cache_read_input_tokens` drops to 0 on every request.
+      A research assistant on the Claude API uses automatic prompt caching with one top-level
+      `cache_control`. Each user message attaches 25-30 retrieved passages, each in its own
+      `document` block. Turns arrive about a minute apart, yet `cache_creation_input_tokens` is
+      large on every request, and `cache_read_input_tokens` stays at 0.
 
       What should the team do?
     options:
       - { id: a, text: "Switch the cache to the 1-hour TTL to keep entries alive between turns" }
-      - { id: b, text: "Move the breakpoint to the newest tool result at the end of each turn" }
+      - { id: b, text: "Set an explicit breakpoint on the last block of each new request" }
       - { id: c, text: "Lengthen the system prompt past the model's minimum cacheable length" }
       - { id: d, text: "Add a second breakpoint to keep lookups inside the 20-block lookback" }
     correct: [d]
     explanation: |
-      Домен 5 (Cost Diagnosis and Optimization). При следующем запросе система смотрит назад от
-      точки не дальше 20 блоков ("The lookback window is 20 blocks") и ищет записи прошлых
-      запросов. Автоматическая точка работает, пока "each turn adds fewer than 20 blocks". Здесь
-      ход добавляет 25-30 блоков, запись прошлого хода оказывается дальше 20 блоков, и чтений нет.
-      Документация: "Add a second breakpoint closer to that position from the start". Час TTL не
-      поможет: записи не истекли, их просто не находят. Перенос точки на последний блок хода
-      автоматическая точка и так делает каждый ход. Длина system prompt не меняет расстояние в
-      блоках, а короткий префикс дал бы нули с самого начала, а не после первых ходов.
-      Источник: урок курса 04/03 Prompt caching: куда ставить точки и как посчитать эффект; Claude API Docs: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+      Домен 5 (Cost Diagnosis and Optimization). Prompt caching: "The lookback window is 20
+      blocks. The system checks at most 20 positions for each breakpoint, counting the breakpoint
+      itself as the first. If the system finds no matching entry in that window, checking stops
+      (or resumes from the next explicit breakpoint, if any). On the Claude API, a run of
+      consecutive `tool_use` blocks counts as one position, and so does a run of consecutive
+      `tool_result` blocks, so a turn with many parallel tool calls doesn't push the previous
+      request's entry out of the window on its own." Исключение касается только серий блоков
+      инструментов, а здесь каждый отрывок лежит в своём блоке `document` и занимает свою позицию.
+      Автоматическая точка стоит на последнем блоке и работает, пока "each turn adds fewer than 20
+      blocks". Здесь ход добавляет 25-30 блоков, запись прошлого запроса оказывается дальше 20
+      позиций, и каждый запрос пишет кэш заново, ничего не читая. Документация: "Add a second
+      breakpoint closer to that position from the start". Вторую точку ставят на блок, которым
+      закончился прошлый запрос: там лежит его запись, и поиск от второй точки её находит (в
+      примере документации это "a second breakpoint at block 15" на третьем ходе). Час TTL не
+      поможет: ходы идут раз в минуту, 5-минутные записи не истекли, их просто не находят. Последний
+      блок запроса автоматическая точка и так берёт, так что явная точка там ничего не меняет. 25-30
+      документов намного больше любого минимума длины (наибольший в таблице 4,096 токенов), а
+      слишком короткий префикс не записал бы ничего, а не записывал бы кэш каждый раз.
+      Источник: урок курса 04/03 Prompt caching: точки по частоте изменений, диагностика по usage, расчёт; Claude API Docs: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 
   - id: ccd-mock1-context-editing-defaults
     type: multiple
@@ -877,9 +895,11 @@ questions:
       блока результата самого инструмента, и модель видит её там. Перенос того же `tool_result` в
       новый ход ничего не меняет: приложение по-прежнему отвечает на вызов, который исполняет не
       оно. `strict: true` гарантирует, что `input` вызова следует схеме, и не меняет, где
-      приходит ошибка. Принудительный выбор инструмента решает только, какой инструмент модель
-      вызовет, а ошибка серверного инструмента всё так же придёт в его собственном блоке
-      результата, и приложение всё так же не отправляет за него `tool_result`.
+      приходит ошибка. Принудительный `tool_choice` на Sonnet 5.5 возвращает 400 при любых
+      настройках thinking, так что d не работает вовсе. Да и без этого принудительный выбор
+      решает только, какой инструмент модель вызовет, а ошибка серверного инструмента всё так же
+      придёт в его собственном блоке результата, и приложение всё так же не отправляет за него
+      `tool_result`.
       Источник: урок курса 05/01 Проектирование инструмента; Claude API: Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
 
   - id: ccd-mock1-unknown-error-code
