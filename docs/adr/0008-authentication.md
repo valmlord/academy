@@ -285,8 +285,8 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
-- Amended by #708 (Proposed), 2026-12-23: no Playwright traces and no html report in CI. Proposed until Stepan
-  accepts it in the #708 PR; the text above stays, and the text here wins once accepted.
+- Amended by #708 (Accepted, Stepan 2026-12-23 in #720): no Playwright traces and no html report in CI. The text
+  above stays; the text here wins.
   - The Consequences bullet "Playwright traces of a failed CI run hold ..." no longer holds for traces or for the
     html report. CI records no Playwright traces (`trace` is off when `CI` is set) and writes no html report (the
     CI reporters are github and json), and `e2e-report` no longer names `playwright-report`. A trace holds the
