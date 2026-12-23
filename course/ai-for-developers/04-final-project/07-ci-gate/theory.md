@@ -35,9 +35,9 @@
 3. **Сгенерированный файл это функция контракта.** Проверка дрейфа: сгенерировать заново и
    сравнить с тем, что лежит в репозитории. `git diff --exit-code` "exits with 1 if there were
    differences and 0 means no differences", а форма `git diff -- <путь>` показывает изменения
-   "relative to the index". Значит, `make gen && git diff --exit-code -- frontend/app/api/schema.d.ts`
-   падает и на ручной правке, и на контракте без перегенерации, и проходит после честного
-   `make gen` с коммитом.
+   "relative to the index". Значит, в репозитории, где клиент закоммичен,
+   `make gen && git diff --exit-code -- frontend/app/api/schema.d.ts` падает и на ручной правке, и
+   на контракте без перегенерации, и проходит после честного `make gen` с коммитом.
 
 ## Как это выглядит в Go
 

@@ -7,7 +7,7 @@ build:
 	cd backend && go build -o ../bin/server ./cmd/server
 
 # TypeSpec resolves @typespec/* from a node_modules at or above contract/ (never inside it: contract-matches refuses
-# that). In the workspace image the pinned libraries live in TSP_MODULES; at home point it at your own install.
+# that). In the workspace the pinned libraries live in TSP_MODULES, and the default below finds them.
 # The default is the node_modules next to the tsp found in PATH (/opt/academy/bin/tsp -> /opt/academy/node/node_modules).
 TSP_MODULES ?= $(abspath $(dir $(shell command -v tsp))../node/node_modules)
 
