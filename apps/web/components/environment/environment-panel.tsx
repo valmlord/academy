@@ -19,6 +19,7 @@ import {
 import {
   IDLE_CLEARED_EVENT,
   IDLE_CONTINUE_EVENT,
+  IDLE_STEP_LEFT_EVENT,
   IDLE_WARNING_EVENT,
   type IdleActions,
   IdleWatcher,
@@ -233,9 +234,22 @@ export function EnvironmentPanel({
 
   const isRunning = status !== null && isEnvironmentRunning(status);
 
+  // True from the panel's unmount on. Declared before the idle effect, because React runs a component's cleanups
+  // in declaration order on unmount: the idle cleanup then reads it set. A change of the idle effect's deps does
+  // not run this cleanup. The body resets it for StrictMode's mount-unmount-mount.
+  const isUnmountingRef = useRef(false);
+  useEffect(() => {
+    isUnmountingRef.current = false;
+    return () => {
+      isUnmountingRef.current = true;
+    };
+  }, []);
+
   // The idle watcher runs while the environment runs (#106 design 5). Its callbacks dispatch in a microtask, so a
   // listener always runs after React has finished the commit that triggered it. The cleared event reads the
-  // machine's live status there: the cleanup that stops the watcher runs with the previous render's closure.
+  // machine's live status there: the cleanup that stops the watcher runs with the previous render's closure. An
+  // unmount sends the step-left event instead of the cleared one, because the warning leaves with the page
+  // (ia.md NV6, NV7).
   useEffect(() => {
     if (!isRunning) return;
     const dispatchLater = (event: Event): void => queueMicrotask(() => window.dispatchEvent(event));
@@ -247,6 +261,7 @@ export function EnvironmentPanel({
           dispatchLater(new CustomEvent(IDLE_WARNING_EVENT, { detail: { minutes } }));
           return;
         }
+        if (isUnmountingRef.current) return;
         queueMicrotask(() => {
           const isEnvironmentStopped = machineRef.current?.status.kind === "stopped";
           window.dispatchEvent(
@@ -266,6 +281,7 @@ export function EnvironmentPanel({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener(IDLE_CONTINUE_EVENT, onContinue);
       watcher.stop();
+      if (isUnmountingRef.current) dispatchLater(new Event(IDLE_STEP_LEFT_EVENT));
     };
   }, [isRunning, actions]);
 

@@ -61,7 +61,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 // An async server component, which a client render cannot run; the lesson text has its own tests.
@@ -380,6 +380,13 @@ describe("the practice step's tabs", () => {
     };
   }
 
+  // As on a request, the page's search params and the browser URL hold the same query; the path stays the
+  // mocked usePathname's, so the tabs see the URL naming the page rendered.
+  async function openPractice(lessonId: string, tab: string): Promise<void> {
+    window.history.replaceState(null, "", `/?tab=${tab}`);
+    render(await PracticePage(practiceProps(lessonId, tab)));
+  }
+
   function lessonTabs(): { names: (string | null)[]; selected: string | null } {
     const list = within(screen.getByRole("tablist", { name: lessonTabsLabel }));
     return {
@@ -396,7 +403,7 @@ describe("the practice step's tabs", () => {
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(openPracticeState());
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
+    await openPractice(SECOND_LESSON_ID, "checks");
 
     // The fixture lesson's quiz has its own step page, so the tab list holds no quiz tab.
     expect(lessonTabs()).toEqual({
@@ -432,7 +439,7 @@ describe("the practice step's tabs", () => {
     vi.mocked(readFirstCheckState).mockClear();
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(initial);
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
+    await openPractice(SECOND_LESSON_ID, "checks");
 
     expect(document.querySelector("[data-check-row='run-check']")).toHaveTextContent(
       VISIBLE_CHECK_TITLE,
@@ -454,7 +461,7 @@ describe("the practice step's tabs", () => {
     vi.mocked(readFirstCheckState).mockImplementationOnce(slot.readFirstCheckState);
     vi.mocked(CheckBarSlot).mockImplementationOnce(slot.CheckBarSlot);
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "task")));
+    await openPractice(SECOND_LESSON_ID, "task");
 
     expect(failingQuery).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(practiceLoadErrorTitle);

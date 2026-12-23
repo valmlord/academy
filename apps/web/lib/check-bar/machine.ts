@@ -36,8 +36,9 @@ export type CheckBarStatus =
   // The machine always sets `reread`; it is optional only so that a literal without it still
   // type-checks.
   | { kind: "start-refused"; reason: "no-check-in-next-run"; reread?: RefusalReread }
-  // `isReannounce` only on an end a visibility or retry read found (B9, B10, B29): checks.md Live
-  // regions has that text set again even when the line already holds it.
+  // `isReannounce` only on an end found by a visibility, retry or attach read answered in a
+  // `VISIBILITY_READ_PHASES` phase: such an end is B9 or B10, or one that B29 shows "as B9", and
+  // checks.md Live regions sets the text of B9 or B10 again even when the line already holds it.
   | { kind: "ended"; attemptId: string; state: CheckStateView; isReannounce?: true }
   // An end the restore read found (a page restored from the client router cache, #419): not
   // re-announced. The line becomes what a load with that read renders, so a new non-empty text is
@@ -93,6 +94,13 @@ export interface CheckBarOptions {
   onView(view: CheckBarView): void;
   onSessionExpired(): void;
   /**
+   * The pending start press was answered 401 by its own request: the start answer, or the read
+   * after its refusal (B31), also after an attach overtook it or another request expired the
+   * session first (ia.md R2 "A press answered 401"). After `onSessionExpired` when this 401 expired
+   * it; at most once per taken press.
+   */
+  onStartUnauthenticated(): void;
+  /**
    * The builder's nothing-to-run rule (checks.md "Nothing to run"), consulted only by the refusal
    * read (B31). A pure function of the state: it calls no machine method.
    */
@@ -143,8 +151,12 @@ export const RECONNECT_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhas
 // checks.md "Which tabs re-read": a tab that holds no live stream re-reads when it becomes visible.
 // Not while starting: the start reads the state itself under the lesson lock and its answer sets
 // the line (B4, B5, B31-B33). Not while ending: the end read reports the run. Not after the session
-// expired (B35), where the machine ignores every later input. A retry read answered in one of these
-// phases reports the lesson as this read does (B29).
+// expired (B35), where the machine ignores every later input. A retry or attach read answered in
+// one of these phases reports the lesson as this read does, because no stream is held there to
+// report the run. checks.md "Baseline of a re-read": on a tab in summary 3 a re-read re-attaches
+// to the followed run if it is still going (B8) and otherwise shows the end text (B9). B30 calls
+// the reads after a 409 attach and after a held reconnect check-state re-reads. After B28, B29
+// gives the same outcomes to the retry read and to the read after a start answer.
 const VISIBILITY_READ_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
   "idle",
   "stream-failed",
@@ -274,14 +286,19 @@ export class CheckBarMachine {
     }
   }
 
-  start(): void {
-    if (this.#isDisposed || this.#phase !== "idle") return;
+  /**
+   * True when this press was taken: only in idle. A press in any other phase (a start pending, a
+   * run followed, after the expiry) or after dispose does nothing.
+   */
+  start(): boolean {
+    if (this.#isDisposed || this.#phase !== "idle") return false;
     this.#phase = "starting";
     this.#options.actions.startCheck().then(
       (answer) => this.#onStartAnswer(answer),
       () => this.#onStartAnswer(START_REJECTED),
     );
     this.#publish(null);
+    return true;
   }
 
   attach(attemptId: string): void {
@@ -320,16 +337,18 @@ export class CheckBarMachine {
 
   /**
    * The retry of the check-state error (checks.md B28): reads the state in any phase but
-   * session-expired, until a read succeeds, one read at a time.
+   * session-expired, until a read succeeds, one read at a time. True when it issued the read; a
+   * press while one is pending, after a read succeeded, after the expiry or after dispose does
+   * nothing.
    */
-  retryRead(): void {
+  retryRead(): boolean {
     if (
       this.#isDisposed ||
       this.#phase === "session-expired" ||
       this.#state !== null ||
       this.#isRetryReadPending
     ) {
-      return;
+      return false;
     }
     this.#isRetryReadPending = true;
     // Not through #read, so `#readSeq` stays: a newer one would drop a pending end or refusal read,
@@ -338,6 +357,7 @@ export class CheckBarMachine {
       (answer) => this.#onRetryAnswer(answer),
       () => this.#onRetryAnswer(READ_REJECTED),
     );
+    return true;
   }
 
   dispose(): void {
@@ -360,13 +380,15 @@ export class CheckBarMachine {
   }
 
   #onStartAnswer(answer: StartAnswer): void {
-    // The session can expire while a start is pending (attach, then a stream 401), so an
-    // unauthenticated answer arriving after that must not report the expiry a second time.
-    if (this.#isDisposed || this.#phase === "session-expired") return;
+    if (this.#isDisposed) return;
+    // A 401 answers this press also when an attach overtook it or another request expired the
+    // session first (ia.md R2 "A press answered 401"); the expiry is reported once.
     if (answer.kind === "unauthenticated") {
-      this.#expire();
+      if (this.#phase !== "session-expired") this.#expire();
+      if (!this.#isDisposed) this.#options.onStartUnauthenticated();
       return;
     }
+    if (this.#phase === "session-expired") return;
     if (this.#phase === "starting") {
       switch (answer.kind) {
         case "started":
@@ -588,16 +610,22 @@ export class CheckBarMachine {
   }
 
   #onReadAnswer(read: IssuedRead, answer: ReadAnswer): void {
-    if (this.#isDisposed || this.#phase === "session-expired") return;
-    if (read.purpose.kind === "visibility") this.#isVisibilityReadPending = false;
+    if (this.#isDisposed) return;
     // An unauthenticated answer carries no state for a newer read to replace; it reports the
     // session. If the session was renewed in between (sign-in in another tab), the cost is a
     // needless expiry: the machine ends its stream and timers, ignores every later input and
     // reports the expiry once.
     if (answer.kind === "unauthenticated") {
-      this.#expire();
+      if (this.#phase !== "session-expired") this.#expire();
+      // The read after a refused start is that press's own request (B31), whatever read overtook
+      // it.
+      if (read.purpose.kind === "refusal" && !this.#isDisposed) {
+        this.#options.onStartUnauthenticated();
+      }
       return;
     }
+    if (this.#phase === "session-expired") return;
+    if (read.purpose.kind === "visibility") this.#isVisibilityReadPending = false;
     // Reads are answered in dispatch order, so an older answer arrives while a newer read is
     // pending. That read was issued at the latest change or renewal of purpose (follow, confirmed
     // reconnect, end, a refused press, the page becoming visible) and computed later: if it answers
@@ -623,8 +651,13 @@ export class CheckBarMachine {
       this.#onRefusalRead(answer);
       return;
     }
-    if (read.purpose.kind === "visibility" && answer.kind === "state") {
-      this.#onVisibilityState(answer.state, baseline, read.purpose.isRestore);
+    // A give-up or a 404 (B15) moves to a reconnect phase, and a retry read that shows the end
+    // (B29) moves to idle, without issuing a read, so the current attach read can be answered in
+    // one of these phases. It then takes the visibility read's rules (VISIBILITY_READ_PHASES says
+    // why); an attach read never reports `restored`.
+    if (answer.kind === "state" && VISIBILITY_READ_PHASES.has(this.#phase)) {
+      const isRestore = read.purpose.kind === "visibility" && read.purpose.isRestore;
+      this.#onVisibilityState(answer.state, baseline, isRestore);
       return;
     }
     if (answer.kind === "state") {
@@ -666,8 +699,9 @@ export class CheckBarMachine {
       this.#onVisibilityState(answer.state, baseline, false);
       return "loaded";
     }
-    // Starting, following, reconnecting or ending: the pending start answer, the stream or the end
-    // read reports the run, so this read only adds the followed run's rows, like an attach read.
+    // Starting, following, reconnecting or ending: the pending start answer, the stream or its
+    // reconnect cycle, or the end read reports the run, so this read only adds the followed run's
+    // rows, as an attach read answered in starting, following or reconnecting does.
     const runningAttempt = answer.state.runningAttempt;
     if (runningAttempt !== null && runningAttempt.attemptId === this.#attemptId) {
       this.#takeRun(runningAttempt);

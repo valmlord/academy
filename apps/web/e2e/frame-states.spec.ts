@@ -5,6 +5,8 @@ import { promisify } from "node:util";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   brandName,
+  checkStateErrorTitle,
+  checksHeading,
   courseErrorTitle,
   homeTitle,
   myCoursesTitle,
@@ -18,18 +20,27 @@ import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
 import { COURSE_DIR, type DockerRun, resolveStackWebContainer } from "../lib/stack-web-container";
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { countedLessonIds } from "./all-done-user";
+import { ACTION_TIMEOUT_MS, runButton, statusLine } from "./check-run-page";
 import { FIXTURE_COURSE_ROOT, fixtureCourse, repoCourse, repoCourses } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { sidebarLink } from "./frame";
 import { createProgressFault, type ProgressFault } from "./progress-read-fault";
+import { runningStatusPattern } from "./running-status";
 import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-sweep";
+import {
+  ENVIRONMENT_START_TIMEOUT_MS,
+  environmentStatus,
+  firstPracticeLesson,
+  pathOf,
+} from "./terminal-page";
 
 // The frame pages in their error states on a running app (#543): dashboard AC11, my courses AC7 and catalog AC10
-// (no horizontal scroll at every width, light and dark) in the course error and progress error states, and the F6
-// landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course can produce.
+// (no horizontal scroll at every width, light and dark) in the course error and progress error states, the F6
+// landings of F31 and F32 (design/flows/frame-and-steps.md) that only an error state or a staged course can produce,
+// and the practice step's check-state error (lesson AC113).
 // The course tests stage their state inside the stack's web container with `docker exec -u 0` through
-// lib/course-stage.ts, the progress tests rename lesson_progress in the DATABASE_URL database through
-// progress-read-fault.ts, and each test undoes its own change after. So the spec has the same gate as
+// lib/course-stage.ts; the progress tests rename lesson_progress and the check-state tests (#491) attempts in the
+// DATABASE_URL database through progress-read-fault.ts; each test undoes its own change after. So the spec has the same gate as
 // course-states.spec.ts: the switch, the destructive decision and E2E_COMPOSE_PROJECT. The tests run in file order
 // with one worker.
 
@@ -63,7 +74,7 @@ class TooFewRepoCoursesError extends Error {
 
 class NoProgressFaultError extends Error {
   constructor() {
-    super("no progress fault was made for this test, so lesson_progress cannot be hidden");
+    super("no progress fault was made for this test, so no progress table can be hidden");
     this.name = "NoProgressFaultError";
   }
 }
@@ -95,6 +106,12 @@ const STAGED_ID = "zzz-empty-course";
 const STAGED = `${COURSE_DIR}/${STAGED_ID}`;
 const STAGED_MODULE_DIR = "00-planned-module";
 const STAGED_FILES = ["course.yaml", `${STAGED_MODULE_DIR}/module.yaml`];
+
+// Practice and no quiz, so a failed check-state read shows the checks tab's error, not the quiz gate's step error.
+const CHECKS_TAB_PATH = `${pathOf(await firstPracticeLesson())}?tab=checks`;
+// One environment start, one action wait after each of the two retry presses, and the default 30 s for sign-up,
+// hide, load, restore and hydration: 120 + 2 x 15 + 30 = 180 s.
+const CHECK_STATE_ERROR_TIMEOUT_MS = ENVIRONMENT_START_TIMEOUT_MS + 2 * ACTION_TIMEOUT_MS + 30_000;
 
 // The F6 tests need the sidebar between the header and main, which shows from 64rem.
 const F6_VIEWPORT = { width: 1280, height: 800 };
@@ -150,9 +167,14 @@ async function makeEveryRepoCourseUnreadable(): Promise<void> {
  * Asserts that `target` has the focus. Only when it has not, attaches the outer HTML of the element focused at that
  * moment as `focused-element` and rethrows the assertion's error unchanged.
  */
-async function expectFocused(page: Page, target: Locator, what: string): Promise<void> {
+async function expectFocused(
+  page: Page,
+  target: Locator,
+  what: string,
+  timeout?: number,
+): Promise<void> {
   try {
-    await expect(target, what).toBeFocused();
+    await expect(target, what).toBeFocused({ timeout });
   } catch (error: unknown) {
     const focused = await page.evaluate(
       () => document.activeElement?.outerHTML.slice(0, 200) ?? "no focused element",
@@ -289,15 +311,16 @@ test("F6-D1 on a dashboard with no Card and no visible lesson the third F6 lands
 });
 
 // The progress read fails for every page load (progress-read-fault.ts renames lesson_progress), so each test signs a
-// fresh user up first, whose email proves that DATABASE_URL is this stack's database. Last in the file: a table
-// left hidden can only reach the tests of this describe.
+// fresh user up first, whose email proves that DATABASE_URL is this stack's database. The check-state describe follows
+// and is last in the file, so a table left hidden can only reach the tests of these two describes, whose hide refuses
+// it by name.
 test.describe("progress error", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   /** Signs a fresh user up and in, then hides lesson_progress. */
   async function signInWithProgressFailing(page: Page): Promise<void> {
     const user = await createConfirmedUser(page, address);
-    await faulted().hide(user.email);
+    await faulted().hide("lesson_progress", user.email);
   }
 
   // The first course's row shows the progress-unavailable line only when it counts a lesson: a course with nothing
@@ -364,5 +387,95 @@ test.describe("progress error", () => {
 
     const link = page.getByRole("main").getByRole("link", { name: course.title, exact: true });
     await expectThirdF6LandsOn(page, link, `the link of ${course.id}`);
+  });
+});
+
+// The check-state read fails (#491, lesson AC113): progress-read-fault.ts renames attempts, so the checks tab of a
+// practice step with no quiz shows its error Alert, where a quiz would make the gate show the step error instead. Not
+// covered here: the attempt deep link (not built in the app yet), the retry guard while the panel is hidden (unit
+// tests), the 401 clauses (#458), the Alert kept while a retry runs, the check bar's no-timer clause and the re-reads
+// on visibility.
+test.describe("check-state error", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  /** Signs a fresh user up and in, hides attempts, then opens the checks tab. */
+  async function openChecksWithAttemptsHidden(page: Page): Promise<void> {
+    const user = await createConfirmedUser(page, address);
+    await faulted().hide("attempts", user.email);
+    await page.goto(CHECKS_TAB_PATH);
+  }
+
+  test("CSE-1 the checks tab with the check-state read failing shows the error Alert, a failed retry focuses its h3 and a good one shows the rows and focuses the heading (AC113)", async ({
+    page,
+  }) => {
+    test.setTimeout(CHECK_STATE_ERROR_TIMEOUT_MS);
+    await openChecksWithAttemptsHidden(page);
+
+    const panel = page.locator("#panel-checks");
+    const alert = panel.locator("[data-check-state-error]");
+    const title = page.locator("#check-state-error-title");
+    const heading = page.locator("#checks-heading");
+    const rows = panel.locator("[data-check-row]");
+    const retry = alert.getByRole("button", { name: retryLabel, exact: true });
+    // The history section is not built yet, so no selector of its own could fail; the heading list shows that no
+    // section with a heading is there and that the h3 follows the h2.
+    await expect(panel.getByRole("heading")).toHaveText([checksHeading, checkStateErrorTitle]);
+    await expect(retry).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    // Hidden while empty, so located by attribute. A snapshot before any press: a later announcement is not seen.
+    await expect(page.locator('[data-notifications] > [role="alert"]')).toBeEmpty();
+    await expect(page.locator('[data-notifications] > [role="status"]')).toBeEmpty();
+    await expect(statusLine(page)).toBeEmpty();
+    // On mount the page queues the environment peek, then the start, and a retry's server action queues behind
+    // them; the status reads running while the terminal still connects, so each press below also gets
+    // ACTION_TIMEOUT_MS.
+    await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+      timeout: ENVIRONMENT_START_TIMEOUT_MS,
+    });
+    // The runChecksLabel button is enabled with the environment running: with no run, no check state and no expired
+    // session, only the environment's state could disable it.
+    await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
+    await waitForHydration(retry, "the checks tab hydrated");
+
+    await retry.click();
+    await expectFocused(page, title, "a failed retry focuses the error h3", ACTION_TIMEOUT_MS);
+    await expect(alert).toBeVisible();
+    await expect(rows).toHaveCount(0);
+
+    await faulted().restoreIfHidden();
+    await retry.click();
+    await expect(rows.first()).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+    await expect(alert).toHaveCount(0);
+    await expectFocused(page, heading, "a good retry focuses the checks heading");
+  });
+
+  test("CSE-2 at 320 px the check-state error title wraps inside its Alert and nothing scrolls sideways (AC113)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 500 });
+    await openChecksWithAttemptsHidden(page);
+
+    // The one-pane layout shows the lesson pane, which holds the checks tab, by default.
+    const title = page.locator("#check-state-error-title");
+    await expect(page.locator("[data-check-state-error]")).toBeVisible();
+    const layout = await title.evaluate((node) => {
+      const titleBox = node.getBoundingClientRect();
+      const alertBox = node.closest("[data-check-state-error]")?.getBoundingClientRect();
+      return {
+        lines: titleBox.height / Number.parseFloat(getComputedStyle(node).lineHeight),
+        isClipped: node.scrollWidth > node.clientWidth,
+        isInsideAlert:
+          alertBox !== undefined &&
+          titleBox.left >= alertBox.left &&
+          titleBox.right <= alertBox.right,
+      };
+    });
+    expect(layout.lines, "the title wraps onto more than one line").toBeGreaterThan(1.5);
+    expect(layout.isClipped, "the title is not clipped").toBe(false);
+    expect(layout.isInsideAlert, "the title lies within the Alert").toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      "scrollWidth at 320x500",
+    ).toBe(320);
   });
 });

@@ -28,6 +28,7 @@ import {
   runChecksLabel,
   toEnvironmentLabel,
 } from "@/lib/copy";
+import { isSessionAlertShown, reportPressSessionExpired } from "@/lib/session-expiry";
 import { browserClock } from "@/lib/terminal/machine";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 
@@ -72,6 +73,10 @@ export function CheckBarPanel({
   const [text, setText] = useState(line.text);
   const machineRef = useRef<CheckBarMachine | null>(null);
   const runButtonRef = useRef<HTMLButtonElement>(null);
+  // Whether the session alert showed at the latest press the machine took, one per press kind: one
+  // start and one retry read are pending at most, and each is answered before the next is taken.
+  const isAlertShownAtStartRef = useRef(false);
+  const isAlertShownAtRetryRef = useRef(false);
   // Decided by the first effect run of this component: React's development remount runs the effect
   // again with the same refs (CB31), which is no restored page.
   const isRestoredRef = useRef<boolean | null>(null);
@@ -94,12 +99,29 @@ export function CheckBarPanel({
     let isActive = true;
     // The machine reports an expiry with no status; the line reads the view published before it.
     let latestView = viewBeforeMount(loaded);
+    let heldLine = initialStatusLine(loaded);
+    // Set when the expiry put a new summary 3 on the line; the bar expires once per machine.
+    let isPressAnsweredByLine = false;
     const gap = new StatusTextGap({
-      initialText: initialStatusLine(loaded).text,
+      initialText: heldLine.text,
       gapMs,
       clock: browserClock,
       onText: setText,
     });
+    const showLine = (next: StatusLine, isReannounce: boolean): void => {
+      heldLine = next;
+      setLine(next);
+      gap.set(next.text, { isReannounce });
+    };
+    // ia.md R2 "A press answered 401": the report answers the press unless the line did (row B35).
+    // A microtask, as the plain event, so it leaves after the machine's callbacks and never after
+    // an unmount.
+    const answerPress = (isAlertShownAtPress: boolean): void => {
+      if (isPressAnsweredByLine) return;
+      queueMicrotask(() => {
+        if (isActive) reportPressSessionExpired({ isAlertShownAtPress });
+      });
+    };
     const machine = new CheckBarMachine({
       actions,
       openStream,
@@ -108,34 +130,36 @@ export function CheckBarPanel({
       isNothingToRun,
       // The checks tab's retry ends with a focus move found in the page, not in the tab's state:
       // Radix empties the tab's panel while another tab is selected.
-      onRetryOutcome: focusAfterCheckStateRetry,
+      onRetryOutcome: (outcome) => {
+        if (outcome === "unauthenticated") answerPress(isAlertShownAtRetryRef.current);
+        focusAfterCheckStateRetry(outcome);
+      },
       // AC9: no line text; the page renders again from the server.
       onPracticeLocked: () => gateRefreshRef.current?.request(),
       onView: (next) => {
         const firstLine = firstReadLine(latestView, next);
         latestView = next;
         setView(next);
-        if (firstLine !== null) {
-          setLine(firstLine);
-          gap.set(firstLine.text, { isReannounce: false });
-        }
+        if (firstLine !== null) showLine(firstLine, false);
       },
       onStatus: (status) => {
         const change = statusLineChange(status);
-        setLine(change.line);
-        gap.set(change.line.text, { isReannounce: change.isReannounce });
+        showLine(change.line, change.isReannounce);
       },
       onSessionExpired: () => {
         // B35: a followed run's result can no longer be received; with none the line stays.
         const expiredLine = sessionExpiredLine(latestView);
         if (expiredLine !== null) {
-          setLine(expiredLine);
-          gap.set(expiredLine.text, { isReannounce: false });
+          // B35: a new summary 3 answers a pending press instead of the alert's re-set. The same
+          // text already held, put there by another cause, does not.
+          isPressAnsweredByLine = expiredLine.text !== heldLine.text;
+          showLine(expiredLine, false);
         }
         queueMicrotask(() => {
           if (isActive) window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
         });
       },
+      onStartUnauthenticated: () => answerPress(isAlertShownAtStartRef.current),
     });
     machineRef.current = machine;
     const onVisibilityChange = (): void => {
@@ -185,7 +209,11 @@ export function CheckBarPanel({
   const setRetryCheckStateRead = layout?.setRetryCheckStateRead;
   useEffect(() => {
     setAttachCheckRun?.((attemptId) => machineRef.current?.attach(attemptId));
-    setRetryCheckStateRead?.(() => machineRef.current?.retryRead());
+    setRetryCheckStateRead?.(() => {
+      // Read at the press, before the machine publishes anything it causes.
+      const isAlertShown = isSessionAlertShown();
+      if (machineRef.current?.retryRead() === true) isAlertShownAtRetryRef.current = isAlertShown;
+    });
   }, [setAttachCheckRun, setRetryCheckStateRead]);
 
   const display = checkBarDisplay({
@@ -200,7 +228,10 @@ export function CheckBarPanel({
     // R1: an aria-disabled button stays focusable and its press does nothing. AC9: a press while
     // the practice gate's refresh is pending does nothing either, with no disabled look.
     if (reason !== null || gateRefresh?.isPending === true) return;
-    machineRef.current?.start();
+    // Kept only for a press the machine took: an ignored one must not overwrite the reading of the
+    // pending press.
+    const isAlertShown = isSessionAlertShown();
+    if (machineRef.current?.start() === true) isAlertShownAtStartRef.current = isAlertShown;
   }
 
   function reconnect(): void {

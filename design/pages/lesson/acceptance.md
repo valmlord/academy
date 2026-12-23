@@ -373,8 +373,8 @@ builds each part is asked in `ia.md` FU36 Q3.
 
 The #456 changes (`ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401), rows B35-B38;
 `lesson-environment.md` A456-1 to A456-5) add two states: `#state-actions-session-expired` (B37, from #486, FU39)
-and `#state-quiz-session-expired-send` (B36, from #36). The re-set of an alert that showed at the press binds
-#458 (FU38) for every row; the "Действия" items, the status bar actions and "Продолжить работу" bind #486; the
+and `#state-quiz-session-expired-send` (B36, from #36). The re-set of an alert that showed at the press is built by
+#557 (FU38) for every row; the "Действия" items, the status bar actions and "Продолжить работу" bind #486; the
 quiz send binds #36. AC116-AC125 hold them, each marked with what it waits for. What binds #34-#37 otherwise is
 unchanged. Counts recorded before #456 (states measured, quiz states, names) are of the prototype before
 these two states and were not measured again.
@@ -2726,7 +2726,7 @@ inside the terminal or editor (Alt+Left and Alt+Right are browser shortcuts Play
   on "Подробности" in an open row whose result changed moves to that row's button; (d) 429 and
   503 count as failed tries, and a later try that holds succeeds; (e) a 404 on any connection gives summary 3
   with "Переподключиться" at once, with no further try; (f) any request of the bar answered 401 (B35) shows F2's alert, and the check bar then makes no new request (one made before the 401 may still go out; its answer changes nothing). With a run followed
-  (a connection; the read after a start answer, a held reconnect or the run's end; a visibility re-read in summary 3, also one answered after "Переподключиться" was pressed): summary 3, nothing set when the line holds it, no "Переподключиться". With none (the load read; the re-read after Back or Forward; a visibility re-read; the read after a refused press; the start answer; a visibility re-read answered after "Проверить" was pressed): the line unchanged, and "Проверки завершены" stays where it holds; otherwise "Проверить" is `aria-disabled` "Сначала войдите снова", also with the environment starting or stopped, with no "К окружению", and focus on a removed "К окружению" moves to "Проверить" (this clause expected to fail until FU38, `ia.md`; R2 ["A press answered 401"](../../flows/ia.md#press-401), row B35). With the alert already shown by another part of the page before the press (an idle read answered 401), a press of "Проверить" whose own request is answered 401 (the start answer or the read after a refusal, also when another request brought the 401 first) empties the alert's title and sets the same text again at least one rendered frame later, the Alert and "Войти снова" staying the same elements and focus on either control not moved (`ia.md` R2 "A press answered 401", row B35; this clause expected to fail until FU38). An alert that first appears while the press is pending is set once, and a visibility re-read with no press leaves a shown alert untouched. Focus on a removed "Переподключиться" moves to "Проверить"; apart from that and "К окружению" above it is not moved, also from a pressed "Проверить". Once the check rows and the check-state error are drawn (#424, #425): focus on "Подробности" in an open row whose result changed moves to that row's button; "Повторить" answered 401 stays, `aria-disabled` "Сначала войдите снова", with focus on it and the error staying, and a press whose own request, its check-state read, is answered 401 sets a shown alert again as above unless the line gets summary 3 then. After signing in in another tab, coming back to this one makes the check bar make no request and leaves its line and controls as they were; "Войти снова" opens the lesson on the same tab with no form; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
+  (a connection; the read after a start answer, a held reconnect or the run's end; a visibility re-read in summary 3, also one answered after "Переподключиться" was pressed): summary 3, nothing set when the line holds it, no "Переподключиться". With none (the load read; the re-read after Back or Forward; a visibility re-read; the read after a refused press; the start answer; a visibility re-read answered after "Проверить" was pressed): the line unchanged, and "Проверки завершены" stays where it holds; otherwise "Проверить" is `aria-disabled` "Сначала войдите снова", also with the environment starting or stopped, with no "К окружению", and focus on a removed "К окружению" moves to "Проверить" (`ia.md` R2 ["A press answered 401"](../../flows/ia.md#press-401), row B35). With the alert already shown by another part of the page before the press (an idle read answered 401), a press of "Проверить" whose own request is answered 401 (the start answer or the read after a refusal, also when another request brought the 401 first) empties the alert's title and sets the same text again at least one rendered frame later, the Alert and "Войти снова" staying the same elements and focus on either control not moved (`ia.md` R2 "A press answered 401", row B35). An alert that first appears while the press is pending is set once, and a visibility re-read with no press leaves a shown alert untouched. Focus on a removed "Переподключиться" moves to "Проверить"; apart from that and "К окружению" above it is not moved, also from a pressed "Проверить". Once the check rows and the check-state error are drawn (#424, #425): focus on "Подробности" in an open row whose result changed moves to that row's button; "Повторить" answered 401 stays, `aria-disabled` "Сначала войдите снова", with focus on it and the error staying, and a press whose own request, its check-state read, is answered 401 sets a shown alert again as above unless the line gets summary 3 then. After signing in in another tab, coming back to this one makes the check bar make no request and leaves its line and controls as they were; "Войти снова" opens the lesson on the same tab with no form; (g) the first connection after "Проверить" answered 503, or closing without `end` inside 2 s,
   gives summary 2 and the automatic cycle; (h) a try with no answer is a failed try 10 s after it started; (i)
   the automatic cycle's first try starts 2 s after the drop, the manual cycle's at once; every two consecutive
   texts are at least the text gap apart.
@@ -2740,8 +2740,8 @@ the press. "The re-set": the Alert title emptied and the same text set again at 
 Alert and "Войти снова" the same elements as before the press (references taken before it), focus not moved for it.
 The announcer log is a `MutationObserver` with timestamps on the `role="alert"` container of "Уведомления" and on the
 status bar's `role="status"` container: with the re-set it shows the alert's text set twice, with F2.1 first shown at
-the 401 once. Each check with a 401 runs both F2.1 cases. Every re-set clause is expected to fail until FU38 (#458),
-which builds the re-set; each check names what else it waits for.
+the 401 once. Each check with a 401 runs both F2.1 cases. FU38 (#557) built the re-set and sends its report
+from the check bar; a re-set clause of another row is expected to fail until that row's press sends the report: B37, B38 and "Продолжить работу" with #486 (FU39), B36 with no issue yet; each check names what else it waits for.
 - AC116, a quiz send answered 401 (B36, `quiz.md` "Sending", "Session expired while answering"; from #36): Квиз
   shown, every question answered, "Отправить ответы" pressed (click, then in a second run Enter), the send answered 401.
   The busy state and the lock end as at every answer; the button reads "Отправить ответы", `aria-disabled="true"`,
@@ -2834,7 +2834,7 @@ which builds the re-set; each check names what else it waits for.
   run, the alert "Сессия закончилась. Файлы в рабочей папке сохранены." is heard in full and first, and the status
   text comes after it; the announcer log shows the status text set no sooner than `CHECK_STATUS_TEXT_GAP_MS` after the
   alert's text. A status text not spoken is recorded and accepted (it stays readable in the status bar, `F6` to
-  "Окружение"); an alert not spoken or cut off fails. Expected to fail until #486 (FU39) and #458 (FU38).
+  "Окружение"); an alert not spoken or cut off fails. Expected to fail until #486 (FU39); the re-set came with #557 (FU38).
 - AC126, views (#517, "Views and navigation (#517)"): one question per view; "Назад" not rendered on question 1,
   "Далее" reads "К отправке" on question Q; every view change moves focus as Interactions "Views and
   navigation (#517)" says; the navigator and the review switch take one Tab stop each and answer the keys
@@ -2919,7 +2919,7 @@ which builds the re-set; each check names what else it waits for.
 14. **Check stream follow-ups (#406, `ia.md` FU36), none blocking these notes:** Q1 (#408, a connection that
     held and then goes silent), Q2 (#410, summaries 1, 2 and 3 on every return for a run the server will not
     finish), Q3 (#408, #409, #410, who builds B28-B35; since #456 B35 is a row of `ia.md` R2 "A press answered
-    401", and its reason and re-set are #458's, FU38), Q4 closed by #444 (`checks.md` B35). The other rows of that
+    401", and its reason came with #458 and its re-set with #557, FU38), Q4 closed by #444 (`checks.md` B35). The other rows of that
     rule have their builders: B36 #36, B37 and B38 #486 (FU39), so #456 adds no open question here.
 15. **ADR items of #517 (contract change, Stepan approves), not blocking: each piece shows only when its
     field exists.** (1) `timeLimitMinutes` on the quiz check, a server attempt `startedAt`, when a new

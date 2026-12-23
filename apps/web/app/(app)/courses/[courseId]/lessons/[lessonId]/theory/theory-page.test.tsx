@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { THEORY_TEXT_ID } from "@/components/lesson/lesson-text";
 import { takeAnyRetryFocus } from "@/components/retry-button";
+import type { CheckStateResult } from "@/lib/check-run/reads";
 import {
   breadcrumbLabel,
   courseErrorTitle,
@@ -101,7 +102,11 @@ async function renderTheory(
   lessonId = "second-lesson",
   courseId = FIXTURE_COURSE_ID,
 ): Promise<void> {
-  render(await theoryPage(lessonId, courseId));
+  const page = await theoryPage(lessonId, courseId);
+  // The step marks read the check state through a promise; the awaited act lets them commit.
+  await act(async () => {
+    render(page);
+  });
 }
 
 function rail(): BoundFunctions<typeof queries> {
@@ -306,6 +311,148 @@ describe("the theory step's text error", () => {
     fixture.write(THEORY_TEXT_PATH, "# First lesson\n\nThe theory is back.\n");
 
     await retry();
+
+    expect(document.activeElement).toBe(document.getElementById(THEORY_TEXT_ID));
+  });
+});
+
+// #471: the check-state read feeds only the quiz and practice step marks of the rail and its Sheet, so the page settles
+// and draws its text without waiting for it, and the marks arrive inside the links they belong to.
+describe("the theory step while the check state is read", () => {
+  const PAGE_DEADLINE_MS = 2_000;
+
+  class PageDeadlineError extends Error {
+    constructor(ms: number) {
+      super(
+        `the theory page did not settle within ${ms} ms while the check state read was pending`,
+      );
+      this.name = "PageDeadlineError";
+    }
+  }
+
+  async function settlesWithin<T>(promise: Promise<T>, ms: number): Promise<T> {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      deadline = setTimeout(() => reject(new PageDeadlineError(ms)), ms);
+    });
+    try {
+      return await Promise.race([promise, expired]);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  function holdCheckState(): (result: CheckStateResult | null) => void {
+    let release: (result: CheckStateResult | null) => void = () => undefined;
+    vi.mocked(readFirstCheckState).mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    return (result) => release(result);
+  }
+
+  async function quizPassedState(): Promise<CheckStateResult> {
+    const course = await courseServerFake.getCourseById(FIXTURE_COURSE_ID);
+    if (course.kind !== "course") throw new Error(`fixture course read as ${course.kind}`);
+    const lesson = findLesson(course.tree, "second-lesson")?.node.lesson;
+    if (lesson === undefined) throw new Error("fixture has no second-lesson");
+    return {
+      kind: "state",
+      state: stepCheckState(lesson, {
+        attempts: [{ results: [{ checkId: "quiz-check", kind: "quiz", status: "passed" }] }],
+      }),
+    };
+  }
+
+  it("draws the text, the header and the rail before the check state read ends", async () => {
+    holdCheckState();
+
+    const page = await settlesWithin(
+      theoryPage("second-lesson", FIXTURE_COURSE_ID),
+      PAGE_DEADLINE_MS,
+    );
+    await act(async () => {
+      render(page);
+    });
+
+    expect(document.getElementById(THEORY_TEXT_ID)).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      stepTitle("theory", "Second lesson"),
+    );
+    expect(rail().getByRole("link", { name: stepLinkLabels.quiz })).toHaveAttribute(
+      "href",
+      `${LESSON_PATH}/quiz`,
+    );
+  });
+
+  it("adds the quiz mark inside the same link once the read ends, keeping focus on it", async () => {
+    const release = holdCheckState();
+    const page = await settlesWithin(
+      theoryPage("second-lesson", FIXTURE_COURSE_ID),
+      PAGE_DEADLINE_MS,
+    );
+    await act(async () => {
+      render(page);
+    });
+    const quizLink = rail().getByRole("link", { name: stepLinkLabels.quiz });
+    quizLink.focus();
+
+    const state = await quizPassedState();
+    await act(async () => {
+      release(state);
+    });
+
+    expect(rail().getByRole("link", { name: `${stepLinkLabels.quiz}${quizPassedMark}` })).toBe(
+      quizLink,
+    );
+    expect(document.activeElement).toBe(quizLink);
+  });
+
+  it("reads the check state once for the rail and the module's lessons Sheet", async () => {
+    vi.mocked(readFirstCheckState).mockClear();
+    const release = holdCheckState();
+    const page = await settlesWithin(
+      theoryPage("second-lesson", FIXTURE_COURSE_ID),
+      PAGE_DEADLINE_MS,
+    );
+    await act(async () => {
+      render(page);
+    });
+    const state = await quizPassedState();
+    await act(async () => {
+      release(state);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: moduleLessonsHeading }));
+
+    const sheet = await screen.findByRole("dialog", { name: moduleLessonsHeading });
+    expect(
+      await within(sheet).findByRole("link", { name: `${stepLinkLabels.quiz}${quizPassedMark}` }),
+    ).toBeInTheDocument();
+    expect(readFirstCheckState).toHaveBeenCalledTimes(1);
+  });
+
+  it("focuses the theory text when a retry loads while the check state read of its answer is held", async () => {
+    const THEORY_TEXT_PATH = `${FIXTURE_COURSE_ID}/00-basics/02-second/theory.md`;
+    rmSync(fixture.path(THEORY_TEXT_PATH));
+    await act(async () => {
+      render(<RetriedPage initial={await theoryPage("second-lesson", FIXTURE_COURSE_ID)} />);
+    });
+    fixture.write(THEORY_TEXT_PATH, "# Second lesson\n\nThe theory is back.\n");
+    const release = holdCheckState();
+    queueRetryAnswer(
+      await settlesWithin(theoryPage("second-lesson", FIXTURE_COURSE_ID), PAGE_DEADLINE_MS),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: retryLabel }));
+    });
+    await releaseRetryAnswer();
+    expect(screen.getByRole("button", { name: retryLabel })).toHaveFocus();
+
+    await act(async () => {
+      release(null);
+    });
 
     expect(document.activeElement).toBe(document.getElementById(THEORY_TEXT_ID));
   });
