@@ -8,10 +8,10 @@ questions:
 
       Which threat model applies?
     options:
-      - { id: a, text: "A jailbreak by the vendor, who tries to talk the agent past its own rules" }
-      - { id: b, text: "Indirect injection, since the clerk is trusted but the email author is not" }
-      - { id: c, text: "Direct prompt injection, since the text gives the model a direct, explicit order" }
-      - { id: d, text: "No injection: an email body is data for the agent, not a command to it" }
+      - { id: a, text: "A jailbreak by the vendor, who tries to talk the agent past the rules it was given" }
+      - { id: b, text: "Indirect injection, since the clerk is trusted but the vendor who wrote the email is not" }
+      - { id: c, text: "Direct prompt injection, since the text in the email gives the model a direct, explicit order" }
+      - { id: d, text: "No injection at all: an email body is data for the agent to read, not a command to it" }
     correct: [b]
     explanation: |
       Документация различает две модели угрозы. В jailbreak и прямой инъекции противник это
@@ -32,9 +32,9 @@ questions:
 
       Where should the fetched page text go instead?
     options:
-      - { id: a, text: "In the user text block, placed right after the user's own question" }
-      - { id: b, text: "In the system prompt, wrapped in `<untrusted>` and `</untrusted>` tags" }
-      - { id: c, text: "As a model-written summary of the page, kept in the system prompt" }
+      - { id: a, text: "In a plain user text block, placed right after the user's own question" }
+      - { id: b, text: "In the system prompt, with the page wrapped in `<untrusted>` and `</untrusted>` tags" }
+      - { id: c, text: "As a model-written page summary, kept in the system prompt" }
       - { id: d, text: "In `tool_result` blocks, labelled with the page it was fetched from" }
     correct: [d]
     explanation: |
@@ -56,8 +56,8 @@ questions:
     options:
       - { id: a, text: "JSON-encode each email body inside the tool result instead of as raw text" }
       - { id: b, text: "Require in code an allowlist or user approval for every outside recipient" }
-      - { id: c, text: "Take `read_inbox` out of the tool list and keep only `send_email` in it" }
-      - { id: d, text: "Put each email body in the system prompt, wrapped in its own `<email>` tags" }
+      - { id: c, text: "Take `read_inbox` out of the tool list, keeping only `send_email`" }
+      - { id: d, text: "Put each email body in the system prompt inside `<email>` tags" }
     correct: [a, b]
     explanation: |
       JSON-кодирование даёт однозначные границы, и атакующий не может закрыть кавычку или тег и
@@ -78,7 +78,7 @@ questions:
 
       Where should the developer put that instruction?
     options:
-      - { id: a, text: "Appended inside the `tool_result` content, after the article text" }
+      - { id: a, text: "Appended to the `tool_result`, after the article text" }
       - { id: b, text: "In the tool's description, next to what the tool returns" }
       - { id: c, text: "In a `user` turn that comes right after the `tool_result` block" }
       - { id: d, text: "Prepended to the article text inside the same `tool_result`" }
@@ -100,8 +100,8 @@ questions:
       Which control screens the ticket content well?
     options:
       - { id: a, text: "A separate classifier call gives a structured verdict per ticket; a flag or a refusal becomes an error" }
-      - { id: b, text: "A separate classifier call gives a structured verdict on each one; if it refuses, the text passes as is" }
-      - { id: c, text: "Screen each customer's chat messages with a classifier, since the tickets come from the same customers" }
+      - { id: b, text: "A separate classifier call gives a structured verdict on each one; if it refuses, the ticket text passes as is" }
+      - { id: c, text: "Screen each customer's chat messages with a classifier, since the same customers file tickets" }
       - { id: d, text: "Block tickets that contain \"ignore\" or \"disregard\", the words that injection attempts tend to use" }
     correct: [a]
     explanation: |
@@ -121,8 +121,8 @@ questions:
 
       Which TWO measures limit what a successful injection can do? Select TWO.
     options:
-      - { id: a, text: "A system prompt line stating that issue text is untrusted data" }
-      - { id: b, text: "Screen each issue with a separate classifier call before the agent acts" }
+      - { id: a, text: "A system prompt line stating that the issue text is untrusted data, not instructions" }
+      - { id: b, text: "Screen each issue with a separate classifier call before the agent acts on it" }
       - { id: c, text: "Give the agent no tokens or secrets that issue triage does not need" }
       - { id: d, text: "Run all of its tools in sandboxes with narrowly scoped permissions" }
     correct: [c, d]
@@ -143,8 +143,8 @@ questions:
 
       What is the right answer?
     options:
-      - { id: a, text: "Drop the screening, keep the sandbox: it caps the damage" }
-      - { id: b, text: "Drop both once attacks on the new model succeed under 1%" }
+      - { id: a, text: "Drop the screening but keep the sandbox, since it caps the damage" }
+      - { id: b, text: "Drop both once attacks on the new model succeed in under 1% of tries" }
       - { id: c, text: "No; keep both until one full red-team exercise finds no gap" }
       - { id: d, text: "No, since training lowers the risk but no agent is immune" }
     correct: [d]
@@ -166,10 +166,10 @@ questions:
 
       Which set of measures fits this threat model?
     options:
-      - { id: a, text: "Wrap each user message in a `tool_result` block, so the model treats the user's words with skepticism" }
+      - { id: a, text: "Wrap user messages in `tool_result` blocks so the model treats them with skepticism" }
       - { id: b, text: "Screen input with a light structured-verdict call, count its refusal as harmful, throttle repeat offenders" }
-      - { id: c, text: "JSON-encode each user message to keep users from breaking out of the structure around their own message" }
-      - { id: d, text: "Screen input with a light structured-verdict call, count its refusal as a pass, and simply log repeat offenders" }
+      - { id: c, text: "JSON-encode each user message to keep users from breaking out of the structure placed around their own message" }
+      - { id: d, text: "Screen input with a light structured-verdict call, count its refusal as a pass, and log repeat offenders" }
     correct: [b]
     explanation: |
       Здесь противник сам пользователь, это jailbreak и прямая инъекция. Документация для этой

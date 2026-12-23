@@ -46,7 +46,7 @@ questions:
       effort подбирают заново, а не переносят. Общие бенчмарки не измеряют задачи этого
       агента. Откат читает падение как слабость новой модели, хотя она работает с промптом и
       effort, подобранными под прежнюю; сначала их подбирают заново по тому же набору.
-      Источник: Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Источник: Claude API Docs, Claude Opus 5.6 migration guide, https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#recommended-changes-from-claude-opus-5-5; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 
   - id: ccd-inconsistent-labels
     type: multiple
@@ -63,10 +63,10 @@ questions:
     explanation: |
       Документация по согласованности вывода: формат фиксируют structured outputs, а примеры
       "more effective than abstract instructions". Стабильность измеряют повторными попытками
-      на golden set (pass^k). `temperature` на текущих моделях убран, а `temperature = 0`
-      "never guaranteed identical outputs". Повтор до двух совпадений прячет нестабильность и
-      не меняет её причину.
-      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      на golden set (pass^k). В версии API `2026-10-21` параметра `temperature` нет, а по
+      глоссарию "Even with temperature set to 0, the results will not be fully deterministic".
+      Повтор до двух совпадений прячет нестабильность и не меняет её причину.
+      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Glossary, https://platform.claude.com/docs/en/about-claude/glossary; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 
   - id: ccd-which-layer
     type: single
@@ -102,12 +102,14 @@ questions:
       - { id: d, text: "Treat it as a dropped connection and reconnect the stream to resume output" }
     correct: [b]
     explanation: |
-      Отказ посреди потока: частичный вывод считается неполным и отбрасывается. После отказа
-      "you must reset the conversation context before continuing", иначе отказы продолжатся,
-      как здесь; другой путь - повтор на другой модели. Повтор того же запроса той же модели
+      Отказ посреди потока: частичный вывод считается неполным и отбрасывается. Документация:
+      "While it stays in the history, later requests to the same model keep getting refusals",
+      как здесь, поэтому "On a refusal, replace the partial text with a message and remove the
+      declined turn from the history". Убрать этот ход или очистить историю и значит сбросить
+      контекст; другой путь - повтор на другой модели. Повтор того же запроса той же модели
       обычно снова даёт отказ, а это не обрыв соединения: `stop_reason` пришёл в событии
       `message_delta`.
-      Источник: Claude API Docs, Handle streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback; Claude API Docs, Refusal responses, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses#continuing-after-a-refusal
 
   - id: ccd-trial-isolation
     type: multiple
@@ -211,10 +213,10 @@ questions:
       - { id: d, text: "A refusal; resend the same request until a reply passes the schema" }
     correct: [c]
     explanation: |
-      Раздел Invalid outputs: при отказе ответ приходит с HTTP 200 и `stop_reason: "refusal"`,
-      и "the refusal message takes precedence over schema constraints". Схема тут ни при чём,
+      Troubleshooting structured outputs: при отказе ответ приходит с HTTP 200 и `stop_reason:
+      "refusal"`, и "the refusal message takes precedence over schema constraints". Схема тут ни при чём,
       ветку отказа обрабатывает код по `stop_reason`. Схему с неподдерживаемыми возможностями
       API отклоняет ошибкой 400 при запросе, а не ответом 200. `strict: true` относится к входу
       инструментов и отказ не отменяет: отказ важнее схемы в любом режиме. Повтор того же
       запроса той же модели обычно снова получает отказ.
-      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
