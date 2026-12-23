@@ -285,3 +285,25 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
     shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
     a cookie, a `GET` with that header included, is still redirected.
+- Amended by #708 (Proposed), 2026-12-23: no Playwright traces and no html report in CI. Proposed until Stepan
+  accepts it in the #708 PR; the text above stays, and the text here wins once accepted.
+  - The Consequences bullet "Playwright traces of a failed CI run hold ..." no longer holds for traces or for the
+    html report. CI records no Playwright traces (`trace` is off when `CI` is set) and writes no html report (the
+    CI reporters are github and json), and `e2e-report` no longer names `playwright-report`. A trace holds the
+    session cookie in the context options' storageState, in request headers, in `APIRequestContext.fetch` params
+    and in call logs, and Playwright has no option to redact them. The html report keeps each failed Playwright API
+    step's own error, call log and session cookie included, even when the test caught that error and threw a safe
+    one, and it stores it in a base64 zip inside index.html that a plain text search does not see. Local runs keep
+    `retain-on-failure` and the `list` reporter (`test-results/` is git-ignored).
+  - The e2e request helpers of check-run-page.ts and practice-locked.spec.ts report only the first line of a
+    Playwright error, which never held a header in any observed shape. A Playwright API call log holds the request
+    headers (the cookie sent) and the response headers (a `set-cookie` received), so a call leaks when its request
+    carries a session cookie or its response sets one. Residual, until valmlord/academy#715: the unguarded call
+    sites listed there (the seeded user's sign-in in auth.setup.ts among them) still print the full call log, with
+    the session cookie on either side, or the session's DB token into the error text (github annotation, e2e.json,
+    error-context.md) when they fail.
+  - #708 is about the session cookie. It adds no acceptance for any password and widens none; it did not
+    inventory passwords and claims nothing about where they remain.
+  - The evidence for a failed e2e run is now the screenshots, error-context.md and the JSON reports in
+    `test-results`, plus the job log's annotations. A trace or the html step view needs a local or isolated-stack
+    repro.
