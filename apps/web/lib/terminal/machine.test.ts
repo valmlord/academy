@@ -487,6 +487,44 @@ describe("generation (G1)", () => {
   });
 });
 
+/** MB-1, MR-1: each status action, the state it is pressed from, and that state as SE shows it after a 401. */
+const STATUS_ACTION_PRESSES: {
+  name: string;
+  reach: (h: Harness) => Promise<void>;
+  shown: TerminalStatus;
+}[] = [
+  {
+    name: "Retry from start-failed (the start)",
+    reach: (h) => toPeekAnswer(h, { kind: "failed" }),
+    shown: { kind: "failed", failure: { kind: "start-failed" } },
+  },
+  {
+    name: "Retry from docker-down (the start)",
+    reach: (h) => toPeekAnswer(h, { kind: "docker-down" }),
+    shown: { kind: "failed", failure: { kind: "docker-down" } },
+  },
+  {
+    name: "Start again from stopped (the start)",
+    reach: (h) => toClosedBy(h, 4002),
+    shown: { kind: "stopped", isMemoryLimit: false },
+  },
+  {
+    name: "Reconnect from reconnect-failed (the ticket)",
+    reach: toReconnectFailed,
+    shown: { kind: "failed", failure: { kind: "reconnect-failed" } },
+  },
+  {
+    name: "Open here from taken-over (the ticket)",
+    reach: (h) => toClosedBy(h, 4001),
+    shown: { kind: "taken-over" },
+  },
+  {
+    name: "Open a new session from shell-exited (the ticket)",
+    reach: (h) => toClosedBy(h, 4000),
+    shown: { kind: "shell-exited" },
+  },
+];
+
 describe("user actions and unmount (rows 33-38)", () => {
   it("opens the terminal again on open here after a takeover", async () => {
     const h = harness();
@@ -574,38 +612,7 @@ describe("user actions and unmount (rows 33-38)", () => {
     expect(h.opens).toHaveLength(0);
   });
 
-  it.each<{ name: string; reach: (h: Harness) => Promise<void>; shown: TerminalStatus }>([
-    {
-      name: "Retry from start-failed (the start)",
-      reach: (h) => toPeekAnswer(h, { kind: "failed" }),
-      shown: { kind: "failed", failure: { kind: "start-failed" } },
-    },
-    {
-      name: "Retry from docker-down (the start)",
-      reach: (h) => toPeekAnswer(h, { kind: "docker-down" }),
-      shown: { kind: "failed", failure: { kind: "docker-down" } },
-    },
-    {
-      name: "Start again from stopped (the start)",
-      reach: (h) => toClosedBy(h, 4002),
-      shown: { kind: "stopped", isMemoryLimit: false },
-    },
-    {
-      name: "Reconnect from reconnect-failed (the ticket)",
-      reach: toReconnectFailed,
-      shown: { kind: "failed", failure: { kind: "reconnect-failed" } },
-    },
-    {
-      name: "Open here from taken-over (the ticket)",
-      reach: (h) => toClosedBy(h, 4001),
-      shown: { kind: "taken-over" },
-    },
-    {
-      name: "Open a new session from shell-exited (the ticket)",
-      reach: (h) => toClosedBy(h, 4000),
-      shown: { kind: "shell-exited" },
-    },
-  ])(
+  it.each(STATUS_ACTION_PRESSES)(
     "shows the pressed state when the request of $name answers unauthenticated (MB-1)",
     async ({ reach, shown }) => {
       const h = harness({ reconnectAttempts: 1 });
@@ -697,6 +704,223 @@ describe("user actions and unmount (rows 33-38)", () => {
     expect(h.lastSocket().closeCalls).toBe(1);
     expect(vi.getTimerCount()).toBe(0);
     expect(h.terminal.log.at(-1)).toEqual({ op: "dispose" });
+  });
+});
+
+// ia.md R2 B37, B38: a 401 that answers a request of the last press the machine took is reported as the press's,
+// so the panel sends the press report; every other 401 is reported as no press.
+describe("the press report (ia.md R2 B37, B38)", () => {
+  it.each(STATUS_ACTION_PRESSES)(
+    "reports the press when the request of $name answers unauthenticated (MR-1)",
+    async ({ reach, shown }) => {
+      const h = harness({ reconnectAttempts: 1 });
+      await reach(h);
+
+      h.machine.act();
+      const request = h.starts.at(-1) ?? h.lastOpen();
+      request.resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+      expect(h.status()).toEqual({ kind: "session-expired", shown });
+    },
+  );
+
+  it("reports the press when a later try of the cycle Reconnect started answers unauthenticated (MR-2)", async () => {
+    const h = harness({ reconnectAttempts: 1 });
+    await toReconnectFailed(h);
+    h.machine.act();
+    h.lastOpen().reject(new Error("network"));
+    await settle();
+    vi.advanceTimersByTime(1000);
+
+    h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+  });
+
+  it.each<{ name: string; reach: (h: Harness) => Promise<void> }>([
+    { name: "Start again from stopped", reach: (h) => toClosedBy(h, 4002) },
+    { name: "Retry from start-failed", reach: (h) => toPeekAnswer(h, { kind: "failed" }) },
+  ])(
+    "reports the press for $name when the ticket after its start that answered running answers unauthenticated, and still shows the status at the answer (MR-3)",
+    async ({ reach }) => {
+      const h = harness({ reconnectAttempts: 1 });
+      await reach(h);
+      h.machine.act();
+      h.starts.at(-1)?.resolve(RUNNING);
+      await settle();
+
+      h.lastOpen().resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(h.sessionExpired.mock.calls).toEqual([[true]]);
+      expect(h.status()).toEqual({ kind: "session-expired", shown: { kind: "connecting" } });
+    },
+  );
+
+  it.each<{ name: string; reach: (h: Harness) => Promise<void>; request?: "start" }>([
+    {
+      name: "a try after Open here's ticket was rejected",
+      reach: async (h) => {
+        await toClosedBy(h, 4001);
+        h.machine.act();
+        h.lastOpen().reject(new Error("network"));
+        await settle();
+        vi.advanceTimersByTime(1000);
+      },
+    },
+    {
+      name: "a try after Reconnect attached and the connection was lost",
+      reach: async (h) => {
+        await toReconnectFailed(h);
+        h.machine.act();
+        h.lastOpen().resolve(ticket("t2"));
+        await settle();
+        h.lastSocket().attached(false);
+        h.lastSocket().closedBy(1006);
+        vi.advanceTimersByTime(1000);
+      },
+    },
+    {
+      name: "a try after the ticket of Retry's running start was rejected",
+      reach: async (h) => {
+        await toPeekAnswer(h, { kind: "failed" });
+        h.machine.act();
+        h.starts.at(-1)?.resolve(RUNNING);
+        await settle();
+        h.lastOpen().reject(new Error("network"));
+        await settle();
+        vi.advanceTimersByTime(1000);
+      },
+    },
+    {
+      name: "the page-open ticket",
+      reach: (h) => toPeekAnswer(h, RUNNING),
+    },
+    {
+      name: "the page-open start after a stopped peek",
+      reach: (h) => toPeekAnswer(h, { kind: "stopped" }),
+      request: "start",
+    },
+    {
+      name: "the renewal's ticket",
+      reach: async (h) => {
+        await toRunning(h, 60_000);
+        vi.advanceTimersByTime(60_000);
+      },
+    },
+    {
+      name: "a try after a dropped connection (row 17)",
+      reach: async (h) => {
+        const socket = await toRunning(h);
+        socket.closedBy(1006);
+        vi.advanceTimersByTime(1000);
+      },
+    },
+  ])("reports no press when $name answers unauthenticated (MR-4)", async ({ reach, request }) => {
+    const h = harness({ reconnectAttempts: 1 });
+    await reach(h);
+
+    if (request === "start") h.starts.at(-1)?.resolve({ kind: "unauthenticated" });
+    else h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.sessionExpired).not.toHaveBeenCalledWith(true);
+  });
+
+  it.each<{ name: string; reach: (h: Harness) => Promise<void> }>([
+    { name: "taken-over", reach: (h) => toClosedBy(h, 4001) },
+    { name: "shell-exited", reach: (h) => toClosedBy(h, 4000) },
+    { name: "stopped", reach: (h) => toClosedBy(h, 4002) },
+    { name: "start-failed", reach: (h) => toPeekAnswer(h, { kind: "failed" }) },
+    { name: "reconnect-failed", reach: toReconnectFailed },
+  ])(
+    "act() returns true when it sends the request of the status action from $name (MR-5)",
+    async ({ reach }) => {
+      const h = harness({ reconnectAttempts: 1 });
+      await reach(h);
+
+      const isTaken = h.machine.act();
+
+      expect(isTaken).toBe(true);
+    },
+  );
+
+  it.each<{ name: string; reach: (h: Harness) => Promise<void> }>([
+    {
+      name: "from rejected (the action is a link)",
+      reach: (h) => toPeekAnswer(h, { kind: "rejected" }),
+    },
+    {
+      name: "from running (no action)",
+      reach: async (h) => {
+        await toRunning(h);
+      },
+    },
+    {
+      name: "while a restart is pending",
+      reach: async (h) => {
+        const socket = await toRunning(h);
+        h.machine.restart();
+        socket.closedBy(4001);
+      },
+    },
+    {
+      name: "in the expiry a restart's own 401 left (KE)",
+      reach: async (h) => {
+        await toRunning(h);
+        h.machine.restart();
+        h.restarts[0]?.resolve({ kind: "unauthenticated" });
+        await settle();
+      },
+    },
+    {
+      name: "after unmount",
+      reach: async (h) => {
+        await toClosedBy(h, 4001);
+        h.machine.unmount();
+      },
+    },
+  ])("act() returns false and sends nothing $name (MR-5)", async ({ reach }) => {
+    const h = harness({ reconnectAttempts: 1 });
+    await reach(h);
+    const requestsBefore = h.starts.length + h.opens.length;
+
+    const isTaken = h.machine.act();
+
+    expect(isTaken).toBe(false);
+    expect(h.starts.length + h.opens.length).toBe(requestsBefore);
+  });
+
+  it("reports nothing when the panel unmounts before Retry's start answers unauthenticated (MR-6)", async () => {
+    const h = harness();
+    await toPeekAnswer(h, { kind: "failed" });
+    h.machine.act();
+
+    h.machine.unmount();
+    h.starts[0]?.resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("reports no press when a restart pressed during Reconnect's pending ticket is refused by a running check after that ticket answered unauthenticated (MR-7)", async () => {
+    const h = harness({ reconnectAttempts: 1 });
+    await toReconnectFailed(h);
+    h.machine.act();
+    const reconnectTicket = h.lastOpen();
+    h.machine.restart();
+    reconnectTicket.resolve({ kind: "unauthenticated" });
+    await settle();
+
+    h.restarts[0]?.resolve({ kind: "check-running", runningAttemptId: "attempt-1" });
+    await settle();
+
+    expect(h.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(h.sessionExpired).not.toHaveBeenCalledWith(true);
   });
 });
 

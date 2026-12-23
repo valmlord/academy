@@ -421,11 +421,11 @@ jobs:
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
       # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
       # proved only here. #521: the quiz strip (Q7) and the quiz-only lesson (Q8) tests skip off a disposable stack,
-      # so this job is where they must have passed. Right after the e2e step, because a later Playwright step with
-      # the config's reporters writes the same file.
-      - name: the passing check run and the quiz strip and quiz-only lesson were tested
+      # so this job is where they must have passed. #713: so do the attempt history tests (AH-1, AH-2). Right after
+      # the e2e step, because a later Playwright step with the config's reporters writes the same file.
+      - name: the passing check run and the quiz strip and quiz-only lesson and the attempt history were tested
         run: |
-          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
+          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:","AH-1:","AH-2-1280:","AH-2-375:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
       # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
       # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
       # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.

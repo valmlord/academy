@@ -175,4 +175,50 @@ describe("LessonTabs", () => {
     expect(window.location.pathname + window.location.search).toBe("/courses/c");
     expect(window.history.length, "history length after a tab selection").toBe(lengthBefore);
   });
+
+  it("LT-nv5-1 writes the shown tab onto the entry an in-page traversal reaches, keeping its other parameters and hash (NV5)", () => {
+    window.history.replaceState(null, "", `${PRACTICE_PATH}?ref=dash&tab=task`);
+    router.pathname = PRACTICE_PATH;
+    renderTabs("task", true);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: checksTabLabel }), { button: 0 });
+    // The Back to the skip link's entry: the browser shows that entry's URL, then fires popstate.
+    window.history.replaceState(null, "", `${PRACTICE_PATH}?ref=dash&tab=task#main`);
+    const lengthBefore = window.history.length;
+
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      "/courses/c/lessons/l/practice?ref=dash&tab=checks#main",
+    );
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(window.history.length, "history length after the traversal").toBe(lengthBefore);
+  });
+
+  it("LT-nv5-2 leaves an entry whose URL already names the shown tab as it is (NV5)", () => {
+    window.history.replaceState(null, "", `${PRACTICE_PATH}?ref=dash`);
+    router.pathname = PRACTICE_PATH;
+    renderTabs("task", true);
+    window.history.replaceState(null, "", `${PRACTICE_PATH}?ref=dash#main`);
+
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      "/courses/c/lessons/l/practice?ref=dash#main",
+    );
+  });
+
+  it("LT-nv5-3 writes nothing on a traversal to another page's entry (NV9)", () => {
+    router.pathname = PRACTICE_PATH;
+    renderTabs("checks", true);
+    window.history.replaceState(null, "", "/courses/c#main");
+
+    window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+      "/courses/c#main",
+    );
+  });
 });

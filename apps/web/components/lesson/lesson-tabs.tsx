@@ -14,7 +14,15 @@ import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
 import { StatusIcon } from "@/components/status-icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRunShown } from "@/lib/check-bar/status-line";
+import type { HistoryResult } from "@/lib/check-run/reads";
 import { checksRunningTabSuffix, checksTabLabel, lessonTabsLabel, taskTabLabel } from "@/lib/copy";
+import {
+  type AttemptDeepLinkTarget,
+  attemptDeepLinkTarget,
+  HISTORY_HEADING_ID,
+  historyAttemptElementId,
+  historyStatusOf,
+} from "./attempt-history-view";
 import { CHECK_STATE_ERROR_TITLE_ID } from "./check-state-error";
 import { ChecksPanel } from "./checks-panel";
 import { useLessonLayout } from "./lesson-layout-context";
@@ -25,6 +33,7 @@ import {
   lessonTabOf,
   practiceTabOf,
 } from "./lesson-panels";
+import { useAttemptHistory } from "./use-attempt-history";
 
 export interface LessonTabsProps {
   initialTab: LessonTab;
@@ -33,12 +42,17 @@ export interface LessonTabsProps {
   hasChecksTab: boolean;
   /** The quiz step, which "Пройти квиз" in Проверки opens; null on a lesson with no quiz. */
   quizHref: string | null;
+  /** The page's history read on load; absent or null: no history is shown. */
+  initialHistory?: HistoryResult | null;
+  /** Reads the history again; absent on a page that shows none. */
+  readHistory?: () => Promise<HistoryResult>;
 }
 
 // design/pages/lesson F2.4, AC4, AC17: the first tab comes from the URL's `?tab=` (the page's `initialTab` when the
 // router gives none), so a Back or Forward that restores a stored page shows the tab its entry names (ia.md NV3).
 // Only the first render reads it: a Back or Forward from another page mounts the step anew, which needs
-// `cacheComponents` off, and a restore of the same page keeps the tab shown (NV5). Each selection replaces
+// `cacheComponents` off (next-config.test.ts), and a Back or Forward within the page keeps the tab shown and
+// writes it onto the entry it reaches (NV5, useShownTabOnInPageTraversal). Each selection replaces
 // `?tab=` with history.replaceState (no new history entry), keeping the other parameters and the hash.
 // Radix Tabs gives the roving tabindex, arrows, Home, End and automatic activation.
 export function LessonTabs({
@@ -46,6 +60,8 @@ export function LessonTabs({
   task,
   hasChecksTab,
   quizHref,
+  initialHistory = null,
+  readHistory,
 }: LessonTabsProps): ReactElement {
   // Both hooks return null outside a router (the unit tests), though Next types them as non-null.
   const searchParams: URLSearchParams | null = useSearchParams();
@@ -53,22 +69,41 @@ export function LessonTabs({
   const [tab, setTab] = useState<LessonTab>(() =>
     tabOnMount(searchParams, initialTab, hasChecksTab),
   );
-  // Attempt deep link row 6 (design/pages/lesson Interactions, AC63, AC113): an `attempt` given once moves focus to
-  // the check-state error's h3. The h3 exists only while the checks tab is shown and ChecksPanel draws that error,
-  // which is the row's condition, so the effect only looks it up. Read at mount, like the tab: a tab selection
+  // Attempt deep link rows 1-6 (design/pages/lesson Interactions, AC63, AC113): an `attempt` given
+  // once moves focus. Row 6 goes to the check-state error's h3, which exists only while the checks
+  // tab is shown and ChecksPanel draws that error, so the effect looks it up first. Rows 1-5 are
+  // decided here, from the page's history read and the first check view, and only when the tab
+  // shown on mount is the checks tab (ia.md Navigation model): their open attempt would outlive the
+  // mount, so the condition is explicit. Read at mount, like the tab: a tab selection
   // rewrites the URL (writeTabParam), which can give new search params, and no later render repeats the move. A
   // Back or Forward from another page mounts the step anew, an arrival on which ia.md NV6 lets the deep link move
   // focus.
-  const [hasAttemptOnMount] = useState(() => searchParams?.getAll("attempt").length === 1);
+  const [attemptOnMount] = useState(() => singleAttempt(searchParams));
   const layout = useLessonLayout();
   const showPane = layout?.showPane;
   const setOpenCheckResults = layout?.setOpenCheckResults;
   const checkView = layout?.checkView ?? null;
+  const [deepLinkTarget] = useState(() =>
+    attemptDeepLinkTarget({
+      attempt: attemptOnMount,
+      isChecksTabOnMount: tab === "checks",
+      history: historyStatusOf(initialHistory),
+      runningAttemptId: checkView?.state?.runningAttemptId ?? null,
+    }),
+  );
+  const history = useAttemptHistory({
+    initial: initialHistory,
+    read: readHistory ?? null,
+    checkView,
+    initialOpenAttemptId:
+      deepLinkTarget.kind === "attempt-button" ? deepLinkTarget.attemptId : null,
+  });
   // AC6: exactly while the check bar shows the run going, the trigger gains the running icon and
   // words that are read, not shown; the icon is `aria-hidden`, so only the words join the name.
   const isRunGoing = checkView !== null && isRunShown(checkView);
   const checkRows = useCheckRowsState(checkView);
   const checksHeading = usePendingHeadingFocus();
+  useShownTabOnInPageTraversal(tab, pathname, hasChecksTab);
 
   // AC7, AC18, B25: the check bar's results button shows the lesson pane first (one-pane mode),
   // selects the checks tab, writes `?tab=checks` and focuses the tab's heading. The bar draws the
@@ -84,9 +119,15 @@ export function LessonTabs({
   }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading, pathname]);
 
   useEffect(() => {
-    if (!hasAttemptOnMount) return;
-    document.getElementById(CHECK_STATE_ERROR_TITLE_ID)?.focus();
-  }, [hasAttemptOnMount]);
+    if (attemptOnMount === null) return;
+    const stateError = document.getElementById(CHECK_STATE_ERROR_TITLE_ID);
+    if (stateError !== null) {
+      stateError.focus();
+      return;
+    }
+    const targetId = deepLinkElementId(deepLinkTarget);
+    if (targetId !== null) document.getElementById(targetId)?.focus();
+  }, [attemptOnMount, deepLinkTarget]);
 
   function select(value: string): void {
     const selected = lessonTabOf(value);
@@ -129,6 +170,7 @@ export function LessonTabs({
             view={checkView}
             rows={checkRows}
             quizHref={quizHref ?? undefined}
+            history={history}
           />
         </TabsContent>
       ) : null}
@@ -178,6 +220,24 @@ function usePendingHeadingFocus(): PendingHeadingFocus {
   return useMemo(() => ({ attach, focusNow }), [attach, focusNow]);
 }
 
+/** The `attempt` value when the URL gives exactly one; null without a router. */
+function singleAttempt(searchParams: URLSearchParams | null): string | null {
+  const values = searchParams?.getAll("attempt") ?? [];
+  return values.length === 1 ? (values[0] ?? null) : null;
+}
+
+function deepLinkElementId(target: AttemptDeepLinkTarget): string | null {
+  switch (target.kind) {
+    case "none":
+      return null;
+    case "history-heading":
+      return HISTORY_HEADING_ID;
+    case "attempt-button":
+    case "plain-item":
+      return historyAttemptElementId(target.attemptId);
+  }
+}
+
 /**
  * The tab shown on mount, by the server page's rule: a `tab` given once, else none. With no router search
  * params, the page's `initialTab`.
@@ -205,4 +265,24 @@ function writeTabParam(tab: LessonTab, renderedPathname: string | null): void {
   // marker as an internal call and skips syncing useSearchParams, which the sign-in-again link
   // reads (AC17).
   window.history.replaceState(null, "", url);
+}
+
+// ia.md NV5: a Back or Forward that stays on this page (the skip link's entry, a tab selected since) keeps the tab
+// shown, and the entry it reaches gets that tab's `?tab=`, so a reload and the sign-in-again link reopen it. The
+// listener writes before the next frame, through writeTabParam, whose path check leaves an entry of another page
+// alone (NV9). Only `tab` is written; the entry keeps its other parameters.
+function useShownTabOnInPageTraversal(
+  tab: LessonTab,
+  pathname: string | null,
+  hasChecksTab: boolean,
+): void {
+  useEffect(() => {
+    function onPopState(): void {
+      const entryTab = tabOnMount(new URLSearchParams(window.location.search), tab, hasChecksTab);
+      if (entryTab === tab) return;
+      writeTabParam(tab, pathname);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [tab, pathname, hasChecksTab]);
 }
