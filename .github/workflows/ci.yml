@@ -532,6 +532,16 @@ jobs:
         if: always() && steps.course_unreadable.outcome != 'skipped'
         run: |
           node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("course-unreadable stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky)' apps/web/test-results/course-unreadable.json
+      - name: upload the row 6 shots (temporary)
+        if: always() && steps.course_unreadable.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: row6-shots-${{ github.run_attempt }}
+          path: |
+            apps/web/test-results/course-unreadable/**/app-row6-*.png
+            apps/web/test-results/course-unreadable.json
+          if-no-files-found: error
+          retention-days: 7
       # D5: with the workspace service stopped the site still works and the lesson says the start failed.
       - run: docker compose stop workspace
       - run: pnpm --filter @academy/web exec playwright test e2e/service-down.spec.ts --project=chromium --output test-results/service-down
