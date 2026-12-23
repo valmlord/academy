@@ -23,7 +23,7 @@
 python3 -m unittest discover -s tests -t .
 ```
 
-В рабочей среде нет pytest и pip, тесты пишутся на `unittest`.
+В рабочей среде нет pytest, pip и доступа к PyPI, тесты пишутся на `unittest`.
 
 ## Что сделать
 
