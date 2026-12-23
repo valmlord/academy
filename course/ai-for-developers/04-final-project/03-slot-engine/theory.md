@@ -103,7 +103,10 @@ reading". Один и тот же момент в поясе Берлина и �
 >   Проверка собирает без сети, поэтому сторонний модуль нужен в `vendor/`: `go mod vendor`
 >   "constructs a directory named `vendor` ... containing copies of all packages needed to build and
 >   test packages in the main module", и если `vendor/` есть, а строка `go` не ниже 1.14, "the go
->   command acts as if -mod=vendor were used". Для движка достаточно стандартной библиотеки.
+>   command acts as if -mod=vendor were used". В рабочем окружении модули Go не скачиваются: сеть
+>   открыта только до registry.npmjs.org и двух адресов Anthropic: API модели (api.anthropic.com)
+>   и входа агента (platform.claude.com), proxy.golang.org в списке нет.
+>   Поэтому движок, как и сервер в уроках 4-5, пишется на стандартной библиотеке.
 > - **`time.Date` и пояса.** Пояс загружает `time.LoadLocation("Europe/Berlin")`. `time.Date` в
 >   разрыве и повторе выбирает момент сам, и какой, не гарантирует (см. выше).
 > - **`nil`-срез и `null`.** Пустой результат в Go часто `nil`-срез, а `encoding/json` пишет его

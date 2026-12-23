@@ -44,7 +44,7 @@ sources:
     checkedAt: "2026-11-04"
   - title: "oapi-codegen README (strict server: no request validation; nethttp-middleware)"
     url: https://github.com/oapi-codegen/oapi-codegen
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
 checks:
   - id: api-read-conformance
     title: "API чтения отвечает по контракту и как модель заказчика на случайных пробах (схемы, problem+json, 400/404/405/422, слоты в 8 поясах)"

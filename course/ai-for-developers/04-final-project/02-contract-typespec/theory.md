@@ -112,7 +112,7 @@ type definitions MAY extend the problem details object with additional members".
 ## Ключ идемпотентности: синтаксис курса и семантика черновика
 
 Повтор `POST /bookings` при плохой сети защищает заголовок `Idempotency-Key`. Его описывает
-Internet-Draft `draft-ietf-httpapi-idempotency-key-header-08` (22 октября 2026 года). Это черновик,
+Internet-Draft `draft-ietf-httpapi-idempotency-key-header-09` (21 ноября 2026 года). Это черновик,
 не RFC.
 
 - Семантику курс берёт из него. Раздел 2.2: ключ "MUST NOT be reused with another request with a
