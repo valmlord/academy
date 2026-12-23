@@ -628,8 +628,8 @@ async function referenceAnswers(lesson: RepoLesson): Promise<string> {
 }
 
 /**
- * Types the reference answers into answers.json and waits until the file has their size. A failed test's trace, which
- * CI uploads, holds the typed answers: fine only while the reference file itself is public.
+ * Types the reference answers into answers.json and waits until the file has their size. A failed local test's trace
+ * holds the typed answers; CI records no traces.
  */
 export async function writeReferenceAnswers(page: Page, lesson: RepoLesson): Promise<void> {
   const answers = await referenceAnswers(lesson);
