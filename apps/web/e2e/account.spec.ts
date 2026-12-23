@@ -48,6 +48,8 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 let user: TestUser | undefined;
 
+const DELETE_USER_PATH = "/api/auth/delete-user";
+
 class NoAccountUserError extends Error {
   constructor() {
     super("the first test of account.spec.ts creates the user; it did not run or failed");
@@ -186,8 +188,17 @@ test("deletes the account with the password, after which it no longer signs in",
   const password = await openDeleteDialog(page);
 
   await password.fill(accountUser().password);
+  // The delete answers only after every lesson's workspace is removed (lib/account/files.ts), which takes seconds on
+  // a loaded machine, and the page navigates only after that answer; so the test waits for the answer itself rather
+  // than letting the URL poll's 5 s run out while the request is in flight (#689).
+  const deleteAnswer = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === DELETE_USER_PATH,
+  );
   await page.getByRole("button", { name: deleteLabel, exact: true }).click();
 
+  expect((await deleteAnswer).status(), "the delete-user answer").toBe(200);
   await expect.poll(() => new URL(page.url()).search).toBe("?deleted=1");
   await expect(page.getByText(accountDeletedNotice, { exact: true })).toBeVisible();
   await waitForHydration(page.getByRole("button", { name: signInLabel }), "sign-in hydrated");

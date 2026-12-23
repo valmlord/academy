@@ -175,8 +175,12 @@ test("K2 while a check runs, the terminal user can neither list nor read the che
     `${checksPassedStatus(1, 2)}. ${runnerErrorChecksNote(1)}`,
     { timeout: CHECK_RUN_TIMEOUT_MS },
   );
-  await expectRunButtonHitAtEverySize(page, "summary 7 with the runner-error note");
+  // The work dir goes back before the size sweep. The sweep's 320 px steps leave the shell narrower than its
+  // prompt, and the frame that widens it again goes out 100 ms after the last change (machine.ts FIT_DEBOUNCE_MS).
+  // In the CI failure that frame reached bash after the command had printed: readline redrew the new prompt from
+  // where its narrow layout put it, one row up, over the output row (#687).
   await expectOutputRow(page, `mv ${WORK_DIR_AWAY} ${WORK_DIR} && echo moved-back`, "moved-back");
+  await expectRunButtonHitAtEverySize(page, "summary 7 with the runner-error note");
 
   // A passed command check that spends no tokens joins the next run too, so both run again; the release file came
   // back with the work dir.
