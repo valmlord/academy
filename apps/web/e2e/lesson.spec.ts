@@ -27,7 +27,6 @@ import {
   runChecksLabel,
   sessionExpiredMessage,
   signInAgainLabel,
-  skipLinkLabel,
   splitHandleLabel,
   splitHandleTooltip,
   startLessonLabel,
@@ -41,7 +40,13 @@ import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoDashboard, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  credentials,
+  pressSkipLink,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+} from "./fixtures";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   firstPracticeLesson,
@@ -204,20 +209,6 @@ async function setReloadMarker(page: Page): Promise<void> {
 
 function hasReloadMarker(page: Page): Promise<boolean> {
   return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
-}
-
-/**
- * Presses the skip link, the page's first Tab stop, and checks that its entry has the browser's null state: an
- * entry made before hydration gets Next's state at hydration, and a Back to it would pass by Next's restore.
- */
-async function pressSkipLink(page: Page): Promise<void> {
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
-  await page.keyboard.press("Enter");
-  expect(
-    await page.evaluate(() => ({ hash: window.location.hash, state: window.history.state })),
-    "the skip link's entry",
-  ).toEqual({ hash: "#main", state: null });
 }
 
 test("E-nv3-dashboard: Back to the skip link's entry on / shows the dashboard by a client navigation (NV3, NV4)", async ({
