@@ -10,7 +10,7 @@ prerequisites:
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1, разделы 4, 5, 7, 8"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Strict tool use"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
     checkedAt: "2026-12-17"
@@ -19,7 +19,7 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Context windows"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Prompting best practices"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
     checkedAt: "2026-12-17"
@@ -31,10 +31,13 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Mitigate jailbreaks and prompt injections"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Define tools"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
     checkedAt: "2026-12-17"
+  - title: "Claude API: Tool search tool"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool
+    checkedAt: "2026-12-23"
   - title: "Anthropic: Demystifying evals for AI agents"
     url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
     checkedAt: "2026-12-17"
@@ -47,9 +50,12 @@ sources:
   - title: "Claude API: Compaction at a token threshold"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
     checkedAt: "2026-12-17"
+  - title: "Claude API: Models overview"
+    url: https://platform.claude.com/docs/en/models/overview
+    checkedAt: "2026-12-23"
   - title: "Claude API: Choosing a model"
     url: https://platform.claude.com/docs/en/about-claude/models/choosing-a-model
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Claude in Amazon Bedrock"
     url: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
     checkedAt: "2026-12-17"
@@ -67,16 +73,22 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Structured outputs"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs on Claude 5.5 and earlier"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs schema rules"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
+    checkedAt: "2026-12-23"
   - title: "Claude API: Streaming messages"
     url: https://platform.claude.com/docs/en/build-with-claude/streaming
     checkedAt: "2026-12-17"
   - title: "Claude Agent SDK: Intercept and control agent behavior with hooks"
     url: https://code.claude.com/docs/en/agent-sdk/hooks
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Pricing"
     url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: GitHub Actions"
     url: https://code.claude.com/docs/en/github-actions
     checkedAt: "2026-12-17"
@@ -86,9 +98,9 @@ sources:
   - title: "Claude Code: Hooks reference"
     url: https://code.claude.com/docs/en/hooks
     checkedAt: "2026-12-17"
-  - title: "Claude Help Center: API key best practices"
+  - title: "Claude Help Center: API key best practices: keep your keys safe and secure"
     url: https://support.claude.com/en/articles/9767949
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: MCP connector"
     url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
     checkedAt: "2026-12-17"
@@ -97,10 +109,16 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Define success criteria and build evaluations"
     url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Thinking"
     url: https://platform.claude.com/docs/en/build-with-claude/thinking
     checkedAt: "2026-12-17"
+  - title: "Claude API: Thinking configuration reference (Thinking types by model)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Effort"
+    url: https://platform.claude.com/docs/en/build-with-claude/effort
+    checkedAt: "2026-12-23"
   - title: "Claude API: Memory tool"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
     checkedAt: "2026-12-17"
