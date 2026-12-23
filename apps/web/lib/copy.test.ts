@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  attemptNumberLabel,
+  attemptSummaryNotCountedNote,
+  attemptSummaryPassed,
   checkStateErrorTitle,
   checksEmptyText,
   checksHeading,
@@ -8,6 +11,10 @@ import {
   checksRunningTabSuffix,
   checksTabLabel,
   closedChecksNote,
+  historyEmptyText,
+  historyErrorHeading,
+  historyHeading,
+  historyRemovedCheckNote,
   InvalidLessonCountError,
   type KeyHintPart,
   lastAttemptChecksNote,
@@ -124,6 +131,48 @@ describe("lesson checks tab copy", () => {
       constant: "checksEmptyText",
       text: checksEmptyText,
       row: 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.',
+    },
+    {
+      id: "U-copy-h1",
+      constant: "historyHeading",
+      text: historyHeading,
+      row: "История попыток",
+    },
+    {
+      id: "U-copy-h2",
+      constant: "historyErrorHeading",
+      text: historyErrorHeading,
+      row: "История попыток недоступна",
+    },
+    {
+      id: "U-copy-h3",
+      constant: "historyEmptyText",
+      text: historyEmptyText,
+      row: "Попыток пока нет",
+    },
+    {
+      id: "U-copy-h4",
+      constant: "historyRemovedCheckNote",
+      text: historyRemovedCheckNote,
+      row: "Этой проверки больше нет в уроке",
+    },
+    {
+      id: "U-copy-h5",
+      constant: "attemptNumberLabel(3)",
+      text: attemptNumberLabel(3),
+      row: "№ 3",
+    },
+    {
+      id: "U-copy-h6",
+      constant: "attemptSummaryPassed(1, 3)",
+      text: attemptSummaryPassed(1, 3),
+      row: "Пройдено проверок: 1 из 3",
+    },
+    {
+      id: "U-copy-h7",
+      constant: "attemptSummaryNotCountedNote(2)",
+      text: attemptSummaryNotCountedNote(2),
+      row: "Проверок с незасчитанной попыткой: 2",
     },
     {
       id: "U-copy-2f",

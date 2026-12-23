@@ -606,8 +606,26 @@ export function failedAttemptsCounter(failedCount: number, attemptLimit: number 
   return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
 }
 
-// design/pages/lesson/acceptance.md, Copy "checks empty".
+// design/pages/lesson/acceptance.md, Copy "checks empty": the attempt history's first empty form.
 export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
+
+// design/pages/lesson/acceptance.md, Copy rows "history heading" to "removed check" (#713).
+export const historyHeading = "История попыток";
+export const historyErrorHeading = "История попыток недоступна";
+export const historyEmptyText = "Попыток пока нет";
+export const historyRemovedCheckNote = "Этой проверки больше нет в уроке";
+
+export function attemptNumberLabel(attemptNumber: number): string {
+  return `№ ${attemptNumber}`;
+}
+
+export function attemptSummaryPassed(passedCount: number, resultCount: number): string {
+  return `Пройдено проверок: ${passedCount} из ${resultCount}`;
+}
+
+export function attemptSummaryNotCountedNote(notCountedCount: number): string {
+  return `Проверок с незасчитанной попыткой: ${notCountedCount}`;
+}
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).

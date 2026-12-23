@@ -6,9 +6,11 @@ import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
-import type { CheckStateResult } from "@/lib/check-run/reads";
+import type { CheckStateResult, HistoryResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
+  attemptSummaryNotCountedNote,
+  attemptSummaryPassed,
   checkRunningTime,
   checkStateErrorTitle,
   checkStatusWords,
@@ -18,6 +20,10 @@ import {
   checksTabLabel,
   detailsLabel,
   failedAttemptsCounter,
+  historyEmptyText,
+  historyErrorHeading,
+  historyHeading,
+  historyRemovedCheckNote,
   lastAttemptNote,
   openResultsLabel,
   passedThenRunnerErrorNote,
@@ -28,12 +34,14 @@ import {
   takeQuizLabel,
   taskTabLabel,
 } from "@/lib/copy";
+import { type HistoryAttemptView, toAttemptHistory } from "@/lib/progress/attempt-history";
 import type {
   AttemptCheckView,
   CheckStateView,
   CheckView,
   ResultView,
 } from "@/lib/progress/check-state";
+import { evaluateLesson } from "@/lib/progress/rules";
 import {
   FakeStream,
   finishedState,
@@ -45,7 +53,15 @@ import {
   T1,
 } from "@/test/check-bar-machine";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
+import {
+  type AttemptSpec,
+  attemptId,
+  commandCheck,
+  lessonFacts,
+  lessonWith,
+} from "@/test/progress-facts";
 import { Deferred } from "@/test/terminal-machine";
+import { formatAttemptDate } from "./attempt-history-view";
 import { LessonLayout } from "./lesson-layout";
 import { useLessonLayout } from "./lesson-layout-context";
 import {
@@ -62,6 +78,7 @@ import { LessonTabs } from "./lesson-tabs";
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 // AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
+// AH (#713): the attempt history and the attempt deep link rows 1-5.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
@@ -106,10 +123,19 @@ interface PageOptions {
   readId?: string;
   /** Puts the server's HTML of the page in a container, which the page then hydrates. */
   prerender?: (tree: ReactElement) => HTMLElement;
+  /**
+   * The page's history read on load. By default an empty history after a load that read a state,
+   * else none, because the page reads the history only after a state.
+   */
+  history?: HistoryResult | null;
 }
+
+const EMPTY_HISTORY: HistoryResult = { kind: "history", history: { attempts: [] } };
 
 interface Page {
   reads: Deferred<CheckStateResult>[];
+  /** The history reads after load, answered by the test. */
+  historyReads: Deferred<HistoryResult>[];
   starts: Deferred<StartCheckResult>[];
   streams: FakeStream[];
   hydrationErrors: unknown[];
@@ -134,7 +160,16 @@ function renderPage({
   // One id per page: a rerender keeps the same mount, so it keeps the same server read.
   readId = freshReadId(),
   prerender,
+  history,
 }: PageOptions = {}): Page {
+  const initialHistory =
+    history === undefined ? (initial.kind === "state" ? EMPTY_HISTORY : null) : history;
+  const historyReads: Deferred<HistoryResult>[] = [];
+  const readHistory = (): Promise<HistoryResult> => {
+    const deferred = new Deferred<HistoryResult>();
+    historyReads.push(deferred);
+    return deferred.promise;
+  };
   const reads: Deferred<CheckStateResult>[] = [];
   const starts: Deferred<StartCheckResult>[] = [];
   const streams: FakeStream[] = [];
@@ -165,6 +200,8 @@ function renderPage({
             hasChecksTab={isTabShown}
             quizHref={quizHref}
             task={<p>task text</p>}
+            initialHistory={initialHistory}
+            readHistory={readHistory}
           />
         </section>
       }
@@ -192,6 +229,7 @@ function renderPage({
         });
   return {
     reads,
+    historyReads,
     starts,
     streams,
     hydrationErrors,
@@ -1490,5 +1528,481 @@ describe("the attempt deep link while the check state cannot be read (row 6, AC6
 
     expect(errorTitle()).toBeInTheDocument();
     expect(runButton()).toHaveFocus();
+  });
+});
+
+// AH (#713): the attempt history below the check rows, its error state and retry, its re-read after
+// a run, and the attempt deep link rows 1-5. The fixture goes through the server's builder, so the
+// list order, the numbers and the result order are the builder's.
+const HISTORY_LESSON = lessonWith([commandCheck(TESTS), commandCheck(CARDS)]);
+const REMOVED_CHECK = "removed-check";
+const HISTORY_RAW_ERROR = "exec: removed: not found";
+const HISTORY_MESSAGE = "3 of 6 are wrong";
+const OLD = attemptId(0);
+const PLAIN = attemptId(1);
+const RECENT = attemptId(2);
+const NEXT_RUN = attemptId(3);
+const HISTORY_SPECS: AttemptSpec[] = [
+  {
+    results: [
+      { checkId: REMOVED_CHECK, status: "error", rawError: HISTORY_RAW_ERROR },
+      { checkId: CARDS, status: "passed" },
+      { checkId: TESTS, status: "passed" },
+    ],
+  },
+  { status: "error", results: [] },
+  {
+    results: [
+      { checkId: CARDS, status: "failed", message: HISTORY_MESSAGE },
+      { checkId: TESTS, status: "passed" },
+    ],
+  },
+];
+const NEXT_RUN_SPEC: AttemptSpec = { results: [{ checkId: CARDS, status: "failed" }] };
+
+function historyOf(specs: AttemptSpec[] = HISTORY_SPECS): HistoryResult {
+  const facts = lessonFacts(HISTORY_LESSON.checks, specs);
+  const history = toAttemptHistory(HISTORY_LESSON, facts.attempts, evaluateLesson(facts));
+  return { kind: "history", history };
+}
+
+function historyAttempt(id: string): HistoryAttemptView {
+  const result = historyOf([...HISTORY_SPECS, NEXT_RUN_SPEC]);
+  const found =
+    result.kind === "history"
+      ? result.history.attempts.find((attempt) => attempt.attemptId === id)
+      : undefined;
+  if (found === undefined) throw new Error(`no attempt ${id} in the fixture`);
+  return found;
+}
+
+function attemptDate(id: string): string {
+  return formatAttemptDate(historyAttempt(id).startedAt, new Date());
+}
+
+function historyHeadingElement(): HTMLElement {
+  const heading = document.getElementById("history-heading");
+  if (heading === null) throw new Error("no history heading");
+  return heading;
+}
+
+function historySection(): HTMLElement {
+  const section = historyHeadingElement().closest("section");
+  if (section === null) throw new Error("the history heading is in no section");
+  return section;
+}
+
+function attemptElement(id: string): HTMLElement {
+  const element = document.getElementById(`history-attempt-${id}`);
+  if (element === null) throw new Error(`no element of the attempt ${id}`);
+  return element;
+}
+
+function historyItemIds(): string[] {
+  const list = screen.getByRole("list", { name: historyHeading });
+  return Array.from(list.children).map(
+    (item) => (item.id === "" ? item.querySelector("button")?.id : item.id) ?? "",
+  );
+}
+
+function expandedAttemptIds(): string[] {
+  return Array.from(
+    document.querySelectorAll('[id^="history-attempt-"][aria-expanded="true"]'),
+    (element) => element.id,
+  );
+}
+
+function historyRetryButton(): HTMLElement {
+  return within(historySection()).getByRole("button", { name: retryLabel });
+}
+
+async function answerHistory(page: Page, value: HistoryResult | Error): Promise<void> {
+  const pending = page.historyReads.at(-1);
+  if (pending === undefined) throw new Error("no history read to answer");
+  await act(async () => (value instanceof Error ? pending.reject(value) : pending.resolve(value)));
+}
+
+/** A run of the cards check from the press to its end read; the end read moves the run baseline. */
+async function runToEnd(page: Page): Promise<void> {
+  fireEvent.click(runButton());
+  await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+  endRun(page);
+  await answerRead(page, finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+}
+
+const AFTER_RECENT = finishedWith(RECENT, failure(RECENT));
+const UNKNOWN_ATTEMPT = "9d1f6c8a-0e2b-4d93-b8e2-d4f63a5c4e7b";
+
+describe("the attempt history (AH, #713)", () => {
+  it("AH-L1 lists finished attempts newest first below the check rows, named by number, date and summary", () => {
+    renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    const section = historySection();
+    const rowList = row(CARDS).closest("ul");
+    expect(rowList?.compareDocumentPosition(section)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(historyItemIds()).toEqual([RECENT, PLAIN, OLD].map((id) => `history-attempt-${id}`));
+    const recentName = `№ 3. ${attemptDate(RECENT)}. ${attemptSummaryPassed(1, 2)}`;
+    const oldName = `№ 1. ${attemptDate(OLD)}. ${attemptSummaryPassed(2, 3)}. ${attemptSummaryNotCountedNote(1)}`;
+    // A button's name is its text. dom-accessibility-api trims the hidden ". " joins, which
+    // Playwright's name computation keeps, so the text is compared here and the name by e2e AH-1.
+    expect(attemptElement(RECENT).tagName).toBe("BUTTON");
+    expect(attemptElement(RECENT).textContent).toBe(recentName);
+    expect(attemptElement(OLD).textContent).toBe(oldName);
+    const icons = [RECENT, PLAIN, OLD].map((id) =>
+      attemptElement(id).querySelector("svg")?.getAttribute("data-status"),
+    );
+    expect(icons).toEqual(["destructive", "warning", "warning"]);
+    expect(within(checksPanel()).queryByRole("region")).toBeNull();
+    expect(attemptElement(RECENT).querySelector("time")).toHaveAttribute(
+      "datetime",
+      historyAttempt(RECENT).startedAt.toISOString(),
+    );
+    expect(section.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
+  });
+
+  it("AH-L2 shows an attempt without results as a plain item that takes focus only from script", () => {
+    renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+
+    const plain = attemptElement(PLAIN);
+    expect(plain.tagName).toBe("LI");
+    expect(plain).toHaveAttribute("tabindex", "-1");
+    expect(within(plain).queryByRole("button")).toBeNull();
+    expect(plain).toHaveTextContent(`№ 2. ${attemptDate(PLAIN)}. ${checkStatusWords.runnerError}`);
+  });
+
+  it("AH-L3 opens an attempt's panel in place: lesson order, each result's own word, the message verbatim", () => {
+    const stickyPass = checkOf(CARDS, { hasPassed: true, latestResult: failure(RECENT) });
+    const initial = withChecks(finishedState(RECENT), [checkOf(TESTS), stickyPass]);
+    renderPage({ initial, initialTab: "checks", history: historyOf() });
+    const search = window.location.search;
+
+    attemptElement(RECENT).focus();
+    fireEvent.click(attemptElement(RECENT));
+    fireEvent.click(attemptElement(OLD));
+
+    expect(attemptElement(RECENT)).toHaveAttribute("aria-expanded", "true");
+    expect(attemptElement(RECENT)).toHaveFocus();
+    expect(window.location.search).toBe(search);
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.passed);
+    const recentResults = within(panelOf(attemptElement(RECENT))).getAllByRole("listitem");
+    expect(recentResults.map((item) => item.firstElementChild?.textContent)).toEqual([
+      "Check tests",
+      "Check cards",
+    ]);
+    expect(recentResults[1]).toHaveTextContent(checkStatusWords.failed);
+    expect(within(panelOf(attemptElement(RECENT))).getByText(HISTORY_MESSAGE).tagName).toBe("PRE");
+    const oldResults = within(panelOf(attemptElement(OLD))).getAllByRole("listitem");
+    expect(oldResults.map((item) => item.firstElementChild?.textContent)).toEqual([
+      "Check tests",
+      "Check cards",
+      REMOVED_CHECK,
+    ]);
+    expect(oldResults[2]?.querySelector("code")).toHaveTextContent(REMOVED_CHECK);
+    expect(oldResults[2]).toHaveTextContent(historyRemovedCheckNote);
+    const details = within(panelOf(attemptElement(OLD))).getByRole("button", {
+      name: detailsLabel,
+    });
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(within(panelOf(attemptElement(OLD))).getByText(HISTORY_RAW_ERROR)).not.toBeVisible();
+  });
+
+  it("AH-E0 holds the long empty text before any run and the short one alone after the first event", async () => {
+    const page = renderPage({
+      initial: withChecks(idleState()),
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+
+    expect(screen.getAllByText(checksEmptyText)).toEqual([
+      within(historySection()).getByText(checksEmptyText),
+    ]);
+    pressRun();
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+
+    expect(screen.queryByText(checksEmptyText)).toBeNull();
+    expect(within(historySection()).getByText(historyEmptyText)).toBeInTheDocument();
+  });
+
+  it.each<{ state: string; history: HistoryResult; failRereadAfterRun?: boolean }>([
+    { state: "loaded", history: historyOf() },
+    { state: "empty", history: EMPTY_HISTORY },
+    { state: "error", history: { kind: "failed" } },
+    {
+      state: "error after a failed first re-read",
+      history: EMPTY_HISTORY,
+      failRereadAfterRun: true,
+    },
+  ])(
+    "AH-SC1 keeps the status container present and empty: $state",
+    async ({ history, failRereadAfterRun }) => {
+      const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history });
+      if (failRereadAfterRun === true) {
+        await runToEnd(page);
+        await answerHistory(page, { kind: "failed" });
+        expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+      }
+
+      const container = document.getElementById("history-status");
+      expect(container).toHaveAttribute("role", "status");
+      expect(container).toHaveAttribute("aria-live", "polite");
+      expect(container?.textContent).toBe("");
+      expect(historySection()).toContainElement(container);
+    },
+  );
+
+  it("AH-D1 leaves the date out of the server HTML and writes it in the browser's zone after hydration", () => {
+    let serverDateTime: string | null = null;
+    let serverDateText: string | null = null;
+
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: historyOf(),
+      prerender: (tree) => {
+        const container = document.body.appendChild(document.createElement("div"));
+        container.innerHTML = renderToString(tree);
+        const time = container.querySelector(`[id="history-attempt-${RECENT}"] time`);
+        serverDateTime = time?.getAttribute("datetime") ?? null;
+        serverDateText = time?.textContent ?? null;
+        return container;
+      },
+    });
+
+    expect(serverDateTime).toBe(historyAttempt(RECENT).startedAt.toISOString());
+    expect(serverDateText).toBe("");
+    expect(page.hydrationErrors).toEqual([]);
+    expect(attemptElement(RECENT).querySelector("time")).toHaveTextContent(attemptDate(RECENT));
+  });
+
+  it.each<{ row: string; attempt: string; expanded: string[] }>([
+    { row: "row 1", attempt: RECENT, expanded: [`history-attempt-${RECENT}`] },
+    { row: "row 2", attempt: PLAIN, expanded: [] },
+  ])(
+    "AH-AD1 $row focuses its target on mount, its panel open in the server HTML",
+    ({ attempt, expanded }) => {
+      arriveWith(`tab=checks&attempt=${attempt}`);
+      let serverExpanded: string[] = [];
+
+      renderPage({
+        initial: AFTER_RECENT,
+        initialTab: "checks",
+        history: historyOf(),
+        prerender: (tree) => {
+          const container = document.body.appendChild(document.createElement("div"));
+          container.innerHTML = renderToString(tree);
+          serverExpanded = Array.from(
+            container.querySelectorAll('[id^="history-attempt-"][aria-expanded="true"]'),
+            (element) => element.id,
+          );
+          return container;
+        },
+      });
+
+      expect(serverExpanded).toEqual(expanded);
+      expect(attemptElement(attempt)).toHaveFocus();
+    },
+  );
+
+  it.each<{ list: string; history: HistoryResult; after: string }>([
+    { list: "earlier attempts", history: historyOf(), after: "" },
+    { list: "an empty history", history: EMPTY_HISTORY, after: historyEmptyText },
+  ])(
+    "AH-AD3 row 3 focuses the h3 for the running attempt, with $list",
+    async ({ history, after }) => {
+      arriveWith("tab=checks&attempt=a1");
+
+      renderPage({ initial: runGoing(), initialTab: "checks", history });
+      await act(async () => undefined);
+
+      expect(historyHeadingElement()).toHaveFocus();
+      expect(expandedAttemptIds()).toEqual([]);
+      if (after !== "") {
+        expect(within(historySection()).getByText(historyEmptyText).textContent).toBe(after);
+      }
+    },
+  );
+
+  it.each<{ row: string; attempt: string; history: HistoryResult; target: () => Element }>([
+    { row: "row 4", attempt: "a1", history: { kind: "failed" }, target: historyHeadingElement },
+    {
+      row: "row 4",
+      attempt: UNKNOWN_ATTEMPT,
+      history: { kind: "failed" },
+      target: historyHeadingElement,
+    },
+    { row: "row 4", attempt: "x", history: { kind: "failed" }, target: historyHeadingElement },
+    { row: "row 5", attempt: UNKNOWN_ATTEMPT, history: historyOf(), target: () => document.body },
+    { row: "row 5", attempt: "x", history: historyOf(), target: () => document.body },
+  ])("AH-AD4 $row on load with attempt $attempt", async ({ attempt, history, target }) => {
+    arriveWith(`tab=checks&attempt=${attempt}`);
+
+    renderPage({ initial: runGoing(), initialTab: "checks", history });
+    await act(async () => undefined);
+
+    expect(target()).toHaveFocus();
+    expect(expandedAttemptIds()).toEqual([]);
+  });
+
+  it("AH-AD6 the deep link moves focus once: a run and a re-read after load do not pull it back, and a tab switch keeps the open set", async () => {
+    const query = `tab=checks&attempt=${RECENT}`;
+    arriveWith(query);
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+    expect(attemptElement(RECENT)).toHaveFocus();
+
+    runButton().focus();
+    // A run start publishes a new view, so LessonTabs renders again with a new checkView.
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    expect(runButton(), "after the start").toHaveFocus();
+    endRun(page);
+    await answerRead(page, finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+    expect(runButton(), "after the end read").toHaveFocus();
+    await answerHistory(page, historyOf([...HISTORY_SPECS, NEXT_RUN_SPEC]));
+    expect(runButton(), "after the re-read").toHaveFocus();
+
+    selectTab("task");
+    selectTab("checks");
+    arriveWith(query);
+    page.rerender(true);
+
+    expect(expandedAttemptIds()).toEqual([`history-attempt-${RECENT}`]);
+    expect(attemptElement(NEXT_RUN)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("AH-AD7 with the check state unreadable, the deep link focuses its error and no history renders", () => {
+    arriveWith(`tab=checks&attempt=${RECENT}`);
+
+    renderPage({ initial: UNREADABLE, initialTab: "checks", history: historyOf() });
+
+    expect(errorTitle()).toHaveFocus();
+    expect(document.getElementById("history-heading")).toBeNull();
+  });
+
+  it.each<{ row: string; query: string; history: HistoryResult }>([
+    { row: "row 1 id", query: `tab=task&attempt=${RECENT}`, history: historyOf() },
+    { row: "row 4", query: "tab=task&attempt=x", history: { kind: "failed" } },
+    { row: "no tab", query: `attempt=${RECENT}`, history: historyOf() },
+  ])(
+    "AH-AD8 ignores attempt unless the tab on mount is the checks tab: $row",
+    async ({ query, history }) => {
+      arriveWith(query);
+      renderPage({ initial: AFTER_RECENT, initialTab: "checks", history });
+      await act(async () => undefined);
+      expect(document.body).toHaveFocus();
+
+      const checksTrigger = document.getElementById(LESSON_TRIGGER_IDS.checks);
+      if (checksTrigger === null) throw new Error("no checks tab");
+      checksTrigger.focus();
+      selectTab("checks");
+      await act(async () => undefined);
+
+      expect(historyHeadingElement()).toBeInTheDocument();
+      expect(expandedAttemptIds()).toEqual([]);
+      expect(checksTrigger).toHaveFocus();
+    },
+  );
+
+  it("AH-E1 shows the history error with its retry while the check rows stay", () => {
+    renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: { kind: "failed" } });
+
+    expect(screen.getByRole("heading", { level: 3, name: historyErrorHeading })).toBe(
+      historyHeadingElement(),
+    );
+    expect(historyRetryButton()).toBeInTheDocument();
+    expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
+  });
+
+  it.each<{ outcome: string; answer: HistoryResult | Error; heading: string }>([
+    { outcome: "loads", answer: historyOf(), heading: historyHeading },
+    { outcome: "rejects", answer: new Error("web restarted"), heading: historyErrorHeading },
+  ])(
+    "AH-E2 moves focus to the history heading when the retry $outcome",
+    async ({ answer, heading }) => {
+      const page = renderPage({
+        initial: AFTER_RECENT,
+        initialTab: "checks",
+        history: { kind: "failed" },
+      });
+      const search = window.location.search;
+
+      fireEvent.click(historyRetryButton());
+      await answerHistory(page, answer);
+
+      expect(historyHeadingElement()).toHaveFocus();
+      expect(historyHeadingElement()).toHaveTextContent(heading);
+      expect(window.location.search).toBe(search);
+    },
+  );
+
+  it.each<{ press: string; moveAway: boolean; focused: () => HTMLElement }>([
+    { press: "a pointer press", moveAway: false, focused: historyHeadingElement },
+    { press: "focus moved away", moveAway: true, focused: runButton },
+  ])("AH-E4 the retry focus guard after $press", async ({ moveAway, focused }) => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: { kind: "failed" },
+    });
+    runButton().focus();
+
+    // jsdom moves no focus on a click, as a Safari pointer press does not.
+    fireEvent.click(historyRetryButton());
+    if (moveAway) runButton().focus();
+    await answerHistory(page, { kind: "failed" });
+
+    expect(focused()).toHaveFocus();
+  });
+
+  it("AH-E6 starts no history read when a run ends in the error state", async () => {
+    const page = renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: { kind: "failed" },
+    });
+
+    await runToEnd(page);
+
+    expect(page.historyReads).toHaveLength(0);
+    expect(historyHeadingElement()).toHaveTextContent(historyErrorHeading);
+  });
+
+  it("AH-RR1 a run's end re-reads: the new attempt on top, the open panel and focus kept", async () => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
+    attemptElement(OLD).focus();
+    fireEvent.click(attemptElement(OLD));
+
+    await runToEnd(page);
+    expect(page.historyReads).toHaveLength(1);
+    await answerHistory(page, historyOf([...HISTORY_SPECS, NEXT_RUN_SPEC]));
+
+    expect(historyItemIds()[0]).toBe(`history-attempt-${NEXT_RUN}`);
+    expect(expandedAttemptIds()).toEqual([`history-attempt-${OLD}`]);
+    expect(attemptElement(OLD)).toHaveFocus();
+  });
+
+  it.each<{ list: string; history: HistoryResult; expectAfter: (heading: HTMLElement) => void }>([
+    {
+      list: "a non-empty list stays",
+      history: historyOf(),
+      expectAfter: () =>
+        expect(historyItemIds()).toEqual([RECENT, PLAIN, OLD].map((id) => `history-attempt-${id}`)),
+    },
+    {
+      list: "an empty history turns into the error in the same h3",
+      history: EMPTY_HISTORY,
+      expectAfter: (heading) => {
+        expect(historyHeadingElement()).toBe(heading);
+        expect(heading).toHaveTextContent(historyErrorHeading);
+      },
+    },
+  ])("AH-RR2 after a failed re-read, $list", async ({ history, expectAfter }) => {
+    const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history });
+    const heading = historyHeadingElement();
+
+    await runToEnd(page);
+    await answerHistory(page, { kind: "failed" });
+
+    expectAfter(heading);
   });
 });
