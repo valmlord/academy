@@ -36,6 +36,7 @@ import {
   retryLabel,
   screenReaderModeLabel,
   shellExitedStatus,
+  signInAgainFirstReason,
   startAgainLabel,
   startFailedStatus,
   takenOverStatus,
@@ -71,6 +72,7 @@ function setup(
   options: {
     reconnectAttempts?: number;
     startSlowSeconds?: number;
+    statusTextGapMs?: number;
     gate?: PracticeGateRefreshValue | null;
   } = {},
 ): Setup {
@@ -88,6 +90,7 @@ function setup(
         courseHref={COURSE_HREF}
         reconnectAttempts={options.reconnectAttempts ?? 5}
         startSlowSeconds={options.startSlowSeconds ?? 7}
+        statusTextGapMs={options.statusTextGapMs ?? 150}
       />
     </PracticeGateRefreshContext>
   );
@@ -579,6 +582,82 @@ describe("EnvironmentPanel actions menu and reset dialog (#106)", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(env.resets).toHaveLength(0);
+  });
+
+  /** Opens the menu and checks both maintenance items: locked with `reason`, and Enter on one does nothing. */
+  function expectActionsLocked(env: Setup, reason: string): void {
+    const restartsBefore = env.restarts.length;
+    openMenu();
+    for (const name of [restartEnvironmentLabel, resetWorkspaceLabel]) {
+      const item = screen.getByRole("menuitem", { name });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      expect(item).toHaveAccessibleDescription(reason);
+    }
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(env.restarts).toHaveLength(restartsBefore);
+    expect(env.resets).toHaveLength(0);
+  }
+
+  it("locks both actions items with the sign-in reason after a restart answered 401, and Enter does nothing (P14)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await waitFor(() => expect(actionsTrigger()).toHaveFocus());
+
+    await answer(env.restarts, { kind: "unauthenticated" });
+
+    expectActionsLocked(env, signInAgainFirstReason);
+  });
+
+  it("locks them after the ticket that follows a successful restart answered 401 (P14b)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await waitFor(() => expect(actionsTrigger()).toHaveFocus());
+    await answer(env.restarts, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "unauthenticated" });
+
+    expect(statusText()).toBe(environmentRunningStatus);
+    expectActionsLocked(env, signInAgainFirstReason);
+  });
+
+  it("leaves the actions items enabled after the page-open ticket answered 401 (P14c)", async () => {
+    const env = setup();
+    await answer(env.peeks, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "unauthenticated" });
+
+    openMenu();
+    for (const name of [restartEnvironmentLabel, resetWorkspaceLabel])
+      expect(screen.getByRole("menuitem", { name })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows the pressed state only after the status text gap, after the alert, for Retry answered 401 (P15)", async () => {
+    vi.useFakeTimers();
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    const env = setup({ statusTextGapMs: 300 });
+    await answer(env.peeks, { kind: "docker-down" });
+    fireEvent.click(screen.getByRole("button", { name: retryLabel }));
+    expect(actionsTrigger()).toHaveFocus();
+
+    await answer(env.starts, { kind: "unauthenticated" });
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(statusText()).toBe(environmentStartingStatus);
+    expect(actionsTrigger()).toHaveFocus();
+    await act(async () => vi.advanceTimersByTime(299));
+    expect(statusText()).toBe(environmentStartingStatus);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(statusText()).toBe(dockerDownStatus);
+    expect(actionButtons()).toEqual([]);
+    expect(screen.getByRole("button", { name: detailsLabel })).toBeInTheDocument();
+    expect(actionsTrigger()).toHaveFocus();
   });
 
   it("keeps the status announced while the modal menu hides the rest of the page (P13)", async () => {

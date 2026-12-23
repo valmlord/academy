@@ -685,6 +685,8 @@ interface ActionsRow {
   behaviour: string;
   view: CheckBarView | null;
   environment: CheckBarEnvironment;
+  /** A restart's or reset's own request was answered 401. */
+  isMaintenanceUnauthenticated: boolean;
   expected: string | null;
 }
 
@@ -696,6 +698,7 @@ describe("actionsDisabledReason", () => {
         "enables restart and reset on a page without a check bar while the environment runs",
       view: null,
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -704,6 +707,7 @@ describe("actionsDisabledReason", () => {
         "gives the not-running reason on a page without a check bar while the environment starts",
       view: null,
       environment: "starting",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -712,6 +716,7 @@ describe("actionsDisabledReason", () => {
         "gives the not-running reason on a page without a check bar when the environment stopped",
       view: null,
       environment: "not-running",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -719,6 +724,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "enables them with no run",
       view: IDLE,
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -726,6 +732,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the not-running reason while the environment starts",
       view: IDLE,
       environment: "starting",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -733,6 +740,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the not-running reason when the environment stopped",
       view: IDLE,
       environment: "not-running",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -740,6 +748,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "keeps them enabled while a start answer is pending",
       view: barView("starting"),
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -747,6 +756,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the wait reason while a run is followed",
       view: FOLLOWING,
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: WAIT,
     },
     {
@@ -754,6 +764,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "puts the wait reason before the environment one while reconnecting",
       view: barView("reconnecting", RESULT_LOST),
       environment: "not-running",
+      isMaintenanceUnauthenticated: false,
       expected: WAIT,
     },
     {
@@ -761,6 +772,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the wait reason while the end is read",
       view: barView("ending", RESULT_LOST),
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: WAIT,
     },
     {
@@ -768,6 +780,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "enables them after the stream failed",
       view: barView("stream-failed", RESULT_LOST),
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -775,6 +788,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "enables them after a 404",
       view: barView("stream-not-found", RESULT_LOST),
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -782,6 +796,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the not-running reason after an unreadable end",
       view: barView("end-unreadable", RESULT_LOST),
       environment: "not-running",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -789,6 +804,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "enables them after the session expired with a run followed",
       view: barView("session-expired", RESULT_LOST),
       environment: "running",
+      isMaintenanceUnauthenticated: false,
       expected: null,
     },
     {
@@ -796,6 +812,7 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the not-running reason after the session expired, environment stopped",
       view: barView("session-expired"),
       environment: "not-running",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
     {
@@ -803,10 +820,46 @@ describe("actionsDisabledReason", () => {
       behaviour: "gives the not-running reason after the session expired, environment starting",
       view: barView("session-expired"),
       environment: "starting",
+      isMaintenanceUnauthenticated: false,
       expected: ENV_NOT_RUNNING,
     },
-  ])("$id $behaviour", ({ view, environment, expected }) => {
-    const reason = actionsDisabledReason(view, environment);
+    {
+      id: "U-act-17",
+      behaviour:
+        "gives the sign-in reason after the restart or reset answered 401, environment starting",
+      view: IDLE,
+      environment: "starting",
+      isMaintenanceUnauthenticated: true,
+      expected: SIGN_IN,
+    },
+    {
+      id: "U-act-18",
+      behaviour:
+        "gives the sign-in reason after the restart or reset answered 401, environment stopped",
+      view: IDLE,
+      environment: "not-running",
+      isMaintenanceUnauthenticated: true,
+      expected: SIGN_IN,
+    },
+    {
+      id: "U-act-19",
+      behaviour:
+        "gives the sign-in reason after the restart or reset answered 401, environment running",
+      view: IDLE,
+      environment: "running",
+      isMaintenanceUnauthenticated: true,
+      expected: SIGN_IN,
+    },
+    {
+      id: "U-act-20",
+      behaviour: "keeps the wait reason over the sign-in reason while a run is shown",
+      view: FOLLOWING,
+      environment: "running",
+      isMaintenanceUnauthenticated: true,
+      expected: WAIT,
+    },
+  ])("$id $behaviour", ({ view, environment, isMaintenanceUnauthenticated, expected }) => {
+    const reason = actionsDisabledReason(view, environment, isMaintenanceUnauthenticated);
 
     expect(reason).toBe(expected);
   });
@@ -912,7 +965,7 @@ describe("checkBarDisplay over every input", () => {
         display.isSpinnerShown &&
         !(
           display.runChecksReason === WAIT &&
-          actionsDisabledReason(input.view, input.environment) === WAIT
+          actionsDisabledReason(input.view, input.environment, false) === WAIT
         )
       );
     });

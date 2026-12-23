@@ -276,13 +276,17 @@ function runChecksReason(input: CheckBarInput): string | null {
 
 /**
  * ia.md R1, the restart and reset items of the actions menu. `view` is null on a page without a
- * check bar.
+ * check bar. `isMaintenanceUnauthenticated`: a restart's or reset's own request was answered 401.
  */
 export function actionsDisabledReason(
   view: CheckBarView | null,
   environment: CheckBarEnvironment,
+  isMaintenanceUnauthenticated: boolean,
 ): string | null {
   if (view !== null && RUN_SHOWN_PHASES.has(view.phase)) return waitForCheckReason;
+  // R1 order: after the wait-for-check reason, before the environment reasons: before signing in
+  // nothing else enables the items.
+  if (isMaintenanceUnauthenticated) return signInAgainFirstReason;
   return environment === "running" ? null : environmentNotRunningReason;
 }
 

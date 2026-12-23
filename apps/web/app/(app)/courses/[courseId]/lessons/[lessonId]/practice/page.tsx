@@ -31,7 +31,12 @@ import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { catalogPath, lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
-import { RECONNECT_ATTEMPTS, readIntegerSetting, START_SLOW_SECONDS } from "@/lib/workspace/env";
+import {
+  RECONNECT_ATTEMPTS,
+  readIntegerSetting,
+  START_SLOW_SECONDS,
+  STATUS_TEXT_GAP_MS,
+} from "@/lib/workspace/env";
 
 type PracticePageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/practice">;
 
@@ -130,6 +135,10 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
               startSlowSeconds={readIntegerSetting(
                 { ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS },
                 START_SLOW_SECONDS,
+              )}
+              statusTextGapMs={readIntegerSetting(
+                { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
+                STATUS_TEXT_GAP_MS,
               )}
             />
           )

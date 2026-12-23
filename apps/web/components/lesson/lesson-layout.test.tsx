@@ -95,6 +95,7 @@ function environmentPanel(fakes: PanelActions, terminals: FakeXterm[] = []): Rea
       courseHref="/courses/c1"
       reconnectAttempts={5}
       startSlowSeconds={7}
+      statusTextGapMs={150}
     />
   );
 }
@@ -227,6 +228,7 @@ describe("LessonLayout", () => {
             courseHref="/courses/c1"
             reconnectAttempts={5}
             startSlowSeconds={7}
+            statusTextGapMs={150}
           />
         }
       />,

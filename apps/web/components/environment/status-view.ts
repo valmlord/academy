@@ -142,11 +142,28 @@ export function statusView(status: TerminalStatus): StatusView {
     case "failed":
       return failedView(status.failure);
     case "session-expired": {
-      // Design 3.6: the region keeps the text it showed, without its action; the terminal stays disconnected.
+      // Design 3.6: the region shows the text of `shown`, without its action; the terminal stays disconnected.
       const shown = statusView(status.shown);
       return { ...shown, action: null, startedAt: null, isAwaitingAttach: false };
     }
   }
+}
+
+/**
+ * ia.md R2 "Two live texts": whether the status bar holds `shown` back from `next` for the status text gap. Only
+ * an expiry that changes what the bar speaks (its text and both notes) is held: the session alert speaks at the
+ * same moment, and two live texts set together can cut each other off.
+ */
+export function isStatusTextDelayed(shown: TerminalStatus | null, next: TerminalStatus): boolean {
+  if (shown === null || shown.kind === "session-expired" || next.kind !== "session-expired")
+    return false;
+  const before = statusView(shown);
+  const after = statusView(next);
+  return (
+    before.text !== after.text ||
+    before.note !== after.note ||
+    before.agentKeyNote !== after.agentKeyNote
+  );
 }
 
 // Every failure but a lost reconnect: the environment did not start or was refused.

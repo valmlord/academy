@@ -40,7 +40,7 @@ import {
 import { terminalTheme } from "@/lib/terminal/theme";
 import { ActionsMenu } from "./actions-menu";
 import { StatusBar } from "./status-bar";
-import { statusView } from "./status-view";
+import { isStatusTextDelayed, statusView } from "./status-view";
 
 // The lesson page's environment region (#32 design 3.6, D1; #106 design 2.5): the status bar with its action,
 // the actions menu and the key hint, and one terminal tab holding the xterm terminal driven by the state machine
@@ -69,6 +69,8 @@ export interface EnvironmentPanelProps {
   courseHref: string;
   reconnectAttempts: number;
   startSlowSeconds: number;
+  /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server. Required: a silent default would hide a missing wire. */
+  statusTextGapMs: number;
 }
 
 // Matches the frame's text-sm (design/system/proto.css `.terminal-frame`).
@@ -126,8 +128,15 @@ export function EnvironmentPanel({
   courseHref,
   reconnectAttempts,
   startSlowSeconds,
+  statusTextGapMs,
 }: EnvironmentPanelProps): ReactElement {
   const [status, setStatus] = useState<TerminalStatus | null>(null);
+  // What the status bar shows: `status` from the same render, except that an expiry which changes the bar's
+  // spoken text is held back by the status text gap (ia.md R2 "Two live texts"). Everything else reads the live
+  // `status` at once.
+  const [barStatus, setBarStatus] = useState<TerminalStatus | null>(null);
+  const isBarStatusHeld = status !== null && isStatusTextDelayed(barStatus, status);
+  if (!isBarStatusHeld && barStatus !== status) setBarStatus(status);
   const frameRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const machineRef = useRef<TerminalMachine | null>(null);
@@ -285,6 +294,15 @@ export function EnvironmentPanel({
     };
   }, [isRunning, actions]);
 
+  // The gap counts from the session event's dispatch, which the machine makes right before it reports the status;
+  // counting from the moment the alert's text is set is #569's. A newer expired status arms it again, so the
+  // text comes later, never sooner.
+  useEffect(() => {
+    if (!isBarStatusHeld) return;
+    const timer = setTimeout(() => setBarStatus(status), statusTextGapMs);
+    return () => clearTimeout(timer);
+  }, [isBarStatusHeld, status, statusTextGapMs]);
+
   const view = status === null ? null : statusView(status);
   const attention = view?.attention ?? null;
   const checkEnvironment = checkBarEnvironment(status);
@@ -328,14 +346,18 @@ export function EnvironmentPanel({
       </h2>
       <PaneSwitch />
       <StatusBar
-        view={view}
+        view={barStatus === null ? null : statusView(barStatus)}
         courseHref={courseHref}
         hintId={hintId}
         isMac={isMac}
         onAct={act}
         actionsMenu={
           <ActionsMenu
-            disabledReason={actionsDisabledReason(layout?.checkView ?? null, checkEnvironment)}
+            disabledReason={actionsDisabledReason(
+              layout?.checkView ?? null,
+              checkEnvironment,
+              status?.kind === "session-expired" && status.isMaintenanceUnauthenticated === true,
+            )}
             isScreenReaderMode={isScreenReaderMode}
             onRestart={() => machineRef.current?.restart()}
             onReset={() => machineRef.current?.reset()}

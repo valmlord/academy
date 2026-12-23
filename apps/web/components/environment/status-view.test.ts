@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { agentApiKeyNote, volumeRecreatedNote, workspaceResetNote } from "@/lib/copy";
 import type { TerminalStatus } from "@/lib/terminal/state";
-import { statusView } from "./status-view";
+import { isStatusTextDelayed, statusView } from "./status-view";
 
 // #106 design 2.5: the icon, the switch tab's attention, the details code and the reset note per status
 // (prototype.html F8.1 for the icons; D3 for the codes), and the agent API key note (#170).
@@ -170,5 +170,64 @@ describe("statusView agent API key note", () => {
     expect(view.agentKeyNote).toBe(agentApiKeyNote);
     expect(view.action).toBeNull();
     expect(view.detailsCode).toBeNull();
+  });
+});
+
+describe("isStatusTextDelayed", () => {
+  const STARTING: TerminalStatus = {
+    kind: "starting",
+    copy: "starting",
+    startedAt: 0,
+    isSlow: false,
+  };
+  const expired = (shown: TerminalStatus): TerminalStatus => ({ kind: "session-expired", shown });
+
+  it.each<{ name: string; shown: TerminalStatus | null; next: TerminalStatus; isDelayed: boolean }>(
+    [
+      {
+        name: "an expiry that shows stopped after starting",
+        shown: STARTING,
+        next: expired({ kind: "stopped", isMemoryLimit: false }),
+        isDelayed: true,
+      },
+      {
+        name: "an expiry that shows docker-down after connecting",
+        shown: { kind: "connecting" },
+        next: expired({ kind: "failed", failure: { kind: "docker-down" } }),
+        isDelayed: true,
+      },
+      {
+        name: "an expiry that keeps the same starting text",
+        shown: STARTING,
+        next: expired(STARTING),
+        isDelayed: false,
+      },
+      {
+        name: "an expiry that keeps the same connecting text",
+        shown: { kind: "connecting" },
+        next: expired({ kind: "connecting" }),
+        isDelayed: false,
+      },
+      {
+        name: "the key note composed on inside an expiry already shown",
+        shown: expired({ kind: "connecting" }),
+        next: expired({ kind: "connecting", isAgentKeyMissing: true }),
+        isDelayed: false,
+      },
+      {
+        name: "a failure that is no expiry",
+        shown: STARTING,
+        next: { kind: "failed", failure: { kind: "start-failed" } },
+        isDelayed: false,
+      },
+      {
+        name: "an expiry before any status showed",
+        shown: null,
+        next: expired(STARTING),
+        isDelayed: false,
+      },
+    ],
+  )("holds the bar back for $name: $isDelayed", ({ shown, next, isDelayed }) => {
+    expect(isStatusTextDelayed(shown, next)).toBe(isDelayed);
   });
 });

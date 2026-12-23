@@ -199,3 +199,107 @@ describe("restart and reset", () => {
     },
   );
 });
+
+// ia.md R2 B37: a 401 on the restart's or reset's own request (the call, or the ticket after a call that answered
+// running) marks the expired session, and the machine then refuses both until a reload.
+describe("restart and reset answered unauthenticated", () => {
+  /** Restart from running, the call answers running, the ticket after it answers unauthenticated. */
+  async function toRestartTicketExpired(h: Harness): Promise<void> {
+    await toRunning(h);
+    h.machine.restart();
+    h.restarts[0]?.resolve(RUNNING);
+    await settle();
+    h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+  }
+
+  it.each([
+    {
+      name: "restart",
+      act: (h: Harness) => h.machine.restart(),
+      calls: (h: Harness) => h.restarts,
+    },
+    { name: "reset", act: (h: Harness) => h.machine.reset(), calls: (h: Harness) => h.resets },
+  ])(
+    "marks the expired session as its own when the $name call answers unauthenticated (MM-1)",
+    async ({ act, calls }) => {
+      const h = harness();
+      await toRunning(h);
+
+      act(h);
+      calls(h)[0]?.resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(h.status()).toMatchObject({
+        kind: "session-expired",
+        shown: { kind: "starting" },
+        isMaintenanceUnauthenticated: true,
+      });
+    },
+  );
+
+  it("marks it when the ticket after a restart that answered running answers unauthenticated (MM-2)", async () => {
+    const h = harness();
+
+    await toRestartTicketExpired(h);
+
+    expect(h.status()).toEqual({
+      kind: "session-expired",
+      shown: { kind: "connecting" },
+      isMaintenanceUnauthenticated: true,
+    });
+  });
+
+  it("does not mark it when the ticket after a restart refused by a running check answers unauthenticated (MM-3)", async () => {
+    const h = harness();
+    await toRunning(h);
+    h.machine.restart();
+    h.restarts[0]?.resolve({ kind: "check-running", runningAttemptId: "attempt-1" });
+    await settle();
+
+    h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(h.status()).toEqual({ kind: "session-expired", shown: { kind: "connecting" } });
+  });
+
+  it("refuses restart and reset after the ticket of a successful restart answered unauthenticated (MM-4)", async () => {
+    const h = harness();
+    await toRestartTicketExpired(h);
+    const before = h.status();
+
+    h.machine.restart();
+    h.machine.reset();
+
+    expect(h.restarts).toHaveLength(1);
+    expect(h.resets).toHaveLength(0);
+    expect(h.status()).toEqual(before);
+  });
+
+  it("still restarts out of an expiry another request found (MM-5)", async () => {
+    const h = harness();
+    h.machine.mount();
+    h.peeks[0]?.resolve(RUNNING);
+    await settle();
+    h.lastOpen().resolve({ kind: "unauthenticated" });
+    await settle();
+
+    h.machine.restart();
+
+    expect(h.restarts).toHaveLength(1);
+  });
+
+  it("keeps the mark when the agent key note is composed on (MM-6)", async () => {
+    const h = harness();
+    await toRestartTicketExpired(h);
+
+    h.agentKeyReads.at(-1)?.resolve({ kind: "known", hasAgentApiKey: false });
+    await settle();
+
+    expect(h.status()).toEqual({
+      kind: "session-expired",
+      shown: { kind: "connecting", isAgentKeyMissing: true },
+      isMaintenanceUnauthenticated: true,
+    });
+  });
+});
