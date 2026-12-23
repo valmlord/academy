@@ -36,9 +36,10 @@ documents that don't." Citations включают на всех документ
   - блоки search result: `search_result_location`.
 - `title` и `context` документа модель видит, но цитировать их нельзя.
 - Сканированный PDF без текстового слоя цитировать нельзя: "Claude can't cite images, so it can't
-  cite a PDF that is a scan of a document and has no extractable text." Что делать с таким файлом,
-  документация не называет. Вывод курса: распознать текст (OCR) и отправить его текстом или PDF с
-  текстовым слоем.
+  cite a PDF that is a scan of a document and has no extractable text." Способ отправки (base64,
+  URL или `file_id`) не важен: API в любом случае извлекает из PDF текст, а у скана его нет. Что
+  делать с таким файлом, документация не называет. Вывод курса: распознать текст (OCR) и отправить
+  его текстом или PDF с текстовым слоем.
 - Цитаты дают блоки `document` и search result. У инструмента web search они включены всегда,
   указатель `web_search_result_location` (страница Web search tool). Картинки не цитируются:
   "Claude can cite text but not images."

@@ -7,17 +7,18 @@ Official sources:
 - Exam guide v1.1, effective December 7, 2026 (exam code CCDV-F), the authority for scope and
   weights:
   https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-  An earlier document also labelled v1.1 (effective November 2026, 53 items, other weights) is
-  superseded; do not use it.
+  Section 15 (Document Control) lists two versions: 1.0, initial publication, July 2026, and 1.1,
+  "Revised objectives, descriptions, and sample items", December 2026. Use only 1.1.
 - Certification announcement: https://claude.com/changelog/claude-certifications
 - Credential: https://www.credly.com/org/anthropic/badge/claude-certified-developer-foundations
 - Technical docs: https://platform.claude.com/docs (Messages API, Agent SDK, Managed Agents, MCP)
   and https://code.claude.com/docs (Claude Code).
 
 Exam: 70 scenario-based multiple-choice items (60 scored, 10 unscored and not identified; each item
-states how many responses to select), 120 minutes (about 1:43 per item), proctored online or at a
-test center via Pearson, scaled score 720 of 100-1,000 to pass, no prerequisites, no named scenario
-bank, no out-of-scope list. Access through the Claude Partner Network.
+states how many responses to select), 120 minutes (about 1:43 per item), proctored online and/or
+at a test center (per program policy) via Pearson, scaled score 720 of 100-1,000 to pass, no
+prerequisites, no named scenario bank, no out-of-scope list. Access through the Claude Partner
+Network.
 
 ## Domains (official order and weights)
 

@@ -16,7 +16,7 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Citations (включение на документах, типы документов, сканы, cited_text, несовместимость с output_config.format)"
     url: https://platform.claude.com/docs/en/build-with-claude/citations
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Search results (блоки search_result с citations)"
     url: https://platform.claude.com/docs/en/build-with-claude/search-results
     checkedAt: "2026-12-17"

@@ -36,18 +36,17 @@ questions:
       - { id: a, text: "Compare enum values case-insensitively" }
       - { id: b, text: "Replace the enum with `const`" }
       - { id: c, text: "Retry until the returned case matches" }
-      - { id: d, text: "Prefill the value" }
+      - { id: d, text: "Check `stop_reason` for `schema_enforcement_failed`" }
     correct: [a]
     explanation: |
       "Structured outputs don't guarantee the capitalization of string `enum` and `const` values". Ответ
       при этом "completes normally, with no error and no special `stop_reason`", и документация советует:
       "Compare enum values case-insensitively, and avoid enum values that differ only in capitalization."
       `const` подпадает под ту же оговорку. Повтор до совпадения регистра тратит запросы на то, что код
-      решает одним сравнением. Prefill регистр не нормализует, это
-      по-прежнему работа кода; к тому же страница Structured outputs отдельно пишет: "You can't prefill
-      Claude's response in a request that uses JSON outputs." Так ведут себя модели 5.5 и ранее, в том числе Sonnet 5.5; на
-      Opus 5.6 и Sonnet 5.6 `enum` и `const` выдаются в точности как в схеме ("which the output matches
-      exactly").
+      решает одним сравнением. Проверка `stop_reason` здесь ничего не поймает: про модели 5.5 и ранее
+      сказано "These models don't return `schema_enforcement_failed`." Регистр расходится на моделях 5.5
+      и ранее, в том числе на Sonnet 5.5; на Opus 5.6 и Sonnet 5.6 `enum` и `const` выдаются в точности
+      как в схеме ("which the output matches exactly").
       Источник: Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
 
   - id: ccd-so-invalid-outputs
@@ -123,18 +122,20 @@ questions:
       What is the fix?
     options:
       - { id: a, text: "Describe the type in the tool description" }
-      - { id: b, text: "Set `strict: true` on the tool" }
+      - { id: b, text: "Set `strict: true` on the tool definition" }
       - { id: c, text: "Force the tool with `tool_choice` set to that tool" }
-      - { id: d, text: "Lower `effort`" }
+      - { id: d, text: "Add the tool's schema to `output_config.format`" }
     correct: [b]
     explanation: |
       Это пример со страницы Strict tool use: "Without strict mode, Claude might provide `passengers:
       "two"` or `passengers: "2"`. With `strict: true`, the response contains `passengers: 2`." Гарантия
       действует, когда ответ остановился на вызове: "Strict tool use guarantees type-safe parameters when
-      the stop reason is `tool_use`." Описание типа в тексте инструмента остаётся подсказкой, а "Without strict mode, Claude might return
-      incompatible types". `tool_choice` заставляет вызвать инструмент, но не проверяет его входные
-      данные, а `effort` меняет глубину рассуждения, а не схему.
-      Источник: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+      the stop reason is `tool_use`." Описание типа в тексте инструмента остаётся подсказкой, а "Without
+      strict mode, Claude might return incompatible types". `tool_choice` заставляет вызвать инструмент,
+      но не проверяет его входные данные. Схема в `output_config.format` на вызовы инструментов не
+      действует: "The response schema applies only to Claude's direct output, not to tool calls, tool
+      results, or thinking."
+      Источник: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 
   - id: ccd-so-sdk-v1-output-format
     type: single
