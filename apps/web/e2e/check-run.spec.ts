@@ -37,6 +37,7 @@ import {
   CHECK_STREAM_URL,
   checkRegion,
   countCheckStateReads,
+  expectCheckListInsideWindow,
   expectRunButtonHitAtEverySize,
   FAILED_RUN_TEXT,
   failRun,
@@ -179,11 +180,7 @@ test("E-check-fail: a failing run ends with its count, the results button and a 
   const { row, panel } = await openCheckRow(page);
   await expect(row).toContainText(FAILED_ROW_WORD);
   await expect(panel.locator("> :last-child")).toHaveText(COUNTER);
-  const overflow = await page.locator("ul:has(> li > [data-check-row])").evaluate((list) => ({
-    inside: list.scrollWidth - list.clientWidth,
-    isPastTheWindow: list.getBoundingClientRect().right > window.innerWidth,
-  }));
-  expect(overflow, "the open row at 320 px (AC1)").toEqual({ inside: 0, isPastTheWindow: false });
+  await expectCheckListInsideWindow(page, "the open row at 320 px (AC1)");
 });
 
 test("E-check-unchanged: a tab shown again with no new run says nothing (B11)", async ({
