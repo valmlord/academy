@@ -1232,3 +1232,29 @@ Refs #133. Proposed until Stepan accepts it in the #36 PR; the ADR's status stay
 4. The attempts limit of ADR-0001 item 8 applies. After the last failed attempt the quiz is a closed
    check, and the existing rules decide the lesson status.
 5. Lessons completed before this change stay completed.
+
+### Amended by #133 (Proposed), 2026-12-22
+
+Item 10: changes item 5 "Sticky" and the item 4 additions' `not-passed` meaning; answers #133 with rules 4, 6 and 7
+of the #101 amendment and points 2, 4 and 5 of the #36 amendment, after Stepan's decisions of 2026-12-15 (#36:
+completion stays sticky, a closed quiz is a failed check, no new status). Proposed until Stepan accepts it in the #133
+PR; the ADR's status stays Accepted. Where a point replaces a sentence, the original stays above and this text wins
+once accepted. Accepting it accepts no other point of the #101 and #36 amendments.
+
+1. A kind that becomes counted (rule 1; `hidden-task` is the one kind not yet shipped): the startup recompute of rule
+   7 (b) runs on the row of every visible lesson, `completed` included. A `completed` row stays `completed` (rule 4).
+   A `not-passed` row is recomputed by rule 4 ("an open check appeared"): an open check of that kind moves it to
+   `in-progress`, and a lesson with no such check is not changed by the kind. #36's "Rule 7 step b" point and
+   point 5 are this rule for `quiz`.
+2. A closed quiz on a lesson that is not `completed`: rule 4 decides (#36 point 4), with the existing statuses.
+3. A quiz check of a `completed` lesson that is neither passed nor closed can be sent, can pass and can close. Each
+   answered send writes its attempt and result under #36 point 2, and the closure is written by rule 7 (a) under
+   rule 6; the status stays `completed` (rule 4), and Practice stays unlocked (ADR-0015 item 2 (c)). So item 5
+   "Sticky", "`completed` never returns to `in-progress`", reads "`completed` never changes to another status", and
+   the item 4 additions' "`not-passed`: no counted check of the lesson is open and at least one is closed" reads
+   "`not-passed`: for a lesson that is not `completed`, no counted check of the lesson is open and at least one is
+   closed".
+
+Not built: a new status or column, a recompute that moves `completed`, a refusal of a quiz send on a `completed`
+lesson, a data migration. Checked unchanged: rule 4, "A lesson never becomes `completed` while a counted check is
+closed" (a stored `completed` does not become so); rule 8; S9; S15; ADR-0001 item 8 (it closes a check, not a lesson).
