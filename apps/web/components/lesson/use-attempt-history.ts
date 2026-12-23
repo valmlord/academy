@@ -99,9 +99,10 @@ export function useAttemptHistory({
   const recordBaselineRef = useRef(recordId);
   // The baselines when the retry started its read. The first render's until the first press.
   const retryBaselinesRef = useRef<Baselines>({ run: baselineId, record: recordId });
-  // Set when the retry's read answers a history, and compared by the effect of the render that shows
-  // it: the baseline refs above are written by passive effects, so in the answer's callback they may
-  // still hold an older view than the one already committed.
+  // Set when the retry's read answers a history, and taken by the first effect of a loaded render, the
+  // one that shows it: the baseline refs above are written by passive effects, so in the answer's
+  // callback they may still hold an older view than the one already committed. Status reaches loaded
+  // from error only through this answer, so no other loaded effect can take it first.
   const retryAnswerBaselinesRef = useRef<Baselines | null>(null);
   const statusKind = status.kind;
 
@@ -125,10 +126,14 @@ export function useAttemptHistory({
       baselineRef.current !== baselineId || recordBaselineRef.current !== recordId;
     baselineRef.current = baselineId;
     recordBaselineRef.current = recordId;
-    const pressBaselines = retryAnswerBaselinesRef.current;
-    retryAnswerBaselinesRef.current = null;
+    // Only a loaded render takes the snapshot: an effect of an earlier commit may still be pending when
+    // the retry answers and runs before the loaded render, and its closure holds the error state.
+    const isLoaded = statusKind === "loaded";
+    const pressBaselines = isLoaded ? retryAnswerBaselinesRef.current : null;
+    if (isLoaded) retryAnswerBaselinesRef.current = null;
     // AC66: a record that came while the retry was pending gets one more read once the retry loads.
-    // Compared here, against this render's ids, not in the retry's callback, where the refs may lag.
+    // Compared here, against the loaded render's ids, not in the retry's callback, where the refs may
+    // lag.
     const hasMovedSincePress =
       pressBaselines !== null &&
       (pressBaselines.run !== baselineId || pressBaselines.record !== recordId);

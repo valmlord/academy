@@ -2404,6 +2404,32 @@ async function runToEndAs(page: Page, runId: string): Promise<void> {
   await answerRead(page, finishedWith(runId, failure(runId)));
 }
 
+// Taken at module load, before the fake timers: React's scheduler posts its tasks with the real
+// setImmediate, so only the real one queues a task behind them.
+const realSetImmediate = globalThis.setImmediate;
+
+/** Waits for one host task, queued behind the tasks the scheduler has posted so far. */
+function nextHostTask(): Promise<void> {
+  return new Promise((resolve) => {
+    realSetImmediate(() => resolve());
+  });
+}
+
+function lessonPane(): HTMLElement {
+  const pane = document.getElementById(LESSON_PANE_IDS.lesson);
+  if (pane === null) throw new Error("no lesson pane");
+  return pane;
+}
+
+/** Waits host tasks one at a time until the condition holds, so it runs right after the task that met it. */
+async function hostTasksUntil(condition: () => boolean, limit = 50): Promise<void> {
+  for (let task = 0; task < limit; task += 1) {
+    await nextHostTask();
+    if (condition()) return;
+  }
+  throw new Error(`the condition did not hold within ${limit} host tasks`);
+}
+
 /** History failed on load, its retry pressed, the retry's read pending. */
 async function pressRetryAfterFailedLoad(): Promise<Page> {
   const page = renderPage({
@@ -2557,6 +2583,34 @@ describe("the attempt history (AH, #723)", () => {
       retryRead.resolve(EMPTY_HISTORY);
     });
 
+    expect(page.historyReads).toHaveLength(2);
+  });
+
+  it("RP-6 a run's end committed with its effects still pending when the retry loads gives one more read", async () => {
+    const page = await pressRetryAfterFailedLoad();
+    fireEvent.click(runButton());
+    await answerStart(page, { kind: "started", attemptId: NEXT_RUN });
+    endRun(page);
+    const endRead = page.reads.at(-1);
+    const retryRead = page.historyReads.at(-1);
+    if (endRead === undefined || retryRead === undefined) throw new Error("no pending reads");
+    const wasActEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+
+    // Outside act React renders through the scheduler, which yields to the host after a commit, so
+    // the end read's commit keeps its passive effects (closure: error) pending across a host task.
+    // The retry answers in that task: the stale effect runs before the render that shows the list.
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+    try {
+      const before = lessonPane().innerHTML;
+      endRead.resolve(finishedWith(NEXT_RUN, failure(NEXT_RUN)));
+      await hostTasksUntil(() => lessonPane().innerHTML !== before);
+      retryRead.resolve(EMPTY_HISTORY);
+      for (let task = 0; task < 5; task += 1) await nextHostTask();
+    } finally {
+      Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", wasActEnvironment);
+    }
+
+    expect(within(historySection()).getByText(historyEmptyText)).toBeInTheDocument();
     expect(page.historyReads).toHaveLength(2);
   });
 
