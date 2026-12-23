@@ -5,7 +5,13 @@ import { eq } from "drizzle-orm";
 import { findLesson } from "../lib/course/view";
 import type { DbTransaction } from "../lib/progress/facts";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { AC1_WIDTH, runButton, TWO_PANES_MIN_WIDTH } from "./check-run-page";
+import {
+  AC1_WIDTH,
+  ACTION_TIMEOUT_MS,
+  runButton,
+  setTabHidden,
+  TWO_PANES_MIN_WIDTH,
+} from "./check-run-page";
 import { repoCourse } from "./course";
 import {
   createConfirmedUser,
@@ -16,8 +22,8 @@ import {
 } from "./fixtures";
 import { pathOf, terminalLessons } from "./terminal-page";
 
-// The attempt history of the practice step (design/pages/lesson/acceptance.md AC57-AC60, AC63 rows 1, 2, 3 and 5).
-// The attempts are written by SQL through DATABASE_URL, so only on a disposable stack. The expected texts are
+// The attempt history of the practice step (design/pages/lesson/acceptance.md AC57-AC60, AC63 rows 1, 2, 3 and 5,
+// AC72). The attempts are written by SQL through DATABASE_URL, so only on a disposable stack. The expected texts are
 // literals from the acceptance notes' Copy table, not imports of copy constants, so the spec does not depend on the
 // module whose strings it checks.
 
@@ -66,22 +72,33 @@ const NOT_PASSED_WORD = "Не пройдено";
 const FAILED_RUN_MESSAGE = "AH seeded message: the estimate of the second session is off";
 // Stored as a quiz answer; AH-1 asserts that the page does not carry it.
 const QUIZ_ANSWER_SENTINEL = "ah-quiz-answer-sentinel-713";
+// The quiz line of the seeded quiz record, whose details hold 0 correct of 1 question.
+const QUIZ_SCORE_TEXT = "Верно 0 из 1.";
 
 // A past year, so every date shows its year whatever year the run happens in. Local times are Vladivostok's.
 const RUN_1_STARTED_AT = "2025-03-14T15:30:00Z";
 const RUN_1_LOCAL = "15 марта 2025, 01:30";
 const QUIZ_SENT_AT = "2025-03-14T15:40:00Z";
+const QUIZ_LOCAL = "15 марта 2025, 01:40";
 const RUN_3_STARTED_AT = "2025-03-14T15:50:00Z";
 const RUN_3_LOCAL = "15 марта 2025, 01:50";
 const RUN_4_STARTED_AT = "2025-03-14T16:00:00Z";
 const RUN_4_LOCAL = "15 марта 2025, 02:00";
+// AH-3's quiz record, sent after every record seedHistory stores.
+const LATE_QUIZ_SENT_AT = "2025-03-14T16:10:00Z";
+const LATE_QUIZ_LOCAL = "15 марта 2025, 02:10";
 const ATTEMPT_DURATION_MS = 60_000;
-// Four practice page loads, each hydrating while the page starts its environment.
-const DEEP_LINK_TIMEOUT_MS = 90_000;
+// One practice page load hydrating while the page starts its environment: the 90 s this spec gave four loads
+// (22.5 s each) rounded down. Sign-up with seeding counts as one more unit.
+const PAGE_LOAD_BUDGET_MS = 22_000;
+// Sign-up and five practice page loads.
+const DEEP_LINK_TIMEOUT_MS = 6 * PAGE_LOAD_BUDGET_MS;
 
 interface SeededHistory {
   /** № 1: failed, one failed result with a message. */
   failedRunId: string;
+  /** № 2: a failed quiz send, 0 correct of 1 question. */
+  quizRecordId: string;
   /** № 3: a run that included no check and ended in error, so it has no result. */
   plainRunId: string;
   /** № 4: passed. */
@@ -128,10 +145,54 @@ async function insertFinishedAttempt(
   return attempt.id;
 }
 
+interface QuizRecordValues {
+  status: "passed" | "failed";
+  startedAt: string;
+  correctCount: number;
+  questionCount: number;
+  attemptNumber: number;
+  answers: Record<string, string[]>;
+}
+
+/** Stores a quiz send as the app does: an attempt whose only included check is the quiz, and its one result. */
+async function insertQuizRecord(
+  tx: DbTransaction,
+  userId: string,
+  values: QuizRecordValues,
+): Promise<string> {
+  const quizRecordId = await insertFinishedAttempt(tx, {
+    userId,
+    status: values.status,
+    startedAt: values.startedAt,
+    includedChecks: [seededQuiz],
+  });
+  await tx.insert(checkResults).values({
+    attemptId: quizRecordId,
+    checkId: seededQuiz.id,
+    checkKind: seededQuiz.kind,
+    status: values.status,
+    score: values.correctCount / values.questionCount,
+    details: {
+      attemptNumber: values.attemptNumber,
+      answers: values.answers,
+      correctCount: values.correctCount,
+      questionCount: values.questionCount,
+    },
+  });
+  return quizRecordId;
+}
+
+/** Stores one quiz record for the user in a transaction of its own. */
+async function seedQuizRecord(email: string, values: QuizRecordValues): Promise<string> {
+  return withDatabase((db) =>
+    db.transaction(async (tx) => insertQuizRecord(tx, await userIdOf(tx, email), values)),
+  );
+}
+
 /**
  * Enrolls the user, stores the lesson in progress and four finished attempt records in one transaction: run 1
- * (failed), a quiz record (the second record, never listed), run 3 (no check, error) and run 4 (passed). The runs
- * open the practice step (ADR-0015 2(d)).
+ * (failed), a quiz record (listed as № 2), run 3 (no check, error) and run 4 (passed). The runs open the practice
+ * step (ADR-0015 2(d)).
  */
 async function seedHistory(email: string): Promise<SeededHistory> {
   const { courseId, id: lessonId } = lesson.view;
@@ -154,24 +215,13 @@ async function seedHistory(email: string): Promise<SeededHistory> {
         status: "failed",
         message: FAILED_RUN_MESSAGE,
       });
-      const quizRecordId = await insertFinishedAttempt(tx, {
-        userId,
+      const quizRecordId = await insertQuizRecord(tx, userId, {
         status: "failed",
         startedAt: QUIZ_SENT_AT,
-        includedChecks: [seededQuiz],
-      });
-      await tx.insert(checkResults).values({
-        attemptId: quizRecordId,
-        checkId: seededQuiz.id,
-        checkKind: seededQuiz.kind,
-        status: "failed",
-        score: 0,
-        details: {
-          attemptNumber: 1,
-          answers: { "seeded-question": [QUIZ_ANSWER_SENTINEL] },
-          correctCount: 0,
-          questionCount: 1,
-        },
+        correctCount: 0,
+        questionCount: 1,
+        attemptNumber: 1,
+        answers: { "seeded-question": [QUIZ_ANSWER_SENTINEL] },
       });
       const plainRunId = await insertFinishedAttempt(tx, {
         userId,
@@ -191,7 +241,7 @@ async function seedHistory(email: string): Promise<SeededHistory> {
         checkKind: seededRunCheck.kind,
         status: "passed",
       });
-      return { failedRunId, plainRunId, passedRunId };
+      return { failedRunId, quizRecordId, plainRunId, passedRunId };
     }),
   );
 }
@@ -244,9 +294,11 @@ async function openChecksTab(page: Page, query: string): Promise<void> {
   await waitForHydration(runButton(page), "the practice page hydrated");
 }
 
-test("AH-1: lists the seeded runs newest first with numbers that skip the quiz record, local dates and no horizontal scroll at 320 px (AC1, AC57-AC60)", async ({
+test("AH-1: lists the seeded runs newest first with the quiz record among them, local dates and no horizontal scroll at 320 px (AC1, AC57-AC60)", async ({
   page,
 }) => {
+  // Sign-up with seeding and one page load; the rest runs in the browser.
+  test.setTimeout(2 * PAGE_LOAD_BUDGET_MS);
   const address = await useOwnBucket(page);
   const user = await createConfirmedUser(page, address);
   const seeded = await seedHistory(user.email);
@@ -257,7 +309,7 @@ test("AH-1: lists the seeded runs newest first with numbers that skip the quiz r
   // The first history assertion: every step above holds without the history too.
   await expect(historyHeading(page)).toBeVisible();
   const items = historyItems(page);
-  await expect(items).toHaveCount(3);
+  await expect(items).toHaveCount(4);
   await expect(
     items.nth(0).getByRole("button", {
       name: `№ 4. ${RUN_4_LOCAL}. Пройдено проверок: 1 из 1`,
@@ -268,19 +320,30 @@ test("AH-1: lists the seeded runs newest first with numbers that skip the quiz r
   await expect(items.nth(1)).toHaveAttribute("tabindex", "-1");
   await expect(items.nth(1)).toHaveText(`№ 3. ${RUN_3_LOCAL}. ${RUNNER_ERROR_SUMMARY}`);
   await expect(items.nth(1).getByRole("button")).toHaveCount(0);
+  const quizRecord = items.nth(2).getByRole("button", {
+    name: `№ 2. ${QUIZ_LOCAL}. Пройдено проверок: 0 из 1`,
+    exact: true,
+  });
+  await expect(quizRecord).toHaveAttribute("id", `history-attempt-${seeded.quizRecordId}`);
   await expect(
-    items.nth(2).getByRole("button", {
+    items.nth(3).getByRole("button", {
       name: `№ 1. ${RUN_1_LOCAL}. Пройдено проверок: 0 из 1`,
       exact: true,
     }),
   ).toHaveAttribute("id", `history-attempt-${seeded.failedRunId}`);
-  const icons = ["success", "warning", "destructive"];
+  const icons = ["success", "warning", "destructive", "destructive"];
   for (const [index, status] of icons.entries()) {
     await expect(items.nth(index).locator("[data-status]").first()).toHaveAttribute(
       "data-status",
       status,
     );
   }
+
+  // The quiz record's panel shows its score line in place of a grader message.
+  await quizRecord.click();
+  await expect(items.nth(2).getByText(NOT_PASSED_WORD, { exact: true })).toBeVisible();
+  await expect(items.nth(2).getByText(QUIZ_SCORE_TEXT, { exact: true })).toBeVisible();
+  await expect(items.nth(2).locator("pre")).toHaveCount(0);
   expect(await page.content(), "the page carries no quiz answer").not.toContain(
     QUIZ_ANSWER_SENTINEL,
   );
@@ -326,6 +389,14 @@ for (const { width, height } of [
       "row 2 focuses the plain item",
     ).toBeFocused();
 
+    // Row 1 for a quiz record: it has its one result, so it opens like a run.
+    await openChecksTab(page, `&attempt=${seeded.quizRecordId}`);
+    const quizRecord = attemptTarget(page, seeded.quizRecordId);
+    await expect(quizRecord, "row 1 focuses the quiz record's button").toBeFocused();
+    await expect(quizRecord).toHaveAttribute("aria-expanded", "true");
+    const quizItem = historyItems(page).filter({ has: quizRecord });
+    await expect(quizItem.getByText(QUIZ_SCORE_TEXT, { exact: true })).toBeVisible();
+
     // Row 5: an id of no attempt of this lesson moves nothing and opens nothing.
     await openChecksTab(page, `&attempt=${randomUUID()}`);
     await expect(historyHeading(page)).toBeVisible();
@@ -342,3 +413,42 @@ for (const { width, height } of [
     await expect(expandedAttempts(page)).toHaveCount(0);
   });
 }
+
+test("AH-3: a quiz record found by a visibility re-read joins the history at the top (AC72, PR:456)", async ({
+  page,
+}) => {
+  // Sign-up with seeding, one page load, and the visibility read followed by the history read.
+  test.setTimeout(2 * PAGE_LOAD_BUDGET_MS + ACTION_TIMEOUT_MS);
+  const address = await useOwnBucket(page);
+  const user = await createConfirmedUser(page, address);
+  const seeded = await seedHistory(user.email);
+  trackLoadFailures(page);
+
+  await openChecksTab(page, "");
+  const items = historyItems(page);
+  await expect(
+    items.nth(0).getByRole("button", {
+      name: `№ 4. ${RUN_4_LOCAL}. Пройдено проверок: 1 из 1`,
+      exact: true,
+    }),
+  ).toHaveAttribute("id", `history-attempt-${seeded.passedRunId}`);
+
+  // Finished after every seeded record, so the newest record changes and the newest finished run does not.
+  const lateQuizRecordId = await seedQuizRecord(user.email, {
+    status: "passed",
+    startedAt: LATE_QUIZ_SENT_AT,
+    correctCount: 1,
+    questionCount: 1,
+    attemptNumber: 2,
+    answers: { "seeded-question": ["seeded-answer"] },
+  });
+  await setTabHidden(page, true);
+  await setTabHidden(page, false);
+
+  await expect(
+    items.nth(0).getByRole("button", {
+      name: `№ 5. ${LATE_QUIZ_LOCAL}. Пройдено проверок: 1 из 1`,
+      exact: true,
+    }),
+  ).toHaveAttribute("id", `history-attempt-${lateQuizRecordId}`, { timeout: ACTION_TIMEOUT_MS });
+});
