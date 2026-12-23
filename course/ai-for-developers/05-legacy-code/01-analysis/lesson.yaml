@@ -11,12 +11,12 @@ sources:
   - title: "Claude Code: Common workflows (Understand new codebases: от общих вопросов к частным; Reference files and directories: ссылка @ на каталог даёт список файлов, а не содержимое; лимит Read 25 000 токенов и 256KB для файла)"
     url: https://code.claude.com/docs/en/common-workflows
     checkedAt: "2026-11-17"
-  - title: "Claude Code: Create custom subagents (Built-in subagents: Explore read-only, Write и Edit запрещены, Explore и Plan начинают без файлов CLAUDE.md; What loads at startup: CLAUDE.md подкаталога и подходящие правила с paths всё равно загружаются при работе с файлами там)"
+  - title: "Claude Code: Create custom subagents (Built-in subagents: Explore: Bash и MCP есть, Edit, Write, NotebookEdit нет; правила разрешений наследуются от основного разговора; Explore и Plan начинают без файлов CLAUDE.md; What loads at startup: Explore, Plan и web-fetch пропускают иерархию CLAUDE.md, CLAUDE.md подкаталога и подходящие правила с paths всё равно загружаются при работе с файлами там)"
     url: https://code.claude.com/docs/en/sub-agents
-    checkedAt: "2026-11-17"
-  - title: "Claude Code: Permission modes (Analyze before you edit with plan mode: правки заблокированы до одобрения плана, кроме интерактивного терминала с доступным bypass; три случая для команд оболочки)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Permission modes (Analyze before you edit with plan mode: правки файловыми инструментами обычно заблокированы до одобрения, но команда оболочки может менять файлы; три случая для команд оболочки; Deny rules block in every mode)"
     url: https://code.claude.com/docs/en/permission-modes
-    checkedAt: "2026-11-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Best practices (места, где код вводит в заблуждение: каталог, который выглядит неиспользуемым, но используется)"
     url: https://code.claude.com/docs/en/best-practices
     checkedAt: "2026-11-17"

@@ -11,21 +11,24 @@ workspace:
   image: academy-workspace:dev
   starter: starter
 sources:
-  - title: "Claude Code: Run Claude Code programmatically (headless: -p, коды выхода, сбой как result на stdout, --json-schema и structured_output, bare mode и ANTHROPIC_API_KEY, хуки и .mcp.json без --bare, загрузка ~/.claude, Manual в -p с 2.1.302, Non-interactive mode reads stdin; stream-json: real-time streaming, system/init первым, result последней строкой)"
+  - title: "Claude Code: Run Claude Code programmatically (headless: -p, коды выхода, Some failures inside the run ... print as the result on stdout, --json-schema и structured_output, bare mode и ANTHROPIC_API_KEY, If you omit --bare: хуки и .mcp.json, загрузка ~/.claude, Manual в -p с 2.1.302, Non-interactive mode reads stdin; stream-json: real-time streaming, system/init первым, result последней строкой)"
     url: https://code.claude.com/docs/en/headless
-    checkedAt: "2026-11-11"
-  - title: "Claude Code: CLI reference (строки --tools, --allowedTools, --disallowedTools, --bare, --strict-mcp-config, --safe-mode, --settings, --max-budget-usd, --max-turns (No limit by default; пример --max-turns 3, о 0 и дробных значениях ничего), --version/-v, --debug, --tmux, --plugin-dir, --plugin-url; о -- нет ничего)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Debug your configuration, Test against a clean configuration (что отключает --safe-mode; Authentication, model selection, built-in tools, and permissions work normally)"
+    url: https://code.claude.com/docs/en/debug-your-config#test-against-a-clean-configuration
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: CLI reference (строки --tools, --allowedTools, --disallowedTools, --bare, --strict-mcp-config, --safe-mode (строка без списка того, что отключается), --settings, --max-budget-usd, --max-turns (No limit by default; пример --max-turns 3, о 0 и дробных значениях ничего), --version/-v, --debug, --tmux, --plugin-dir, --plugin-url; о -- нет ничего)"
     url: https://code.claude.com/docs/en/cli-reference
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: CLI reference, System prompt flags (--system-prompt и --system-prompt-file заменяют системный промпт, --append-system-prompt и --append-system-prompt-file добавляют текст к промпту по умолчанию)"
     url: https://code.claude.com/docs/en/cli-reference#system-prompt-flags
     checkedAt: "2026-11-11"
   - title: "Claude Code: Configure permissions (таблица What runs before you trust a folder; раздел Project allow rules and workspace trust: deny и ask rules aren't affected; Edit rules apply to all built-in tools that edit files; env проекта действует и с --bare)"
     url: https://code.claude.com/docs/en/permissions
     checkedAt: "2026-11-03"
-  - title: "Claude Code: Permission modes (семь значений и manual, Manual в claude -p с 2.1.302, что одобряют acceptEdits, plan, auto, dontAsk (mod you installed can still approve some calls), bypassPermissions)"
+  - title: "Claude Code: Permission modes (семь значений и manual, Manual в claude -p с 2.1.302, что одобряют acceptEdits, plan (Reads, plus commands that the auto mode classifier reviews and approves), auto, dontAsk (mod you installed can still approve some calls), bypassPermissions (Everything, with a few exceptions))"
     url: https://code.claude.com/docs/en/permission-modes
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
   - title: "Claude Agent SDK: Get structured output from agents (draft-07, StructuredOutput, error_max_structured_output_retries, Error handling: success сам по себе не ответ, сбой при is_error true или без structured_output, примеры схем без additionalProperties)"
     url: https://code.claude.com/docs/en/agent-sdk/structured-outputs
     checkedAt: "2026-11-11"
