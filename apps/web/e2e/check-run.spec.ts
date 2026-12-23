@@ -148,7 +148,9 @@ const MAINTENANCE_ANSWER = {
   reason: "environment-maintenance",
 } satisfies StartCheckResult;
 // Longer than the stub's route.fetch budget (ACTION_TIMEOUT_MS), so a fetch timeout is recorded as a stub error
-// before this wait gives up; the extra 5 s cover response.text(), route.fulfill and the abort.
+// before this wait gives up. The extra 5 s cover the press reaching the route and its body check, which run after
+// this wait starts and before the fetch does, and response.text() and route.fulfill after the fetch. A failure is
+// recorded before the abort, so the abort is not waited for.
 const STUB_OUTCOME_TIMEOUT_MS = ACTION_TIMEOUT_MS + 5_000;
 
 interface OpenRow {
