@@ -214,19 +214,37 @@ The server computes the included checks at the start and reports them with the r
 requirements), so the rows, the budget confirmation and the server never disagree. A quiz check is never in
 a run: from #36 its row links to the quiz (F15).
 
-**Nothing to run.** "Проверить" is `aria-disabled` with "Проверки завершены" (R1) in exactly two cases,
-both on a lesson with at least one counted check (`countedCount` >= 1): S3, the server reports the lesson
-finished and not passed ("Не пройден": no counted check open, at least one closed), by Stepan's decision S3
-although its passed `command` checks could be re-run; and from #37 / #39 a passed lesson for which a run
-would include no check (`hasNextRun` false; S12: every passed counted check spends tokens, so S11 leaves
-nothing to re-run, and any other counted check is closed, which only a check added after completion can be). In both the status line
-holds the lesson outcome (summary 6 or 5) and "Открыть результаты" from page load (Live regions). In v1
-every counted check is a free `command` check, so only S3 reaches this state. S3 is keyed on the stored
+**Nothing to run.** "Проверить" is `aria-disabled` (R1) in three cases, all on a lesson with at least one
+counted check (`countedCount` >= 1):
+- S3: the server reports the lesson finished and not passed ("Не пройден": no counted check open, at least
+  one closed), by Stepan's decision S3 although its passed `command` checks could be re-run. Summary 6.
+- S12, from #37 / #39: the server reports the lesson passed and a run would include no check (`hasNextRun`
+  false): each counted check other than the quiz is closed, or passed and spends tokens (S11); a quiz never
+  joins a run, passed or not. On a passed lesson a closed check or an open quiz can only be one
+  added (or renamed) after completion (ADR-0007 rule 4). Summary 5, either form.
+- The third case, from #36 (#134, `ia.md` FU8): the server reports the lesson "В процессе", no check is left
+  for a run (each is closed, or passed and spends tokens, S11), and the quiz is the one open counted check.
+  Summary 7, the quiz counted in M ("Пройдено: 0 из 2. Закрытых проверок: 1").
+
+The reason is "Проверки завершены" while no counted check is open (S3; S12 with no quiz or a passed or closed
+one), and "Все проверки, кроме квиза, завершены" while the quiz is open (the third case; S12 with a quiz added
+after completion), because "Проверки завершены" next to an open quiz would contradict the quiz row
+("Пройти квиз") and the status line's count, which holds the quiz as not passed. The quiz-open reason names
+what is left without saying how the lesson ends; the quiz row's "Пройти квиз" in Проверки and the step "Квиз"
+lead to it, and the check bar gets no control for it. A quiz pass or close leaves no counted check open, so
+"Проверки завершены" then replaces the quiz-open reason, silently (`quiz.md` P7, P8). In every case the
+status line holds its summary and "Открыть результаты" shows from page load (Live regions). Where this file
+gives nothing to run summary 6 or 5, or the reason "Проверки завершены" (B2, B10, B29, B31, B35, "Live
+regions", F13 error states and empty states), the third case reads summary 7 and both quiz-open cases the
+quiz-open reason; the rest of each statement holds for them as written. After a run of F14.4 that closes
+the last open counted check other than the quiz while the quiz is open, with every other counted check
+closed or passed and spending tokens, "Проверить" takes the quiz-open reason ("Check bar status line",
+"Проверить" after an end text). S3 is keyed on the stored
 status, not on "every counted check passed or closed", because a passed lesson can meet that condition too
 (state 4 of #147: a check added after completion closed) and stays "Пройден" (#101 D5, ADR-0007 rule 4); there
 "Проверить" stays enabled and re-runs the passed `command` checks (S1), as after any "Урок пройден", and the
 server agrees (`isInNextRun`, `apps/web/lib/progress/rules.ts`). A lesson with no counted check never shows
-this reason: it has no check bar at all ("A lesson with no counted check" below), because "Проверки
+either reason: it has no check bar at all ("A lesson with no counted check" below), because "Проверки
 завершены" would claim its checks are done while none has run.
 
 ## Attempt limits: limit known and limit unknown (R7)
@@ -234,7 +252,10 @@ this reason: it has no check bar at all ("A lesson with no counted check" below)
 R7 in `ia.md` is the rule; this table is every element it touches. "Limit known" means the server reports
 a limit M for the check (from #68); "limit unknown" covers both a check whose limit the server does not
 report and a check with no limit (task.md: "число попыток не ограничено"), because the learner is told the
-same in both cases: no number to count against.
+same in both cases: no number to count against. Only a `command`, `rubric` or `hidden-task` check can have
+no limit: in a visible lesson every `quiz` and `bug-hunt` check declares one (ADR-0001 item 8), and the
+server reports every declared limit, so for those two kinds the right-hand column applies only to a server
+that does not report it.
 
 | Element | Limit known | Limit unknown or unlimited |
 |---------|-------------|----------------------------|
@@ -324,15 +345,18 @@ Examples:
 "Открыть результаты" is shown while the status line holds an end text (summaries 4-7) or summary 8: from the
 end of a run, from a background re-read that finds a newer finished run, or from a press of "Проверить" that
 started no run (B31-B33), until the next run starts or the learner
-leaves the page; in the nothing-to-run state (S3, summary 6; S12, summary 5 in either form) from page
-load, because then "Проверить" is permanently disabled and the results are the
-only next step.
+leaves the page; in the nothing-to-run state (S3, summary 6; S12, summary 5 in either form; the third case,
+summary 7; Run composition) from page load: with no counted check open, because then "Проверить" is
+permanently disabled and the results are the only next step; with the quiz open, because the results hold
+the quiz row, whose "Пройти квиз" is the next step.
 
 "Проверить" after an end text, and after summary 8: enabled, so after "Урок пройден" (either form) the learner can re-run the
 passed `command` checks (S1; a passed check that spends tokens is not re-run, S11) and any open check added
-after completion; `aria-disabled` with "Проверки
-завершены" when nothing is left to run (Run composition), in S3 by Stepan's decision S3 although the passed
-`command` checks of that lesson could be re-run too; after a 401, B35's reason; the environment reasons of R1 otherwise; from #37 the
+after completion; `aria-disabled` when nothing is left to run (Run composition, "Nothing to run"): with
+"Проверки завершены" while no counted check is open, in S3 by Stepan's decision S3 although the passed
+`command` checks of that lesson could be re-run too, and with "Все проверки, кроме квиза, завершены" while
+the quiz is open (the third case, also right after the run that closes the last open counted check other
+than the quiz; S12 with a quiz added after completion); after a 401, B35's reason; the environment reasons of R1 otherwise; from #37 the
 mentor call's reason (`ia.md` A71-7).
 
 ## Live regions
@@ -484,7 +508,7 @@ drawn under the check-state error.
 | B32 | "Проверить" is answered that a restart or reset of the environment is under way (`start-failed`, `environment-maintenance`; started in another tab or window) | summary 8; the baseline unchanged | - ("Открыть результаты" is shown, kept if it was there) | focus is on "Проверить", stays |
 | B33 | "Проверить" cannot start for another reason (`start-failed` with no reason, `failed`; a 401: B35) | summary 4; the baseline unchanged | - ("Открыть результаты" is shown, kept if it was there) | focus is on "Проверить", stays |
 | B34 | The run's end arrives (B19, or a try that delivers it, B14, B17) and the check-state read after it fails (a 401: B35) | summary 3; the baseline unchanged, so a later check-state read that succeeds shows the end text (B9; after B28, with no baseline, B29) | the timer, the spinner and the tab badge go; "Проверить" `aria-disabled` "Результат проверки ещё не получен" ("Переподключиться" is added after it); "Подробности" in an open row whose result changed (the rows are as the stream left them; after B28 there are none) | that row's button (open row); otherwise focus stays |
-| B35 | Any request of the check bar is answered 401 (the session ended): a connection to the result stream (the first one or a try), any check-state read ("Повторить" of the check-state error included), or the start answer to "Проверить"; also a read that a later press or a newer read has overtaken. Its scope, "follows a run" and the answer to a press: "The 401 rule" below the table | a run followed: summary 3 (the line already holds it: nothing set, nothing announced); no run followed: unchanged, nothing set. In both F2's alert shows (`auth.md` F2.1), announced by its own container. The baseline unchanged | in both, until the page is loaded again ("Which tabs re-read"): the bar makes no new request, later presses of "Проверить" and "Повторить" do nothing, and late answers change nothing; "Повторить" of the check-state error stays, `aria-disabled` "Сначала войдите снова". A run followed: "Проверить" `aria-disabled` "Результат проверки ещё не получен" with no "Переподключиться" (removed if shown); the timer, the spinner and the tab badge go; the rows as B34 leaves them. No run followed: "Проверить" `aria-disabled` "Сначала войдите снова", unless "Проверки завершены" holds (R1 order), so "К окружению" goes; "Открыть результаты" stays if shown | "Проверить" (from "Переподключиться" or "К окружению"); that row's button (from "Подробности" in an open row, as B34); otherwise focus stays, also on a pressed "Проверить" or "Повторить" |
+| B35 | Any request of the check bar is answered 401 (the session ended): a connection to the result stream (the first one or a try), any check-state read ("Повторить" of the check-state error included), or the start answer to "Проверить"; also a read that a later press or a newer read has overtaken. Its scope, "follows a run" and the answer to a press: "The 401 rule" below the table | a run followed: summary 3 (the line already holds it: nothing set, nothing announced); no run followed: unchanged, nothing set. In both F2's alert shows (`auth.md` F2.1), announced by its own container. The baseline unchanged | in both, until the page is loaded again ("Which tabs re-read"): the bar makes no new request, later presses of "Проверить" and "Повторить" do nothing, and late answers change nothing; "Повторить" of the check-state error stays, `aria-disabled` "Сначала войдите снова". A run followed: "Проверить" `aria-disabled` "Результат проверки ещё не получен" with no "Переподключиться" (removed if shown); the timer, the spinner and the tab badge go; the rows as B34 leaves them. No run followed: "Проверить" `aria-disabled` "Сначала войдите снова", unless "Проверки завершены" or "Все проверки, кроме квиза, завершены" holds (R1 order), so "К окружению" goes; "Открыть результаты" stays if shown | "Проверить" (from "Переподключиться" or "К окружению"); that row's button (from "Подробности" in an open row, as B34); otherwise focus stays, also on a pressed "Проверить" or "Повторить" |
 | B38 | A status bar action "Повторить" or "Запустить снова" (`lesson-environment.md` F8, F10) is answered 401 at its start (the session ended; `ia.md` R2 "A press answered 401", row B38) | unchanged, nothing set (F2's alert answers the press) | "К окружению" comes back after "Проверить" when the environment does not run at the answer (B22 removed it at the press; nothing was started); "Проверить" has the reason of the current state at the answer (`lesson-environment.md` A456-2). Not when the start succeeded and the ticket after it was answered 401: the environment runs | - (nothing with focus is removed) |
 
 B36-B38 are rows of `ia.md` R2 "A press answered 401", which holds every press answered 401; B38 is repeated
