@@ -375,14 +375,36 @@ async function shootBothThemes(
   await page.emulateMedia({ reducedMotion: null });
 }
 
-/** Enrolls the user and stores the lesson in progress, with no attempt. */
-async function seedNoAttempts(email: string): Promise<void> {
+/**
+ * Enrolls the user, stores the lesson in progress and one passed quiz record, with no run. The passed quiz opens the
+ * practice step (ADR-0015 2(a)); a quiz record is never listed, so the history shows an empty form.
+ */
+async function seedQuizPassedNoRun(email: string): Promise<void> {
   const { courseId, id: lessonId } = lesson.view;
   await withDatabase((db) =>
     db.transaction(async (tx) => {
       const userId = await userIdOf(tx, email);
       await tx.insert(enrollments).values({ userId, courseId });
       await tx.insert(lessonProgress).values({ userId, courseId, lessonId, status: "in-progress" });
+      const quizRecordId = await insertFinishedAttempt(tx, {
+        userId,
+        status: "passed",
+        startedAt: QUIZ_SENT_AT,
+        includedChecks: [seededQuiz],
+      });
+      await tx.insert(checkResults).values({
+        attemptId: quizRecordId,
+        checkId: seededQuiz.id,
+        checkKind: seededQuiz.kind,
+        status: "passed",
+        score: 1,
+        details: {
+          attemptNumber: 1,
+          answers: { "seeded-question": [QUIZ_ANSWER_SENTINEL] },
+          correctCount: 1,
+          questionCount: 1,
+        },
+      });
     }),
   );
 }
@@ -428,7 +450,7 @@ test.describe("AHS shots", () => {
     test.setTimeout(SHOTS_TIMEOUT_MS);
     const address = await useOwnBucket(page);
     const user = await createConfirmedUser(page, address);
-    await seedNoAttempts(user.email);
+    await seedQuizPassedNoRun(user.email);
     trackLoadFailures(page);
 
     for (const { width, height } of SHOT_SIZES) {
