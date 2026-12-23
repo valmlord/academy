@@ -44,7 +44,12 @@ NOT_REGULAR_MESSAGE = "{path}: не обычный файл; нужен обыч
 PROJECT = "/workspace/project"
 HOME = "/home/learner"
 FILE_TOOLS = ("Read", "Edit")
-NEVER_MATCHING_PATH_TOOLS = ("Write", "MultiEdit", "NotebookEdit", "Glob")
+NEVER_MATCHING_PATH_TOOLS = ("Write", "MultiEdit", "NotebookEdit", "Glob", "Grep")
+# The rule Claude Code does match in place of each never-matching path rule (permissions page,
+# "`Write(path)`, `Glob(path)`, and `Grep(path)` rules don't match").
+NEVER_MATCHING_REPLACEMENT = {
+    "Write": "Edit", "MultiEdit": "Edit", "NotebookEdit": "Edit", "Glob": "Read", "Grep": "Read",
+}
 SUPPORTED_TOOLS = FILE_TOOLS + NEVER_MATCHING_PATH_TOOLS + ("Bash", "WebFetch")
 WRAPPERS = frozenset({"timeout", "time", "nice", "nohup", "stdbuf", "command", "builtin", "noglob", "xargs"})
 READ_ONLY_COMMANDS = frozenset({"ls", "cat", "grep"})
@@ -288,7 +293,9 @@ def parse_rule(text: Any, list_name: str) -> Rule:
     if not match or match.group(1) not in SUPPORTED_TOOLS:
         raise UnsupportedRuleError("инструмент вне упражнения или неизвестная форма")
     tool, spec = match.group(1), match.group(2)
-    if spec is None or spec == "*" and tool == "Bash":
+    # `Tool(*)` is the bare tool for Bash and the never-matching path tools: the permissions page
+    # limits "rules don't match" to a path other than `*`, so `Write(*)` covers every write.
+    if spec is None or spec == "*" and tool in ("Bash", *NEVER_MATCHING_PATH_TOOLS):
         return Rule(text, tool, None, lambda target: True)
     if tool in FILE_TOOLS:
         return Rule(text, tool, spec, compile_path_rule(spec, list_name))
@@ -345,7 +352,11 @@ class Policy:
         self.raw[list_name].append(rule.text.strip())
         self.rules[list_name].append(rule)
         if rule.tool in NEVER_MATCHING_PATH_TOOLS and rule.spec is not None:
-            self.notes.append(f"rule accepted by Claude Code but never matches: {rule.text} (правила путей пишут через Edit)")
+            replacement = NEVER_MATCHING_REPLACEMENT[rule.tool]
+            self.notes.append(
+                f"rule accepted by Claude Code but never matches: {rule.text} "
+                f"(правила путей пишут через {replacement}(...))"
+            )
 
     def applicable(self, list_name: str, tool: str) -> list[Rule]:
         rules = self.rules[list_name]
