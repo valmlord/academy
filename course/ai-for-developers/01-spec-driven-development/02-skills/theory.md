@@ -34,10 +34,10 @@ Anthropic по написанию скиллов: "All reference files should li
   без дефиса по краям и без `--`, совпадает с именем каталога. `description` обязателен, 1-1024
   символа. Ещё есть `license`, `compatibility`, `metadata`, `allowed-tools` (экспериментальное).
 - **Claude Code 2.1.311.** Все поля необязательны, `name` по умолчанию равен имени каталога. Сверху
-  поля Claude Code (`disable-model-invocation`, `user-invocable`, `context`, `hooks` и другие, всего
-  в таблице 20). Незнакомое поле Claude Code молча игнорирует, так что опечатка в имени поля не даёт
-  ошибки. Булевы поля принимают `yes`, `no`, `on`, `off`, `1`, `0` в любом регистре, помимо `true`
-  и `false`.
+  поля Claude Code (`disable-model-invocation`, `user-invocable`, `context`, `hooks` и другие; на
+  2026-12 в таблице на странице их 20). Незнакомое поле Claude Code молча игнорирует, так что
+  опечатка в имени поля не даёт ошибки. Булевы поля принимают `yes`, `no`, `on`, `off`, `1`, `0` в
+  любом регистре, помимо `true` и `false`.
 - **Подстановки в теле (Claude Code).** `${CLAUDE_SKILL_DIR}` это "The directory containing the
   skill's `SKILL.md` file": через него тело вызывает свой скрипт "regardless of the current working
   directory", например `python3 ${CLAUDE_SKILL_DIR}/scripts/release.py`. `$ARGUMENTS` это "All
@@ -63,7 +63,8 @@ Anthropic по написанию скиллов: "All reference files should li
 `user-invocable: false` модель не останавливает: "you can't invoke the skill, but Claude still can".
 
 `allowed-tools` разрешает перечисленные инструменты без запроса только в ходе, который вызвал скилл.
-Ограничением он не служит: "every tool remains callable".
+Ограничением он не служит: "**Unlisted tools**: Claude can still call tools that aren't listed, under
+your permission settings."
 
 В Codex аналог `disable-model-invocation` это `policy.allow_implicit_invocation: false` в
 `agents/openai.yaml` скилла.
@@ -121,7 +122,7 @@ to docs or tests" (с v2.1.286). Проектный скилл `verify` заме
 2. Проверить на реалистичных запросах в свежих сессиях со скиллом и без него: "Seeing a skill
    trigger tells you Claude found it, not that it did what you intended."
 3. Подправить описание: от него зависит, найдёт ли модель скилл.
-4. Смотреть `/skill-doctor` (с v2.1.252): сколько стоит каждый скилл и как часто он вызывается.
+4. Смотреть `/skill-doctor` (есть в 2.1.311): сколько стоит каждый скилл и как часто он вызывается.
 5. Удалять то, что не используется.
 
 ## Чужие скиллы
@@ -129,9 +130,12 @@ to docs or tests" (с v2.1.286). Проектный скилл `verify` заме
 - Документация Anthropic: "Use Skills only from trusted sources"; вредный скилл может заставить
   Claude вызывать инструменты не по назначению. Читайте каждый файл скилла.
 - `` !`команда` `` в теле скилла выполняется до того, как содержимое увидит модель.
-- Поле `hooks` скилла это "Hooks that Claude Code registers when the skill is invoked and keeps
-  running for the rest of the session": они включаются при вызове скилла, а не при старте сессии, и
-  работают до её конца.
+- Поле `hooks` скилла, справка по хукам: "**Skill hooks**: these don't run before you or Claude
+  invoke the skill. They're removed when you exit or leave the conversation with a command such as
+  `/clear` or `/resume`. To remove one sooner, see `once`." Значит, хуки чужого скилла включаются
+  при его вызове, а не при старте сессии. Если у хука нет `once: true`, после вызова он может
+  срабатывать и на следующих ходах, пока вы не выйдете или не сделаете `/clear` или `/resume`. С
+  `once: true` Claude Code убирает хук после первого успешного запуска.
 - В Claude Code у скилла тот же доступ к сети, что у любой программы на компьютере.
 - Плагин, который обновляется сам, меняет содержимое без вашего ревью (цепочка поставок, LLM03 из
   урока 6 модуля 00). Проверенная копия в репозитории управляется вами.

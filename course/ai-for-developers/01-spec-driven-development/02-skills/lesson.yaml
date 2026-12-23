@@ -22,7 +22,10 @@ sources:
     checkedAt: "2026-10-29"
   - title: "Claude Code: Extend Claude with skills (поля, вызов, расположение, verify перед коммитом, frontmatter вне Claude Code, /skill-doctor)"
     url: https://code.claude.com/docs/en/skills
-    checkedAt: "2026-10-29"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Hooks reference (хуки скиллов: когда включаются и когда снимаются)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-23"
   - title: "Anthropic: Skill authoring best practices (ссылки на один уровень, скрипты)"
     url: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
     checkedAt: "2026-10-29"
