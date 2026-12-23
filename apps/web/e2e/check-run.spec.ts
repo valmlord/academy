@@ -147,6 +147,9 @@ const MAINTENANCE_ANSWER = {
   kind: "start-failed",
   reason: "environment-maintenance",
 } satisfies StartCheckResult;
+// Longer than the stub's route.fetch budget (ACTION_TIMEOUT_MS), so a fetch timeout is recorded as a stub error
+// before this wait gives up; the extra 5 s cover response.text(), route.fulfill and the abort.
+const STUB_OUTCOME_TIMEOUT_MS = ACTION_TIMEOUT_MS + 5_000;
 
 interface OpenRow {
   row: Locator;
@@ -425,14 +428,17 @@ test("E-check-maintenance: a press answered environment-maintenance shows summar
 
   await runButton(page).click();
 
+  // Waits on an answer or an error, so a failed stub reaches the errors assert below, whose output names it. A failed
+  // abort adds a second error, hence greater than 0 rather than 1.
   await expect
-    .poll(() => stub.handled(), {
-      message: "the armed start was answered by the stub once",
-      // The stub's fetch of the start may take its whole ACTION_TIMEOUT_MS budget.
-      timeout: ACTION_TIMEOUT_MS,
+    .poll(() => stub.handled() + stub.errors.length, {
+      message: "the stub answered or failed the armed start",
+      timeout: STUB_OUTCOME_TIMEOUT_MS,
     })
-    .toBe(1);
-  expect(stub.errors, "the start stub recorded no error").toEqual([]);
+    .toBeGreaterThan(0);
+  // String() prints "StartStubError: <message>"; a wrapped throw's message holds the first line of its text.
+  expect(stub.errors.map(String), "the start stub recorded no error").toEqual([]);
+  expect(stub.handled(), "the armed start was answered by the stub once").toBe(1);
   // A granted start would have shown checkRunningStatus first.
   await expect(statusLine(page)).toHaveText(checkMaintenanceStatus, {
     timeout: ACTION_TIMEOUT_MS,

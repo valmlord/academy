@@ -335,7 +335,11 @@ export async function showUntilReadApplied(page: Page, reads: CheckStateReads): 
     .toBeGreaterThanOrEqual(2);
 }
 
-/** A check of the start stub failed, so the stub aborted the armed server action instead of passing it on. */
+/**
+ * A check of the start stub failed, or route.fetch, response.text() or route.fulfill threw (wrapped, with the first
+ * line of the throw's text in the message), so the stub aborted the armed server action instead of passing it on.
+ * A throw of that abort is wrapped the same way.
+ */
 export class StartStubError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -424,6 +428,10 @@ function isLessonArguments(postData: string | null, lesson: RepoLesson): boolean
   );
 }
 
+function firstLine(text: string): string {
+  return text.split("\n", 1)[0] ?? "";
+}
+
 function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
@@ -492,15 +500,24 @@ export async function answerNextStart(
       } catch (error: unknown) {
         // Reached by a failed check and by any throw of route.fetch, response.text() or route.fulfill. Aborted, never
         // continued: continuing would send the real start, which would be granted and count an attempt.
+        // Only the first line and no `cause`: Playwright's message goes on with a call log of every request header,
+        // and the armed action's headers carry the test user's session cookie, which must not reach the CI log.
         errors.push(
           error instanceof StartStubError
             ? error
             : new StartStubError(
-                `the armed server action could not be fetched or answered: ${String(error)}`,
-                { cause: error },
+                `the armed server action could not be fetched or answered: ${firstLine(String(error))}`,
               ),
         );
-        await route.abort().catch((abortError: unknown) => errors.push(abortError));
+        await route
+          .abort()
+          .catch((abortError: unknown) =>
+            errors.push(
+              new StartStubError(
+                `the armed server action could not be aborted: ${firstLine(String(abortError))}`,
+              ),
+            ),
+          );
       }
     },
   );
