@@ -6,8 +6,8 @@ Each stage starts only when the previous one met its signals for four weeks. Ris
 
 1. **Review only.** The reviewer of a pull request runs `/code-review` in their own session and posts the
    findings they agree with; the agent changes nothing. Managed Code Review would be an alternative, but it is
-   available only on the Team and Enterprise plans, and we are on neither. Even there it never approves or
-   blocks a pull request, and it reads `REVIEW.md` from the base branch. May: read the diff and the code
+   available only on the Team and Enterprise plans, and we are on neither. Even there a review by itself does
+   not approve or block a pull request, and it reads `REVIEW.md` from the base branch. May: read the diff and the code
    around it, suggest. May not: push, approve, merge, edit files.
 2. **Small patches through the gate.** The agent proposes patches in the modules of stage 2's scope only, and
    every patch goes through `scripts/agent_gate.py` before a human reviews it. May: change `shipping/` code and
@@ -56,8 +56,8 @@ only very weak evidence.
 ## Memory and settings of the CI agent
 
 - The CI agent runs `claude -p` with `--bare`. Bare mode skips the auto-discovery of hooks, skills, custom
-  commands, subagents, installed plugins, MCP servers, auto memory and CLAUDE.md, so the root `CLAUDE.md` does
-  not load by itself. We pass the memory text explicitly with `--append-system-prompt-file ci/agent-memory.md`,
+  commands, subagents, MCP servers, auto memory and CLAUDE.md, so the root `CLAUDE.md` does not load by
+  itself. We pass the memory text explicitly with `--append-system-prompt-file ci/agent-memory.md`,
   a file built from the root `CLAUDE.md` and the `.claude/rules/` texts. The docs do not say what `--bare` does
   with `.claude/rules/`, so the rule texts go into that file too.
 - Without `--bare`, `claude -p` discovers and loads them as an interactive session would.
