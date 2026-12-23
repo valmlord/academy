@@ -104,7 +104,7 @@ questions:
       "Whether the API accepts a prefill depends on the model, not on the API version", поэтому старая
       версия API prefill на Sonnet 5.5 не вернёт. `message_delta` идёт после всех блоков ("One or more
       `message_delta` events" стоят третьим шагом потока), так что посреди текста он не придёт никогда.
-      До Claude 4.6: частичный ответ клали последним сообщением `assistant`, и модель продолжала его.
+      До Claude 4.6 (кроме Claude Mythos Preview): частичный ответ клали последним сообщением `assistant`, и модель продолжала его.
       Источник: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming; Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages, раздел Prefill
 
   - id: ccd-stream-refusal-reset
@@ -120,9 +120,12 @@ questions:
       - { id: d, text: "Discard the partial text and reset the conversation context" }
     correct: [d]
     explanation: |
-      "When you receive `stop_reason`: `refusal`, you must reset the conversation context before
-      continuing. You can remove or rephrase the turn that triggered the refusal, or clear the conversation
-      history entirely. Attempting to continue without resetting will result in continued refusals."
-      Частичный текст перед отказом ответом не считается. Повтор того же разговора и просьба передумать
-      продолжают его без сброса, а `max_tokens` к отказу отношения не имеет.
-      Источник: Handle streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
+      "The declined turn affects the rest of the conversation. While it stays in the history, later
+      requests to the same model keep getting refusals." Поэтому страница велит: "Check the stop reason
+      when the stream ends. On a refusal, replace the partial text with a message and remove the declined
+      turn from the history." Убрать отклонённый ход из истории и значит здесь сбросить контекст
+      разговора. Частичный текст перед отказом ответом не считается. Повтор того же разговора и просьба
+      передумать оставляют отклонённый ход в истории, и та же модель снова откажет, а `max_tokens` к
+      отказу отношения не имеет. Чтобы всё же получить ответ, "continue on another model": server-side
+      или client-side fallback.
+      Источник: Streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
