@@ -638,6 +638,14 @@ jobs:
         if: failure() || cancelled()
         shell: bash
         run: df -h / && docker system df
+      - name: upload remark-shots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: remark-shots
+          path: apps/web/test-results/**/app-remarks-*.png
+          if-no-files-found: error
+          retention-days: 7
       # Safe here only: the runner is ephemeral and this job created the volume.
       - if: always()
         run: docker compose down -v
