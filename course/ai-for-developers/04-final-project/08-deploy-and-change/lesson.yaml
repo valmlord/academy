@@ -4,7 +4,7 @@ type: project
 outcomes:
   - "Пишет многостадийные Dockerfile для API и страницы и compose.yaml, которые проходят статическую проверку: закреплённые базовые образы, последняя стадия не от root, проверка здоровья вызывает сам сервер, наружу открыт только web."
   - "Вносит видимое изменение требования (GET /bookings/{bookingId}) так, что контракт совпадает с обязательным, пробы API урока 5 по-прежнему проходят, а make ci падает на двух новых подложенных ошибках этой операции."
-  - "Доводит репозиторий до состояния, в котором скрытое изменение, выполненное агентом, проходит те же проверки (hidden-task, исполняется после #39)."
+  - "Доводит репозиторий до состояния, в котором скрытое изменение, выполненное агентом, проходит те же проверки (hidden-task)."
 estimatedMinutes: 90
 status: ready
 prerequisites:
@@ -64,6 +64,15 @@ sources:
   - title: "YAML 1.1: Boolean type"
     url: https://yaml.org/type/bool.html
     checkedAt: "2026-11-04"
+  - title: "Claude Code: How Claude remembers your project (When Claude Code reads AGENTS.md)"
+    url: https://code.claude.com/docs/en/memory
+    checkedAt: "2026-12-23"
+  - title: "Agent SDK: How the agent loop works (Budget headroom)"
+    url: https://code.claude.com/docs/en/agent-sdk/agent-loop
+    checkedAt: "2026-12-23"
+  - title: "Claude Code CLI reference (--max-budget-usd)"
+    url: https://code.claude.com/docs/en/cli-reference
+    checkedAt: "2026-12-23"
 checks:
   - id: docker-static
     title: "compose.yaml и Dockerfile проходят статическую проверку (образы не собираются и не запускаются)"
