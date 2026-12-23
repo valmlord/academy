@@ -55,6 +55,7 @@ Prototype limits:
 | F11.1 to F11.4 | "Действия", "Перезапустить окружение", the reset dialog, "Сбросить" |
 | F13.3, F13.4, F13.5 | the check list after a run, the check bar status, the failed row's message |
 | F30.1, F30.3, F30.4, F30.5 | header, "Меню", "Главная", theme toggle |
+| F39.1 to F39.3 (from #613) | not drawn here (no bug-hunt lesson in this sample): the key block of a passed or closed bug-hunt check sits in Проверки after the check list and before the history; drawn and specified in `design/pages/lesson` (`#state-key-*`, AC133-AC139) |
 
 ## Status
 
@@ -101,7 +102,8 @@ state, as today.
 Notes-only cases (unchanged from `design/pages/lesson` and the flows): "Запускаем окружение", slow start, start
 failed, image missing, limits, no workspace, reconnecting, idle warning (F10) and the stop (F10.3: the status bar
 "Окружение остановлено. ..." with "Запустить снова"; focus from the warning to it), the reset dialog open, session
-expired, check-state error, closed check, history, one-pane mode, dark scheme, the Sheets open.
+expired, check-state error, closed check, history, from #613 the key block of a bug-hunt check (`checks.md` F39),
+one-pane mode, dark scheme, the Sheets open.
 
 Notes-only cases of the quiz gate (`frame-and-steps.md` F36 Error states; `checks.md` F13; `lesson-environment.md` F9):
 - Gate unknown: on a lesson with a quiz and a practice step whose check state cannot be read, the step shows only
@@ -151,6 +153,7 @@ Notes-only cases of the quiz gate (`frame-and-steps.md` F36 Error states; `check
 | gate | Практика откроется, когда квиз будет пройден или закрыт; Открыть квиз |
 | load error (gate unknown, notes only) | Не удалось загрузить практику; Повторить |
 | rail | Далее; Уроки модуля; 0 из 6 уроков |
+| key block (from #613, F39; notes only) | as `design/pages/lesson` Copy, rows "key heading" to "key unreadable" |
 
 ## Accessibility notes
 
