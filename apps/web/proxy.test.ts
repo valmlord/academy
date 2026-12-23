@@ -6,6 +6,17 @@ import { proxy } from "./proxy";
 
 const ORIGIN = "http://127.0.0.1:3080";
 
+const LESSON_PATH = "/courses/a/lessons/b";
+// Next's client sets this header on a server action call; the proxy needs only its presence.
+const SERVER_ACTION = { "next-action": "7f00" };
+
+function call(method: "GET" | "POST", extra: Record<string, string> = {}): NextRequest {
+  return new NextRequest(`${ORIGIN}${LESSON_PATH}`, {
+    method,
+    headers: { host: "127.0.0.1:3080", ...extra },
+  });
+}
+
 function request(
   path: string,
   cookie?: string,
@@ -73,6 +84,27 @@ describe("proxy", () => {
     );
 
     expect(forwardedPathname(response)).toBe("/no/such/path");
+  });
+});
+
+describe("proxy and server action calls without a cookie (#457)", () => {
+  it("lets a server action call through, so the action's own session check answers it", () => {
+    const response = proxy(call("POST", SERVER_ACTION));
+
+    expect(passesThrough(response)).toBe(true);
+    expect(forwardedPathname(response)).toBe(LESSON_PATH);
+  });
+
+  it("still redirects a page load that carries the server action header", () => {
+    const response = proxy(call("GET", SERVER_ACTION));
+
+    expect(response.status).toBe(307);
+  });
+
+  it("still redirects a POST without the server action header", () => {
+    const response = proxy(call("POST"));
+
+    expect(response.status).toBe(307);
   });
 });
 
