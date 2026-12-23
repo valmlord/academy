@@ -25,7 +25,7 @@ process.exitCode = await runSeed({
     const log = createAuthLog((line) => console.error(line));
     // seedUser uses only Better Auth's internal adapter and password hasher and handles no request, so the
     // hosts, origins and cookies a public origin changes never apply here, and no mail or account delete can
-    // start: the sender and the file cleanup below are never called.
+    // start: the sender and the account deletion below are never called.
     const auth = betterAuth(
       createAuthOptions({
         db,
@@ -33,9 +33,9 @@ process.exitCode = await runSeed({
         log,
         publicOrigin: null,
         mail: { send: async () => {} },
-        accountFiles: {
-          removeAll: async () => false,
-          removeTranscriptsAfterDelete: async () => {},
+        accountDeletion: {
+          beforeDelete: async () => "files-kept",
+          afterDelete: async () => {},
         },
       }),
     );

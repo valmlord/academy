@@ -2,6 +2,7 @@ import "server-only";
 import { createDb, type Database } from "@academy/db";
 import { type Auth, betterAuth } from "better-auth";
 import { readPublicOrigin } from "../../server/public-origin.ts";
+import { createAccountDeletion } from "../account/deletion";
 import { createAccountFiles } from "../account/files";
 import { readEveryCourse } from "../course/courses";
 import { nodeCourseFs } from "../course/node-fs";
@@ -73,7 +74,19 @@ function buildAuthInstances(): AuthInstances {
     workspace: workspaceClient,
     log: (line) => console.error(line),
   });
-  const options = createAuthOptions({ db: getDb(), secret, log, publicOrigin, mail, accountFiles });
+  const accountDeletion = createAccountDeletion({
+    db: getDb(),
+    files: accountFiles,
+    log: (line) => console.error(line),
+  });
+  const options = createAuthOptions({
+    db: getDb(),
+    secret,
+    log,
+    publicOrigin,
+    mail,
+    accountDeletion,
+  });
   const auth = betterAuth(options);
   const sessionReadAuth = betterAuth(withoutNextCookies(options));
   slots[AUTH_SLOT] = auth;
