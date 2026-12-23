@@ -51,8 +51,16 @@ Workflow даёт предсказуемость и одинаковое пов�
 | Субагент получает | Субагент не получает |
 |---|---|
 | свой system prompt (`prompt` из AgentDefinition) и промпт вызова | историю разговора и результаты инструментов родителя |
-| project CLAUDE.md, если в определении не стоит `omitClaudeMd` | system prompt родителя |
+| project CLAUDE.md (загружается через `settingSources`, см. ниже) | system prompt родителя |
 | свои инструменты (все доступные или подмножество из `tools`) | |
+
+Про CLAUDE.md. По умолчанию `query()` читает те же источники, что CLI: без `settingSources`
+это то же, что `["user", "project", "local"]`, поэтому project CLAUDE.md загружается. Его нет, если
+`settingSources` задан явно без `"project"` или как `[]`. В Python SDK эта опция называется
+`setting_sources`. Отдельно убрать CLAUDE.md у одного
+агента можно полем `omitClaudeMd` в AgentDefinition: оно убирает user, project и local CLAUDE.md,
+а managed policy всё равно загружается. Поле есть только в TypeScript Agent SDK v0.3.271 и новее;
+в `AgentDefinition` Python SDK его нет.
 
 Обратно родителю возвращается только финальное сообщение субагента. Его промежуточные вызовы
 инструментов в контекст родителя не попадают.

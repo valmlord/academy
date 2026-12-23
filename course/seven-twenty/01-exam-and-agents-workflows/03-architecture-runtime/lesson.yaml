@@ -20,6 +20,15 @@ sources:
   - title: "Claude Agent SDK: Subagents in the SDK (что получает субагент, omitClaudeMd, AgentDefinition)"
     url: https://code.claude.com/docs/en/agent-sdk/subagents
     checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Use Claude Code features in the SDK (settingSources, загрузка CLAUDE.md)"
+    url: https://code.claude.com/docs/en/agent-sdk/claude-code-features
+    checkedAt: "2026-12-23"
+  - title: "Claude Agent SDK: Modifying system prompts (CLAUDE.md и system prompt)"
+    url: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts
+    checkedAt: "2026-12-23"
+  - title: "Claude Agent SDK: TypeScript reference (omitClaudeMd, settingSources)"
+    url: https://code.claude.com/docs/en/agent-sdk/typescript
+    checkedAt: "2026-12-23"
   - title: "Claude Agent SDK: Overview (Agent SDK в вашем процессе, Managed Agents, Client SDK)"
     url: https://code.claude.com/docs/en/agent-sdk/overview
     checkedAt: "2026-12-17"
