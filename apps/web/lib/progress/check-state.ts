@@ -383,7 +383,6 @@ export async function readAttemptHistory(
   target: OutcomeTarget,
   deps: Pick<ReadDeps, "shippedKinds"> = {},
 ): Promise<AttemptHistoryView> {
-  throw new Error("temporary #713 history read fault");
   const { facts, evaluation } = await readSnapshot(
     db,
     target,
