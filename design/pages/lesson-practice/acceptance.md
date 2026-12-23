@@ -91,7 +91,7 @@ resizable handle, terminal), plus the frame and rail of #525, Empty (gate block)
 |---|---|---|
 | `default` | environment running, Задание selected, "Проверить" enabled, no run | quiz passed, no run; rows "Не запускалась" and "Пройдено" |
 | `starting` | "Создаём окружение" with spinner and timer; "Проверить" `aria-disabled` with the reason "Окружение запускается, проверка станет доступна после запуска"; "Действия" items disabled | first visit |
-| `result` | Проверки selected, the routing row failed and expanded ("2 из 6 карточек неверны.", "Неудачных попыток: 1 из 10"), the check bar "Пройдено: 1 из 2" and "Открыть результаты" | one failed run |
+| `result` | Проверки selected, the routing row failed and open with no press (`checks.md` "When a row is open"; "2 из 6 карточек неверны.", "Неудачных попыток: 1 из 10"), the passed quiz row closed, the check bar "Пройдено: 1 из 2" and "Открыть результаты" | one failed run |
 | `env-error` | status "Docker не запущен. Запустите Docker Desktop и нажмите "Повторить"." with "Повторить" and "Подробности" ("docker-unavailable"); "Проверить" disabled, reason "Сначала запустите окружение", and "К окружению" | Docker down |
 | `gated` | h1, "Практика откроется, когда квиз будет пройден или закрыт" and "Открыть квиз" (default Button-styled link); no environment starts; rail "Далее" outline. Also reached from an open page: a check start or a terminal ticket refused `practice-locked` re-renders the step as `gated` (notes-only case "practice locked under an open page") | quiz neither passed nor closed, no run |
 
@@ -177,6 +177,8 @@ Notes-only cases of the quiz gate (`frame-and-steps.md` F36 Error states; `check
 - AC9 A check start or a terminal ticket refused `practice-locked` shows `gated` with no check bar status line text
   and no environment status bar text; "Проверить" presses while the refresh is pending start nothing; focus follows
   the rule of the notes-only case "practice locked under an open page" (from `main`, the step h1).
+- AC10 In `result` the failed routing row is open with no press and the passed quiz row is closed, after the
+  run and again after a reload (#609, `design/pages/lesson` AC132).
 
 ## Open questions
 
