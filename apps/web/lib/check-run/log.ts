@@ -125,6 +125,8 @@ export type CheckRunLogRecord =
   | ({ readonly event: "capture-fault"; readonly fault: CaptureFault } & LessonIds)
   | ({ readonly event: "capture-refused"; readonly httpStatus: number } & LessonIds)
   | ({ readonly event: "capture-store-failed" } & LessonIds & ClassifiedFailure)
+  | ({ readonly event: "capture-skipped-deletion" } & LessonIds)
+  | ({ readonly event: "capture-deletion-read-failed" } & LessonIds & ClassifiedFailure)
   | ({
       readonly event: "mentor-failed";
       readonly reason: MentorFailureReason;
@@ -266,6 +268,7 @@ const WARN_EVENTS: ReadonlySet<CheckRunLogEvent> = new Set<CheckRunLogEvent>([
   "deadline-attempt-gone",
   "deadline-waiting",
   "mentor-failed",
+  "capture-skipped-deletion",
 ]);
 
 export function checkRunLogLevel(event: CheckRunLogEvent): "warn" | "error" {
@@ -292,6 +295,8 @@ const KNOWN_EVENTS: Readonly<Record<CheckRunLogEvent, true>> = {
   "capture-fault": true,
   "capture-refused": true,
   "capture-store-failed": true,
+  "capture-skipped-deletion": true,
+  "capture-deletion-read-failed": true,
   "mentor-failed": true,
 };
 const FAILURE_CLASS_SET: ReadonlySet<unknown> = new Set<unknown>(LOG_FAILURE_CLASSES);

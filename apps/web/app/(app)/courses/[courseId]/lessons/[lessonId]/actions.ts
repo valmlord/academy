@@ -1,5 +1,6 @@
 "use server";
 
+import { isAccountDeletionStarted } from "@/lib/account/deletion-record";
 import { getDb } from "@/lib/auth";
 import { launchCheckRun } from "@/lib/check-run/driver";
 import { getCheckRunRegistry } from "@/lib/check-run/process-registry";
@@ -55,6 +56,7 @@ const environment = createEnvironmentActions({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
   readPracticeLocked: (target) => readPracticeLocked(getDb(), target),
+  readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 
 // The registry is the live source, so a running check shows as running; results still come only from
@@ -75,6 +77,7 @@ const checkStart = createCheckStartAction({
   capturePort: workspaceTranscriptCapturePort,
   launch: launchCheckRun,
   log: (line) => console.error(line),
+  readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 
 const quizDeps = {

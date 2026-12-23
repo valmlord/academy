@@ -1,4 +1,5 @@
 import type { Database } from "@academy/db";
+import { isAccountDeletionStarted } from "../account/deletion-record";
 // All three client modules start with `import "server-only"`; the inline `import { type ... }` form
 // would keep a runtime import of them under verbatimModuleSyntax, so only their types come in.
 import type { CheckRunPort, CheckStreamOutcome } from "../workspace/check-run-client";
@@ -208,7 +209,11 @@ export function launchCheckRun(
   const captured = armRunDeadline(driver, run, deps, deadline, () =>
     finishRunAtDeadline(db, run, deps),
   )
-    .then((end) => captureAfterRun(db, run, deps.log, capturePort, end))
+    .then((end) =>
+      captureAfterRun(db, run, deps.log, capturePort, end, (userId) =>
+        isAccountDeletionStarted(db, userId),
+      ),
+    )
     .catch(() => undefined);
   return { attemptId: run.attemptId, ...driver, captured };
 }
