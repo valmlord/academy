@@ -113,3 +113,18 @@ export function createAuthOptions({
     plugins: [nextCookies()],
   };
 }
+
+// Taken from the plugin itself, so a renamed id cannot leave withoutNextCookies filtering nothing.
+export const NEXT_COOKIES_PLUGIN_ID: string = nextCookies().id;
+
+/**
+ * The same configuration without the plugin that writes cookies through next/headers, for the session read of the
+ * data access layer (lib/session.ts, #649). Every other plugin is kept, because a plugin may change what getSession
+ * returns.
+ */
+export function withoutNextCookies(options: BetterAuthOptions): BetterAuthOptions {
+  return {
+    ...options,
+    plugins: options.plugins?.filter((plugin) => plugin.id !== NEXT_COOKIES_PLUGIN_ID),
+  };
+}

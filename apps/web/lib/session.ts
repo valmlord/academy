@@ -2,7 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { getAuth } from "./auth";
+import { getSessionReadAuth } from "./auth";
 import { signInPath } from "./next-path";
 import { createSessionReader, type SessionData } from "./session-reader";
 
@@ -10,8 +10,13 @@ import { createSessionReader, type SessionData } from "./session-reader";
 // handler getSession plus its own 401, every server action one of them. Wiring only; the logic is in
 // session-reader.ts.
 
+// Read through the instance without nextCookies() (#649). Its after hook writes the Set-Cookie headers of a
+// server-side call through cookies().set (better-auth 1.7.14 dist/integrations/next-js.mjs:76-99), and getSession
+// expires the cookie when the session row is gone or expired (dist/api/routes/session.mjs:155-156). Inside a server
+// action Next then re-renders the page into the action's answer, where requireSession redirects to sign-in. A dead
+// cookie is cleared by the next GET /api/auth/get-session, which goes through Better Auth's router.
 const readSession = createSessionReader({
-  getSession: (input) => getAuth().api.getSession(input),
+  getSession: (input) => getSessionReadAuth().api.getSession(input),
 });
 
 // One database read per render. Outside a render (server actions, route handlers) cache() calls straight
