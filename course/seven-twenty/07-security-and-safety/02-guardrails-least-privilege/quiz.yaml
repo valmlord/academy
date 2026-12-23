@@ -19,7 +19,7 @@ questions:
       перепроверить остаются инструкциями модели, а враждебная заметка как раз пытается их
       перебить. Хук PreToolUse это код: он срабатывает на каждом подходящем вызове до запуска
       инструмента, что бы ни написала модель, и отказ хука действует даже в
-      `bypassPermissions`.
+      `bypassPermissions`, если вызов не одобрит установленный мод.
       Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Deterministic Guardrails and Least Privilege; Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
 
   - id: ccd-bash-rule-text
@@ -62,7 +62,7 @@ questions:
       change the order", и "An allow rule can't carve an exception out of a deny rule". Между
       уровнями настроек то же: "If a tool is denied at any level, no other level can allow
       it". Решение хука allow не обходит правила: "a matching deny rule blocks the call" даже
-      после allow от хука.
+      после allow от хука, если вызов не одобрит установленный мод.
       Источник: Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
 
   - id: ccd-hook-fail-open
@@ -83,15 +83,17 @@ questions:
       error": действие выполняется, если только хук не настроен блокировать при сбое
       (`onFailure: "block"`). Документация прямо говорит, что политика с неверным путём или
       падающим скриптом "lets everything through", поэтому хук проверяют, глядя, как он
-      блокирует. Блокирует вызов только код 2 (или `onFailure: "block"`), а сбой хука
-      обрабатывается на каждом вызове как non-blocking error, и сессия продолжает работать.
+      блокирует. Сбойный хук вызов не блокирует, если у него нет `onFailure: "block"`: блок
+      дают только работающий хук (код 2 или валидный JSON с `permissionDecision: "deny"`) или
+      такая настройка. Сбой обрабатывается на каждом вызове как non-blocking error, и сессия
+      продолжает работать.
       Источник: Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
 
   - id: ccd-exit-two
     type: single
     prompt: |
-      Settings allow `Bash(git *)`. A PreToolUse command hook must still block
-      `git reset --hard`.
+      On a Linux host, settings allow `Bash(git *)`. A PreToolUse command hook must still
+      block `git reset --hard`.
 
       How should the hook signal the block?
     options:
@@ -103,9 +105,10 @@ questions:
     explanation: |
       Код 2 это blocking error: "A hook that exits with code 2 stops the tool call before
       permission rules are evaluated, so the block applies even when an allow rule would
-      otherwise let the call proceed", а stderr становится причиной. Код 1 без валидного JSON
-      это non-blocking error, вызов идёт дальше. Код 0 без вывода это успех без решения, и
-      правило allow пропускает `git reset --hard`.
+      otherwise let the call proceed", а stderr становится причиной. Блок держится, если вызов
+      не одобрит установленный мод. Код 1 без валидного JSON это non-blocking error, вызов идёт
+      дальше. Код 0 без вывода это успех без решения, и правило allow пропускает
+      `git reset --hard`.
       Источник: Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks; Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions
 
   - id: ccd-canusetool-bypassed
@@ -146,8 +149,8 @@ questions:
     explanation: |
       Голое имя в `disallowedTools` убирает определение инструмента из запроса: "To hide a
       built-in tool from Claude entirely ... add its bare name to disallowedTools". Deny хука
-      действует в любом режиме, включая `bypassPermissions`, а `onFailure: "block"` не даёт
-      сломанному хуку пропустить вызов.
+      действует в любом режиме прав, включая `bypassPermissions`, если вызов не одобрит
+      установленный мод, а `onFailure: "block"` не даёт сломанному хуку пропустить вызов.
       `allowedTools` с `dontAsk` не ограничивает набор инструментов: вызовы, которым в режиме
       `default` не нужно одобрение, например read-only команды Bash, выполняются и так.
       `Bash(rm *)` оставляет Bash в запросе, и все прочие команды проходят.
