@@ -5,6 +5,7 @@ import { EndCard } from "@/components/dashboard/end-card";
 import { DASHBOARD_MAIN_ID, DashboardFrame, DashboardStatus } from "@/components/dashboard/frame";
 import { LoadErrorAlert } from "@/components/dashboard/load-error";
 import { DashboardLoadingBody } from "@/components/dashboard/loading-body";
+import { MentorRemarks } from "@/components/dashboard/mentor-remarks";
 import { NEXT_LESSON_HEADING_ID, NextLessonCard } from "@/components/dashboard/next-lesson-card";
 import { Program } from "@/components/dashboard/program";
 import { FocusOnMount } from "@/components/focus-on-mount";
@@ -26,7 +27,8 @@ import {
   toDashboardHome,
 } from "@/lib/course/view";
 import { holdDashboardReadForE2e } from "@/lib/e2e-read-hold-request";
-import { getStoredProgress } from "@/lib/progress/server";
+import { type MentorRemarksRead, NO_MENTOR_REMARKS } from "@/lib/progress/mentor-remarks";
+import { getMentorRemarks, getStoredProgress } from "@/lib/progress/server";
 import { MY_COURSES_PATH } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
 
@@ -51,7 +53,8 @@ export default async function DashboardPage(): Promise<ReactElement> {
 }
 
 // A root failure of getEveryCourse is the root error in the Card's place; otherwise the page shows one course (Q1)
-// built from every listed course and the user's stored progress. Every error form's retry names the Card heading as
+// built from every listed course and the user's stored progress, and the mentor remarks (F39) of every course read,
+// whose failed read is the error text of their own section only. Every error form's retry names the Card heading as
 // its success target, and every success form renders the FocusOnMount that takes it (dashboard AC8).
 async function DashboardData(): Promise<ReactElement> {
   // ADR-0008 item 9 as amended by #359: in a web whose environment holds ACADEMY_E2E_READ_HOLD=1,
@@ -60,9 +63,17 @@ async function DashboardData(): Promise<ReactElement> {
   await holdDashboardReadForE2e();
   // React cache(): the same session read as the page's, not a second one. The user id comes only from it.
   const session = await requireSession("/");
-  const [every, progress] = await Promise.all([
-    getEveryCourse(),
+  const everyRead = getEveryCourse();
+  // The remarks read needs the course trees for its lesson keys, so it starts when the course read ends; the
+  // progress read runs beside both.
+  const [every, progress, remarks] = await Promise.all([
+    everyRead,
     getStoredProgress(session.user.id),
+    everyRead.then((read) =>
+      read.kind === "root-failure"
+        ? NO_MENTOR_REMARKS
+        : getMentorRemarks(session.user.id, read.courses),
+    ),
   ]);
   if (every.kind === "root-failure") {
     return (
@@ -74,10 +85,16 @@ async function DashboardData(): Promise<ReactElement> {
       />
     );
   }
-  return <DashboardContent view={toDashboardHome(every.courses, progress)} />;
+  return <DashboardContent view={toDashboardHome(every.courses, progress)} remarks={remarks} />;
 }
 
-function DashboardContent({ view }: { view: DashboardHomeView }): ReactElement {
+function DashboardContent({
+  view,
+  remarks,
+}: {
+  view: DashboardHomeView;
+  remarks: MentorRemarksRead;
+}): ReactElement {
   if (view.kind === "course-error") {
     return (
       <LoadErrorAlert
@@ -115,6 +132,7 @@ function DashboardContent({ view }: { view: DashboardHomeView }): ReactElement {
       )}
       <CourseSummary course={view.course} />
       <Program course={view.course} />
+      <MentorRemarks read={remarks} />
     </>
   );
 }

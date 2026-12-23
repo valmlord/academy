@@ -20,6 +20,9 @@ import {
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
+  mentorRemarksEmptyText,
+  mentorRemarksErrorText,
+  mentorRemarksHeading,
   moduleUncountedLessonsNote,
   openQuizLabel,
   practiceGatedReason,
@@ -265,6 +268,33 @@ describe("lesson checks tab copy", () => {
       row: "Если квиз закроется, урок уже не будет пройден.",
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
+});
+
+// The expected strings are design/flows/ia.md's row "dashboard, mentor remarks (F39, #102)", which the Copy rows of
+// design/pages/dashboard/acceptance.md repeat (#741).
+describe("dashboard mentor remarks copy", () => {
+  it.each([
+    {
+      id: "U-copy-mr1",
+      constant: "mentorRemarksHeading",
+      text: mentorRemarksHeading,
+      row: "Замечания ментора",
+    },
+    {
+      id: "U-copy-mr2",
+      constant: "mentorRemarksEmptyText",
+      text: mentorRemarksEmptyText,
+      row: "Замечаний ментора пока нет. Они появятся после проверок с оценкой ментора.",
+    },
+    {
+      id: "U-copy-mr3",
+      constant: "mentorRemarksErrorText",
+      text: mentorRemarksErrorText,
+      row: "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз.",
+    },
+  ])("$id $constant equals its ia.md copy row", ({ text, row }) => {
     expect(text).toBe(row);
   });
 });
