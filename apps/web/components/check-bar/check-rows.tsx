@@ -65,11 +65,15 @@ export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElemen
 /** No run started yet: the attempt history then shows its first empty form. */
 export function hasNoRunYet(view: CheckBarView): boolean {
   if (view.state === null) return false;
-  // Quiz records never become the latest finished attempt, so a result on any row also means a start.
+  // A quiz result is not a run made: from #723 a quiz send keeps the first form until the history's
+  // re-read lists its record (progress.md A72-17), and a quiz record never becomes the latest finished
+  // attempt (isRunAttempt in summarizeLatestFinished). A result on any other row means a start.
   return (
     view.attemptChecks.length === 0 &&
     view.state.latestFinishedAttempt === null &&
-    view.state.checks.every((check) => !check.isCounted || check.latestResult === null)
+    view.state.checks.every(
+      (check) => !check.isCounted || check.kind === "quiz" || check.latestResult === null,
+    )
   );
 }
 

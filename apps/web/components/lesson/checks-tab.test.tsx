@@ -27,6 +27,7 @@ import {
   lastAttemptNote,
   openResultsLabel,
   passedThenRunnerErrorNote,
+  quizScoreCorrectPart,
   reconnectLabel,
   retryLabel,
   runChecksLabel,
@@ -34,7 +35,11 @@ import {
   takeQuizLabel,
   taskTabLabel,
 } from "@/lib/copy";
-import { type HistoryAttemptView, toAttemptHistory } from "@/lib/progress/attempt-history";
+import {
+  type HistoryAttemptView,
+  type QuizCountsView,
+  toAttemptHistory,
+} from "@/lib/progress/attempt-history";
 import type {
   AttemptCheckView,
   CheckStateView,
@@ -79,6 +84,7 @@ import { LessonTabs } from "./lesson-tabs";
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 // AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
 // AH (#713): the attempt history and the attempt deep link rows 1-5.
+// AH (#723): quiz attempt records in the history.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
@@ -1859,7 +1865,12 @@ const NEXT_RUN_SPEC: AttemptSpec = { results: [{ checkId: CARDS, status: "failed
 
 function historyOf(specs: AttemptSpec[] = HISTORY_SPECS): HistoryResult {
   const facts = lessonFacts(HISTORY_LESSON.checks, specs);
-  const history = toAttemptHistory(HISTORY_LESSON, facts.attempts, evaluateLesson(facts));
+  const history = toAttemptHistory(
+    HISTORY_LESSON,
+    facts.attempts,
+    evaluateLesson(facts),
+    new Map(),
+  );
   return { kind: "history", history };
 }
 
@@ -2301,5 +2312,87 @@ describe("the attempt history (AH, #713)", () => {
     await answerHistory(page, { kind: "failed" });
 
     expectAfter(heading);
+  });
+});
+
+// AH (#723): quiz attempt records in the history and the quiz part of the empty-text rule.
+const QUIZ = "quiz";
+const QUIZ_TITLE = "Quiz on sessions";
+const QUIZ_RECORD = attemptId(7);
+const QUIZ_SENT_AT = new Date(T1.getTime() + 60_000);
+
+function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
+  return {
+    kind: "history",
+    history: {
+      attempts: [
+        {
+          attemptId: QUIZ_RECORD,
+          number: 4,
+          startedAt: QUIZ_SENT_AT,
+          results: [
+            {
+              checkId: QUIZ,
+              title: QUIZ_TITLE,
+              status: "failed",
+              isCounted: true,
+              isFormatError: false,
+              message: null,
+              rawError: null,
+              quizCounts,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+describe("the attempt history (AH, #723)", () => {
+  it.each<{ record: string; quizCounts: QuizCountsView | null; scoreLine: string | null }>([
+    {
+      record: "with its counts",
+      quizCounts: { correctCount: 4, questionCount: 6 },
+      scoreLine: quizScoreCorrectPart(4, 6),
+    },
+    { record: "whose details gave no counts", quizCounts: null, scoreLine: null },
+  ])("AH-Q1 lists a quiz record $record and opens its panel", ({ quizCounts, scoreLine }) => {
+    renderPage({
+      initial: AFTER_RECENT,
+      initialTab: "checks",
+      history: quizRecordHistory(quizCounts),
+    });
+    const record = attemptElement(QUIZ_RECORD);
+
+    fireEvent.click(record);
+
+    const date = formatAttemptDate(QUIZ_SENT_AT, new Date());
+    expect(record.textContent).toBe(`№ 4. ${date}. ${attemptSummaryPassed(0, 1)}`);
+    expect(record.querySelector("svg")?.getAttribute("data-status")).toBe("destructive");
+    const result = within(panelOf(record)).getByRole("listitem");
+    const lines = Array.from(result.querySelectorAll("p"), (line) => line.textContent);
+    expect(lines).toEqual(
+      [QUIZ_TITLE, checkStatusWords.failed, scoreLine].filter((line) => line !== null),
+    );
+    if (scoreLine !== null) {
+      expect(within(result).getByText(scoreLine)).toHaveClass("text-sm");
+    }
+    expect(result.querySelector("pre")).toBeNull();
+    expect(within(result).queryByRole("button", { name: detailsLabel })).toBeNull();
+  });
+
+  it("AH-E0b holds the long empty text while the only result is a quiz's", () => {
+    const checks = [
+      checkOf(CARDS),
+      checkOf(QUIZ, { kind: "quiz", isCounted: true, latestResult: failure(QUIZ_RECORD) }),
+    ];
+
+    renderPage({
+      initial: withChecks(idleState(), checks),
+      initialTab: "checks",
+      history: EMPTY_HISTORY,
+    });
+
+    expect(within(historySection()).getByText(checksEmptyText)).toBeInTheDocument();
   });
 });

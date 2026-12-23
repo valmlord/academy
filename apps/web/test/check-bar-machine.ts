@@ -187,6 +187,7 @@ export function idleState(): CheckStateView {
     latestFinishedAttempt: null,
     runningAttempt: null,
     hasPracticeAttempt: false,
+    latestAttemptRecordId: null,
   };
 }
 
@@ -220,7 +221,8 @@ export function finishedState(
     errorCheckCount: 0,
   };
   const base = runningAttemptId === undefined ? idleState() : runningState(runningAttemptId);
-  return { ...base, latestFinishedAttempt: finished };
+  // The finished run is the newest record, as a real read gives.
+  return { ...base, latestFinishedAttempt: finished, latestAttemptRecordId: attemptId };
 }
 
 export function queuedRow(checkId: string): AttemptCheckView {
