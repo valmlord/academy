@@ -1464,15 +1464,17 @@ describe("the attempt deep link while the check state cannot be read (row 6, AC6
   it("AD-3 a later selection of the checks tab moves no focus to the h3", () => {
     const query = `tab=checks&attempt=${DEEP_LINK_ATTEMPT_ID}`;
     arriveWith(query);
-    renderPage({ initial: UNREADABLE, initialTab: "checks" });
+    const page = renderPage({ initial: UNREADABLE, initialTab: "checks" });
     const checksTrigger = document.getElementById(LESSON_TRIGGER_IDS.checks);
     if (checksTrigger === null) throw new Error("no checks tab");
     checksTrigger.focus();
     selectTab("task");
-
-    // Next syncs useSearchParams after writeTabParam's replaceState (its comment): the same entries in a new object.
-    arriveWith(query);
     selectTab("checks");
+
+    // Next syncs useSearchParams in a transition after writeTabParam's replaceState, so in a later render than the
+    // tab change: the same entries in a new object.
+    arriveWith(query);
+    page.rerender(true);
 
     expect(errorTitle()).toBeInTheDocument();
     expect(checksTrigger).toHaveFocus();
