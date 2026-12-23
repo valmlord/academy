@@ -1,8 +1,8 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 import { brandName } from "@/lib/copy";
 import { MenuSheet } from "./frame/menu-sheet";
 import { ThemeToggle } from "./frame/theme-toggle";
+import { PageLink } from "./page-link";
 import { UserMenu } from "./user-menu";
 
 export interface TopBarProps {
@@ -20,9 +20,9 @@ export function TopBar({ email, signOut }: TopBarProps): ReactElement {
       data-region
       className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background px-4 py-2 max-[30rem]:gap-2 max-[30rem]:px-3"
     >
-      <Link href="/" className="font-semibold text-foreground no-underline">
+      <PageLink href="/" className="font-semibold text-foreground no-underline">
         {brandName}
-      </Link>
+      </PageLink>
       <MenuSheet />
       <div className="ml-auto flex items-center gap-2">
         <ThemeToggle />
