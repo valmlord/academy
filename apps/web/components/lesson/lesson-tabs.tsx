@@ -51,7 +51,8 @@ export interface LessonTabsProps {
 // design/pages/lesson F2.4, AC4, AC17: the first tab comes from the URL's `?tab=` (the page's `initialTab` when the
 // router gives none), so a Back or Forward that restores a stored page shows the tab its entry names (ia.md NV3).
 // Only the first render reads it: a Back or Forward from another page mounts the step anew, which needs
-// `cacheComponents` off, and a restore of the same page keeps the tab shown (NV5). Each selection replaces
+// `cacheComponents` off (next-config.test.ts), and a Back or Forward within the page keeps the tab shown and
+// writes it onto the entry it reaches (NV5, useShownTabOnInPageTraversal). Each selection replaces
 // `?tab=` with history.replaceState (no new history entry), keeping the other parameters and the hash.
 // Radix Tabs gives the roving tabindex, arrows, Home, End and automatic activation.
 export function LessonTabs({
@@ -102,6 +103,7 @@ export function LessonTabs({
   const isRunGoing = checkView !== null && isRunShown(checkView);
   const checkRows = useCheckRowsState(checkView);
   const checksHeading = usePendingHeadingFocus();
+  useShownTabOnInPageTraversal(tab, pathname, hasChecksTab);
 
   // AC7, AC18, B25: the check bar's results button shows the lesson pane first (one-pane mode),
   // selects the checks tab, writes `?tab=checks` and focuses the tab's heading. The bar draws the
@@ -263,4 +265,24 @@ function writeTabParam(tab: LessonTab, renderedPathname: string | null): void {
   // marker as an internal call and skips syncing useSearchParams, which the sign-in-again link
   // reads (AC17).
   window.history.replaceState(null, "", url);
+}
+
+// ia.md NV5: a Back or Forward that stays on this page (the skip link's entry, a tab selected since) keeps the tab
+// shown, and the entry it reaches gets that tab's `?tab=`, so a reload and the sign-in-again link reopen it. The
+// listener writes before the next frame, through writeTabParam, whose path check leaves an entry of another page
+// alone (NV9). Only `tab` is written; the entry keeps its other parameters.
+function useShownTabOnInPageTraversal(
+  tab: LessonTab,
+  pathname: string | null,
+  hasChecksTab: boolean,
+): void {
+  useEffect(() => {
+    function onPopState(): void {
+      const entryTab = tabOnMount(new URLSearchParams(window.location.search), tab, hasChecksTab);
+      if (entryTab === tab) return;
+      writeTabParam(tab, pathname);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [tab, pathname, hasChecksTab]);
 }
