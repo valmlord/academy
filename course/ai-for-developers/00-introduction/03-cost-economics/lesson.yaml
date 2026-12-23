@@ -16,10 +16,19 @@ sources:
     checkedAt: "2026-10-27"
   - title: "Claude: Pricing (тарифы и лимиты)"
     url: https://claude.com/pricing
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Manage costs (средние траты, рычаги, /usage, /context)"
     url: https://code.claude.com/docs/en/costs
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
+  - title: "Anthropic: Pricing (запись в кэш: 1.25x входа для 5 минут, 2x для часа)"
+    url: https://platform.claude.com/docs/en/about-claude/pricing
+    checkedAt: "2026-12-23"
+  - title: "Anthropic: Prompt caching (поля usage: input_tokens, cache_creation_input_tokens, cache_read_input_tokens)"
+    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Prompt caching (время жизни кэша на подписке и по API-ключу, пересчёт после паузы)"
+    url: https://code.claude.com/docs/en/prompt-caching
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Best practices (кэш, /clear, /compact)"
     url: https://code.claude.com/docs/en/best-practices
     checkedAt: "2026-10-27"
