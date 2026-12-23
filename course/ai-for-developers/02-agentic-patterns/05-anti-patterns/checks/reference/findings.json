@@ -3,7 +3,7 @@
     "file": "snapshot/CLAUDE.md",
     "line": 7,
     "category": "memory-bloat",
-    "why": "Раздел ## Project structure пересказывает дерево репозитория, которое агент читает сам; оно уже устарело (src/ledger/reports/ нет)."
+    "why": "Раздел ## Layout пересказывает дерево репозитория, которое агент читает сам; оно уже устарело (src/ledger/reports/ нет)."
   },
   {
     "file": "snapshot/CLAUDE.md",
