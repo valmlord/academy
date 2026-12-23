@@ -8,13 +8,15 @@ import type { PublicOrigin } from "../../server/public-origin.ts";
 import type { AccountDeletion, DeleteRefusal } from "../account/deletion";
 import type { MailSender } from "../mail/sender";
 import type { AuthLog } from "./logger";
+import { isSignUpClosed } from "./sign-up-gate";
 
 /**
  * The loopback hosts the dynamic base URL always accepts, on any port: pnpm dev (3000), compose (3080) and
- * isolated runs; the stack publishes its ports on 127.0.0.1 only. Given a public origin (getAuth reads
- * ACADEMY_PUBLIC_ORIGIN; the seed passes none), createAuthOptions adds that origin's host and no other.
- * Every other Host is still refused, which blocks DNS rebinding because Better Auth throws before its
- * router runs (ADR-0008 item 6).
+ * isolated runs. The compose stacks publish web on 127.0.0.1 only; pnpm dev (next dev) listens on every
+ * interface, so a LAN client that sends a loopback Host reaches it (ADR-0008 residuals as amended by #574).
+ * Given a public origin (getAuth reads ACADEMY_PUBLIC_ORIGIN; the seed passes none), createAuthOptions adds that
+ * origin's host and no other. Every other Host is still refused, which blocks DNS rebinding because Better Auth
+ * throws before its router runs (ADR-0008 item 6); it is not access control.
  */
 export const LOOPBACK_HOST_PATTERNS: readonly string[] = ["localhost:*", "127.0.0.1:*", "[::1]:*"];
 
@@ -81,6 +83,7 @@ export function createAuthOptions({
         : { allowedHosts: [...LOOPBACK_HOST_PATTERNS, publicOrigin.host], protocol: "https" },
     emailAndPassword: {
       enabled: true,
+      disableSignUp: isSignUpClosed(publicOrigin),
       requireEmailVerification: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,

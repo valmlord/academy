@@ -153,9 +153,11 @@ isolated compose run passes `BETTER_AUTH_SECRET` and `WORKSPACE_SERVICE_SECRET` 
 
 ### Signing in
 
-Learners sign up at `/sign-up` and confirm their address by a mailed link. The seed creates or re-keys the owner, the
-`SEED_EMAIL` user, with a confirmed address. Without SMTP (`.env.example`) no mail is sent and the confirmation and
-reset links are written to the web log (`docker compose logs web`). From the repository root:
+On a stack without `ACADEMY_PUBLIC_ORIGIN` learners sign up at `/sign-up` and confirm their address by a mailed link;
+a deploy with it, such as the VPS, has sign-up off and its one account is the seeded owner (ADR-0008 as amended by
+#574). The seed creates or re-keys the owner, the `SEED_EMAIL` user, with a confirmed address. Without SMTP
+(`.env.example`) no mail is sent and the confirmation and reset links are written to the web log
+(`docker compose logs web`). From the repository root:
 
 1. `ls .env`; if it is missing, `cp .env.example .env`.
 2. Append both secrets as above; `grep -c '^BETTER_AUTH_SECRET=' .env` and

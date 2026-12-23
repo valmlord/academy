@@ -21,6 +21,7 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
+import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-sweep";
 
 // accounts.md F23-F24 end to end (#223 design 8.3). Creates users in the stack's database, so only on a disposable
 // stack; the mailed link is replaced by an SQL confirm, because the spec cannot read the web log.
@@ -85,4 +86,11 @@ test("shows the expired-link error instead of the notice when the link carries a
 
   await expect(page.getByRole("group", { name: linkExpiredMessage })).toBeFocused();
   await expect(page.getByText(verifiedNotice, { exact: true })).toHaveCount(0);
+});
+
+test("has no horizontal scroll at any sweep width in either theme (AC6)", async ({ page }) => {
+  test.setTimeout(SWEEP_TIMEOUT_MS);
+  await openHydrated(page, "/sign-up", signUpLabel);
+
+  await expectNoHorizontalScrollEverywhere(page, "/sign-up");
 });

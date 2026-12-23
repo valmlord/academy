@@ -350,6 +350,35 @@ describe("I-signup: sign-up is open and confirms the address by mail", () => {
   });
 });
 
+describe("I-signup-closed: a stack with a public origin refuses every sign-up (#574)", () => {
+  const PUBLIC_ORIGIN = "https://academy.example";
+  const PUBLIC_HOST = "academy.example";
+
+  it.each([
+    {
+      caller: "the public host through the proxy",
+      init: { host: PUBLIC_HOST, origin: PUBLIC_ORIGIN },
+    },
+    { caller: "a loopback caller on the host", init: {} },
+  ])(
+    "answers $caller with 400 EMAIL_PASSWORD_SIGN_UP_DISABLED, creating and mailing nothing",
+    async ({ init }) => {
+      database = await testDatabase();
+      const { auth, mails } = testAuth(
+        database,
+        readPublicOrigin({ ACADEMY_PUBLIC_ORIGIN: PUBLIC_ORIGIN }),
+      );
+
+      const response = await signUp(auth, ANNA, ANNA_PASSWORD, init);
+
+      expect(response.status).toBe(400);
+      expect(await codeOf(response)).toBe("EMAIL_PASSWORD_SIGN_UP_DISABLED");
+      expect(await userCount(database)).toBe(0);
+      expect(mails).toEqual([]);
+    },
+  );
+});
+
 describe("I-verify: an unconfirmed address cannot sign in until its link is opened", () => {
   it("I-verify-1 refuses sign-in with 403 EMAIL_NOT_VERIFIED, confirms through the link without a session, then signs in", async () => {
     database = await testDatabase();
