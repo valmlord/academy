@@ -16,7 +16,6 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
-  practiceGatedReason,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   startEnvironmentFirstReason,
@@ -47,9 +46,7 @@ export type LineSummary =
   | "lesson-passed" // 5, either form
   | "lesson-not-passed" // 6
   | "checks-count" // 7
-  | "environment-maintenance" // 8
-  // A start refused while practice is locked (ADR-0015 item 3); not one of checks.md's summaries.
-  | "practice-locked";
+  | "environment-maintenance"; // 8
 
 export interface StatusLine {
   summary: LineSummary;
@@ -212,12 +209,6 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
     case "start-refused":
       if (status.reason === "no-check-in-next-run") {
         return { line: refusalLine(status.reread), isReannounce: true };
-      }
-      if (status.reason === "practice-locked") {
-        return {
-          line: { summary: "practice-locked", text: practiceGatedReason },
-          isReannounce: true,
-        };
       }
       return {
         line: { summary: "environment-maintenance", text: checkMaintenanceStatus },

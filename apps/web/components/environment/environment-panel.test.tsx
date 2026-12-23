@@ -3,6 +3,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  PracticeGateRefreshContext,
+  type PracticeGateRefreshValue,
+} from "@/components/lesson/practice-gate-refresh";
+import {
   actionsMenuLabel,
   agentApiKeyNote,
   cancelLabel,
@@ -63,21 +67,29 @@ interface Setup extends PanelActions {
   rerender: (actions: PanelActions["actions"]) => FakeXterm[];
 }
 
-function setup(options: { reconnectAttempts?: number; startSlowSeconds?: number } = {}): Setup {
+function setup(
+  options: {
+    reconnectAttempts?: number;
+    startSlowSeconds?: number;
+    gate?: PracticeGateRefreshValue | null;
+  } = {},
+): Setup {
   const terminals: FakeXterm[] = [];
   const fakes = fakePanelActions();
   const panel = (actions: PanelActions["actions"]): ReactElement => (
-    <EnvironmentPanel
-      actions={actions}
-      createTerminal={(terminalOptions) => {
-        const terminal = new FakeXterm(terminalOptions);
-        terminals.push(terminal);
-        return terminal;
-      }}
-      courseHref={COURSE_HREF}
-      reconnectAttempts={options.reconnectAttempts ?? 5}
-      startSlowSeconds={options.startSlowSeconds ?? 7}
-    />
+    <PracticeGateRefreshContext value={options.gate ?? null}>
+      <EnvironmentPanel
+        actions={actions}
+        createTerminal={(terminalOptions) => {
+          const terminal = new FakeXterm(terminalOptions);
+          terminals.push(terminal);
+          return terminal;
+        }}
+        courseHref={COURSE_HREF}
+        reconnectAttempts={options.reconnectAttempts ?? 5}
+        startSlowSeconds={options.startSlowSeconds ?? 7}
+      />
+    </PracticeGateRefreshContext>
   );
   const { unmount, rerender } = render(panel(fakes.actions));
   return {
@@ -337,6 +349,18 @@ describe("EnvironmentPanel states (U-env-region)", () => {
 
     expect(statusText()).toBe(reconnectFailedStatus);
     expect(actionButtons()).toEqual([reconnectLabel]);
+  });
+
+  it("asks the page for the gate refresh when the ticket is refused practice-locked, with no failed start", async () => {
+    const gate = { request: vi.fn(), isPending: false };
+    const env = setup({ gate });
+    await answer(env.peeks, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "practice-locked" });
+
+    expect(gate.request).toHaveBeenCalledTimes(1);
+    expect(statusText()).not.toBe(startFailedStatus);
+    expect(actionButtons()).toEqual([]);
   });
 
   it("keeps the text without an action and raises the session alert when the session expired", async () => {

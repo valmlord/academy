@@ -127,6 +127,19 @@ describe("renewal outcomes (rows 20-29)", () => {
     expect(h.status()).toEqual({ kind: "session-expired", shown: { kind: "running" } });
   });
 
+  it("reports a renewal refused practice-locked to the page once, keeps running and never retries the renewal", async () => {
+    const h = harness();
+    await toRenewing(h);
+
+    h.lastOpen().resolve({ kind: "practice-locked" });
+    await settle();
+    vi.advanceTimersByTime(15_000);
+
+    expect(h.practiceLocked).toHaveBeenCalledTimes(1);
+    expect(h.status()).toEqual({ kind: "running" });
+    expect(h.opens).toHaveLength(2);
+  });
+
   it("retries a failed renewal every 15 s only while the deadline is more than 15 s away", async () => {
     const h = harness();
     await toRenewing(h);

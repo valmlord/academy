@@ -19,7 +19,10 @@ import { LessonsSheet } from "./lessons-sheet";
 import { NextLink, type NextLinkVariant } from "./next-link";
 import { StepArrival } from "./step-arrival";
 
-/** The step h1: the focus target of a step change and of a course-error retry that reaches a step page. */
+/**
+ * The step h1: the focus target of a step change, of a course-error retry that reaches a step page and of the
+ * practice gate's refresh.
+ */
 export const STEP_TITLE_ID = "step-title";
 const OUTCOMES_ID = "step-outcomes";
 

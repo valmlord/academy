@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import { taskBlockLabel } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
+import type { LessonOutcome } from "@/lib/progress/rules";
 import { quizModeOf } from "@/lib/quiz/mode";
+import { quizRulesNote } from "@/lib/quiz/rules-note";
 import { quizDraftKey } from "./quiz-draft";
 import { isQuizResultShown, QuizPanel } from "./quiz-panel";
 import { type LessonQuiz, useQuizSession } from "./use-quiz-session";
@@ -34,6 +36,9 @@ export interface QuizStepProps {
   task: ReactNode | null;
   /** "Далее" at the end of `main` below the rail breakpoint. */
   next: NextStepTarget;
+  /** The lesson outcome the page read; null when the check state was not read. */
+  lessonOutcome: LessonOutcome | null;
+  hasPractice: boolean;
 }
 
 // The quiz step's content below the step header (design/pages/lesson-quiz, proto.css `.quiz-step`):
@@ -41,7 +46,15 @@ export interface QuizStepProps {
 // mode (A525-6), and, once a result block or the review shows, the step end's "Далее". It owns the
 // quiz session and publishes the quiz state to the page, so "Далее" and the rail's "Квиз" mark
 // follow a send at once.
-export function QuizStep({ quiz, userId, renderId, task, next }: QuizStepProps): ReactElement {
+export function QuizStep({
+  quiz,
+  userId,
+  renderId,
+  task,
+  next,
+  lessonOutcome,
+  hasPractice,
+}: QuizStepProps): ReactElement {
   const mode = quizModeOf(quiz.initial?.questions.length ?? 0);
   const session = useQuizSession(quiz, {
     mode,
@@ -68,9 +81,11 @@ export function QuizStep({ quiz, userId, renderId, task, next }: QuizStepProps):
   }, [renderId]);
 
   const view = session.view;
-  const isFirstQuestionShown =
-    view === null ||
-    (view.state === "open" && session.shown.kind === "question" && session.shown.index === 0);
+  const isQuestionOneShown = session.shown.kind === "question" && session.shown.index === 0;
+  const isFirstQuestionShown = view === null || (view.state === "open" && isQuestionOneShown);
+  const rulesNote = isQuestionOneShown
+    ? quizRulesNote({ quiz: view, hasPractice, lessonOutcome })
+    : null;
   return (
     <>
       <div className="quiz-step">
@@ -95,7 +110,7 @@ export function QuizStep({ quiz, userId, renderId, task, next }: QuizStepProps):
             </div>
           </div>
         ) : null}
-        <QuizPanel title={quiz.title} session={session} mode={mode} />
+        <QuizPanel title={quiz.title} session={session} mode={mode} rulesNote={rulesNote} />
       </div>
       {isQuizResultShown(session, mode) ? (
         <StepEndNav next={next} nextVariant={stepState?.nextVariant ?? "outline"} />

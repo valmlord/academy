@@ -257,6 +257,18 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Quiz rules note" (ADR-0015 item 9): its sentences N1-N4, joined by one space in the
+// order of the lesson shape's row.
+export const quizRulesScoreOnlySentence =
+  "После неудачной попытки квиз покажет только число верных ответов.";
+export const quizRulesAnswersSentence =
+  "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.";
+export const quizRulesAnswersNoLimitSentence =
+  "Верные ответы и пояснения квиз покажет после прохождения.";
+export const quizRulesClosesLessonSentence =
+  "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.";
+export const quizRulesClosesSentence = "Если все попытки будут неудачными, квиз закроется.";
+export const quizRulesLessonSentence = "Если квиз закроется, урок уже не будет пройден.";
 // design/flows/quiz.md "Views and navigation (#517)", design/pages/lesson-quiz/acceptance.md Copy: the exam
 // screen's strip, navigator and pre-send summary, and the move buttons of both modes, renamed by A525-7 so that
 // "Далее" names only the step walk.
@@ -615,6 +627,9 @@ export const stepNextLabel = "Далее";
 // gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
 export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
 export const openQuizLabel = "Открыть квиз";
+// design/pages/lesson-practice/acceptance.md Copy "load error (gate unknown)": the `<title>` and h1 when the
+// practice step's gate cannot be read (AC8).
+export const practiceLoadErrorTitle = "Не удалось загрузить практику";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";

@@ -221,6 +221,22 @@ describe("connecting (rows 1-5)", () => {
     expect(h.status()).toEqual({ kind: "failed", failure: { kind: "reconnect-failed" } });
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("reports a ticket refused practice-locked to the page once, keeps connecting and never retries", async () => {
+    const h = harness();
+    h.machine.mount();
+    h.peeks[0]?.resolve(RUNNING);
+    await settle();
+
+    h.lastOpen().resolve({ kind: "practice-locked" });
+    await settle();
+    vi.advanceTimersByTime(120_000);
+
+    expect(h.practiceLocked).toHaveBeenCalledTimes(1);
+    expect(h.statuses.filter((status) => status.kind === "failed")).toEqual([]);
+    expect(h.status()).toEqual({ kind: "connecting" });
+    expect(h.opens).toHaveLength(1);
+  });
 });
 
 describe("attach pending (rows 6-9)", () => {
@@ -421,6 +437,22 @@ describe("running (rows 10-17, 32)", () => {
 
     expect(h.opens).toHaveLength(2);
     expect(h.status()).toEqual({ kind: "connecting" });
+  });
+
+  it("reports a reconnect's ticket refused practice-locked to the page once and never retries", async () => {
+    const h = harness();
+    const socket = await toRunning(h);
+    socket.closedBy(1011);
+    vi.advanceTimersByTime(1000);
+    expect(h.opens).toHaveLength(2);
+
+    h.lastOpen().resolve({ kind: "practice-locked" });
+    await settle();
+    vi.advanceTimersByTime(120_000);
+
+    expect(h.practiceLocked).toHaveBeenCalledTimes(1);
+    expect(h.statuses.filter((status) => status.kind === "failed")).toEqual([]);
+    expect(h.opens).toHaveLength(2);
   });
 });
 
