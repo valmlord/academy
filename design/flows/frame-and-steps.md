@@ -437,7 +437,8 @@ module line the module row caption alone; the other course and module empty case
 **Exit:** the step page; "Мои курсы"; the sidebar.
 
 **Keyboard path:** Tab (when a Card shows): Card button, "Мои курсы", then the program links in order;
-with no Card: "Мои курсы", then the program links. `F6` to `main` lands on its first focusable element, by
+with no Card: "Мои курсы", then the program links; from the F39 dev issue the "Замечания ментора" row
+links follow the program links (`progress.md` F39 keyboard path). `F6` to `main` lands on its first focusable element, by
 state (`apps/web/app/(app)/(frame)/(dashboard)/page.tsx` DOM order; `ia.md` R3): a Card shows: the Card
 button ("Начать" / "Продолжить", "Открыть курс" in the end Card); the course or the root cannot be read:
 "Повторить"; no Card (no listed course counts a lesson): "Мои курсы" after the course line; no visible

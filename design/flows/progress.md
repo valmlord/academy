@@ -1,6 +1,6 @@
 # Journey: progress
 
-Pages: dashboard (F18), lesson, tab Проверки (F19). Progress is not a page of its own (decision A7 in the
+Pages: dashboard (F18, F39), lesson, tab Проверки (F19). Progress is not a page of its own (decision A7 in the
 #50 design notes), because learning-process §4 puts "progress by module, attempt history, mentor remarks and
 weak topics" on the dashboard, and the history of one lesson belongs where its next attempt happens.
 Sources: learning-process §2 ("the cost of an attempt is shown on the dashboard") and §4; #35 (attempt
@@ -52,7 +52,8 @@ and "Rules (#218)" row "dashboard order"; error and focus states: `ia.md` [Error
 From #525 (`frame-and-steps.md` A525-14, "Module and course lines"): F18.1 is the Card course's course
 line under the Card, and F18.2's module rows become the module subheadings of "Программа обучения" with
 the module line (count and caption kept; a module with visible lessons and no counted lesson shows the
-module row caption instead of "Доступен"); F18.3-F18.5 follow the program when #35 and #37 ship. A
+module row caption instead of "Доступен"); F18.3-F18.5 follow the program when #35 and #37 ship, from
+F39 after its section "Замечания ментора" (F39 "Not built in #102"). A
 "Последние попытки" row links `.../practice?tab=checks&attempt=<attemptId>`, or the quiz step with no
 `attempt` for a lesson with no practice step, or the bare lesson URL for a lesson with neither (`ia.md`
 Navigation model, "Attempt deep link"); F19 lives in
@@ -240,7 +241,8 @@ history per lesson"); #38 (transcript attached to the attempt); G5; #69 (the che
 latest result, "the earlier message returns with the attempt history", #69 design note §6 residual 19).
 
 **Entry:** from #35, the Проверки tab of a lesson, section "История попыток", below #69's check list
-(`checks.md`); or a "Последние попытки" row on the dashboard (F18.3), which opens
+(`checks.md`); or a "Последние попытки" row on the dashboard (F18.3), or from the F39 dev issue a
+"Замечания ментора" row (F39.3, its arrivals in F39 "Edge cases at the target"), which opens
 `/courses/<courseId>/lessons/<lessonId>?tab=checks&attempt=<attemptId>` (`ia.md` "Attempt deep link"):
 the Проверки tab is selected and, for a finished attempt with a check result, that attempt's disclosure is
 expanded, scrolled into view and focused. Every other arrival (a finished attempt with no check result, a
@@ -456,7 +458,7 @@ after a send", "Send window", and F15 Error states).
 ## Not designed in #72
 
 - **Mentor remarks on the dashboard** (learning-process §4 "mentor remarks"): not designed here (Stepan,
-  #72 architect brief, O9); follow-up issue #102.
+  #72 architect brief, O9); designed by #102 as F39 (below).
 - The transcript of an attempt in the browser (#38): no flow shows it.
 - A page listing all attempts across lessons: none (A7); the history of one lesson is F19.
 - Showing the check kind in history rows: the same deferral as the check rows (`checks.md` "Check kind").
@@ -737,3 +739,192 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   "…." or ":." appears. The plain item's reading on focus is a runtime check for the tester (NVDA and
   VoiceOver read its text when a deep link focuses it on load); if one does not, the author phase names
   the item with `aria-labelledby` on its own field spans.
+
+## F39: Read the latest mentor remarks on the dashboard
+
+Source: learning-process §4 ("The dashboard shows progress by module, attempt history, mentor remarks and
+weak topics"); #102 (follow-up of #72, O9; `ia.md` FU12 and FU22, both answered here and removed); the #102
+research (`plans/102-mentor-remarks-research.md`, a working note like the #72 one) and Stepan's decisions for
+#102 (Q1-Q8), cited as "Stepan, #102 architect brief". Decisions are stated in place, each with its reason.
+
+**Words.** A **mentor remark** ("замечание ментора", `ia.md` vocabulary row "mentor remark (#102)") is what
+the mentor wrote about one attempt: today the grader message of a rubric check result, the same text the
+check row and the history panel show (`checks.md` "Check row fields", F19.2). It is not a review
+("разбор", F16): A71-3 keeps grading and review apart, and the action "Разобрать с ментором" stays the
+review's. Once F16 ships, a done review joins this list as a second kind of remark (Release below).
+
+**Why `check_results` and not `mentor_reviews`.** The issue names `mentor_reviews` as the data source. That
+table exists (#28) but nothing writes it: #37 shipped the mentor as a `rubric` check whose verdict text is
+`check_results.message` (ADR-0007 "Amended by #37"; research §0), and F16, the only writer of
+`mentor_reviews`, is not built. A list over `mentor_reviews` would be empty in every deploy, and R6 would
+hide it until F16 ships. So F39 reads the rubric grader messages, the only mentor text a learner has today
+(Stepan, #102 architect brief, Q1).
+
+**Goal:** see what the mentor said about my recent work without opening each lesson, and get back to the
+attempt it was about. Source: learning-process §4; #102.
+
+**Entry:** the dashboard (F32), section "Замечания ментора" after "Программа обучения", from the F39 dev
+issue (Release below). Data: one new server read for the signed-in learner, over stored columns only, no
+schema change (Data below).
+
+**Steps (3):**
+
+1. F39.1 Learner sees section "Замечания ментора" (h2) after the program: up to `MENTOR_REMARKS_SHOWN` (5)
+   remarks, newest first, or its empty text, or its error text (States below). Five, as "Последние попытки"
+   (A72-1), because the section answers "what did the mentor say lately", and the full text of every
+   remark stays one click away in the lesson's history.
+2. F39.2 Learner reads a row. Each row is one link (as F18.3, A72-19), its accessible name its visible text
+   in DOM order with the fields joined by ". ": the result's status icon (`aria-hidden`, so not in the
+   name), then the lesson title (`lesson.yaml` `title`); the course name (`course.yaml` `title`,
+   A218-7); the date and time (`attempts.started_at`, the format of `ia.md` page copy row "dashboard,
+   progress (#72)"); the outcome word; the excerpt. For example "Память агента и AGENTS.md. ИИ для
+   разработчиков. 3 ноября, 18:40. Не пройдено. В AGENTS.md нет команд проверки: как агент узнает, что
+   сборка прошла?". Field by field:
+   - **Course name in every row** (Stepan, #102 architect brief, Q3; FU22): the list covers every course
+     of the root, while the page above it shows one course's program (A525-14), so a remark of another
+     course must say whose it is; it is shown at every course count, because a field that comes and goes
+     with the number of courses is one more rule for one learner, and lesson titles can repeat across
+     courses (A218-13).
+   - **No check title.** Every lesson with a rubric check has exactly one (13 lessons of
+     `ai-for-developers`, research §1; `seven-twenty` has none), so the lesson title names the check (a content change that gives a lesson a second rubric check reopens this
+     field); the check title ("... (оценка ментора по рубрике)") is at the target.
+   - **Date and time: the attempt's `started_at`**, not the result's `created_at`, because the target
+     shows the attempt by that time ("№ N, <date and time>", F19.1), so the row and the attempt it opens
+     carry the same time.
+   - **Outcome word** (Q2): the result's word in the set "check status", by the same mapping as the history
+     panel shows that result (`apps/web/components/check-bar/check-row-view.ts` `resultWordAndIcon`), and
+     the icon by the same mapping. For a rubric result with a message that is "Пройдено" or "Не
+     пройдено": the mentor writes on a pass too, and the word says which the text is about.
+   - **Excerpt** (Q5): the message with every run of whitespace (spaces, tabs, line breaks) made one space
+     and trimmed. When it is at most `MENTOR_REMARK_EXCERPT_MAX_CHARS` (160) characters it is shown whole;
+     otherwise it is cut at the last space at or before character 160 (at character 160 when there is
+     none, never inside a surrogate pair), trailing spaces and the punctuation `.`, `,`, `;`, `:`, `-` are
+     dropped, and "..." (three full stops) is added. The cut is made on the server, not by a CSS line
+     clamp, because a clamp hides text that the link's name still holds (up to 2000 characters,
+     `mentor-end.ts` `FEEDBACK_MAX_CHARS`) and the visible text and the name must agree (WCAG 2.5.3). 160
+     keeps a row a few lines long; the product-designer checks it at 375 and 1440 and may change the
+     constant in the author phase, stating why. The excerpt is the last field, so no join follows it
+     (A72-19's punctuation rule holds for the fields before it).
+3. F39.3 Learner presses a row: the attempt deep link (`ia.md` Navigation model, "Attempt deep link",
+   row 1), `/courses/<courseId>/lessons/<lessonId>/practice?tab=checks&attempt=<attemptId>`, opens the
+   practice step's Проверки with that attempt expanded and focused (F19 entry), where the result's whole
+   grader message is in the panel. The attempt link is the only stable target: a check row shows the
+   latest result, which a newer run replaces, and no anchor narrows the history to one check (F19, "Not
+   designed in #72").
+
+**Which results are remarks** (Stepan, #102 architect brief, Q2; the one statement of the rule):
+a `check_results` row with `check_kind = 'rubric'`, `status` `passed` or `failed`, and a `message` that is
+not only whitespace (`checks.md` "Check row fields" item 3, #424), of an attempt with `attempts.user_id` the
+session user (ADR-0007 item 8) and `attempts.status` not `running`, whose lesson is a visible lesson of a
+course of the root read now and has a practice step with a Проверки tab (a `workspace` and at least one
+counted check, R6). Why each condition:
+- passed and failed both: the mentor's text matters on a pass too; an `error` result (`mentor:
+  budget-exceeded | api-error | no-verdict`) has no message (`mentor-end.ts`) and never appears; a
+  `timeout` result is excluded by name, so a future writer that gives one a message does not make it a
+  remark unannounced;
+- finished attempts only: the history lists finished runs only (A72-5, A72-9), so a result of a run still
+  going would open deep-link row 3 (nothing expanded); it appears at the next dashboard load after the run
+  ends;
+- visible lesson with Проверки: a row exists to lead to its text, and only deep-link row 1 shows it. A
+  lesson no longer visible would open not-found (row 8), one with no practice step or no counted check
+  would open no history (row 7, or no step), so those remarks are dropped rather than given F18.3's
+  quiz-step or bare-URL fallbacks, which show no remark;
+- a check removed from a lesson that still has Проверки: the remark stays, because the history lists every
+  result of a finished attempt, a removed check's too, under "Этой проверки больше нет в уроке" with its
+  grader message (R6 "Progress by release (#72)", the row "section "История попыток""), so row 1 still lands on the text.
+The cap applies after this filter: five rows means the five newest qualifying remarks.
+
+**Order:** by `attempts.started_at`, newest first, then by attempt id, then by check id, so equal times
+have one order on every load.
+
+**Success:** the learner has read what the mentor said lately and, when they want the whole text, is on
+the attempt it was about.
+
+**States of the section** (its own content states, drawn inside the page states; the page keeps its five
+named states, `frame-and-steps.md` "State budget per page", Stepan, #102 architect brief, Q4):
+- **rows**: 1 to 5 rows, a `ul` labelled by the h2 (`aria-labelledby`), one `li` and one link per remark.
+- **empty** (no qualifying remark): the text "Замечаний ментора пока нет. Они появятся после проверок с
+  оценкой ментора." in place of the `ul` (no empty named list is rendered, as F18). This is also what a
+  deploy with no `WORKSPACE_AGENT_API_KEY` shows, because there every rubric run ends as an `error` with
+  no message (research §1).
+- **error** (the remarks read failed; Stepan, #102 architect brief, Q7): the h2 stays, and under it the
+  text "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз." in the
+  info form of the progress error (`.icon-note`, not a destructive Alert, because the rest of the page
+  works). No "Повторить": the #525 dashboard has no section retry (its progress error has none either,
+  F32 error states), and a reload re-reads. The rest of the dashboard is unaffected, and the remarks read
+  never turns the page into the root or course error.
+- **Which page states show the section** (dashboard acceptance "States"): the content form only, the one
+  that renders "Программа обучения": `default`, `first-run` and `all-done`, and the notes-only cases
+  "progress cannot be read" (the remarks read is separate, so the section shows its own state there),
+  "every counted lesson finished, one or more "Не пройден"" and "no listed course counts a lesson". Not
+  rendered: `no-lessons` (no visible lesson, so no remark can qualify, and the Empty is the page), `error`
+  and the root error (the page shows the Alert alone; a remark's lesson cannot be checked against a course
+  that cannot be read), and loading.
+
+**Error states:** the remarks read fails: the section's error state above. Session expired during the
+read: F2 (the page-level alert), as every dashboard read. The learner's own course or root read fails: the
+page's error states (F32), with no section.
+
+**Empty states:** no qualifying remark (a learner who has not run a rubric check yet, or whose remarks all
+belong to lessons that no longer qualify): the section's empty state above.
+
+**Loading:** none of its own. The remarks read runs inside the dashboard's one data read (the Suspense
+boundary of `page.tsx`, next to `getEveryCourse` and `getStoredProgress`), so the existing loading state
+covers it and LD1-LD5 (`ia.md` "Loading on arrival (#302)") are unchanged; its failure is caught there and
+becomes the section's error state.
+
+**Edge cases at the target** (every value F39 emits, times every state of the target, `ia.md` "Attempt
+deep link"). F39 emits only ids of finished runs of a visible lesson of the session user that hold a
+result, so on the load right after the dashboard's: row 1 when the history is read (focus on the attempt's
+button, the remark in its panel, under "Этой проверки больше нет в уроке" when the check was removed);
+row 4 when the history cannot be read (focus on its error heading, "Повторить" there); row 6 when the
+check state cannot be read (focus on that error heading); row 9 when the course cannot be read now; row 10
+when the session expired (F2, `next` keeps `tab` and `attempt`, then rows 1-9). Rows 2, 3 and 5 cannot be
+reached from a fresh dashboard: the attempt holds a result, it has finished, and it is this learner's and
+this lesson's. The dashboard is a snapshot (no background re-read), so a deploy between its load and the
+press can still change the target: the lesson left (row 8, not-found), it lost its last counted check
+(row 7), or its practice step (no step; the step URL is not-found, A525-2); the next dashboard load drops
+the row. From ADR-0015 (`ia.md` FU41, not built) a `gated` practice step ignores `attempt` and shows its
+`gated` state, focus not moved; F39 keeps the row then, because the gate is not built and how it treats a
+learner who has run checks already is FU41's to decide, and the gated state says what to do.
+
+**Exit:** a row opens F19 on the practice step (F39.3); every other control of the dashboard (F32).
+
+**Keyboard path:** after the program's lesson links (F32 keyboard path), Tab reaches each row link in order;
+Enter opens it. `F6` to `main` is unchanged in every state that renders the section, because each of them
+puts a focusable element before it: the Card button, or "Мои курсы" when no Card shows (F32 keyboard path,
+R3). The section is a `section` labelled by its h2, so a screen reader announces "Замечания ментора,
+список, 5 элементов"; heading navigation reaches the h2 in the empty and error states. Nothing in F39 is
+live and nothing moves focus: the section renders with the page and is never re-read in the background. A
+re-read (`ia.md` [RR1](ia.md#RR1)) starts only from the course or root error, which render no section, so
+every F39 form arrives as part of the content the retry loads, after its focus move ([RO1](ia.md#RO1)-
+[RO7](ia.md#RO7)), like the course line and the program; it is not added to [AN1](ia.md#AN1), because it
+takes away nothing the learner was shown before the re-read.
+
+**Time limits:** none.
+
+**Data (for the dev issue, `ia.md` FU46).** One read: `attempts` joined with `check_results` on
+`attempt_id`, filtered by the rule above, ordered as above, the visible-lesson filter applied before the cap
+(in SQL over the keys of the qualifying lessons, or in the app over a larger page; the dev issue chooses).
+The prefix `user_id` of `attempts_lesson_started_idx` serves the join. Only these fields reach the browser,
+copied by name as `attempt-history.ts` does: attempt id, course id, lesson id, `started_at`, the result
+status and `is_format_error` (for the word and icon mapping) and the excerpt; never `score`, `cost_usd`,
+`raw_error`, `details`, the transcript, the full message, or another user's row. The message is the
+learner's own data and is never logged.
+
+**Not built in #102:** a page of every remark, paging, a "show all" link, filters, read or unread marks,
+counts or badges in the sidebar, notifications; the score line (A71-4) or any cost; a remark on
+my-courses, the course page or a lesson line; an anchor to one check inside the attempt; the transcript;
+reviews and hints from `mentor_reviews` (F16, F17 are not built; Release below). F18.3-F18.5 are not built
+either: when a later task builds them on the #525 dashboard they follow this section (program, F39, then
+F18.3, F18.4, F18.5), because F39 ships first and moving a shipped section changes a Tab order the learner
+knows, and F18.5's note qualifies the page's last figure.
+
+**Release:** one boundary for the whole class (section, h2, rows, empty text, error text, the row link):
+before the F39 dev issue (`ia.md` FU46) ships, nothing of F39 is rendered; from it, all of it, in the page
+states named above (R6: the feature works from that release, because `rubric` is a shipped kind,
+`apps/web/lib/progress/shipped-kinds.ts`). A second boundary for reviews only: once F16 ships (a writer of
+`mentor_reviews`), a `completed` review with a non-empty body joins the same list, under the same heading
+and cap, newest first. Its row form (outcome word, which time orders it), and whether "Замечания ментора"
+then needs a second empty text, are decided by the design task that builds F16; until then F39 reads no
+`mentor_reviews` row. The stale #37 rows of `ia.md` (A71-12, R6 "Progress by release (#72)") are FU45's.
