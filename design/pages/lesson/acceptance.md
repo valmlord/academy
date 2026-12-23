@@ -307,7 +307,7 @@ The course error (the course cannot be read) is not drawn in this prototype: it 
 | F13.2 | the check bar timer | `#state-check-running` (also `#state-budget-running`, `#state-limit-known-running`, `#state-limit-warning-running`) |
 | F13.3 | the check list while running | `#state-check-running` (Проверки tab); also `#state-limit-known-running`, `#state-limit-warning-running`, `#state-mixed-running`, `#state-budget-running`, `#state-budget-running-one`, `#state-passed-check-closed-running` |
 | F13.4 | the check bar status (the end texts of `checks.md` "Check bar status line") | `#state-results`, `#state-lesson-passed`, `#state-results-limit-known`, `#state-limit-warning`, `#state-closed`, `#state-mixed`, `#state-passed-last-failed`, `#state-runner-error`, `#state-statuses-agent`, `#state-passed-check-closed` |
-| F13.5 | the open row: grader message and "Неудачных попыток: 3" | `#state-results` (limit unknown); "Неудачных попыток: 3 из 10" in `#state-results-limit-known` (limit known) |
+| F13.5 | the row open with no press after the failed run: grader message and "Неудачных попыток: 3" | `#state-results` (limit unknown); "Неудачных попыток: 3 из 10" in `#state-results-limit-known` (limit known) |
 | F14.1 | the last-attempt warning "Осталась 1 попытка" in the row meta | `#state-limit-warning` |
 | F14.2 | "Проверить" pressed on the last attempt (its own variant in the prototype); the run it starts keeps the row's "Осталась 1 попытка" and "Неудачных попыток: 9 из 10" | `#state-limit-warning`; the run `#state-limit-warning-running` |
 | F14.3 | the closed row's open panel: closed note, closing message, "Неудачных попыток: 10 из 10" | `#state-closed` |
@@ -582,7 +582,7 @@ enabled, status line empty), tab Теория.
 | `#state-reset-done` | new session, note "Рабочая папка сброшена" |
 | `#state-checks-before` | Проверки: the row "Не запускалась" and "Попыток пока нет. Нажмите "Проверить", когда будете готовы." (before #35 the tab's own empty state; from #35 the same text is the history's first empty form under the h3 "История попыток", `#state-history-empty`) |
 | `#state-check-running` | check bar: spinner, "Идёт проверка", timer "0:12", "Проверить" `aria-disabled` "Дождитесь окончания проверки"; tab badge "Проверки, идёт проверка"; the selected tab stays (A17, opened from the States index: Теория); Проверки row "Идёт" "0:12 из 0:30". It is also the attached state (a run found on load, after a refused "Проверить", "Запустить" or "Действия" item, B3, B5-B7): the same UI by design (`checks.md` F13 error states, S8) |
-| `#state-results` | "Пройдено: 0 из 1" with "Открыть результаты"; row "Не пройдено" open: "2 из 6 карточек неверны." and "Неудачных попыток: 3" (limit unknown) |
+| `#state-results` | "Пройдено: 0 из 1" with "Открыть результаты"; row "Не пройдено" open by itself (its latest result is not a pass, `checks.md` "When a row is open"): "2 из 6 карточек неверны." and "Неудачных попыток: 3" (limit unknown) |
 | `#state-statuses` | sample rows, one per check status of `checks.md` (the from-#39 budget variant is in `#state-statuses-agent`): the seven v1 rows, then "Время вышло, попытка не засчитана" with "лимит 0:30", "Сбой проверки, попытка не засчитана" (open: "Подробности" collapsed, then the counter), "Закрыта: не пройдено" (lock, no meta; open: the closed note and the counter); check bar as `#state-check-running` |
 | `#state-results-limit-known` | F13.5 limit known (from #68): as `#state-results`, the counter "Неудачных попыток: 3 из 10"; "Проверить" starts `#state-limit-known-running` |
 | `#state-limit-known-running` | the run from `#state-results-limit-known` (from #68): check bar as `#state-check-running`; the same row, still open, "Идёт" "0:12 из 0:30", panel "Неудачных попыток: 3 из 10" |
@@ -790,6 +790,17 @@ shows "Окружение". Every row is tagged "(from #40)".
 | `#state-editor-session-expired` (from #40) | "Уведомления" and the status bar of `#state-session-expired`; in the panel only the muted line "Редактор откроется после входа"; no frame |
 | `#state-editor-one-pane` (from #40) | F12.1 at 375 px: the composition of `#state-one-pane-env` (area switched to "Окружение", a fresh terminal session in the hidden Терминал panel) with the Редактор panel of `#state-editor-ready` |
 
+Which rows a state draws open is a sample: the prototype predates #609 and is not redrawn by it. The rule is
+`checks.md` "When a row is open" (AC132), and the app opens every row whose latest result is not a pass. These
+states draw such a row closed: `#state-statuses` (both "Время вышло" rows), `#state-mixed` (rows b, c and d;
+c and d got their result from the run itself, so rule 3 opens them), `#state-mixed-running` (row b),
+`#state-checks-weak` (X1-X3), `#state-history`, `#state-history-open`, `#state-history-error`,
+`#state-history-deep-link`, `#state-history-deep-link-1`, `#state-history-deep-link-plain`,
+`#state-history-deep-link-error`, `#state-history-cost`, `#state-history-cost-budget`, `#state-mentor-history`
+(their check rows "Время вышло, попытка не засчитана" or "Сбой проверки, попытка не засчитана"),
+`#state-quiz-closed-finished` and `#state-quiz-notice-env` (the quiz row "Закрыта: не пройдено"). The product
+designer redraws them in a later pass (#698).
+
 Not drawn, each specified by its AC: every change between these states (a load ending, the editor no
 longer responding while its panel is shown or hidden, a restart or a reset reloading the frame, the
 environment stopping under the frame, AC91-AC96); the other rows of F12 "States of the Редактор panel" (the
@@ -941,8 +952,10 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   terminal session back into this tab with its output (`lesson-environment.md` F9 error states, taken over).
   "Открыть курс" navigates.
 - **Check row:** a disclosure button; Enter / Space toggles the open panel (notes, message, "Подробности",
-  cost, counter, in that order). A switch to the Задание tab and back closes no open panel and collapses no
-  expanded "Подробности" (`checks.md` "Check row fields").
+  cost, counter, in that order). A row whose latest result is not a pass is open by default and opens by
+  itself when such a result reaches it, with no announcement and no focus move; a pass never closes it
+  (`checks.md` "When a row is open"). A switch to the Задание tab and back closes no open panel and collapses
+  no expanded "Подробности" (`checks.md` "Check row fields").
 - **"Действия":** Enter opens, arrows, Home, End, Esc closes to the trigger; `aria-disabled` items stay
   focusable and do nothing. "Сбросить рабочую папку" opens the dialog; focus on "Отмена"; Tab stays in the
   dialog; Esc or "Отмена" closes with focus on "Действия"; "Сбросить" closes, recreates, focus on "Действия".
@@ -1031,7 +1044,8 @@ of `#state-session-expired`; with no run followed: `#state-session-expired`, and
   "Background changes and focus" says: when the row starts to show "В очереди" or "Идёт", when its latest
   result becomes another attempt's that is not a runner error with a raw error, or when the check closes; a
   newer runner error with a raw error shown with no "В очереди" or "Идёт" between keeps it, collapsed, with
-  focus on it. B34 and B35 change no row. Each row, with the prototype pair that shows it:
+  focus on it. B34 and B35 change no row. A row that opens by itself (`checks.md` "When a row is open")
+  removes no control, so it changes no focus cell below. Each row, with the prototype pair that shows it:
 
   | # | Change | Status text | Focus when it removed the focused control | Prototype |
   |---|--------|-------------|-------------------------------------------|-----------|
@@ -2896,6 +2910,18 @@ from the check bar; a re-set clause of another row is expected to fail until tha
   rendered while Квиз is selected, and "Пройти квиз" shows in it on every other tab. While "Измените ответы
   перед новой отправкой: ..." shows, "К вопросу 1" is the default Button, "Отправить ответы" (and "Отправляем...")
   the secondary one, and "Все вопросы отвечены." has no status icon.
+- AC132, a row opens by itself (#609, `checks.md` "When a row is open"): on a page load, in the first
+  rendered HTML, a row whose latest result is not a pass (failed, budget spent, either timeout, format error,
+  runner error, the result that closed the check ("Закрыта: не пройдено"), and "Пройдено" with a latest result that is not a pass) is open, and a row with no
+  result or a passing latest result is closed; the quiz check row is open on "Не пройдено" and "Закрыта: не
+  пройдено". A run whose result for a check is not a pass opens that row when the result reaches it (stream
+  or read), also when the learner closed it before the run and also while the Задание tab is selected (open
+  on the return to Проверки); a passing result never closes an open row; a row the learner closed after a
+  result stays closed through the run's end read of that same result, a tab switch, a re-read that brings
+  nothing newer (B11) and a run's start, and opens again with the next result that is not a pass. Nothing is
+  announced for an opened row and focus does not move: focus on "Проверить", on another row's button or
+  inside another row's panel stays. "Открыть результаты" still focuses the Проверки heading. Break test: the
+  app at 72be80d (`openCheckIds` starts empty and only `toggleRow` writes it) fails the load case.
 
 ## Open questions
 

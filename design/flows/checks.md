@@ -188,7 +188,37 @@ Open panel, in order, each only when the panel table below says so:
 A switch to the Задание tab and back closes no open row and collapses no expanded "Подробности", because the
 page keeps both above the tab panels (Radix unmounts an inactive tab's panel) and a learner who checked the
 task while reading an error expects it where it was; a newer result that arrives meanwhile collapses
-"Подробности" as item 4 says.
+"Подробности" as item 4 says and opens a row as "When a row is open" says.
+
+**When a row is open (#609).** A row is open (its open panel shows under the row button) or closed. A
+**newer result reaches a row** when the row's latest result becomes another attempt's; the same result
+reached twice (a stream event, B18, then the read after the run's end, B19) is not newer. "В очереди" and
+"Идёт" are not results: during a run a row's latest result is still the one before the run.
+1. Default: a row is open when its check's latest result is not a pass (a counted or uncounted miss, a runner
+   error, or the result that closed the check ("Закрыта: не пройдено", S2)), and closed when the check has no result or its latest
+   result is a pass. "Пройдено" with a latest result that is not a pass (S1) is open, because its panel holds
+   the sticky-pass note. From #36 the quiz check row follows the same rule: open on "Не пройдено" and
+   "Закрыта: не пройдено", closed on "Ответы не отправлялись" and "Пройдено". Because the grader message and
+   the counter, which only the open panel holds, are what a learner needs after a failed run and on coming
+   back to a failed check (#609).
+2. When the rows are drawn anew, every row takes its default: on a page load (B1-B3), from the page's own
+   check-state read, so the first rendered page already shows them open or closed; on a step change that
+   arrives on the practice step from another step; after the check-state error, at the first read that
+   succeeds (B29). A load answered 401 draws no row. A step change that opens the practice step already shown
+   draws none anew.
+3. When a newer result reaches a row, by any path (the result stream during a run, B18; any check-state
+   read that succeeds: after a start answer B4-B7, a re-read B8-B10 and B27, after a reconnect B13, B14, B17,
+   after a run's end B19 and B21, after a refused press B31, after the check-state error B29; from #36 a quiz
+   send's answer, B26), the row opens if that result is not a pass, also when the learner had closed it, and
+   otherwise stays as it was: a pass never closes a row by itself, because the learner may be reading it.
+4. A press of the row button opens or closes it. A row the learner closed stays closed until a newer result
+   that is not a pass reaches it (3), the learner presses it again, or the rows are drawn anew (2). An open
+   row stays open until the learner closes it or the rows are drawn anew (2). Nothing else opens or closes a
+   row: not a run's start (B4-B8: an open row stays open, its panel drops to the counter), not a tab switch
+   (above), not the one-pane switch, not a failed read (B30, B34), not a 401 (B35).
+5. A row that opens by itself is not announced: the rows are not live ("Live regions"), and the status
+   line's end text stays the one announcement of a run's end. It removes no control, so focus stays where it
+   is ("Background changes and focus").
 
 Not in the row: the kind (above), the attempt history (from #35, `progress.md` F19, R6). From #37 the
 open panel also holds what `ia.md` A71-1 and A71-4 to A71-6 place there.
@@ -472,6 +502,13 @@ between keeps the button, collapsed, with focus on it. B34 and B35 change no row
 "Подробности" (one a result brought during the run, B18, stays); B29 has none to remove, because no row is
 drawn under the check-state error.
 
+A row that opens by itself ("When a row is open", 2 and 3) adds the controls of its open panel and removes
+none: "Подробности" (a runner error with a raw error, collapsed), from #36 "Пройти квиз" (the quiz row while
+an attempt can be made), from #37 the mentor controls (`ia.md` A71-1, A71-6). Focus stays where it is, on
+"Проверить", on another row's button or inside another row's panel, in every row of the table that brings a
+newer result (B3-B10, B13, B14, B17-B19, B21, B26, B27, B29, B31); their focus column names removed controls
+only, and an added one takes no focus.
+
 | # | Transition (who triggers it) | Status line text (announced) | Controls removed or replaced | Focus, if a removed control had it |
 |---|------------------------------|------------------------------|------------------------------|------------------------------------|
 | B1 | Page load, no run going | empty (nothing to announce) | - | page start (no control had focus) |
@@ -555,7 +592,7 @@ focused element is removed or the dialog holding it closes.
    the learner stays on the current tab (no automatic switch), because a run of 30-120 s, or up to an hour
    for hidden-task, must not pull the learner away from reading or the terminal.
 3. F13.3 In the Проверки tab each check row shows the fields of "Check row fields": while running, its
-   status and the elapsed time against `timeoutSec` ("0:42 из 2:00"). Rows update as results stream in. A
+   status and the elapsed time against `timeoutSec` ("0:42 из 2:00"). Rows update as results stream in, and a row whose new result is not a pass opens ("When a row is open"). A
    check the run does not include (closed; passed and spending tokens, S11) keeps its word and is not run.
    From the press until the start is answered the rows keep the words they had, unless a "Действия" item
    attaches a run first (B7), which then goes as a started one. A start that runs, or finds a run going (B4,
@@ -571,11 +608,15 @@ focused element is removed or the dialog holding it closes.
 4. F13.4 When the run ends, the status line reads the end text of "Check bar status line" (for example
    "Пройдено: 2 из 3", or "Урок пройден" when the server reports every counted check passed) with "Открыть
    результаты", announced once. "Открыть результаты" shows the Проверки tab and moves focus to its heading;
-   in one-pane mode it first switches the area to "Урок" (R3). If the environment stops after the run, the
+   in one-pane mode it first switches the area to "Урок" (R3). The rows there are as "When a row is open"
+   leaves them: each row whose latest result is not a pass is open, unless the learner closed it after that
+   result reached it. If the environment stops after the run, the
    bar holds, in this order, "Проверить" (`aria-disabled`, "Сначала запустите окружение"), "К окружению",
    "Открыть результаты" (R1).
-5. F13.5 Learner opens a check row: the open panel of "Check row fields", ending with the counter,
-   "Неудачных попыток: 3" when the limit is unknown, "Неудачных попыток: 3 из 10" when it is known (R7).
+5. F13.5 Learner reads a check row's open panel ("Check row fields"), ending with the counter,
+   "Неудачных попыток: 3" when the limit is unknown, "Неудачных попыток: 3 из 10" when it is known (R7). A
+   row whose latest result is not a pass is open with no press ("When a row is open"), after the run and on a
+   later visit; any other row opens on a press of its button.
 6. F13.6 From #37 (not shown in v1, R6): the open row holds "Разобрать с ментором" where `ia.md` A71-1
    offers it (F16) and the hint ladder where `ia.md` A71-6 does (F17). In v1 the open row ends with the
    counter of F13.5, and the Задание tab's "Попытки и подсказки" text stays as written in task.md.
@@ -839,7 +880,8 @@ with its reason read as its description (R1); Tab then reaches, when shown, "К 
 "Переподключиться", then "Открыть результаты" (F13.4; the two never show together). Enter runs; in the
 budget confirmation focus starts on "Отмена", Tab cycles inside, Esc cancels. "Открыть результаты" and "К
 окружению" switch the one-pane area first (F13.4, error states). Each check row is a disclosure button
-(Enter or Space expands the panel); inside an open runner-error panel Tab reaches "Подробности", another
+(Enter or Space opens or closes the panel; a row whose latest result is not a pass is open already, "When a
+row is open"; opening one by itself moves no focus); inside an open runner-error panel Tab reaches "Подробности", another
 disclosure button. When a change removes the focused control, focus goes where "Background changes and
 focus" says, never to `body` (R2). In the check-state error (B28) Tab in the Проверки panel reaches "Повторить" (its heading takes focus only by script); Enter re-reads.
 
