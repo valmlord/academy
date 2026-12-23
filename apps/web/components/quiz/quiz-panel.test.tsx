@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkboxControlClassName } from "@/components/ui/checkbox";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import { radioControlClassName } from "@/components/ui/radio-group";
@@ -45,6 +45,10 @@ import { type LessonQuiz, type SendQuizAnswers, useQuizSession } from "./use-qui
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+// A send answered or refused calls the router's refresh (#608), so each test counts its calls from zero.
+beforeEach(() => {
+  refresh.mockClear();
+});
 
 // QP (#36 design 6.0, #521 design 11, #531): the quiz panel on the exam screen, one question per
 // view with the navigator stacked under it and the pre-send summary, and the review and load states
@@ -500,6 +504,86 @@ describe("QuizPanel sends from the summary", () => {
       await pressSend();
       expect(send).toHaveBeenCalledTimes(1);
       expect(navNames()).toEqual(["Вопрос 1, отвечен", "Вопрос 2, отвечен", quizToSummaryLabel]);
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+    }
+  });
+});
+
+describe("QuizPanel refreshes the page after a send (#608)", () => {
+  it.each([
+    {
+      outcome: "a failed attempt",
+      answer: answered(FAILED_ONCE, FIRST),
+      name: quizScoreLine(1, 2, 2),
+    },
+    {
+      outcome: "a refusal",
+      answer: {
+        kind: "refused",
+        view: toQuizView(quizViewData(QUIZ, CHECK, FAILED_ONCE, FIRST)),
+      } satisfies QuizAnswer,
+      name: quizRefusedTitle,
+    },
+  ])(
+    "QP-refresh refreshes the page once after a send answered with $outcome, after its result block is shown",
+    async ({ answer, name }) => {
+      let resolveSend: (answer: QuizAnswer) => void = () => undefined;
+      const send = vi.fn<SendQuizAnswers>(
+        () =>
+          new Promise<QuizAnswer>((resolve) => {
+            resolveSend = resolve;
+          }),
+      );
+      renderQuiz(send);
+      await answerBoth("Option A", "Option A");
+
+      await pressSend();
+      expect(refresh).not.toHaveBeenCalled();
+      await act(async () => {
+        resolveSend(answer);
+      });
+
+      const result = await screen.findByRole("group", { name });
+      await waitFor(() => expect(result).toHaveFocus());
+      expect(refresh).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { outcome: "answered failed", send: vi.fn<SendQuizAnswers>(async () => ({ kind: "failed" })) },
+    {
+      outcome: "answered invalid",
+      send: vi.fn<SendQuizAnswers>(async () => ({ kind: "invalid" })),
+    },
+    {
+      outcome: "that was rejected",
+      send: vi.fn<SendQuizAnswers>(async () => {
+        throw new Error("network");
+      }),
+    },
+  ])("QP-no-refresh does not refresh the page after a send $outcome", async ({ send }) => {
+    renderQuiz(send);
+    await answerBoth("Option A", "Option B");
+
+    await pressSend();
+
+    await screen.findByRole("group", { name: quizSendErrorTitle });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("QP-no-refresh does not refresh the page after a send answered unauthenticated", async () => {
+    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce({ kind: "unauthenticated" });
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    try {
+      renderQuiz(send);
+      await answerBoth("Option A", "Option B");
+
+      await pressSend();
+
+      await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+      expect(refresh).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
     }
