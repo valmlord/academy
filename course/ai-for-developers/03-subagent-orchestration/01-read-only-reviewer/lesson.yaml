@@ -29,7 +29,7 @@ sources:
   - title: "Claude Code: Environment variables (переключатели вкл/выкл в любом регистре, CLAUDE_CODE_SUBAGENT_MODEL_FORCE)"
     url: https://code.claude.com/docs/en/env-vars
     checkedAt: "2026-12-23"
-  - title: "Claude Platform: Models overview (строки Claude API ID и Claude API alias: на 2026-11-11 claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, claude-fable-5-2, на 2026-12-23 также claude-opus-5-6 и claude-sonnet-5-6; таблица All models со ссылками на страницы прежних моделей с их ID (среди них Fable 5.1, claude-fable-5-1))"
+  - title: "Claude Platform: Models overview (строки Claude API ID и Claude API alias: на 2026-11-11 claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5, claude-fable-5-2, на 2026-12-23 также claude-opus-5-6 и claude-sonnet-5-6; таблица All models со ссылками на страницы моделей, где ID в строке Claude API (среди них claude-fable-5-1 и, с ограниченным доступом, claude-mythos-5-2, claude-mythos-5-1, claude-mythos-5))"
     url: https://platform.claude.com/docs/en/about-claude/models/overview
     checkedAt: "2026-12-23"
   - title: "Claude blog: Building multi-agent systems: When and how to use them (2026-01-23; context-centric против problem-centric, роли тратят токены на координацию)"
