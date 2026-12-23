@@ -4,23 +4,24 @@ questions:
     type: single
     prompt: |
       A startup is building an autonomous coding agent that runs multi-hour refactors. Quality
-      matters more than cost, and the team has no eval data yet. Before writing the first
-      prompts, it must pick the starting model and how it will compare models later.
+      matters more than cost, and the team has no eval data yet. The models on offer are
+      Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. Before writing the first prompts, the team
+      must pick the starting model and how it will compare models later.
 
       Which plan should it follow?
     options:
-      - { id: a, text: "Start on Fable 5.2 at `max` effort and build the eval set on it first." }
-      - { id: b, text: "Start on Sonnet 5.5 as the middle tier and compare models by their cost per MTok." }
-      - { id: c, text: "Start on Opus 5.5 at `max` effort and keep it there, since quality comes first." }
-      - { id: d, text: "Start on Opus 5.5, then try lower effort and compare cost per completed task." }
+      - { id: a, text: "Start on Fable 5.2 at `max` effort and build the evals with that model first." }
+      - { id: b, text: "Start on Sonnet 5.6 as the middle tier and compare models by their cost per MTok." }
+      - { id: c, text: "Start on Opus 5.6 at `max` effort and keep it there, since quality comes first." }
+      - { id: d, text: "Start on Opus 5.6, then try lower effort values and compare cost per completed task." }
     correct: [d]
     explanation: |
       Для сложных задач, где качество важнее цены, документация советует capability-first: начать
-      с Opus 5.5, проверить по eval-ам, затем снижать effort или переходить на модели дешевле.
+      с Opus 5.6, проверить по eval-ам, затем снижать effort или переходить на модели дешевле.
       Fable 5.2 - следующий шаг, "If your evals at `xhigh` or `max` effort still fall short", а не
       стартовая точка. Сравнивать модели нужно по "cost per completed task", а не по цене токена.
-      Capability-first не заканчивается на старте: после оценки качества следует шаг "Consider
-      increasing efficiency by lowering effort or downgrading models over time", поэтому держать
+      Capability-first не заканчивается на старте: после оценки качества следует шаг "As you
+      refine your workflow, try a lower effort level or a more efficient model", поэтому держать
       `max` навсегда - не план. Это именно случай capability-first: "Advanced coding and
       high-autonomy agentic work", "Applications where accuracy outweighs cost considerations".
       Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, разделы Option 1: Start efficiency-first и Option 2: Start capability-first; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Cost optimization strategies
@@ -29,25 +30,27 @@ questions:
     type: single
     prompt: |
       A messaging platform must label millions of short user messages in real time, within a
-      tight latency budget per message. The task is simple and well defined. The team must pick
-      the model to start testing with.
+      tight latency budget per message. The task is simple and well defined. The models on offer
+      are Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. The team must pick the model to start
+      testing with.
 
       Which start fits these requirements?
     options:
-      - { id: a, text: "Opus 5.5 at `low` effort, which trades reasoning depth for speed." }
-      - { id: b, text: "Haiku 5.5, then move up a tier only for a proven capability gap." }
-      - { id: c, text: "Fable 5.2 at `low` effort, so that the strongest model answers fast." }
-      - { id: d, text: "Sonnet 5.5, moving to Haiku 5.5 later if the monthly bill grows." }
+      - { id: a, text: "Opus 5.6 at `low` effort, which trades reasoning depth for speed." }
+      - { id: b, text: "Haiku 5.5; move up a tier only for a proven capability gap." }
+      - { id: c, text: "Fable 5.2 at `low` effort, so that the frontier model answers fast." }
+      - { id: d, text: "Sonnet 5.6, moving to Haiku 5.5 later if the monthly bill grows." }
     correct: [b]
     explanation: |
       Матрица выбора ставит Haiku 5.5 для "The lowest latency and price" с примерами "Real-time
       applications, high-volume intelligent processing". Подход efficiency-first начинается с
       Haiku 5.5 и предлагает "Upgrade only if necessary for specific capability gaps"; он подходит
       для "Applications with tight latency requirements" и "High-volume, straightforward tasks".
-      Effort действительно меняет задержку и цену, но "within a single model": низкий effort не делает
-      Opus 5.5 самым быстрым и дешёвым уровнем, а им матрица называет Haiku 5.5. В таблице моделей у Fable 5.2 задержка "Moderate" и при любом effort это не
-      самый быстрый уровень; у Haiku 5.5 - "Fastest", и описание прямо называет
-      "high-volume, latency-sensitive tasks such as classification". Вариант с Sonnet 5.5 откладывает
+      Effort действительно меняет задержку и цену, но в пределах одной модели: низкий effort не
+      делает Opus 5.6 самым быстрым и дешёвым уровнем, а им матрица называет Haiku 5.5. В таблице
+      моделей у Fable 5.2 и Opus 5.6 задержка "Moderate", и при любом effort это не самый быстрый
+      уровень; у Haiku 5.5 - "Fastest", и описание прямо называет
+      "high-volume, latency-sensitive tasks such as classification". Вариант с Sonnet 5.6 откладывает
       Haiku 5.5 до роста счёта, хотя главное ограничение здесь - задержка.
       Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, разделы Establish key criteria, Model selection matrix и Option 1: Start efficiency-first; Claude API, Models overview, https://platform.claude.com/docs/en/models/overview
 
@@ -87,7 +90,7 @@ questions:
       What should the roadmap say instead?
     options:
       - { id: a, text: "The id is a pinned snapshot; the next Sonnet ships with a new id of its own." }
-      - { id: b, text: "The id moves to the next Sonnet model only after the 60-day notice period ends." }
+      - { id: b, text: "The id moves to the next Sonnet model only when the 60-day notice period is over." }
       - { id: c, text: "The id follows its minor version, so plan a regression eval per minor release." }
       - { id: d, text: "Only dated ids are pinned, so the roadmap should move to a dated alias now." }
     correct: [a]
@@ -112,17 +115,18 @@ questions:
     options:
       - { id: a, text: "Raise `max_tokens`, since the new model stops its analysis too early." }
       - { id: b, text: "Add `thinking: {\"type\": \"enabled\"}`, then re-run the eval sweep." }
-      - { id: c, text: "Set effort to `high`, the old default, then re-run the eval sweep." }
-      - { id: d, text: "Set effort to `medium` explicitly, then re-run the eval sweep." }
+      - { id: c, text: "Restore effort to `high`, the prior default, then re-run the eval sweep." }
+      - { id: d, text: "Set the effort level to `medium` on each request, then re-run the eval sweep." }
     correct: [c]
     explanation: |
       У Opus 5.5 effort по умолчанию `medium`, а "Claude Opus 5 and earlier Opus models default to
-      `high`, so a request that omits `effort` runs one level lower on Claude Opus 5.5". Запрос без
-      effort после смены id работает на уровень ниже. Документация советует "Run an effort sweep on
-      your own evals rather than carrying settings over from an earlier model". Ручной режим
+      `high`, so a request that omits `effort` ... runs one level lower on Claude Opus 5.5". Запрос без
+      effort после смены id работает на уровень ниже. Документация советует "Test several levels
+      on your own tasks rather than carrying settings over from an earlier model", поэтому возврат
+      к `high` - только отправная точка, а уровень подтверждает повторный прогон eval sweep. Ручной режим
       `enabled` "not accepted on later models". Явный `medium` ничего не меняет: это и есть
-      умолчание Opus 5.5 ("Setting `effort` to the model's default ... produces exactly the same
-      behavior as omitting the `effort` parameter entirely"). `max_tokens` тут ни при чём: ответы
+      умолчание Opus 5.5 ("Setting the effort parameter to the model's default produces exactly
+      the same behavior as omitting it"). `max_tokens` тут ни при чём: ответы
       заканчиваются на `end_turn`, а не на `max_tokens`, а глубину рассуждений на Opus 5.5 задаёт
       effort, "the primary control for how much the model reasons".
       Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, разделы How effort works и Recommended effort levels (Claude Opus 5.5); Claude API, Models overview, https://platform.claude.com/docs/en/models/overview; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Model Tier Selection and Release Planning
