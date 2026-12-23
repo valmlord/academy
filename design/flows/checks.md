@@ -252,7 +252,7 @@ counted check (`countedCount` >= 1):
   false): each counted check other than the quiz is closed, or passed and spends tokens (S11); a quiz never
   joins a run, passed or not. On a passed lesson a closed check or an open quiz can only be one
   added (or renamed) after completion (ADR-0007 rule 4). Summary 5, either form.
-- The third case, from #36 (#134, `ia.md` FU8): the server reports the lesson "В процессе", no check is left
+- The third case, from #36 (#134): the server reports the lesson "В процессе", no check is left
   for a run (each is closed, or passed and spends tokens, S11), and the quiz is the one open counted check.
   Summary 7, the quiz counted in M ("Пройдено: 0 из 2. Закрытых проверок: 1").
 
