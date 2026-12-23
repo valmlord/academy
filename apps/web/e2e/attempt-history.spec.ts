@@ -469,3 +469,48 @@ test.describe("AHS shots", () => {
     }
   });
 });
+
+// Temporary (#713 design 8.1, T2): readAttemptHistory throws on every read in this commit, so the history is in its
+// error state. The shots of that state, and row 4 of the deep link table (AC63). Reverted before review.
+const HISTORY_ERROR_HEADING = "История попыток недоступна";
+const RETRY_LABEL = "Повторить";
+
+function historyErrorHeading(page: Page): Locator {
+  return page.getByRole("heading", { level: 3, name: HISTORY_ERROR_HEADING, exact: true });
+}
+
+test.describe("AHF", () => {
+  test("AHF-1: writes app-history-{error,deep-link-error}-{375,1280}-{light,dark}.png; row 4 focuses the error h3 and a failing retry keeps it there", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(SHOTS_TIMEOUT_MS);
+    const address = await useOwnBucket(page);
+    const user = await createConfirmedUser(page, address);
+    const seeded = await seedHistory(user.email);
+    trackLoadFailures(page);
+
+    for (const { width, height } of SHOT_SIZES) {
+      await page.setViewportSize({ width, height });
+      await openChecksTab(page, "");
+      await expect(historyErrorHeading(page)).toBeVisible();
+      await shootBothThemes(page, testInfo, "error", width);
+
+      // Row 4: an id of a finished attempt while the history cannot be read focuses the error h3.
+      await openChecksTab(page, `&attempt=${seeded.passedRunId}`);
+      await expect(
+        historyErrorHeading(page),
+        `row 4 focuses the error h3 at ${width} px`,
+      ).toBeFocused();
+      await expect(expandedAttempts(page)).toHaveCount(0);
+      await shootBothThemes(page, testInfo, "deep-link-error", width);
+
+      // The press focuses the button; focus is back on the h3 only once the failed re-read has resolved.
+      await page.getByRole("button", { name: RETRY_LABEL, exact: true }).click();
+      await expect(
+        historyErrorHeading(page),
+        `a failing retry keeps focus on the error h3 at ${width} px`,
+      ).toBeFocused();
+      await expect(page.getByRole("button", { name: RETRY_LABEL, exact: true })).toBeVisible();
+    }
+  });
+});
