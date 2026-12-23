@@ -38,6 +38,18 @@ export interface RubricCheck {
   artifacts: string[];
 }
 
+/**
+ * What a `kind: hidden-task` check gives the service (#39): the task file and the verify script, both relative to the
+ * lesson directory, the time limit of the whole run (agent and verify) and the agent's budget in USD.
+ */
+export interface HiddenTaskCheck {
+  id: string;
+  task: string;
+  verify: string;
+  timeoutSec: number;
+  budgetUsd: number;
+}
+
 export interface CourseLesson {
   courseId: string;
   lessonId: string;
@@ -47,11 +59,10 @@ export interface CourseLesson {
   workspace: LessonWorkspace | null;
   /** The lesson's command and bug-hunt checks in lesson order. */
   commandChecks: CommandCheck[];
-  /**
-   * The lesson's rubric checks in lesson order, graded by the mentor (#37). The other check kinds
-   * (quiz, hidden-task) are not the service's.
-   */
+  /** The lesson's rubric checks in lesson order, graded by the mentor (#37). A quiz is not the service's. */
   rubricChecks: RubricCheck[];
+  /** The lesson's hidden-task checks in lesson order, run as an agent exec and a verify exec (#39). */
+  hiddenTaskChecks: HiddenTaskCheck[];
 }
 
 /** Every lesson of the course by `(courseId, lessonId)`, so a caller tells "no such lesson" from "no workspace". */
@@ -134,6 +145,21 @@ function rubricChecksOf(lesson: Lesson): RubricCheck[] {
   return checks;
 }
 
+function hiddenTaskChecksOf(lesson: Lesson): HiddenTaskCheck[] {
+  const checks: HiddenTaskCheck[] = [];
+  for (const check of lesson.checks) {
+    if (check.kind !== "hidden-task") continue;
+    checks.push({
+      id: check.id,
+      task: check.task,
+      verify: check.verify,
+      timeoutSec: check.timeoutSec,
+      budgetUsd: check.budgetUsd,
+    });
+  }
+  return checks;
+}
+
 /**
  * The lessons of every listed module of the listed course `name`, which starts every path and is each lesson's
  * course id.
@@ -164,6 +190,7 @@ async function readLessons(
           workspace === null ? null : { image: workspace.image, starter: workspace.starter },
         commandChecks: commandChecksOf(lesson),
         rubricChecks: rubricChecksOf(lesson),
+        hiddenTaskChecks: hiddenTaskChecksOf(lesson),
       });
     }
   }

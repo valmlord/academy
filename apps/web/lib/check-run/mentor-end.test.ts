@@ -24,11 +24,20 @@ function errorEnd(reason: string, costUsd: string | null): GradedEnd {
     rawError: `mentor: ${reason}`,
     score: null,
     costUsd,
+    isBudgetExhausted: false,
   };
 }
 
 function verdictEnd(status: "passed" | "failed", score: number): GradedEnd {
-  return { end: "graded", status, message: FEEDBACK, rawError: null, score, costUsd: "0.042100" };
+  return {
+    end: "graded",
+    status,
+    message: FEEDBACK,
+    rawError: null,
+    score,
+    costUsd: "0.042100",
+    isBudgetExhausted: false,
+  };
 }
 
 const result = (fields: object): string => JSON.stringify({ type: "result", ...fields });

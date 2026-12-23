@@ -488,8 +488,8 @@ export class DockerRuntime implements WorkspaceRuntime, TranscriptSource {
 
   /**
    * The label-checked inspect, the slot's scratch dirs, then the check exec's create and attached start, each by the
-   * Id inspected here, like `openShell`. Reads the agent key only for a mentor run (`withAgentKey`): a command check
-   * runs learner code.
+   * Id inspected here, like `openShell`. Reads the agent key only for an exec that asks for it (`withAgentKey`): a
+   * mentor run and a hidden-task run's agent exec.
    */
   async startCheck(spec: CheckStartSpec): Promise<CheckProcess> {
     const uid = checkUid(spec.slot);

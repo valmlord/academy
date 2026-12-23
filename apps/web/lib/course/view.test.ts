@@ -17,7 +17,7 @@ import {
   writeTheoryOnlyCourse,
 } from "@/test/course-fixture";
 import { readyLesson } from "@/test/integration/course-tree";
-import { commandCheck, hiddenTaskCheck } from "@/test/progress-facts";
+import { commandCheck, hiddenTaskCheck, SHIPPED_BEFORE_39 } from "@/test/progress-facts";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import { readEveryCourse } from "./courses";
 import { CourseRootReadError } from "./errors";
@@ -216,7 +216,7 @@ checks:
   it("does not count a lesson whose only check is of an unshipped kind", async () => {
     writeSecondLessonWithHiddenTaskOnly();
 
-    const view = toDashboardView(await read(), NO_LESSON_STATUSES);
+    const view = toDashboardView(await read(), NO_LESSON_STATUSES, SHIPPED_BEFORE_39);
 
     expect(view.totalLessons).toBe(0);
     expectNoNextWithoutCounted(view);
@@ -225,7 +225,7 @@ checks:
   it("has no next lesson and no course total when no visible lesson has a counted check", async () => {
     writeSecondLessonWithHiddenTaskOnly();
 
-    const view = toDashboardView(await read(), NO_LESSON_STATUSES);
+    const view = toDashboardView(await read(), NO_LESSON_STATUSES, SHIPPED_BEFORE_39);
 
     expect(view.next).toBeNull();
     expect(view.totalLessons).toBe(0);
@@ -279,7 +279,7 @@ function courseOf(modules: readonly (readonly Lesson[])[]): CourseTree {
 
 const counted = (id: string): Lesson => readyLesson(id, [commandCheck("a")]);
 
-// Counted a, b | c; u has only a hidden-task check, which this release does not count.
+// Counted a, b | c; u has only a hidden-task check, a kind unshipped before #39.
 const TWO_MODULES = courseOf([
   [readyLesson("u", [hiddenTaskCheck("t", 2)]), counted("a"), counted("b")],
   [counted("c")],
@@ -318,7 +318,7 @@ describe("toDashboardView over stored statuses", () => {
       ["a", false, 0, [0, 0]],
     ],
   ])("%s", (_row, rows, expected) => {
-    const view = toDashboardView(TWO_MODULES, new Map(Object.entries(rows)));
+    const view = toDashboardView(TWO_MODULES, new Map(Object.entries(rows)), SHIPPED_BEFORE_39);
 
     expect([
       view.next?.id ?? null,
@@ -485,7 +485,7 @@ describe("the module line (#351 items 1-4)", () => {
       { kind: "count", passed: 0, total: 1, uncounted: 1 },
     ],
   ])("%s", (_name, lessons, rows, expected) => {
-    const view = toCourseProgram(courseOf([lessons]), statusRead(rows));
+    const view = toCourseProgram(courseOf([lessons]), statusRead(rows), SHIPPED_BEFORE_39);
 
     expect(view.modules[0]?.line).toEqual(expected);
   });
@@ -530,7 +530,7 @@ describe("the course line (Module and course lines)", () => {
       { kind: "count", passed: 1, total: 2 },
     ],
   ])("%s", (_name, tree, progress, expected) => {
-    expect(toCourseProgram(tree, progress).line).toEqual(expected);
+    expect(toCourseProgram(tree, progress, SHIPPED_BEFORE_39).line).toEqual(expected);
   });
 });
 
@@ -749,7 +749,7 @@ sources:
     expect(marks).toEqual([false, true]);
   });
 
-  it("V-hcc-2 leaves a lesson unmarked whose only check is not counted yet (FU27)", async () => {
+  it("V-hcc-2 leaves a lesson with an environment and no check unmarked", async () => {
     makeSecondLessonUncounted(fixture);
     const tree = await read();
     const found = findLesson(tree, "second-lesson");

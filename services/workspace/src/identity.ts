@@ -101,6 +101,12 @@ export const OBSERVER_UID = 1999;
 
 /** Root-owned 0711 on the volume; each slot's own 0700 directory below it holds everything placed for a check. */
 export const GRADER_SCRATCH_ROOT = "/workspace/.academy-grader";
+/**
+ * Appended to a slot directory's path to name the copy root of a hidden-task run (#39): a sibling of the slot
+ * directory, because the setup and every cleanup empty the slot directory, which would remove the agent's copy
+ * between the agent exec and the verify exec.
+ */
+export const HIDDEN_COPY_SUFFIX = ".hidden";
 
 /** Label keys: the identity record of every object the service makes, immutable after create. */
 export const LABEL = {

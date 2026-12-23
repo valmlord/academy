@@ -191,7 +191,7 @@ describe("buildChecksTar", () => {
 });
 
 describe("buildScratchTar", () => {
-  it("holds exactly the root-owned scratch root and the slot directory, and no root entry", async () => {
+  it("holds exactly the root-owned scratch root, the slot directory and its copy root, and no root entry", async () => {
     const entries = await extractAll(await buildScratchTar(2003, MTIME));
 
     expect(
@@ -205,6 +205,7 @@ describe("buildScratchTar", () => {
     ).toEqual([
       [".academy-grader/", "directory", "711", 0, 0],
       [".academy-grader/2003/", "directory", "700", 2003, 2003],
+      [".academy-grader/2003.hidden/", "directory", "700", 2003, 2003],
     ]);
     expect(entries.every(({ header }) => header.mtime.getTime() === MTIME.getTime())).toBe(true);
   });

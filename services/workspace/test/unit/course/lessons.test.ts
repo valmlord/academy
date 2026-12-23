@@ -77,6 +77,7 @@ describe("readCourseById on the fixture root", () => {
       workspace: { image: "academy-workspace:dev", starter: "starter" },
       commandChecks: [{ id: "verify", run: 'sh "$ACADEMY_CHECKS_DIR/verify.sh"', timeoutSec: 30 }],
       rubricChecks: [],
+      hiddenTaskChecks: [],
     });
   });
 
@@ -122,6 +123,45 @@ describe("readCourseById on the fixture root", () => {
       },
       { id: "first", run: "sh a.sh", timeoutSec: 1800 },
     ]);
+  });
+
+  it("keeps a lesson's hidden-task checks with their task, verify, time limit and budget, in lesson order", async () => {
+    const lesson = [
+      "id: with-workspace",
+      "title: Hidden tasks",
+      "type: artifact",
+      "outcomes: [x]",
+      "estimatedMinutes: 5",
+      "status: draft",
+      "workspace: { image: academy-workspace:dev, starter: starter }",
+      "checks:",
+      "  - { id: later, title: b, kind: hidden-task, task: checks/b/task.md, verify: checks/b.py, timeoutSec: 60, budgetUsd: 0.5 }",
+      "  - { id: plain, title: c, kind: command, run: 'sh c.sh', timeoutSec: 5 }",
+      "  - { id: change, title: a, kind: hidden-task, task: checks/a/task.md, verify: checks/a.py, timeoutSec: 3600, budgetUsd: 8 }",
+      "",
+    ].join("\n");
+    await writeFile(join(root, MODULE_DIR, "01-with-workspace/lesson.yaml"), lesson);
+
+    const course = await readSample(root);
+
+    const read = course.lesson("sample-course", "with-workspace");
+    expect(read.hiddenTaskChecks).toEqual([
+      {
+        id: "later",
+        task: "checks/b/task.md",
+        verify: "checks/b.py",
+        timeoutSec: 60,
+        budgetUsd: 0.5,
+      },
+      {
+        id: "change",
+        task: "checks/a/task.md",
+        verify: "checks/a.py",
+        timeoutSec: 3600,
+        budgetUsd: 8,
+      },
+    ]);
+    expect(read.commandChecks.map((check) => check.id)).toEqual(["plain"]);
   });
 
   it("has no entry for an unknown lesson or course", async () => {

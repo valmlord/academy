@@ -4,16 +4,18 @@ export type CheckKind = Check["kind"];
 
 /**
  * The check kinds whose runner has shipped, so their checks are counted (ADR-0007 as amended by #101,
- * rule 1). Each runner issue (#36 quiz, #37 rubric, #39 hidden-task, #75 bug-hunt) adds its kind
- * in its own PR: a kind listed before its runner exists would be counted but never run, so its
- * lessons could never complete. Code, not an env var, because shipping a runner is a code change and a
- * variable could declare a kind counted with no runner in the image.
+ * rule 1). Each runner issue (#36 quiz, #37 rubric, #39 hidden-task, #75 bug-hunt) added its kind
+ * in its own PR, so since #39 every kind of the lesson contract is listed; a kind the contract gains
+ * later is listed only with its runner, because a kind listed before its runner exists would be
+ * counted but never run, so its lessons could never complete. Code, not an env var, because shipping
+ * a runner is a code change and a variable could declare a kind counted with no runner in the image.
  */
 export const SHIPPED_CHECK_KINDS: ReadonlySet<CheckKind> = new Set<CheckKind>([
   "command",
   "bug-hunt",
   "rubric",
   "quiz",
+  "hidden-task",
 ]);
 
 export interface CheckKindTraits {

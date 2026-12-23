@@ -13,6 +13,7 @@ import {
   quizCheck,
   repeated,
   rubricCheck,
+  SHIPPED_BEFORE_39,
 } from "@/test/progress-facts";
 import {
   aggregateAttemptStatus,
@@ -248,7 +249,9 @@ describe("kind changes", () => {
 
 describe("shipped kinds and run composition", () => {
   it("lists an unshipped kind as not counted and never in the next run", () => {
-    const evaluation = evaluate([hiddenTaskCheck("task", 2)], []);
+    const evaluation = evaluate([hiddenTaskCheck("task", 2)], [], {
+      shippedKinds: SHIPPED_BEFORE_39,
+    });
 
     expect(checkOf(evaluation, "task")).toMatchObject({ isCounted: false, isInNextRun: false });
   });
@@ -257,6 +260,7 @@ describe("shipped kinds and run composition", () => {
     const evaluation = evaluate(
       [commandCheck(ROUTING), hiddenTaskCheck("task", 2)],
       [{ results: [passed] }],
+      { shippedKinds: SHIPPED_BEFORE_39 },
     );
 
     expect(evaluation.derivedOutcome).toBe("passed");
@@ -578,9 +582,9 @@ describe("stored status", () => {
 });
 
 describe("countedCheckCount", () => {
-  it("is 0 for a lesson without checks and for one with only a hidden task", () => {
+  it("is 0 for a lesson without checks and for one with only an unshipped kind", () => {
     expect(countedCheckCount(lessonWith([]))).toBe(0);
-    expect(countedCheckCount(lessonWith([hiddenTaskCheck("task", 2)]))).toBe(0);
+    expect(countedCheckCount(lessonWith([hiddenTaskCheck("task", 2)]), SHIPPED_BEFORE_39)).toBe(0);
   });
 
   it("counts the checks of shipped kinds, the quiz among them", () => {
@@ -591,7 +595,7 @@ describe("countedCheckCount", () => {
       commandCheck("b"),
     ]);
 
-    expect(countedCheckCount(lesson)).toBe(3);
+    expect(countedCheckCount(lesson, SHIPPED_BEFORE_39)).toBe(3);
     expect(countedCheckCount(lesson, new Set(["command", "quiz", "hidden-task"]))).toBe(4);
   });
 });

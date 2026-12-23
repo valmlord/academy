@@ -75,8 +75,10 @@ export interface CheckRunClientDeps {
 // While a run holds its slot the service writes a line at least every 15 s, the first one when the slot is taken;
 // its refusals come after a course read with no Docker call. Three intervals tolerate two late keepalives.
 export const CHECK_RUN_INACTIVITY_MS = 45_000;
-// The worst legal end line is 393293 bytes without its LF: 64 KiB of stdout whose every byte JSON escapes to six.
-// The rest is headroom for an additive field. Counted in bytes, because the bound is on what arrives.
+// The worst legal end line is a hidden-task check's: 64 KiB of verify stdout whose every byte JSON escapes to six in
+// the service's object (393216 bytes) and to seven once that object is the line's stdout string (458752 bytes), plus
+// about 100 bytes, without its LF. The rest is headroom for an additive field. Counted in bytes, because the bound is
+// on what arrives.
 export const CHECK_RUN_LINE_MAX_BYTES = 524_288;
 
 const LF = 0x0a;

@@ -527,8 +527,9 @@ export function checkExecStartBody(): CheckExecStartBody {
   return { Detach: false, Tty: false };
 }
 
-// The exec of a rubric check (#37): a seventh exact allowlist, pinned by U-exec-check. The check body plus `Env`,
-// started with the check's start body; the runtime picks it only for a target that asks for the agent key.
+// The exec of a rubric check (#37) and of a hidden-task run's agent (#39): a seventh exact allowlist, pinned by
+// U-exec-check. The check body plus `Env`, started with the check's start body; the runtime picks it only for a target
+// that asks for the agent key.
 
 export interface MentorExecCreateBody extends CheckExecCreateBody {
   /** Exactly the agent key, or nothing when the service has none. */
@@ -537,8 +538,10 @@ export interface MentorExecCreateBody extends CheckExecCreateBody {
 
 /**
  * The check body with the agent key in `Env`: the mentor runs the agent CLI and no learner code (its tools only read),
- * so the key goes to that CLI on its own exec (ADR-0002 item 14 as amended by #37). Never in `Cmd`, which exec inspect
- * shows. As the slot uid, so the learner's uid 1000 cannot read this exec's environment.
+ * so the key goes to that CLI on its own exec (ADR-0002 item 14 as amended by #37). A hidden-task run's agent exec uses
+ * the same body and does run learner code: the copy's hooks and MCP servers and every command the agent runs hold the
+ * key (ADR-0002 item 14 as amended by #39). Never in `Cmd`, which exec inspect shows. As the slot uid, so the learner's
+ * uid 1000 cannot read this exec's environment.
  */
 export function mentorExecCreateBody(
   uid: number,

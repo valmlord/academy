@@ -31,6 +31,7 @@ export const TEST_COURSE = new CourseLessons([
     workspace: { image: LESSON_IMAGE, starter: "starter" },
     commandChecks: [{ id: "verify", run: "sh verify.sh", timeoutSec: 30 }],
     rubricChecks: [],
+    hiddenTaskChecks: [],
   },
   {
     courseId: "course-a",
@@ -39,6 +40,7 @@ export const TEST_COURSE = new CourseLessons([
     workspace: null,
     commandChecks: [],
     rubricChecks: [],
+    hiddenTaskChecks: [],
   },
 ]);
 

@@ -66,14 +66,14 @@ describe("checksTarReader (U-tar)", () => {
   it("packs only the rubric file for the path rubricChecks gives", async () => {
     const only = await rubricOnly();
 
-    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, only);
+    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, only, null);
 
     expect(only).toBe(`checks/${RUBRIC_FILE}`);
     expect(await entryNames(tar)).toEqual([RUBRIC_FILE]);
   });
 
   it("packs the whole checks directory for null", async () => {
-    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, null);
+    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, null, null);
 
     expect(await entryNames(tar)).toEqual([
       "reference/",
@@ -84,7 +84,12 @@ describe("checksTarReader (U-tar)", () => {
   });
 
   it("keeps a nested file's parent directory entries", async () => {
-    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, "checks/reference/key.json");
+    const tar = await checksTarReader(root)(
+      LESSON_DIR,
+      MENTOR_CHECK,
+      "checks/reference/key.json",
+      null,
+    );
 
     expect(await entryNames(tar)).toEqual(["reference/", "reference/key.json"]);
   });
@@ -94,11 +99,44 @@ describe("checksTarReader (U-tar)", () => {
     { name: "a directory, not a file", only: "checks/reference" },
     { name: "a path outside checks/", only: RUBRIC_FILE },
   ])("refuses $name as missing and packs no tar", async ({ only }) => {
-    const read = checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, only);
+    const read = checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, only, null);
 
     await expect(read).rejects.toBeInstanceOf(ChecksRefusedError);
     await expect(read).rejects.toMatchObject({
       path: `${LESSON_DIR}/${only}`,
+      reason: "missing",
+    });
+  });
+});
+
+describe("checksTarReader with except (#39)", () => {
+  const TASK = "checks/hidden-change/task.md";
+
+  beforeEach(async () => {
+    const checks = join(root, LESSON_DIR, "checks");
+    await mkdir(join(checks, "hidden-change"));
+    await writeFile(join(checks, "hidden-change", "task.md"), "the task\n");
+    await writeFile(join(checks, "hidden-change", "notes.md"), "kept\n");
+  });
+
+  it("U-ht-7: leaves out the excepted task file and keeps its parent and every other file", async () => {
+    const tar = await checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, null, TASK);
+
+    expect(await entryNames(tar)).toEqual([
+      "hidden-change/",
+      "hidden-change/notes.md",
+      "reference/",
+      "reference/key.json",
+      RUBRIC_FILE,
+      "verify.sh",
+    ]);
+  });
+
+  it("refuses an except that names no file of checks/ as missing", async () => {
+    const read = checksTarReader(root)(LESSON_DIR, MENTOR_CHECK, null, "checks/hidden-change");
+
+    await expect(read).rejects.toMatchObject({
+      path: `${LESSON_DIR}/checks/hidden-change`,
       reason: "missing",
     });
   });

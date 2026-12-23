@@ -1,6 +1,7 @@
 import { checkResults } from "@academy/db";
 import type { Check } from "@academy/lesson-schema/schema";
 import { afterEach, describe, expect, it } from "vitest";
+import { hiddenTaskEnd } from "@/lib/check-run/hidden-task-end";
 import { checkRunLockKey } from "@/lib/check-run/lock";
 import { type CheckRunEvent, CheckRunRegistry } from "@/lib/check-run/registry";
 import { commitCheckResult } from "@/lib/check-run/result";
@@ -12,7 +13,7 @@ import {
   expectNoSecretInLog,
   STDOUT_MARKER,
 } from "@/test/log-absence";
-import { commandCheck, lessonWith } from "@/test/progress-facts";
+import { commandCheck, hiddenTaskCheck, lessonWith } from "@/test/progress-facts";
 import { collectEvents, withInjectedTrigger } from "./check-run-helpers";
 import { type TestDatabase, testDatabase } from "./db";
 import { COURSE_ID, insertResult, type SeededLesson, seedUser } from "./progress-seed";
@@ -133,6 +134,47 @@ describe("commitCheckResult", () => {
     ]);
     expect(registry.runningChecks(run.attemptId).has("a")).toBe(false);
     expect(registry.startedChecks(run.attemptId)).toEqual(new Set(["a"]));
+    expectNoSecretInLog(collected.lines, secretsOf(run));
+  });
+
+  it("W-res-1 stores a hidden-task budget stop as a counted failure with is_budget_exhausted", async () => {
+    const db = await fresh();
+    const { run, deps, collected } = await startedRun(db, [
+      hiddenTaskCheck("task", 2, { limit: 1 }),
+    ]);
+    const end = hiddenTaskEnd(JSON.stringify({ agent: "budget-exhausted", verify: null }));
+
+    const outcome = await commitCheckResult(db.db, run, "task", end, deps);
+
+    expect(outcome).toEqual({
+      kind: "committed",
+      result: {
+        checkId: "task",
+        checkKind: "hidden-task",
+        status: "failed",
+        isFormatError: false,
+        message: null,
+        rawError: null,
+        finishedAt: expect.any(Date),
+      },
+    });
+    expect(
+      await db.rows(
+        "SELECT check_kind, status, is_budget_exhausted, message, score, cost_usd FROM check_results",
+      ),
+    ).toEqual([
+      {
+        check_kind: "hidden-task",
+        status: "failed",
+        is_budget_exhausted: true,
+        message: null,
+        score: null,
+        cost_usd: null,
+      },
+    ]);
+    // Counted: the one failure the limit allows closes the check and fails the lesson.
+    expect(await db.rows("SELECT check_id FROM check_closures")).toEqual([{ check_id: "task" }]);
+    expect(await db.rows("SELECT status FROM lesson_progress")).toEqual([{ status: "not-passed" }]);
     expectNoSecretInLog(collected.lines, secretsOf(run));
   });
 

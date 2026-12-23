@@ -6,6 +6,7 @@ import { CheckNotFoundError, LessonHasNoWorkspaceError, LessonNotFoundError } fr
 import { keyOf, WORKSPACE_ROUTE } from "../http/routes.js";
 import type { WorkspaceKey } from "../identity.js";
 import { AgentKeyRedactor } from "../transcripts/redact.js";
+import { hiddenTaskTarget } from "./hidden-task.js";
 import { type CheckLine, type CheckLogContext, failureLogLine } from "./lines.js";
 import { type MentorSettings, mentorRun } from "./mentor.js";
 import {
@@ -26,13 +27,16 @@ export const CHECK_RUN_ROUTE = `${WORKSPACE_ROUTE}/checks/:checkId/run`;
 export interface CheckRouteDeps {
   runner: Pick<CheckRunner, "run">;
   readCourse: (courseId: string) => Promise<CourseLessons | null>;
-  /** The agent key a mentor run's exec gets, redacted from its end line here; `null` for none. */
+  /**
+   * The agent key a mentor run's exec and a hidden-task run's agent exec get, redacted from their end line here;
+   * `null` for none.
+   */
   agentApiKey: string | null;
-  /** The model and budget of every mentor run; the route never passes `cli`. */
+  /** The model and budget of every mentor run, and the model of every hidden-task agent; never a `cli`. */
   mentor: Pick<MentorSettings, "model" | "budgetUsd">;
 }
 
-// A missing or malformed id reads as "", which no command or rubric check has.
+// A missing or malformed id reads as "", which no check of any kind has.
 const checkIdParam = z.object({ checkId: z.string() }).catch({ checkId: "" });
 
 export function registerCheckRoute(app: FastifyInstance, deps: CheckRouteDeps): void {
@@ -66,9 +70,10 @@ export function registerCheckRoute(app: FastifyInstance, deps: CheckRouteDeps): 
 }
 
 /**
- * The runner target of the lesson's command check of that id, else of its rubric check, else `null`. A rubric check
- * runs the mentor: the run line `mentorRun` builds, the agent key on its exec and only the rubric file in its checks
- * tar.
+ * The runner target of the lesson's command check of that id, else of its rubric check, else of its hidden-task
+ * check, else `null`. A rubric check runs the mentor: the run line `mentorRun` builds, the agent key on its exec and
+ * only the rubric file in its checks tar. A hidden-task check runs the agent exec `hiddenTaskTarget` builds, with the
+ * key and only the task file, then verify without either.
  */
 function targetOf(
   deps: CheckRouteDeps,
@@ -80,16 +85,24 @@ function targetOf(
   // An array search with `===`: an object map or `in` would match `constructor` or `__proto__`.
   const command = lesson.commandChecks.find((candidate) => candidate.id === checkId);
   if (command !== undefined) {
-    return { ...base, check: command, withAgentKey: false, checksOnly: null };
+    return { ...base, check: command, withAgentKey: false, checksOnly: null, followUp: null };
   }
   const rubric = lesson.rubricChecks.find((candidate) => candidate.id === checkId);
-  if (rubric === undefined) return null;
-  return {
-    ...base,
-    check: mentorRun(rubric, deps.mentor),
-    withAgentKey: true,
-    checksOnly: rubric.rubric,
-  };
+  if (rubric !== undefined) {
+    return {
+      ...base,
+      check: mentorRun(rubric, deps.mentor),
+      withAgentKey: true,
+      checksOnly: rubric.rubric,
+      followUp: null,
+    };
+  }
+  const hidden = lesson.hiddenTaskChecks.find((candidate) => candidate.id === checkId);
+  if (hidden === undefined) return null;
+  return hiddenTaskTarget(lesson.lessonDir, key, hidden, {
+    model: deps.mentor.model,
+    agentApiKey: deps.agentApiKey,
+  });
 }
 
 function unattributed(checkId: string): CheckLogContext {
@@ -125,7 +138,9 @@ export function ndjsonSink(stream: PassThrough): CheckLineSink {
  * Passes every line to `inner`, an `end` line of `end: "exit"` with the agent key replaced in its `stdout`, the
  * line's only free text. A prompt-injected artifact can make the mentor read the key from its own environment and
  * echo it into the feedback, which web would store. The raw key and its JSON-string form are both replaced
- * (ADR-0013 item 5's rule), since the CLI prints the feedback inside a JSON document.
+ * (ADR-0013 item 5's rule), since the CLI prints the feedback inside a JSON document. A hidden-task run's line holds
+ * the object `hiddenTaskTarget` built, whose verify stdout had the key replaced before it was escaped; this pass
+ * replaces whatever form is left in the line.
  */
 export function redactingSink(inner: CheckLineSink, agentApiKey: string | null): CheckLineSink {
   return {

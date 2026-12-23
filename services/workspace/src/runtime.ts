@@ -115,16 +115,22 @@ export interface ShellHandle {
   terminate(): Promise<void>;
 }
 
-/** One check to start, a command check or a mentor run: the caller has read the checks and holds the key lock. */
+/**
+ * One exec to start, of a command check, a mentor run or either exec of a hidden-task run: the caller has read the
+ * checks and holds the key lock.
+ */
 export interface CheckStartSpec {
   key: WorkspaceKey;
-  /** The lesson's `checks/` as a tar (a mentor run's holds only the rubric), unpacked into the slot's checks dir. */
+  /**
+   * The lesson's `checks/` as a tar (a mentor run's holds only the rubric, a hidden-task agent exec's only the task
+   * file, its verify exec's all but the task file), unpacked into the slot's checks dir.
+   */
   checksTar: Buffer;
   /** The check's `run` text, handed to `/bin/sh -c` after the setup. */
   run: string;
   /**
-   * `true` only for a mentor run (#37): the exec then carries the agent key in its `Env`. A command check runs learner
-   * code, so its exec never does.
+   * `true` for a mentor run (#37) and a hidden-task run's agent exec (#39): the exec then carries the agent key in its
+   * `Env`. A command check's exec and a hidden-task run's verify exec never do.
    */
   withAgentKey: boolean;
   slot: CheckSlot;
@@ -276,7 +282,7 @@ export interface WorkspaceRuntime {
   /** Opens a shell in the workspace's running container, after a fresh inspect with the label check. */
   openShell(key: WorkspaceKey, spec: ShellSpec): Promise<ShellHandle>;
   /**
-   * Starts one check (a command check or a mentor run) in the workspace's running container, as the slot's uid. The
+   * Starts one check exec (see `CheckStartSpec`) in the workspace's running container, as the slot's uid. The
    * caller holds the key lock and has already read the checks. Rejects only with `CheckNotStartedError`, whose stage is
    * `container-not-running`, `exec-create` or `exec-start`. A rejection with stage `exec-start` leaves the container
    * untrusted (ADR-0002 item 12 "Slot trust"): Docker may have started the exec, and no `CheckProcess` exists to

@@ -28,15 +28,20 @@ import {
   endLogLine,
   failureLogLine,
   lateStartLogLine,
+  secondExecLogLine,
   setupExitReason,
 } from "./lines.js";
 
-// One check per `run()` call, a command check or a mentor run, from the slot to the end line (ADR-0010 item 14).
-// Every check ends once, through `#finish`; whatever the run awaits at that moment answers later and is dropped.
+// One check per `run()` call, from the slot to the end line (ADR-0010 item 14): a command check, a mentor run, or a
+// hidden-task run, whose agent exec and verify exec run one after the other in the same slot (#39). Every check ends
+// once, through `#finish`; whatever the run awaits at that moment answers later and is dropped.
 
-/** ADR-0010 item 14: from the response start to `started`. */
+/** ADR-0010 item 14: from the response start to `started`; for a hidden-task run, the agent exec's start only. */
 export const CHECK_START_BOUND_MS = 60_000;
-/** ADR-0010 item 14: from the end of the grader's output to the end line. */
+/**
+ * ADR-0010 item 14: from the end of an exec's output to the end line or, after a hidden-task run's agent exec, to
+ * the follow-up's choice; armed and cleared once per exec.
+ */
 export const CHECK_DECIDE_CAP_MS = 5_000;
 /** The cleanup poll's period (docker/check-process.ts): at most 20 asks within the cap, never two in flight. */
 export const CHECK_DECIDE_POLL_MS = 250;
@@ -62,24 +67,62 @@ export interface CheckRunnerOptions {
   mutex: KeyedMutex;
   lockKey: (key: WorkspaceKey) => string;
   touch: (key: WorkspaceKey) => void;
-  /** `check` and `only` as on `CheckRunTarget.check` and `CheckRunTarget.checksOnly`. */
-  readChecksTar: (lessonDir: string, check: CommandCheck, only: string | null) => Promise<Buffer>;
+  /**
+   * `check` and `only` as on `CheckRunTarget.check` and `CheckRunTarget.checksOnly`; `except` is
+   * `CheckFollowUp.secondChecksExcept` for a hidden-task run's verify exec and `null` for every other read.
+   */
+  readChecksTar: (
+    lessonDir: string,
+    check: CommandCheck,
+    only: string | null,
+    except: string | null,
+  ) => Promise<Buffer>;
   instance: string;
   trust: SlotTrust;
+}
+
+/** What an exec of the run printed and how it exited; `stdout` as `CheckProcess.stdout()` keeps it. */
+export interface ExecOutput {
+  exitCode: number;
+  stdout: string;
+  truncated: boolean;
+}
+
+/** What a hidden-task run does after its agent exec ended with an exit: end with `output`, or run a second exec. */
+export type FollowUpStep =
+  | { kind: "end"; agent: string; output: ExecOutput }
+  | { kind: "second"; agent: string; run: string; compose(second: ExecOutput): ExecOutput };
+
+/**
+ * The second half of a hidden-task run (#39). `afterFirst` gets every exit of the first exec and decides; `agent` is
+ * the token the runner logs, `compose` builds the end line's output from the second exec's. The second exec's
+ * checks tar is the lesson's whole `checks/` without the file `secondChecksExcept` names (lesson-relative).
+ */
+export interface CheckFollowUp {
+  secondChecksExcept: string;
+  afterFirst(first: ExecOutput): FollowUpStep;
 }
 
 export interface CheckRunTarget {
   key: WorkspaceKey;
   lessonDir: string;
-  /** A command check, or the run line `mentorRun` built for a rubric check. */
+  /**
+   * A command check, the run line `mentorRun` built for a rubric check, or the agent exec's run line
+   * `hiddenTaskTarget` built for a hidden-task check.
+   */
   check: CommandCheck;
-  /** `true` only for a mentor run: its exec then carries the agent key (ADR-0002 item 14 as amended by #37). */
+  /**
+   * `true` for a mentor run and for a hidden-task run's agent exec: that exec then carries the agent key (ADR-0002
+   * item 14 as amended by #37 and #39). A hidden-task run's verify exec never does.
+   */
   withAgentKey: boolean;
   /**
    * `null` unpacks the lesson's whole `checks/`; a lesson-relative path (`checks/<file>`) unpacks that one file, which
-   * is all a mentor run needs and all its tools can then see (#37).
+   * is all a mentor run needs and all its tools can then see (#37), and all a hidden-task run's agent exec gets (#39).
    */
   checksOnly: string | null;
+  /** `null` for a run of one exec; a hidden-task run's verify exec and its end (#39). */
+  followUp: CheckFollowUp | null;
 }
 
 export interface CheckLineSink {
@@ -96,9 +139,10 @@ interface EndDetail {
   refusal?: string | null;
 }
 
+/** An exit's end line reads the process's stdout, or the output a hidden-task run's follow-up built. */
 type EndOutcome = EndDetail &
   (
-    | { end: "exit"; exit: number; process: CheckProcess }
+    | ({ end: "exit"; exit: number } & ({ process: CheckProcess } | { output: ExecOutput }))
     | { end: "not-started"; stage: CheckStage }
     | { end: "timeout-kill" | "no-result" | "container-ended" | "aborted" | "service-stop" }
   );
@@ -110,7 +154,10 @@ interface CheckRun {
   readonly workspaceId: string;
   slot: CheckSlot | null;
   phase: CheckPhase;
+  /** Of the exec started last; a hidden-task run resets it once its agent exec's cleanup reported clean. */
   isExecStartSent: boolean;
+  /** Set in the same synchronous step as the `started` write; after it no `not-started` end is sent. */
+  isStartedSent: boolean;
   start: ContainerStart | null;
   process: CheckProcess | null;
   end: EndLogFields | null;
@@ -138,6 +185,10 @@ function endLineOf(outcome: EndOutcome): CheckEndLine | null {
     case "aborted":
       return null;
     case "exit": {
+      if ("output" in outcome) {
+        const { stdout, truncated } = outcome.output;
+        return { t: "end", end: "exit", exitCode: outcome.exit, stdout, truncated };
+      }
       const { text, truncated } = outcome.process.stdout();
       return { t: "end", end: "exit", exitCode: outcome.exit, stdout: text, truncated };
     }
@@ -240,10 +291,10 @@ export class CheckRunner {
     } catch (error: unknown) {
       this.#failed(run, error);
     } finally {
-      // The one release point: after the one terminate resolved, or with no process once the awaited read, lock task
-      // or startCheck settled, so the next check of this slot never runs beside this one's grader. The mark is set in
-      // the same synchronous step, before the release, so no run can take this slot while a start this run found
-      // untrusted still reads as trusted.
+      // The one release point: after the terminate of the exec that ran last resolved, or with no process once the
+      // awaited read, lock task or startCheck settled, so the next check of this slot never runs beside this one's
+      // grader. The mark is set in the same synchronous step, before the release, so no run can take this slot while
+      // a start this run found untrusted still reads as trusted.
       const cleanup = run.terminating === null ? null : await settle(run.terminating);
       isUntrusted = this.#markAndRelease(run, cleanup);
     }
@@ -308,6 +359,7 @@ export class CheckRunner {
       slot: null,
       phase: "slot",
       isExecStartSent: false,
+      isStartedSent: false,
       start: null,
       process: null,
       end: null,
@@ -341,8 +393,8 @@ export class CheckRunner {
   }
 
   async #steps(run: CheckRun, slot: CheckSlot): Promise<void> {
-    const { startCheck, mutex, lockKey, readChecksTar, trust } = this.#options;
-    const { key, lessonDir, check } = run.target;
+    const { readChecksTar } = this.#options;
+    const { lessonDir, check, followUp } = run.target;
     // All arms come before the first await, so no end can precede them and `#finish` clears each one.
     this.#touch(run);
     run.sink.write({ t: "keepalive" });
@@ -357,15 +409,114 @@ export class CheckRunner {
     this.#every(run, CHECK_ACTIVITY_MS, () => this.#touch(run));
     run.sink.onClose(() => this.#finish(run, { end: "aborted", reason: "caller-close" }));
 
-    // Not raced against the end: the slot stays held until the read settles.
+    // Not raced against the end: the slot stays held until the read settles. A hidden-task run reads its verify
+    // exec's tar here too, before its agent exec starts, so nothing the agent exec does can change what verify gets.
     run.phase = "reading";
-    const checksTar = await settle(readChecksTar(lessonDir, check, run.target.checksOnly));
-    if (!checksTar.ok) {
-      this.#finish(run, checksMissing(checksTar.error));
+    const firstTar = await settle(readChecksTar(lessonDir, check, run.target.checksOnly, null));
+    if (!firstTar.ok) {
+      this.#finish(run, checksMissing(firstTar.error));
       return;
+    }
+    let secondTar: Buffer | null = null;
+    if (followUp !== null) {
+      const read = await settle(readChecksTar(lessonDir, check, null, followUp.secondChecksExcept));
+      if (!read.ok) {
+        this.#finish(run, checksMissing(read.error));
+        return;
+      }
+      secondTar = read.value;
     }
     if (run.end !== null) return;
 
+    const first = await this.#startExec(run, slot, {
+      run: check.run,
+      checksTar: firstTar.value,
+      withAgentKey: run.target.withAgentKey,
+    });
+    if (first === null) return;
+
+    this.#clear(run, run.startTimer);
+    run.sink.write({ t: "started" });
+    run.isStartedSent = true;
+    this.#touch(run);
+    run.phase = "running";
+    // The one check timer: for a hidden-task run it covers the agent exec, the switch and the verify exec.
+    this.#after(run, check.timeoutSec * MS_PER_SECOND, () =>
+      this.#finish(run, { end: "timeout-kill" }),
+    );
+    const outcome = await this.#execEnd(run, first);
+    if (outcome === ENDED) return;
+    if (followUp === null || secondTar === null || outcome.end !== "exit") {
+      this.#finish(run, outcome);
+      return;
+    }
+
+    // Read now, before any terminate destroys the attach socket.
+    const { text, truncated } = first.stdout();
+    const step = followUp.afterFirst({ exitCode: outcome.exit, stdout: text, truncated });
+    run.log.info(secondExecLogLine(this.#context(run), outcome.exit, step.agent, truncated));
+    const detail = { reason: outcome.reason ?? null, cause: outcome.cause ?? null };
+    if (step.kind === "end") {
+      this.#finish(run, { end: "exit", exit: outcome.exit, output: step.output, ...detail });
+      return;
+    }
+
+    // The switch: the agent exec's own cleanup, through `#terminateOnce` as at any end, so its cleanup line is
+    // logged and `finally` reads its result if the run ends here.
+    run.phase = "between";
+    const terminating = this.#terminateOnce(run);
+    const cleanup = terminating === null ? null : await this.#untilEnd(run, settle(terminating));
+    if (cleanup === ENDED) return;
+    if (cleanup === null || !cleanup.ok || cleanup.value.kind !== "clean") {
+      // `finally` marks the start untrusted: `isExecStartSent` is still the agent exec's.
+      this.#finish(run, { end: "no-result", reason: "between-cleanup" });
+      return;
+    }
+    // One synchronous step: from here an end before the verify exec is adopted terminates nothing, as the agent
+    // exec is cleaned up, and an end after it terminates the verify exec through `#adoptProcess`.
+    run.terminating = null;
+    run.process = null;
+    run.isExecStartSent = false;
+
+    // No start bound, no second `started` and no new timer: the check timer armed at `started` still runs.
+    const second = await this.#startExec(run, slot, {
+      run: step.run,
+      checksTar: secondTar,
+      withAgentKey: false,
+    });
+    if (second === null) return;
+    run.phase = "running";
+    const secondOutcome = await this.#execEnd(run, second);
+    if (secondOutcome === ENDED) return;
+    if (secondOutcome.end !== "exit") {
+      this.#finish(run, secondOutcome);
+      return;
+    }
+    const secondOut = second.stdout();
+    this.#finish(run, {
+      end: "exit",
+      exit: secondOutcome.exit,
+      output: step.compose({
+        exitCode: secondOutcome.exit,
+        stdout: secondOut.text,
+        truncated: secondOut.truncated,
+      }),
+      reason: secondOutcome.reason ?? null,
+      cause: secondOutcome.cause ?? null,
+    });
+  }
+
+  /**
+   * Takes the lock, starts one exec and awaits its setup. Resolves with the process once its setup printed the
+   * marker, or `null` when the run ended on the way.
+   */
+  async #startExec(
+    run: CheckRun,
+    slot: CheckSlot,
+    exec: { run: string; checksTar: Buffer; withAgentKey: boolean },
+  ): Promise<CheckProcess | null> {
+    const { startCheck, mutex, lockKey, trust } = this.#options;
+    const { key } = run.target;
     // Not raced either: the run must see the process or the rejection before `finally` may release the slot. The
     // lock task waits only for startCheck and, after a refused start, for a stop that calls Docker directly; setup,
     // terminate and the stop after the release come after the task returned, because no task holding a workspace's
@@ -379,9 +530,9 @@ export class CheckRunner {
         const starting = await settle(
           startCheck({
             key,
-            checksTar: checksTar.value,
-            run: check.run,
-            withAgentKey: run.target.withAgentKey,
+            checksTar: exec.checksTar,
+            run: exec.run,
+            withAgentKey: exec.withAgentKey,
             slot,
             admit: (start) => {
               run.start = start;
@@ -406,72 +557,75 @@ export class CheckRunner {
     );
     if (!started.ok) {
       this.#startRejected(run, started.error);
-      return;
+      return null;
     }
-    if (started.value === null) return;
+    if (started.value === null) return null;
     const process = started.value;
     this.#adoptProcess(run, process);
-    if (run.end !== null) return;
+    if (run.end !== null) return null;
 
     run.phase = "setup";
     const setup = await this.#untilEnd(run, process.setup);
-    if (setup === ENDED) return;
+    if (setup === ENDED) return null;
     if (setup.kind === "not-started") {
       run.phase = "setup-exit";
       const status = await this.#untilEnd(run, settle(process.exitStatus()));
-      if (status === ENDED) return;
+      if (status === ENDED) return null;
       const { reason, exit } = setupExitReason(status.ok ? status.value : "rejected");
       const cause = status.ok ? null : causeOf(status.error);
       this.#finish(run, { end: "not-started", stage: "exec-start", exit, reason, cause });
-      return;
+      return null;
     }
+    return process;
+  }
 
-    this.#clear(run, run.startTimer);
-    run.sink.write({ t: "started" });
-    this.#touch(run);
-    run.phase = "running";
-    this.#after(run, check.timeoutSec * MS_PER_SECOND, () =>
-      this.#finish(run, { end: "timeout-kill" }),
-    );
+  /**
+   * Awaits a started exec's output end, then decides how it ended under its own decide cap. Resolves with that
+   * outcome for the caller to end with or act on, or `ENDED` when the run ended on the way.
+   */
+  async #execEnd(run: CheckRun, process: CheckProcess): Promise<EndOutcome | typeof ENDED> {
     const ended = await this.#untilEnd(run, process.ended);
-    if (ended === ENDED) return;
+    if (ended === ENDED) return ENDED;
     if (ended !== "eof") {
       const reason = ended === "framing" ? "stream-framing" : "stream-socket-error";
       this.#finish(run, { end: "no-result", reason });
-      return;
+      return ENDED;
     }
 
     // The check timer stays armed: a grader that closed its output and runs past timeoutSec has run past its
     // limit, so whichever timer fires first ends the check.
     run.phase = "deciding";
-    this.#after(run, CHECK_DECIDE_CAP_MS, () =>
+    const cap = this.#after(run, CHECK_DECIDE_CAP_MS, () =>
       this.#finish(run, { end: "no-result", reason: "decide-cap" }),
     );
-    await this.#decide(run, process);
+    const outcome = await this.#decide(run, process);
+    if (outcome === ENDED) return ENDED;
+    // An end that landed while the decision was handed back wins.
+    if (run.end !== null) return ENDED;
+    // Cleared before anything else: a hidden-task run's verify exec runs long after this exec's decision.
+    this.#clear(run, cap);
+    return outcome;
   }
 
-  /** No retry after a rejection: one Docker call may take 30 s, longer than the cap. */
-  async #decide(run: CheckRun, process: CheckProcess): Promise<void> {
+  /**
+   * How the exec ended, once its status and the container's state are known; `ENDED` when the run ended while it
+   * asked. No retry after a rejection: one Docker call may take 30 s, longer than the cap.
+   */
+  async #decide(run: CheckRun, process: CheckProcess): Promise<EndOutcome | typeof ENDED> {
     for (;;) {
       const status = await this.#untilEnd(run, settle(process.exitStatus()));
-      if (status === ENDED) return;
+      if (status === ENDED) return ENDED;
       if (!status.ok) {
-        this.#finish(run, {
-          end: "no-result",
-          reason: "exit-status-error",
-          cause: causeOf(status.error),
-        });
-        return;
+        return { end: "no-result", reason: "exit-status-error", cause: causeOf(status.error) };
       }
       if (status.value === "running") {
         const waited = await this.#untilEnd(run, this.#sleep(run, CHECK_DECIDE_POLL_MS));
-        if (waited === ENDED) return;
+        if (waited === ENDED) return ENDED;
         continue;
       }
       const isRunning = await this.#untilEnd(run, settle(process.isContainerRunning()));
-      if (isRunning === ENDED) return;
-      this.#finish(run, decision(status.value, isRunning, process));
-      return;
+      if (isRunning === ENDED) return ENDED;
+      return decision(status.value, isRunning, process);
     }
   }
 
@@ -502,16 +656,18 @@ export class CheckRunner {
     });
   }
 
-  /** An unexpected throw inside `run()`: a runner defect. */
+  /**
+   * An unexpected throw inside `run()`: a runner defect. It ends `no-result` once `started` was written, whatever the
+   * phase, and `not-started` before.
+   */
   #failed(run: CheckRun, error: unknown): void {
     if (run.end !== null) {
       run.log.error(failureLogLine(this.#context(run), "run", error));
       return;
     }
-    const isStarted = run.phase === "running" || run.phase === "deciding";
     this.#finish(
       run,
-      isStarted
+      run.isStartedSent
         ? { end: "no-result", reason: "internal", cause: causeOf(error) }
         : { end: "not-started", stage: "exec-start", reason: "internal", cause: causeOf(error) },
     );
@@ -524,10 +680,11 @@ export class CheckRunner {
 
   /**
    * The wait mode is read here, at the call, because `#adoptProcess` calls this for a run that ended while its start
-   * was in flight, possibly after `stopAll` returned, and a shutdown waits for no cleanup.
+   * was in flight, possibly after `stopAll` returned, and a shutdown waits for no cleanup. Returns `run.terminating`
+   * as it stands after the call: `null` when the run has no process.
    */
-  #terminateOnce(run: CheckRun): void {
-    if (run.terminating !== null || run.process === null) return;
+  #terminateOnce(run: CheckRun): Promise<CleanupResult> | null {
+    if (run.terminating !== null || run.process === null) return run.terminating;
     const context = this.#context(run);
     run.terminating = run.process.terminate({ wait: !this.#closed });
     void run.terminating.then(
@@ -546,6 +703,7 @@ export class CheckRunner {
         this.#reportFailure(run, "cleanup", error);
       },
     );
+    return run.terminating;
   }
 
   /**
@@ -554,8 +712,9 @@ export class CheckRunner {
    * timer and `close` callbacks, where a throw ends the process: each of the write, the sink's end, the log, the
    * touch and the terminate runs even when an earlier one threw, and the first throw is logged once.
    */
-  #finish(run: CheckRun, outcome: EndOutcome): void {
+  #finish(run: CheckRun, given: EndOutcome): void {
     if (run.end !== null) return;
+    const outcome = guardedOutcome(run, given);
     const fields: EndLogFields = {
       end: outcome.end,
       stage: outcome.end === "not-started" ? outcome.stage : null,
@@ -657,6 +816,28 @@ export class CheckRunner {
   }
 }
 
+/**
+ * The two end rules a run with a second exec adds (#39), applied before anything of the end is written. An exit read
+ * from a process is never the end of a run with a follow-up: the line would carry an exec's raw stdout, where only
+ * the follow-up's output may stand; `#steps` never passes one, so this keeps that true against a later change. And
+ * once `started` was written, an exec start that failed ends the run as `container-ended` or `no-result`, never
+ * `not-started`.
+ */
+function guardedOutcome(run: CheckRun, outcome: EndOutcome): EndOutcome {
+  if (outcome.end === "exit" && "process" in outcome && run.target.followUp !== null) {
+    return { end: "no-result", reason: "internal" };
+  }
+  if (!run.isStartedSent || outcome.end !== "not-started") return outcome;
+  if (outcome.stage === "container-not-running") {
+    return { end: "container-ended", reason: outcome.reason ?? null };
+  }
+  return {
+    end: "no-result",
+    reason: outcome.reason ?? "second-start",
+    cause: outcome.cause ?? null,
+  };
+}
+
 function refusalOf(trust: StartTrust): TrustStopReason | null {
   if (trust === "trusted") return null;
   return trust === "untrusted" ? "start-untrusted" : "start-unrecorded";
@@ -681,14 +862,21 @@ function checksMissing(error: unknown): EndOutcome {
 
 /**
  * The tar the setup unpacks into the slot's checks dir. A bug-hunt check gets the platform grader and its key. Any
- * other check gets the lesson's `checks/`: all of it for `only = null`, else the one file `only` names (lesson-relative,
- * as `rubricChecks` gives it) with its parent directories. The whole directory is still walked and checked, so a
- * refusal anywhere in it refuses this read too. The route sets `only` only for a rubric check, never for a bug-hunt one.
+ * other check gets the lesson's `checks/`: the one file `only` names (lesson-relative, as `rubricChecks` and
+ * `hiddenTaskChecks` give it) with its parent directories when `only` is not `null`; else all of it but the one file
+ * `except` names, whose parent directories stay. The whole directory is still walked and checked, so a refusal
+ * anywhere in it refuses this read too. The route sets `only` only for a rubric check and a hidden-task run's agent
+ * exec, and the runner sets `except` only for a hidden-task run's verify exec, never for a bug-hunt check.
  */
 export function checksTarReader(
   courseRoot: string,
-): (lessonDir: string, check: CommandCheck, only: string | null) => Promise<Buffer> {
-  return async (lessonDir, check, only) => {
+): (
+  lessonDir: string,
+  check: CommandCheck,
+  only: string | null,
+  except: string | null,
+) => Promise<Buffer> {
+  return async (lessonDir, check, only, except) => {
     if (check.bugHunt !== undefined) {
       return buildChecksTar(
         await bugHuntChecksItems(courseRoot, lessonDir, check.bugHunt),
@@ -696,23 +884,42 @@ export function checksTarReader(
       );
     }
     const items = await loadChecks(courseRoot, lessonDir);
-    return buildChecksTar(only === null ? items : onlyItem(items, lessonDir, only), new Date());
+    if (only !== null) return buildChecksTar(onlyItem(items, lessonDir, only), new Date());
+    return buildChecksTar(
+      except === null ? items : exceptItem(items, lessonDir, except),
+      new Date(),
+    );
   };
 }
 
 const CHECKS_PREFIX = `${HIDDEN_DIR}/`;
+
+/** The file item a lesson-relative path names, or `ChecksRefusedError` `missing` when it names no file of `checks/`. */
+function fileItem(items: readonly ChecksItem[], lessonDir: string, path: string): ChecksItem {
+  // `ChecksItem.rel` is relative to the checks directory, the path to the lesson directory.
+  const rel = path.startsWith(CHECKS_PREFIX) ? path.slice(CHECKS_PREFIX.length) : null;
+  const file = items.find((item) => item.kind === "file" && item.rel === rel);
+  if (file === undefined) throw new ChecksRefusedError(`${lessonDir}/${path}`, MISSING);
+  return file;
+}
 
 /**
  * Refuses `missing` when `only` names no file of `checks/`: an empty tar would start a mentor with no rubric, which
  * would then grade from the prompt alone.
  */
 function onlyItem(items: readonly ChecksItem[], lessonDir: string, only: string): ChecksItem[] {
-  // `ChecksItem.rel` is relative to the checks directory, `only` to the lesson directory.
-  const rel = only.startsWith(CHECKS_PREFIX) ? only.slice(CHECKS_PREFIX.length) : null;
-  const file = items.find((item) => item.kind === "file" && item.rel === rel);
-  if (file === undefined) throw new ChecksRefusedError(`${lessonDir}/${only}`, MISSING);
+  const file = fileItem(items, lessonDir, only);
   const parents = items.filter(
     (item) => item.kind === "directory" && file.rel.startsWith(`${item.rel}/`),
   );
   return [...parents, file];
+}
+
+/**
+ * Refuses `missing` when `except` names no file of `checks/`: a path that left nothing out would hand the verify exec
+ * the task file it must not get.
+ */
+function exceptItem(items: readonly ChecksItem[], lessonDir: string, except: string): ChecksItem[] {
+  const file = fileItem(items, lessonDir, except);
+  return items.filter((item) => item !== file);
 }

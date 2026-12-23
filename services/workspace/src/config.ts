@@ -77,11 +77,12 @@ export interface Config {
   /** Lines the server-held screen keeps above the visible rows, replayed on reconnect (ADR-0011 item 10). */
   terminalScrollbackLines: number;
   /**
-   * Passed to every terminal shell and every mentor run under the agent CLI's own name (ADR-0002 item 14), and to the
-   * transcript capture and the check route, which redact it (ADR-0013 item 5, #37); `null` when unset or empty.
+   * Passed to every terminal shell, mentor run and hidden-task agent exec under the agent CLI's own name (ADR-0002
+   * item 14), and to the transcript capture and the check route, which redact it (ADR-0013 item 5, #37); `null` when
+   * unset or empty.
    */
   agentApiKey: string | null;
-  /** The model id the mentor's CLI gets with `--model` (#37). */
+  /** The model id the mentor's CLI (#37) and the hidden-task agent's CLI (#39) get with `--model`. */
   mentorModel: string;
   /** The mentor's `--max-budget-usd`, as the variable spells it (`1.00`), validated as 0.01 to 20 USD. */
   mentorBudgetUsd: string;
