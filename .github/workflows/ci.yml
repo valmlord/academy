@@ -419,6 +419,16 @@ jobs:
           E2E_TERMINAL: "1"
           E2E_DISPOSABLE_STACK: "1"
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+      # Temporary (#713 design 8.1): the AHS history shots. PNGs only: test-results also holds traces, which can carry
+      # the session cookie.
+      - name: upload the history shots (temporary)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: history-shots
+          path: apps/web/test-results/**/app-history-*.png
+          if-no-files-found: error
+          retention-days: 7
       # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
       # proved only here. #521: the quiz strip (Q7) and the quiz-only lesson (Q8) tests skip off a disposable stack,
       # so this job is where they must have passed. #713: so do the attempt history tests (AH-1, AH-2). Right after

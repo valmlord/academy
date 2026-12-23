@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { attempts, checkResults, enrollments, lessonProgress, users } from "@academy/db";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { findLesson } from "../lib/course/view";
 import type { DbTransaction } from "../lib/progress/facts";
@@ -15,6 +15,7 @@ import {
   withDatabase,
 } from "./fixtures";
 import { pathOf, terminalLessons } from "./terminal-page";
+import { setTheme } from "./theme";
 
 // The attempt history of the practice step (design/pages/lesson/acceptance.md AC57-AC60, AC63 rows 1, 2, 3 and 5).
 // The attempts are written by SQL through DATABASE_URL, so only on a disposable stack. The expected texts are
@@ -342,3 +343,107 @@ for (const { width, height } of [
     await expect(expandedAttempts(page)).toHaveCount(0);
   });
 }
+
+// Temporary (#713 design 8.1, T1): the app shots of the history states for the Design conformance section, uploaded
+// by the history-shots CI step. Reverted before review.
+const SHOT_SIZES = [
+  { width: 375, height: 812 },
+  { width: 1280, height: 800 },
+] as const;
+// Eight practice page loads in the longest test.
+const SHOTS_TIMEOUT_MS = 180_000;
+
+/** Writes app-history-<name>-<width>-{light,dark}.png of the loaded page, focus left where the page put it. */
+async function shootBothThemes(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  width: number,
+): Promise<void> {
+  await setTheme(page, "light");
+  await page.screenshot({
+    path: testInfo.outputPath(`app-history-${name}-${width}-light.png`),
+    fullPage: true,
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await setTheme(page, "dark");
+  await page.screenshot({
+    path: testInfo.outputPath(`app-history-${name}-${width}-dark.png`),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.emulateMedia({ reducedMotion: null });
+}
+
+/** Enrolls the user and stores the lesson in progress, with no attempt. */
+async function seedNoAttempts(email: string): Promise<void> {
+  const { courseId, id: lessonId } = lesson.view;
+  await withDatabase((db) =>
+    db.transaction(async (tx) => {
+      const userId = await userIdOf(tx, email);
+      await tx.insert(enrollments).values({ userId, courseId });
+      await tx.insert(lessonProgress).values({ userId, courseId, lessonId, status: "in-progress" });
+    }),
+  );
+}
+
+test.describe("AHS shots", () => {
+  test("AHS-1: writes app-history-{list,deep-link,plain,running}-{375,1280}-{light,dark}.png", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(SHOTS_TIMEOUT_MS);
+    const address = await useOwnBucket(page);
+    const user = await createConfirmedUser(page, address);
+    const seeded = await seedHistory(user.email);
+    trackLoadFailures(page);
+
+    for (const { width, height } of SHOT_SIZES) {
+      await page.setViewportSize({ width, height });
+      await openChecksTab(page, "");
+      await expect(historyItems(page)).toHaveCount(3);
+      await shootBothThemes(page, testInfo, "list", width);
+
+      await openChecksTab(page, `&attempt=${seeded.failedRunId}`);
+      await expect(attemptTarget(page, seeded.failedRunId)).toBeFocused();
+      await shootBothThemes(page, testInfo, "deep-link", width);
+
+      await openChecksTab(page, `&attempt=${seeded.plainRunId}`);
+      await expect(attemptTarget(page, seeded.plainRunId)).toBeFocused();
+      await shootBothThemes(page, testInfo, "plain", width);
+    }
+
+    // Last: the running run is the newest record and would change the shots above.
+    const runningRunId = await seedRunningRun(user.email);
+    for (const { width, height } of SHOT_SIZES) {
+      await page.setViewportSize({ width, height });
+      await openChecksTab(page, `&attempt=${runningRunId}`);
+      await expect(historyHeading(page)).toBeFocused();
+      await shootBothThemes(page, testInfo, "running", width);
+    }
+  });
+
+  test("AHS-2: writes app-history-{empty,empty-running}-{375,1280}-{light,dark}.png", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(SHOTS_TIMEOUT_MS);
+    const address = await useOwnBucket(page);
+    const user = await createConfirmedUser(page, address);
+    await seedNoAttempts(user.email);
+    trackLoadFailures(page);
+
+    for (const { width, height } of SHOT_SIZES) {
+      await page.setViewportSize({ width, height });
+      await openChecksTab(page, "");
+      await expect(historyHeading(page)).toBeVisible();
+      await shootBothThemes(page, testInfo, "empty", width);
+    }
+
+    const runningRunId = await seedRunningRun(user.email);
+    for (const { width, height } of SHOT_SIZES) {
+      await page.setViewportSize({ width, height });
+      await openChecksTab(page, `&attempt=${runningRunId}`);
+      await expect(historyHeading(page)).toBeFocused();
+      await shootBothThemes(page, testInfo, "empty-running", width);
+    }
+  });
+});
