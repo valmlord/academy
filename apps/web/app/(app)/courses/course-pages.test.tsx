@@ -78,8 +78,10 @@ vi.mock("@/components/check-bar/check-bar-slot", () => ({
 }));
 // PG5 runs the real server part. Its marker throws outside Next's bundler, and its reads are the
 // real ones over a database query that fails.
+// The history read fails through a fn of its own, because PG5 counts the calls of the first.
 vi.mock("server-only", () => ({}));
 const failingQuery = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("no database"))));
+const failingHistoryQuery = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("no database"))));
 vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () => {
   const { createCheckReads, lookupCheckTarget } = await import("@/lib/check-run/reads");
   const { getCourseById } = await import("@/lib/course/server");
@@ -88,11 +90,14 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
     lookupTarget: (...ids) => lookupCheckTarget(getCourseById, ...ids),
     readState: failingQuery,
     readAttempt: failingQuery,
+    readHistory: failingHistoryQuery,
     log: () => undefined,
   });
   return {
     readLessonCheckState: (courseId: unknown, lessonId: unknown) =>
       reads.readCheckState(getSession, courseId, lessonId),
+    readLessonAttemptHistory: (courseId: unknown, lessonId: unknown) =>
+      reads.readAttemptHistory(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
   };
 });

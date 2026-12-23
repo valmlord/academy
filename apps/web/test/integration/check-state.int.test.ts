@@ -5,6 +5,7 @@ import {
   type LiveAttemptSource,
   NO_LIVE_PROGRESS,
   readAttempt,
+  readAttemptHistory,
   readCheckState,
 } from "@/lib/progress/check-state";
 import {
@@ -28,6 +29,7 @@ import {
 } from "./progress-seed";
 
 // I-read (#101 design 7.2): the check-state and attempt reads against a migrated database.
+// I-hist (#713): the attempt history read.
 
 let database: TestDatabase | undefined;
 
@@ -527,5 +529,91 @@ describe("I-read readCheckState and readAttempt", () => {
     const view = await readCheckState(db.db, TARGET);
 
     expect(view.hasPracticeAttempt).toBe(true);
+  });
+});
+
+describe("I-hist readAttemptHistory", () => {
+  const QUIZ_ANSWER_SENTINEL = "i-hist-quiz-answer-sentinel";
+  const at = (minute: number): Date => new Date(Date.UTC(2026, 10, 10, 8, minute));
+
+  it("I-hist-1 lists finished runs newest first, numbered among every record including a quiz record and the running run, with results in lesson order and a removed check last, and serializes no grader or quiz field", async () => {
+    const db = await seeded();
+    const run1 = await insertAttempt(db.db, KEY, {
+      status: "failed",
+      startedAt: at(0),
+      included: [
+        { checkId: "removed", checkKind: "command" },
+        { checkId: "a", checkKind: "command" },
+      ],
+    });
+    await insertResult(db.db, run1, { checkId: "removed", status: "failed", costUsd: "0.5" });
+    await insertResult(db.db, run1, { checkId: "a", status: "failed", message: "off by one" });
+    const quizRecord = await insertAttempt(db.db, KEY, {
+      status: "failed",
+      startedAt: at(1),
+      included: [{ checkId: "q", checkKind: "quiz" }],
+    });
+    await db.db.insert(checkResults).values({
+      attemptId: quizRecord,
+      checkId: "q",
+      checkKind: "quiz",
+      status: "failed",
+      score: 0,
+      details: { answers: { question: [QUIZ_ANSWER_SENTINEL] } },
+    });
+    const run3 = await insertAttempt(db.db, KEY, {
+      status: "error",
+      startedAt: at(2),
+      included: [],
+    });
+    await insertAttempt(db.db, KEY, { status: "running", startedAt: at(3), included: ABC });
+
+    const view = await readAttemptHistory(db.db, TARGET);
+
+    expect(view.attempts.map(({ attemptId, number }) => ({ attemptId, number }))).toEqual([
+      { attemptId: run3, number: 3 },
+      { attemptId: run1, number: 1 },
+    ]);
+    expect(view.attempts[0]?.results).toEqual([]);
+    expect(view.attempts[1]?.results).toEqual([
+      {
+        checkId: "a",
+        title: "Check a",
+        status: "failed",
+        isCounted: true,
+        isFormatError: false,
+        message: "off by one",
+        rawError: null,
+      },
+      {
+        checkId: "removed",
+        title: null,
+        status: "failed",
+        isCounted: false,
+        isFormatError: false,
+        message: null,
+        rawError: null,
+      },
+    ]);
+    const serialized = JSON.stringify(view);
+    for (const leak of [QUIZ_ANSWER_SENTINEL, '"details"', '"answers"', '"costUsd"']) {
+      expect(serialized, `the view carries ${leak}`).not.toContain(leak);
+    }
+  });
+
+  it("I-hist-2 lists no attempt of another user or another lesson", async () => {
+    const db = await seeded();
+    await seedProgress(db.db, OTHER_KEY);
+    await finishedAttempt(db.db, OTHER_KEY, [{ checkId: "a", status: "failed" }]);
+    const otherLessonKey = { ...KEY, lessonId: "another-lesson" };
+    await seedProgress(db.db, otherLessonKey);
+    await finishedAttempt(db.db, otherLessonKey, [{ checkId: "a", status: "failed" }]);
+    const own = await finishedAttempt(db.db, KEY, [{ checkId: "a", status: "passed" }]);
+
+    const view = await readAttemptHistory(db.db, TARGET);
+
+    expect(view.attempts.map(({ attemptId, number }) => ({ attemptId, number }))).toEqual([
+      { attemptId: own, number: 1 },
+    ]);
   });
 });

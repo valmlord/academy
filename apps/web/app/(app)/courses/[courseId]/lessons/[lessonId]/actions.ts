@@ -7,6 +7,7 @@ import {
   type AttemptResult,
   type CheckStateResult,
   createCheckReads,
+  type HistoryResult,
   lookupCheckTarget,
 } from "@/lib/check-run/reads";
 import {
@@ -15,7 +16,12 @@ import {
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
 import { getCourseById, getQuizFile } from "@/lib/course/server";
-import { readAttempt, readCheckState, readPracticeLocked } from "@/lib/progress/check-state";
+import {
+  readAttempt,
+  readAttemptHistory,
+  readCheckState,
+  readPracticeLocked,
+} from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -40,7 +46,8 @@ import {
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, check start and quiz send. Each
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, attempt history read,
+// check start and quiz send. Each
 // passes the data access layer's session read in, which the logic calls first; the arguments are
 // typed unknown because a browser can send anything.
 
@@ -64,6 +71,7 @@ const checkReads = createCheckReads({
     lookupCheckTarget(getCourseById, userId, courseId, lessonId),
   readState: (target) => readCheckState(getDb(), target, { live: getCheckRunRegistry() }),
   readAttempt: (target) => readAttempt(getDb(), target, { live: getCheckRunRegistry() }),
+  readHistory: (target) => readAttemptHistory(getDb(), target),
   log: (line) => console.error(line),
 });
 
@@ -159,6 +167,13 @@ export async function readCheckAttempt(
   attemptId: unknown,
 ): Promise<AttemptResult> {
   return checkReads.readAttempt(() => getSession(), courseId, lessonId, attemptId);
+}
+
+export async function readLessonAttemptHistory(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<HistoryResult> {
+  return checkReads.readAttemptHistory(() => getSession(), courseId, lessonId);
 }
 
 export async function startLessonCheck(
