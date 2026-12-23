@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import { isNothingToRun } from "@/lib/check-bar/status-line";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
+  checkRegionHeading,
   checkResultPendingReason,
   checkRunnerErrorStatus,
   checkRunningStatus,
@@ -26,7 +27,9 @@ import {
   openResultsLabel,
   reconnectLabel,
   runChecksLabel,
+  sessionExpiredMessage,
   signInAgainFirstReason,
+  signInAgainLabel,
   startEnvironmentFirstReason,
   toEnvironmentLabel,
   waitForCheckReason,
@@ -43,6 +46,7 @@ import {
   T1,
 } from "@/test/check-bar-machine";
 import { Deferred, settle } from "@/test/terminal-machine";
+import { Notifications } from "../notifications";
 import { CheckBarPanel } from "./check-bar-panel";
 
 // CB (#416): the check bar region over a real CheckBarMachine and StatusTextGap, with fake server
@@ -64,6 +68,18 @@ vi.mock("@/lib/check-bar/machine", async (importOriginal) => {
     }),
   };
 });
+
+// Wrapped only to see that the retry outcome still reaches it (CB13); it behaves as the real one.
+vi.mock("@/components/lesson/check-state-error", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/lesson/check-state-error")>();
+  return { ...real, focusAfterCheckStateRetry: vi.fn(real.focusAfterCheckStateRetry) };
+});
+
+// Notifications, rendered beside the bar by CB44-CB48, builds its sign-in link from these.
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/courses/c1/lessons/l1",
+  useSearchParams: () => new URLSearchParams("tab=task"),
+}));
 
 // Not the defaults (150, 5), so a hard-coded default goes red.
 const GAP_MS = 300;
@@ -133,7 +149,12 @@ function renderBar({
   layout = layoutValue(),
   isStrict = false,
   readId = freshReadId(),
-}: Partial<BarProps> & { isStrict?: boolean; readId?: string } = {}): Bar {
+  withNotifications = false,
+}: Partial<BarProps> & {
+  isStrict?: boolean;
+  readId?: string;
+  withNotifications?: boolean;
+} = {}): Bar {
   const reads: Deferred<CheckStateResult>[] = [];
   const starts: Deferred<StartCheckResult>[] = [];
   const streams: FakeStream[] = [];
@@ -164,8 +185,22 @@ function renderBar({
         />
       </LessonLayoutContext>
     );
-    return isStrict ? <StrictMode>{bar}</StrictMode> : bar;
+    const page = withNotifications ? (
+      <>
+        <Notifications />
+        {bar}
+      </>
+    ) : (
+      bar
+    );
+    return isStrict ? <StrictMode>{page}</StrictMode> : page;
   };
+  if (withNotifications) {
+    // The notifications mount read finds a live session, so only the events show the alert.
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(JSON.stringify({ session: {} }), { status: 200 }),
+    );
+  }
   let current: BarProps = { initial, layout };
   const view = render(tree(current));
   return {
@@ -192,8 +227,10 @@ function lastStream(bar: Bar): FakeStream {
   return stream;
 }
 
+/** The bar's own status line: Notifications, rendered beside it, has a status container too. */
 function statusText(): string {
-  return screen.getByRole("status").textContent ?? "";
+  const bar = screen.getByRole("region", { name: checkRegionHeading });
+  return within(bar).getByRole("status").textContent ?? "";
 }
 
 function runButton(): HTMLElement {
@@ -240,6 +277,36 @@ async function toEnded(bar: Bar): Promise<void> {
 async function pressRefused(bar: Bar): Promise<void> {
   fireEvent.click(runButton());
   await answer(bar.starts, { kind: "refused", reason: "no-check-in-next-run" });
+}
+
+const UNAUTHENTICATED: CheckStateResult = { kind: "unauthenticated" };
+
+/** Another part of the page reports the session gone: Notifications shows its alert. */
+function showAlertByPlainEvent(): void {
+  act(() => {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  });
+}
+
+function alertTitle(): Element {
+  const title = screen.getByRole("alert").querySelector('[data-slot="alert-title"]');
+  if (title === null) throw new Error("the session alert has no title");
+  return title;
+}
+
+/** Records every change of the alert title's text from now on; read with `takeRecords()`. */
+function observeTitle(): MutationObserver {
+  const observer = new MutationObserver(() => undefined);
+  observer.observe(alertTitle(), { childList: true, characterData: true, subtree: true });
+  return observer;
+}
+
+function advanceFrames(count: number): void {
+  for (let frame = 0; frame < count; frame += 1) {
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+  }
 }
 
 beforeEach(() => {
@@ -433,7 +500,11 @@ describe("CheckBarPanel", () => {
     expect(built[0]?.isNothingToRun).toBe(isNothingToRun);
     expect(built[0]?.clock).toBe(browserClock);
     expect(built[0]?.reconnectAttempts).toBe(RECONNECT_ATTEMPTS);
-    expect(built[0]?.onRetryOutcome).toBe(focusAfterCheckStateRetry);
+    const onRetryOutcome = built[0]?.onRetryOutcome;
+    vi.mocked(focusAfterCheckStateRetry).mockClear();
+    act(() => onRetryOutcome?.("failed"));
+    expect(focusAfterCheckStateRetry).toHaveBeenCalledTimes(1);
+    expect(focusAfterCheckStateRetry).toHaveBeenCalledWith("failed");
   });
 
   it("CB14 keeps its machine and line when a refresh renders a new check-state read", () => {
@@ -933,5 +1004,133 @@ describe("CheckBarPanel", () => {
     expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
     advance(GAP_MS);
     expect(statusText()).toBe(lessonNotPassedStatus(0, 1));
+  });
+
+  it.each([
+    {
+      id: "CB44a",
+      request: "start answer",
+      pressAndAnswer: async (bar: Bar) => {
+        fireEvent.click(runButton());
+        await answer(bar.starts, { kind: "unauthenticated" });
+      },
+    },
+    {
+      id: "CB44b",
+      request: "refusal read",
+      pressAndAnswer: async (bar: Bar) => {
+        await pressRefused(bar);
+        await answer(bar.reads, UNAUTHENTICATED);
+      },
+    },
+  ])(
+    "$id sets the session alert shown at the press again from the second frame when the press's $request is answered 401, with the same nodes and focus",
+    async ({ pressAndAnswer }) => {
+      const bar = renderBar({ withNotifications: true });
+      await act(settle);
+      showAlertByPlainEvent();
+      const container = screen.getByRole("alert");
+      const alert = container.firstElementChild;
+      const title = alertTitle();
+      const link = screen.getByRole("link", { name: signInAgainLabel });
+      runButton().focus();
+
+      await pressAndAnswer(bar);
+      await act(settle);
+
+      expect(title.textContent).toBe("");
+      advanceFrames(1);
+      expect(title.textContent).toBe("");
+      advanceFrames(1);
+      expect(title.textContent).toBe(sessionExpiredMessage);
+      expect(container.firstElementChild).toBe(alert);
+      expect(alertTitle()).toBe(title);
+      expect(screen.getByRole("link", { name: signInAgainLabel })).toBe(link);
+      expect(runButton()).toHaveFocus();
+    },
+  );
+
+  it("CB45 shows the alert once when another part of the page brought it while the start was pending", async () => {
+    const bar = renderBar({ withNotifications: true });
+    await act(settle);
+    fireEvent.click(runButton());
+    showAlertByPlainEvent();
+    const alert = screen.getByRole("alert").firstElementChild;
+    const observer = observeTitle();
+
+    await answer(bar.starts, { kind: "unauthenticated" });
+    await act(settle);
+    advanceFrames(2);
+
+    expect(observer.takeRecords()).toEqual([]);
+    expect(screen.getByRole("alert").firstElementChild).toBe(alert);
+    expect(alertTitle().textContent).toBe(sessionExpiredMessage);
+  });
+
+  it("CB46 leaves the alert alone when the expiry set a new summary 3 that answers the pending start", async () => {
+    const attaches: ((attemptId: string) => void)[] = [];
+    const layout = layoutValue({ setAttachCheckRun: (attach) => attaches.push(attach) });
+    const bar = renderBar({ withNotifications: true, layout });
+    await act(settle);
+    showAlertByPlainEvent();
+    fireEvent.click(runButton());
+    act(() => attaches.at(-1)?.("a1"));
+    act(() => lastStream(bar).refuse(401));
+    await act(settle);
+    const observer = observeTitle();
+
+    await answer(bar.starts, { kind: "unauthenticated" });
+    await act(settle);
+    advanceFrames(2);
+    advance(GAP_MS);
+
+    expect(observer.takeRecords()).toEqual([]);
+    expect(statusText()).toBe(checkStreamFailedStatus);
+  });
+
+  it("CB47 sets the alert again for a retry read answered 401 when the line already held summary 3", async () => {
+    const retries: (() => void)[] = [];
+    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const bar = renderBar({ initial: { kind: "failed" }, layout, withNotifications: true });
+    fireEvent.click(runButton());
+    await answer(bar.starts, { kind: "started", attemptId: "a1" });
+    await answer(bar.reads, { kind: "failed" });
+    toNotFound(bar);
+    expect(statusText()).toBe(checkStreamFailedStatus);
+    await act(settle);
+    showAlertByPlainEvent();
+    const alert = screen.getByRole("alert").firstElementChild;
+    const title = alertTitle();
+    const link = screen.getByRole("link", { name: signInAgainLabel });
+
+    act(() => retries.at(-1)?.());
+    await answer(bar.reads, UNAUTHENTICATED);
+    await act(settle);
+
+    expect(title.textContent).toBe("");
+    advanceFrames(2);
+    expect(title.textContent).toBe(sessionExpiredMessage);
+    expect(screen.getByRole("alert").firstElementChild).toBe(alert);
+    expect(alertTitle()).toBe(title);
+    expect(screen.getByRole("link", { name: signInAgainLabel })).toBe(link);
+  });
+
+  it("CB48 keeps the reading of the retry press the machine took, not of a later press it ignored", async () => {
+    const retries: (() => void)[] = [];
+    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const bar = renderBar({ initial: { kind: "failed" }, layout, withNotifications: true });
+    await act(settle);
+    act(() => retries.at(-1)?.());
+    showAlertByPlainEvent();
+    act(() => retries.at(-1)?.());
+    expect(bar.reads).toHaveLength(1);
+    const observer = observeTitle();
+
+    await answer(bar.reads, UNAUTHENTICATED);
+    await act(settle);
+    advanceFrames(2);
+
+    expect(observer.takeRecords()).toEqual([]);
+    expect(alertTitle().textContent).toBe(sessionExpiredMessage);
   });
 });

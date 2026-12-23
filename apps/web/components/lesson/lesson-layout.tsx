@@ -53,6 +53,8 @@ const DEFAULT_SPLIT_PERCENT = 50;
 const PANE_MIN_REM = 20;
 // Until the layout is measured after mount, the separator announces the A8 limits.
 const UNMEASURED_RANGE: SplitRange = { min: 25, max: 75 };
+// The check bar region: check-bar-panel.tsx renders it with this class, and globals.css lays it out by it.
+const CHECK_BAR_SELECTOR = ":scope > .check-bar";
 
 /** The same-valued tab inside the switch of the pane `pane` (proto.js: the twin of the tab just used). */
 function twinTab(pane: LessonPane): HTMLElement | null {
@@ -146,6 +148,22 @@ function measuredRange(root: HTMLElement): SplitRange {
   );
 }
 
+/**
+ * At 30rem of height and less the page scrolls as one document and the root grows with the shown pane (globals.css),
+ * so content that grows above the check bar pushes a focused control of the bar down. Browsers do not scroll after a
+ * focused element; scroll anchoring kept it in place when the page was scrolled past the top bar and lost it at
+ * 640x480 and 900x480 with the page at its top (#447). A control the resize left outside the viewport is scrolled
+ * back by the least amount; one still inside it is left alone.
+ */
+function keepFocusedCheckInView(root: HTMLElement): void {
+  const focused = document.activeElement;
+  const checkBar = root.querySelector(CHECK_BAR_SELECTOR);
+  if (focused === null || checkBar === null || !checkBar.contains(focused)) return;
+  const box = focused.getBoundingClientRect();
+  if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+  focused.scrollIntoView({ block: "nearest" });
+}
+
 /** The pane a `SHOW_PANE_EVENT` names, or null for any detail that names none. */
 function shownPaneOf(event: Event): LessonPane | null {
   if (!(event instanceof CustomEvent)) return null;
@@ -184,7 +202,8 @@ export function LessonLayout({
   }, [showPane]);
 
   // A window resize changes the limits; a value outside them is clamped, and a clamped value that is no preset
-  // makes the next click go to 50 (split.ts nextPreset).
+  // makes the next click go to 50 (split.ts nextPreset). At 30rem of height and less the root also resizes with the
+  // shown pane's content, which can push a focused check control out of view.
   useEffect(() => {
     const root = rootRef.current;
     if (root === null) return;
@@ -194,6 +213,7 @@ export function LessonLayout({
         current.min === next.min && current.max === next.max ? current : next,
       );
       setSplit((value) => clampSplit(value, next));
+      keepFocusedCheckInView(root);
     });
     observer.observe(root);
     return () => observer.disconnect();
