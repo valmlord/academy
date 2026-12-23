@@ -6,7 +6,11 @@
 # nor the caller's shell can change the project, a tag or a port.
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--handover] [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
-# over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
+# over, or when a Docker listing fails. Before the preflight the run claims its slot with the link
+# /tmp/academy-isolated-stack-<uid>-<run>.lock (stack-claim.sh). A second run of the slot, of this version or later,
+# stops with `<PREFIX> STOP <run> is claimed by <record>`. A claim whose process is gone is taken over, except when a
+# run that was taking it over was itself killed: then the STOP message names the claim and the reclaim token to
+# remove. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable, course-states and frame-states specs
 # between a record of the course root and its restore, then the lesson_progress and attempts restore (progress-restore),
@@ -101,9 +105,29 @@ readonly T31_TRANSCRIPTS_VOLUME=${PROJECT}_transcripts
 readonly T31_IMAGES=("academy-web:$TAG" "academy-workspace-service:$TAG")
 readonly MANAGED=(--filter label=academy.workspace.managed=true --filter "label=academy.workspace.instance=$INSTANCE")
 
-# Preflight, fail closed, before mktemp, openssl and the trap: a refusal creates nothing and removes nothing, so
-# leftovers of an earlier run (or a planted object) are never taken for this run's own. One reference per listing:
-# `docker image ls` accepts at most one.
+# By $root, not by $0: a relative $0 no longer resolves after the cd above.
+. "$root/services/workspace/test/manual/stack-claim.sh"
+# Machine-wide, not per worktree: the Docker objects of a slot are machine-wide too.
+readonly CLAIM_DIR=/tmp
+# Docker's default stop grace (`docker stop -t 10`). The children here are compose, pnpm and Playwright, which stop on
+# TERM within seconds; a longer bound would only delay a run that is already being killed.
+readonly CHILD_GRACE_SECONDS=10
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)
+if ! stack_claim "$CLAIM_DIR" "$run" "branch=$branch worktree=$root"; then
+  echo "$PREFIX STOP $STACK_CLAIM_ERROR"
+  exit 1
+fi
+if [ -n "$STACK_CLAIM_RECLAIMED" ]; then
+  echo "$PREFIX OK slot claim taken over from a dead run: $STACK_CLAIM_RECLAIMED"
+fi
+# Children first, claim last: the slot stays claimed until the run's own commands have stopped. The trap keeps the
+# status of the exit that fired it.
+trap 'stack_stop_children "$CHILD_GRACE_SECONDS" || echo "$PREFIX WARN $STACK_CLAIM_ERROR"
+stack_release || echo "$PREFIX WARN slot claim $STACK_CLAIM_PATH not released"' EXIT
+
+# Preflight, fail closed, after the slot claim and before mktemp, openssl and the teardown trap: a refusal creates
+# nothing and removes nothing, so leftovers of an earlier run (or a planted object) are never taken for this run's
+# own. One reference per listing: `docker image ls` accepts at most one.
 for kind in ps volume network; do
   for label in "com.docker.compose.project=$PROJECT" "academy.workspace.instance=$INSTANCE"; do
     case $kind in
@@ -292,6 +316,11 @@ teardown() {
     echo "$PREFIX TEARDOWN FAIL $*"
     failed=1
   }
+  # First: every later step (down, image rm) would otherwise race a still running `up --build` or e2e suite.
+  stack_stop_children "$CHILD_GRACE_SECONDS" || {
+    tfail "$STACK_CLAIM_ERROR"
+    pgrep -l -P $$
+  }
   if [ -n "$stack_started" ]; then
     api delete "$PROBE_USER" >/dev/null || tfail "delete of the $PROBE_USER workspace through the API"
   fi
@@ -380,6 +409,14 @@ teardown() {
       fi
     done <<<"$owner_containers"
   fi
+  # Released even after a surviving child: once $$ exits the claim is stale and taken over anyway, and the red result
+  # is the signal.
+  stack_release
+  case $? in
+    0) ;;
+    1) tfail "slot claim $STACK_CLAIM_PATH is no longer this run's" ;;
+    *) tfail "release of the slot claim $STACK_CLAIM_PATH" ;;
+  esac
   if [ "$rc" -ne 0 ] || [ "$status" -ne 0 ] || [ "$failed" -ne 0 ]; then
     echo "$PREFIX RESULT FAIL (run rc=$rc, check status=$status, teardown failed=$failed)"
     exit 1
@@ -595,6 +632,7 @@ run_e2e_stages() {
     status=1
   fi
 }
+# Replaces the claim trap: teardown stops the children and releases the claim itself.
 trap teardown EXIT
 
 # Guard every file set before any up, including the COMPOSE_FILE form check-image-migrations.sh uses.

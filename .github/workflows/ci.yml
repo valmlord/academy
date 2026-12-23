@@ -39,6 +39,8 @@ jobs:
       - run: pnpm build
       - name: the build traced nothing from course/
         run: bash apps/web/scripts/check-build-course.sh
+      - name: one isolated-stack run per slot
+        run: bash services/workspace/test/manual/stack-claim.test.sh
       - name: fail if the build changed tracked files
         run: |
           changes=$(git status --porcelain)
