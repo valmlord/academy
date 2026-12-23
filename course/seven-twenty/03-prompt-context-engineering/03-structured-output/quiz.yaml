@@ -18,16 +18,18 @@ questions:
       `jsonSchemaOutputFormat()` преобразует схему: убирает `minimum` и переносит его в описание поля, но,
       в отличие от `zodOutputFormat()`, "it doesn't validate the response, so it doesn't catch violations
       of constraints not supported by the API, such as `minimum`." Отсюда возраст 16 в базе. С
-      `{ transform: false }` схема уйдёт как есть, а "If you use an unsupported feature, you'll receive a
-      400 error with details." `strict: true` относится к определению инструмента (strict tool use), и
-      ограничение, которое API не поддерживает, оно тоже не проверит. Правило в промпте с примерами
-      гарантии не даёт. Остаётся проверить разобранный ответ в коде.
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      `{ transform: false }` схема уйдёт как есть, а в списке "These features return a 400 error with
+      details" стоят "Numerical constraints (such as `minimum`, `maximum`, `multipleOf`)". `strict: true`
+      относится к определению инструмента (strict tool use), и ограничение, которое API не поддерживает,
+      оно тоже не проверит. Правило в промпте с примерами гарантии не даёт. Остаётся проверить
+      разобранный ответ в коде.
+      Источник: Using a raw JSON schema, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema; Schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
 
   - id: ccd-so-enum-casing
     type: single
     prompt: |
-      A `switch` over a structured-output field expects `"APPROVED"` and sometimes gets `"Approved"`.
+      A `switch` over a structured-output field on Sonnet 5.5 expects `"APPROVED"` and sometimes gets
+      `"Approved"`.
 
       What is the fix?
     options:
@@ -41,15 +43,18 @@ questions:
       при этом "completes normally, with no error and no special `stop_reason`", и документация советует:
       "Compare enum values case-insensitively, and avoid enum values that differ only in capitalization."
       `const` подпадает под ту же оговорку. Повтор до совпадения регистра тратит запросы на то, что код
-      решает одним сравнением. Prefill с JSON outputs несовместим: "Prefilling is incompatible with JSON
-      outputs".
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      решает одним сравнением. Prefill регистр не нормализует, это
+      по-прежнему работа кода; к тому же страница Structured outputs отдельно пишет: "You can't prefill
+      Claude's response in a request that uses JSON outputs." Так ведут себя модели 5.5 и ранее, в том числе Sonnet 5.5; на
+      Opus 5.6 и Sonnet 5.6 `enum` и `const` выдаются в точности как в схеме ("which the output matches
+      exactly").
+      Источник: Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
 
   - id: ccd-so-invalid-outputs
     type: multiple
     prompt: |
-      With `output_config.format`, which TWO responses carry a `stop_reason` that tells your code the body
-      might not match the schema? Select TWO.
+      On Sonnet 5.5, with `output_config.format`, which TWO responses carry a `stop_reason` that tells your
+      code the body might not match the schema? Select TWO.
     options:
       - { id: a, text: "A response with an enum value that differs from the schema only in letter case" }
       - { id: b, text: "A response that declines the request on safety grounds" }
@@ -57,15 +62,18 @@ questions:
       - { id: d, text: "A response cut off by the output token limit" }
     correct: [b, d]
     explanation: |
-      Раздел Invalid outputs называет два случая, и у каждого свой `stop_reason`. Отказ: "The response has
-      `stop_reason: "refusal"`" и "The output might not match your schema because the refusal message
-      takes precedence over schema constraints." Лимит токенов: "The response has `stop_reason:
-      "max_tokens"`" и "The output might be incomplete and not match your schema." Значение `enum` в
-      другом регистре схеме тоже не соответствует, но `stop_reason` об этом не скажет: "The response
-      completes normally, with no error and no special `stop_reason`." Такое значение ловят сравнением без
-      учёта регистра. Кэш хранит префикс промпта, а не ответ: "Prompt caching covers the full prefix:
-      `tools`, `system`, and `messages`", поэтому на `stop_reason` и на соответствие схеме он не влияет.
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Страница Troubleshooting называет для таких случаев свой `stop_reason`. Отказ: "The response has a
+      200 status code and `stop_reason: "refusal"`" и "The output might not match your schema, because the
+      refusal message takes precedence over schema constraints." Лимит токенов: "A response that is cut
+      off this way has `stop_reason: "max_tokens"`" и "Its output might be short, empty, or incomplete,
+      and not match your schema." Значение `enum` в другом регистре на моделях 5.5 и ранее схеме тоже не
+      соответствует, но `stop_reason` об этом не скажет: "The response completes normally, with no error
+      and no special `stop_reason`." Такое значение ловят сравнением без учёта регистра. Кэш хранит
+      префикс промпта, а не ответ: "Prompt caching covers the full prefix: `tools`, `system`, and
+      `messages`", поэтому на `stop_reason` и на соответствие схеме он не влияет. На Opus 5.6 и Sonnet 5.6
+      есть и третий сигнал, `stop_reason: "schema_enforcement_failed"`, но модели 5.5 и ранее его не
+      возвращают: "These models don't return `schema_enforcement_failed`."
+      Источник: Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 
   - id: ccd-so-first-colon
     type: single
@@ -121,8 +129,9 @@ questions:
     correct: [b]
     explanation: |
       Это пример со страницы Strict tool use: "Without strict mode, Claude might provide `passengers:
-      "two"` or `passengers: "2"`. With `strict: true`, the response always contains `passengers: 2`."
-      Описание типа в тексте инструмента остаётся подсказкой, а "Without strict mode, Claude might return
+      "two"` or `passengers: "2"`. With `strict: true`, the response contains `passengers: 2`." Гарантия
+      действует, когда ответ остановился на вызове: "Strict tool use guarantees type-safe parameters when
+      the stop reason is `tool_use`." Описание типа в тексте инструмента остаётся подсказкой, а "Without strict mode, Claude might return
       incompatible types". `tool_choice` заставляет вызвать инструмент, но не проверяет его входные
       данные, а `effort` меняет глубину рассуждения, а не схему.
       Источник: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
@@ -144,7 +153,7 @@ questions:
       "In the Python SDK (v1.0 and later), a schema dictionary passed as `output_format={...}` raises a
       `TypeError`. Use `output_config` instead. A Pydantic model passed as `output_format=Model` to
       `parse()` or `stream()` works with no change". Старое имя в API устарело: "To use it anyway, add the
-      `structured-outputs-2025-11-13` beta header. Without it, the API returns a 400 error." `TypeError`
+      `structured-outputs-2025-11-13` beta header. Without that header, the API returns a 400 error." `TypeError`
       возникает в SDK до отправки и повторяется при каждом вызове, а схема в system prompt теряет
       гарантию соответствия.
       Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
@@ -168,4 +177,4 @@ questions:
       экрана, и повтор до JSON пропустит вредный ввод, как только экран ответит. Разбирать текст отказа
       как вердикт нельзя: при `refusal` "The output might not match your schema". `max_tokens` к отказу
       отношения не имеет.
-      Источник: Mitigate jailbreaks, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Источник: Mitigate jailbreaks, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting

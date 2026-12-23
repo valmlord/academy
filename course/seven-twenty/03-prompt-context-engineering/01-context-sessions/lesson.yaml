@@ -14,19 +14,19 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Anthropic: Effective context engineering for AI agents (context rot, субагенты, техника по форме задачи)"
     url: https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Context editing (beta, clear_tool_uses_20250919, clear_thinking_20251015, параметры)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Context editing (beta, clear_tool_uses_20250919, clear_thinking_20251015, параметры, memory tool вместе с очисткой, нет предупреждения на Opus 5.6 и Sonnet 5.6, exclude_tools)"
     url: https://platform.claude.com/docs/en/build-with-claude/context-editing
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Compaction (beta, обзор)"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Compaction on demand (beta, системные инструкции в сжатом диапазоне)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Compaction on demand (beta, системные инструкции в сжатом диапазоне, max_tokens покрывает весь вызов)"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Compaction at a token threshold (beta, trigger, instructions, pause_after_compaction)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Compaction at a token threshold (beta, trigger, instructions, pause_after_compaction, max_tokens ограничивает сводку, не меньше 16,000 на Opus 5.6)"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Best practices (/clear между задачами, после двух неудачных исправлений, после спецификации)"
     url: https://code.claude.com/docs/en/best-practices
     checkedAt: "2026-12-17"
@@ -35,10 +35,10 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Prompting best practices (новое окно вместо compaction, состояние на диске)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Memory tool (memory_20250818)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
 checks:
   - id: context-sessions-quiz
     title: "Квиз: очистка результатов инструментов, /clear и /compact, сжатие, состояние между окнами, память"

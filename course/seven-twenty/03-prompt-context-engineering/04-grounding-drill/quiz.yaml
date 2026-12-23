@@ -105,7 +105,9 @@ questions:
   - id: ccd-ground-compaction-instructions
     type: single
     prompt: |
-      After threshold compaction, the summary drops the list of open TODO ids that later turns need.
+      After threshold compaction, the summary ends normally, well under the request's `max_tokens`. It
+      drops the open TODO ids that earlier user messages listed in the visible conversation and that later
+      turns need.
 
       What is the fix?
     options:
@@ -119,8 +121,12 @@ questions:
       provided." Раз он заменяет стандартный промпт целиком, в нём перечисляют и всё остальное, что
       должна хранить сводка, а не только TODO. Меньший `trigger` (минимум 50,000) запускает то же сжатие
       раньше и чаще, и список теряется так же. `pause_after_compaction` останавливает ответ после сводки,
-      но повторная отправка без изменений сводку не меняет. `max_tokens` ограничивает ответ, а не
-      содержание сводки.
+      но повторная отправка без изменений сводку не меняет. `max_tokens` сводку тоже ограничивает: он
+      "also caps the summary. If the limit is too low, the summary can be cut off or missing, and the API
+      returns no error." Здесь же сводка закончилась нормально и далеко от лимита, так что больший
+      `max_tokens` ids в неё не добавит. Ids лежат в видимых сообщениях пользователя, а со своим
+      `instructions` модели пишут сводку "from the visible conversation alone", так что требование до них
+      дотянется.
       Источник: Compaction at a token threshold, https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
 
   - id: ccd-ground-long-context-order
@@ -158,12 +164,13 @@ questions:
       - { id: d, text: "Prefill `{`" }
     correct: [a]
     explanation: |
-      "The API returns a 400 error if citations are enabled with `output_config.format`." Страница
+      "The API returns a 400 error if you enable citations with `output_config.format`." Страница
       Citations описывает замену: ответ строками "field: value" и разбор в коде, где строки без двоеточия
       и с чужими именами пропускают, а у каждого поля проверяют значение и цитату, потому что "The API
       doesn't guarantee either." Заголовок beta конфликт не снимает. Смешать документы нельзя: "A request
-      can't mix documents that have citations enabled with documents that don't." Prefill с JSON outputs
-      несовместим: "Prefilling is incompatible with JSON outputs".
+      can't mix documents that have citations enabled with documents that don't." Prefill `{` не даёт ни
+      схемы, ни цитат, так что задачу не решает; к тому же страница Structured outputs отдельно пишет:
+      "You can't prefill Claude's response in a request that uses JSON outputs."
       Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Citations, https://platform.claude.com/docs/en/build-with-claude/citations
 
   - id: ccd-ground-citations-user-blocks
@@ -206,7 +213,8 @@ questions:
       "By default, the Messages API is stateless, so you send the full conversation history with each
       request", поэтому весь мануал оплачивается как вход в каждом запросе, и system prompt тоже входные
       токены. Message threads хранят разговор недолго: "Expect a thread to expire 5 minutes after the last
-      response that the API stored", так что "раз в день" не получится. Кэш промпта удешевляет повторное
+      response that the API stored", так что "раз в день" не получится. И даже живая цепочка счёт за вход
+      не снизит: "Threads do not change pricing or rate limits." Кэш промпта удешевляет повторное
       чтение одинакового префикса, но все 600,000 токенов всё равно идут в каждый запрос. Нужны два-три
       раздела, поэтому их и подгружают: "use these references to dynamically load data into context at
       runtime".

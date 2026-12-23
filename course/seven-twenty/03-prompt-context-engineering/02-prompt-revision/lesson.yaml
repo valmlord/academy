@@ -13,25 +13,25 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Prompting best practices (ясность и причина, примеры, XML-теги, роль в system, техники под модель, замена prefill: инструмент с enum, продолжение через сообщение user)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Using the Messages API (prefill на 4.6+, альтернативы prefill)"
     url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Increase output consistency"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency
     checkedAt: "2026-12-17"
-  - title: "Claude API: Migrating to API version 2026-10-21 (temperature, top_p, top_k убраны)"
+  - title: "Claude API: Migrating to API version 2026-10-21 (temperature, top_p, top_k убраны; модели до 4.7, например Sonnet 4.6; выход: не отправлять параметр или оставить запрос на 2023-06-01)"
     url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Mitigate jailbreaks (проверка ввода, harmlessness screen)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Define success and build evaluations (объём важнее качества, порядок оценки)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Structured outputs (схема с enum вместо prefill)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Handling stop reasons (stop_sequence)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
     checkedAt: "2026-12-17"
