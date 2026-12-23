@@ -4,6 +4,8 @@ import { Notifications } from "@/components/notifications";
 import {
   actionsMenuLabel,
   continueWorkLabel,
+  environmentRunningStatus,
+  environmentStartingStatus,
   openHereLabel,
   resetConfirmLabel,
   resetDialogTitle,
@@ -33,6 +35,7 @@ vi.mock("next/navigation", () => ({
 const RUNNING = { kind: "running", outcome: "running", isVolumeRecreated: false } as const;
 const UNAUTHENTICATED = { kind: "unauthenticated" } as const;
 const WARNING: IdleResult = { kind: "idle", warnInMs: 0, stopInMs: 240_000, warningMinutes: 5 };
+const STATUS_TEXT_GAP_MS = 150;
 
 /** Each session event's detail: the report's, or "plain" for the plain event. */
 let sessionEvents: unknown[] = [];
@@ -73,7 +76,7 @@ async function setup(): Promise<PanelActions> {
         courseHref="/courses/c1"
         reconnectAttempts={5}
         startSlowSeconds={7}
-        statusTextGapMs={150}
+        statusTextGapMs={STATUS_TEXT_GAP_MS}
       />
     </>,
   );
@@ -133,6 +136,13 @@ function observeTitle(): MutationObserver {
   const observer = new MutationObserver(() => undefined);
   observer.observe(alertTitle(), { childList: true, characterData: true, subtree: true });
   return observer;
+}
+
+/** The status bar's live text; Notifications has a status container of its own, so it is found in the pane. */
+function statusBarText(): string {
+  const pane = document.querySelector<HTMLElement>('[data-pane="environment"]');
+  if (pane === null) throw new Error("no environment pane");
+  return within(pane).getByRole("status").textContent ?? "";
 }
 
 function advanceFrames(count: number): void {
@@ -303,6 +313,28 @@ describe("the press report of the environment panel (ia.md R2)", () => {
 
     expect(sessionEvents.at(-1)).toBe("plain");
     expect(observer.takeRecords()).toEqual([]);
+  });
+
+  it("holds the status text for the gap after the alert's text is set again, not after the 401 (PR-10)", async () => {
+    // Arrange
+    const fakes = await setup();
+    await reachRunning(fakes);
+    showAlertBeforePress();
+    await pressRestart();
+    expect(statusBarText()).toBe(environmentStartingStatus);
+    vi.useFakeTimers();
+
+    // Act
+    await answer(fakes.restarts, UNAUTHENTICATED); // fake 0: hold starts, title emptied, timer armed
+    expect(alertTitle().textContent).toBe("");
+    advanceFrames(2); // fake 32: the title's text is set again
+    expect(alertTitle().textContent).toBe(sessionExpiredMessage);
+    await act(async () => vi.advanceTimersByTime(STATUS_TEXT_GAP_MS - 1)); // fake 181
+
+    // Assert
+    expect(statusBarText()).toBe(environmentStartingStatus);
+    await act(async () => vi.advanceTimersByTime(1)); // fake 182 = set + gap
+    expect(statusBarText()).toBe(environmentRunningStatus);
   });
 });
 

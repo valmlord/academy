@@ -25,7 +25,11 @@ import {
   IdleWatcher,
 } from "@/lib/environment/idle";
 import { readScreenReaderMode, writeScreenReaderMode } from "@/lib/environment/screen-reader-mode";
-import { isSessionAlertShown, reportPressSessionExpired } from "@/lib/session-expiry";
+import {
+  isSessionAlertShown,
+  reportPressSessionExpired,
+  SESSION_ALERT_SET_EVENT,
+} from "@/lib/session-expiry";
 import {
   browserClock,
   type EnvironmentActions,
@@ -138,6 +142,7 @@ export function EnvironmentPanel({
   const [barStatus, setBarStatus] = useState<TerminalStatus | null>(null);
   const isBarStatusHeld = status !== null && isStatusTextDelayed(barStatus, status);
   if (!isBarStatusHeld && barStatus !== status) setBarStatus(status);
+  const [alertSetCount, setAlertSetCount] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
   const actionsTriggerRef = useRef<HTMLButtonElement>(null);
   const machineRef = useRef<TerminalMachine | null>(null);
@@ -316,15 +321,24 @@ export function EnvironmentPanel({
     };
   }, [isRunning, actions]);
 
-  // The gap counts from the session event's dispatch, which the machine makes right before it reports the status.
-  // After a press report that sets a shown alert again, the alert's text comes back two frames after that dispatch,
-  // so the status text can come up to two frames short of the gap: Notifications exposes no moment of the set text
-  // (a follow-up of #569). A newer expired status arms it again, so the text comes later, never sooner.
+  // Only re-arms the status text gap below; the count itself is never read.
+  useEffect(() => {
+    const onAlertSet = (): void => setAlertSetCount((count) => count + 1);
+    window.addEventListener(SESSION_ALERT_SET_EVENT, onAlertSet);
+    return () => window.removeEventListener(SESSION_ALERT_SET_EVENT, onAlertSet);
+  }, []);
+
+  // ia.md R2 "Two live texts": the status text comes no sooner than the gap after the session alert's text was
+  // set. The timer starts with the hold, which covers a first show committed with the status or before it, and
+  // bounds the hold when no set follows (no Notifications in the tree, frames paused in a hidden tab). Every
+  // SESSION_ALERT_SET_EVENT during the hold starts it again, so after a re-set, whose text comes back two frames
+  // after the 401, the gap counts from that set. A newer expired status starts it again too: the text only ever
+  // comes later, never sooner.
   useEffect(() => {
     if (!isBarStatusHeld) return;
     const timer = setTimeout(() => setBarStatus(status), statusTextGapMs);
     return () => clearTimeout(timer);
-  }, [isBarStatusHeld, status, statusTextGapMs]);
+  }, [isBarStatusHeld, status, statusTextGapMs, alertSetCount]);
 
   const view = status === null ? null : statusView(status);
   const attention = view?.attention ?? null;
