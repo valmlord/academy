@@ -664,7 +664,6 @@ describe("the check rows", () => {
       initial: finishedWith("a0", runnerError("a0")),
       initialTab: "checks",
     });
-    fireEvent.click(row(CARDS));
     fireEvent.click(rawErrorButton());
     const before = rowsHtml();
 
@@ -691,8 +690,11 @@ describe("the check rows", () => {
     const latestResult = { ...runnerError("a0"), details: "the grader's message" };
     const checks = [checkOf(CARDS, { latestResult, hasPassed: true })];
     renderPage({ initial: withChecks(finishedState("a0"), checks), initialTab: "checks" });
-    expect(row(CARDS)).toHaveAttribute("aria-expanded", "false");
-    expect(panelOf(row(CARDS))).not.toBeVisible();
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+    expect(panelOf(row(CARDS)), "on load").toBeVisible();
+    fireEvent.click(row(CARDS));
+    expect(row(CARDS), "after a press").toHaveAttribute("aria-expanded", "false");
+    expect(panelOf(row(CARDS)), "after a press").not.toBeVisible();
 
     fireEvent.click(row(CARDS));
 
@@ -721,8 +723,6 @@ describe("the check rows", () => {
     const latestResult = { ...runnerError("a0", rawError), details };
     renderPage({ initial: finishedWith("a0", latestResult), initialTab: "checks" });
 
-    fireEvent.click(row(CARDS));
-
     const panel = panelOf(row(CARDS));
     expect(Array.from(panel.querySelectorAll("pre")).map((pre) => pre.textContent)).toEqual([
       details,
@@ -747,7 +747,6 @@ describe("the check rows", () => {
     const state = runningState("a1", { checks: [runningRow(CARDS)] });
     const page = renderPage({ initial: withChecks(state, checks), initialTab: "checks" });
     act(() => lastStream(page).open());
-    fireEvent.click(row(TESTS));
     fireEvent.click(rawErrorButton());
     // Both counts wait: the clicks, the status text and Radix's tab switch leave one-shot timers,
     // and only the timers that repeat are compared.
@@ -812,7 +811,6 @@ describe("the check rows", () => {
     renderPage({ initial: withChecks(finishedState("a0"), checks), initialTab: "checks" });
 
     for (const checkId of [TESTS, CARDS]) {
-      fireEvent.click(row(checkId));
       const panel = within(panelOf(row(checkId)));
       fireEvent.click(panel.getByRole("button", { name: detailsLabel }));
     }
@@ -845,14 +843,19 @@ describe("the check rows", () => {
     const urlBefore = window.location.href;
     const lengthBefore = window.history.length;
 
-    for (const button of [() => row(CARDS), rawErrorButton]) {
+    // The row opened by itself on load, so its press closes it.
+    const presses: { button: () => HTMLElement; expanded: string }[] = [
+      { button: rawErrorButton, expanded: "true" },
+      { button: () => row(CARDS), expanded: "false" },
+    ];
+    for (const { button, expanded } of presses) {
       fireEvent.click(button());
 
       expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
         "aria-selected",
         "true",
       );
-      expect(button()).toHaveAttribute("aria-expanded", "true");
+      expect(button()).toHaveAttribute("aria-expanded", expanded);
       expect(window.location.href).toBe(urlBefore);
       expect(window.history.length, "history length").toBe(lengthBefore);
     }
@@ -1035,7 +1038,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
     },
   ])("$id moves from a removed details button to its row: $change", async (focusRow) => {
     const page = renderPage({ initial: focusRow.initial, initialTab: "checks" });
-    fireEvent.click(row(CARDS));
     rawErrorButton().focus();
 
     await focusRow.arrange(page);
@@ -1050,7 +1052,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
       initial: finishedWith("a0", runnerError("a0")),
       initialTab: "checks",
     });
-    fireEvent.click(row(CARDS));
     const details = rawErrorButton();
     fireEvent.click(details);
     details.focus();
@@ -1089,7 +1090,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
     },
   ])("$id stays on the expanded details button when $change", async ({ initial, arrange }) => {
     const page = renderPage({ initial, initialTab: "checks" });
-    fireEvent.click(row(CARDS));
     fireEvent.click(rawErrorButton());
     rawErrorButton().focus();
 
@@ -1104,7 +1104,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
       initial: finishedWith("a0", runnerError("a0")),
       initialTab: "checks",
     });
-    fireEvent.click(row(CARDS));
     row(TESTS).focus();
     // React gives focus back to an element that is still there after a commit, so the final focus
     // alone would hide a move.
@@ -1143,7 +1142,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
       initial: finishedWith("a0", runnerError("a0")),
       initialTab: "checks",
     });
-    fireEvent.click(row(CARDS));
     pressRun();
     rawErrorButton().focus();
 
@@ -1157,7 +1155,6 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
 
   it("CW-focus-7 stays on the details button when the end read is answered 401 (AC115 f)", async () => {
     const page = renderPage({ initial: runGoingWithError(), initialTab: "checks" });
-    fireEvent.click(row(CARDS));
     const details = rawErrorButton();
     details.focus();
 
@@ -1167,6 +1164,306 @@ describe("focus in an open check row (ia.md R2 item 2)", () => {
     expect(row(TESTS)).toBeInTheDocument();
     expect(row(CARDS)).toHaveTextContent(checkStatusWords.runnerError);
     expect(details).toHaveFocus();
+  });
+});
+
+interface LoadRow {
+  id: string;
+  result: string;
+  initial: CheckStateResult;
+  expanded: "true" | "false";
+}
+
+/** One cards check, finished in a0, with `fields` over the default check. */
+function loadedWith(fields: Partial<CheckView>): CheckStateResult {
+  return withChecks(finishedState("a0"), [checkOf(CARDS, fields)]);
+}
+
+function quizWith(fields: Partial<CheckView>): CheckStateResult {
+  return loadedWith({ kind: "quiz", timeoutSec: null, ...fields });
+}
+
+/** The cards row shows the result of `attemptId`, a failure, from the run's stream (B18). */
+async function streamFailure(page: Page, attemptId: string): Promise<void> {
+  pressRun();
+  await answerStart(page, { kind: "started", attemptId });
+  act(() => lastStream(page).event({ type: "result", checkId: CARDS, result: failure(attemptId) }));
+}
+
+describe("a row that opens by itself (AC132)", () => {
+  it.each<LoadRow>([
+    {
+      id: "CW-open-load-a",
+      result: "a counted failure",
+      initial: loadedWith({ latestResult: failure("a0") }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-b",
+      result: "a failure that spent the budget",
+      initial: loadedWith({ latestResult: { ...failure("a0"), isBudgetExhausted: true } }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-c",
+      result: "a counted timeout",
+      initial: loadedWith({ latestResult: { ...failure("a0"), status: "timeout" } }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-d",
+      result: "a timeout that did not count",
+      initial: loadedWith({
+        latestResult: { ...failure("a0"), status: "timeout", isCounted: false },
+      }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-e",
+      result: "a format error",
+      initial: loadedWith({
+        latestResult: { ...failure("a0"), isCounted: false, isFormatError: true },
+      }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-f",
+      result: "a runner error",
+      initial: loadedWith({ latestResult: runnerError("a0") }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-g",
+      result: "the failure that closed the check",
+      initial: loadedWith({ isClosed: true, failedCount: 10, latestResult: failure("a0") }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-h",
+      result: "a failure after a pass",
+      initial: loadedWith({ hasPassed: true, latestResult: failure("a0") }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-i",
+      result: "a runner error in the entry of a run going (B3)",
+      initial: runGoingWithError(),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-j",
+      result: "a quiz not passed",
+      initial: quizWith({ failedCount: 1, attemptLimit: 3, latestResult: failure("a0") }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-k",
+      result: "a quiz closed by its failures",
+      initial: quizWith({
+        isClosed: true,
+        failedCount: 3,
+        attemptLimit: 3,
+        latestResult: failure("a0"),
+      }),
+      expanded: "true",
+    },
+    {
+      id: "CW-open-load-l",
+      result: "no result",
+      initial: loadedWith({ latestResult: null }),
+      expanded: "false",
+    },
+    {
+      id: "CW-open-load-m",
+      result: "a pass",
+      initial: loadedWith({ latestResult: passedResult("a0") }),
+      expanded: "false",
+    },
+    {
+      id: "CW-open-load-n",
+      result: "a quiz with no answers sent",
+      initial: quizWith({ failedCount: 0, attemptLimit: 3, latestResult: null }),
+      expanded: "false",
+    },
+    {
+      id: "CW-open-load-o",
+      result: "a quiz passed",
+      initial: quizWith({ hasPassed: true, latestResult: passedResult("a0") }),
+      expanded: "false",
+    },
+  ])(
+    "$id has aria-expanded $expanded in the server HTML and after hydration with $result",
+    ({ initial, expanded }) => {
+      let serverExpanded: string | null | undefined;
+
+      const page = renderPage({
+        initial,
+        initialTab: "checks",
+        prerender: (tree) => {
+          const container = document.body.appendChild(document.createElement("div"));
+          container.innerHTML = renderToString(tree);
+          serverExpanded = container
+            .querySelector(`[data-check-row='${CARDS}']`)
+            ?.getAttribute("aria-expanded");
+          return container;
+        },
+      });
+
+      expect(serverExpanded, "in the server HTML").toBe(expanded);
+      expect(row(CARDS), "after hydration").toHaveAttribute("aria-expanded", expanded);
+      expect(page.hydrationErrors).toEqual([]);
+    },
+  );
+
+  it("CW-open-b29 takes the defaults at the first read that succeeds after an unreadable load", async () => {
+    const page = renderPage({ initial: { kind: "failed" }, initialTab: "checks" });
+
+    showBrowserTabAgain();
+    await answerRead(
+      page,
+      withChecks(finishedState("a1"), [
+        checkOf(TESTS, { latestResult: passedResult("a1") }),
+        checkOf(CARDS, { latestResult: failure("a1") }),
+      ]),
+    );
+
+    expect(row(CARDS), "the failed check").toHaveAttribute("aria-expanded", "true");
+    expect(row(TESTS), "the passed check").toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("CW-open-stream opens a row the learner closed before the run when its result is not a pass", async () => {
+    const page = renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row(CARDS));
+    expect(row(CARDS), "closed by the press").toHaveAttribute("aria-expanded", "false");
+
+    await streamFailure(page, "a1");
+
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-task-tab opens the row while the task tab is selected, shown on the return", async () => {
+    const page = renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row(CARDS));
+    expect(row(CARDS), "closed by the press").toHaveAttribute("aria-expanded", "false");
+    pressRun();
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+    selectTab("task");
+
+    act(() => lastStream(page).event({ type: "result", checkId: CARDS, result: failure("a1") }));
+    selectTab("checks");
+
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-read opens a closed row on a re-read that brings a newer failure (B9)", async () => {
+    const page = renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row(CARDS));
+    expect(row(CARDS), "closed by the press").toHaveAttribute("aria-expanded", "false");
+
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-pass never closes an open row on a pass", async () => {
+    const page = renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+
+    pressRun();
+    await answerStart(page, { kind: "started", attemptId: "a1" });
+    act(() =>
+      lastStream(page).event({ type: "result", checkId: CARDS, result: passedResult("a1") }),
+    );
+    expect(row(CARDS), "after the streamed pass").toHaveAttribute("aria-expanded", "true");
+    endRun(page);
+    await answerRead(page, finishedWith("a1", passedResult("a1")));
+
+    expect(row(CARDS), "after the end read").toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-closed keeps a closed row closed until the next result that is not a pass", async () => {
+    const page = renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+    expect(row(CARDS), "on load with no result").toHaveAttribute("aria-expanded", "false");
+    await streamFailure(page, "a1");
+    expect(row(CARDS), "after B18").toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row(CARDS));
+
+    endRun(page);
+    await answerRead(page, finishedWith("a1", failure("a1")));
+    expect(row(CARDS), "the same result read at B19").toHaveAttribute("aria-expanded", "false");
+    selectTab("task");
+    selectTab("checks");
+    expect(row(CARDS), "after a tab switch").toHaveAttribute("aria-expanded", "false");
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", failure("a1")));
+    expect(row(CARDS), "after a re-read with nothing newer (B11)").toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    pressRun();
+    await answerStart(page, { kind: "started", attemptId: "a2" });
+    act(() => lastStream(page).event({ type: "queued", checkId: CARDS }));
+    expect(row(CARDS), "after the run's start").toHaveAttribute("aria-expanded", "false");
+    act(() => lastStream(page).event({ type: "result", checkId: CARDS, result: failure("a2") }));
+
+    expect(row(CARDS), "after the next failure").toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-step keeps the rows through a same-route step change and still opens on a newer result", async () => {
+    const page = renderPage({ initial: finishedWith("a0", failure("a0")), initialTab: "checks" });
+    expect(row(CARDS), "on load").toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row(CARDS));
+    expect(row(CARDS), "closed by the press").toHaveAttribute("aria-expanded", "false");
+
+    page.refresh(finishedWith("a0", failure("a0")));
+    expect(row(CARDS), "after the step change").toHaveAttribute("aria-expanded", "false");
+    showBrowserTabAgain();
+    await answerRead(page, finishedWith("a1", failure("a1")));
+
+    expect(row(CARDS), "after a newer failure").toHaveAttribute("aria-expanded", "true");
+  });
+
+  it.each<{ id: string; place: string; focused: () => HTMLElement }>([
+    {
+      id: "CW-open-focus-a",
+      place: "the run button",
+      focused: () => screen.getByRole("button", { name: runChecksLabel }),
+    },
+    { id: "CW-open-focus-b", place: "another row's button", focused: () => row(TESTS) },
+    {
+      id: "CW-open-focus-c",
+      place: "the details button inside another row's panel",
+      focused: rawErrorButton,
+    },
+  ])("$id leaves focus on $place when a row opens by itself", ({ focused }) => {
+    const checks = [checkOf(TESTS, { latestResult: runnerError("a0") }), checkOf(CARDS)];
+    const state = runningState("a1", { checks: [runningRow(CARDS)] });
+    const page = renderPage({ initial: withChecks(state, checks), initialTab: "checks" });
+    const target = focused();
+    target.focus();
+    // React gives focus back to an element that is still there after a commit, so the final focus
+    // alone would hide a move.
+    const onRowFocus = vi.fn();
+    row(CARDS).addEventListener("focus", onRowFocus);
+
+    act(() => lastStream(page).event({ type: "result", checkId: CARDS, result: failure("a1") }));
+
+    expect(target).toHaveFocus();
+    expect(onRowFocus).not.toHaveBeenCalled();
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("CW-open-results still focuses the checks heading with a row open", () => {
+    renderPage({ initial: closedByRun("a1"), initialTab: "task" });
+
+    pressOpenResults();
+
+    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
+    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
   });
 });
 
