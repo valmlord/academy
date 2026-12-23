@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createDb, type Database, users } from "@academy/db";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { skipLinkLabel } from "../lib/copy";
 import { baseURL } from "../playwright.config";
 
 export const SESSION_COOKIE = "better-auth.session_token";
@@ -163,4 +164,18 @@ export async function waitForHydration(target: Locator, what: string): Promise<v
       (timeout) => new Promise<void>((done) => requestIdleCallback(() => done(), { timeout })),
       IDLE_WAIT_TIMEOUT_MS,
     );
+}
+
+/**
+ * Presses the skip link, the page's first Tab stop, and checks that its entry has the browser's null state: an
+ * entry made before hydration gets Next's state at hydration, and a Back to it would pass by Next's restore.
+ */
+export async function pressSkipLink(page: Page): Promise<void> {
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: skipLinkLabel })).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(
+    await page.evaluate(() => ({ hash: window.location.hash, state: window.history.state })),
+    "the skip link's entry",
+  ).toEqual({ hash: "#main", state: null });
 }
