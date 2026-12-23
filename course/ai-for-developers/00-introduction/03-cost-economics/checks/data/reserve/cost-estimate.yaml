@@ -4,9 +4,10 @@ version: 1
 check: cost-estimate
 passBar: "same tolerance as cost-estimate: numbers within max(1% of expected, $0.001); cache-miss turn and largest component exact"
 task: >-
-  Сессия d (уровень large, цены из того же снимка). Посчитайте стоимость сессии, стоимость тех же
-  токенов на уровне mid, номер хода с промахом кэша после долгой паузы, главную составляющую
-  стоимости.
+  Сессия d (уровень large, цены из того же снимка). Сессия оплачивается по API-ключу, кэш живёт
+  около 5 минут, поэтому пауза дольше 300 секунд - промах. Записи в кэш в логе нет, новый вход
+  считается по полной цене входа. Посчитайте стоимость сессии, стоимость тех же токенов на
+  уровне mid, номер хода с промахом кэша после долгой паузы, главную составляющую стоимости.
 session:
   - {"turn": 1, "tier": "large", "input_tokens": 9000, "cache_read_input_tokens": 0, "output_tokens": 470, "idle_seconds_before": 12}
   - {"turn": 2, "tier": "large", "input_tokens": 1840, "cache_read_input_tokens": 9470, "output_tokens": 497, "idle_seconds_before": 3}

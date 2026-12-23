@@ -110,9 +110,9 @@ decoys:
     note: "long test output cut with tail by the agent: no bloat"
   - id: single-correction-works
     file: transcript.md
-    lines: [[188, 190]]
+    lines: [[188, 191]]
     lookalike: polluted-session
-    note: "one correction, and it worked"
+    note: "one correction, and it worked: make test passes after it"
   - id: typo-fix-no-tests
     file: transcript.md
     lines: [[194, 196]]

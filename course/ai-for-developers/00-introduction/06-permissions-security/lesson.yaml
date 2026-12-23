@@ -12,9 +12,9 @@ workspace:
   image: academy-workspace:dev
   starter: starter
 sources:
-  - title: "Claude Code: Permissions (порядок правил, синтаксис, обходы Bash-правил)"
+  - title: "Claude Code: Permissions (порядок правил, синтаксис, Tool(*) как голое имя до 2.1.317, обходы Bash-правил; Grep в списке никогда не совпадающих правил с путём на 2026-12-23, на 2026-10-27 его там не было)"
     url: https://code.claude.com/docs/en/permissions
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Permission modes"
     url: https://code.claude.com/docs/en/permission-modes
     checkedAt: "2026-10-27"
@@ -32,7 +32,10 @@ sources:
     checkedAt: "2026-10-27"
   - title: "Claude Code: Sandboxing"
     url: https://code.claude.com/docs/en/sandboxing
-    checkedAt: "2026-10-27"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Sandbox reference (что выполняется вне песочницы, повтор без песочницы, контейнер или VM)"
+    url: https://code.claude.com/docs/en/sandbox-reference
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Best practices (акценты в CLAUDE.md и хуки)"
     url: https://code.claude.com/docs/en/best-practices
     checkedAt: "2026-10-27"
