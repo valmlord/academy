@@ -1,7 +1,8 @@
 """External tool server: line-delimited JSON-RPC 2.0 over stdin/stdout.
 
 MCP-shaped and simplified, not spec-conformant: only ``tools/list`` and ``tools/call``, no
-initialization, no ``_meta``. One JSON object per line in, one per line out.
+``_meta``. There is no handshake, as in the 2026-07-28 revision. One JSON object per line in, one
+per line out.
 """
 
 import json
