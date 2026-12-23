@@ -176,3 +176,100 @@ the final choice and Stepan accepts it with this ADR.
   #40 gives it its own public origin (a second name under the same wildcard certificate and a second proxy site
   block) with the exact `Host`/`Origin` rule of ADR-0011 item 3 as amended by #331. Until #40 does, the editor is not
   offered on such a stack.
+
+## MVP cut (#40)
+Proposed with this ADR, 2026-12-23, by #40's design (`plans/40-editor-design.md`, a working note). Items 1-7 stand
+except where a point below narrows or replaces them; each point says which.
+
+1. **Origin (item 5, the security review's choice): the second origin stays.** The same-origin alternative would run
+   code-server, its webviews and every file the agent writes as script on the platform's origin, able to read every
+   answer and call everything the learner can. On a second origin that script cannot read platform answers (the
+   platform sends no CORS headers) and Next's server actions refuse its `Origin`. Better Auth does not: its
+   `allowedHosts` trust every loopback port (`apps/web/lib/auth/options.ts:19,75`), and a body-less cross-origin
+   POST such as `/api/auth/sign-out` passes its origin check with the same-site session cookie. So web's public
+   listener refuses, before Next and Better Auth, every request other than GET and HEAD whose `Origin` is present and
+   is not the request's own origin (the terminal relay's `expectedOrigin` rule), or whose `Sec-Fetch-Site` is
+   present and is neither `same-origin` nor `none`.
+   - Loopback stacks: web's custom server opens a second listener, `EDITOR_PORT` (3001 in the container), only when
+     `EDITOR_PUBLIC_PORT` is set. A new overlay `compose.editor.yaml` sets it and publishes the port on
+     `127.0.0.1:${EDITOR_WEB_PORT:-3081}`; Compose concatenates `ports` across files, so no override tag is needed.
+     The browser reaches it as `http://<the page's loopback host>:<EDITOR_PUBLIC_PORT>`. Only the editor relay
+     answers there; Next never sees that listener's requests, and the public listener never serves an editor path.
+     Without the overlay no editor is offered and nothing listens.
+   - Stacks with `ACADEMY_PUBLIC_ORIGIN` (#331): a new optional `ACADEMY_EDITOR_ORIGIN` names the editor origin. It
+     passes the rules of `ACADEMY_PUBLIC_ORIGIN`, differs from it, and has the same labels after its first one, so
+     one wildcard certificate covers both and the two stay same-site. Unset, the Редактор tab is not offered there
+     (as #331 already says). Publishing it on the VPS (compose, host tool allowlist, a second Caddy site block, a DNS
+     record: an amendment of ADR-0014 item 1) is a follow-up issue, not #40; until then the VPS, which never names
+     `compose.editor.yaml`, publishes no editor port and `compose.vps.yaml` is unchanged.
+2. **Paths and credential (item 5).** The relay serves one lesson's editor under `/e/<courseId>/<lessonId>/`, so two
+   lessons can be open at once. The frame first loads `<prefix>__academy/open?ticket=<t>`: an editor ticket (the
+   ticket format of ADR-0011 item 3, its own HKDF info string, 30 s, single use) that also carries the page's origin.
+   The relay exchanges it for the credential cookie `academy_editor` (`HttpOnly`, `SameSite=Strict`, `Path=<prefix>`,
+   `Max-Age` up to the deadline, `Secure` on https; payload user, course, lesson, deadline and page origin, its own
+   HKDF info string), then redirects to `<prefix>`. Renewal: before the deadline the page mints a new ticket and posts
+   it to the frame, whose script exchanges it at `POST <prefix>__academy/renew`. A WebSocket is cut at its own
+   deadline and code-server reconnects with the renewed cookie (F12: its own reconnect, the page adds nothing).
+   - Every request needs a valid cookie whose course and lesson equal the prefix's; the upstream path is built from
+     the cookie alone. The relay forwards no `Cookie` header upstream, drops `Set-Cookie` and `X-Frame-Options` from
+     every upstream answer, rewrites an absolute-path `Location` under the prefix, and adds
+     `Content-Security-Policy: frame-ancestors 'self' <page origin>` to every answer (`'self'` because code-server's
+     webviews are frames inside the editor frame). `Host`/`Origin`: ADR-0011 item 3's loopback rule, or exactly
+     `ACADEMY_EDITOR_ORIGIN`; `Origin`, when present, must be the editor origin, and an upgrade or a method other than
+     GET and HEAD must carry it. The relay passes the checked host and scheme as `X-Forwarded-Host` and
+     `X-Forwarded-Proto`, so code-server's own origin check (check 7) runs on what the browser sent.
+   - Headers pass by allowlist both ways (listed in #40's design). Toward code-server never the browser's `Cookie`,
+     `Authorization`, `Forwarded` or `X-Forwarded-*`; toward the browser never `Set-Cookie`, `X-Frame-Options` or
+     `Access-Control-*`, and code-server's own `Content-Security-Policy` only with its `frame-ancestors` removed.
+   - At most 8 live upgrades per credential. Sign-out does not clear the cookie: it stays valid until its deadline,
+     at most `TERMINAL_RELAY_MAX_SECONDS` after its last renewal (residual).
+3. **Who starts code-server (item 6).** The relay calls `PUT W/editor` when it serves `__academy/open`, not a server
+   action, because Next runs server actions one at a time and a cold start would hold the terminal's ticket renewal,
+   the idle reads and every press behind it. The server action `openEditor` only reads the session and mints the
+   ticket. A failed `PUT W/editor` answers a small page whose script posts "unavailable" to the page, so "Редактор не
+   отвечает" shows at once instead of after `EDITOR_READY_TIMEOUT_SECONDS`.
+4. **Bridge program (item 4): `socat`, not a Node script.** Exact command `socat STDIO UNIX-CONNECT:/tmp/academy-editor.sock`,
+   from the image's dated apt snapshot. A Node process holds about 40 MB of resident memory per connection and the
+   workbench keeps about six (a pool of six kept-alive HTTP bridges per workspace, one per WebSocket), all inside the
+   2 GB limit; `socat` holds about 1-2 MB. The bridge stays a non-TTY exec; the service strips Docker's stream frames
+   and wraps each bridge in a socket-shaped object, because Node's HTTP client and Agent call socket methods on it.
+   Every browser request that turns into an exec is capped per workspace: at most 6 pooled HTTP bridges (closed
+   after 4 s idle), at most 8 live upgrade bridges and at most 30 upgrade opens in a rolling minute; over a cap the
+   upgrade is answered 429 and no exec is created. So one workspace holds at most 14 bridge processes.
+5. **Service upgrades (item 6).** `@fastify/websocket` closes every upgrade whose route has no `wsHandler`, and its
+   64 KiB message limit is the terminal's contract (ADR-0011 item 6). The editor's upgrades are therefore taken by a
+   dispatcher in front of the plugin's `upgrade` listener, which checks the bearer and the key itself and pipes bytes;
+   every other upgrade reaches the plugin unchanged. The dispatcher wraps every `upgrade` listener present when the
+   service is ready and is removed when its close begins. HTTP under `W/editor/proxy/*` is a Fastify route that reads
+   no body and logs no URL. `PUT W/editor` answers 204 once code-server's `/healthz` answers through a bridge; the
+   workspace lock (item 6) is held only around starting code-server, not while waiting for it. The editor's
+   connections join the service's existing stop notification, so every kind of stop closes them.
+6. **Workspace trust (item 3, the security review's choice): stays on, as A73-10.** The settings add
+   `security.workspace.trust.startupPrompt: "never"` (no modal at every load; the restricted-mode banner stays) and
+   `task.allowAutomaticTasks: "off"`. Because a `.vscode/tasks.json` with a folder-open task, written by the agent in a
+   mode that auto-approves edits, would otherwise run a command the learner never approved in the agent's own prompt.
+   The shipped settings and key bindings are copied over the user's at every code-server start, so a learner's own
+   editor settings do not persist (F12 offers none).
+7. **Pin.** code-server 4.151.0 (`code-server-4.151.0-linux-{amd64,arm64}.tar.gz`, 223,948,752 and 224,300,164 bytes),
+   under `/opt/code-server`, sha256 pinned per architecture as GitHub reports the release asset digest. code-server
+   publishes no signature, so a bump is checked against GitHub's digest and an independent download, a weaker check
+   than Node's and Claude Code's signed lists (residual). The image's layer-size budget
+   (`images/workspace/test/scan_layers.py`, 1.3 GB) is raised by #40 to the measured layer bytes of its build plus
+   150 MB, the headroom #33 left.
+8. **Memory (check 10).** Lazy start stays (item 3, A73-6). #40 measures the container's `memory.peak` and the
+   code-server process tree in its editor e2e; the cut holds while the editor scenario stays at or below 1024 MiB for
+   the code-server tree and 1280 MiB for the container, leaving at least 768 MiB of the 2 GB for the agent and builds,
+   and the container's peak pid count stays at or below 256 of its 512 (the limit counts threads). Above any of them,
+   #40 stops and the fallback of check 10 applies.
+9. **Checks before merge.** Automated in #40's e2e: 2, 4, 6, 7 (the Markdown preview on `127.0.0.1` only), 8, 10, 12,
+   16, and 1 in Playwright's Chromium, WebKit and Firefox (isolated stack) and Chromium (CI), the four keys sent by
+   `KeyboardEvent.code`. Unit or integration only: 9 (the idle stop is the existing sweep). Run once by hand and
+   recorded in the PR, each with its fallback above if it fails: 1 in real Safari and on Linux or Windows with the
+   Russian layout, 3 (only where 1 fails), 5, 7 on `localhost`, 11, 13, 14, 15. A check not run is reported as not run,
+   never as passed.
+10. **Residuals.** Cookies do not isolate by port, and a sibling name can set a cookie for the parent domain: script
+    on the editor origin (code-server, a webview) could set a cookie the platform reads (cookie tossing). Script in a
+    same-origin webview can call the workbench window's `postMessage`, so it could send fake input (keeping an
+    environment alive) or fake region keys. An extension can still be installed from a `.vsix` file in the working
+    folder (check 14: it runs as the learner, like the terminal). The integrated terminal stays reachable from menus
+    (check 13's fallback).
