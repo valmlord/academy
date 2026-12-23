@@ -9,21 +9,21 @@ prerequisites:
   - legacy-analysis
   - intro-agent-memory
 sources:
-  - title: "Claude Code: How Claude remembers your project, для Claude Code 2.1.311, проверено 2026-11-16; разделы найдены 2026-11-17 (How CLAUDE.md files load: загрузка из рабочего каталога и выше, CLAUDE.md подкаталога при чтении, записи или правке файла там, блочные HTML-комментарии вырезаются и видны через Read; Set up rules: правила без paths при запуске; Path-specific rules: загрузка при Read, Write, Edit и чтении одного файла в Bash, базовый каталог, таблица шаблонов; Rule frontmatter reference: YAML list or a comma-separated string, неразобранный YAML, paths единственное поле, frontmatter убирается; Import additional files: @path, относительные пути, четыре перехода, код не разбирается; Claude ignores the end of my subdirectory CLAUDE.md: 40 000 символов при окне 200K)"
+  - title: "Claude Code: How Claude remembers your project, для Claude Code 2.1.311, проверено 2026-11-16; разделы найдены 2026-11-17 (How CLAUDE.md files load: загрузка из рабочего каталога и выше, the directories above it, корень файловой системы пропускается (сверено 2026-12-23), CLAUDE.md подкаталога при чтении, записи или правке файла там, блочные HTML-комментарии вырезаются и видны через Read; Set up rules: правила без paths при запуске; Path-specific rules: загрузка при Read, Write, Edit и чтении одного файла в Bash, базовый каталог, таблица шаблонов; Rule frontmatter reference: YAML list or a comma-separated string, неразобранный YAML, paths единственное поле, frontmatter убирается; Import additional files: @path, относительные пути, четыре перехода, код не разбирается; Claude ignores the end of my subdirectory CLAUDE.md: 40 000 символов при окне 200K)"
     url: https://code.claude.com/docs/en/memory
-    checkedAt: "2026-11-16"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Tools reference, для Claude Code 2.1.311, проверено 2026-11-16; раздел найден 2026-11-17 (Edit tool behavior: команды Bash, которые считаются чтением одного файла, и загрузка CLAUDE.md подкаталога и правил с paths при таком чтении)"
     url: https://code.claude.com/docs/en/tools-reference
     checkedAt: "2026-11-16"
-  - title: "Claude Code: Create custom subagents, для Claude Code 2.1.311, проверено 2026-11-16; разделы найдены 2026-11-17 (Built-in subagents: Explore и Plan начинают без файлов CLAUDE.md; What loads at startup: CLAUDE.md подкаталога и подходящие правила с paths загружаются при работе с файлами там)"
+  - title: "Claude Code: Create custom subagents, для Claude Code 2.1.311, проверено 2026-11-16; разделы найдены 2026-11-17 (Built-in subagents: Explore и Plan начинают без файлов CLAUDE.md; What loads at startup: CLAUDE.md подкаталога и подходящие правила с paths загружаются при работе с файлами там; на 2026-12-23 во вкладке Explore также v2.1.349 and later ignore a project subagent that has a built-in name, только для self-hosted runner)"
     url: https://code.claude.com/docs/en/sub-agents
-    checkedAt: "2026-11-16"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Best practices, для Claude Code 2.1.311, проверено 2026-11-16; раздел найден 2026-11-17 (Give Claude a check to run: самая полезная строка в CLAUDE.md это команда проверки)"
     url: https://code.claude.com/docs/en/best-practices
     checkedAt: "2026-11-16"
-  - title: "Claude Code changelog (записи по версиям, новые сверху; новейший выпуск 2.1.326 от 16 ноября 2026)"
+  - title: "Claude Code changelog (записи по версиям, новые сверху; на 2026-11-17 новейшим был 2.1.326, на 2026-12-23 2.1.356; v2.1.349: self-hosted runner без доверия к папке игнорирует агента проекта с именем встроенного)"
     url: https://code.claude.com/docs/en/changelog
-    checkedAt: "2026-11-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Advanced setup (Verify your installation и Install a specific version: claude --version печатает номер версии и после него (Claude Code), например 2.1.89 (Claude Code))"
     url: https://code.claude.com/docs/en/setup
     checkedAt: "2026-11-17"
