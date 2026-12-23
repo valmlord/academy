@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NEXT_COOKIES_PLUGIN_ID } from "@/lib/auth/options";
 import { createSessionReader, SessionReadError } from "@/lib/session-reader";
+import { readPublicOrigin } from "@/server/public-origin";
 import { serialised } from "@/test/serialised";
 import {
   APP_HOST,
@@ -15,6 +17,7 @@ import { type TestDatabase, testDatabase } from "./db";
 const EMAIL = "learner@example.com";
 const PASSWORD = "correct horse battery";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PUBLIC_ORIGIN = "https://academy.example";
 
 let database: TestDatabase | undefined;
 
@@ -124,5 +127,49 @@ describe("I-redact: a failing session read leaks no token", () => {
     ]);
     expect(printed).not.toContain(token);
     expect(printed).not.toContain("params:");
+  });
+});
+
+describe("I-read (#649): the session read instance is the app configuration without nextCookies", () => {
+  it("the read instance has no next-cookies plugin and the app instance has it", async () => {
+    database = await testDatabase();
+    const { auth, readAuth } = testAuth(database);
+
+    const appContext = await auth.$context;
+    const readContext = await readAuth.$context;
+
+    expect(appContext.hasPlugin(NEXT_COOKIES_PLUGIN_ID)).toBe(true);
+    expect(readContext.hasPlugin(NEXT_COOKIES_PLUGIN_ID)).toBe(false);
+  });
+
+  it("the read instance reads the session the app instance signed in, and null once its row is deleted", async () => {
+    database = await testDatabase();
+    const { auth, readAuth } = testAuth(database);
+    await createCredentialUser(auth, EMAIL, PASSWORD);
+    const cookie = sessionCookieOf(await signIn(auth, EMAIL, PASSWORD));
+    const read = createSessionReader({ getSession: readAuth.api.getSession });
+
+    const signedInSession = await read(renderHeaders(cookie));
+    await database.rows(`DELETE FROM sessions`);
+    const afterDelete = await read(renderHeaders(cookie));
+
+    expect(signedInSession?.user.email).toBe(EMAIL);
+    expect(afterDelete).toBeNull();
+  });
+
+  it.each([
+    { origin: "no public origin (http)", publicOrigin: null },
+    {
+      origin: `the public origin ${PUBLIC_ORIGIN} (https)`,
+      publicOrigin: readPublicOrigin({ ACADEMY_PUBLIC_ORIGIN: PUBLIC_ORIGIN }),
+    },
+  ])("both instances name the session cookies alike with $origin", async ({ publicOrigin }) => {
+    database = await testDatabase();
+    const { auth, readAuth } = testAuth(database, publicOrigin);
+
+    const appCookies = (await auth.$context).authCookies;
+    const readCookies = (await readAuth.$context).authCookies;
+
+    expect(readCookies).toEqual(appCookies);
   });
 });

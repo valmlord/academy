@@ -1,5 +1,16 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, type Route, type TestInfo, test } from "@playwright/test";
+import { sessions } from "@academy/db";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request as PageRequest,
+  type Response as PageResponse,
+  type Route,
+  type TestInfo,
+  test,
+} from "@playwright/test";
+import { eq } from "drizzle-orm";
 import {
   cancelLabel,
   environmentPaneTabLabel,
@@ -9,12 +20,14 @@ import {
   resetConfirmLabel,
   restartEnvironmentLabel,
   screenReaderModeLabel,
+  sessionExpiredMessage,
   workspaceResetNote,
 } from "../lib/copy";
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
 import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { useOwnBucket } from "./fixtures";
+import { ACTION_TIMEOUT_MS } from "./check-run-page";
+import { credentials, SESSION_COOKIE, signInByApi, useOwnBucket, withDatabase } from "./fixtures";
 import { escapeRegExp, runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
@@ -43,6 +56,8 @@ import {
 // message prefix, and never the raw socket stream, whose colour codes xterm renders away.
 // E-keep-restart holds the restart's server action in the browser and checks that the connection is kept through
 // it (#570, AC119).
+// E-revoked-restart signs the seeded user in again in a context of its own, deletes that session's row and presses
+// restart: the answer must set no cookie and the page must stay (#649).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.describe.configure({ mode: "serial" });
@@ -479,4 +494,87 @@ test("E-keep-restart: the restart answered running keeps the panel usable while 
     await hold.release();
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }
+});
+
+class RevokedSessionSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RevokedSessionSetupError";
+  }
+}
+
+function isServerAction(request: PageRequest): boolean {
+  return request.method() === "POST" && request.headers()["next-action"] !== undefined;
+}
+
+/** Fails naming only the cookies the answers set: a value or a header list could carry a session token. */
+async function expectNoSetCookie(answers: readonly PageResponse[]): Promise<void> {
+  const names: string[] = [];
+  for (const answer of answers) {
+    for (const header of await answer.headersArray()) {
+      if (header.name.toLowerCase() === "set-cookie")
+        names.push(header.value.split("=", 1)[0] ?? "");
+    }
+  }
+  expect(
+    names.length,
+    `set-cookie on a server action answer after revocation: ${names.join(", ")}`,
+  ).toBe(0);
+}
+
+test.describe("a session revoked elsewhere", () => {
+  // A context of its own, so the storage-state session every other spec shares is never revoked.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("E-revoked-restart: a restart after the session was revoked elsewhere keeps the page and shows the session alert (#649, B35, AC117)", async ({
+    page,
+  }) => {
+    const address = await useOwnBucket(page);
+    await signInByApi(page, address, { ...credentials(), name: "seed" });
+    await openLesson(page);
+    // Armed before the revocation: an idle read or a ticket renewal can answer between the delete and the press.
+    const navigatedPaths: string[] = [];
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigatedPaths.push(new URL(frame.url()).pathname);
+    });
+    const actionAnswers: PageResponse[] = [];
+    page.on("response", (response) => {
+      if (isServerAction(response.request())) actionAnswers.push(response);
+    });
+    const cookie = (await page.context().cookies()).find((each) => each.name === SESSION_COOKIE);
+    if (cookie === undefined) {
+      throw new RevokedSessionSetupError(`no ${SESSION_COOKIE} cookie after the sign-in`);
+    }
+    const token = decodeURIComponent(cookie.value).split(".")[0] ?? "";
+    const deleted = await withDatabase((db) =>
+      db.delete(sessions).where(eq(sessions.token, token)).returning({ id: sessions.id }),
+    );
+    // Zero rows would make this the no-cookie case, which never expired a cookie.
+    expect(deleted, "E-revoked-restart arrange: the session row was deleted").toHaveLength(1);
+    const firstAnswer = page.waitForResponse(
+      (response) => isServerAction(response.request()) && new URL(response.url()).pathname === path,
+    );
+
+    await actionsTrigger(page).click();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await firstAnswer;
+
+    expect(
+      actionAnswers.length,
+      "E-revoked-restart: no server action answer was seen",
+    ).toBeGreaterThan(0);
+    await expectNoSetCookie(actionAnswers);
+    await expect(page.locator('[data-notifications] > [role="alert"]')).toContainText(
+      sessionExpiredMessage,
+      { timeout: ACTION_TIMEOUT_MS },
+    );
+    await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+    expect(navigatedPaths, "E-revoked-restart: the page went to sign-in").not.toContain("/sign-in");
+    expect(new URL(page.url()).pathname).toBe(path);
+    // The first answer can be an idle read that landed before the press; by now the restart's own answer and every
+    // answer while the status returned are collected too.
+    await expectNoSetCookie(actionAnswers);
+  });
 });
