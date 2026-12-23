@@ -182,6 +182,18 @@ export async function expectRunButtonHitAtEverySize(page: Page, state: string): 
   if (sizeBefore !== null) await page.setViewportSize(sizeBefore);
 }
 
+/**
+ * The check list neither scrolls inside itself nor ends past the window: a row word wider than its column grows the
+ * list's `scrollWidth`, because overflow is visible all the way up.
+ */
+export async function expectCheckListInsideWindow(page: Page, message: string): Promise<void> {
+  const overflow = await page.locator("ul:has(> li > [data-check-row])").evaluate((list) => ({
+    inside: list.scrollWidth - list.clientWidth,
+    isPastTheWindow: list.getBoundingClientRect().right > window.innerWidth,
+  }));
+  expect(overflow, message).toEqual({ inside: 0, isPastTheWindow: false });
+}
+
 export interface LessonTabState {
   /** The `id` of the selected lesson tab's trigger. */
   selectedTabId: string | null;
