@@ -49,15 +49,17 @@ questions:
       What is the fix?
     options:
       - { id: a, text: "Convert the scanned PDF to text before sending it" }
-      - { id: b, text: "Enable citations twice" }
+      - { id: b, text: "Upload the PDF with the Files API and send its `file_id`" }
       - { id: c, text: "Send each page of the scanned file as an `image` block with citations on" }
       - { id: d, text: "Raise `max_tokens`" }
     correct: [a]
     explanation: |
       "Claude can't cite images, so it can't cite a PDF that is a scan of a document and has no extractable
       text." Цитаты строятся по извлечённому тексту, поэтому скан сначала переводят в текст. Страницы в
-      виде блоков `image` не помогут по той же причине: "Claude can cite text but not images." Повторное
-      включение и `max_tokens` текста в скане не создают.
+      виде блоков `image` не помогут по той же причине: "Claude can cite text but not images." Files API
+      меняет только способ передачи: "You can provide PDF documents as base64-encoded data, as a URL, or
+      by `file_id`. The API extracts their text and chunks it into sentences." Извлекать из скана
+      нечего, как бы он ни пришёл, и `max_tokens` текста в нём тоже не создаёт.
       Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
 
   - id: ccd-ground-freshness
