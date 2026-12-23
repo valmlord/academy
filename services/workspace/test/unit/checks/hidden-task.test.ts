@@ -78,6 +78,18 @@ describe("the agent exec's run line (U-ht-1)", () => {
   });
 });
 
+describe("the agent's share of a short timeoutSec (U-ht-7)", () => {
+  // GNU timeout reads '0' as no limit, so a floor of 0 would leave the agent unbounded (#669). 3 is the edge where
+  // the floor already gives 1.
+  it.each([1, 2, 3])("U-ht-7: gives the agent at least 1 s when timeoutSec is %i", (timeoutSec) => {
+    const check = { ...CHECK, timeoutSec };
+
+    const line = hiddenTaskTarget(LESSON_DIR, KEY, check, SETTINGS).check.run;
+
+    expect(line).toContain("timeout -s KILL '1' '/opt/claude/bin/claude'");
+  });
+});
+
 describe("the agent exec's outcome, one test per row of #39 table 1.3 (U-ht-2)", () => {
   it("U-ht-2: row 1 gives copy-failed for exit 114, whatever the stdout", () => {
     expect(agentOutcome(first(114, FINISHED.stdout))).toBe("copy-failed");
