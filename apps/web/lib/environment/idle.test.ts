@@ -232,3 +232,105 @@ describe("IdleWatcher", () => {
     expect(w.reads).toHaveLength(1);
   });
 });
+
+// ia.md R2: continue working is a press; its activity call and the read after it are its own requests, so their 401
+// is reported as the press's. Every other read's 401 is reported as no press.
+describe("continue working answered unauthenticated (ia.md R2)", () => {
+  /** Started, the first read shows the warning, then continue working: the activity call is pending. */
+  async function toContinued(w: ReturnType<typeof watcher>): Promise<void> {
+    w.idleWatcher.start({ isHidden: false });
+    await w.answer(idle(0, 4 * MINUTE_MS));
+    w.idleWatcher.continue();
+  }
+
+  it("reports the press once and reads nothing more when the activity call answers unauthenticated (I-R1)", async () => {
+    const w = watcher();
+    await toContinued(w);
+
+    w.activities[0]?.resolve({ kind: "unauthenticated" });
+    await settle();
+    vi.advanceTimersByTime(10 * MINUTE_MS);
+
+    expect(w.sessionExpired.mock.calls).toEqual([[true]]);
+    expect(w.reads).toHaveLength(1);
+  });
+
+  it("reports the press when the read after a recorded activity answers unauthenticated (I-R2)", async () => {
+    const w = watcher();
+    await toContinued(w);
+    w.activities[0]?.resolve({ kind: "recorded" });
+    await settle();
+
+    await w.answer({ kind: "unauthenticated" });
+
+    expect(w.sessionExpired.mock.calls).toEqual([[true]]);
+  });
+
+  it.each([
+    {
+      name: "hidden before the press",
+      press: (w: ReturnType<typeof watcher>): void => {
+        w.idleWatcher.setHidden(true);
+        w.idleWatcher.continue();
+      },
+    },
+    {
+      name: "hidden while the activity call is pending",
+      press: (w: ReturnType<typeof watcher>): void => {
+        w.idleWatcher.continue();
+        w.idleWatcher.setHidden(true);
+      },
+    },
+  ])(
+    "reports the press when the activity call answers unauthenticated in a tab $name (I-R3)",
+    async ({ press }) => {
+      const w = watcher();
+      w.idleWatcher.start({ isHidden: false });
+      await w.answer(idle(0, 4 * MINUTE_MS));
+      press(w);
+
+      w.activities[0]?.resolve({ kind: "unauthenticated" });
+      await settle();
+
+      expect(w.sessionExpired.mock.calls).toEqual([[true]]);
+    },
+  );
+
+  it("reports no press for the scheduled read's 401 (I-R4)", async () => {
+    const w = watcher();
+    w.idleWatcher.start({ isHidden: false });
+    await w.answer(idle(4 * MINUTE_MS, 9 * MINUTE_MS));
+    vi.advanceTimersByTime(4 * MINUTE_MS);
+
+    await w.answer({ kind: "unauthenticated" });
+
+    expect(w.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(w.sessionExpired).not.toHaveBeenCalledWith(true);
+  });
+
+  it("reports nothing when the watcher stopped before the activity call answered unauthenticated (I-R5)", async () => {
+    const w = watcher();
+    await toContinued(w);
+
+    w.idleWatcher.stop();
+    w.activities[0]?.resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expect(w.sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("reports no press for a later scheduled read's 401 after the read that followed continue failed (I-R6)", async () => {
+    const w = watcher();
+    await toContinued(w);
+    w.activities[0]?.resolve({ kind: "recorded" });
+    await settle();
+    await w.answer({ kind: "failed" });
+    vi.advanceTimersByTime(30 * SECOND_MS);
+    expect(w.reads).toHaveLength(3);
+
+    await w.answer({ kind: "unauthenticated" });
+
+    expect(w.sessionExpired).toHaveBeenCalledTimes(1);
+    expect(w.sessionExpired).not.toHaveBeenCalledWith(true);
+  });
+});

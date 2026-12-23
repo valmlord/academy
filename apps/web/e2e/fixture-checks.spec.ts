@@ -102,7 +102,8 @@ test("K1 a check that outlasts its timeoutSec ends counted as timed out with its
   await expect(row).toContainText(checkStatusWords.timedOut);
   await expect(row).toContainText(checkTimeoutLimit("0:03"));
   await expect(row).not.toContainText(checkStatusWords.timedOutNotCounted);
-  await row.click();
+  // A timeout is not a pass, so the row opened by itself (AC132).
+  await expect(row).toHaveAttribute("aria-expanded", "true");
   const panel = page.locator(`${rowSelector} + div`);
   await expect(panel).toBeVisible();
   await expect(panel.locator("> :last-child")).toHaveText(failedAttemptsCounter(1, 3));

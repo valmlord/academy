@@ -9,6 +9,9 @@ import { SESSION_EXPIRED_EVENT } from "./terminal/state";
 // shows.
 const SESSION_ALERT_SELECTOR = '[data-notifications] > [role="alert"]';
 
+/** Notifications dispatches it each time the session alert's text is set: its first show and a re-set. */
+export const SESSION_ALERT_SET_EVENT = "academy:session-alert-set";
+
 /** The detail of a press report, a CustomEvent named SESSION_EXPIRED_EVENT. */
 export interface PressExpiryReport {
   isAlertShownAtPress: boolean;

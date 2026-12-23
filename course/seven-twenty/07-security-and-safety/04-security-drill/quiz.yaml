@@ -28,21 +28,23 @@ questions:
   - id: ccd-browser-agent-layers
     type: multiple
     prompt: |
-      A browser agent visits untrusted websites for its user and can fill in and submit forms.
+      An Agent SDK browser agent on a Linux server visits untrusted websites for its user and can
+      fill in and submit forms.
 
       Which TWO measures protect it without breaking its function? Select TWO.
     options:
-      - { id: a, text: "A PreToolUse hook that exits 2 on form submits to domains off the allowlist" }
-      - { id: b, text: "A PreToolUse hook that exits 1 on form submits to domains off the allowlist" }
+      - { id: a, text: "A PreToolUse hook that exits 2 on form submits to domains outside the user's allowlist" }
+      - { id: b, text: "A PreToolUse hook that exits 1 on form submits to domains not on the user's allowlist" }
       - { id: c, text: "Put each page's text into the system prompt, marked as untrusted web content" }
       - { id: d, text: "Screen every page with a separate classifier call before the agent acts on it" }
     correct: [a, d]
     explanation: |
-      Хук PreToolUse в коде блокирует кодом 2 отправку формы на домен вне allowlist, что бы ни
-      написала страница, а агент по-прежнему ходит по любым сайтам и заполняет формы. Отдельный
-      классификатор проверяет сторонний контент до того, как агент на него отреагирует.
-      Код выхода 1 без валидного JSON это non-blocking error: вызов продолжается, поэтому такой
-      хук ничего не блокирует. Сторонний контент передают в `tool_result`, а не в системный
+      Хук PreToolUse в коде блокирует кодом 2 отправку формы на домен вне allowlist
+      пользователя, что бы ни написала страница (если вызов не одобрит установленный мод), а
+      агент по-прежнему ходит по любым сайтам и заполняет формы. Отдельный классификатор
+      проверяет сторонний контент до того, как агент на него отреагирует. Код выхода 1 без
+      валидного JSON на Linux это non-blocking error: вызов продолжается, поэтому такой хук
+      ничего не блокирует. Сторонний контент передают в `tool_result`, а не в системный
       промпт, где модель доверяет тексту больше всего; пометка "untrusted" этого не меняет.
       Источник: Claude API Docs, Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
 
@@ -62,8 +64,10 @@ questions:
     explanation: |
       В порядке проверки SDK правила deny идут вторым шагом, до режима разрешений: совпавшее
       правило отказывает "even in `bypassPermissions` mode and when a hook returned `allow`".
-      Так же действует и deny хука. Bypass одобряет только то, что дошло до шага режима, а
-      источник правила (managed settings или нет) для этого не важен.
+      Так же действует и deny хука. Bypass одобряет только то, что дошло до шага режима, и без
+      мода источник правила для этого не важен. Managed settings решают другое: если
+      установлен мод, от них зависит, загрузится ли встроенная защита, при которой deny
+      остаётся в силе против мода не от вашей организации.
       Источник: Claude Agent SDK, Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
 
   - id: ccd-ci-keyless
@@ -106,7 +110,8 @@ questions:
       "A hook that exits with code 2 stops the tool call before permission rules are
       evaluated, so the block applies even when an allow rule would otherwise let the call
       proceed." Код 2 это blocking error сам по себе, JSON для этого не нужен, а stderr хука
-      становится причиной отказа. Ни allow, ни вопрос пользователю до вызова уже не доходят.
+      становится причиной отказа. Ни allow, ни вопрос пользователю до вызова уже не доходят,
+      если вызов не одобрит установленный мод.
       Источник: Claude Code Docs, Configure permissions, https://code.claude.com/docs/en/permissions; Claude Code Docs, Hooks reference, https://code.claude.com/docs/en/hooks
 
   - id: ccd-review-summary-injection

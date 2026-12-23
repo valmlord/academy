@@ -151,23 +151,18 @@ const MAINTENANCE_ANSWER = {
 // The extra time covers the body check before the fetch and response.text() and route.fulfill after it.
 const STUB_OUTCOME_TIMEOUT_MS = ACTION_TIMEOUT_MS + 5_000;
 
-interface OpenRow {
+interface CheckRow {
   row: Locator;
   panel: Locator;
 }
 
-/** Opens the checks tab with the results button, then the row of the lesson's command check. */
-async function openCheckRow(page: Page): Promise<OpenRow> {
+/** Opens the checks tab with the results button and finds the row of the lesson's command check. */
+async function showCheckRow(page: Page): Promise<CheckRow> {
   await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
   const rowSelector = `[data-check-row='${commandCheckId}']`;
   const row = page.locator(rowSelector);
-  const panel = page.locator(`${rowSelector} + div`);
-  // First: a missing panel counts as hidden, and the click would wait for the row until the test's timeout.
   await expect(row).toBeVisible();
-  await expect(panel).toBeHidden();
-  await row.click();
-  await expect(panel).toBeVisible();
-  return { row, panel };
+  return { row, panel: page.locator(`${rowSelector} + div`) };
 }
 
 test("E-check-fail: a failing run ends with its count, the results button and a next run (AC7, AC13)", async ({
@@ -184,7 +179,10 @@ test("E-check-fail: a failing run ends with its count, the results button and a 
   await expectRunButtonHitAtEverySize(page, "after a failing run");
 
   await page.setViewportSize({ width: 320, height: 500 });
-  const { row, panel } = await openCheckRow(page);
+  const { row, panel } = await showCheckRow(page);
+  // The failure opened the row by itself (AC132).
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
   await expect(row).toContainText(FAILED_ROW_WORD);
   await expect(panel.locator("> :last-child")).toHaveText(COUNTER);
   await expectCheckListInsideWindow(page, "the open row at 320 px (AC1)");
@@ -479,7 +477,12 @@ test("E-check-pass: the reference answers pass the command check", async ({ page
   expect(await shownTextValues(page)).toEqual([checkRunningStatus, lessonPassedStatus]);
   await expectRunButtonHitAtEverySize(page, "summary 5, the lesson passed");
   // Only here is a grader message certain: this test runs where python3 runs the grader.
-  const { row, panel } = await openCheckRow(page);
+  const { row, panel } = await showCheckRow(page);
+  // Earlier tests of this worker's user leave a result that is not a pass, which opened the row on load, and a
+  // pass never closes it (AC132), while this test run alone can find it closed. The status line already shows the passed text, so
+  // no further result can change the attribute after it is read.
+  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+  await expect(panel).toBeVisible();
   await expect(row).toContainText(checkStatusWords.passed);
   await expect(panel.locator("pre")).toHaveText(/\S/);
   await expect(panel.locator("> :last-child")).toHaveText(COUNTER);

@@ -15,13 +15,14 @@ import { Button } from "@/components/ui/button";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import type { CheckBarView } from "@/lib/check-bar/machine";
 import { isRunShown } from "@/lib/check-bar/status-line";
-import { checksEmptyText, detailsLabel } from "@/lib/copy";
+import { detailsLabel } from "@/lib/copy";
 import type { AttemptCheckView, CheckView } from "@/lib/progress/check-state";
 import { checkRowView, latestKnownResult, type RowMetaItem } from "./check-row-view";
 import type { CheckRowsState } from "./check-rows-state";
 
 // The check rows of the checks tab (design/system/README.md "Check row", proto.css `.check-list` and
 // `.check-row-*`): check-row-view.ts decides what a row says, this file draws it.
+// The attempt history reuses its raw error toggle and its no-run-yet condition.
 
 const MS_PER_SECOND = 1000;
 
@@ -43,29 +44,32 @@ export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElemen
   // Null while no run is followed. A running row meets that only before the bar's machine mounts, so
   // the page's HTML holds no time of the server's clock.
   const now = isGoing ? Date.now() : rows.runStoppedAt;
+  return (
+    <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
+      {view.state.checks
+        .filter((check) => check.isCounted)
+        .map((check) => (
+          <CheckRow
+            key={check.checkId}
+            check={check}
+            attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
+            now={now}
+            rows={rows}
+            quizHref={quizHref}
+          />
+        ))}
+    </ul>
+  );
+}
+
+/** No run started yet: the attempt history then shows its first empty form. */
+export function hasNoRunYet(view: CheckBarView): boolean {
+  if (view.state === null) return false;
   // Quiz records never become the latest finished attempt, so a result on any row also means a start.
-  const hasNoRunYet =
+  return (
     view.attemptChecks.length === 0 &&
     view.state.latestFinishedAttempt === null &&
-    view.state.checks.every((check) => !check.isCounted || check.latestResult === null);
-  return (
-    <>
-      <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
-        {view.state.checks
-          .filter((check) => check.isCounted)
-          .map((check) => (
-            <CheckRow
-              key={check.checkId}
-              check={check}
-              attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
-              now={now}
-              rows={rows}
-              quizHref={quizHref}
-            />
-          ))}
-      </ul>
-      {hasNoRunYet ? <p className="text-sm text-muted-foreground">{checksEmptyText}</p> : null}
-    </>
+    view.state.checks.every((check) => !check.isCounted || check.latestResult === null)
   );
 }
 
@@ -192,14 +196,14 @@ function MetaItem({ item }: { item: RowMetaItem }): ReactElement {
   }
 }
 
-interface RawErrorProps {
+export interface RawErrorProps {
   text: string;
   isExpanded: boolean;
   onToggle(): void;
   buttonRef: Ref<HTMLButtonElement>;
 }
 
-function RawError({ text, isExpanded, onToggle, buttonRef }: RawErrorProps): ReactElement {
+export function RawError({ text, isExpanded, onToggle, buttonRef }: RawErrorProps): ReactElement {
   const textId = useId();
   return (
     <>

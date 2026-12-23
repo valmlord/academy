@@ -142,3 +142,7 @@ Each release state is one named state (rule R6 in `ia.md`, "Before the catalog s
   in this item only, because #220 has shipped before #34, so the caption only ever meets the from-#220
   page (the until-#220 form never meets #34); the #35 and #37 items add F18.3-F18.5 and leave the module
   rows as they are.
+- **From the F39 dev issue** (#102, `ia.md` FU46): on the #525 dashboard (`frame-and-steps.md` F32), section
+  "Замечания ментора" after "Программа обучения" (`progress.md` F39), with its rows, empty text or error text,
+  in the content form only (not in the course or root error, the no-lessons Empty or loading). Tab reaches its
+  rows after the program's lesson links; `F6` to `main` is unchanged. F18.3-F18.5, when built, follow it.

@@ -8,10 +8,10 @@ questions:
 
       Which step decides whether B is really better?
     options:
-      - { id: a, text: "Ship B, since five runs of each prompt already average out all of the run noise" }
-      - { id: b, text: "Ship B if an LLM judge also prefers B's outputs in a side-by-side review" }
-      - { id: c, text: "Compare per-task B minus A differences: test their mean against its standard error" }
-      - { id: d, text: "Run an unpaired test on the 250 results per prompt, treating each run as independent" }
+      - { id: a, text: "Ship B, since five runs of each prompt are enough to average out the run noise" }
+      - { id: b, text: "Ship B if an LLM judge also prefers B's outputs in a blind side-by-side review" }
+      - { id: c, text: "Compare per-task B minus A differences and test their mean against its standard error" }
+      - { id: d, text: "Run an unpaired t-test on the 250 results per prompt, treating each run as independent" }
     correct: [c]
     explanation: |
       Статья Anthropic о статистике eval: разница в 2 пункта на 50 задачах может быть шумом,
@@ -33,9 +33,9 @@ questions:
       What is the right reading and next step?
     options:
       - { id: a, text: "Common after a swap; re-tune effort and model-specific prompt text against the suite" }
-      - { id: b, text: "Reuse the tuned effort value, since it carries over; fix only the prompt text" }
-      - { id: c, text: "Check the new model's public benchmark scores to decide whether the drop matters" }
-      - { id: d, text: "The new model is weaker on these tasks; roll back and keep the suite exactly as it is now" }
+      - { id: b, text: "Reuse the tuned effort value, since it carries over, and rewrite the prompt text" }
+      - { id: c, text: "Check the new model's public benchmarks to judge whether the drop matters" }
+      - { id: d, text: "The new model is weaker on these tasks; roll back and keep the regression suite as it is" }
     correct: [a]
     explanation: |
       Руководство по миграции велит заново прогнать подбор effort на своих eval, а не переносить
@@ -46,7 +46,7 @@ questions:
       effort подбирают заново, а не переносят. Общие бенчмарки не измеряют задачи этого
       агента. Откат читает падение как слабость новой модели, хотя она работает с промптом и
       effort, подобранными под прежнюю; сначала их подбирают заново по тому же набору.
-      Источник: Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Источник: Claude API Docs, Claude Opus 5.6 migration guide, https://platform.claude.com/docs/en/models/opus-5-6/migration-guide#recommended-changes-from-claude-opus-5-5; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 
   - id: ccd-inconsistent-labels
     type: multiple
@@ -56,17 +56,17 @@ questions:
       Which TWO steps belong in the fix plan? Select TWO.
     options:
       - { id: a, text: "Use structured outputs and add few-shot examples of borderline tickets" }
-      - { id: b, text: "Set `temperature` to 0 so that every single run returns one and the same label" }
-      - { id: c, text: "Retry each request until two consecutive runs return the same label" }
-      - { id: d, text: "Measure consistency with repeated trials per input on a golden set (pass^k)" }
+      - { id: b, text: "Set `temperature` to 0 so that repeated runs return one and the same label" }
+      - { id: c, text: "Retry each request and keep the label once a second run agrees" }
+      - { id: d, text: "Measure consistency with repeated trials per input on a golden set, as pass^k" }
     correct: [a, d]
     explanation: |
       Документация по согласованности вывода: формат фиксируют structured outputs, а примеры
       "more effective than abstract instructions". Стабильность измеряют повторными попытками
-      на golden set (pass^k). `temperature` на текущих моделях убран, а `temperature = 0`
-      "never guaranteed identical outputs". Повтор до двух совпадений прячет нестабильность и
-      не меняет её причину.
-      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      на golden set (pass^k). В версии API `2026-10-21` параметра `temperature` нет, а по
+      глоссарию "Even with temperature set to 0, the results will not be fully deterministic".
+      Повтор до двух совпадений прячет нестабильность и не меняет её причину.
+      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Glossary, https://platform.claude.com/docs/en/about-claude/glossary; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters; Anthropic, Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
 
   - id: ccd-which-layer
     type: single
@@ -76,9 +76,9 @@ questions:
       Which observation points to the integration layer rather than to the model's output?
     options:
       - { id: a, text: "An answer contradicts a fact stated in the document supplied with the request" }
-      - { id: b, text: "An ambiguous ticket gets a label that is valid in the schema but wrong for it" }
-      - { id: c, text: "A fact from 40 turns back is lost, though each request carries the full history" }
-      - { id: d, text: "Logged requests carry no `tools` array, though the agent config defines three" }
+      - { id: b, text: "An ambiguous ticket gets a label valid in the schema but wrong for it" }
+      - { id: c, text: "A fact from 40 turns back is lost, though each request has the full `messages` history" }
+      - { id: d, text: "A logged request carries no `tools` array, even though the service config defines three tools" }
     correct: [d]
     explanation: |
       Инструменты попадают к модели только через параметр `tools` запроса. Если в
@@ -97,17 +97,19 @@ questions:
       What should the app do?
     options:
       - { id: a, text: "Keep the partial text on screen and send \"please continue\" as the next turn" }
-      - { id: b, text: "Discard the partial output and reset the context, or retry on another model" }
-      - { id: c, text: "Resend the identical request, since this kind of refusal is usually transient" }
+      - { id: b, text: "Discard the partial output and reset the context, or retry the request on another model" }
+      - { id: c, text: "Resend the identical request, since this kind of refusal tends to be transient" }
       - { id: d, text: "Treat it as a dropped connection and reconnect the stream to resume output" }
     correct: [b]
     explanation: |
-      Отказ посреди потока: частичный вывод считается неполным и отбрасывается. После отказа
-      "you must reset the conversation context before continuing", иначе отказы продолжатся,
-      как здесь; другой путь - повтор на другой модели. Повтор того же запроса той же модели
+      Отказ посреди потока: частичный вывод считается неполным и отбрасывается. Документация:
+      "While it stays in the history, later requests to the same model keep getting refusals",
+      как здесь, поэтому "On a refusal, replace the partial text with a message and remove the
+      declined turn from the history". Убрать этот ход или очистить историю и значит сбросить
+      контекст; другой путь - повтор на другой модели. Повтор того же запроса той же модели
       обычно снова даёт отказ, а это не обрыв соединения: `stop_reason` пришёл в событии
       `message_delta`.
-      Источник: Claude API Docs, Handle streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback; Claude API Docs, Refusal responses, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses#continuing-after-a-refusal
 
   - id: ccd-trial-isolation
     type: multiple
@@ -117,10 +119,10 @@ questions:
 
       Which TWO steps belong in fixing the eval? Select TWO.
     options:
-      - { id: a, text: "Keep the shared directory but run the trials one after another so they cannot collide" }
-      - { id: b, text: "Start every trial from a clean environment, with no files left by earlier trials" }
+      - { id: a, text: "Keep the shared directory, but run the trials one after another so that they cannot collide" }
+      - { id: b, text: "Start every trial from a clean environment, with no files left over by earlier trials" }
       - { id: c, text: "Read transcripts of passing and failing trials to check that the graders are right" }
-      - { id: d, text: "Run more trials per task until the pass rate settles, then report the mean rate" }
+      - { id: d, text: "Run more trials per task and report the mean score once it settles" }
     correct: [b, c]
     explanation: |
       Статья Anthropic: каждая попытка изолирована и начинается с чистого окружения; общее
@@ -138,10 +140,10 @@ questions:
 
       What should the team do first?
     options:
-      - { id: a, text: "Treat it as expected: capability evals start low, and 0% is just a low start" }
+      - { id: a, text: "Treat it as expected: capability evals start low, and 0% is a normal starting point" }
       - { id: b, text: "Run 1,000 more trials to find out whether any single one of them passes" }
       - { id: c, text: "Suspect a broken task or grader, so check the reference solution and transcripts" }
-      - { id: d, text: "Add partial credit to its grader so the score shows which steps already work" }
+      - { id: d, text: "Add partial credit to its grader so the score shows which steps the agent gets right" }
     correct: [c]
     explanation: |
       Статья Anthropic: у frontier-моделей 0% на многих попытках (0% pass@100) "is most often a
@@ -161,9 +163,9 @@ questions:
       What fixes the cause?
     options:
       - { id: a, text: "Add should-not-search cases to the eval; say in the tool description when not to use it" }
-      - { id: b, text: "Add should-not-search cases to the eval; add a system prompt line saying when not to search" }
-      - { id: c, text: "Add a system prompt line saying that greetings and small talk never need a search" }
-      - { id: d, text: "Append \"only search when it is needed\" to every user message before it is sent" }
+      - { id: b, text: "Add should-not-search cases to the eval; add a system prompt line that says when not to search" }
+      - { id: c, text: "Add a system prompt instruction explaining that greetings and small talk require no search" }
+      - { id: d, text: "Append \"do not search unless it is needed\" to each user message before the model sees it" }
     correct: [a]
     explanation: |
       Статья Anthropic разбирает именно этот перекос: eval только на случаях, где поиск нужен,
@@ -183,10 +185,10 @@ questions:
 
       Which TWO choices belong in a scalable eval for it? Select TWO.
     options:
-      - { id: a, text: "Human review of every output on each release as the main grader" }
-      - { id: b, text: "An LLM yes/no grader for PHI, calibrated against human labels" }
-      - { id: c, text: "Regex checks for names, dates and record numbers as the PHI grader" }
-      - { id: d, text: "Edge cases: notes with no PHI, and identifiers in odd formats" }
+      - { id: a, text: "Human review of each output in each release, used as the main grader" }
+      - { id: b, text: "Binary LLM grader for PHI, calibrated against a set of labels from human reviewers" }
+      - { id: c, text: "Regex grading that checks notes for names, dates and record numbers as PHI" }
+      - { id: d, text: "Edge cases such as notes with no PHI at all, and record numbers in odd formats" }
     correct: [b, d]
     explanation: |
       В документации для privacy preservation приведена бинарная LLM-классификация "содержит ли
@@ -205,16 +207,16 @@ questions:
 
       What is the cause, and what is the fix?
     options:
-      - { id: a, text: "The schema uses an unsupported keyword; simplify it so the API accepts it" }
-      - { id: b, text: "A refusal; add `strict: true` so that the schema takes precedence over it" }
-      - { id: c, text: "A refusal, since refusals take precedence over the schema; handle that" }
-      - { id: d, text: "A refusal; resend the same request until a reply passes the schema" }
+      - { id: a, text: "The schema uses an unsupported keyword; simplify the schema so that the API accepts it" }
+      - { id: b, text: "A refusal; enable `strict: true` so the schema takes precedence over the refusal" }
+      - { id: c, text: "A refusal; handle it in the app, as refusals take precedence over the schema" }
+      - { id: d, text: "A refusal; resend the same request, as another reply may pass the schema" }
     correct: [c]
     explanation: |
-      Раздел Invalid outputs: при отказе ответ приходит с HTTP 200 и `stop_reason: "refusal"`,
-      и "the refusal message takes precedence over schema constraints". Схема тут ни при чём,
+      Troubleshooting structured outputs: при отказе ответ приходит с HTTP 200 и `stop_reason:
+      "refusal"`, и "the refusal message takes precedence over schema constraints". Схема тут ни при чём,
       ветку отказа обрабатывает код по `stop_reason`. Схему с неподдерживаемыми возможностями
       API отклоняет ошибкой 400 при запросе, а не ответом 200. `strict: true` относится к входу
       инструментов и отказ не отменяет: отказ важнее схемы в любом режиме. Повтор того же
       запроса той же модели обычно снова получает отказ.
-      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback

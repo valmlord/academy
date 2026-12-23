@@ -16,6 +16,7 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
+  quizOpenChecksFinishedReason,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   startEnvironmentFirstReason,
@@ -117,6 +118,22 @@ export function isNothingToRun(state: CheckStateView): boolean {
   return state.outcome === "not-passed" || (state.outcome !== "not-started" && !state.hasNextRun);
 }
 
+/**
+ * Called only where `isNothingToRun` holds, so an open counted quiz is the one open check (ia.md
+ * R1). Not on S3: a deploy can add a quiz to a lesson finished not passed, and S3 keeps
+ * `checksFinishedReason` (ia.md:227-228 tie the quiz reason to in-progress and passed only).
+ */
+function isQuizLeftOpen(state: CheckStateView): boolean {
+  if (state.outcome === "not-passed") return false;
+  return state.checks.some(
+    (check) => check.kind === "quiz" && check.isCounted && !check.hasPassed && !check.isClosed,
+  );
+}
+
+function nothingToRunReason(state: CheckStateView): string {
+  return isQuizLeftOpen(state) ? quizOpenChecksFinishedReason : checksFinishedReason;
+}
+
 /** The notes of summary 7 and of summary 5's second form, in checks.md's order. */
 function countNotes(state: CheckStateView): string[] {
   const notes: string[] = [];
@@ -178,9 +195,10 @@ function loadLine(state: CheckStateView): StatusLine {
 }
 
 /**
- * B31: summary 6 or 5 when the refusal read shows nothing to run, else summary 4: a read that shows
- * something to run or that the nothing-to-run rule could not judge (`state`), a failed read, or no
- * read at all (the type allows it).
+ * B31: summary 6, 5 or 7 (7 in the third case of checks.md "Nothing to run") when the refusal read
+ * shows nothing to run, else summary 4: a read that shows something to run or that the
+ * nothing-to-run rule could not judge (`state`), a failed read, or no read at all (the type allows
+ * it).
  */
 function refusalLine(reread: RefusalReread | undefined): StatusLine {
   return reread?.kind === "nothing-to-run" ? outcomeLine(reread.state) : RUNNER_ERROR_LINE;
@@ -218,9 +236,10 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
 }
 
 /**
- * B29 after B28: the first read that succeeds sets summary 6 or 5 when it shows nothing to run and
- * nothing else decides the line: a visibility, restore or retry read that finds no run going,
- * published from idle to idle. On every other path of a first read the line is already decided:
+ * B29 after B28: the first read that succeeds sets summary 6, 5 or 7 (7 in the third case of
+ * checks.md "Nothing to run") when it shows nothing to run and nothing else decides the line: a
+ * visibility, restore or retry read that finds no run going, published from idle to idle. On every
+ * other path of a first read the line is already decided:
  * - the refusal read (from starting) and the end read (from ending) report a status;
  * - a refusal, end, visibility or restore read that finds a run going reports `running`, and so
  *   does a retry read in idle;
@@ -264,10 +283,10 @@ function runChecksReason(input: CheckBarInput): string | null {
     RECONNECT_PHASES.has(view.phase) ||
     (view.phase === "session-expired" && view.attemptId !== null);
   if (isResultLost) return checkResultPendingReason;
-  if (view.state !== null && isNothingToRun(view.state)) return checksFinishedReason;
-  // R1 order: after checksFinishedReason (signing in would not enable the button there either),
-  // before the environment reasons: before signing in nothing else enables it, so no environment
-  // button.
+  if (view.state !== null && isNothingToRun(view.state)) return nothingToRunReason(view.state);
+  // R1 order: after the two nothing-to-run reasons (signing in would not enable the button there
+  // either), before the environment reasons: before signing in nothing else enables it, so no
+  // environment button.
   if (view.phase === "session-expired") return signInAgainFirstReason;
   if (input.environment === "starting") return environmentStartingReason;
   if (input.environment === "not-running") return startEnvironmentFirstReason;

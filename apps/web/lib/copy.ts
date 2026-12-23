@@ -525,13 +525,14 @@ export const openResultsLabel = "Открыть результаты";
 export const toEnvironmentLabel = "К окружению";
 
 // design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
-// "disabled reasons" (the seventh is environmentNotRunningReason above).
+// "disabled reasons" (the eighth is environmentNotRunningReason above).
 export const environmentStartingReason =
   "Окружение запускается, проверка станет доступна после запуска";
 export const startEnvironmentFirstReason = "Сначала запустите окружение";
 export const waitForCheckReason = "Дождитесь окончания проверки";
 export const checkResultPendingReason = "Результат проверки ещё не получен";
 export const checksFinishedReason = "Проверки завершены";
+export const quizOpenChecksFinishedReason = "Все проверки, кроме квиза, завершены";
 export const signInAgainFirstReason = "Сначала войдите снова";
 
 // design/flows/ia.md, closed set "check bar status line", summaries;
@@ -605,8 +606,26 @@ export function failedAttemptsCounter(failedCount: number, attemptLimit: number 
   return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
 }
 
-// design/pages/lesson/acceptance.md, Copy "checks empty".
+// design/pages/lesson/acceptance.md, Copy "checks empty": the attempt history's first empty form.
 export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
+
+// design/pages/lesson/acceptance.md, Copy rows "history heading" to "removed check" (#713).
+export const historyHeading = "История попыток";
+export const historyErrorHeading = "История попыток недоступна";
+export const historyEmptyText = "Попыток пока нет";
+export const historyRemovedCheckNote = "Этой проверки больше нет в уроке";
+
+export function attemptNumberLabel(attemptNumber: number): string {
+  return `№ ${attemptNumber}`;
+}
+
+export function attemptSummaryPassed(passedCount: number, resultCount: number): string {
+  return `Пройдено проверок: ${passedCount} из ${resultCount}`;
+}
+
+export function attemptSummaryNotCountedNote(notCountedCount: number): string {
+  return `Проверок с незасчитанной попыткой: ${notCountedCount}`;
+}
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).

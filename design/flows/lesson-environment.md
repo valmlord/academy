@@ -461,7 +461,7 @@ wiped): "Рабочая папка не найдена, создано ново�
 "Окружение работает" in the status text after F8.2 until the next status change (it wraps as F8 error
 states (intro) say), because silently giving the learner starter files would look like lost work with no explanation.
 "Продолжить работу" answered 401 (the session ended): F2; the warning went at the press, so F2's alert is the
-whole answer, set again when it already showed (`ia.md` R2 "A press answered 401"; not in the app until
+whole answer, set again when it already showed (`ia.md` R2 "A press answered 401"; in the app since #569,
 FU39).
 
 **Empty states:** none.
@@ -519,9 +519,8 @@ action, the dialog (if open) closes, nothing is restarted or reset, and the page
 `checks.md` F13 error states: the check bar announces "Идёт проверка", both items become `aria-disabled`
 with "Дождитесь окончания проверки", and focus returns to "Действия". The terminal connection open at the
 press was kept through the call, so the status bar and the Терминал panel show its current state at the
-answer, by the notes rule of [A456-2](#A456-2) ([A456-3](#A456-3); not in the app until FU39, today the
-connection is dropped at the press and opened again at the refusal). No new text is needed, because the
-status line already says why. Recreate or restart fails: F8 error states, whose action starts what is left
+answer, by the notes rule of [A456-2](#A456-2) ([A456-3](#A456-3); in the app since #570, FU39). No new
+text is needed, because the status line already says why. Recreate or restart fails: F8 error states, whose action starts what is left
 (the old folder, if the reset failed before it was deleted); the text does not say whether the folder was
 reset ([A108-9](#A108-9)). The session ended (the restart or the reset is answered 401): nothing is restarted
 or reset; both items become `aria-disabled` with "Сначала войдите снова" (R1) until the page is loaded
@@ -531,9 +530,9 @@ connection's current state at the answer, without its status action and without 
 or the recreated note, which ended at the press's status change ([A456-2](#A456-2)); the connection open at
 the press was kept through the call and the Терминал panel, never made busy for it, shows that same current
 state ([A456-3](#A456-3)); focus stays on "Действия" (`ia.md` R2 "A press answered 401", B37, "Two live texts
-from one 401"; not in the app until FU39). A restart or reset that succeeded and whose ticket is then
-answered 401: F9 "Session expired"; the bar keeps the text it shows ([A108-7](#A108-7)), because the
-restart or reset happened.
+from one 401"; in the app since #486, #570 and #569, FU39; the gap counted from the alert's set time since
+#718). A restart or reset that succeeded and whose ticket is then answered 401: F9 "Session expired"; the bar
+keeps the text it shows ([A108-7](#A108-7)), because the restart or reset happened.
 
 **Empty states:** none.
 
@@ -867,7 +866,8 @@ of ADR-0012 settle. Each record holds the decision's reason only. Its behaviour 
 #456: a press on the lesson page whose request is answered 401 while F2's alert already shows was silent,
 and a "Действия" item left the status bar on a false "Запускаем окружение". Decided by the orchestrator on
 Stepan's answer "по рекомендациям" (research `plans/456-research.md`, section 4, option C). The rule is stated
-once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#458, #557) and FU39.
+once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#458, #557), FU39 (#486, #570,
+#569) and #718 (the gap counted from the alert's set time), except the quiz send's report (B36, no issue).
 
 - <a id="A456-1"></a>**A456-1. Every press answered 401 is answered by F2's alert, as "Проверить" is (#444).**
   When the alert already showed at the press it is set again; when it first appeared while the press was
@@ -902,9 +902,8 @@ once in `ia.md` R2 "A press answered 401"; the app follows it after FU38 (#458, 
   The Терминал panel gets no busy state for the call: it stays as the connection makes it (`aria-busy`, the
   cursor and the keys as they were, and as they change if the connection attaches, drops or is taken over
   meanwhile); the status bar shows the press's starting text (F11.2, F11.4), as today. This keeps today's
-  pending window for the panel (not busy), with the connection kept instead of dropped (today main drops it
-  at the press, `machine.ts:562`; FU39 changes that). On success: F8.2 as today, busy until the new session
-  attaches. On a 401 (B37) or a 409 refusal (F11 error states) nothing was restarted or reset, so the status
+  pending window for the panel (not busy), with the connection kept instead of dropped (before #570 the app
+  dropped it at the press). On success: F8.2 as today, busy until the new session attaches. On a 401 (B37) or a 409 refusal (F11 error states) nothing was restarted or reset, so the status
   bar and the panel show the connection's current state at the answer, by the notes rule of
   [A456-2](#A456-2); focus is not moved. On a start failure: F8 error states, as today. Because a working
   terminal cut by a press that did nothing would lose the learner's running processes for no reason, and a

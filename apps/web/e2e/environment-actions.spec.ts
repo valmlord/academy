@@ -18,9 +18,12 @@ import {
   environmentStoppedStatus,
   paneSwitchLabel,
   resetConfirmLabel,
+  resetWorkspaceLabel,
   restartEnvironmentLabel,
   screenReaderModeLabel,
   sessionExpiredMessage,
+  signInAgainFirstReason,
+  signInAgainLabel,
   workspaceResetNote,
 } from "../lib/copy";
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
@@ -58,6 +61,8 @@ import {
 // it (#570, AC119).
 // E-revoked-restart signs the seeded user in again in a context of its own, deletes that session's row and presses
 // restart: the answer must set no cookie and the page must stay (#649).
+// E-keep-401-restart clears the cookies, holds the restart's server action and checks that its 401 keeps the
+// socket and the shell and locks the actions (#674, AC117, AC119).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.describe.configure({ mode: "serial" });
@@ -577,4 +582,155 @@ test.describe("a session revoked elsewhere", () => {
     // answer while the status returned are collected too.
     await expectNoSetCookie(actionAnswers);
   });
+});
+
+test("E-keep-401-restart: a restart answered 401 keeps the same socket and shell, locks the actions and shows the session alert (AC117, AC119, AC120)", async ({
+  page,
+  context,
+}) => {
+  await recordTerminalSockets(page);
+  await openLesson(page);
+  // A name of its own, so no variable left by an earlier test's shell can satisfy the same-shell check.
+  await runInTerminal(page, "export MARK674=old");
+  await expectOutputRow(page, 'echo "mark:$MARK674"', "mark:old");
+  await recordStatusTexts(page);
+  await recordPanelBusy(page);
+  const marked = await markLastSocket(page);
+  const attached = attachCount(page);
+  // Without a cookie the action answers 401 before any stop, so the workspace and the session row stay unchanged.
+  await context.clearCookies();
+  const hold = await holdServerActions(page);
+
+  try {
+    await actionsTrigger(page).click();
+    // Armed after the menu opened and right before the click, so the held action is the restart's.
+    hold.arm();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await expect
+      .poll(() => hold.held.length, {
+        message: "E-keep-401-restart arrange: the restart's server action was not held",
+      })
+      .toBe(1);
+    const heldAt = Date.now();
+    const restartRequest = hold.held[0]?.request();
+    if (restartRequest === undefined) {
+      throw new Error("E-keep-401-restart arrange: the held restart route is missing");
+    }
+
+    const keptDuringHold = await keptSocket(page);
+    expect(
+      keptDuringHold.readyState,
+      "E-keep-401-restart hold: the socket open at the press was closed",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptDuringHold.isMarkedLast,
+      "E-keep-401-restart hold: a new terminal socket opened",
+    ).toBe(true);
+    expect(attachCount(page), "E-keep-401-restart hold: the terminal attached again").toBe(
+      attached,
+    );
+    // The press sets the text synchronously and the hold lasts HOLD_MS, so the default timeout is enough.
+    await expect(
+      environmentStatus(page),
+      "E-keep-401-restart hold: the bar did not show the starting text",
+    ).toHaveText(new RegExp(`^${escapeRegExp(environmentStartingStatus)}`));
+    await expectOutputRow(page, "echo pending", "pending");
+    await page.waitForTimeout(Math.max(HOLD_MS - (Date.now() - heldAt), 0));
+
+    // Matched by the request object: the idle read posts to the same path with the same headers.
+    const answered = page.waitForResponse((response) => response.request() === restartRequest, {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+    await hold.release();
+    await answered;
+
+    // The lock comes first: only the page applying the restart's own 401 sets this description, so once it shows,
+    // every read below sees the state that answer left. While the call is pending the items are aria-disabled
+    // already, with another reason, so the description is what waits.
+    await actionsTrigger(page).click();
+    for (const label of [restartEnvironmentLabel, resetWorkspaceLabel]) {
+      const item = page.getByRole("menuitem", { name: label });
+      await expect(
+        item,
+        "E-keep-401-restart after: the actions are not locked by the restart's own 401",
+      ).toHaveAccessibleDescription(signInAgainFirstReason, { timeout: ACTION_TIMEOUT_MS });
+      await expect(
+        item,
+        "E-keep-401-restart after: a locked action is not aria-disabled",
+      ).toHaveAttribute("aria-disabled", "true");
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: restartEnvironmentLabel })).toBeHidden();
+
+    const keptAfterAnswer = await keptSocket(page);
+    expect(
+      keptAfterAnswer.readyState,
+      "E-keep-401-restart after: the socket open at the press was closed",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptAfterAnswer.isMarkedLast,
+      "E-keep-401-restart after: a new terminal socket opened",
+    ).toBe(true);
+    expect(keptAfterAnswer.count, "E-keep-401-restart after: a new terminal socket opened").toBe(
+      marked,
+    );
+    expect(attachCount(page), "E-keep-401-restart after: the terminal attached again").toBe(
+      attached,
+    );
+
+    // Before the shell check: the alert is an in-flow block that can change the terminal's height.
+    await expect(
+      page.locator('[data-notifications] > [role="alert"]'),
+      "E-keep-401-restart after: the session alert did not show",
+    ).toContainText(sessionExpiredMessage, { timeout: ACTION_TIMEOUT_MS });
+    await expect(
+      page.getByRole("link", { name: signInAgainLabel }),
+      "E-keep-401-restart after: the sign-in link does not lead back to the step",
+    ).toHaveAttribute("href", `/sign-in?next=${encodeURIComponent(path)}`);
+
+    // A row text not seen before, so a refit that scrolls earlier rows away cannot change its count.
+    await expectOutputRow(page, 'echo "after:$MARK674"', "after:old");
+
+    await expect(
+      environmentStatus(page),
+      "E-keep-401-restart after: the bar did not return to the running text",
+    ).toHaveText(runningStatusPattern(), { timeout: ACTION_TIMEOUT_MS });
+    const texts = await recordedStatusTexts(page);
+    expect(
+      texts.some((text) => text.includes(environmentStoppedStatus)),
+      "E-keep-401-restart after: the bar showed the stopped text",
+    ).toBe(false);
+
+    // Read again after the latest wait: a change the 401 scheduled shows only later.
+    const records = await panelRecords(page);
+    expect(
+      records.every((record) => record.busy === null && record.connection === null),
+      "E-keep-401-restart after: the terminal tab panel was busy or the frame was marked",
+    ).toBe(true);
+    const keptAtEnd = await keptSocket(page);
+    expect(
+      keptAtEnd.readyState,
+      "E-keep-401-restart after: the socket open at the press closed after the answer",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptAtEnd.isMarkedLast,
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(true);
+    expect(
+      keptAtEnd.count,
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(marked);
+    expect(
+      attachCount(page),
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(attached);
+
+    expect(
+      new URL(page.url()).pathname,
+      "E-keep-401-restart after: the page left the practice step",
+    ).toBe(path);
+  } finally {
+    await hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });

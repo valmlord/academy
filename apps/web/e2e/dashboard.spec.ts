@@ -12,6 +12,7 @@ import {
   brandName,
   darkSchemeLabel,
   durationLabel,
+  emailLabel,
   homeTitle,
   moduleNavigationLabel,
   moduleProgressLabel,
@@ -21,10 +22,12 @@ import {
   noModuleLessonsMessage,
   noPassedLessonsMessage,
   notificationsHeading,
+  passwordLabel,
   programHeading,
   progressValueText,
   sessionExpiredMessage,
   signInAgainLabel,
+  signInLabel,
   skipLinkLabel,
   startLessonLabel,
   stepNextLabel,
@@ -37,18 +40,42 @@ import { hasStep } from "../lib/lesson-steps/steps";
 import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { repoCatalog, repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { menuButton, menuDialog, sidebarLink } from "./frame";
 import {
-  boundaryPrefetchOfRootEnded,
+  AFTER_CONTENT_MS,
+  DOCUMENT_LOAD_KEY,
+  DOCUMENT_LOAD_WINDOW_MS,
+  type DocumentLoadRecord,
+  DocumentLoadRecordSchema,
+  documentLoadSummary,
+  installDocumentLoadSampler,
+  nv8Violations,
+} from "./document-load-sampler";
+import {
+  credentials,
+  pressSkipLink,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+} from "./fixtures";
+import { menuButton, menuDialog, sidebarLink } from "./frame";
+import { handoverViolations, swapSummary } from "./handover-checks";
+import {
+  HandoverRecordSchema,
+  installHandoverSampler,
+  SAMPLER_KEY,
+  SAMPLER_WINDOW_MS,
+} from "./handover-sampler";
+import {
   failFullPrefetchAtNavigation,
+  HANDOVER_READ_HOLD_MS,
   HELD_TEST_TIMEOUT_MS,
   HOLD_RELEASE_MARGIN_MS,
   holdDashboardRead,
   isNavigationRequest,
   LOADING_STATE_HOLD_MS,
 } from "./held-navigation";
-import { expectFocusKept, STAY_WINDOW_MS } from "./held-refresh";
+import { expectFocusKept, holdRefresh, STAY_WINDOW_MS } from "./held-refresh";
+import { isRequestForPath, watchRequests } from "./request-watch";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
 // exhausts the shared loopback bucket that the request-fixture specs use (Better Auth limiter, always on).
@@ -58,6 +85,26 @@ test.beforeEach(async ({ page }) => {
 });
 
 const PHONE_WIDTH = 375;
+
+// The navigation RSC requests for / only, the request NV5 says a press must not send; prefetches are not counted.
+function isHomeNavigation(request: Request): boolean {
+  return isRequestForPath("/")(request) && isNavigationRequest(request);
+}
+
+// A sampler's record is absent until its first run, so the predicate accepts no record as not done yet.
+async function readDoneRecord(page: Page, key: string, timeoutMs: number): Promise<unknown> {
+  await page.waitForFunction(
+    (recordKey) => {
+      const record: unknown = Reflect.get(window, recordKey);
+      return (
+        typeof record === "object" && record !== null && Reflect.get(record, "isDone") === true
+      );
+    },
+    key,
+    { timeout: timeoutMs },
+  );
+  return page.evaluate((recordKey): unknown => Reflect.get(window, recordKey), key);
+}
 
 function isCountedVisible(module: ModuleNode, node: LessonNode): boolean {
   return isLessonVisible(module, node) && countedCheckCount(node.lesson) >= 1;
@@ -255,13 +302,11 @@ test("main keeps focus when the dashboard replaces the loading fallback of a hel
 }) => {
   test.setTimeout(HELD_TEST_TIMEOUT_MS);
   const course = await repoCourse();
-  const prefetchEnded = boundaryPrefetchOfRootEnded(page);
   await page.goto(catalogPath(course.id));
   await waitForHydration(
     page.getByRole("link", { name: brandName }),
     "hydrated before the navigation",
   );
-  await prefetchEnded;
 
   await holdDashboardRead(page.context(), LOADING_STATE_HOLD_MS);
   const homeLink = sidebarLink(page, homeTitle);
@@ -329,6 +374,88 @@ test("the first load shows seven aria-hidden Skeletons after the h1 and the empt
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   const record: unknown = await page.evaluate((key) => Reflect.get(window, key), SKELETON_RECORD);
   expect(record).toEqual({ added: 7, exposed: 0, isEmptyStatusAfterH1: true });
+});
+
+// design/flows/ia.md NV8 on the three document loads of / it names, each with the read held so the loading state
+// shows for the whole hold. The sampler runs from the document's first frame (an init script), so a frame the
+// HTML stream paints before goto returns is in the record.
+test.describe("NV8 a document load of /", () => {
+  async function installSampler(page: Page): Promise<void> {
+    await page.addInitScript(installDocumentLoadSampler, {
+      key: DOCUMENT_LOAD_KEY,
+      windowMs: DOCUMENT_LOAD_WINDOW_MS,
+      afterContentMs: AFTER_CONTENT_MS,
+    });
+  }
+
+  async function readDocumentLoadRecord(page: Page): Promise<DocumentLoadRecord> {
+    return DocumentLoadRecordSchema.parse(
+      await readDoneRecord(
+        page,
+        DOCUMENT_LOAD_KEY,
+        DOCUMENT_LOAD_WINDOW_MS + HOLD_RELEASE_MARGIN_MS,
+      ),
+    );
+  }
+
+  // The navigation type pins which document was sampled: after a reload, the reloaded one.
+  function expectNv8(record: DocumentLoadRecord, navigationType: string): void {
+    expect(record.navigationType, "navigation type of the sampled document").toBe(navigationType);
+    expect(nv8Violations(record), documentLoadSummary(record)).toEqual([]);
+  }
+
+  test("a document load of / by goto, read held, shows seven aria-hidden Skeletons, the same elements until the content and none after it (NV8)", async ({
+    page,
+  }) => {
+    test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    await installSampler(page);
+
+    await holdDashboardRead(page.context(), HANDOVER_READ_HOLD_MS);
+    // "commit": with the stream held, when load fires depends on the hold; the record does not.
+    await page.goto("/", { waitUntil: "commit" });
+
+    expectNv8(await readDocumentLoadRecord(page), "navigate");
+  });
+
+  test("a reload of /, read held, shows seven aria-hidden Skeletons, the same elements until the content and none after it (NV8)", async ({
+    page,
+  }) => {
+    test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    await installSampler(page);
+    // The first load is not held: the cookie is set only for the reload it is meant for.
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+
+    await holdDashboardRead(page.context(), HANDOVER_READ_HOLD_MS);
+    await page.reload({ waitUntil: "commit" });
+
+    expectNv8(await readDocumentLoadRecord(page), "reload");
+  });
+
+  test.describe("signed out", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("sign-in's return to /, read held, shows seven aria-hidden Skeletons, the same elements until the content and none after it (NV8)", async ({
+      page,
+    }) => {
+      test.setTimeout(HELD_TEST_TIMEOUT_MS);
+      const { email, password } = credentials();
+      await installSampler(page);
+      // No next: sign-in returns to /.
+      await page.goto("/sign-in");
+      const submit = page.getByRole("button", { name: signInLabel });
+      await waitForHydration(submit, "sign-in form hydrated before input");
+      await page.getByLabel(emailLabel, { exact: true }).fill(email);
+      await page.getByLabel(passwordLabel, { exact: true }).fill(password);
+
+      // Right before the submit, so the sign-in page's own load was not held.
+      await holdDashboardRead(page.context(), HANDOVER_READ_HOLD_MS);
+      await submit.click();
+      await page.waitForURL((url) => url.pathname === "/", { waitUntil: "commit" });
+
+      expectNv8(await readDocumentLoadRecord(page), "navigate");
+    });
+  });
 });
 
 // #337: Next's route announcer speaks document.title, or the first h1 when the title is empty,
@@ -429,16 +556,6 @@ const FAILED_PREFETCH_WALKS: { name: string; walkOn(page: Page): Promise<Walk> }
       };
     },
   },
-  {
-    // From a document load of the catalog: a page reached from / sends no prefetch of / (#350).
-    name: "from the catalog to the dashboard",
-    walkOn: async (page) => ({
-      from: catalogPath((await repoCourse()).id),
-      path: "/",
-      link: sidebarLink(page, homeTitle),
-      title: homeTitle,
-    }),
-  },
 ];
 
 for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
@@ -461,7 +578,12 @@ for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
 
 // ia.md NV5 as it states it, not the AC107/AC108 text of 5f52c87, which names a top-bar home link that #525
 // removed: a press of the brand link or the home link on / keeps the page, the tab's URL with its fragment, the
-// history and the scroll position, and sends no navigation request; prefetches are not counted (C4).
+// history and the scroll position, and sends no navigation request; prefetches are not counted (C4). The same press
+// checks also run on /courses and a catalog (a press of the shown page's own link) and, with the two click rows,
+// during a held Back from / to a lesson (#657, #658 case A); another test presses the sidebar home link a second
+// time inside a held handover to / and checks the handover record (#657). Two tests press the brand link on / with
+// Ctrl/Cmd and with the middle button: each opens / in a new tab, and the dashboard keeps its tab URL and history
+// length and sends no navigation request (#729).
 test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
   interface PressRow {
     what: string;
@@ -510,6 +632,23 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     };
   }
 
+  function sheetClickRow(page: Page, what: string, link: Locator): PressRow {
+    return {
+      what,
+      prepare: async () => {
+        await page.setViewportSize({ width: PHONE_WIDTH, height: 800 });
+        await menuButton(page).scrollIntoViewIfNeeded();
+        await menuButton(page).click();
+        await expect(menuDialog(page)).toBeVisible();
+        await link.scrollIntoViewIfNeeded();
+      },
+      press: async () => {
+        await link.click();
+      },
+      focusAfter: menuButton(page),
+    };
+  }
+
   function pressRows(page: Page): PressRow[] {
     const brand = brandLink(page);
     const sidebarHome = sidebarLink(page, homeTitle);
@@ -519,20 +658,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
       enterRow("brand link Enter", brand),
       clickRow("sidebar home link click", sidebarHome),
       enterRow("sidebar home link Enter", sidebarHome),
-      {
-        what: "menu Sheet home link click",
-        prepare: async () => {
-          await page.setViewportSize({ width: PHONE_WIDTH, height: 800 });
-          await menuButton(page).scrollIntoViewIfNeeded();
-          await menuButton(page).click();
-          await expect(menuDialog(page)).toBeVisible();
-          await sheetHome.scrollIntoViewIfNeeded();
-        },
-        press: async () => {
-          await sheetHome.click();
-        },
-        focusAfter: menuButton(page),
-      },
+      sheetClickRow(page, "menu Sheet home link click", sheetHome),
     ];
   }
 
@@ -544,7 +670,13 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     }));
   }
 
-  async function expectPressKeepsPage(page: Page, row: PressRow, suffix: string): Promise<void> {
+  // `currentHref` is required: a default of "/" would silently check the home link on another page.
+  async function expectPressKeepsPage(
+    page: Page,
+    row: PressRow,
+    suffix: string,
+    currentHref: string,
+  ): Promise<void> {
     const what = `${row.what}${suffix}`;
     await row.prepare(page);
     const before = await readPageState(page);
@@ -564,8 +696,8 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     expect(navigationRequests, `${what}: navigation requests`).toEqual([]);
     expect(after.scrollY, `${what}: scroll position`).toBe(before.scrollY);
     await expect(
-      page.locator('[data-frame] > nav a[href="/"]'),
-      `${what}: home link aria-current`,
+      page.locator(`[data-frame] > nav a[href="${currentHref}"]`),
+      `${what}: current link aria-current`,
     ).toHaveAttribute("aria-current", "page");
     await expect(row.focusAfter, `${what}: focus`).toBeFocused();
   }
@@ -580,12 +712,51 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     );
   }
 
+  // playwright.config.ts sets no actionTimeout, so a wait for the new tab with no timeout of its own would end at the
+  // 30 s test timeout with a generic message; 5 s is the expect default, the bound the other NV5 waits use.
+  const NEW_TAB_TIMEOUT_MS = 5_000;
+
+  // What this pins: Next 16.4.5 Link leaves a Ctrl/Cmd click to the browser, since linkClicked returns for a meta or
+  // ctrl click (node_modules/next/dist/client/app-dir/link.js:56-59) before its preventDefault (:70) and onNavigate
+  // (:71-79); a middle click fires auxclick, not click (research probe), and Link registers no auxclick handler. The
+  // browser opens the tab and the dashboard stays as it was.
+  // The tab has no opener, so the page's "popup" event does not fire for it: the context's "page" event is used
+  // (probe3: openerIsPage false, popups 0). Requests are counted on this page, not the context, because the new tab's
+  // own requests reach the context listener and not the page one (probe3: pageReqs [], ctxReqs with the tab's load).
+  // The tab is closed right after its URL check: useOwnBucket routes /api/auth/ on the test's page, not its context
+  // (fixtures.ts:39), so the tab's session read counts against the shared loopback bucket.
+  async function expectNewTabKeepsPage(
+    page: Page,
+    what: string,
+    press: (link: Locator) => Promise<void>,
+  ): Promise<void> {
+    const before = await readPageState(page);
+    const navigationRequests: string[] = [];
+    const listener = (request: Request): void => {
+      if (isNavigationRequest(request)) navigationRequests.push(request.url());
+    };
+    page.on("request", listener);
+    const newTabEvent = page.context().waitForEvent("page", { timeout: NEW_TAB_TIMEOUT_MS });
+
+    await press(brandLink(page));
+    const newTab = await newTabEvent;
+    await expect(newTab, `${what}: new tab URL`).toHaveURL(new URL("/", before.href).href);
+    await newTab.close();
+    await sleep(STAY_WINDOW_MS);
+    page.off("request", listener);
+
+    const after = await readPageState(page);
+    expect(after.href, `${what}: tab URL`).toBe(before.href);
+    expect(after.historyLength, `${what}: history entries`).toBe(before.historyLength);
+    expect(navigationRequests, `${what}: navigation requests`).toEqual([]);
+  }
+
   test("keeps / as it is on a click or Enter on the brand link, the sidebar home link and the menu Sheet home link", async ({
     page,
   }) => {
     await openDashboard(page);
 
-    for (const row of pressRows(page)) await expectPressKeepsPage(page, row, " on /");
+    for (const row of pressRows(page)) await expectPressKeepsPage(page, row, " on /", "/");
   });
 
   test("keeps /#main, its fragment and its history entry, after the skip link", async ({
@@ -597,7 +768,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     await expect(page).toHaveURL(/\/#main$/);
 
     for (const row of pressRows(page).slice(0, 4)) {
-      await expectPressKeepsPage(page, row, " on /#main");
+      await expectPressKeepsPage(page, row, " on /#main", "/");
     }
   });
 
@@ -641,11 +812,176 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
       "T3 press rows",
     ).toEqual(["brand link click", "sidebar home link click"]);
     for (const row of clickRows) {
-      await expectPressKeepsPage(page, row, " during the held catalog navigation");
+      await expectPressKeepsPage(page, row, " during the held catalog navigation", "/");
     }
 
     release();
     await page.waitForURL((url) => url.pathname === catalog);
     await expect(catalogLink).toHaveAttribute("aria-current", "page");
+  });
+
+  test("a second press of the sidebar home link while a held handover from the catalog shows the loading state sends no request and keeps the same Skeletons (NV5, LD4)", async ({
+    page,
+  }) => {
+    test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    await page.addInitScript(installHandoverSampler, {
+      key: SAMPLER_KEY,
+      windowMs: SAMPLER_WINDOW_MS,
+    });
+    const card = page.getByRole("region", { name: nextLessonHeading });
+    await page.goto(catalogPath((await repoCourse()).id));
+    // Both presses go to this one link: LD5 records the activated element, and a press of another link would be a
+    // focus move of the learner's, not NV5.
+    const home = sidebarLink(page, homeTitle);
+    await waitForHydration(home, "sidebar home link hydrated before the activation");
+    const homeRequests = watchRequests(page, isHomeNavigation);
+    const historyBefore = await page.evaluate(() => history.length);
+
+    await holdDashboardRead(page.context(), HANDOVER_READ_HOLD_MS);
+    await home.click();
+    // Once a Skeleton shows, the router has committed / and the second press is a press of NV5; before it, the
+    // catalog is still shown and the press would be a new link navigation.
+    await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
+    await home.click();
+    await expect(card, "the second press landed before the content").toHaveCount(0);
+    const record = HandoverRecordSchema.parse(
+      await readDoneRecord(page, SAMPLER_KEY, SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS),
+    );
+
+    expect(homeRequests.lines(), "navigation requests for /").toHaveLength(1);
+    expect(await page.evaluate(() => history.length), "history entries").toBe(historyBefore + 1);
+    expect(handoverViolations(record), swapSummary(record)).toEqual([]);
+    await expect(card).toBeVisible();
+  });
+
+  interface SamePageLinks {
+    path: string;
+    sidebarLink: Locator;
+    sheetLink: Locator;
+  }
+
+  const SAME_PAGE_CASES: { name: string; open(page: Page): Promise<SamePageLinks> }[] = [
+    {
+      name: "/courses",
+      open: async (page) => {
+        await page.goto(MY_COURSES_PATH);
+        return {
+          path: MY_COURSES_PATH,
+          sidebarLink: sidebarLink(page, myCoursesTitle),
+          sheetLink: menuDialog(page).getByRole("link", { name: myCoursesTitle, exact: true }),
+        };
+      },
+    },
+    {
+      // The sidebar names a course by its course.yaml name, not its title, so the row is found by its href.
+      name: "a catalog",
+      open: async (page) => {
+        const catalog = catalogPath((await repoCourse()).id);
+        await page.goto(catalog);
+        return {
+          path: catalog,
+          sidebarLink: page.locator(`[data-frame] > nav a[href="${catalog}"]`),
+          sheetLink: menuDialog(page).locator(`a[href="${catalog}"]`),
+        };
+      },
+    },
+  ];
+
+  for (const { name, open } of SAME_PAGE_CASES) {
+    test(`keeps ${name} as it is on a click or Enter on its sidebar link and a click on its menu Sheet link`, async ({
+      page,
+    }) => {
+      // Worst case of the bounded waits: hydration 6 s, three rows of a 1 s window plus two 5 s expects each, the
+      // Sheet dialog 5 s: 6 + 3 x 11 + 5 = 44 s, over Playwright's 30 s default.
+      test.setTimeout(HELD_TEST_TIMEOUT_MS);
+      const { path, sidebarLink: link, sheetLink } = await open(page);
+      // One hydration root: the menu button and the Sheet links hydrate with the sidebar.
+      await waitForHydration(link, "sidebar link hydrated before the press");
+
+      const rows = [
+        clickRow("sidebar link click", link),
+        enterRow("sidebar link Enter", link),
+        sheetClickRow(page, "menu Sheet link click", sheetLink),
+      ];
+      for (const row of rows) await expectPressKeepsPage(page, row, ` on ${path}`, path);
+    });
+  }
+
+  test("cancels a press of a link to / while a held Back from / to a lesson still shows /, and the lesson then arrives (#658)", async ({
+    page,
+  }) => {
+    test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    const { courseId, next } = await repoDashboard();
+    if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+    const theory = lessonStepPath(courseId, next.id, "theory");
+    const card = page.getByRole("region", { name: nextLessonHeading });
+    const lessonHeading = page.getByRole("heading", { level: 1, name: next.title });
+    await page.goto(theory);
+    await waitForHydration(brandLink(page), "brand link hydrated before the skip link");
+    // A Back to a null-state entry is the one Back Next answers with a request (NullStateTraversal's replace); a
+    // Back to an entry with Next's state is read from its cache and cannot be held.
+    await pressSkipLink(page);
+    await brandLink(page).click();
+    await expect(card).toBeVisible();
+    await waitForHydration(
+      sidebarLink(page, homeTitle),
+      "sidebar home link hydrated before the Back",
+    );
+
+    const hold = await holdRefresh(page, theory);
+    // A failure before the release would otherwise leave the held route pending at teardown.
+    try {
+      await page.goBack();
+      await expect
+        .poll(hold.heldCount, {
+          message: "the null-state Back's replace request for the lesson is held",
+        })
+        .toBe(1);
+      const during = new URL(page.url());
+      expect(during.pathname + during.hash, "the tab's URL during the held Back").toBe(
+        `${theory}#main`,
+      );
+      await expect(card).toBeVisible();
+      await expect(lessonHeading).toHaveCount(0);
+
+      const clickRows = pressRows(page).filter(
+        (row) => row.what === "brand link click" || row.what === "sidebar home link click",
+      );
+      expect(
+        clickRows.map((row) => row.what),
+        "held Back press rows",
+      ).toEqual(["brand link click", "sidebar home link click"]);
+      for (const row of clickRows) {
+        await expectPressKeepsPage(page, row, " during the held Back to the lesson", "/");
+      }
+
+      hold.release();
+      await expect(lessonHeading).toBeVisible();
+      expect(new URL(page.url()).pathname, "the tab's URL after the Back arrived").toBe(theory);
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("a Ctrl/Cmd click on the brand link opens / in a new tab and leaves the dashboard as it is", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+
+    // "ControlOrMeta", not "Control": on the macOS host a Control click fired no click event and
+    // opened no tab (probe2).
+    await expectNewTabKeepsPage(page, "brand link Ctrl/Cmd click", (link) =>
+      link.click({ modifiers: ["ControlOrMeta"] }),
+    );
+  });
+
+  test("a middle click on the brand link opens / in a new tab and leaves the dashboard as it is", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+
+    await expectNewTabKeepsPage(page, "brand link middle click", (link) =>
+      link.click({ button: "middle" }),
+    );
   });
 });

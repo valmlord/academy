@@ -27,7 +27,7 @@ import {
   parseIdleWarningDetail,
 } from "@/lib/environment/idle";
 import { signInPath } from "@/lib/next-path";
-import { asksAlertReset } from "@/lib/session-expiry";
+import { asksAlertReset, SESSION_ALERT_SET_EVENT } from "@/lib/session-expiry";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 
 const SESSION_ENDPOINT = "/api/auth/get-session";
@@ -46,7 +46,8 @@ const HEADING_ID = "notifications-heading";
 //
 // The lesson terminal dispatches `academy:session-expired` when an action answers unauthenticated (#32 design
 // 3.6): the same alert, because the session is gone on the server. A press report on the same event
-// sets a shown alert again (`lib/session-expiry.ts`).
+// sets a shown alert again (`lib/session-expiry.ts`). Every set of the alert's text dispatches
+// `academy:session-alert-set`, from which the environment panel counts its status text gap.
 //
 // The environment panel's idle watcher dispatches `academy:idle-warning` and `academy:idle-cleared` (#106 design
 // 5): the warning is an Alert inside the status container, and focus follows acceptance.md AC30 and ia.md R2
@@ -111,6 +112,14 @@ export function Notifications(): ReactElement {
       cancelAnimationFrame(secondFrame);
     };
   }, [isAlertTitleEmptied]);
+
+  // Tells the environment panel when the alert's text is in the DOM: its first show and the set after an
+  // emptied title (ia.md R2 "Two live texts"). A passive effect runs after that commit, so a gap counted from the
+  // event is never shorter than one counted from the text.
+  const isAlertTextSet = isSessionGone && !isAlertTitleEmptied;
+  useEffect(() => {
+    if (isAlertTextSet) window.dispatchEvent(new Event(SESSION_ALERT_SET_EVENT));
+  }, [isAlertTextSet]);
 
   // The entry into the wrapper (#106 design R8-1): where focus was when focus or a press entered it, so the
   // continue-working button can return there. Both listeners clear it for anything outside, record it from
