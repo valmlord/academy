@@ -107,8 +107,21 @@ stream." Повтор, если он нужен,
   зависит от модели, а не от версии API.
 - **Блоки `tool_use` и `thinking` частично не восстанавливаются**: "You can resume streaming from the
   most recent text block."
-- **`refusal` в потоке**: перед отказом может прийти часть текста. Handle streaming refusals: "you
-  must reset the conversation context before continuing". Частичный текст не используют как ответ.
+- **Structured outputs и strict tools**: Streaming messages: "A stream with structured outputs or
+  strict tools is the exception. If it's interrupted, don't continue from the partial output.
+  Discard it and send the request again."
+- **Resumable Messages (beta, заголовок `resumption-2026-10-08`)**: `content_block_stop` может
+  прийти с `incomplete: true`. Такой блок не входит в итоговый `content`, его не разбирают. Потоки
+  практики Resumable Messages не используют, и `read_stream` поле `incomplete: true` не обрабатывает
+  (его собственный статус `"incomplete"` это другое).
+- **`refusal` в потоке**: перед отказом может прийти часть текста. Streaming refusals: "The declined
+  turn affects the rest of the conversation. While it stays in the history, later requests to the
+  same model keep getting refusals." И дальше: "Check the stop reason when the stream ends. On a
+  refusal, replace the partial text with a message and remove the declined turn from the history."
+  Частичный текст не используют как ответ. Чтобы всё же получить ответ, продолжают на другой
+  модели: серверный fallback повторяет запрос внутри API, клиентский в SDK, и оба добавляют события
+  второй модели в уже открытый поток. На Claude Haiku 5.5 серверного fallback нет, а клиентский
+  повторяет в потоке только часть отказов.
 
 ## Другие платформы
 

@@ -17,9 +17,9 @@ except anthropic.APIStatusError as err:
     page_oncall(f"Claude API outage: {err.status_code}")
 ```
 
-Первая ошибка: `refusal` это не исключение. Handling stop reasons: "Safety classifiers return this
-stop reason as a normal HTTP 200 response, not an error." Код не смотрел на `stop_reason` и сохранил
-отказ как результат. Документированное действие: прочитать `stop_details` и повторить на запасной
+Первая ошибка: `refusal` это не исключение. Stop reasons and fallback: "Safety classifiers return
+this stop reason as a normal HTTP 200 response, not an error." Код не смотрел на `stop_reason` и
+сохранил отказ как результат. Документированное действие: прочитать `stop_details` и повторить на запасной
 модели.
 
 Вторая ошибка: 529 значит "The API is temporarily overloaded", и это бывает при высокой нагрузке
@@ -37,12 +37,13 @@ else:
     mark_incomplete(response)
 ```
 
-А для ошибок с кодом причины, например исчерпанного лимита расходов, решение другое:
+А для ошибок с кодом причины, например исчерпанного месячного потолка расходов тарифа, решение
+другое:
 
 ```python
 error = error_object(err)  # the "error" object from the response body
 if error.get("details", {}).get("error_code") == "enforced_spend_limit_reached":
-    alert_ops("spend limit reached")  # no retry: it keeps failing until access resumes
+    alert_ops("monthly tier spend cap reached")  # no retry: it keeps failing until access resumes
 ```
 
 Урок служит навыку домена 2 по гайду: Integration Resilience. В квизе есть и смешанные пункты по
@@ -59,14 +60,17 @@ if error.get("details", {}).get("error_code") == "enforced_spend_limit_reached":
 | 404 | `not_found_error` | нет |
 | 409 | `conflict_error` | SDK повторяет; документация: устранить конфликт и повторить |
 | 413 | `request_too_large` | нет |
-| 429 | `rate_limit_error` | да, с учётом `retry-after`; лимит расходов нет |
+| 429 | `rate_limit_error` | да, с учётом `retry-after`; месячный потолок тарифа (`enforced_spend_limit_reached`) нет |
 | 500 | `api_error` | да, если нет `x-should-retry: false` |
 | 504 | `timeout_error` | да; для долгих запросов поток или Batches |
 | 529 | `overloaded_error` | да, с backoff |
 
 400 приходит и на неподдерживаемое в запросе: например, ключевое слово схемы, которого
-structured outputs не поддерживает ("If you use an unsupported feature, you'll receive a 400
-error"). Повтор такого запроса даёт ту же ошибку.
+structured outputs не поддерживает. Structured outputs schema rules: "These features return a 400
+error with details:", и в списке "Numerical constraints (such as `minimum`, `maximum`,
+`multipleOf`)". Повтор такого запроса даёт ту же ошибку. На 5.5 и ранее большинство ключевых слов
+не из JSON Schema (например `nullable` из OpenAPI) принимается: "Don't rely on them, because later
+models return an error."
 
 ## Повторы в SDK и лимиты
 
@@ -89,14 +93,23 @@ limits: "When the response has a `retry-after` header, wait that many seconds be
 - `enforced_spend_limit_reached`: 429 без `retry-after`; "Retrying, including the SDK's automatic
   retries, fails until access resumes". Нужен алерт, а не повтор.
 - `ramp_limit_exceeded`: 429 после резкого роста нагрузки.
+- `schema_compilation_rate_limit_exceeded`: 429, организация исчерпала свою долю времени на
+  компиляцию JSON-схем вывода; "Retry later, or send fewer different schemas." На Amazon Bedrock и
+  Google Cloud (Google managed) этот случай даёт 529.
+
+Лимит расходов, который вы задали сами (организации или workspace), даёт не 429, а 400
+`invalid_request_error` с сообщением "You have reached your specified API usage limits" (для
+workspace "You have reached your specified workspace API usage limits"). 429 с
+`enforced_spend_limit_reached` это месячный потолок расходов тарифа. Исключение: лимиты на
+workspace Claude Code могут вернуть 429.
 
 "If an error has no code or has a code that you don't recognize, handle it by its `type` or HTTP
 status."
 
 Классы Python SDK: 400 `BadRequestError`, 401 `AuthenticationError`, 403 `PermissionDeniedError`,
-404 `NotFoundError`, 409 `ConflictError`, 413 `ContentTooLargeError`, 429 `RateLimitError`, 504
-`GatewayTimeoutError`, 529 `OverloadedError`, любой 5xx `InternalServerError`, тайм-аут клиента
-`APITimeoutError`, сбой соединения `APIConnectionError`.
+404 `NotFoundError`, 409 `ConflictError`, 413 `ContentTooLargeError`, 422 `UnprocessableEntityError`,
+429 `RateLimitError`, 504 `GatewayTimeoutError`, 529 `OverloadedError`, любой 5xx
+`InternalServerError`, тайм-аут клиента `APITimeoutError`, сбой соединения `APIConnectionError`.
 
 Две ловушки:
 
@@ -135,15 +148,16 @@ Files API вышел из beta и не требует заголовка. До 2
 - .csv и .md: вставить текстом в запрос или загрузить "with an explicit `text/plain` content type".
 - Ошибки Files API: 404 (файла нет или нет доступа), 400 "Invalid file type" (например, изображение в
   блоке `document`), 400 превышение окна контекста, 400 недопустимое имя файла, 413 файл больше
-  500 MB.
+  500 MB, 400 при скачивании загруженного вами файла (скачать можно только файлы от skills и code
+  execution), 400 при исчерпании хранилища организации (1 TB).
 
 Где есть Files API: Claude API, Claude Platform on AWS, Claude Models on Google Cloud (Anthropic
-managed), Microsoft Foundry. Где нет: Amazon Bedrock и Google Cloud (Google managed); там
-изображения передают только в base64, а URL-источники не поддерживаются на Bedrock.
+managed), Microsoft Foundry (hosted on Anthropic). Где нет: Amazon Bedrock и Google Cloud (Google
+managed); там изображения передают только в base64, а URL-источники не поддерживаются на Bedrock.
 
 ## Частые ошибки
 
-- Повторять всё подряд одинаково, включая 400 и лимит расходов.
+- Повторять всё подряд одинаково, включая 400, свой лимит расходов и потолок тарифа.
 - Считать `refusal` или `max_tokens` временным сбоем.
 - Узнавать перегрузку по одному статусу.
 - Повторять долгий запрос без потока вместо перехода на поток или Batches.
