@@ -109,6 +109,8 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
           renderId={randomUUID()}
           task={hasStep(steps, "practice") ? null : <TaskBlockBody lessonDir={found.node.dir} />}
           next={next}
+          lessonOutcome={state?.outcome ?? null}
+          hasPractice={hasStep(steps, "practice")}
         />
       </StepFrame>
     </StepStateProvider>

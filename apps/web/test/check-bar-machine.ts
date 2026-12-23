@@ -87,6 +87,7 @@ export interface Harness {
   /** The states the machine passed to `isNothingToRun`, in order. */
   nothingToRunCalls: CheckStateView[];
   retryOutcomes: RetryReadOutcome[];
+  practiceLocked: ReturnType<typeof vi.fn>;
   hooks: CallbackHooks;
   view(): CheckBarView;
   lastStream(): FakeStream;
@@ -103,6 +104,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
   const startUnauthenticated = vi.fn();
   const nothingToRunCalls: CheckStateView[] = [];
   const retryOutcomes: RetryReadOutcome[] = [];
+  const practiceLocked = vi.fn();
   const hooks: CallbackHooks = { onStatus: null, onView: null, isNothingToRun: null };
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
@@ -137,6 +139,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
       return hooks.isNothingToRun?.(state) ?? false;
     },
     onRetryOutcome: (outcome) => retryOutcomes.push(outcome),
+    onPracticeLocked: () => practiceLocked(),
   });
   return {
     machine,
@@ -150,6 +153,7 @@ export function harness({ reconnectAttempts = 3 }: { reconnectAttempts?: number 
     startUnauthenticated,
     nothingToRunCalls,
     retryOutcomes,
+    practiceLocked,
     hooks,
     view: () => machine.view,
     lastStream: () => {

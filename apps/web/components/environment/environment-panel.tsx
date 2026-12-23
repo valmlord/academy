@@ -6,6 +6,7 @@ import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
+import { usePracticeGateRefresh } from "@/components/lesson/practice-gate-refresh";
 import { regionStep } from "@/components/region-cycle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { actionsDisabledReason, checkBarEnvironment } from "@/lib/check-bar/status-line";
@@ -150,6 +151,13 @@ export function EnvironmentPanel({
   const layout = useLessonLayout();
   // A dependency of the terminal effect below: the layout keeps its identity.
   const attachCheckRun = layout?.attachCheckRun;
+  // Read at the refusal, so the terminal effect does not depend on the context value, which
+  // changes with its pending flag.
+  const gateRefresh = usePracticeGateRefresh();
+  const gateRefreshRef = useRef(gateRefresh);
+  useEffect(() => {
+    gateRefreshRef.current = gateRefresh;
+  }, [gateRefresh]);
 
   // The next three effects run in this order on mount (#106 design 2.5): the stored mode is read first, the toggle
   // apply finds no terminal yet, and the terminal effect applies the mode once at creation, so a remembered "on"
@@ -200,6 +208,8 @@ export function EnvironmentPanel({
       onSessionExpired: () => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)),
       onStatus: setStatus,
       onCheckRunning: (attemptId) => attachCheckRun?.(attemptId),
+      // AC9: no status bar text and no retry; the page renders again from the server.
+      onPracticeLocked: () => gateRefreshRef.current?.request(),
       reconnectAttempts,
       startSlowSeconds,
     });

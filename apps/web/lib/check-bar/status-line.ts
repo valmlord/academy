@@ -16,7 +16,6 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
-  practiceGatedReason,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   startEnvironmentFirstReason,
@@ -47,9 +46,7 @@ export type LineSummary =
   | "lesson-passed" // 5, either form
   | "lesson-not-passed" // 6
   | "checks-count" // 7
-  | "environment-maintenance" // 8
-  // A start refused while practice is locked (ADR-0015 item 3); not one of checks.md's summaries.
-  | "practice-locked";
+  | "environment-maintenance"; // 8
 
 export interface StatusLine {
   summary: LineSummary;
@@ -78,8 +75,6 @@ export interface CheckBarInput {
 export interface CheckBarDisplay {
   /** The first R1 reason of the run-checks button; null when it is enabled. */
   runChecksReason: string | null;
-  /** The first R1 reason of the restart and reset items of the actions menu; null when enabled. */
-  actionsReason: string | null;
   isToEnvironmentShown: boolean;
   isReconnectShown: boolean;
   isOpenResultsShown: boolean;
@@ -215,12 +210,6 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
       if (status.reason === "no-check-in-next-run") {
         return { line: refusalLine(status.reread), isReannounce: true };
       }
-      if (status.reason === "practice-locked") {
-        return {
-          line: { summary: "practice-locked", text: practiceGatedReason },
-          isReannounce: true,
-        };
-      }
       return {
         line: { summary: "environment-maintenance", text: checkMaintenanceStatus },
         isReannounce: true,
@@ -316,8 +305,6 @@ export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
   const isShown = isRunShown(input.view);
   return {
     runChecksReason: reason,
-    // The bar's input holds no terminal status, so it cannot see a restart's or reset's 401.
-    actionsReason: actionsDisabledReason(input.view, input.environment, false),
     isToEnvironmentShown: reason === startEnvironmentFirstReason,
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
     isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),

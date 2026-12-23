@@ -186,12 +186,16 @@ bottom two under a header (lesson prose), whose top corners are square (0). In t
 `--duration-fast` 150ms (hover, chevrons), `--duration-normal` 200ms (progress width); easing
 `cubic-bezier(0.2, 0, 0, 1)`. Spinner 800ms per turn, skeleton pulse 1.6s. Nothing moves on its own
 except the spinner, the running status icon and the skeleton. Under `prefers-reduced-motion: reduce`
-every duration is 0, the spinner and the `running` icon stop and turn into a static dotted ring, and the
-skeleton stops pulsing. The Sheet: the prototype opens and closes it with no slide; the app keeps shadcn's
+every duration is 0, the spinner and the `running` icon stop and keep their open ring (the app's
+`motion-reduce:animate-none`; a dotted ring would be `muted`'s shape), and the skeleton stops pulsing. The Sheet: the prototype opens and closes it with no slide; the app keeps shadcn's
 `slide-in-from-left` / `-right` (500ms in, 300ms out) and the overlay fade, both off under
 `prefers-reduced-motion: reduce` (`motion-reduce:animate-none` on `SheetContent` and `SheetOverlay`), because
-a sliding panel is motion the learner did not start. `running-still` is the other still form: it never moves in any motion setting and
-keeps its open side, so the reduced-motion rule does not select it. Spinners always sit next to a word
+a sliding panel is motion the learner did not start. `running-still` never moves in any motion setting and
+keeps its open side; the reduced-motion rule selects only the exact value `running`, so it does not select it.
+Under reduced motion `running` then looks like `running-still`, which loses nothing: both stand for a run
+going, and no product page shows both (`running` in the lesson's check rows and Проверки tab,
+`running-still` only in the dashboard's "Последние попытки", `progress.md` A72-8); the gallery
+(`components.html`) shows both, next to each other. Spinners always sit next to a word
 ("Создаём окружение", "Входим..."), so stopping them removes no information.
 
 ## Focus ring
@@ -330,7 +334,8 @@ stroke, `aria-hidden="true" focusable="false"`; `[data-filled="true"]` fills it.
 `.status-icon` (`data-status` success, destructive, warning, info,
 queued, running, running-still, muted, closed, chosen, partial): one icon per status with a different shape, except
 `running-still`, the motionless form of `running`, which keeps its shape; shapes differ because colour is
-never the only signal (`checks.md`) and the app will use lucide icons with the same meaning; `running-still`
+never the only signal (`checks.md`) and the app draws them with lucide icons of the same meaning (the mapping
+below); `running-still`
 is the `running` ring (`info`, right side open) with no animation in any motion setting, for a snapshot of a
 run that is not updated until the next load (dashboard "Последние попытки", "Идёт проверка"; the app's icon:
 lucide `LoaderCircle`, imported as `Loader2Icon` like `apps/web/components/ui/spinner.tsx:2`, without the
@@ -343,6 +348,18 @@ reads as a result ("Верный ответ" takes the `success` check mark); `p
 процессе": a `primary` ring with its right half filled 2px inside it (6.325:1 / 7.247:1 on `background`, 5.802:1 /
 5.539:1 on `accent`), a shape no other status uses; the app's icon: lucide `Contrast` (a circle with its right
 half filled), in `text-primary`.
+The app's icon for each `data-status` (`apps/web/components/status-icon.tsx`, #424, #448), one shape per status
+as in the prototype, though not the prototype's shapes: `success` `CircleCheck`, `destructive` `CircleX`,
+`warning` `TriangleAlert` (the prototype: "!" in a rounded square), `info` `Info`, `queued` `Clock` in `info`
+(the prototype: a dashed ring, which in the app is `muted`'s `CircleDashed`, and two statuses must not share a
+shape), `running` `LoaderCircle` (`Loader2Icon`), whose ring sits inside the 1.25rem box and so draws smaller
+than the prototype's bordered ring, `muted` `CircleDashed` (the prototype: a dotted ring), `closed` `Lock`,
+`partial` `Contrast`, `chosen` an svg of its own (a ring with a dot); `running-still` is not built yet. The
+app's Alerts lead with an icon of their tone where the prototype puts a `.status-icon`: the form messages
+`CircleCheck` success, `CircleX` destructive, `TriangleAlert` warning, `Info` info
+(`apps/web/components/auth-form-parts.tsx`); the check-state error, the course error and the notifications'
+error `CircleX`, their notices `Info`; the quiz Alerts the `StatusIcon` of their status
+(`apps/web/components/quiz/quiz-result.tsx`, `quiz-panel.tsx`), so the shapes above.
 Lesson status set (#525, `ia.md` "Closed status sets", one shape each, never colour alone): "Не начат" `muted`
 (dotted ring), "В процессе" `partial`, "Пройден" `success` (check mark), "Не пройден" `destructive` (cross); the
 app's lucide icons: `CircleDashed`, `Contrast`, `CircleCheck`, `CircleX` (`apps/web/components/status-icon.tsx:57-71`).
@@ -373,9 +390,14 @@ and leaves the line box unchanged (the row measures the same height with either 
 only inside a text run: a child of a flex or grid container (`.tabs-trigger`, `.check-row-trigger`,
 `.item-content`) is blockified and the space comes back, so it sits inside the field's own span
 (`<span class="item-title">№ 3<span class="sr-only-inline">. </span></span>`), or the text and it are wrapped
-in one span. Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
-`.sr-only-inline` only for hidden text joined to visible text. The app's equivalent is a span with the same
-four declarations (Tailwind's `sr-only` is the absolute one, so it is not that).
+in one span (the running Проверки tab: `<span>Проверки<span class="sr-only-inline">, идёт проверка</span></span>`,
+then the status icon; #139). Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
+`.sr-only-inline` only for hidden text joined to visible text. The app's equivalent of `.sr-only-inline` is a
+span with the same four declarations (Tailwind's `sr-only` is the absolute one, so it is not that). One instance
+keeps `.sr-only`: the one-pane switch's " остановлено" and " ошибка" after "Окружение", a direct child of the
+flex `.tabs-trigger` after the status icon, whose separator is a space. The space Chromium puts before that
+blockified span is the separator ("Окружение остановлено", measured in #134), and the app builds the same name
+with a space text node before Tailwind's `sr-only` span (`apps/web/components/lesson/pane-switch.tsx:73-80`).
 
 Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.topbar-menu`, `.topbar-end`,
 `.topbar-label`, `.user-email`; `.topbar-nav` is removed in #525, "Header rules"), the frame and step shells
@@ -452,6 +474,17 @@ word):
   `.env-status-note[data-tone="warning"]`. The quiz header shows the same element with the same markup
   (`.quiz-header > [data-tone="warning"]`, one rule with the row's in `proto.css`), because one string has
   one look wherever it shows (`quiz.md`, "Quiz panel, in DOM order").
+  The trigger is a three-column grid whose title column is at least 7rem (`minmax(7rem, 1fr)`), and the title
+  wraps anywhere (`overflow-wrap: anywhere`, the app's `wrap-anywhere`), so a long title word stays in its
+  column: without the floor a long status word narrows the title to a letter per line at 320px. The floor
+  does not make every status word fit: on the practice step at 320px the row's content box is 220px and the
+  icon, the floor and two gaps take 156px, leaving 64px, so "Не запускалась" ("запускалась", 84px) ends
+  about 20px past the row's content edge and 3px past the list border, and the quiz row's "Ответы не
+  отправлялись" ("отправлялись", 93px) about 29px and 12px past them. The page does not scroll sideways (AC1
+  holds) and the word stays readable over the pane's padding. The app builds the same three columns
+  (`apps/web/components/check-bar/check-rows.tsx`); how far the word runs there is not measured here. The
+  history's attempt rows share the grid rule (`.history-plain` and the history `.check-row-trigger`); their
+  columns are unchanged by the floor.
 - Open: `.check-row-panel` holds, in order, the closed note and the sticky-pass note (`p.text-sm`), the
   grader message (`pre.check-row-message`), "Подробности" (`button.button.collapsible-trigger`, ghost, sm,
   `data-collapsible`, collapsed by default, controlling one `pre.error-details`: the environment's markup
