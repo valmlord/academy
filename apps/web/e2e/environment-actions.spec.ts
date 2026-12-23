@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, type TestInfo, test } from "@playwright/test";
 import {
   cancelLabel,
   environmentPaneTabLabel,
@@ -12,9 +12,10 @@ import {
   workspaceResetNote,
 } from "../lib/copy";
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
+import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { useOwnBucket } from "./fixtures";
-import { runningStatusPattern } from "./running-status";
+import { escapeRegExp, runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
   attachCount,
@@ -40,6 +41,8 @@ import {
 // tests share one lesson's workspace, so they run in order, and each one creates the files it reads.
 // The isolated stack's shell is busybox: matches are whole rendered rows or the bare error text, never a tool's
 // message prefix, and never the raw socket stream, whose colour codes xterm renders away.
+// E-keep-restart holds the restart's server action in the browser and checks that the connection is kept through
+// it (#570, AC119).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.describe.configure({ mode: "serial" });
@@ -231,4 +234,249 @@ test("E-sr-mode: the screen reader mode turns on, is remembered across a reload,
   await page.getByRole("menuitemcheckbox", { name: screenReaderModeLabel }).click();
   await expect(accessibility).toHaveCount(0);
   expect(await stored()).toBe("off");
+});
+
+const SOCKETS_KEY = "__e2eTerminalSockets";
+const MARKED_SOCKET_KEY = "__e2eMarkedTerminalSocket";
+const PANEL_RECORDS_KEY = "__e2ePanelRecords";
+/** AC119: the restart held 3 s by the fixture. */
+const HOLD_MS = 3_000;
+/** `WebSocket.OPEN`: the `readyState` the socket open at the press must still have during the hold. */
+const WEBSOCKET_OPEN = 1;
+
+/**
+ * Records every terminal socket the page opens. Installed before the lesson opens; it works because the panel reads
+ * the global `WebSocket` when its effect opens a socket, not at import.
+ */
+async function recordTerminalSockets(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ key, socketPath }) => {
+      const sockets: WebSocket[] = [];
+      Reflect.set(window, key, sockets);
+      const NativeWebSocket = window.WebSocket;
+      class RecordingWebSocket extends NativeWebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          if (String(url).includes(socketPath)) sockets.push(this);
+        }
+      }
+      window.WebSocket = RecordingWebSocket;
+    },
+    { key: SOCKETS_KEY, socketPath: TERMINAL_SOCKET_PATH },
+  );
+}
+
+/** Marks the last terminal socket opened so far and returns how many were opened. */
+async function markLastSocket(page: Page): Promise<number> {
+  return page.evaluate(
+    ({ key, markedKey }) => {
+      const sockets: unknown = Reflect.get(window, key);
+      if (!Array.isArray(sockets) || sockets.length === 0)
+        throw new Error("no terminal socket was recorded");
+      Reflect.set(window, markedKey, sockets.at(-1));
+      return sockets.length;
+    },
+    { key: SOCKETS_KEY, markedKey: MARKED_SOCKET_KEY },
+  );
+}
+
+interface KeptSocket {
+  count: number;
+  isMarkedLast: boolean;
+  readyState: number;
+}
+
+async function keptSocket(page: Page): Promise<KeptSocket> {
+  return page.evaluate(
+    ({ key, markedKey }) => {
+      const sockets: unknown = Reflect.get(window, key);
+      const marked: unknown = Reflect.get(window, markedKey);
+      if (!Array.isArray(sockets) || !(marked instanceof WebSocket))
+        throw new Error("the marked terminal socket was not recorded");
+      return {
+        count: sockets.length,
+        isMarkedLast: sockets.at(-1) === marked,
+        readyState: marked.readyState,
+      };
+    },
+    { key: SOCKETS_KEY, markedKey: MARKED_SOCKET_KEY },
+  );
+}
+
+/** The tab panel's `aria-busy` and the frame's `data-connection`, as the panel set them. */
+interface PanelRecord {
+  busy: string | null;
+  connection: string | null;
+  isAfterRelease: boolean;
+}
+
+/** Records the busy state and the frame mark now and at every change, read back by `panelRecords`. */
+async function recordPanelBusy(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    const panel = document.querySelector('#environment-pane [role="tabpanel"]');
+    const frame = document.querySelector("[data-terminal-frame]");
+    if (panel === null || frame === null) throw new Error("no terminal tab panel or frame");
+    const records: unknown[] = [];
+    const state = { records, isAfterRelease: false };
+    Reflect.set(window, key, state);
+    const record = (): void => {
+      records.push({
+        busy: panel.getAttribute("aria-busy"),
+        connection: frame.getAttribute("data-connection"),
+        isAfterRelease: state.isAfterRelease,
+      });
+    };
+    record();
+    const observer = new MutationObserver(record);
+    observer.observe(panel, { attributes: true, attributeFilter: ["aria-busy"] });
+    observer.observe(frame, { attributes: true, attributeFilter: ["data-connection"] });
+  }, PANEL_RECORDS_KEY);
+}
+
+/** From now on the panel records count as after the release. */
+async function markRelease(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    const state: unknown = Reflect.get(window, key);
+    if (typeof state !== "object" || state === null) throw new Error("the panel was not recorded");
+    Reflect.set(state, "isAfterRelease", true);
+  }, PANEL_RECORDS_KEY);
+}
+
+function isPanelRecord(value: unknown): value is PanelRecord {
+  if (typeof value !== "object" || value === null) return false;
+  const busy: unknown = Reflect.get(value, "busy");
+  const connection: unknown = Reflect.get(value, "connection");
+  return (
+    (busy === null || typeof busy === "string") &&
+    (connection === null || typeof connection === "string") &&
+    typeof Reflect.get(value, "isAfterRelease") === "boolean"
+  );
+}
+
+async function panelRecords(page: Page): Promise<PanelRecord[]> {
+  const records = await page.evaluate((key): unknown => {
+    const state: unknown = Reflect.get(window, key);
+    return typeof state === "object" && state !== null ? Reflect.get(state, "records") : null;
+  }, PANEL_RECORDS_KEY);
+  if (!Array.isArray(records)) throw new Error("the panel was not recorded");
+  return records.filter(isPanelRecord);
+}
+
+interface ActionHold {
+  /** Holds the next server action the page posts, and only that one. */
+  arm(): void;
+  held: Route[];
+  release(): Promise<void>;
+}
+
+/**
+ * Only the first action after `arm()` is held: the idle read and the agent key read must not wait behind the
+ * test's hold. Every other request falls back, so `useOwnBucket` still applies. `release()` never unroutes:
+ * `page.unroute` hands a held route on, and a `continue()` after it throws "Route is already handled!".
+ */
+async function holdServerActions(page: Page): Promise<ActionHold> {
+  const held: Route[] = [];
+  let isArmed = false;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (isArmed && request.method() === "POST" && request.headers()["next-action"] !== undefined) {
+      isArmed = false;
+      held.push(route);
+      return;
+    }
+    await route.fallback();
+  });
+  return {
+    arm: () => {
+      isArmed = true;
+    },
+    held,
+    release: async () => {
+      isArmed = false;
+      // Settled, not awaited one by one: a route whose page is gone can no longer be continued.
+      await Promise.allSettled(held.splice(0).map((route) => route.continue()));
+    },
+  };
+}
+
+test("E-keep-restart: the restart answered running keeps the panel usable while pending, then opens a new session (AC119)", async ({
+  page,
+}) => {
+  await recordTerminalSockets(page);
+  await openLesson(page);
+  await runInTerminal(page, "export MARK570=old");
+  await expectOutputRow(page, 'echo "mark:$MARK570"', "mark:old");
+  await recordStatusTexts(page);
+  await recordPanelBusy(page);
+  const marked = await markLastSocket(page);
+  const attached = attachCount(page);
+  const hold = await holdServerActions(page);
+
+  try {
+    await actionsTrigger(page).click();
+    // Armed after the menu opened and right before the click, so the held action is the restart's.
+    hold.arm();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await expect
+      .poll(() => hold.held.length, {
+        message: "E-keep-restart arrange: the restart's server action was not held",
+      })
+      .toBe(1);
+    const heldAt = Date.now();
+
+    const kept = await keptSocket(page);
+    expect(kept.readyState, "E-keep-restart hold: the socket open at the press was closed").toBe(
+      WEBSOCKET_OPEN,
+    );
+    expect(
+      kept.isMarkedLast,
+      "E-keep-restart hold: a new terminal socket opened during the hold",
+    ).toBe(true);
+    expect(attachCount(page), "E-keep-restart hold: the terminal attached again").toBe(attached);
+    // A456-3: the bar keeps the starting text while the call is pending.
+    await expect(environmentStatus(page)).toHaveText(
+      new RegExp(`^${escapeRegExp(environmentStartingStatus)}`),
+    );
+    await expectOutputRow(page, "echo pending", "pending");
+    await page.waitForTimeout(Math.max(HOLD_MS - (Date.now() - heldAt), 0));
+    const duringHold = await panelRecords(page);
+    expect(
+      duringHold.every((record) => record.busy === null && record.connection === null),
+      "E-keep-restart hold: the panel was busy or marked during the hold",
+    ).toBe(true);
+
+    await markRelease(page);
+    await hold.release();
+    await waitForAttach(page, attached);
+    await waitForShell(page);
+
+    const afterRelease = (await panelRecords(page)).filter((record) => record.isAfterRelease);
+    // F8.2: the new session waits for its attach like any other.
+    expect(
+      afterRelease.some((record) => record.busy === "true"),
+      "E-keep-restart after: busy while the new session attached",
+    ).toBe(true);
+    expect(
+      afterRelease.some((record) => record.connection === "lost"),
+      "E-keep-restart after: the frame was marked lost",
+    ).toBe(false);
+    expect(afterRelease.at(-1), "E-keep-restart after: the panel ends attached").toEqual({
+      busy: null,
+      connection: null,
+      isAfterRelease: true,
+    });
+    expect((await keptSocket(page)).count, "E-keep-restart after: one new terminal socket").toBe(
+      marked + 1,
+    );
+    // The shell where `echo pending` ran has ended, so the variable is gone.
+    await expectOutputRow(page, 'echo "mark:$MARK570"', "mark:");
+    const texts = await recordedStatusTexts(page);
+    expect(
+      texts.some((text) => text.includes(environmentStoppedStatus)),
+      "never stopped",
+    ).toBe(false);
+  } finally {
+    await hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });

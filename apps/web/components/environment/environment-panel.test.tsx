@@ -976,3 +976,84 @@ describe("EnvironmentPanel idle watcher (#106 design 5)", () => {
     expect(env.idleReads).toHaveLength(1);
   });
 });
+
+// #570 (A456-3, AC119-AC121): the connection open at the press is kept through the call; the bar keeps the
+// starting text while the frame and the busy state follow that connection.
+describe("EnvironmentPanel during a restart or reset (#570)", () => {
+  async function pressRestart(): Promise<void> {
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await act(async () => undefined);
+  }
+
+  function expectAttachedFrame(env: Setup): void {
+    expect(frameOf(env.terminals[0])).not.toHaveAttribute("data-connection");
+    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+  }
+
+  it("keeps the panel usable on the same socket while a restart is pending (PK-1)", async () => {
+    const env = setup();
+    const socket = await reachRunning(env);
+    const socketsBefore = FakeWebSocket.instances.length;
+
+    await pressRestart();
+    act(() => env.terminals[0]?.dataListener?.("pending\r"));
+
+    expect(env.restarts).toHaveLength(1);
+    expect(statusText()).toBe(environmentStartingStatus);
+    expectAttachedFrame(env);
+    expect(socket.sent.map((text) => JSON.parse(text))).toContainEqual({
+      t: "input",
+      d: "pending\r",
+    });
+    expect(FakeWebSocket.instances).toHaveLength(socketsBefore);
+  });
+
+  it("marks the frame lost, not busy, when the connection drops during the call (PK-2)", async () => {
+    const env = setup();
+    const socket = await reachRunning(env);
+    await pressRestart();
+
+    act(() => socket.closedBy(1006));
+
+    expect(frameOf(env.terminals[0])).toHaveAttribute("data-connection", "lost");
+    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(statusText()).toBe(environmentStartingStatus);
+  });
+
+  it("stays on the same attached socket when the restart is refused because a check runs (PK-3)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    const socketsBefore = FakeWebSocket.instances.length;
+    const opensBefore = env.opens.length;
+    await pressRestart();
+
+    await answer(env.restarts, { kind: "check-running", runningAttemptId: "attempt-1" });
+
+    expect(FakeWebSocket.instances).toHaveLength(socketsBefore);
+    expect(env.opens).toHaveLength(opensBefore);
+    expectAttachedFrame(env);
+    expect(statusText()).toBe(environmentRunningStatus);
+  });
+
+  it("follows the kept connection in the frame after the restart answered 401 (PK-4)", async () => {
+    vi.useFakeTimers();
+    const env = setup();
+    const socket = await reachRunning(env);
+    await pressRestart();
+    await answer(env.restarts, { kind: "unauthenticated" });
+
+    act(() => socket.closedBy(1006));
+    const lost = frameOf(env.terminals[0])?.getAttribute("data-connection");
+    await act(async () => vi.advanceTimersByTime(1000));
+    await answer(env.opens, { kind: "ticket", ticket: "t2", renewInMs: null });
+    const connecting = frameOf(env.terminals[0])?.getAttribute("data-connection");
+    const busy = screen.getByRole("tabpanel").getAttribute("aria-busy");
+    act(() => lastSocket().receive({ t: "attached", resumed: false }));
+
+    expect(lost).toBe("lost");
+    expect(connecting).toBe("connecting");
+    expect(busy).toBe("true");
+    expectAttachedFrame(env);
+  });
+});

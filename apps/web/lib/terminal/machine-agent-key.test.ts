@@ -237,6 +237,28 @@ describe("agent API key note: when it shows", () => {
     expect(reconnecting).toEqual({ kind: "reconnecting" });
     expectShown(h, { kind: "running", isAgentKeyMissing: true });
   });
+
+  it("shows the key note with the running text when a restart pressed while reconnecting answers 401 after the connection attached (KA-1)", async () => {
+    const h = harness();
+    await mountKnowing(h, NO_KEY);
+    const old = await toRunningFrom(h);
+    old.closedBy(1006);
+
+    h.machine.restart();
+    vi.advanceTimersByTime(1000);
+    h.lastOpen().resolve(ticket("t2"));
+    await settle();
+    h.lastSocket().attached(false);
+    h.restarts[0]?.resolve({ kind: "unauthenticated" });
+    await settle();
+
+    expectShown(h, {
+      kind: "session-expired",
+      shown: { kind: "running", isAgentKeyMissing: true },
+      isMaintenanceUnauthenticated: true,
+      isConnectionKept: true,
+    });
+  });
 });
 
 describe("agent API key note: when it is read", () => {
