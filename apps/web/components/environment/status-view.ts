@@ -78,14 +78,20 @@ const QUIET: Omit<StatusView, "text" | "icon"> = {
 
 export function statusView(status: TerminalStatus): StatusView {
   switch (status.kind) {
-    case "starting":
+    case "starting": {
+      // A456-3: while a restart or reset call is pending the status bar keeps the starting text, as today; the
+      // frame and the busy state follow the kept connection.
+      const connection = status.connection === undefined ? null : statusView(status.connection);
       return {
         ...QUIET,
         icon: null,
         text: status.copy === "creating" ? environmentCreatingStatus : environmentStartingStatus,
         note: status.isSlow ? environmentSlowNote : null,
         startedAt: status.startedAt,
+        isAwaitingAttach: connection?.isAwaitingAttach ?? false,
+        isConnectionLost: connection?.isConnectionLost ?? false,
       };
+    }
     case "connecting":
       return {
         ...QUIET,
@@ -142,9 +148,15 @@ export function statusView(status: TerminalStatus): StatusView {
     case "failed":
       return failedView(status.failure);
     case "session-expired": {
-      // Design 3.6: the region shows the text of `shown`, without its action; the terminal stays disconnected.
+      // Design 3.6: the region shows the text of `shown`, without its action. The terminal stays disconnected,
+      // except after a restart's or reset's own 401, whose connection is kept and followed (B37).
       const shown = statusView(status.shown);
-      return { ...shown, action: null, startedAt: null, isAwaitingAttach: false };
+      return {
+        ...shown,
+        action: null,
+        startedAt: null,
+        isAwaitingAttach: status.isConnectionKept === true ? shown.isAwaitingAttach : false,
+      };
     }
   }
 }

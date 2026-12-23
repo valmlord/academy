@@ -18,7 +18,18 @@ export type EnvironmentNote = "workspace-reset" | "volume-recreated";
 
 export type TerminalStatus =
   /** ST: `startedAt` is `performance.now()` at entry, for the `role="timer"`; `isSlow` after `startSlowSeconds`. */
-  | { kind: "starting"; copy: "creating" | "starting"; startedAt: number; isSlow: boolean }
+  | {
+      kind: "starting";
+      copy: "creating" | "starting";
+      startedAt: number;
+      isSlow: boolean;
+      /**
+       * While a restart or reset call is pending (A456-3): the status of the terminal connection kept through it,
+       * with no note and no key note. The bar keeps the starting text; only the frame and the busy state follow it
+       * (status-view.ts). Absent at page open and after Start again or Retry.
+       */
+      connection?: TerminalStatus;
+    }
   /**
    * CO and AP: the environment answered running; the copy says it runs. `note` only while one shows.
    * `isAgentKeyMissing`: the page knows the platform has no agent API key (F8.3).
@@ -47,12 +58,20 @@ export type TerminalStatus =
        * answered running) was answered 401 (ia.md B37); the actions items stay locked until a reload.
        */
       isMaintenanceUnauthenticated?: true;
+      /**
+       * The restart's or reset's own call answered 401 and the connection open at the press is kept (B37,
+       * A456-3): `shown` is that connection's live status, and the panel follows it until a later 401 of the
+       * connection.
+       */
+      isConnectionKept?: true;
     };
 
 /**
  * Whether the environment runs as far as restart, reset and the idle warning are concerned: from the moment it
  * answered running until something stopped or failed it. A lost connection, a takeover and an exited shell
- * leave the container running; a session-expired status counts as the status it keeps showing.
+ * leave the container running; a session-expired status counts as the status it keeps showing. A pending restart
+ * or reset reads as starting whatever its kept connection, so a second press is refused, the idle watcher stops
+ * and Check keeps the starting reason, as before #570.
  */
 export function isEnvironmentRunning(status: TerminalStatus): boolean {
   switch (status.kind) {
