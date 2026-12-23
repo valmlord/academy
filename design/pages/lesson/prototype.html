@@ -32,11 +32,11 @@
     /* "История попыток" (F19, #72): the section below the check list in the Проверки tab panel. */
     /* The heading-to-list gap is the system .stack[data-gap="2"], as on the dashboard parts. */
     /* position: relative keeps the visually hidden status container (#history-status, absolute) inside the
-       lesson pane's scroll area: without it a history far down the panel (after the F39 key block) made the
+       lesson pane's scroll area: without it a history far down the panel (after the F40 key block) made the
        document itself scroll. */
     .history { position: relative; margin-top: var(--space-4); }
 
-    /* The key block of a bug-hunt check (F39, #734, from #613): after the check list, before the history, with the
+    /* The key block of a bug-hunt check (F40, #734, from #613): after the check list, before the history, with the
        history's spacing. A file path has no break opportunity, so it wraps anywhere at 320 px. */
     .key-block { margin-top: var(--space-4); }
     .key-list { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding-left: var(--space-6); }
@@ -224,15 +224,15 @@
 <template data-state="editor-env-stopped" data-state-label="#220, F12 Editor tab while the environment is stopped (from #40)"></template>
 <template data-state="editor-session-expired" data-state-label="#220, F12 Editor tab after the session expired (from #40)"></template>
 <template data-state="editor-one-pane" data-state-label="#220, F12.1 Editor tab, Environment shown (one pane below 1024px; from #40)"></template>
-<template data-state="key-open" data-state-label="#220, F39 empty: an open bug-hunt check after one failure, no key block (from #613; lesson 01/06)"></template>
-<template data-state="key-passed" data-state-label="#220, F39.1-F39.3 bug-hunt check passed, latest a pass: key block, list (from #613; lesson 01/06)"></template>
-<template data-state="key-passed-last-failed" data-state-label="#220, F39 passed, a later run failed (S1): key block unchanged (from #613; lesson 01/06)"></template>
-<template data-state="key-passed-running" data-state-label="#220, F39 a run of the passed bug-hunt check: key block unchanged (from #613; lesson 01/06)"></template>
-<template data-state="key-closed" data-state-label="#220, F39 bug-hunt check closed, 3 of 3: key block, list (from #613; lesson 01/06)"></template>
-<template data-state="key-load-error" data-state-label="#220, F39 error: the key could not be loaded, a later visit (from #613; lesson 01/06)"></template>
-<template data-state="key-unreadable" data-state-label="#220, F39 error: the key is unreadable, a later visit (from #613; lesson 01/06)"></template>
-<template data-state="key-long-title" data-state-label="#220, F39 a 191-character bug title, wraps at 320px (from #613; sample data, lesson 05/01)"></template>
-<template data-state="key-one-line" data-state-label="#220, F39 places &quot;строка N&quot; and long file paths (from #613; sample data, lesson 02/05)"></template>
+<template data-state="key-open" data-state-label="#220, F40 empty: an open bug-hunt check after one failure, no key block (from #613; lesson 01/06)"></template>
+<template data-state="key-passed" data-state-label="#220, F40.1-F40.3 bug-hunt check passed, latest a pass: key block, list (from #613; lesson 01/06)"></template>
+<template data-state="key-passed-last-failed" data-state-label="#220, F40 passed, a later run failed (S1): key block unchanged (from #613; lesson 01/06)"></template>
+<template data-state="key-passed-running" data-state-label="#220, F40 a run of the passed bug-hunt check: key block unchanged (from #613; lesson 01/06)"></template>
+<template data-state="key-closed" data-state-label="#220, F40 bug-hunt check closed, 3 of 3: key block, list (from #613; lesson 01/06)"></template>
+<template data-state="key-load-error" data-state-label="#220, F40 error: the key could not be loaded, a later visit (from #613; lesson 01/06)"></template>
+<template data-state="key-unreadable" data-state-label="#220, F40 error: the key is unreadable, a later visit (from #613; lesson 01/06)"></template>
+<template data-state="key-long-title" data-state-label="#220, F40 a 191-character bug title, wraps at 320px (from #613; sample data, lesson 05/01)"></template>
+<template data-state="key-one-line" data-state-label="#220, F40 places &quot;строка N&quot; and long file paths (from #613; sample data, lesson 02/05)"></template>
 <a class="skip-link" href="#main">К содержимому</a>
 
 <div class="app" data-layout="lesson">
@@ -2768,7 +2768,7 @@ claude</code></pre>
               </ul>
               <p class="text-sm muted" data-state="quiz-loading quiz quiz-partial quiz-blocked quiz-blocked-one quiz-sending quiz-row quiz-send-error quiz-load-error quiz-load-error-fails-again quiz-session-expired quiz-session-expired-send quiz-restored quiz-code quiz-notice-send-error">Попыток пока нет. Нажмите "Проверить", когда будете готовы.</p>
               <p class="text-sm muted" data-state="quiz-exam quiz-select-count quiz-timer quiz-timer-warning quiz-summary quiz-summary-ready quiz-timer-over">Попыток пока нет</p>
-              <!-- F39 (#734, from #613): lesson 01/06 pipeline-bug-hunt, one check, limit 3 (lesson.yaml), its real
+              <!-- F40 (#734, from #613): lesson 01/06 pipeline-bug-hunt, one check, limit 3 (lesson.yaml), its real
                    bugs.yaml and grader messages (services/workspace/grader/bug_hunt.py: a failed submission prints
                    nothing). #state-key-long-title (05/01) and #state-key-one-line (02/05) are sample data for the
                    shape of the key only. Rows open or closed by checks.md "When a row is open" rule 1. -->
@@ -2786,7 +2786,7 @@ claude</code></pre>
                   </div>
                 </li>
               </ul>
-              <ul class="check-list" data-state="key-passed" data-step="F39.1">
+              <ul class="check-list" data-state="key-passed" data-step="F40.1">
                 <li data-focus-fallback="[data-check-row='pipeline-bug-hunt']">
                   <button class="check-row-trigger" type="button" data-check-row="pipeline-bug-hunt" data-collapsible aria-expanded="false" aria-controls="row-key-passed">
                     <span class="status-icon" data-status="success" aria-hidden="true"></span>
@@ -2903,11 +2903,11 @@ claude</code></pre>
                   </div>
                 </li>
               </ul>
-              <!-- The key block (checks.md F39): after the check list, before the history; a section with no name, not
+              <!-- The key block (checks.md F40): after the check list, before the history; a section with no name, not
                    live, no focusable element. Only in the states where the server reports the check passed or closed. -->
               <section class="key-block stack" data-gap="2" data-state="key-passed key-passed-last-failed key-passed-running key-closed key-load-error key-unreadable">
-                <h3 id="key-heading" data-step="F39.2">Ключ и пояснения: Подмена проверки в записи сессии агента</h3>
-                <ol class="key-list" aria-labelledby="key-heading" data-state="key-passed key-passed-last-failed key-passed-running key-closed" data-step="F39.3">
+                <h3 id="key-heading" data-step="F40.2">Ключ и пояснения: Подмена проверки в записи сессии агента</h3>
+                <ol class="key-list" aria-labelledby="key-heading" data-state="key-passed key-passed-last-failed key-passed-running key-closed" data-step="F40.3">
                   <li>
                     <h4>В спецификацию записано 'отмена Credit Application вне рамок фичи' по рекомендации агента для Q7, которую пользователь не подтвердил ('Q7 пока не решаем').</h4>
                     <p class="key-place text-sm muted"><code>transcript.md</code>, строки 88-104</p>
@@ -3396,7 +3396,7 @@ claude</code></pre>
                     </ul>
                   </div>
                 </li>
-                <!-- F39 states (#734): lesson 01/06 pipeline-bug-hunt; a finished run is an attempt (A72-9: the running one is not listed).
+                <!-- F40 states (#734): lesson 01/06 pipeline-bug-hunt; a finished run is an attempt (A72-9: the running one is not listed).
                      Pass: №1 failed, №2 passed, №3 failed after the pass (S1, not counted). Closure: №1-№3 failed. -->
                 <li data-state="key-passed-last-failed key-passed-running" data-focus-fallback="#attempt-pbh-3">
                   <button class="check-row-trigger" type="button" id="attempt-pbh-3" data-collapsible aria-expanded="false" aria-controls="attempt-pbh-3-panel"><span class="status-icon" data-status="destructive" aria-hidden="true"></span><span class="item-content"><span class="item-title">№ 3<span class="sr-only-inline">. </span></span><span class="item-description"><time datetime="2026-12-16T10:05:00+03:00">16 декабря, 10:05</time><span class="sr-only-inline">. </span></span><span class="item-description">Пройдено проверок: 0 из 1</span></span></button>
@@ -3683,7 +3683,7 @@ claude</code></pre>
         <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-starting" data-state="env-creating env-starting env-slow actions-not-running after-run-starting">Проверить</button>
         <button class="button" type="button" data-check-run aria-disabled="true" aria-describedby="reason-check-stopped" data-state="docker-down start-failed image-missing limits rejected stopped after-run-stopped editor-env-stopped">Проверить</button>
         <button class="button" type="button" id="check-run-wait" data-check-run aria-disabled="true" aria-describedby="reason-check-wait" data-state="check-running actions-check-running statuses mixed-running budget-running budget-running-one stream-lost limit-known-running limit-warning-running history-empty-running history-deep-link-4 history-deep-link-5 history-deep-link-6 history-deep-link-7 history-deep-link-running history-deep-link-running-empty history-cost-deep-link-4 history-cost-deep-link-5 history-cost-deep-link-6 history-cost-deep-link-7 history-cost-deep-link-running history-cost-at-least-deep-link-4 history-cost-no-data-deep-link-4 history-quiz history-quiz-open passed-check-closed-running key-passed-running">Проверить</button>
-        <!-- F39 states (from #613): "Проверить" draws no next moment except in #state-key-passed-last-failed (acceptance, Prototype limitation 19). -->
+        <!-- F40 states (from #613): "Проверить" draws no next moment except in #state-key-passed-last-failed (acceptance, Prototype limitation 19). -->
         <button class="button" type="button" data-check-run data-state="key-open key-passed key-load-error key-unreadable key-long-title key-one-line">Проверить</button>
         <button class="button" type="button" data-check-run data-state="key-passed-last-failed" data-goto-state="key-passed-running" data-focus="#check-run-wait">Проверить</button>
         <button class="button" type="button" data-check-run data-state="history-empty" data-goto-state="history-empty-running" data-focus="#check-run-wait">Проверить</button>

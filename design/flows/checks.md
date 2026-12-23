@@ -221,7 +221,7 @@ reached twice (a stream event, B18, then the read after the run's end, B19) is n
    is ("Background changes and focus").
 
 Not in the row: the kind (above), the attempt history (from #35, `progress.md` F19, R6), the key of a
-bug-hunt check (from #613, F39: a block of its own below the check list). From #37 the
+bug-hunt check (from #613, F40: a block of its own below the check list). From #37 the
 open panel also holds what `ia.md` A71-1 and A71-4 to A71-6 place there.
 
 Counter: N is the number of counted failed results the server reports for this check: failed, budget
@@ -477,7 +477,7 @@ or its reconnect read (B13, B14, B17) already reports the run. Nor does a tab wh
   outside the status element. It counts from the run's start time on the server, so every tab and a
   reload show the same time; it is removed in summaries 3-7.
 - Check rows in Проверки are not live, and their running times are part of the row button's name, not
-  live timers (Check row fields). Nor is the key block of a bug-hunt check (F39). A screen reader user hears
+  live timers (Check row fields). Nor is the key block of a bug-hunt check (F40). A screen reader user hears
   the run start and end once, and reads the rows when they open the tab.
 - The Проверки tab's running badge is not colour or a spinner alone: while a run is known to be going
   (summaries 1 and 2), the tab's accessible name is "Проверки, идёт проверка" (visually hidden text inside
@@ -685,7 +685,7 @@ second form of summary 5.
   and every answer has an outcome here (B4, B5, B31-B33, B35). No "Открыть результаты", no timer, the tab named
   "Проверки". The Проверки tab panel shows under its heading "Проверки" the check-state error: a destructive
   Alert whose title is the h3 "Не удалось загрузить результаты проверок" (`tabindex="-1"`), with "Повторить";
-  no check rows, from #35 no history section and from #613 no key block (F39), because without the read no row has a status word and "Не
+  no check rows, from #35 no history section and from #613 no key block (F40), because without the read no row has a status word and "Не
   запускалась" on every row would be false. "Повторить" re-reads the check state (from #35 with the history,
   `progress.md` A72-9): `ia.md` R2, page-level retry table, row "lesson check state". The error stays until a
   check-state read succeeds, whichever starts it, and that read shows the lesson as B29 says. A re-read that
@@ -876,7 +876,7 @@ second form of summary 5.
   under the left pane and every rule of this file hold on the practice step (A525-18).
 
 **Exit:** F13.4 back to work (F9); F14 when a limit is reached; F16 and F17 from #37 (D3, R6); from #613
-F39 when a run passes a bug-hunt check.
+F40 when a run passes a bug-hunt check.
 
 **Keyboard path:** `F6` to "Проверка" lands on "Проверить" in every state (R3), enabled or `aria-disabled`
 with its reason read as its description (R1); Tab then reaches, when shown, "К окружению" or
@@ -934,7 +934,7 @@ which the server reports the check closed (then F14 starts at F14.3).
 **Success:** the learner knows which check is closed, that it stays closed, and what comes next. From #37
 the closed row holds what `ia.md` A71-1 and A71-6 give a closed check (F16, F17; not shown in v1, R6); in
 v1 the Задание tab's "Попытки и подсказки" says the same in the course's words. From #613 a closed
-bug-hunt check also shows its key block (F39). When no counted check is
+bug-hunt check also shows its key block (F40). When no counted check is
 open any more and the lesson was not "Пройден" before, the lesson status becomes "Не пройден" in the catalog and on
 the dashboard, and the dashboard's next lesson moves on (assumption A9); a "Пройден" lesson stays "Пройден"
 (#101 D5, ADR-0007 rule 4).
@@ -955,7 +955,7 @@ the dashboard, and the dashboard's next lesson moves on (assumption A9); a "Пр
 never reaches F14; a lesson with no limited check never shows the warning.
 
 **Exit:** F14.4 back to the lesson's other open checks (F13) or out of the lesson (F4); from #37 into F16
-or F17; from #613 into F39 for a bug-hunt check.
+or F17; from #613 into F40 for a bug-hunt check.
 
 **Keyboard path:** as F13. In S3 `F6` to "Проверка" lands on the `aria-disabled` "Проверить", whose
 description reads "Проверки завершены"; Tab reaches "Открыть результаты". The row is not live: the status
@@ -963,7 +963,7 @@ line is the one announcement (R2).
 
 **Time limits:** none. Nothing reopens a closed check: not a reset (F11), not a restart, not time.
 
-## F39: Read the key and explanations of a bug-hunt check
+## F40: Read the key and explanations of a bug-hunt check
 
 **Goal:** after a bug-hunt check is passed, or closed by its attempt limit, learn which places were the real
 errors and why. Source: issue #734; every bug-hunt task.md, "Попытки и подсказки" ("Ключ и пояснения
@@ -988,7 +988,7 @@ counter and, from #37, the mentor controls far below the row. Not in the attempt
 follows the check's state, not one attempt record. Not a view of its own: a text that a scroll reaches needs
 no route or tab.
 
-**Block, in DOM order** (copy: `ia.md` page copy, row "lesson, key (F39; #734)"):
+**Block, in DOM order** (copy: `ia.md` page copy, row "lesson, key (F40; #734)"):
 1. h3 "Ключ и пояснения: <check title>", the words of task.md's promise; the check title tells two blocks
    apart. The block is a `section` with no accessible name, as the history (`progress.md` F19 keyboard path:
    no `region` landmark inside "Урок").
@@ -1038,15 +1038,16 @@ closed.
 
 **Steps (3):**
 
-1. F39.1 The bug-hunt check is passed or closed: its row reads "Пройдено" or "Закрыта: не пройдено", and the
+1. F40.1 The bug-hunt check is passed or closed: its row reads "Пройдено" or "Закрыта: не пройдено", and the
    check bar has announced the run's end (F13.4, F14.4); on a later visit nothing is announced.
-2. F39.2 Learner opens Проверки (or "Открыть результаты" moves focus to its heading) and goes past the rows
+2. F40.2 Learner opens Проверки (or "Открыть результаты" moves focus to its heading) and goes past the rows
    to the h3 "Ключ и пояснения: <check title>".
-3. F39.3 Learner reads each error: its title, the place line and the explanation, and compares them with the
+3. F40.3 Learner reads each error: its title, the place line and the explanation, and compares them with the
    reports in `findings.json`, in the editor or the terminal, by file and line.
 
 **Success:** the learner knows which places were errors and why. After a closure the mentor review that
-task.md promises is #37's (F16) on another, unseen fragment, so the key shown here reveals nothing of it.
+task.md promises is F16's (not built by #37, `ia.md` FU45) on another, unseen fragment, so the key shown
+here reveals nothing of it.
 
 **Error states:** the load error and unreadable forms above; the check state cannot be read: no block (B28);
 session expired: F2.
