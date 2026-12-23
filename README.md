@@ -211,8 +211,10 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
 `E2E_FIXTURE_CHECKS=1` (with `E2E_DISPOSABLE_STACK=1` and `DATABASE_URL`) runs `fixture-checks.spec.ts`, a timed-out
-check and the grader's checks dir during a run, against a stack whose web serves that export and whose workspace
-service reads `tests/fixtures/course-root` itself; CI and `isolated-stack.sh --e2e` set it in the fixture-root stage.
+check and the grader's checks dir during a run (the first also takes the check bar through summaries 7 and 6, the second
+through summary 7 with the runner-error note; both measure AC13 and AC1 there), against a stack whose web serves that
+export and whose workspace service reads `tests/fixtures/course-root` itself; CI and `isolated-stack.sh --e2e` set it in
+the fixture-root stage.
 `E2E_HANDOVER=1` runs `handover.spec.ts`, the AC68 handovers (#334), against a web with the e2e read hold below;
 `E2E_HANDOVER_REPETITIONS` (1 to 10, default 10) sets the repetitions per case. CI's `e2e-handover` job and
 `isolated-stack.sh --handover` set them.

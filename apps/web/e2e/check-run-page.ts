@@ -5,12 +5,15 @@ import {
   checkRegionHeading,
   checksPassedStatus,
   environmentPaneTabLabel,
+  environmentStoppedSuffix,
   lessonPaneTabLabel,
+  lessonTabsLabel,
   paneSwitchLabel,
   runChecksLabel,
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
+import { escapeRegExp } from "./running-status";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   expectOutputRow,
@@ -84,12 +87,21 @@ export const AC13_SIZES: readonly ViewportSize[] = [
 ];
 /** 64rem: below it the lesson page shows one pane at a time (globals.css). */
 export const TWO_PANES_MIN_WIDTH = 1024;
+/** acceptance.md AC1: at this width `scrollWidth` equals the viewport width in every state. */
+export const AC1_WIDTH = 320;
+/** The learner's work dir (services/workspace/src/identity.ts WORK_DIR) and where tests move it. */
+export const WORK_DIR = "/workspace/home/work";
+export const WORK_DIR_AWAY = "/workspace/home/work-away";
 
-/** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
+/**
+ * The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). Matches `name`
+ * exactly or `name` plus the stopped suffix: once the environment stops, PaneSwitch appends the suffix to the
+ * environment tab's accessible name, and a test measuring a stopped environment still switches panes by the label.
+ */
 export function switchTab(page: Page, name: string): Locator {
-  return page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name, exact: true });
+  return page.getByRole("tablist", { name: paneSwitchLabel }).getByRole("tab", {
+    name: new RegExp(`^${escapeRegExp(name)}(?: ${escapeRegExp(environmentStoppedSuffix)})?$`),
+  });
 }
 
 function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
@@ -137,16 +149,59 @@ export async function expectRunButtonHit(
 }
 
 /**
- * AC13 in the page's present state, without a reload. Puts the viewport back; leaves focus on the run button and, in
- * one-pane mode, the environment pane selected.
+ * AC1 at a one-pane size: the page has no horizontal scroll with either pane shown. Lesson pane first, so the
+ * environment pane is left shown, as after `expectRunButtonHit`; leaves focus on the run button.
+ */
+async function expectNoPageOverflowInEachPane(
+  page: Page,
+  size: ViewportSize,
+  state: string,
+): Promise<void> {
+  for (const paneTab of [lessonPaneTabLabel, environmentPaneTabLabel]) {
+    await switchTab(page, paneTab).click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
+        message: `${state}, ${size.width}x${size.height}, ${paneTab} (AC1)`,
+      })
+      .toBe(size.width);
+  }
+  await runButton(page).focus();
+}
+
+/**
+ * AC13 in the page's present state, without a reload, and AC1 at 320 px. Puts the viewport back; leaves focus on the
+ * run button and, in one-pane mode, the environment pane selected.
  */
 export async function expectRunButtonHitAtEverySize(page: Page, state: string): Promise<void> {
   const sizeBefore = page.viewportSize();
   for (const size of AC13_SIZES) {
     await page.setViewportSize(size);
     await expectRunButtonHit(page, size, state);
+    if (size.width === AC1_WIDTH) await expectNoPageOverflowInEachPane(page, size, state);
   }
   if (sizeBefore !== null) await page.setViewportSize(sizeBefore);
+}
+
+export interface LessonTabState {
+  /** The `id` of the selected lesson tab's trigger. */
+  selectedTabId: string | null;
+  /** The page URL's `?tab=`. */
+  tabParam: string | null;
+}
+
+/**
+ * AC18's two parts: the selected lesson tab and `?tab=`. The tab is read by its trigger id, not its text, which gains
+ * hidden words while a run goes; through a CSS locator, because one-pane mode can hide the lesson pane and a role
+ * locator skips hidden elements.
+ */
+export async function lessonTabState(page: Page): Promise<LessonTabState> {
+  const selected = page.locator(
+    `[role="tablist"][aria-label="${lessonTabsLabel}"] [role="tab"][aria-selected="true"]`,
+  );
+  return {
+    selectedTabId: await selected.getAttribute("id"),
+    tabParam: new URL(page.url()).searchParams.get("tab"),
+  };
 }
 
 /**
@@ -268,20 +323,22 @@ export interface HeldStreams {
   stop(): Promise<void>;
 }
 
+/** The events URL of a check run. */
+export const CHECK_STREAM_URL = /\/attempts\/[^/]+\/events$/;
+
 /** Leaves every result stream of the page without an answer until `refuse()`; none reaches the server. */
 export async function holdCheckStreams(page: Page): Promise<HeldStreams> {
-  const streamUrl = /\/attempts\/[^/]+\/events$/;
   const urls: string[] = [];
   let refuse: () => void = () => undefined;
   const isRefused = new Promise<void>((resolve) => {
     refuse = resolve;
   });
-  await page.route(streamUrl, async (route) => {
+  await page.route(CHECK_STREAM_URL, async (route) => {
     urls.push(route.request().url());
     await isRefused;
     await route.fulfill({ status: 404 });
   });
-  return { urls, refuse, stop: () => page.unroute(streamUrl) };
+  return { urls, refuse, stop: () => page.unroute(CHECK_STREAM_URL) };
 }
 
 /** Waits for a run's end on its events URL, past the page's own routes. */

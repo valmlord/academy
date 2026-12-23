@@ -5,6 +5,7 @@ import type { TerminalStatus } from "@/lib/terminal/state";
 import { idleState, stateResult, T1 } from "@/test/check-bar-machine";
 import type { CheckBarPhase, CheckBarStatus, CheckBarView, RefusalReread } from "./machine";
 import {
+  actionsDisabledReason,
   type CheckBarDisplay,
   type CheckBarEnvironment,
   type CheckBarInput,
@@ -458,14 +459,9 @@ describe("checkBarEnvironment", () => {
 
 type ShownControl = "environment" | "reconnect" | "results" | "spinner" | "timer";
 
-function shown(
-  runChecksReason: string | null,
-  actionsReason: string | null,
-  ...controls: ShownControl[]
-): CheckBarDisplay {
+function shown(runChecksReason: string | null, ...controls: ShownControl[]): CheckBarDisplay {
   return {
     runChecksReason,
-    actionsReason,
     isToEnvironmentShown: controls.includes("environment"),
     isReconnectShown: controls.includes("reconnect"),
     isOpenResultsShown: controls.includes("results"),
@@ -502,19 +498,19 @@ describe("checkBarDisplay", () => {
   it.each<BarRow>([
     bar(
       "U-bar-1",
-      "enables both controls with no run and the environment running",
+      "enables run checks with no run and the environment running",
       IDLE,
       "empty",
       "running",
-      shown(null, null),
+      shown(null),
     ),
     bar(
       "U-bar-2",
-      "gives the environment-starting reasons and no environment button while it starts",
+      "gives the environment-starting reason and no environment button while it starts",
       IDLE,
       "empty",
       "starting",
-      shown(ENV_STARTING, ENV_NOT_RUNNING),
+      shown(ENV_STARTING),
     ),
     bar(
       "U-bar-3",
@@ -522,7 +518,7 @@ describe("checkBarDisplay", () => {
       IDLE,
       "checks-count",
       "not-running",
-      shown(ENV_FIRST, ENV_NOT_RUNNING, "environment", "results"),
+      shown(ENV_FIRST, "environment", "results"),
     ),
     bar(
       "U-bar-4",
@@ -530,7 +526,7 @@ describe("checkBarDisplay", () => {
       barView("idle", { state: S3 }),
       "lesson-not-passed",
       "not-running",
-      shown(FINISHED, ENV_NOT_RUNNING, "results"),
+      shown(FINISHED, "results"),
     ),
     bar(
       "U-bar-5",
@@ -538,7 +534,7 @@ describe("checkBarDisplay", () => {
       barView("idle", { state: S12 }),
       "lesson-passed",
       "running",
-      shown(FINISHED, null, "results"),
+      shown(FINISHED, "results"),
     ),
     bar(
       "U-bar-6",
@@ -546,7 +542,7 @@ describe("checkBarDisplay", () => {
       barView("idle", { state: NO_COUNTED }),
       "empty",
       "running",
-      shown(null, null),
+      shown(null),
     ),
     bar(
       "U-bar-7",
@@ -554,15 +550,15 @@ describe("checkBarDisplay", () => {
       barView("starting"),
       "checks-count",
       "running",
-      shown(WAIT, null, "results"),
+      shown(WAIT, "results"),
     ),
     bar(
       "U-bar-8",
-      "shows the spinner and the timer with the wait reason on both controls while following",
+      "shows the spinner and the timer with the wait reason while following",
       FOLLOWING,
       "running",
       "running",
-      shown(WAIT, WAIT, "spinner", "timer"),
+      shown(WAIT, "spinner", "timer"),
     ),
     bar(
       "U-bar-9",
@@ -570,7 +566,7 @@ describe("checkBarDisplay", () => {
       barView("following", { attemptId: "a1" }),
       "running",
       "running",
-      shown(WAIT, WAIT, "spinner"),
+      shown(WAIT, "spinner"),
     ),
     bar(
       "U-bar-10",
@@ -578,7 +574,7 @@ describe("checkBarDisplay", () => {
       barView("reconnecting", RESULT_LOST),
       "reconnecting",
       "not-running",
-      shown(WAIT, WAIT, "spinner", "timer"),
+      shown(WAIT, "spinner", "timer"),
     ),
     bar(
       "U-bar-11",
@@ -586,7 +582,7 @@ describe("checkBarDisplay", () => {
       barView("ending", RESULT_LOST),
       "running",
       "running",
-      shown(WAIT, WAIT, "spinner", "timer"),
+      shown(WAIT, "spinner", "timer"),
     ),
     bar(
       "U-bar-12",
@@ -594,7 +590,7 @@ describe("checkBarDisplay", () => {
       barView("following", { ...RESULT_LOST, state: S3 }),
       "running",
       "running",
-      shown(WAIT, WAIT, "spinner", "timer"),
+      shown(WAIT, "spinner", "timer"),
     ),
     bar(
       "U-bar-13",
@@ -602,7 +598,7 @@ describe("checkBarDisplay", () => {
       barView("stream-failed", RESULT_LOST),
       "result-unavailable",
       "running",
-      shown(PENDING, null, "reconnect"),
+      shown(PENDING, "reconnect"),
     ),
     bar(
       "U-bar-14",
@@ -610,7 +606,7 @@ describe("checkBarDisplay", () => {
       barView("stream-not-found", RESULT_LOST),
       "result-unavailable",
       "running",
-      shown(PENDING, null, "reconnect"),
+      shown(PENDING, "reconnect"),
     ),
     bar(
       "U-bar-15",
@@ -618,7 +614,7 @@ describe("checkBarDisplay", () => {
       barView("end-unreadable", { ...RESULT_LOST, state: S3 }),
       "result-unavailable",
       "not-running",
-      shown(PENDING, ENV_NOT_RUNNING, "reconnect"),
+      shown(PENDING, "reconnect"),
     ),
     bar(
       "U-bar-16",
@@ -626,7 +622,7 @@ describe("checkBarDisplay", () => {
       barView("session-expired", RESULT_LOST),
       "result-unavailable",
       "running",
-      shown(PENDING, null),
+      shown(PENDING),
     ),
     bar(
       "U-bar-17",
@@ -634,7 +630,7 @@ describe("checkBarDisplay", () => {
       barView("session-expired"),
       "checks-count",
       "not-running",
-      shown(SIGN_IN, ENV_NOT_RUNNING, "results"),
+      shown(SIGN_IN, "results"),
     ),
     bar(
       "U-bar-18",
@@ -642,7 +638,7 @@ describe("checkBarDisplay", () => {
       IDLE,
       "environment-maintenance",
       "running",
-      shown(null, null, "results"),
+      shown(null, "results"),
     ),
     bar(
       "U-bar-19",
@@ -650,7 +646,7 @@ describe("checkBarDisplay", () => {
       IDLE,
       "runner-error",
       "running",
-      shown(null, null, "results"),
+      shown(null, "results"),
     ),
     bar(
       "U-bar-20",
@@ -658,7 +654,7 @@ describe("checkBarDisplay", () => {
       barView("idle", { state: null, isStateUnreadable: true }),
       "empty",
       "running",
-      shown(null, null),
+      shown(null),
     ),
     bar(
       "U-bar-21",
@@ -666,7 +662,7 @@ describe("checkBarDisplay", () => {
       barView("session-expired"),
       "checks-count",
       "running",
-      shown(SIGN_IN, null, "results"),
+      shown(SIGN_IN, "results"),
     ),
     bar(
       "U-bar-22",
@@ -674,7 +670,7 @@ describe("checkBarDisplay", () => {
       barView("session-expired"),
       "empty",
       "starting",
-      shown(SIGN_IN, ENV_NOT_RUNNING),
+      shown(SIGN_IN),
     ),
     bar(
       "U-bar-23",
@@ -682,12 +678,144 @@ describe("checkBarDisplay", () => {
       barView("session-expired", { state: S3 }),
       "lesson-not-passed",
       "not-running",
-      shown(FINISHED, ENV_NOT_RUNNING, "results"),
+      shown(FINISHED, "results"),
     ),
   ])("$id $behaviour", ({ view, line: decided, environment, expected }) => {
     const display = checkBarDisplay({ view, line: decided, environment });
 
     expect(display).toEqual(expected);
+  });
+});
+
+interface ActionsRow {
+  id: string;
+  behaviour: string;
+  view: CheckBarView | null;
+  environment: CheckBarEnvironment;
+  expected: string | null;
+}
+
+describe("actionsDisabledReason", () => {
+  it.each<ActionsRow>([
+    {
+      id: "U-act-1",
+      behaviour:
+        "enables restart and reset on a page without a check bar while the environment runs",
+      view: null,
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-2",
+      behaviour:
+        "gives the not-running reason on a page without a check bar while the environment starts",
+      view: null,
+      environment: "starting",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-3",
+      behaviour:
+        "gives the not-running reason on a page without a check bar when the environment stopped",
+      view: null,
+      environment: "not-running",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-4",
+      behaviour: "enables them with no run",
+      view: IDLE,
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-5",
+      behaviour: "gives the not-running reason while the environment starts",
+      view: IDLE,
+      environment: "starting",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-6",
+      behaviour: "gives the not-running reason when the environment stopped",
+      view: IDLE,
+      environment: "not-running",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-7",
+      behaviour: "keeps them enabled while a start answer is pending",
+      view: barView("starting"),
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-8",
+      behaviour: "gives the wait reason while a run is followed",
+      view: FOLLOWING,
+      environment: "running",
+      expected: WAIT,
+    },
+    {
+      id: "U-act-9",
+      behaviour: "puts the wait reason before the environment one while reconnecting",
+      view: barView("reconnecting", RESULT_LOST),
+      environment: "not-running",
+      expected: WAIT,
+    },
+    {
+      id: "U-act-10",
+      behaviour: "gives the wait reason while the end is read",
+      view: barView("ending", RESULT_LOST),
+      environment: "running",
+      expected: WAIT,
+    },
+    {
+      id: "U-act-11",
+      behaviour: "enables them after the stream failed",
+      view: barView("stream-failed", RESULT_LOST),
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-12",
+      behaviour: "enables them after a 404",
+      view: barView("stream-not-found", RESULT_LOST),
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-13",
+      behaviour: "gives the not-running reason after an unreadable end",
+      view: barView("end-unreadable", RESULT_LOST),
+      environment: "not-running",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-14",
+      behaviour: "enables them after the session expired with a run followed",
+      view: barView("session-expired", RESULT_LOST),
+      environment: "running",
+      expected: null,
+    },
+    {
+      id: "U-act-15",
+      behaviour: "gives the not-running reason after the session expired, environment stopped",
+      view: barView("session-expired"),
+      environment: "not-running",
+      expected: ENV_NOT_RUNNING,
+    },
+    {
+      id: "U-act-16",
+      behaviour: "gives the not-running reason after the session expired, environment starting",
+      view: barView("session-expired"),
+      environment: "starting",
+      expected: ENV_NOT_RUNNING,
+    },
+  ])("$id $behaviour", ({ view, environment, expected }) => {
+    const reason = actionsDisabledReason(view, environment);
+
+    expect(reason).toBe(expected);
   });
 });
 
@@ -786,11 +914,16 @@ describe("checkBarDisplay over every input", () => {
   });
 
   it("U-bar-P3 makes the run reason win on both controls while the run is shown going", () => {
-    const found = violations(
-      (display) =>
-        !display.isSpinnerShown ||
-        (display.runChecksReason === WAIT && display.actionsReason === WAIT),
-    );
+    const found = EVERY_BAR_INPUT.filter((input) => {
+      const display = checkBarDisplay(input);
+      return (
+        display.isSpinnerShown &&
+        !(
+          display.runChecksReason === WAIT &&
+          actionsDisabledReason(input.view, input.environment) === WAIT
+        )
+      );
+    });
 
     expect(found).toEqual([]);
   });
