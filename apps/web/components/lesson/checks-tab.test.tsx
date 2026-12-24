@@ -225,6 +225,7 @@ function renderPage({
           readId={id}
           gapMs={150}
           reconnectAttempts={RECONNECT_ATTEMPTS}
+          refreshPage={() => undefined}
         />
       }
       environment={<RunningEnvironment />}

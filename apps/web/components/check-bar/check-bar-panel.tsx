@@ -18,6 +18,7 @@ import {
   isNothingToRun,
   type StatusLine,
   sessionExpiredLine,
+  shouldRefreshPage,
   statusLineChange,
 } from "@/lib/check-bar/status-line";
 import type { CheckStateResult } from "@/lib/check-run/reads";
@@ -37,9 +38,10 @@ import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 // spinner and timer, and the R1 reason. One CheckBarMachine per effect run drives it; the line goes
 // through the status text gap.
 
-// The read ids this tab has mounted a check bar with. Next reuses a page's server render on Back
-// and Forward (its docs, glossary "Client Cache"), so only a restored page brings an id back; a
-// reload starts with an empty set. Only the effect touches it, so the server render never does.
+// The read ids this tab has rendered a check bar with, a refresh's included. Next reuses a page's
+// server render on Back and Forward (its docs, glossary "Client Cache"), so only a restored page
+// brings an id back; a reload starts with an empty set. Only effects touch it, so the server render
+// never does.
 const mountedReadIds = new Set<string>();
 
 export interface CheckBarPanelProps {
@@ -53,6 +55,12 @@ export interface CheckBarPanelProps {
   gapMs: number;
   /** `CHECK_STREAM_RECONNECT_ATTEMPTS`, read on the server. */
   reconnectAttempts: number;
+  /**
+   * Renders the page again from the server once a status may carry a progress change
+   * (`shouldRefreshPage`, #735): the rail, and every later Back to a page visited before, then
+   * read the server instead of a copy Next kept. Passed in, so the panel needs no app router.
+   */
+  refreshPage: () => void;
 }
 
 export function CheckBarPanel({
@@ -62,10 +70,11 @@ export function CheckBarPanel({
   readId,
   gapMs,
   reconnectAttempts,
+  refreshPage,
 }: CheckBarPanelProps): ReactElement {
-  // The first render's read only: a refresh of the page (such as the lesson text's retry or the
-  // practice gate's refresh) renders a new read, but the machine is the live source after load and
-  // is not mounted again.
+  // The first render's read only: a refresh of the page (such as the lesson text's retry, the
+  // practice gate's refresh or this bar's own at a run's end) renders a new read, but the machine
+  // is the live source after load and is not mounted again.
   const [loaded] = useState(initial);
   const [loadedReadId] = useState(readId);
   const [view, setView] = useState(() => viewBeforeMount(loaded));
@@ -88,13 +97,19 @@ export function CheckBarPanel({
   useEffect(() => {
     gateRefreshRef.current = gateRefresh;
   }, [gateRefresh]);
+  // Read at the status for the same reason: the parent's callback can be a new function on every
+  // render, and a machine effect depending on it would build a new machine each time (CB58).
+  const refreshPageRef = useRef(refreshPage);
+  useEffect(() => {
+    refreshPageRef.current = refreshPage;
+  }, [refreshPage]);
   const headingId = useId();
   const reasonId = useId();
 
   // One machine per effect run: mount() works once and dispose() is final, so a machine kept
   // across runs would stay dead after React's development mount-unmount-mount. Every callback
-  // only sets state, dispatches later, moves focus or requests the practice gate's refresh, and
-  // none calls a machine method.
+  // only sets state, dispatches later, moves focus, requests the practice gate's refresh or
+  // refreshes the page, and none calls a machine method.
   useEffect(() => {
     let isActive = true;
     // The machine reports an expiry with no status; the line reads the view published before it.
@@ -151,6 +166,9 @@ export function CheckBarPanel({
       onStatus: (status) => {
         const change = statusLineChange(status);
         showLine(change.line, change.isReannounce);
+        // After the line's update, so the end text commits first and never waits for the page's
+        // render; the machine calls onStatus only while it is not disposed, so never after unmount.
+        if (shouldRefreshPage(status)) refreshPageRef.current();
       },
       onSessionExpired: () => {
         // B35: a followed run's result can no longer be received; with none the line stays.
@@ -186,6 +204,13 @@ export function CheckBarPanel({
       gap.dispose();
     };
   }, [actions, openStream, loaded, loadedReadId, gapMs, reconnectAttempts]);
+
+  // Every read id a refresh renders the bar with: the router cache then holds that render, so a
+  // later Back to it is a restored page that needs the #419 read. Declared after the machine
+  // effect, so the first mount decides `isRestoredRef` before its own id is added.
+  useEffect(() => {
+    mountedReadIds.add(readId);
+  }, [readId]);
 
   // ia.md R2 item 3: a bar control removed while it holds focus sends focus to the run button,
   // never to body. React runs a ref's cleanup before it removes the node

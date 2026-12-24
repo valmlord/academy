@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import {
   LessonLayoutContext,
@@ -17,6 +17,7 @@ import { isNothingToRun } from "@/lib/check-bar/status-line";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
+  checkMaintenanceStatus,
   checkRegionHeading,
   checkResultPendingReason,
   checkRunnerErrorStatus,
@@ -138,12 +139,16 @@ function freshReadId(): string {
 interface BarProps {
   initial: CheckStateResult;
   layout: LessonLayoutContextValue;
+  readId: string;
+  refreshPage: () => void;
 }
 
 interface Bar {
   reads: Deferred<CheckStateResult>[];
   starts: Deferred<StartCheckResult>[];
   streams: FakeStream[];
+  /** The page refresh the bar was first rendered with. */
+  refreshPage: Mock<() => void>;
   rerender(changes: Partial<BarProps>): void;
   unmount(): void;
 }
@@ -153,11 +158,12 @@ function renderBar({
   layout = layoutValue(),
   isStrict = false,
   readId = freshReadId(),
+  refreshPage = vi.fn<() => void>(),
   gate = null,
   withNotifications = false,
-}: Partial<BarProps> & {
+}: Omit<Partial<BarProps>, "refreshPage"> & {
+  refreshPage?: Mock<() => void>;
   isStrict?: boolean;
-  readId?: string;
   gate?: PracticeGateRefreshValue | null;
   withNotifications?: boolean;
 } = {}): Bar {
@@ -186,9 +192,10 @@ function renderBar({
             actions={actions}
             openStream={openStream}
             initial={props.initial}
-            readId={readId}
+            readId={props.readId}
             gapMs={GAP_MS}
             reconnectAttempts={RECONNECT_ATTEMPTS}
+            refreshPage={props.refreshPage}
           />
         </LessonLayoutContext>
       </PracticeGateRefreshContext>
@@ -209,12 +216,13 @@ function renderBar({
       async () => new Response(JSON.stringify({ session: {} }), { status: 200 }),
     );
   }
-  let current: BarProps = { initial, layout };
+  let current: BarProps = { initial, layout, readId, refreshPage };
   const view = render(tree(current));
   return {
     reads,
     starts,
     streams,
+    refreshPage,
     rerender: (changes) => {
       current = { ...current, ...changes };
       view.rerender(tree(current));
@@ -338,6 +346,7 @@ describe("CheckBarPanel", () => {
         readId={freshReadId()}
         gapMs={GAP_MS}
         reconnectAttempts={RECONNECT_ATTEMPTS}
+        refreshPage={vi.fn()}
       />,
     );
 
@@ -1168,5 +1177,222 @@ describe("CheckBarPanel practice gate refresh", () => {
 
     expect(bar.starts).toHaveLength(0);
     expect(runButton()).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("CheckBarPanel page refresh at a run's end (#735)", () => {
+  /** `attemptId` finished with its one included check errored: summary 4. */
+  function erroredEndState(attemptId: string): CheckStateView {
+    const state = endedState(attemptId);
+    const latest = state.latestFinishedAttempt;
+    if (latest === null) throw new Error("endedState has no finished run");
+    return { ...state, latestFinishedAttempt: { ...latest, errorCheckCount: 1 } };
+  }
+
+  /** The followed run's stream delivers its end; the end read is then pending. */
+  function streamEnds(bar: Bar): void {
+    lastStream(bar).open();
+    act(() => lastStream(bar).event({ type: "end", status: "failed", finishedAt: T1 }));
+  }
+
+  it.each([
+    {
+      why: "summary 5, the lesson passed",
+      state: { ...endedState("a1"), outcome: "passed", passedCount: 1 } satisfies CheckStateView,
+      text: lessonPassedStatus,
+    },
+    {
+      why: "summary 6, the lesson not passed",
+      state: closedEndState("a1"),
+      text: lessonNotPassedStatus(0, 1),
+    },
+    { why: "summary 7, the checks count", state: endedState("a1"), text: checksPassedStatus(0, 1) },
+  ])(
+    "CB51 asks the page for one refresh as soon as a followed run ends with a lesson outcome ($why)",
+    async ({ state, text }) => {
+      const bar = renderBar({ initial: stateResult(runningState("a1")) });
+      streamEnds(bar);
+
+      await answer(bar.reads, stateResult(state));
+
+      // No timer is advanced before this: a refresh deferred past the end's update stays at 0.
+      expect(bar.refreshPage).toHaveBeenCalledTimes(1);
+      letTextLand();
+      expect(statusText()).toBe(text);
+    },
+  );
+
+  it("CB52 keeps the end text and the focused run button when the refreshed page renders the bar with a new read", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    runButton().focus();
+    await toEnded(bar);
+    expect(bar.refreshPage).toHaveBeenCalledTimes(1);
+
+    bar.rerender({ initial: stateResult(endedState("a1")), readId: freshReadId() });
+    letTextLand();
+
+    expect(statusText()).toBe(checksPassedStatus(0, 1));
+    expect(document.activeElement).toBe(runButton());
+    expect(built).toHaveLength(1);
+  });
+
+  it.each<{
+    why: string;
+    initial: CheckStateResult;
+    act: (bar: Bar) => Promise<void>;
+    text: string;
+  }>([
+    {
+      why: "a run ends with every check errored (summary 4)",
+      initial: stateResult(runningState("a1")),
+      act: async (bar) => {
+        streamEnds(bar);
+        await answer(bar.reads, stateResult(erroredEndState("a1")));
+      },
+      text: checkRunnerErrorStatus,
+    },
+    {
+      why: "the run's stream is not found (404)",
+      initial: stateResult(runningState("a1")),
+      act: async (bar) => {
+        act(() => lastStream(bar).refuse(404));
+      },
+      text: checkStreamFailedStatus,
+    },
+    {
+      why: "the end's read fails",
+      initial: stateResult(runningState("a1")),
+      act: async (bar) => {
+        streamEnds(bar);
+        await answer(bar.reads, { kind: "failed" });
+      },
+      text: checkStreamFailedStatus,
+    },
+    {
+      why: "a start fails",
+      initial: stateResult(idleState()),
+      act: async (bar) => {
+        fireEvent.click(runButton());
+        await answer(bar.starts, { kind: "failed" });
+      },
+      text: checkRunnerErrorStatus,
+    },
+    {
+      why: "a start is refused for maintenance",
+      initial: stateResult(idleState()),
+      act: async (bar) => {
+        fireEvent.click(runButton());
+        await answer(bar.starts, { kind: "start-failed", reason: "environment-maintenance" });
+      },
+      text: checkMaintenanceStatus,
+    },
+    {
+      why: "a refused start's read finds nothing to run (B31)",
+      initial: stateResult(idleState()),
+      act: async (bar) => {
+        await pressRefused(bar);
+        await answer(
+          bar.reads,
+          stateResult({ ...idleState(), outcome: "not-passed", closedCount: 1 }),
+        );
+      },
+      text: lessonNotPassedStatus(0, 1),
+    },
+    {
+      why: "the end's read is answered 401 (the session ends)",
+      initial: stateResult(runningState("a1")),
+      act: async (bar) => {
+        streamEnds(bar);
+        await answer(bar.reads, UNAUTHENTICATED);
+      },
+      text: checkStreamFailedStatus,
+    },
+    {
+      why: "the page loads with a finished run",
+      initial: stateResult(endedState("a0")),
+      act: async () => undefined,
+      text: "",
+    },
+    {
+      why: "a visibility read finds no newer end",
+      initial: stateResult(endedState("a0")),
+      act: async (bar) => {
+        changeVisibility(false);
+        await answer(bar.reads, stateResult(endedState("a0")));
+      },
+      text: "",
+    },
+  ])("CB53 asks for no refresh when $why", async ({ initial, act: actOn, text }) => {
+    const bar = renderBar({ initial });
+
+    await actOn(bar);
+
+    expect(bar.refreshPage).not.toHaveBeenCalled();
+    letTextLand();
+    expect(statusText()).toBe(text);
+    expect(bar.refreshPage).not.toHaveBeenCalled();
+  });
+
+  it("CB54 asks again only for a later run, not for the same end found when the tab becomes visible", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    await toEnded(bar);
+    expect(bar.refreshPage).toHaveBeenCalledTimes(1);
+
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(endedState("a1")));
+    expect(bar.refreshPage).toHaveBeenCalledTimes(1);
+    changeVisibility(false);
+    await answer(bar.reads, stateResult(endedState("a2")));
+
+    expect(bar.refreshPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("CB55 asks for a refresh when a restored page's read finds a newer end", async () => {
+    const readId = freshReadId();
+    const initial = stateResult(endedState("a0"));
+    const refreshPage = vi.fn<() => void>();
+    renderBar({ initial, readId, refreshPage }).unmount();
+    const bar = renderBar({ initial, readId, refreshPage });
+    expect(bar.reads).toHaveLength(1);
+
+    await answer(bar.reads, stateResult(endedState("a1")));
+
+    expect(refreshPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("CB56 asks for no refresh when the page unmounts before the end's read answers", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    streamEnds(bar);
+
+    bar.unmount();
+    await answer(bar.reads, stateResult(endedState("a1")));
+
+    expect(bar.refreshPage).not.toHaveBeenCalled();
+  });
+
+  it("CB57 reads the state again when the page comes back with the read id of a refreshed render (#419)", () => {
+    const loadedReadId = freshReadId();
+    const refreshedReadId = freshReadId();
+    const bar = renderBar({ initial: stateResult(idleState()), readId: loadedReadId });
+    bar.rerender({ readId: refreshedReadId });
+    bar.unmount();
+
+    const restored = renderBar({ initial: stateResult(idleState()), readId: refreshedReadId });
+
+    expect(bar.reads).toHaveLength(0);
+    expect(restored.reads).toHaveLength(1);
+  });
+
+  it("CB58 keeps its one machine when the page hands it a new refresh callback, and calls the newest one", async () => {
+    const first = vi.fn<() => void>();
+    const second = vi.fn<() => void>();
+    const bar = renderBar({ initial: stateResult(runningState("a1")), refreshPage: first });
+    bar.rerender({ refreshPage: second });
+
+    await toEnded(bar);
+
+    expect(built).toHaveLength(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
   });
 });

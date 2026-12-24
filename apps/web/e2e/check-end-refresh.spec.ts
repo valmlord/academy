@@ -1,0 +1,195 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  continueLessonLabel,
+  lessonInProgressLabel,
+  lessonNotStartedLabel,
+  moduleNavigationLabel,
+  nextLessonHeading,
+  railLessonStatusText,
+  startLessonLabel,
+} from "../lib/copy";
+import { hasStep } from "../lib/lesson-steps/steps";
+import { catalogPath, lessonPath } from "../lib/routes";
+import { DESTRUCTIVE_E2E } from "../playwright.config";
+import {
+  ACTION_TIMEOUT_MS,
+  CHECK_RUN_TIMEOUT_MS,
+  FAILED_RUN_TEXT,
+  runButton,
+  statusLine,
+  waitUntilRunnable,
+} from "./check-run-page";
+import { type RepoLesson, repoCatalog, repoLessons } from "./course";
+import { createConfirmedUser, useOwnBucket, waitForHydration } from "./fixtures";
+import { sidebar } from "./frame";
+import { passQuiz } from "./quiz-pass";
+import { escapeRegExp } from "./running-status";
+import { terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
+
+// E-nv3-check-end (#735, NV3): a check run's end renders the practice page again from the server, so the rail and
+// every later Back to a page visited before the run read the server instead of the copy Next kept. A real pass needs
+// python3 in the workspace, which only CI's image has, while the refresh fires the same way for summaries 5, 6 and 7
+// (unit SR1, CB51). So the test runs a failing check (summary 7) and makes the change the pages show out of band first:
+// it passes the quiz of another lesson L by a direct write, which refreshes no router. Only the run's end can then make
+// the open page show L in progress. It creates a user and starts a workspace, so it runs only on a disposable stack, as
+// a fresh user that shares no terminal session or run count with check-run.spec.ts.
+
+test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+// A workspace start (the 120 s PUT timeout) plus one run.
+test.setTimeout(240_000);
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const { checkRun } = await terminalLessons();
+const catalog = await repoCatalog();
+const lessons = await repoLessons();
+const inProgressRailText = new RegExp(escapeRegExp(railLessonStatusText(lessonInProgressLabel)));
+// How long the out-of-band change is left to show without a run end: the page must keep its old rail meanwhile.
+const NO_REFRESH_WAIT_MS = 2_000;
+
+const RELOAD_MARKER = "__nv3CheckEndMarker";
+
+/** Sets a window property that a document load would drop, so a later check can tell a reload. */
+async function setReloadMarker(page: Page): Promise<void> {
+  await page.evaluate((key) => Reflect.set(window, key, true), RELOAD_MARKER);
+}
+
+function hasReloadMarker(page: Page): Promise<boolean> {
+  return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
+}
+
+/** The catalog row of `lesson`, as the catalog and the rail number and title it. */
+function catalogRowOf(lesson: RepoLesson): { moduleName: string; rowName: string } {
+  for (const module of catalog.modules) {
+    const row = module.lessons.find((candidate) => candidate.id === lesson.view.id);
+    if (row !== undefined) {
+      return {
+        moduleName: `${module.number}. ${module.title}`,
+        rowName: `${row.number}. ${row.title}`,
+      };
+    }
+  }
+  throw new Error(`lesson ${lesson.view.id} is not in the catalog of ${catalog.id}`);
+}
+
+function catalogRowLink(page: Page, lesson: RepoLesson): Locator {
+  const { moduleName, rowName } = catalogRowOf(lesson);
+  return page
+    .getByRole("region", { name: moduleName, exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: rowName })
+    .getByRole("link")
+    .first();
+}
+
+/** The visible StepRail's link of `lesson`; at the Desktop Chrome size the header's Sheet copy is closed. */
+function railLinkOf(page: Page, lesson: RepoLesson): Locator {
+  const { rowName } = catalogRowOf(lesson);
+  return page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByRole("link", { name: new RegExp(`^${escapeRegExp(rowName)}`) });
+}
+
+/** The lesson the Card's start link opens, checked against what this test relies on. */
+function cardLesson(href: string | null): RepoLesson {
+  const found = lessons.find((lesson) => lessonPath(lesson.view.courseId, lesson.view.id) === href);
+  if (found === undefined)
+    throw new Error(`the Card's start link ${href} names no visible repo lesson`);
+  if (found.view.id === checkRun.view.id) {
+    throw new Error(
+      `the Card names the check-run lesson ${checkRun.view.id}; the test needs another lesson`,
+    );
+  }
+  if (!hasStep(found.steps, "quiz")) {
+    throw new Error(`the Card's lesson ${found.view.id} has no quiz step to pass out of band`);
+  }
+  if (found.view.module.id !== checkRun.view.module.id) {
+    throw new Error(
+      `the Card's lesson ${found.view.id} is not in ${checkRun.view.id}'s module, so the practice rail does not list it`,
+    );
+  }
+  return found;
+}
+
+test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to the catalog and to / show the status the server holds (NV3)", async ({
+  page,
+}) => {
+  const user = await createConfirmedUser(page, await useOwnBucket(page));
+  // The practice gate (ADR-0015) needs the check-run lesson's quiz passed.
+  await passQuiz(user.email, checkRun);
+  trackAttaches(page);
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  const catalogLink = sidebar(page).locator(`a[href="${catalogPath(catalog.id)}"]`);
+  const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
+
+  await page.goto("/");
+  await expect(card).toBeVisible();
+  const startLink = card.getByRole("link", { name: startLessonLabel, exact: true });
+  if ((await startLink.count()) !== 1) {
+    throw new Error(`the Card of a fresh user has no single "${startLessonLabel}" link`);
+  }
+  const lesson = cardLesson(await startLink.getAttribute("href"));
+  await waitForHydration(catalogLink, "the sidebar's catalog link hydrated");
+  await setReloadMarker(page);
+
+  // Client navigation only from here, so the marker tells a document load.
+  await catalogLink.click();
+  await expect(catalogHeading).toBeVisible();
+  await expect(
+    catalogRowLink(page, lesson),
+    "precondition: L not started in the catalog",
+  ).toContainText(lessonNotStartedLabel);
+  await catalogRowLink(page, checkRun).click();
+  await waitForAttach(page, 0);
+  await waitUntilRunnable(page);
+  await expect(railLinkOf(page, lesson), "precondition: the rail lists L").toBeVisible();
+  await expect(
+    railLinkOf(page, lesson),
+    "precondition: L not in progress on the rail",
+  ).not.toHaveAccessibleName(inProgressRailText);
+
+  await passQuiz(user.email, lesson);
+  await page.waitForTimeout(NO_REFRESH_WAIT_MS);
+  await expect(
+    railLinkOf(page, lesson),
+    "precondition: the rail stays old without a run end",
+  ).not.toHaveAccessibleName(inProgressRailText);
+
+  // Not failRun: its hard end text check would stop the test before the soft checks below if the end reloaded the
+  // document. The button is disabled from the press to the end, so its enabling marks the end.
+  await runButton(page).click();
+  await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", {
+    timeout: CHECK_RUN_TIMEOUT_MS,
+  });
+
+  // ACTION_TIMEOUT_MS, not the 5 s default: the refresh is one server render, slower under CI load.
+  await expect
+    .soft(railLinkOf(page, lesson), "rail: L in progress after the run end")
+    .toHaveAccessibleName(inProgressRailText, { timeout: ACTION_TIMEOUT_MS });
+  await expect
+    .soft(statusLine(page), "bar: end text kept through the refresh")
+    .toHaveText(FAILED_RUN_TEXT, { timeout: ACTION_TIMEOUT_MS });
+  await expect
+    .soft(runButton(page), "bar: run button keeps focus through the refresh")
+    .toBeFocused({ timeout: ACTION_TIMEOUT_MS });
+  expect.soft(await hasReloadMarker(page), "bar: no document reload").toBe(true);
+
+  await page.goBack();
+  await expect(catalogHeading).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  await expect
+    .soft(catalogRowLink(page, lesson), "catalog: L in progress after Back")
+    .toContainText(lessonInProgressLabel, { timeout: ACTION_TIMEOUT_MS });
+  expect.soft(await hasReloadMarker(page), "catalog: no document reload").toBe(true);
+
+  await page.goBack();
+  await expect(card).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  await expect
+    .soft(
+      card.getByRole("link", { name: continueLessonLabel, exact: true }),
+      "dashboard: Card continues L after Back",
+    )
+    .toHaveAttribute("href", lessonPath(lesson.view.courseId, lesson.view.id), {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+  expect.soft(await hasReloadMarker(page), "dashboard: no document reload").toBe(true);
+});
