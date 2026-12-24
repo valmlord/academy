@@ -5,6 +5,7 @@ import {
   checkTimeoutLimit,
   failedAttemptsCounter,
   lastAttemptNote,
+  openQuizLabel,
   passedThenFailedNote,
   passedThenRunnerErrorNote,
   quizNotSentWord,
@@ -89,12 +90,13 @@ export function checkRowView(input: CheckRowInput): CheckRowView {
 }
 
 /**
- * "Пройти квиз" until the quiz is passed. No counter: an ordinary quiz has no limit to count towards.
- * No closed note: it speaks of the working folder and the environment, which a quiz does not use.
+ * The link to the quiz step in every state: it is the panel's only item, and a passed or closed quiz
+ * has its result there. No counter: an ordinary quiz has no limit to count towards. No closed note: it
+ * speaks of the working folder and the environment, which a quiz does not use.
  */
 function quizPanelItems(check: CheckView, hasPassed: boolean): RowPanelItem[] {
-  if (hasPassed || check.isClosed) return [];
-  return [{ kind: "take-quiz", text: takeQuizLabel }];
+  const isDone = hasPassed || check.isClosed;
+  return [{ kind: "take-quiz", text: isDone ? openQuizLabel : takeQuizLabel }];
 }
 
 /**
