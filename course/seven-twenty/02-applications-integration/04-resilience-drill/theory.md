@@ -1,169 +1,282 @@
-# Ошибки API, повторы и приём файлов
+# Ошибка API: повторить, исправить или остановиться
 
-## Проблема
+Вера разбирает бабушкин архив: 300 писем и дневников. Одни она отсканировала, другие давно набраны на
+компьютере. Ночью её программа по одному отправляет их Claude и просит пересказать. Если пришла ошибка,
+программа повторяет запрос через 1, 2 и 4 секунды, а потом пропускает письмо.
 
-Конвейер делает краткие пересказы расшифровок подкастов. За неделю две жалобы:
+Утром Вера открыла журнал. Вот четыре строки: номер письма, что ответил API и что сделала программа.
 
-1. В базе лежат "пересказы", которые на деле отказ модели отвечать.
-2. Дежурного будят как при аварии API на каждый ответ 529 `overloaded_error`.
-
-Обёртка вокруг вызова была такой (клиент создан с `max_retries=0`):
-
-```python
-try:
-    response = client.messages.create(**request)
-    store_summary(response.content[0].text)
-except anthropic.APIStatusError as err:
-    page_oncall(f"Claude API outage: {err.status_code}")
+```text
+012  429 rate_limit_error, retry-after: 20   3 повтора, пропущено
+047  400 invalid_request_error               3 повтора, пропущено
+101  200 max_tokens                          сохранено
+188  504 timeout_error                       3 повтора, пропущено
 ```
 
-Первая ошибка: `refusal` это не исключение. Stop reasons and fallback: "Safety classifiers return
-this stop reason as a normal HTTP 200 response, not an error." Код не смотрел на `stop_reason` и
-сохранил отказ как результат. Документированное действие: прочитать `stop_details` и повторить на запасной
-модели.
+На любую ошибку программа отвечала одинаково: повторить три раза и сдаться. Посмотрим, кому из этих
+писем повтор вообще мог помочь.
 
-Вторая ошибка: 529 значит "The API is temporarily overloaded", и это бывает при высокой нагрузке
-на всех пользователей. Это повод подождать и повторить с backoff, а не авария.
+## Письмо 012: пришли слишком рано
 
-Исправленный разбор:
+Разберём его как пункт экзамена, поэтому дальше несколько строк на английском. Спрашивают, что программе
+делать с таким ответом.
 
-```python
-response = client.messages.create(**request)
-if response.stop_reason == "end_turn":
-    store_summary(response.content[0].text)
-elif response.stop_reason == "refusal":
-    retry_on_fallback_model(request, response.stop_details)
-else:
-    mark_incomplete(response)
+> A nightly job sends letters to Claude. Letter 012 got 429 `rate_limit_error` with `retry-after: 20`.
+> The job retried after 1, 2 and 4 seconds, then skipped the letter. What should it do instead?
+>
+> A. Retry every second, up to ten times.
+>
+> B. Skip the letter at once, without retries.
+>
+> C. Wait 20 seconds, then resend it.
+>
+> D. Rewrite the question and send it at once.
+
+Сначала причина. API ограничивает, сколько запросов и токенов проходит за минуту, это лимит частоты
+(rate limit). Программа его превысила, а само письмо в порядке. Поэтому спросим: пройдёт ли тот же
+запрос позже?
+
+Пройдёт, и сервер даже сказал когда. Заголовок `retry-after: 20` значит "повторите через 20 секунд". А
+программа сдалась через 1 + 2 + 4 = 7 секунд.
+
+К каждому варианту один вопрос: дождётся ли программа нужной секунды?
+
+**A, каждую секунду.** Повторов больше, но кончатся они через 10 секунд. Снова рано.
+
+**B, сразу пропустить.** Не дождётся, хотя письмо можно было пересказать.
+
+**D, другой вопрос.** Дело не в вопросе. Новый уйдёт в ту же секунду и упрётся в тот же лимит.
+
+**C, 20 секунд.** Дождётся, это и есть ответ.
+
+Не думайте, что лимит обнуляется в начале каждой минуты. Он пополняется постепенно, поэтому верьте
+заголовку, а не часам.
+
+Бывает, что срок не назван. Например, 529 `overloaded_error` говорит только, что сервис перегружен. Тогда
+тот же запрос повторяют с растущими паузами (exponential backoff), а после нескольких попыток
+останавливаются.
+
+Вера обращается к API напрямую, по HTTP. Библиотека Anthropic (SDK) выждала бы `retry-after` сама. По
+умолчанию на каждый вызов она делает до 3 попыток: первый запрос и 2 повтора.
+
+У письма 047 тоже 3 повтора, а `retry-after` нет. Может, и ему не хватило времени?
+
+## Письмо 047: ждать нечего
+
+Вот тело ошибки, мы оставили в нём только два поля:
+
+```json
+{"type": "error", "error": {"type": "invalid_request_error"}}
 ```
 
-А для ошибок с кодом причины, например исчерпанного месячного потолка расходов тарифа, решение
-другое:
+Поле `error.type` называет вид ошибки: запрос составлен неверно. Что именно неверно, отсюда не видно,
+поэтому посмотрим, что отправила программа:
 
 ```python
-error = error_object(err)  # the "error" object from the response body
-if error.get("details", {}).get("error_code") == "enforced_spend_limit_reached":
-    alert_ops("monthly tier spend cap reached")  # no retry: it keeps failing until access resumes
+{"role": "user", "content": [
+    {"type": "text", "text": "Перескажи письмо в трёх фразах."},
+    {"type": "document", "source": {"type": "file", "file_id": "file_047"}},
+]}
 ```
 
-Урок служит навыку домена 2 по гайду: Integration Resilience. В квизе есть и смешанные пункты по
-всему домену 2.
+Откуда здесь `file_047`? Программа заранее загрузила `scan_047.jpg` через Files API, хранилище файлов у
+Anthropic, и получила его номер, `file_id`.
 
-## Таблица ошибок
+Файл - картинка, а блок назван `document`, он для PDF и обычного текста. В документации этот случай
+называется "Invalid file type": тип файла не подходит к типу блока.
 
-| Статус | `error.type` | Повторять? |
-|---|---|---|
-| 400 | `invalid_request_error` | нет, исправить запрос |
-| 401 | `authentication_error` | нет |
-| 402 | `billing_error` | нет |
-| 403 | `permission_error` | нет |
-| 404 | `not_found_error` | нет |
-| 409 | `conflict_error` | SDK повторяет; документация: устранить конфликт и повторить |
-| 413 | `request_too_large` | нет |
-| 429 | `rate_limit_error` | да, с учётом `retry-after`; месячный потолок тарифа (`enforced_spend_limit_reached`) нет |
-| 500 | `api_error` | да, если нет `x-should-retry: false` |
-| 504 | `timeout_error` | да; для долгих запросов поток или Batches |
-| 529 | `overloaded_error` | да, с backoff |
+Пройдёт ли тот же запрос позже? Нет. Через час картинка и блок будут те же, и ошибка тоже. Такой запрос
+не повторяют, а исправляют. Но как?
 
-400 приходит и на неподдерживаемое в запросе: например, ключевое слово схемы, которого
-structured outputs не поддерживает. Structured outputs schema rules: "These features return a 400
-error with details:", и в списке "Numerical constraints (such as `minimum`, `maximum`,
-`multipleOf`)". Повтор такого запроса даёт ту же ошибку. На 5.5 и ранее большинство ключевых слов
-не из JSON Schema (например `nullable` из OpenAPI) принимается: "Don't rely on them, because later
-models return an error."
+## Какому файлу какой блок
 
-## Повторы в SDK и лимиты
+Для картинок есть блок `image`. Переименовать файл в `scan_047.pdf` не поможет: внутри останется та же
+картинка.
 
-- По умолчанию SDK повторяет запрос до двух раз (всего три попытки). `max_retries=0` выключает
-  повторы.
-- Если в ответе есть заголовок `x-should-retry`, SDK следует ему. Иначе повторяет ошибки соединения,
-  тайм-ауты и статусы 408, 409, 429 и 500+.
-- Если есть `retry-after`, SDK ждёт столько, сколько в нём сказано, иначе backoff от 0.5 до 8 секунд.
-- Без SDK то же делает ваш код: учитывает `x-should-retry` и `retry-after`, делает backoff и
-  ограничивает число повторов.
+Исправленное сообщение:
 
-Лимиты частоты (RPM, ITPM, OTPM) устроены как token bucket: ёмкость "is continuously replenished up
-to your maximum limit, rather than being reset at fixed intervals". Правило для 429 со страницы Rate
-limits: "When the response has a `retry-after` header, wait that many seconds before retrying."
+```python
+{"role": "user", "content": [
+    {"type": "image", "source": {"type": "file", "file_id": "file_047"}},
+    {"type": "text", "text": "Перескажи письмо в трёх фразах."},
+]}
+```
 
-## Коды причин и классы SDK
+Заодно мы поставили картинку перед вопросом. Это не обязательно, но так Claude работает лучше.
 
-Внутри типа ошибки причину уточняет `error.details.error_code`:
+В архиве есть и другие файлы. Вот что делать с каждым:
 
-- `enforced_spend_limit_reached`: 429 без `retry-after`; "Retrying, including the SDK's automatic
-  retries, fails until access resumes". Нужен алерт, а не повтор.
-- `ramp_limit_exceeded`: 429 после резкого роста нагрузки.
-- `schema_compilation_rate_limit_exceeded`: 429, организация исчерпала свою долю времени на
-  компиляцию JSON-схем вывода; "Retry later, or send fewer different schemas." На Amazon Bedrock и
-  Google Cloud (Google managed) этот случай даёт 529.
-
-Лимит расходов, который вы задали сами (организации или workspace), даёт не 429, а 400
-`invalid_request_error` с сообщением "You have reached your specified API usage limits" (для
-workspace "You have reached your specified workspace API usage limits"). 429 с
-`enforced_spend_limit_reached` это месячный потолок расходов тарифа. Исключение: лимиты на
-workspace Claude Code могут вернуть 429.
-
-"If an error has no code or has a code that you don't recognize, handle it by its `type` or HTTP
-status."
-
-Классы Python SDK: 400 `BadRequestError`, 401 `AuthenticationError`, 403 `PermissionDeniedError`,
-404 `NotFoundError`, 409 `ConflictError`, 413 `ContentTooLargeError`, 422 `UnprocessableEntityError`,
-429 `RateLimitError`, 504 `GatewayTimeoutError`, 529 `OverloadedError`, любой 5xx
-`InternalServerError`, тайм-аут клиента `APITimeoutError`, сбой соединения `APIConnectionError`.
-
-Две ловушки:
-
-- Классы вложены: `RateLimitError` ловит и `EnforcedSpendLimitReachedError`. Узкий класс
-  перехватывают раньше широкого.
-- "A 503 with `overloaded_error` counts as a 5xx, not as a 529." Класс выбирается по статусу, а
-  перегрузку надёжнее узнавать по `error.type`. То же для ошибки внутри потока (урок 2): там статус
-  200 или его нет.
-
-## Тайм-ауты
-
-В Python SDK по умолчанию запрос без потока прерывается через 10 минут, а начавшийся поток через
-5 минут без данных. Он же бросает `ValueError` ещё до отправки, если запрос без потока, по его оценке,
-займёт больше примерно 10 минут. Страница ошибок: "Consider using the streaming Messages API or
-Message Batches API for long-running requests, especially those over 10 minutes."
-
-## stop_reason это не ошибка
-
-`max_tokens` и `model_context_window_exceeded` детерминированы: тот же запрос упрётся в тот же
-предел. Документация: "Raise `max_tokens` or continue the response." `refusal` обрабатывают
-повтором на запасной модели (Refusals and fallback). Ни одно из них не лечится backoff.
-
-## Приём файлов
-
-Files API вышел из beta и не требует заголовка. До 2026-08-19 нужен был заголовок
-`files-api-2025-04-14`; запросы с ним продолжают работать.
-
-| Тип | Блок |
+| Файл | Что отправить |
 |---|---|
-| `application/pdf`, `text/plain` | `document` |
-| `image/jpeg`, `image/png`, `image/gif`, `image/webp` | `image` |
-| наборы данных и прочее | `container_upload` (code execution) |
+| PDF, обычный текст | блок `document` |
+| JPEG, PNG, GIF, WebP | блок `image` |
+| .docx, .xlsx | достать текст и вставить в сообщение |
+| .docx с картинками | перевести в PDF, потом блок `document` |
+| .csv, например список писем | вставить как текст или загрузить с типом `text/plain` |
 
-- .docx и .xlsx: "convert the files to plain text"; "For .docx files containing images, convert
-  them to PDF format first".
-- .csv и .md: вставить текстом в запрос или загрузить "with an explicit `text/plain` content type".
-- Ошибки Files API: 404 (файла нет или нет доступа), 400 "Invalid file type" (например, изображение в
-  блоке `document`), 400 превышение окна контекста, 400 недопустимое имя файла, 413 файл больше
-  500 MB, 400 при скачивании загруженного вами файла (скачать можно только файлы от skills и code
-  execution), 400 при исчерпании хранилища организации (1 TB).
+Файл больше 500 МБ Files API не примет и вернёт 413. От повтора файл меньше не станет, его нужно
+разделить.
 
-Где есть Files API: Claude API, Claude Platform on AWS, Claude Models on Google Cloud (Anthropic
-managed), Microsoft Foundry (hosted on Anthropic). Где нет: Amazon Bedrock и Google Cloud (Google
-managed); там изображения передают только в base64, а URL-источники не поддерживаются на Bedrock.
+С двумя ошибками разобрались. А в строке 101 ошибки нет, стоит ли на неё смотреть?
 
-## Частые ошибки
+## Письмо 101: ошибки нет, пересказа тоже
 
-- Повторять всё подряд одинаково, включая 400, свой лимит расходов и потолок тарифа.
-- Считать `refusal` или `max_tokens` временным сбоем.
-- Узнавать перегрузку по одному статусу.
-- Повторять долгий запрос без потока вместо перехода на поток или Batches.
-- Отправлять .docx или .csv как есть, а `file_id` на платформу без Files API.
+Вот что сохранила программа:
 
-## Что в квизе
+```text
+Бабушка пишет, что в июле они наконец дое
+```
 
-Квиз `resilience-drill-quiz`: классы ошибок, повторы, тайм-ауты, коды причин, приём файлов и
-смешанные пункты домена 2.
+Статус 200, но рядом в журнале стоит `max_tokens`. Это `stop_reason` из первого урока модуля: ответ
+упёрся в предел длины и оборвался.
+
+Вопрос тот же: поможет ли повтор? Нет, предел в запросе прежний, и ответ снова в него упрётся. Нужно
+поднять `max_tokens` или попросить модель продолжить. А программа смотрела только на статус и сохранила
+обрывок.
+
+Остался дневник.
+
+## Письмо 188: ответ не успел
+
+Это дневник на 300 страниц, и для него Вера попросила подробный пересказ по дням. Такой ответ пишется
+долго, и время на запрос вышло. Это называют тайм-аутом (timeout).
+
+Пройдёт ли тот же запрос позже? Может быть. Повторить его можно, но длинный ответ снова может
+не успеть. Надёжнее получать его иначе.
+
+Один способ вы знаете из второго урока: поток. Текст приходит частями, пока модель пишет. Это хорошо,
+когда человек сидит перед экраном.
+
+Но кто ждёт дневник ночью? Никто, Вера прочитает его утром. Для такой работы есть Message Batches: вы
+отдаёте пачку запросов и забираете результаты позже. Обычно она готова в пределах часа. Если
+какой-то запрос не успел за 24 часа, его срок истекает, и ответа не будет.
+
+Каждому запросу в пачке вы даёте своё имя, `custom_id`. С ним возвращается и результат, мы его сократили:
+
+```json
+{"custom_id": "letter-188", "result": {"type": "succeeded"}}
+```
+
+Результаты могут прийти в любом порядке, поэтому письмо находят по `custom_id`, а не по месту в списке.
+
+Так выбирают между ответом сразу (realtime) и пачкой (batch): спросите, ждёт ли его кто-нибудь. Дневники
+Вера отдаст в пачку. А пересказы коротких писем ей хочется читать сразу, поэтому их она теперь отправляет
+днём, обычными запросами.
+
+Теперь мы знаем, что делать с каждой из четырёх строк. А программа по-прежнему повторяет всё подряд.
+
+## Пусть выбирает программа
+
+Два письма до выбора не дойдут: дневник 188 уходит в пачку, а для обрывка 101 Вера добавит проверку
+`stop_reason` из первого урока. Для остальных попробуем решать по статусу:
+
+```python
+LOG = [
+    {"letter": "012", "status": 429, "type": "rate_limit_error", "retry_after": 20},
+    {"letter": "047", "status": 400, "type": "invalid_request_error"},
+]
+
+
+def next_step(error):
+    if "retry_after" in error:
+        return f"wait {error['retry_after']} s, then retry"
+    if error["status"] in (429, 500, 529):
+        return "wait with growing pauses, then retry"
+    return "fix the request"
+
+
+for error in LOG:
+    print(error["letter"], error["status"], error["type"], "->", next_step(error))
+```
+
+```text
+012 429 rate_limit_error -> wait 20 s, then retry
+047 400 invalid_request_error -> fix the request
+```
+
+Оба решения верные. Проверим программу на следующем дне, там две новые ошибки. Заменим `LOG`:
+
+```python
+LOG = [
+    {"letter": "230", "status": 503, "type": "overloaded_error"},
+    {"letter": "251", "status": 429, "type": "rate_limit_error",
+     "error_code": "enforced_spend_limit_reached"},
+]
+```
+
+```text
+230 503 overloaded_error -> fix the request
+251 429 rate_limit_error -> wait with growing pauses, then retry
+```
+
+Теперь неверны оба. Из-за письма 230 программа взялась бы исправлять хороший запрос, хотя перегружен
+сервис. Перегрузка пришла со статусом 503, а его в нашем списке нет.
+
+У письма 251 статус тот же, что у 012, но причина другая. Её называет код в теле ошибки,
+`error.details.error_code` (тело мы снова сократили):
+
+```json
+{"type": "error", "error": {
+    "type": "rate_limit_error",
+    "details": {"error_code": "enforced_spend_limit_reached"}}}
+```
+
+Кончился месячный предел расходов по тарифу. Пока доступ не вернётся, не пройдёт ни один повтор. Нужно
+остановиться и позвать человека.
+
+Значит, сначала смотрим на этот код, а потом на `error.type` вместо статуса:
+
+```python
+WAIT = {"rate_limit_error", "overloaded_error", "api_error", "timeout_error"}
+
+
+def next_step(error):
+    if error.get("error_code") == "enforced_spend_limit_reached":
+        return "stop and tell a person"
+    if "retry_after" in error:
+        return f"wait {error['retry_after']} s, then retry"
+    if error["type"] in WAIT:
+        return "wait with growing pauses, then retry"
+    return "fix the request"
+```
+
+`api_error` - это внутренний сбой на стороне Anthropic, раньше мы ловили его по статусу 500. Тайм-аут
+короткого письма тоже можно повторить, поэтому в `WAIT` есть и `timeout_error`.
+
+Допишем в начало `LOG` две прежние строки, 012 и 047, и запустим программу с новой функцией:
+
+```text
+012 429 rate_limit_error -> wait 20 s, then retry
+047 400 invalid_request_error -> fix the request
+230 503 overloaded_error -> wait with growing pauses, then retry
+251 429 rate_limit_error -> stop and tell a person
+```
+
+Все четыре решения верные. А незнакомый `error_code` программу не собьёт: она решит по `error.type`.
+
+Программа Веры теперь задаёт тот же вопрос, что и мы: пройдёт ли этот запрос позже? Да - ждём. Нет -
+исправляем. А если дело не в запросе и не в минутах, зовём Веру.
+
+## Справка
+
+Сначала смотрите на `error.type`, статус только помогает.
+
+| Что делать | Ошибки |
+|---|---|
+| Повторить с паузой | 429 (но не предел расходов), 500, 529, 503 с `overloaded_error` |
+| Повторить с паузой, а длинный ответ получать потоком или пачкой | 504 `timeout_error` |
+| Сначала исправить причину | 400 неверный запрос, 401 неверный ключ, 402 проблема с оплатой, 403 нет прав, 404 нет такого адреса или id, 413 слишком большой запрос или файл |
+| Устранить конфликт, потом отправить снова | 409: например, объект, который вы меняете через API, уже изменил кто-то другой |
+
+**Отказ.** После `refusal` та же модель обычно откажет снова. Запрос можно отправить другой модели, это
+называют fallback.
+
+**SDK.** Если в ответе есть заголовок `x-should-retry`, решает он. Иначе SDK повторяет обрывы связи,
+тайм-ауты, 408, 409, 429 и статусы от 500, но не ошибку внутри уже начавшегося
+потока. Без `retry-after` паузы длятся от 0.5 до 8 секунд. Число повторов меняет `max_retries`. При 409
+одного повтора может не хватить: если конфликт остался, сначала прочитайте свежую версию.
+
+**Исключения в Python.** Узкий класс ловите раньше широкого: `RateLimitError` поймает и
+`EnforcedSpendLimitReachedError`.
+
+**Свой предел расходов.** Если предел задали вы сами, обычно приходит 400, а не 429.

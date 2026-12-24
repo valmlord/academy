@@ -1,9 +1,9 @@
 id: ccd-surfaces-config
-title: "Поверхности, граница приложения и конфигурация по окружениям"
+title: "Один запрос, разные ответы: что Claude видит в каждом месте"
 type: quiz
 outcomes:
-  - "Для дизайна приложения определяет, что меняется между поверхностями (claude.ai, API, Claude Code) и что пересекает границу приложения (вызов из браузера, `file_id` от пользователя). Выбирает конфигурацию, которая даёт нужное поведение в каждом окружении: файл и область настроек, закрепление модели, версии агента, зависимости плагинов, запуск в CI."
-estimatedMinutes: 35
+  - "Для одного и того же запроса определяет, что Claude получает в claude.ai, через API и в Claude Code на разных машинах и в CI, и что приложение обязано передать само. Выбирает, где записать правило или модель, чтобы они подействовали у нужных людей и в CI; отличает закреплённую модель и зависимость от тех, что меняются сами. Не принимает `file_id` от клиента."
+estimatedMinutes: 30
 status: ready
 prerequisites:
   - ccd-api-mechanics
@@ -13,67 +13,49 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: System prompts release notes (системный промпт claude.ai не действует в API)"
     url: https://platform.claude.com/docs/en/release-notes/system-prompts/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Tool use with Claude (API добавляет системный промпт для tool use)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Using the Messages API (API не хранит разговор, полная история в каждом запросе)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Tool use with Claude (API добавляет системный промпт для инструментов)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Structured outputs (дополнительный системный промпт о формате вывода)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs (дополнительный системный промпт о формате ответа)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Claude API errors (401 CORS, запрос из своего бэкенда)"
-    url: https://platform.claude.com/docs/en/api/errors
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Files API (файлы в области workspace, не принимать file_id от пользователей)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Files API (файлы принадлежат workspace, file_id не берут от клиента)"
     url: https://platform.claude.com/docs/en/build-with-claude/files
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Prompt caching (изоляция кэша по организации и workspace)"
-    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Mitigate jailbreaks (косвенная инъекция)"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude in Amazon Bedrock (чего нет на Bedrock)"
     url: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Settings (области настроек и приоритет, ANTHROPIC_MODEL, локальный файл вне git)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Settings (общий и локальный файл настроек, порядок)"
     url: https://code.claude.com/docs/en/settings
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: How Claude remembers your project (CLAUDE.md и auto memory это контекст, а не принуждение)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: How Claude remembers your project (CLAUDE.md и CLAUDE.local.md)"
     url: https://code.claude.com/docs/en/memory
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Platforms and integrations (CLI, Desktop и IDE читают одни файлы)"
-    url: https://code.claude.com/docs/en/platforms
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Run Claude Code programmatically (-p, --bare)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Run Claude Code programmatically (claude -p)"
     url: https://code.claude.com/docs/en/headless
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: GitHub Actions (модель по умолчанию без --model зависит от установленной версии)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: GitHub Actions (модель по умолчанию без --model)"
     url: https://code.claude.com/docs/en/github-actions
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Model configuration (алиасы по провайдерам, история версий, закрепление для сторонних провайдеров)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Model configuration (короткие имена моделей, --model, ANTHROPIC_MODEL)"
     url: https://code.claude.com/docs/en/model-config
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Model IDs and versioning (каждый ID закреплён, ID без даты не плавают)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Model IDs and versioning (полный ID закреплён)"
     url: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Plugin dependencies (semver-диапазоны, конфликт, =)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Plugin dependencies (версия зависимости, ~ и =)"
     url: https://code.claude.com/docs/en/plugins/dependencies
-    checkedAt: "2026-12-17"
-  - title: "Claude Managed Agents: overview (beta, заголовок managed-agents-2026-04-01)"
-    url: https://platform.claude.com/docs/en/managed-agents/overview
-    checkedAt: "2026-12-23"
-  - title: "Claude Managed Agents: Define your agent (версии агента, 409 при несовпадении version, без version побеждает последняя запись)"
-    url: https://platform.claude.com/docs/en/managed-agents/agent-setup
-    checkedAt: "2026-12-23"
-  - title: "Claude Managed Agents: Start a session (закрепление сессии за версией агента)"
-    url: https://platform.claude.com/docs/en/managed-agents/sessions
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: surfaces-config-quiz
-    title: "Квиз: claude.ai и API, CORS, file_id, алиасы моделей, настройки Claude Code, --bare, плагины, версии агента"
+    title: "Квиз: что видит Claude в каждом месте и кого коснётся настройка"
     kind: quiz
     file: quiz.yaml
-    passScore: 0.75
+    passScore: 0.8
     weight: 1
     attempts:
       limit: 3

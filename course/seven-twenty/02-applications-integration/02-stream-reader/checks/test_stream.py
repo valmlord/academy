@@ -55,11 +55,12 @@ DOCUMENTED_EVENT_TYPES = (
     "message_start", "content_block_start", "content_block_delta", "content_block_stop",
     "message_delta", "message_stop", "ping", "error",
 )
-# The error types the Claude API errors page lists; the S6 error event draws one of them.
+# The error types the Claude API errors page lists, except overloaded_error: demo.py shows that one,
+# so a reader that hardcodes it would pass whenever S6 drew it. The S6 error event draws one of these.
 ERROR_TYPES = (
     "invalid_request_error", "authentication_error", "billing_error", "permission_error",
     "not_found_error", "conflict_error", "request_too_large", "rate_limit_error", "api_error",
-    "timeout_error", "overloaded_error",
+    "timeout_error",
 )
 COMPLETE_STOP_REASONS = ("end_turn", "tool_use", "stop_sequence")
 TRUNCATED_STOP_REASONS = ("max_tokens", "model_context_window_exceeded")
@@ -73,6 +74,10 @@ TEXT_WORDS = (
     "wing", "café", "über", "naïve", "façade", "école", "\"quoted\"", "it's", "zoo", "map", "tour",
 )
 DECOY_WORDS = ("content", "message", "block", "stream", "usage", "delta", "status", "trace", "meta")
+# Names of the unknown events that carry a live block's index and a text_delta (S1 and S2a). They imitate
+# content_block_delta, so a reader that matches names by prefix, suffix or substring instead of the
+# exact type appends the decoy text on every seed.
+TEXT_DECOY_NAMES = {"S1": "content_block_{token}_delta", "S2a": "content_block_delta_{token}"}
 TOOL_NAMES = ("get_hall_hours", "find_exhibit", "book_tour", "check_ticket", "list_events", "route_to")
 
 REQUIREMENT = {
@@ -449,8 +454,10 @@ def render_events(plan: Plan, rng: random.Random) -> list[dict[str, Any]]:
     if plan.has_text_decoy:
         index, start_at, stop_at = rng.choice(closed_text_spans)
         decoy_text = f"{rng.choice(TEXT_WORDS)} {''.join(rng.choice(TOKEN_ALPHABET) for _ in range(6))}"
+        name_token = "".join(rng.choice(TOKEN_ALPHABET) for _ in range(6))
         decoys.append((rng.randint(start_at + 1, stop_at), {
-            "type": unknown_name(rng), "index": index, "delta": {"type": "text_delta", "text": decoy_text},
+            "type": TEXT_DECOY_NAMES[plan.key].format(token=name_token), "index": index,
+            "delta": {"type": "text_delta", "text": decoy_text},
         }))
     unknown_count = rng.randint(1, 2) - len(decoys)
     for _ in range(unknown_count):

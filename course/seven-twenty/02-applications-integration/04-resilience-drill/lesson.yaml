@@ -1,8 +1,8 @@
 id: ccd-resilience-drill
-title: "Ошибки API, повторы и приём файлов; тренировка по домену 2"
+title: "Ошибка API: повторить, исправить или остановиться"
 type: quiz
 outcomes:
-  - "По падающему интеграционному коду и его ошибке находит дефект и выбирает исправление по документированной семантике ошибок API: классы 400, 429, 529, timeout; `retry-after` и `x-should-retry`; неповторяемые причины (spend cap, `max_tokens`); порядок перехвата классов SDK; приём файлов разных форматов через Files API и платформы без него."
+  - "По ответу или ошибке API решает, поможет ли повтор того же запроса: ждёт и повторяет (429 с `retry-after`, 529), исправляет запрос (400, неподходящий файл или блок) или останавливается (месячный лимит расходов); смотрит на `error.type`, а не только на статус; запрос, который не укладывается во время, переводит в поток, а работу, которую никто не ждёт, в Message Batches; отвечает на смешанные пункты домена 2."
 estimatedMinutes: 40
 status: ready
 prerequisites:
@@ -12,48 +12,39 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Integration Resilience"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude API: Claude API errors (статусы, типы, error_code, 400 на свой лимит расходов, schema_compilation_rate_limit_exceeded, классы Python SDK, long requests)"
+  - title: "Claude API: Claude API errors (статусы и типы ошибок, error_code, повторы SDK)"
     url: https://platform.claude.com/docs/en/api/errors
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Handle errors (повторы SDK, x-should-retry, retry-after, классы Python SDK)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Handle errors (классы ошибок Python SDK, узкий раньше широкого)"
     url: https://platform.claude.com/docs/en/api/handle-errors
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Rate limits (token bucket, retry-after, свой лимит расходов 400, месячный потолок тарифа 429)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Rate limits (retry-after, лимит восстанавливается постепенно, месячный лимит расходов)"
     url: https://platform.claude.com/docs/en/api/rate-limits
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Python SDK (тайм-ауты, ValueError для долгих запросов без потока)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Python SDK (повторы, max_retries, тайм-ауты)"
     url: https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/python
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Stop reasons and fallback (max_tokens, model_context_window_exceeded, refusal)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Stop reasons and fallback (max_tokens, обрезанный tool_use, refusal)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Refusals and fallback (повтор на запасной модели)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Refusals and fallback (запрос на другую модель после отказа)"
     url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Files API (тип файла и блок, .docx, .csv, ошибки, доступность по платформам)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Files API (тип файла и блок, .docx, .xlsx, .csv, 413)"
     url: https://platform.claude.com/docs/en/build-with-claude/files
-    checkedAt: "2026-12-23"
-  - title: "Claude in Amazon Bedrock (нет Files API и URL-источников)"
-    url: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Batch processing (что нельзя в батче)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Batch processing (custom_id, порядок результатов, срок до 24 часов)"
     url: https://platform.claude.com/docs/en/build-with-claude/batch-processing
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Streaming messages (message_start без content)"
-    url: https://platform.claude.com/docs/en/build-with-claude/streaming
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs (неподдерживаемые ключевые слова схемы дают 400)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs schema rules (Unsupported features дают 400, числовые ограничения, schema compilation 429 и 529)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (нестандартные ключевые слова принимаются, на поздних моделях ошибка)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Vision (картинка перед вопросом)"
+    url: https://platform.claude.com/docs/en/build-with-claude/vision
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Model configuration (haiku на Anthropic API и на Bedrock)"
+    url: https://code.claude.com/docs/en/model-config
+    checkedAt: "2026-12-24"
 checks:
   - id: resilience-drill-quiz
-    title: "Квиз: что повторять и как, retry-after, длинные запросы, типы ошибок, входные файлы, max_tokens"
+    title: "Квиз: повторить, исправить или остановиться; пункты домена 2"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8
