@@ -1,175 +1,113 @@
 version: 1
 questions:
-  - id: ccd-deploy-prerequisite
+  - id: ccd-clinic-result-signature
     type: single
     prompt: |
-      A release agent has the tools `run_test_suite` and `deploy_to_production`. Policy: it must
-      never deploy a commit unless `run_test_suite` returned a passing result for that same
-      commit. In a few runs per month the agent deploys first.
-
-      Which change makes the policy hold on every run?
+      Агент клиники отправляет пациентам анализы инструментом `send_result`. В его инструкции
+      написано: отправляй анализ, только если врач подписал именно его. Но примерно раз в месяц
+      уходит анализ без подписи. Что сделать, чтобы такие анализы больше не уходили?
     options:
-      - { id: a, text: "A system prompt rule: always run the test suite for the commit and confirm it passed before deploying." }
-      - { id: b, text: "A note in the deploy_to_production description that tests must pass before it is called." }
-      - { id: c, text: "A gate in code that refuses deploy_to_production until state holds a passing run for that commit." }
-      - { id: d, text: "Few-shot examples in the system prompt that show a passing test run before every deploy." }
+      - { id: a, text: "То же правило, но первой строкой инструкции" }
+      - { id: b, text: "Напоминание о правиле в описании `send_result`" }
+      - { id: c, text: "Хук до `send_result`: отказ, если нет подписи" }
+      - { id: d, text: "Хук после `send_result`: отказ, если нет подписи" }
     correct: [c]
     explanation: |
-      Гайд требует, чтобы обязательные действия выполнялись детерминированно, а не на
-      усмотрение модели. Порядок вызовов гарантирует только код: gate в цикле или хук
-      PreToolUse отказывает `deploy_to_production`, пока в состоянии нет прошедшего прогона
-      тестов для этого коммита, и срабатывает при любом ответе модели. Правило в промпте,
-      заметка в описании инструмента и примеры остаются инструкциями модели, их нарушение и
-      показывают редкие сбои.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Agent SDK Construction and Hooks; Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Хук до вызова - это код, и он откажет каждый раз, когда подписи нет. Правило в первой строке
+      или в описании инструмента остаётся просьбой, и модель может её не выполнить. Отказ после
+      вызова опоздает: пациент уже получил анализ.
 
-  - id: ccd-bypass-hook-precedence
-    type: multiple
-    prompt: |
-      An agent runs with `permission_mode="bypassPermissions"`. PreToolUse hook A denies any Bash
-      command that contains `rm -rf`. PreToolUse hook B allows any Bash command that starts with
-      `git`. The model makes four Bash calls.
-
-      Which calls are denied? Select TWO.
-    options:
-      - { id: a, text: "`git push origin feature/login-form`" }
-      - { id: b, text: "`git commit -m \"wip\" && rm -rf dist`" }
-      - { id: c, text: "`npm test -- --coverage`" }
-      - { id: d, text: "`rm -rf node_modules/.cache`" }
-    correct: [b, d]
-    explanation: |
-      Когда несколько хуков PreToolUse возвращают разные решения, "deny takes priority over
-      defer, which takes priority over ask, which takes priority over allow". Для `git commit
-      ... && rm -rf dist` хук B даёт allow, хук A deny, побеждает deny. `rm -rf ...` запрещает
-      хук A, и deny хука действует и в `bypassPermissions`: хуки проверяются раньше режима.
-      `git push` разрешает хук B, а `npm test` не решает ни один хук, и режим bypass пропускает
-      его без вопроса.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks; Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
-
-  - id: ccd-ask-beats-allow
+  - id: ccd-camp-second-group-letters
     type: single
     prompt: |
-      An Agent SDK session runs in the `default` permission mode. For one tool call, one
-      PreToolUse hook returns `permissionDecision: "ask"` and another returns
-      `permissionDecision: "allow"`.
-
-      What happens to the call?
+      Помощник лагеря рассылает письма родителям. После любого подтверждения списка один хук ставит
+      `confirmed = True`. Другой хук срабатывает перед отправкой: если `confirmed` равно `True`, он
+      пропускает письма, иначе отказывает. Вожатый подтвердил список первого отряда, и теперь
+      помощник отправляет письма второго. Что будет?
     options:
-      - { id: a, text: "The user is asked to approve the call; it runs only after approval." }
-      - { id: b, text: "It runs without a prompt, because one of the hooks allowed it." }
-      - { id: c, text: "It is denied, because the two hooks returned decisions that contradict each other." }
-      - { id: d, text: "The hook that was registered last decides whether the call runs." }
+      - { id: a, text: "Письма второго отряда уйдут родителям" }
+      - { id: b, text: "Письма второго отряда хук не пропустит" }
+      - { id: c, text: "Хук сам попросит вожатого подтвердить" }
+      - { id: d, text: "Письма уйдут, но только первому отряду" }
     correct: [a]
     explanation: |
-      Решения хуков складываются по приоритету deny > defer > ask > allow, поэтому ask
-      сильнее allow и вызов уходит на подтверждение (в SDK - в callback `canUseTool`). Allow
-      одного хука не перекрывает ask другого; расхождение не превращается в deny, а порядок
-      регистрации ничего не решает.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Хук помнит, что какой-то список подтвердили, но не помнит какой. Поэтому `confirmed` уже равно
+      `True`, и письма второго отряда проходят. Отказать или спросить вожатого он мог бы, если бы
+      знал про отряды. Поменять получателей этот хук тоже не может: он только пропускает или
+      отказывает. Исправление - запоминать, какой именно отряд подтверждён.
 
-  - id: ccd-vague-description
+  - id: ccd-proofreader-edits-text
     type: single
     prompt: |
-      An Agent SDK app defines a `log-analyzer` subagent with `description: "Helper agent"`.
-      Users often ask about errors in the service logs, but the main agent never delegates to
-      `log-analyzer`.
-
-      What is the fix?
+      Субагент-корректор отмечает ошибки в статье, а исправляет их автор. Но иногда субагент сам
+      переписывает текст. В его определении есть `description` и `prompt`, больше ничего. Какая
+      строка определения лишит его такой возможности?
     options:
-      - { id: a, text: "Rename the agent to logs-analyzer-agent so that its name says it works on logs." }
-      - { id: b, text: "Rewrite its description to say what it does and when to use it, such as log errors." }
-      - { id: c, text: "Make its prompt much longer and more detailed about log formats and error patterns." }
-      - { id: d, text: "Give it more tools so that it can handle a wider range of the users' requests." }
-    correct: [b]
-    explanation: |
-      Claude решает, кому делегировать, "based on the task and each subagent's description", а
-      поле `description` - "Natural language description of when to use this agent". При
-      отсутствии делегирования документация советует ясное описание того, когда использовать
-      субагента. `prompt` задаёт поведение самого субагента, а выбор документация связывает с
-      `description`; имя и набор инструментов не говорят, для каких задач субагент нужен.
-      Источник: Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, разделы AgentDefinition configuration и Troubleshooting
-
-  - id: ccd-readonly-reviewer
-    type: single
-    prompt: |
-      A `reviewer` subagent should only read code and comment on it. Its `AgentDefinition` has no
-      `tools` field, and in some runs the reviewer edits files.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Add \"never edit files\" to the reviewer's prompt." }
-      - { id: b, text: "Switch the reviewer to a smaller model that follows instructions more literally." }
-      - { id: c, text: "Make its description longer so the main agent sends it only review tasks." }
-      - { id: d, text: "Set its tools to read-only tools such as Read, Grep and Glob." }
+      - { id: a, text: "`prompt`: только замечания, без правок" }
+      - { id: b, text: "`description`: только замечания к тексту" }
+      - { id: c, text: "`maxTurns`: 2 запроса, только замечания" }
+      - { id: d, text: "`tools`: только чтение и замечания" }
     correct: [d]
     explanation: |
-      Без поля `tools` субагент наследует все инструменты, доступные субагентам, включая Edit
-      и Write. Документация для ревьюера, который не должен править файлы, даёт `["Read",
-      "Grep", "Glob"]`: без инструмента правки модель физически не может изменить файл.
-      Запрет в промпте и выбор модели остаются на её усмотрение, а описание влияет на то, когда
-      субагента вызывают, но не на то, что он может сделать.
-      Источник: Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, раздел Tool restrictions
+      Без `tools` субагент получил все доступные инструменты, и среди них есть правка. Оставьте в
+      списке чтение и замечания, и править будет нечем. Те же слова в `prompt` - это просьба.
+      `description` читает главный агент, когда решает, кого вызвать. `maxTurns` лишь считает
+      запросы, а испортить статью можно и за два.
+      Источник: Claude Agent SDK, Subagents in the SDK.
 
-  - id: ccd-code-vs-prompt-rules
-    type: multiple
-    prompt: |
-      A team lists four rules for its coding agent and wants to put each one either in code
-      (hooks or a gate) or in the system prompt.
-
-      Which rules need deterministic enforcement in code? Select TWO.
-    options:
-      - { id: a, text: "Never run a destructive SQL statement against the production database." }
-      - { id: b, text: "Format status reports as bullet lists rather than as paragraphs." }
-      - { id: c, text: "Run the project formatter after every file the agent edits." }
-      - { id: d, text: "Prefer short summaries over long reports when the user asks for status." }
-    correct: [a, c]
-    explanation: |
-      Гайд v1.1 требует, чтобы обязательные действия выполнялись детерминированно, а не на
-      усмотрение модели. Запрет разрушительного SQL - запрет, который должен держаться всегда:
-      хук PreToolUse с deny. Форматтер после каждой правки - обязательное действие: хук
-      PostToolUse на инструментах правки запускает его каждый раз. Формат отчёта и длина
-      сводки - предпочтения стиля, редкий промах не вредит, им место в промпте.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Agent SDK Construction and Hooks; Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
-
-  - id: ccd-dry-run-updated-input
+  - id: ccd-leaf-spots-never-called
     type: single
     prompt: |
-      Every Bash command the agent runs must get a `--dry-run` flag before it executes, without
-      the model having to re-issue the call.
-
-      Which hook configuration does this?
+      Посетители ботанического сада спрашивают про пятна на листьях. Главный агент отвечает сам и
+      ошибается, хотя у него есть субагент `plant_doctor`. Вот его определение:
+      `description="Эксперт"`, `prompt="Определи болезнь растения по пятнам на листьях"`,
+      `tools=["search_diseases"]`. Что в нём исправить?
     options:
-      - { id: a, text: "A PostToolUse hook on Bash that adds the flag to the command after it ran." }
-      - { id: b, text: "A PreToolUse hook on Bash that returns allow with updatedInput holding the new command." }
-      - { id: c, text: "A system prompt rule telling the model to add --dry-run to every Bash command it runs." }
-      - { id: d, text: "A PreToolUse hook that denies the call with a reason asking the model to add the dry-run flag." }
+      - { id: a, text: "`prompt`: в каких случаях отвечать" }
+      - { id: b, text: "`description`: в каких случаях он нужен" }
+      - { id: c, text: "`tools`: добавить справочник растений" }
+      - { id: d, text: "`maxTurns`: больше запросов к модели" }
     correct: [b]
     explanation: |
-      PreToolUse может вернуть `updatedInput`: изменённый вход заменяет исходный до выполнения.
-      С `permissionDecision: "allow"` изменённый вызов одобряется сразу, с `"ask"` показывается
-      пользователю, без решения проходит обычную проверку разрешений, а с `"defer"`
-      игнорируется. `updatedInput` заменяет вход целиком, поэтому хук возвращает все поля, а не
-      только команду. PostToolUse срабатывает после выполнения, когда менять команду поздно;
-      deny заставляет модель повторить вызов, а правило в промпте флаг не гарантирует.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks, раздел Modify tool input
+      Главный агент выбирает помощника по `description`, а слово "Эксперт" не говорит, в чём он
+      разбирается. Напишите: "Определяет болезни растений. Вызывай, когда спрашивают о пятнах на
+      листьях". Те же слова в `prompt` прочитает только сам субагент, когда его уже вызвали.
+      Справочник и новые запросы помогли бы ему работать, но его пока вообще не зовут.
+      Источник: Claude Agent SDK, Subagents in the SDK.
 
-  - id: ccd-tone-rule-placement
+  - id: ccd-lab-cabinet-refusal
     type: single
     prompt: |
-      Product wants the agent's replies to users to be friendly and free of internal jargon. An
-      occasional slip is acceptable.
-
-      Where does this rule belong?
+      Агент открывает шкаф с реактивами инструментом `open_cabinet`. Перед вызовом хук смотрит,
+      подтвердил ли `check_badge` пропуск. Если нет, он отказывает, и модель получает одно слово:
+      "нельзя". Инструмент `check_badge` у агента есть, но он его не вызывает, а лаборанту отвечает:
+      "Открыть не могу, почему - не знаю". Что изменить в хуке?
     options:
-      - { id: a, text: "In the system prompt, as a style instruction for the agent's replies." }
-      - { id: b, text: "In a PreToolUse hook that checks every tool call for jargon." }
-      - { id: c, text: "In a PostToolUse hook that rewrites every reply to the user." }
-      - { id: d, text: "In a prerequisite gate that blocks replies until a tone check passed." }
-    correct: [a]
+      - { id: a, text: "Возвращать `{}`, пока `check_badge` не вызван" }
+      - { id: b, text: "Отказывать со словами: \"сначала `check_badge`\"" }
+      - { id: c, text: "Отказывать и писать в журнал: \"сначала `check_badge`\"" }
+      - { id: d, text: "Проверять ответ `check_badge` после `open_cabinet`" }
+    correct: [b]
     explanation: |
-      Это предпочтение стиля, редкий промах допустим, поэтому место ему в системном промпте.
-      PreToolUse срабатывает перед вызовом инструмента, PostToolUse - после результата
-      инструмента; ответ пользователю не вызов инструмента, его ни один из них не видит.
-      Prerequisite gate задаёт порядок вызовов инструментов, а не тон текста. Код нужен там, где
-      действие обязательно.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Слова отказа читает модель. Из "нельзя" она не поймёт, что делать, а "сначала `check_badge`"
+      подсказывает следующий шаг. Запись в журнале модель не видит, она по-прежнему получит одно
+      "нельзя". `{}` значит "возражений нет", и шкаф откроется без проверки. А после `open_cabinet`
+      проверять поздно, шкаф уже открыт.
+      Источник: Claude Agent SDK, Intercept and control agent behavior with hooks.
+
+  - id: ccd-gym-rules-need-code
+    type: multiple
+    prompt: |
+      Спортзал дал помощнику четыре правила. Сейчас все они записаны просьбами в инструкции. Какие
+      два правила нельзя оставить только просьбой? Выберите два верных варианта.
+    options:
+      - { id: a, text: "Списывать без возврата не больше 5000 рублей" }
+      - { id: b, text: "Отвечать клиенту не длиннее трёх предложений" }
+      - { id: c, text: "Удалять клиента только после копии данных" }
+      - { id: d, text: "Здороваться только по имени, без отчества" }
+    correct: [a, c]
+    explanation: |
+      Спросите про каждое правило: что будет, если один раз из ста его не выполнят? Деньги списаны
+      без возврата, данные удалены без копии, и вернуть уже ничего нельзя. Такие правила проверяет
+      код. Правила про ответ и приветствие звучат так же строго, но от четвёртого предложения или
+      отчества никто не пострадает, поэтому здесь хватит просьбы.

@@ -3,6 +3,7 @@ import { type ReactElement, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
+import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
 import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
@@ -224,6 +225,7 @@ function renderPage({
           readId={id}
           gapMs={150}
           reconnectAttempts={RECONNECT_ATTEMPTS}
+          refreshPage={() => undefined}
         />
       }
       environment={<RunningEnvironment />}
@@ -405,21 +407,27 @@ describe("the checks tab's name (AC6)", () => {
     );
   });
 
-  it("CT-name-8 adds a running icon, then hidden words, after the label while a run goes", () => {
+  it("CT-name-8 keeps the label and the hidden words in one inline span, with the running icon after it", () => {
     renderPage({ initial: stateResult(runningState("a1")) });
 
     const tab = screen.getByRole("tab", { name: RUNNING_NAME });
 
-    // Nodes, not elements: the label is a text node, so `children` cannot see an icon before it.
-    expect(tab.childNodes, "the label, the icon and the hidden words only").toHaveLength(3);
-    const [label, icon, hiddenWords] = tab.childNodes;
+    // jsdom applies no CSS, so it joins the name with no space either way; this structure is what keeps a
+    // browser from spacing it (#464): a direct child of the flex trigger is a block, the inner span is not.
+    expect(tab.childNodes, "the wrapper and the icon only").toHaveLength(2);
+    const [wrapper, icon] = tab.childNodes;
+    expect(wrapper?.nodeName).toBe("SPAN");
+    expect(wrapper?.childNodes, "the label and the hidden words only").toHaveLength(2);
+    const [label, hiddenWords] = wrapper?.childNodes ?? [];
     expect(label?.nodeType, "the label is a text node").toBe(Node.TEXT_NODE);
     expect(label?.textContent).toBe(checksTabLabel);
+    expect(hiddenWords?.nodeName).toBe("SPAN");
+    expect(hiddenWords).toHaveClass(...srOnlyInlineClassName.split(" "));
+    expect(hiddenWords).not.toHaveClass("sr-only");
+    expect(hiddenWords?.textContent).toBe(checksRunningTabSuffix);
     expect(icon).toBe(tab.querySelector(RUNNING_ICON));
     expect(icon).toHaveAttribute("aria-hidden", "true");
-    // jsdom applies no CSS: in a browser the `sr-only` class is what keeps the words unseen.
-    expect(hiddenWords).toHaveClass("sr-only");
-    expect(hiddenWords?.textContent).toBe(checksRunningTabSuffix);
+    expect(wrapper?.nextSibling).toBe(icon);
   });
 });
 

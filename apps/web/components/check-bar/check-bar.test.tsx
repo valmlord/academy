@@ -13,7 +13,15 @@ import type { CheckBarOptions } from "@/lib/check-bar/machine";
 import { fetchCheckStreamOpener } from "@/lib/check-bar/protocol";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import { runChecksLabel } from "@/lib/copy";
-import { FakeStream, idleState, runningState, stateResult, T1 } from "@/test/check-bar-machine";
+import type { CheckStateView } from "@/lib/progress/check-state";
+import {
+  FakeStream,
+  finishedState,
+  idleState,
+  runningState,
+  stateResult,
+  T1,
+} from "@/test/check-bar-machine";
 import { CheckBar } from "./check-bar";
 
 // BD (#416): the binder over the real panel and machine. The server action module and the stream
@@ -28,6 +36,10 @@ interface BoundStream {
 
 const built = vi.hoisted((): CheckBarOptions[] => []);
 const streams = vi.hoisted((): BoundStream[] => []);
+const refresh = vi.hoisted(() => vi.fn<() => void>());
+
+// useRouter throws outside an app router; the bar only refreshes it.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", () => ({
   readLessonCheckState: vi.fn(),
@@ -85,6 +97,7 @@ function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): R
 beforeEach(() => {
   built.length = 0;
   streams.length = 0;
+  refresh.mockReset();
   vi.mocked(readLessonCheckState).mockReset();
   vi.mocked(readLessonCheckState).mockReturnValue(new Promise(() => undefined));
   vi.mocked(startLessonCheck).mockReset();
@@ -139,5 +152,27 @@ describe("CheckBar", () => {
 
     expect(readLessonCheckState).toHaveBeenCalledTimes(1);
     expect(readLessonCheckState).toHaveBeenCalledWith("c1", "l1");
+  });
+
+  it("BD5 refreshes the router once when a followed run of its lesson ends with a lesson outcome", async () => {
+    // One included check that did not pass: summary 7, a lesson outcome.
+    const ended: CheckStateView = {
+      ...finishedState("a1"),
+      latestFinishedAttempt: {
+        attemptId: "a1",
+        finishedAt: T1,
+        includedCheckIds: ["c1"],
+        errorCheckCount: 0,
+      },
+    };
+    vi.mocked(readLessonCheckState).mockResolvedValue(stateResult(ended));
+    render(bar(stateResult(runningState("a1"))));
+    const { stream } = streams[0] ?? {};
+    act(() => stream?.open());
+
+    await act(async () => stream?.event({ type: "end", status: "failed", finishedAt: T1 }));
+
+    expect(readLessonCheckState).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

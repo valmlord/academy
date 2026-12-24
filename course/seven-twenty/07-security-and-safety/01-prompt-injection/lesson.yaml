@@ -1,40 +1,31 @@
 id: ccd-prompt-injection
-title: "Prompt injection и jailbreak: модели угрозы и слоистая защита"
+title: "Чужой приказ в письме: prompt injection и jailbreak"
 type: quiz
 outcomes:
-  - "Для агента, обрабатывающего недоверенный контент, определяет модель угрозы и выбирает слоистые меры против prompt injection и jailbreak, которые не ломают функцию агента."
-estimatedMinutes: 35
+  - "Для агента, который читает чужой текст, определяет, кто противник, и выбирает несколько мер против prompt injection и jailbreak, с которыми агент продолжает работать."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-eval-debug-drill
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Prompt Injection and Jailbreak Defense"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Mitigate jailbreaks and prompt injections (две модели угрозы, экран ввода, восемь мер против indirect injection)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Mitigate jailbreaks and prompt injections (кто противник, место для чужого текста, подпись и JSON, классификатор, минимальные права, проверка сообщений пользователя)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Mid-conversation system messages (роль system внутри messages, поддерживающие модели)"
-    url: https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages
-    checkedAt: "2026-12-23"
-  - title: "Anthropic: Mitigating the risk of prompt injections in browser use (No browser agent is immune)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: Mitigating the risk of prompt injections in browser use (No browser agent is immune to prompt injection)"
     url: https://www.anthropic.com/research/prompt-injection-defenses
-    checkedAt: "2026-12-23"
-  - title: "Anthropic Engineering: Demystifying evals for AI agents (автоматические eval на каждом изменении агента и смене модели)"
-    url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Securely deploying AI agents (Defense in depth)"
-    url: https://code.claude.com/docs/en/agent-sdk/secure-deployment
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Security (no system is completely immune)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Security (no system is completely immune to all attacks)"
     url: https://code.claude.com/docs/en/security
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: prompt-injection-quiz
-    title: "Квиз: модели угрозы, размещение контента, слоистые меры"
+    title: "Квиз: кто написал приказ и чем его остановить"
     kind: quiz
     file: quiz.yaml
-    passScore: 0.75
+    passScore: 0.8
     weight: 1
     attempts:
       limit: 3

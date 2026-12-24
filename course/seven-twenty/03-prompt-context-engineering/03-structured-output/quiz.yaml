@@ -1,181 +1,150 @@
 version: 1
 questions:
-  - id: ccd-so-sdk-constraints
+  - id: ccd-so-library-card-cut
     type: single
     prompt: |
-      A TypeScript service passes a JSON schema with `minimum: 18` on `applicant_age` to
-      `jsonSchemaOutputFormat()` with default options. Applicants aged 16 reach the database.
-
-      What is the fix?
+      Библиотека сохраняет карточки книг, схема ответа (structured outputs) включена. Одну карточку
+      программа не разобрала: текст кончается на полуслове, `stop_reason` равен `max_tokens`. Что
+      сделать?
     options:
-      - { id: a, text: "Pass `{ transform: false }` and keep `minimum: 18` in the schema" }
-      - { id: b, text: "Set `strict: true` on the output format" }
-      - { id: c, text: "Validate the parsed response in code against the original constraints" }
-      - { id: d, text: "State the age rule in the system prompt and add two examples of rejected applicants" }
-    correct: [c]
-    explanation: |
-      Числовые ограничения вроде `minimum` structured outputs не поддерживают. По умолчанию
-      `jsonSchemaOutputFormat()` преобразует схему: убирает `minimum` и переносит его в описание поля, но,
-      в отличие от `zodOutputFormat()`, "it doesn't validate the response, so it doesn't catch violations
-      of constraints not supported by the API, such as `minimum`." Отсюда возраст 16 в базе. С
-      `{ transform: false }` схема уйдёт как есть, а в списке "These features return a 400 error with
-      details" стоят "Numerical constraints (such as `minimum`, `maximum`, `multipleOf`)". `strict: true`
-      относится к определению инструмента (strict tool use), и ограничение, которое API не поддерживает,
-      оно тоже не проверит. Правило в промпте с примерами гарантии не даёт. Остаётся проверить
-      разобранный ответ в коде.
-      Источник: Using a raw JSON schema, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema; Schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
-
-  - id: ccd-so-enum-casing
-    type: single
-    prompt: |
-      A `switch` over a structured-output field on Sonnet 5.5 expects `"APPROVED"` and sometimes gets
-      `"Approved"`.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Compare enum values case-insensitively" }
-      - { id: b, text: "Replace the enum with `const`" }
-      - { id: c, text: "Retry until the returned case matches" }
-      - { id: d, text: "Check `stop_reason` for `schema_enforcement_failed`" }
-    correct: [a]
-    explanation: |
-      "Structured outputs don't guarantee the capitalization of string `enum` and `const` values". Ответ
-      при этом "completes normally, with no error and no special `stop_reason`", и документация советует:
-      "Compare enum values case-insensitively, and avoid enum values that differ only in capitalization."
-      `const` подпадает под ту же оговорку. Повтор до совпадения регистра тратит запросы на то, что код
-      решает одним сравнением. Проверка `stop_reason` здесь ничего не поймает: про модели 5.5 и ранее
-      сказано "These models don't return `schema_enforcement_failed`." Регистр расходится на моделях 5.5
-      и ранее, в том числе на Sonnet 5.5; на Opus 5.6 и Sonnet 5.6 `enum` и `const` выдаются в точности
-      как в схеме ("which the output matches exactly").
-      Источник: Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
-
-  - id: ccd-so-invalid-outputs
-    type: multiple
-    prompt: |
-      On Sonnet 5.5, with `output_config.format`, which TWO responses carry a `stop_reason` that tells your
-      code the body might not match the schema? Select TWO.
-    options:
-      - { id: a, text: "A response with an enum value that differs from the schema only in letter case" }
-      - { id: b, text: "A response that declines the request on safety grounds" }
-      - { id: c, text: "A response to a prompt read from the cache" }
-      - { id: d, text: "A response cut off by the output token limit" }
-    correct: [b, d]
-    explanation: |
-      Страница Troubleshooting называет для таких случаев свой `stop_reason`. Отказ: "The response has a
-      200 status code and `stop_reason: "refusal"`" и "The output might not match your schema, because the
-      refusal message takes precedence over schema constraints." Лимит токенов: "A response that is cut
-      off this way has `stop_reason: "max_tokens"`" и "Its output might be short, empty, or incomplete,
-      and not match your schema." Значение `enum` в другом регистре на моделях 5.5 и ранее схеме тоже не
-      соответствует, но `stop_reason` об этом не скажет: "The response completes normally, with no error
-      and no special `stop_reason`." Такое значение ловят сравнением без учёта регистра. Кэш хранит
-      префикс промпта, а не ответ: "Prompt caching covers the full prefix: `tools`, `system`, and
-      `messages`", поэтому на `stop_reason` и на соответствие схеме он не влияет. На Opus 5.6 и Sonnet 5.6
-      есть и третий сигнал, `stop_reason: "schema_enforcement_failed"`, но модели 5.5 и ранее его не
-      возвращают: "These models don't return `schema_enforcement_failed`."
-      Источник: Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-
-  - id: ccd-so-first-colon
-    type: single
-    prompt: |
-      Answers come back as "field: value" lines. The parser splits each line at every colon and breaks on
-      `time: 10:30`.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Replace colons in values before parsing" }
-      - { id: b, text: "Ask the model to avoid colons in values" }
-      - { id: c, text: "Parse only lines with exactly one colon" }
-      - { id: d, text: "Split each line at its first colon" }
-    correct: [d]
-    explanation: |
-      Процедура со страницы Citations: "Split each remaining line at its first colon into a field name and
-      a value, and trim spaces from both." Тогда `10:30` целиком остаётся значением. Заменить двоеточия
-      "в значениях" до разбора нельзя: где кончается имя поля, известно только после разбора. Время
-      пишется с двоеточием, и просьба к модели его избегать портит данные, а разбор только строк с одним
-      двоеточием просто выбросит поле `time`.
-      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
-
-  - id: ccd-so-parse-procedure
-    type: multiple
-    prompt: |
-      Which TWO steps follow the documented procedure for parsing "field: value" lines from a cited
-      answer? Select TWO.
-    options:
-      - { id: a, text: "Skip each line with a name that is not one of your fields" }
-      - { id: b, text: "Reject the whole response as soon as any one line lacks a colon" }
-      - { id: c, text: "Check that each field has a value and at least one citation" }
-      - { id: d, text: "Rely on the API to attach a citation to every field" }
-    correct: [a, c]
-    explanation: |
-      Шаги процедуры: "Skip lines that have no colon. Split each remaining line at its first colon ...
-      Skip lines whose name isn't one of your fields, such as a closing note." и "Check that each field
-      has a value and at least one citation. The API doesn't guarantee either." Строку без двоеточия
-      пропускают, а не бракуют весь ответ, а наличие цитаты у каждого поля проверяет ваш код, а не API.
-      Источник: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
-
-  - id: ccd-so-strict-tool
-    type: single
-    prompt: |
-      A booking tool on Sonnet 5.5 declares `passengers` as an integer, and sometimes receives
-      `passengers: "two"`.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Describe the type in the tool description" }
-      - { id: b, text: "Set `strict: true` on the tool definition" }
-      - { id: c, text: "Force the tool with `tool_choice` set to that tool" }
-      - { id: d, text: "Add the tool's schema to `output_config.format`" }
+      - { id: a, text: "Сделать все поля в схеме обязательными" }
+      - { id: b, text: "Поднять лимит длины и запросить заново" }
+      - { id: c, text: "Дописать в коде кавычку и скобку" }
+      - { id: d, text: "Разрешить в каждом поле `null`" }
     correct: [b]
     explanation: |
-      Это пример со страницы Strict tool use: "Without strict mode, Claude might provide `passengers:
-      "two"` or `passengers: "2"`. With `strict: true`, the response contains `passengers: 2`." Гарантия
-      действует, когда ответ остановился на вызове: "Strict tool use guarantees type-safe parameters when
-      the stop reason is `tool_use`." Описание типа в тексте инструмента остаётся подсказкой, а "Without
-      strict mode, Claude might return incompatible types". `tool_choice` заставляет вызвать инструмент,
-      но не проверяет его входные данные. Схема в `output_config.format` на вызовы инструментов не
-      действует: "The response schema applies only to Claude's direct output, not to tool calls, tool
-      results, or thinking."
-      Источник: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      `max_tokens` значит, что кончился лимит длины и ответ оборвался. Лимит нужно поднять, а
+      карточку запросить заново: с тем же лимитом ответ может снова оборваться. Если дописать
+      кавычку и скобку, JSON разберётся, но данных в нём будет не хватать. Обязательные поля и
+      разрешённый `null` меняют схему, а она тут ни при чём: модель писала по ней, просто не успела
+      закончить.
+      Источник: Claude API, Structured outputs, Troubleshooting.
 
-  - id: ccd-so-sdk-v1-output-format
+  - id: ccd-so-form-refused
     type: single
     prompt: |
-      After an upgrade of the Python SDK from 0.x to v1, `output_format={...}` with a schema dictionary
-      raises `TypeError`.
-
-      What is the fix?
+      Сервис разбирает анкеты и сохраняет поля в базу. На одну анкету пришёл ответ, в котором
+      `stop_reason` равен `refusal`. Как поступить программе?
     options:
-      - { id: a, text: "Pass the dict through `extra_body` under the old `output_format` name without a beta header" }
-      - { id: b, text: "Wrap the call in `try` and retry" }
-      - { id: c, text: "Pass the schema as `output_config.format` or a Pydantic model to `messages.parse`" }
-      - { id: d, text: "Move the schema into the system prompt" }
-    correct: [c]
-    explanation: |
-      "In the Python SDK (v1.0 and later), a schema dictionary passed as `output_format={...}` raises a
-      `TypeError`. Use `output_config` instead. A Pydantic model passed as `output_format=Model` to
-      `parse()` or `stream()` works with no change". Старое имя в API устарело: "To use it anyway, add the
-      `structured-outputs-2025-11-13` beta header. Without that header, the API returns a 400 error." `TypeError`
-      возникает в SDK до отправки и повторяется при каждом вызове, а схема в system prompt теряет
-      гарантию соответствия.
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-
-  - id: ccd-so-screen-refusal
-    type: single
-    prompt: |
-      An input screen on Haiku 5.5 uses structured output. Sometimes it returns `stop_reason: "refusal"`,
-      and the code passes the input through.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Retry the screen until it returns JSON" }
-      - { id: b, text: "Parse the refusal text as the JSON verdict" }
-      - { id: c, text: "Raise `max_tokens`" }
-      - { id: d, text: "Treat a refusal from the screen as a harmful verdict" }
+      - { id: a, text: "Разобрать этот ответ так же, как остальные" }
+      - { id: b, text: "Сохранить анкету с пустыми полями" }
+      - { id: c, text: "Повторять запрос, пока не придёт `end_turn`" }
+      - { id: d, text: "Не разбирать ответ, анкету отдать человеку" }
     correct: [d]
     explanation: |
-      "Claude Haiku 5.5 runs safety classifiers that can decline the screening request itself, so treat a
-      response with `stop_reason: "refusal"` as a harmful verdict." Отказ здесь сам является ответом
-      экрана, и повтор до JSON пропустит вредный ввод, как только экран ответит. Разбирать текст отказа
-      как вердикт нельзя: при `refusal` "The output might not match your schema". `max_tokens` к отказу
-      отношения не имеет.
-      Источник: Mitigate jailbreaks, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+      `refusal` значит, что модель отказалась отвечать. Такой ответ может не следовать схеме,
+      поэтому его не разбирают, как остальные, а анкету передают человеку. С пустыми полями в базе
+      появится анкета, которой никто не заполнял. Повторять запрос до `end_turn` тоже не стоит: он
+      может так и не прийти.
+      Источник: Claude API, Structured outputs, Troubleshooting.
+
+  - id: ccd-so-invented-birthday
+    type: single
+    prompt: |
+      В схеме гостя поле `birthday` обязательное, это строка. У гостей, которые дату не называли, в
+      базе стоят правдоподобные даты. Что исправит это надёжнее всего?
+    options:
+      - { id: a, text: "Разрешить в поле `birthday` значение `null`" }
+      - { id: b, text: "Проверять в коде, что такая дата бывает" }
+      - { id: c, text: "Попросить писать дату в виде ГГГГ-ММ-ДД" }
+      - { id: d, text: "Написать в промпте, чтобы дату не выдумывали" }
+    correct: [a]
+    explanation: |
+      Схема требует в этом поле строку, и написать "не знаю" модели негде, вот она и выдумывает.
+      Если разрешить `null`, у неё появится честный ответ: даты нет. Просьба не выдумывать этого не
+      даст: схема по-прежнему требует строку. Проверка в коде тоже не поможет, ведь выдуманная дата
+      бывает в календаре. А вид ГГГГ-ММ-ДД меняет запись даты, а не то, откуда она взялась.
+      Источник: Claude API, Structured outputs, Troubleshooting.
+
+  - id: ccd-so-warehouse-limit
+    type: single
+    prompt: |
+      Магазин принимает заказы письмами. Программа сама отправляет запросы к API, без библиотек
+      Anthropic (SDK). Поле `count` в схеме целое, а со склада за раз выдают не больше 20 штук. Как
+      не пустить в базу заказ на 500 штук?
+    options:
+      - { id: a, text: "Попросить в промпте называть не больше 20 штук" }
+      - { id: b, text: "Описать предел словами в описании поля `count`" }
+      - { id: c, text: "Сравнивать `count` с пределом в своём коде" }
+      - { id: d, text: "Добавить к полю `count` в схеме `maximum: 20`" }
+    correct: [c]
+    explanation: |
+      Схема требует целое число, а 500 тоже целое. Поэтому с пределом его сравнивает ваш код, до
+      записи в базу. Просьба в промпте и описание поля остаются просьбами, модель может их не
+      выполнить. А если поставить в схему `maximum: 20`, API отклонит сам запрос, и ответа не будет
+      вовсе.
+      Источник: Claude API, Structured outputs, Schema rules.
+
+  - id: ccd-so-light-rooms
+    type: single
+    prompt: |
+      Помощник включает свет через инструмент `set_light`. В описании инструмента `rooms` это
+      список, но иногда приходит строка "кухня и зал". Что исправить?
+    options:
+      - { id: a, text: "Добавить схему в `output_config.format`" }
+      - { id: b, text: "Написать в промпте, что для `rooms` нужен список" }
+      - { id: c, text: "Сделать поле `rooms` обязательным" }
+      - { id: d, text: "Поставить `strict: true` рядом с `input_schema`" }
+    correct: [d]
+    explanation: |
+      Список комнат уходит в инструмент, а не в ответ. Чтобы данные вызова точно следовали схеме
+      инструмента (`input_schema`), рядом с ней ставят `strict: true`. Схема в
+      `output_config.format` действует только на ответ модели, вызова она не касается. Просьба в
+      промпте остаётся просьбой. Обязательное поле тоже не выход: `rooms` и сейчас приходит, только
+      не того типа.
+      Источник: Claude API, Strict tool use.
+
+  - id: ccd-so-table-for-twelve
+    type: single
+    prompt: |
+      Из письма о брони программа получила `{"people": 12}`, `stop_reason` равен `end_turn`. В схеме
+      поле описано так: `"people": {"type": "integer"}`. Что известно без других проверок?
+    options:
+      - { id: a, text: "В письме названо именно это число гостей" }
+      - { id: b, text: "В поле лежит число, а не текст" }
+      - { id: c, text: "Столько гостей поместится в зале" }
+      - { id: d, text: "Модель поняла письмо правильно" }
+    correct: [b]
+    explanation: |
+      Схема задаёт тип поля, а ответ закончился нормально, поэтому в `people` лежит число. С письмом
+      схема ответ не сверяет. В письме могло стоять другое число, и правильно ли модель его поняла,
+      по этому ответу не видно. Поместятся ли гости в зале, тоже неизвестно: предела в схеме нет.
+
+  - id: ccd-so-city-or-town
+    type: single
+    prompt: |
+      Сервис читает резюме и получает от модели ответ в JSON, инструментов в запросе нет. Имена
+      полей перечислены в промпте, но город приходит то в поле `city`, то в поле `town`, и часть
+      городов теряется. Что исправит это надёжнее всего?
+    options:
+      - { id: a, text: "Передать схему в `output_config.format`" }
+      - { id: b, text: "Поставить `strict: true` рядом с `input_schema`" }
+      - { id: c, text: "Повторить список имён ещё и в конце промпта" }
+      - { id: d, text: "Поднять лимит длины ответа с запасом" }
+    correct: [a]
+    explanation: |
+      Имена полей в промпте это просьба, и модель иногда пишет их по-своему. Схема в
+      `output_config.format` задаёт форму самого ответа, поэтому город придёт в том поле, которое в
+      ней названо. `strict: true` и `input_schema` относятся к инструменту, а здесь инструментов
+      нет. Повтор списка в конце промпта остаётся просьбой. Больший лимит длины не нужен: ответ не
+      обрезан, дело в имени поля.
+      Источник: Claude API, Structured outputs.
+
+  - id: ccd-so-trip-notes
+    type: multiple
+    prompt: |
+      Старые заметки о поездках хранятся строками "поле: значение". Нужны поля Город, Выезд и Отель.
+      Вот одна заметка: "Моя поездка", "Город: Тверь", "Выезд: 7:45", "Погода: дождь". Что должен
+      сделать защитный разбор (defensive parsing)? Выберите два.
+    options:
+      - { id: a, text: "Отклонить заметку со строкой без двоеточия" }
+      - { id: b, text: "Делить строку о выезде по первому двоеточию" }
+      - { id: c, text: "Остановить разбор на незнакомом поле" }
+      - { id: d, text: "Отметить, что отель в заметке не указан" }
+    correct: [b, d]
+    explanation: |
+      В строке "Выезд: 7:45" два двоеточия. Если делить по первому, слева будет "Выезд", а справа
+      целое время. Отеля в заметке нет, и программа отмечает это, чтобы пропуск не остался
+      незамеченным. "Моя поездка" без двоеточия не повод отклонять всю заметку: такую строку
+      пропускают. Незнакомое поле "Погода" тоже пропускают и читают дальше.
+      Источник: Claude API, Citations.

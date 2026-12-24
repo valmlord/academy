@@ -1,210 +1,145 @@
 version: 1
 questions:
-  - id: ccd-capability-oncall-mcp
+  - id: ccd-capability-justify-shared
     type: single
     prompt: |
-      Developers working in Claude Code keep copying incident details from the on-call system's
-      web UI into their sessions. The on-call vendor offers an MCP server for its API.
-
-      How should the team give Claude Code the incident data?
+      Три приложения компании на Claude ищут термины в общем словаре. Команда вынесла поиск в свой
+      MCP-сервер. Какой довод верно объясняет этот выбор?
     options:
-      - id: a
-        text: "Write a Skill that describes the incident format and the on-call workflow."
-      - id: b
-        text: "Connect the on-call system to Claude Code through the vendor's MCP server."
-      - id: c
-        text: "Paste the current incident list into CLAUDE.md at the start of each day."
-      - id: d
-        text: "Write a custom tool inside one team script that calls the on-call API."
+      - { id: a, text: "MCP-серверы работают у Anthropic, там их и чинят" }
+      - { id: b, text: "Если словарь переедет, исправлять придётся один раз" }
+      - { id: c, text: "Инструменты с MCP-сервера модель выбирает чаще других" }
+      - { id: d, text: "Проверять доступ не придётся, это берёт на себя MCP" }
     correct: [b]
     explanation: |
-      Документация Claude Code называет этот сигнал прямо: "You keep copying data from a
-      browser tab Claude can't see" - "Connect that system as an MCP server". MCP "connects
-      Claude to external services", а соединение и аутентификацию берёт на себя сервер. Skill
-      даёт знания о том, как работать с данными, но не сами данные. CLAUDE.md загружается в
-      каждую сессию целиком и к обеду устареет. Свой инструмент в одном скрипте не становится
-      инструментом Claude Code.
-      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview, разделы Build your setup over time и MCP vs Skill
+      Без сервера код поиска жил бы в трёх приложениях, и после переезда одну из копий легко забыть. У
+      сервера он один. Остальные доводы неверны. Свой MCP-сервер держите вы, а не Anthropic, и проверять,
+      кого он пускает, тоже вам. А модели всё равно, откуда инструмент, чаще вызывать его она не станет.
+      Источник: Claude Code, Extend Claude Code.
 
   - id: ccd-capability-release-notes-skill
     type: single
     prompt: |
-      In Claude Code, a team's release-notes procedure (a template, writing rules and a
-      formatting script) should be applied whenever someone asks for release notes, and should
-      cost little context the rest of the time.
-
-      Which mechanism fits?
+      У команды есть правила и образец, по которым пишут заметки о выпуске. В Claude Code они нужны раз в
+      месяц, в остальные дни не должны занимать место в разговоре. Что выбрать?
     options:
-      - id: a
-        text: "An MCP server that exposes a `format_release_notes` tool to the session."
-      - id: b
-        text: "The whole procedure pasted into CLAUDE.md, so that it loads every session."
-      - id: c
-        text: "A custom tool defined separately inside each developer's own scripts."
-      - id: d
-        text: "A Skill whose description says it is for writing the team's release notes."
+      - { id: a, text: "MCP-сервер, который возвращает эти правила" }
+      - { id: b, text: "Файл CLAUDE.md, куда вставлены правила и образец" }
+      - { id: c, text: "Свой инструмент, который печатает эти правила" }
+      - { id: d, text: "Skill, в котором лежат эти правила и образец" }
     correct: [d]
     explanation: |
-      Процедура - это знания и workflow, место им в Skill. Описание Skill загружается в начале
-      сессии, полное содержимое - только при использовании, а выбирает Skill сама модель:
-      "Claude matches your task against skill descriptions to decide which are relevant".
-      CLAUDE.md загружается в каждую сессию целиком, то есть дорого. MCP подключает внешний
-      сервис, а здесь внешнего сервиса нет. Инструмент в личных скриптах Claude Code не видит.
-      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview, разделы Compare similar features и Understand how features load; Claude API, Agent Skills overview, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview, раздел How Skills work
+      Здесь не хватает не данных, а порядка: как писать. Для этого есть Skill, и его текст Claude
+      открывает, только когда он подходит к просьбе. CLAUDE.md, файл с постоянными указаниями,
+      загружается целиком в каждом разговоре. Сервер даёт связь с данными, а здесь нужна только
+      инструкция. Свой инструмент в Claude Code напрямую не положить, для него тоже понадобился бы сервер.
+      Источник: Claude Code, Extend Claude Code и Tools reference.
 
   - id: ccd-capability-single-app-tool
     type: single
     prompt: |
-      A single Messages API application needs one operation on its own Postgres database:
-      look up an order's status. No other client will ever use this operation.
-
-      How should the team expose it to Claude?
+      Одному приложению на Messages API нужно узнавать статус заказа из собственной базы. Больше эта
+      возможность никому не понадобится. Что выбрать?
     options:
-      - id: a
-        text: "A custom tool defined in `tools`, whose calls the application itself runs."
-      - id: b
-        text: "A separate MCP server, deployed and then connected through the MCP connector."
-      - id: c
-        text: "A Skill with a script that connects to the database and runs the query."
-      - id: d
-        text: "A server tool such as `code_execution`, given the database credentials."
+      - { id: a, text: "Свой инструмент в коде этого приложения" }
+      - { id: b, text: "Отдельный MCP-сервер рядом с приложением" }
+      - { id: c, text: "Skill со скриптом, который открывает базу" }
+      - { id: d, text: "Встроенный `code_execution` с паролем от базы" }
     correct: [a]
     explanation: |
-      Возможность живёт в одном приложении и нужна только ему: это custom tool, его код
-      выполняет само приложение рядом со своей базой. MCP-сервер окупается, когда возможность
-      нужна нескольким клиентам, а здесь это лишний сервис, который ещё и придётся выставить по
-      публичному HTTPS. Skill на Claude API работает без сети: "Skills cannot make external API
-      calls or access the internet". Server tools выполняются на инфраструктуре Anthropic, и
-      отдавать им пароль от базы незачем.
-      Источник: Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел How tool use works; Claude API, Agent Skills overview, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview, раздел Runtime environment constraints
+      Возможность нужна одному приложению, пусть в нём и живёт, а чинит её та же команда. По-английски
+      это custom tool. Отдельный сервер пришлось бы запускать и поддерживать ради одного клиента. У
+      скрипта из Skill на API нет сети, до базы он не дойдёт. Инструмент `code_execution` выполняет
+      код тоже без сети.
+      Источник: Claude API, Tool use overview, Agent Skills overview и Code execution tool.
 
   - id: ccd-capability-web-search-builtin
     type: single
     prompt: |
-      An agent needs current public web information to answer questions about recent software
-      releases. The team does not want to run or maintain any infrastructure for this.
-
-      Which choice fits?
+      Агент на Messages API отвечает на вопросы о свежих выпусках программ. О них пишут на открытых
+      сайтах, но адреса страниц заранее неизвестны. Поддерживать что-то своё команда не хочет. Что
+      выбрать?
     options:
-      - id: a
-        text: "A custom scraping tool that the application runs against news sites."
-      - id: b
-        text: "An MCP server that the team deploys to wrap a commercial search API."
-      - id: c
-        text: "The `web_search` server tool, which runs on Anthropic's infrastructure."
-      - id: d
-        text: "A Skill with instructions on how to search the web and cite the sources."
+      - { id: a, text: "`web_fetch`: он открывает страницы в интернете" }
+      - { id: b, text: "`code_execution`: он скачает страницы скриптом" }
+      - { id: c, text: "`web_search`: он ищет страницы в интернете" }
+      - { id: d, text: "MCP-сервер: без него Claude в интернет не попадёт" }
     correct: [c]
     explanation: |
-      Server tools "run on Anthropic's infrastructure, with no handler code in your
-      application": поддерживать нечего. На Claude API поиск стоит $10 за 1000 запросов плюс
-      токены результатов. Свой скрейпер и свой MCP-сервер - инфраструктура, которую команда
-      как раз не хочет держать. Skill даёт инструкции, но не доступ к сети, а на Claude API у
-      Skill сети нет вовсе.
-      Источник: Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел Server tools; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Web search tool
+      Страницу надо сначала найти, это делает `web_search`. Живёт он у Anthropic, и чинить его вам не
+      придётся. Инструменту `web_fetch` нужна известная ссылка. У `code_execution` нет сети, скачать он
+      ничего не сможет. А свой MCP-сервер пришлось бы держать и чинить, хотя готовый поиск уже есть.
+      Источник: Claude API, Tool use overview, Web fetch tool и Code execution tool.
 
   - id: ccd-capability-skill-api-design
     type: multiple
     prompt: |
-      A team plans a Skill for its Messages API agent. The Skill bundles a 40-page style guide
-      and a script that fetches ticket data from an internal HTTP service.
-
-      Which TWO facts should shape the design? Select TWO.
+      Для агента на Messages API готовят Skill. В нём руководство на 40 страниц и скрипт, который берёт
+      заявки из внутреннего сервиса. Какие утверждения верны? Выберите два верных варианта.
     options:
-      - id: a
-        text: "Only the name and description load up front; the long guide loads only when it is needed."
-      - id: b
-        text: "Uploading the Skill through the API also makes it available in the team's Claude Code."
-      - id: c
-        text: "Every bundled file loads into context when the session starts, so the guide must be cut first."
-      - id: d
-        text: "On the Claude API the script runs with no network, so ticket data must arrive another way."
+      - { id: a, text: "Руководство займёт место в разговоре, только когда его откроют" }
+      - { id: b, text: "После загрузки через API этот Skill появится и в Claude Code" }
+      - { id: c, text: "Все файлы Skill попадут в разговор сразу, в самом начале" }
+      - { id: d, text: "Скрипт не дойдёт до сервиса, заявки нужно передать иначе" }
     correct: [a, d]
     explanation: |
-      Skills загружаются по уровням: метаданные (около 100 токенов на Skill) всегда, тело
-      SKILL.md при срабатывании, а связанные файлы "None until accessed". Длинное руководство
-      стоит контекста, только когда его читают, резать его заранее не нужно. На Claude API у
-      Skill "No network access: Skills cannot make external API calls or access the internet",
-      поэтому данные тикетов нужно дать модели иначе, например через инструмент. Custom Skills
-      "do not sync across surfaces": загрузка через API не появится в Claude Code.
-      Источник: Claude API, Agent Skills overview, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview, разделы How Skills work и Limitations and constraints
+      Сначала Claude видит только имя и описание Skill, остальные файлы открывает по мере надобности.
+      Поэтому сорок страниц не мешают, пока не нужны. А скрипту на API не хватает сети: за заявками он
+      не сходит, их даст инструмент вашей программы или MCP-сервер. Skill, загруженный через API, в Claude Code сам не
+      появится.
+      Источник: Claude API, Agent Skills overview.
 
   - id: ccd-capability-vendor-mcp-both
     type: single
     prompt: |
-      A SaaS vendor maintains an official remote MCP server for its API over public HTTPS. The
-      team uses the service from Claude Code and from a Messages API agent, and wants to stop
-      maintaining its own integration code.
-
-      What should the team do?
+      Поставщик сам поддерживает MCP-сервер своего сервиса, адрес публичный. Сервис нужен вам в Claude
+      Code и в боте на Messages API. Что сделать?
     options:
-      - id: a
-        text: "Re-implement the vendor API as custom tools inside each of the two apps."
-      - id: b
-        text: "Use the vendor's MCP server in both: Claude Code config and the MCP connector."
-      - id: c
-        text: "Write a Skill that calls the vendor's REST API from inside the Messages API agent."
-      - id: d
-        text: "Copy the vendor's tool schemas into the system prompt of both clients."
-    correct: [b]
+      - { id: a, text: "Подключить сервер поставщика и там, и там" }
+      - { id: b, text: "Написать по своему инструменту для каждого" }
+      - { id: c, text: "Подключить его к Claude Code, а боту дать Skill" }
+      - { id: d, text: "Скопировать описания инструментов в обе инструкции" }
+    correct: [a]
     explanation: |
-      Кто поддерживает возможность - один из трёх вопросов выбора. Здесь поддерживает
-      поставщик, и его MCP-сервер подключается к обоим клиентам: в Claude Code через
-      конфигурацию MCP, в Messages API через MCP connector (сервер доступен по публичному HTTPS,
-      как коннектор и требует). Свои custom tools в двух приложениях - то самое сопровождение,
-      от которого команда уходит. Skill на Claude API не ходит в сеть. Схемы в системном
-      промпте - просто текст: вызывать их некому.
-      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview, раздел MCP vs Skill; Claude API, MCP connector, https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
+      Сервер уже есть, и чинит его поставщик. Подключиться к нему могут и Claude Code, и бот. Два своих
+      инструмента - это две копии, которые придётся поправлять после каждой перемены в сервисе. Skill
+      расскажет боту, что делать, но данных не принесёт. Описания, скопированные в инструкцию, остаются
+      текстом: вызвать по ним нечего.
+      Источник: Claude Code, Extend Claude Code; Claude API, MCP connector.
 
   - id: ccd-capability-warehouse-skill-mcp
     type: single
     prompt: |
-      A data warehouse MCP server is connected to Claude Code. The tools work, but Claude calls
-      them in the wrong order and misreads what they return.
-
-      What should the team add?
+      К Claude Code подключён MCP-сервер с продажами и возвратами, инструменты отвечают. Но выручку Claude
+      считает без возвратов, хотя в команде принято их вычитать. Что сделать?
     options:
-      - id: a
-        text: "More tools on the MCP server, one for each query the team runs often."
-      - id: b
-        text: "A hook that blocks every warehouse tool call that is made out of the usual order."
-      - id: c
-        text: "A Skill that teaches how to use the warehouse tools and read their results."
-      - id: d
-        text: "A Skill with the schema and query rules that replaces the MCP server."
+      - { id: a, text: "Заменить сервер на Skill с правилом расчёта" }
+      - { id: b, text: "Добавить на сервер второй инструмент о возвратах" }
+      - { id: c, text: "Добавить Skill с правилом расчёта, сервер оставить" }
+      - { id: d, text: "Перенести инструменты с сервера в свою программу" }
     correct: [c]
     explanation: |
-      Это паттерн Skill + MCP: "MCP provides the connection; a skill teaches Claude how to use it
-      well", например "a skill documents your schema and query patterns". Соединение уже есть,
-      не хватает знаний. Новые инструменты увеличат выбор, но не научат порядку и чтению
-      результатов. Хук может заблокировать вызов, но не объяснит, что делать вместо него. Skill
-      вместо сервера оставит Claude правила без соединения и аутентификации, которые давал
-      сервер.
-      Источник: Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview, разделы Combine features и MCP vs Skill
+      Данные о возвратах уже приходят, Claude просто не знает правила. Сервер даёт связь с данными, а
+      Skill - порядок действий, поэтому нужны оба. Если сервер убрать, данные брать будет неоткуда. Ещё один
+      инструмент принесёт те же данные. А в другой программе Claude тоже не узнает, что
+      возвраты надо вычитать.
+      Источник: Claude Code, Extend Claude Code.
 
-  - id: ccd-capability-date-error-retry
-    type: multiple
+  - id: ccd-capability-skill-never-fires
+    type: single
     prompt: |
-      A trace shows an MCP server answering a `tools/call` whose `date` argument has the wrong
-      format with JSON-RPC error -32602. The model keeps retrying with the same bad date.
-
-      Which TWO changes help the model correct itself? Select TWO.
+      В Claude Code есть Skill с правилами оформления счетов. Его `description`: "Полезные материалы
+      отдела". Ниже, в тексте `SKILL.md`, правила расписаны подробно. На просьбу "оформи счёт" Claude его
+      не открывает. Что сделать?
     options:
-      - id: a
-        text: "Answer with -32603 Internal error instead of -32602 for the badly formatted date value."
-      - id: b
-        text: "Return a result with `isError: true` naming the field and the expected format."
-      - id: c
-        text: "Force the tool with `tool_choice`, so that the model calls it on every turn."
-      - id: d
-        text: "State the expected date format, with one example, in the tool's own description."
-    correct: [b, d]
+      - { id: a, text: "Начать текст `SKILL.md` словами \"когда просят счёт\"" }
+      - { id: b, text: "Сказать в `description`, что внутри и когда открывать" }
+      - { id: c, text: "Сократить `SKILL.md`, чтобы Claude видел его целиком" }
+      - { id: d, text: "Загрузить этот Skill через API, чтобы Claude его нашёл" }
+    correct: [b]
     explanation: |
-      Неверный формат даты - ошибка проверки входа, то есть tool execution error: результат с
-      `isError: true`. "Clients SHOULD provide tool execution errors to language models to enable
-      self-correction", а protocol errors клиент передавать модели не обязан. Текст ошибки
-      должен называть поле и ожидаемый формат. Формат с примером в описании инструмента не
-      даёт ошибиться в первый раз: описание - главный фактор правильного вызова. Код -32603 -
-      всё та же ошибка протокола. Принудительный вызов не исправит аргумент. Деление ошибок
-      одинаково в ревизиях 2025-11-25 и 2026-07-28.
-      Источник: MCP Specification 2026-07-28, Tools, https://modelcontextprotocol.io/specification/2026-07-28/server/tools, раздел Error Handling; MCP Specification 2025-11-25, Tools, https://modelcontextprotocol.io/specification/2025-11-25/server/tools, раздел Error Handling; Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Best practices for tool definitions
+      Пока Skill не открыт, Claude видит только `name` и `description`. По словам "Полезные материалы
+      отдела" не догадаться, что внутри правила для счетов. До текста `SKILL.md` дело не дошло, поэтому
+      неважно, с каких слов он начинается и какой он длины. А Skill, загруженный через API, в Claude Code
+      не появится.
+      Источник: Claude API, Agent Skills overview.

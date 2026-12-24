@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactElement, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactElement, startTransition, useMemo } from "react";
 import {
   readLessonCheckState,
   startLessonCheck,
@@ -10,8 +11,8 @@ import { fetchCheckStreamOpener, type OpenCheckStream } from "@/lib/check-bar/pr
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import { CheckBarPanel } from "./check-bar-panel";
 
-// The real wiring of the check bar: the lesson page's server actions and the browser's fetch. Kept
-// apart from the panel so its tests pass fakes, as environment-region.tsx does.
+// The real wiring of the check bar: the lesson page's server actions, the browser's fetch and the
+// app router. Kept apart from the panel so its tests pass fakes, as environment-region.tsx does.
 
 export interface CheckBarProps {
   courseId: string;
@@ -41,6 +42,14 @@ export function CheckBar({
     () => fetchCheckStreamOpener(fetch, courseId, lessonId),
     [courseId, lessonId],
   );
+  const router = useRouter();
+  // A transition, as after a quiz send (use-quiz-session.ts): the end text the panel set just
+  // before commits first and never waits for the page's render.
+  const refreshPage = (): void => {
+    startTransition(() => {
+      router.refresh();
+    });
+  };
   return (
     <CheckBarPanel
       actions={actions}
@@ -49,6 +58,7 @@ export function CheckBar({
       readId={readId}
       gapMs={gapMs}
       reconnectAttempts={reconnectAttempts}
+      refreshPage={refreshPage}
     />
   );
 }

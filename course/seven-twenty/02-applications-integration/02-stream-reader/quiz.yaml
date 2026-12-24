@@ -1,131 +1,106 @@
 version: 1
 questions:
-  - id: ccd-stream-usage-billing
-    type: multiple
-    prompt: |
-      A cost dashboard bills streamed answers, including answers that use the web search server tool.
-
-      Which TWO are true? Select TWO.
-    options:
-      - { id: a, text: "Take `output_tokens` from the last `message_delta`, without summing the deltas" }
-      - { id: b, text: "Add `output_tokens` from `message_start` to the last `message_delta` count" }
-      - { id: c, text: "Bill input and cache tokens from the usage counts in `message_start` and ignore later events" }
-      - { id: d, text: "`input_tokens` in `message_start` can be lower than the final count in `message_delta`" }
-    correct: [a, d]
-    explanation: |
-      "The token counts shown in the `usage` field of the `message_delta` event are *cumulative*."
-      Каждое следующее значение уже включает предыдущие, и итог стоит в последнем `message_delta`:
-      прибавить к нему `output_tokens` из `message_start` значит посчитать начало ответа дважды, как и
-      сумма по всем `message_delta`. В примере со страницы с web search
-      `message_start` несёт `input_tokens: 2679`, а `message_delta` в конце несёт `input_tokens: 10682`
-      вместе с полями кэша и `server_tool_use`: `message_start` это ранний снимок, а итог по входу, кэшу и
-      выходу приходит в последнем `message_delta`.
-      Источник: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
-
-  - id: ccd-stream-unknown-event
+  - id: ccd-stream-chat-log
     type: single
     prompt: |
-      A hand-written SSE parser raises `ValueError: unknown event type` when the API sends an event type
-      the parser has never seen, and the answer is lost.
-
-      What should the parser do?
+      Чат показывает ответ по мере поступления. Последнее событие в журнале: `content_block_stop`, текст
+      перед ним кончается точкой. Больше событий нет, поток закрылся, исключений не было. Что программа
+      может утверждать по этому журналу?
     options:
-      - { id: a, text: "Pin an older `anthropic-version`" }
-      - { id: b, text: "Catch the error and resend the whole request" }
-      - { id: c, text: "Ignore event types it does not know and keep reading" }
-      - { id: d, text: "Treat any unknown event as the end of the message" }
+      - { id: a, text: "Ответ закончен: его блок закрыт" }
+      - { id: b, text: "Ответ закончен: поток закрылся без ошибки" }
+      - { id: c, text: "Поток не дошёл до своего конца" }
+      - { id: d, text: "Модель упёрлась в лимит токенов" }
     correct: [c]
     explanation: |
-      "In accordance with the versioning policy, new event types may be added, and your code should handle
-      unknown event types gracefully." Новые типы событий допускает сама политика версий, так что старая
-      `anthropic-version` от них не защищает. Повтор запроса упадёт на том же событии. Конец сообщения
-      обозначает только `message_stop`; неизвестное событие посреди потока его не означает.
-      Источник: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
+      Поток заканчивается событием `message_stop`, а его в журнале нет. Поэтому ответ нельзя считать
+      готовым, даже если текст выглядит целым. `content_block_stop` закрывает только один блок, а не
+      весь ответ. Ошибки может и не быть: иногда поток просто кончается. А про лимит сказал бы
+      `max_tokens` в `message_delta`, но это событие тоже не пришло.
 
-  - id: ccd-stream-partial-json
+  - id: ccd-stream-greeting-label
     type: single
     prompt: |
-      In a streamed tool call, the code runs `json.loads` on every `input_json_delta` and fails on the
-      first chunk.
-
-      What is the fix?
+      Программа сочиняет поздравления и ставит метку "готово", когда в потоке пришло терминальное
+      событие (terminal event). Больше она ничего не проверяет. Какое поздравление получит метку зря?
     options:
-      - { id: a, text: "Set `strict: true` on the tool definition" }
-      - { id: b, text: "Join that block's `partial_json` strings and parse at its `content_block_stop`" }
-      - { id: c, text: "Disable streaming for requests with tools" }
-      - { id: d, text: "Concatenate the `partial_json` of all tool blocks together and parse it at `message_stop`" }
-    correct: [b]
-    explanation: |
-      По странице "the deltas are *partial JSON strings*, whereas the final `tool_use.input` is always an
-      *object*". Строки копятся отдельно для каждого `index` и разбираются "once you receive a `content_block_stop`
-      event". `strict: true` гарантирует соответствие схеме итогового `input`, но дельты остаются кусками
-      строки. Отказ от стриминга прячет ошибку разбора ценой самого стриминга. Склейка дельт всех блоков
-      даёт два JSON-объекта подряд, и такую строку `json.loads` не разберёт.
-      Источник: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
-
-  - id: ccd-stream-error-event-status
-    type: multiple
-    prompt: |
-      Python SDK. A long stream fails mid-way with `overloaded_error`. The retry wrapper branches only
-      on status 529.
-
-      Which TWO are true? Select TWO.
-    options:
-      - { id: a, text: "The SDK retries stream errors twice by default" }
-      - { id: b, text: "The SDK does not retry an error that arrives inside a stream" }
-      - { id: c, text: "That error's HTTP status is the stream's 200 or missing" }
-      - { id: d, text: "In-stream overload errors arrive as HTTP 529 responses" }
-    correct: [b, c]
-    explanation: |
-      После начала потока API уже вернул 200, поэтому ошибка приходит событием `error`, и "The SDK doesn't
-      retry the request." В Python она приходит как `APIStatusError`: "Its HTTP status is the stream's 200
-      or is missing. So a branch for one status or for one code's class doesn't catch it. Instead, check
-      its `error.type`". Ветка обёртки на статус 529 здесь не сработает ни разу. Два повтора по
-      умолчанию относятся к ответам с ошибкой до начала потока, а не к событию внутри него.
-      Источник: Handle errors, https://platform.claude.com/docs/en/api/handle-errors, раздел Handle an error in a stream
-
-  - id: ccd-stream-resume-after-drop
-    type: single
-    prompt: |
-      Sonnet 5.5. The connection drops halfway through a long text answer, and the team wants to continue
-      the answer rather than regenerate it.
-
-      How should the next request be built?
-    options:
-      - { id: a, text: "End the request with a user message asking the model to continue" }
-      - { id: b, text: "End the request with the partial text as the last assistant message" }
-      - { id: c, text: "Pin an older `anthropic-version` and end the request with the partial text" }
-      - { id: d, text: "Continue only if a `message_delta` with `stop_reason: \"max_tokens\"` arrived" }
-    correct: [a]
-    explanation: |
-      "For Claude 4.6 and later models ... instead of placing the partial response in an assistant
-      message, add a user message that instructs the model to continue from where it left off." Частичный
-      текст последним сообщением `assistant` это prefill, а на моделях 4.6 и новее он возвращает 400.
-      "Whether the API accepts a prefill depends on the model, not on the API version", поэтому старая
-      версия API prefill на Sonnet 5.5 не вернёт. `message_delta` идёт после всех блоков ("One or more
-      `message_delta` events" стоят третьим шагом потока), так что посреди текста он не придёт никогда.
-      До Claude 4.6 (кроме Claude Mythos Preview): частичный ответ клали последним сообщением `assistant`, и модель продолжала его.
-      Источник: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming; Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages, раздел Prefill
-
-  - id: ccd-stream-refusal-reset
-    type: single
-    prompt: |
-      A streamed reply shows some text, then ends with `stop_reason: "refusal"`.
-
-      What should the app do before the next turn?
-    options:
-      - { id: a, text: "Retry the same conversation with exponential backoff until a complete reply arrives" }
-      - { id: b, text: "Raise `max_tokens`" }
-      - { id: c, text: "Append a user message asking the model to reconsider" }
-      - { id: d, text: "Discard the partial text and reset the conversation context" }
+      - { id: a, text: "В потоке которого был незнакомый тип события" }
+      - { id: b, text: "На котором посреди текста пропала связь" }
+      - { id: c, text: "На котором сервер прислал `overloaded_error`" }
+      - { id: d, text: "Которое модель не дописала из-за лимита" }
     correct: [d]
     explanation: |
-      "The declined turn affects the rest of the conversation. While it stays in the history, later
-      requests to the same model keep getting refusals." Поэтому страница велит: "Check the stop reason
-      when the stream ends. On a refusal, replace the partial text with a message and remove the declined
-      turn from the history." Убрать отклонённый ход из истории и значит здесь сбросить контекст
-      разговора. Частичный текст перед отказом ответом не считается. Повтор того же разговора и просьба
-      передумать оставляют отклонённый ход в истории, и та же модель снова откажет, а `max_tokens` к
-      отказу отношения не имеет. Чтобы всё же получить ответ, "continue on another model": server-side
-      или client-side fallback.
-      Источник: Streaming refusals, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
+      Терминальное событие говорит, что поток дошёл до конца, но не говорит, дописан ли текст. При
+      лимите поток доходит целиком, и метка обманет. Поэтому нужен ещё `stop_reason`. Если пропала связь
+      или пришла ошибка, терминального события не будет, и метка не появится. А незнакомое событие
+      поздравлению не мешает: его пропускают.
+
+  - id: ccd-stream-lamp-json
+    type: single
+    prompt: |
+      Модель просит инструмент подписать лампу. Вход приходит двумя кусками: `{"label": "ночник :}`,
+      потом ` в детской"}`. Программа склеивает их по порядку. Когда разбирать склеенное через
+      `json.loads`?
+    options:
+      - { id: a, text: "Когда открытых и закрытых скобок станет поровну" }
+      - { id: b, text: "Когда придёт `content_block_stop` этого блока" }
+      - { id: c, text: "Когда кусок кончится на `}`" }
+      - { id: d, text: "Когда начнётся следующий блок" }
+    correct: [b]
+    explanation: |
+      Что кусков больше не будет, говорит `content_block_stop` этого блока. Скобкам верить нельзя: в
+      подписи есть смайлик, и уже после первого куска скобок поровну, а кусок кончается на `}`. Но JSON
+      ещё не дописан, и `json.loads` упадёт. Следующего блока можно не дождаться: просьба к инструменту
+      может быть последней в ответе.
+
+  - id: ccd-stream-two-to-skip
+    type: multiple
+    prompt: |
+      Программа собирает текст ответа и потом решает, закончен ли он. В журнале четыре события, и текста
+      нет ни в одном. Какие два можно пропустить без вреда для ответа? Выберите два верных варианта.
+    options:
+      - { id: a, text: "`ping` посреди текста" }
+      - { id: b, text: "`error` после первых слов" }
+      - { id: c, text: "`message_delta` после последнего блока" }
+      - { id: d, text: "Событие нового типа с полем `index`" }
+    correct: [a, d]
+    explanation: |
+      `ping` ничего не добавляет к ответу. Событие нового типа тоже пропускают, и поле `index` этого не
+      меняет: сначала смотрят на тип. А `error` значит, что продолжения не будет. В `message_delta`
+      текста тоже нет, зато там `stop_reason`, без него не понять, закончен ли ответ.
+      Источник: Claude API, Streaming messages.
+
+  - id: ccd-stream-error-inside
+    type: multiple
+    prompt: |
+      Чат написан на Python с библиотекой Anthropic (SDK). На экране появились первые слова ответа, и
+      поток прервался ошибкой `overloaded_error`. Что верно? Выберите два верных варианта.
+    options:
+      - { id: a, text: "Библиотека сама отправит тот же запрос ещё раз" }
+      - { id: b, text: "Решать, повторять ли запрос, будет ваш код" }
+      - { id: c, text: "Текст можно продолжить новым запросом" }
+      - { id: d, text: "Поток продолжится сам, когда нагрузка спадёт" }
+    correct: [b, c]
+    explanation: |
+      Ошибку посреди потока библиотека сама не повторяет: она бросает исключение, и дальше решает ваш
+      код. Дошедший текст не обязательно выбрасывать. Его можно процитировать в новом запросе и
+      попросить продолжить. А в старом потоке ждать нечего: после `error` продолжения в нём не будет.
+      Источник: Claude API, Claude API errors.
+
+  - id: ccd-stream-count-tokens
+    type: single
+    prompt: |
+      Программа считает токены ответа. В `message_start` было `output_tokens: 2`, в первом
+      `message_delta` пришло 40, в последнем 90. Сколько токенов в ответе?
+    options:
+      - { id: a, text: "90" }
+      - { id: b, text: "130" }
+      - { id: c, text: "132" }
+      - { id: d, text: "92" }
+    correct: [a]
+    explanation: |
+      Число в `message_delta` накопительное: 90 уже включает всё, что было раньше. Поэтому берут
+      последнее и ничего не складывают. 130 получится, если сложить 40 и 90, 132 - если сложить все три
+      числа, 92 - если к 90 прибавить число из `message_start`. Во всех трёх случаях часть токенов
+      посчитана дважды.
+      Источник: Claude API, Streaming messages.

@@ -1,9 +1,9 @@
 id: ccd-structured-output
-title: "Структурированный вывод и защитный разбор"
+title: "Структурированный вывод и защитный разбор: что проверить до записи в базу"
 type: quiz
 outcomes:
-  - "Выбирает защиту кода от некорректного вывода модели: structured outputs и strict tools, проверка `stop_reason` и исходных ограничений схемы, регистр enum, защитный разбор свободного текста по документированной процедуре."
-estimatedMinutes: 35
+  - "Выбирает защиту кода от неподходящего ответа модели: схему ответа, `strict: true` у инструмента, `null` для отсутствующего значения, проверку `stop_reason` до разбора, свои проверки значений, построчный разбор свободного текста."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-api-mechanics
@@ -11,46 +11,34 @@ prerequisites:
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Structured Output and Defensive Parsing"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Structured outputs (два механизма, схема только для прямого вывода, citations с output_config.format дают 400, SDK v1 и output_format)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs (схема в output_config.format действует только на прямой ответ)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs, Schema rules (поддерживаемые ключевые слова, список 400, minLength и maxLength без гарантии, nonstandard keywords, порядок свойств, компиляция схемы)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs, Schema rules (additionalProperties, maximum даёт 400, maxLength принимается, но не соблюдается)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs, Troubleshooting (разбор только при end_turn, refusal, max_tokens, schema_enforcement_failed)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs, Troubleshooting (разбор только при end_turn, null вместо выдуманного значения, refusal, max_tokens, schema_enforcement_failed)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (регистр enum, порядок свойств, кэш грамматики на 24 часа, nonstandard keywords принимаются)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (регистр enum, пропуск необязательного поля)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs, SDK helpers (преобразование схемы, проверка ответа по исходной схеме)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs, SDK helpers (перенос ограничений в описание поля, проверка ответа по исходной схеме)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/sdk-helpers
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs, Using a raw JSON schema (jsonSchemaOutputFormat, transform: false, ответ не проверяется)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs, Using a raw JSON schema (jsonSchemaOutputFormat не проверяет ответ)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Strict tool use (strict: true, гарантии при stop_reason tool_use, schema_enforcement_failed на моделях позже 5.5)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Strict tool use (strict: true рядом с name, данные вызова при stop_reason tool_use)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Citations (форма ответа, процедура разбора строк)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Citations (разбор строк field: value: пропуск строк без двоеточия, деление по первому двоеточию)"
     url: https://platform.claude.com/docs/en/build-with-claude/citations
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Mitigate jailbreaks (refusal от проверки считается вредным вердиктом)"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Release notes (structured outputs вне beta, output_format перенесён в output_config.format)"
-    url: https://platform.claude.com/docs/en/release-notes/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Handling stop reasons (refusal, max_tokens, schema_enforcement_failed)"
-    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Prompt caching (кэш покрывает весь префикс: tools, system, messages)"
-    url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: structured-output-quiz
-    title: "Квиз: ограничения схемы, регистр enum, refusal и max_tokens, разбор строк field: value, strict, SDK v1"
+    title: "Квиз: что проверить в ответе модели"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

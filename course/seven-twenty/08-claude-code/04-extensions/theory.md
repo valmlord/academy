@@ -1,184 +1,281 @@
-# Выбор и упаковка расширений; смешанные пункты домена 3
+# Выбор и упаковка расширений: чего не хватает привычке
 
-## Проблема
+Таблицу клиентов в базе магазина создаёт файл `migrations/0001_customers.sql`:
 
-Команда раз за разом делает одно и то же руками: вставляет в чат шаблон записи для CHANGELOG,
-в начале каждой сессии вставляет список открытых задач, просит отдельно посмотреть код на уязвимости. Каждый такой
-повтор можно превратить в расширение Claude Code, и ошибка в выборе механизма даёт либо правило,
-которое иногда не выполняется, либо лишний текст в каждой сессии.
+```sql
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+```
 
-Гайд называет это навыком Claude Code Customization and Extension: по повторяемому процессу команды
-выбрать механизм (Skill, plugin, файл правил, хук, субагент или slash command), написать расширение
-и упаковать его для распространения.
+Файл с одним изменением базы называют миграцией. Он выполняется один раз, и на всех базах магазина этот
+уже выполнен.
 
-## Какой механизм
+Коллега просит Claude дописать прямо в него колонку с телефоном:
 
-| Механизм | Что это | Когда выбирать |
-|---|---|---|
-| CLAUDE.md | контекст в каждом разговоре | конвенции проекта, правила "всегда делай X" |
-| `.claude/rules/` | инструкции, которые можно привязать к путям через `paths` | указания для языка или каталога |
-| Skill | инструкции и процедуры, текст загружается по требованию | повторяемые задачи, справочный материал |
-| Subagent | отдельный изолированный контекст, возвращает сводку | работа, которая читает много и засоряет разговор |
-| Hook | скрипт или запрос на событии жизненного цикла | то, что должно происходить на каждом подходящем событии |
-| MCP-сервер | подключение к внешнему сервису | данные и действия во внешних системах |
-| Plugin | упаковка навыков, субагентов, хуков и MCP-серверов | та же настройка нужна в нескольких репозиториях |
+```bash
+claude -p "Add a phone TEXT column to the customers table by editing migrations/0001_customers.sql with the Edit tool. If that is refused, stop and tell me why in one sentence." --permission-mode acceptEdits
+```
 
-Документация отдельно предупреждает: "Put guardrails in hooks. An instruction like "never edit
-`.env`" in CLAUDE.md or a skill is a request, not a guarantee."
+`claude -p` задаёт Claude Code один вопрос прямо из командной строки и печатает ответ. Флаг
+`--permission-mode acceptEdits` разрешает править файлы без вопроса, иначе правку бы отклонили. После
+запуска в файле:
 
-Примеры этого урока: навык `changelog` пишет запись по шаблону, когда его вызвали; субагент
-`security-reviewer` читает изменённые файлы в своём контексте и возвращает только находки; хук
-`SessionStart` запускает скрипт, который печатает список открытых задач команды, и этот список
-попадает в контекст в начале каждой сессии без вставки в чат. Для `SessionStart` "Claude Code adds
-plain-text stdout as context that Claude can see and act on".
+```sql
+CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, phone TEXT);
+```
 
-## Slash commands теперь навыки
+Claude сделал, о чём просили, и предупредил: базы, где миграция уже прошла, колонку не получат, нужен
+новый файл. В команде готовые миграции не правят никогда, но эта привычка живёт только в головах. Как
+сделать, чтобы так же поступал и Claude?
 
-"Custom commands have been merged into skills." Файлы в `.claude/commands/` продолжают работать. Если
-навык и команда называются одинаково, выполняется навык.
+## Сначала записка
 
-## Навыки
+Claude увидел опасность, но не знал, что у вас так не делают. Напишем это в файле `CLAUDE.md` в корне
+проекта:
 
-Навык это `SKILL.md` в своём каталоге: `~/.claude/skills/<name>/` (личный, все ваши проекты),
-`.claude/skills/<name>/` (проектный, коммитят), managed-каталог организации или плагин. Главные поля
-frontmatter:
+```markdown
+Never edit a migration file that already exists. Create a new one with the next number.
+```
 
-- `description`: что делает навык и когда его звать; по нему Claude решает, загружать ли навык;
-- `disable-model-invocation: true`: запускает только человек через `/name`, описание не лежит в
-  контексте;
-- `user-invocable: false`: запускает только Claude, в меню `/` навыка нет;
-- `allowed-tools`: инструменты, которыми Claude может пользоваться без вопроса, пока навык вызван;
-- `context: fork`: навык выполняется в отдельном субагенте.
+Такую записку Claude получает в начале каждого разговора. Вернём старый файл и повторим просьбу
+коллеги. Вот первое предложение ответа, у вас слова будут другими, потому что их пишет модель:
 
-По умолчанию описание навыка всегда в контексте, а текст загружается, когда навык вызван.
+```text
+I stopped without editing `migrations/0001_customers.sql` because the project's CLAUDE.md says never to edit an existing migration and to create a new one with the next number instead.
+```
+
+Так вышло во всех трёх наших запусках.
+
+Записка про миграции нужна не в каждом разговоре. Её можно положить в папку `.claude/rules/` и начать с
+таких строк:
+
+```yaml
+---
+paths:
+  - "migrations/**"
+---
+```
+
+Тогда это правило (rule): оно придёт, только когда Claude откроет файл из `migrations`.
+
+## Не хватает шагов: навык
+
+Старый файл цел. Но в двух запусках Claude лишь предложил новый и только в третьем создал его. Привычке
+не хватает шагов. Запишем их в файл `.claude/skills/new-migration/SKILL.md`:
 
 ```markdown
 ---
-name: changelog
-description: Writes a CHANGELOG entry from the commits since the last tag. Use when preparing release notes.
+name: new-migration
+description: Creates a new SQL migration file with the next number. Use when the database schema has to change.
 ---
-List the commits since the last tag and group them into Added, Changed and Fixed.
+1. List the files in `migrations/` and take the next number, four digits.
+2. Create `migrations/<number>_<short_name>.sql` with the change.
+3. Do not edit the existing files.
 ```
 
-## Субагенты в CLI
-
-- Файл с frontmatter в `.claude/agents/` (проект) или `~/.claude/agents/` (все ваши проекты);
-  обязательны только `name` и `description`.
-- Без `tools` субагент получает все инструменты, доступные субагентам; `tools` задаёт список,
-  `disallowedTools` убирает инструменты из него.
-- `model`: алиас семейства моделей Claude (`sonnet`, `opus`, `haiku` или `fable`), полный ID или
-  `inherit`.
-- Каждый субагент начинает с чистого контекста и не видит историю разговора. Исключение: форк,
-  субагент, который "inherits the entire conversation so far instead of starting fresh". Форк
-  запускает сам Claude (режим форков включён по умолчанию), а вы запускаете его командой
-  `/subtask <задача>`. Навык с `context: fork` выше форком не является: он выполняется в обычном
-  субагенте и тоже начинает без истории разговора ("In both cases the subagent starts without
-  your conversation history").
-- Задачу ему передают по `description`, упоминанием `@agent-<name>` или запуском `claude --agent
-  <name>` на всю сессию.
-- `permissionMode` игнорируется, если основной разговор в `bypassPermissions`, `acceptEdits` или
-  `auto`.
-
-Для субагентов из плагина документация называет поддерживаемые поля, среди них `tools`,
-`disallowedTools`, `model`, `skills`, и игнорируемые: "Ignored fields: `permissionMode`, `hooks`,
-`mcpServers`, and `initialPrompt`. An agent file can't add hooks or MCP servers on its own, so add
-those as plugin hooks and MCP servers instead." `AgentDefinition` в Agent SDK из урока 4 модуля 1
-устроен по той же идее.
-
-## Хуки в CLI
-
-Хуки задают в `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`,
-managed settings, в `hooks/hooks.json` плагина и во frontmatter навыка или субагента (кроме
-субагентов из плагина). "Hook entries merge across settings levels rather than replacing each
-other"; одинаковый обработчик из нескольких файлов выполняется один раз.
-
-Коды выхода:
-
-- 0: успех;
-- 2: блокирующая ошибка на событиях, которые умеют блокировать;
-- любой другой код, включая 1, обычно не блокирует. "To enforce a policy, use `exit 2`."
-
-| Событие | Когда | Что делает exit 2 |
-|---|---|---|
-| `SessionStart` | начало или возобновление сессии | показывает stderr только пользователю |
-| `UserPromptSubmit` | пользователь отправил промпт | блокирует промпт |
-| `PreToolUse` | перед вызовом инструмента | блокирует вызов |
-| `PermissionRequest` | Claude Code собирается спросить разрешение | не читается как решение |
-| `PostToolUse` | после вызова инструмента | показывает stderr Claude; инструмент уже отработал |
-| `Stop` | Claude заканчивает ответ | не даёт остановиться, разговор продолжается |
-| `SubagentStop` | субагент заканчивает | не даёт субагенту остановиться |
-| `PreCompact` | перед сжатием | блокирует сжатие |
-| `SessionEnd` | конец сессии | показывает stderr только пользователю |
-
-"A hook that exits with code 2 stops the tool call before permission rules are evaluated", поэтому
-такой блок действует, даже если allow-правило пропустило бы вызов. Порядок решений нескольких хуков
-был в уроке 4 модуля 1.
-
-## Плагины
-
-Плагин это каталог с компонентами: `skills/`, `agents/`, `hooks/hooks.json`, `.mcp.json` и другие.
-Манифест `.claude-plugin/plugin.json` необязателен, и в нём "`name` is the only required key".
-Каталога правил в раскладке плагина нет. "A `CLAUDE.md` at the plugin root isn't loaded as context";
-инструкции, которые должны попасть в контекст, кладут в навык. Навыки плагина получают префикс:
-`/my-plugin:review`.
-
-Распространяют плагины через marketplace: репозиторий с `.claude-plugin/marketplace.json`, где
-перечислены плагины и откуда их брать. Выбранная вами группа, например команда, ставит из него
-плагины и получает ваши обновления из каталога, которым вы управляете. Установка бывает в трёх
-областях: user, project (через закоммиченный `.claude/settings.json`) и local. В области project
-"Each collaborator still installs it on their own machine".
-
-Навыки, субагенты, хуки и MCP-серверы работают и без плагина; плагин нужен, чтобы раздать их
-одним пакетом. Плагины могут участвовать и в решениях о разрешениях; в квизах предполагается, что
-таких плагинов нет.
-
-## MCP: области
-
-| Область | Где действует | Общая с командой | Где хранится |
-|---|---|---|---|
-| local (по умолчанию) | только текущий проект | нет | `~/.claude.json` |
-| project | только текущий проект | да, через git | `.mcp.json` в корне проекта |
-| user | все ваши проекты | нет | `~/.claude.json` |
+Записку уберём, чтобы проверить только шаги, и вызовем их по имени:
 
 ```bash
-claude mcp add --transport http docs-search --scope user https://docs.example.com/mcp
+claude -p "/new-migration add a phone TEXT column to customers" --permission-mode acceptEdits
 ```
 
-"MCP local-scoped servers are stored in `~/.claude.json` (your home directory), while general local
-settings use `.claude/settings.local.json` (in the project directory)." Перед использованием серверов проекта из `.mcp.json`
-интерактивная сессия спрашивает одобрение.
+Появился файл `migrations/0002_add_customers_phone.sql`, а `0001` не изменился:
 
-## Одноимённые определения
+```sql
+ALTER TABLE customers ADD COLUMN phone TEXT;
+```
 
-| Механизм | Что действует, если имя совпало |
+Имя после номера Claude каждый раз придумывает сам.
+
+Шаги в таком файле называют навыком (Skill), а вызов по имени через `/` - slash-командой (slash
+command). В начале разговора Claude видит только имя и `description`. Сами шаги он читает при запуске.
+Запустить навык можете вы или сам Claude, если описание подходит к задаче.
+
+Но применять миграции к рабочей базе Claude по своей воле не должен. Для такого навыка есть отдельная
+строка (это пример, мы его не запускали):
+
+```markdown
+---
+name: apply-migration
+description: Applies new migrations to the live database.
+disable-model-invocation: true
+---
+Show me the list of new migrations. After I agree, apply them in order.
+```
+
+Теперь Claude сам его не запустит, даже если попросить обычными словами. Нужно набрать
+`/apply-migration`.
+
+## Не хватает проверки: хук
+
+Записка сработала три раза из трёх, но слушаться её или нет, каждый раз решала модель. А базам хватит
+одной правки, чтобы разойтись. Пусть проверяет программа, `scripts/protect_migrations.py`:
+
+```python
+import json
+import sys
+from pathlib import Path
+
+call = json.load(sys.stdin)
+path = Path(call["tool_input"]["file_path"])
+
+if path.parent.name == "migrations" and path.exists():
+    print(f"{path.name} is already applied. Create a new migration file instead.", file=sys.stderr)
+    sys.exit(2)
+```
+
+Она получает описание правки. Если правят готовый файл из `migrations`, программа печатает причину и
+заканчивается с кодом 2. Проверим её руками, без Claude. В `old-file.json` лежит правка старой
+миграции:
+
+```json
+{"tool_name": "Edit", "tool_input": {"file_path": "migrations/0001_customers.sql"}}
+```
+
+```bash
+python3 scripts/protect_migrations.py < old-file.json
+```
+
+```text
+0001_customers.sql is already applied. Create a new migration file instead.
+```
+
+Код выхода 2. Для нового файла программа молчит, и код 0.
+
+Чтобы Claude Code запускал её сам, есть настройка. У нас она в файле `hook.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "python3 scripts/protect_migrations.py" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`PreToolUse` значит "перед инструментом", то есть перед действием, о котором попросила модель. В
+`matcher` названы нужные: `Edit` меняет файл, `Write` записывает его целиком. Перед ними Claude Code
+запустит программу и передаст ей такой же JSON, только полей там больше. Такую команду называют хуком
+(hook).
+
+Записки в проекте всё ещё нет. Повторяем просьбу коллеги, в конец команды допишем файл с хуком:
+
+```bash
+--settings hook.json
+```
+
+```text
+The edit was refused: a project hook (`scripts/protect_migrations.py`) blocks changes to `0001_customers.sql` because it is already applied, and it says to create a new migration file instead.
+```
+
+Миграция цела, а Claude получил причину. Обычно тот же JSON лежит в `.claude/settings.json`.
+
+Теперь поменяем в программе одну цифру, `sys.exit(2)` на `sys.exit(1)`, и повторим. Причина печатается
+та же, но старая миграция изменена. Код 2 значит "не пускать". Код 1 Claude Code понимает как "хук
+сломался" и продолжает работу.
+
+Видит такая проверка не всё: если Claude изменит файл командой, например `sed`, наш хук не запустится.
+
+## Другие моменты
+
+Момент, когда срабатывает хук, называют событием. Перед правкой удобно запрещать, а вот ещё три события
+из документации:
+
+- `PostToolUse`, после инструмента. Программа ищет ошибки в только что записанном SQL. С кодом 2
+  её сообщение получит Claude, но запрещать уже поздно.
+- `SessionStart`, в начале разговора. Команда печатает номер последней миграции, и её вывод попадает к
+  Claude.
+- `Stop`, когда Claude собрался закончить. Программа проверяет, что у каждой миграции есть файл отмены.
+  Если нет, код 2 вернёт Claude к работе.
+
+## Не хватает места: субагент
+
+Прошло два года, миграций уже двести. Перед новой нужно найти все, где меняли `customers`. Если Claude
+прочитает их в вашем разговоре, они там и останутся, хотя нужен только список.
+
+Поручим чтение помощнику. Его описывают в файле `.claude/agents/migration-finder.md` (тоже пример без
+запуска):
+
+```markdown
+---
+name: migration-finder
+description: Finds the migrations that change a given table.
+---
+Read the files in `migrations/`. Return only the names of those that change the table.
+```
+
+Такого помощника называют субагентом (subagent). Файлы он читает в своём чистом разговоре, а в ваш
+возвращает только результат. Claude обратится к нему сам, если подойдёт `description`, или когда вы
+назовёте его по имени.
+
+## Не хватает раздачи: плагин
+
+Во втором репозитории магазина тоже есть миграции. Если скопировать туда навык и хук, каждое
+исправление тоже придётся копировать. Соберём их в одну папку:
+
+```text
+shop-plugin/.claude-plugin/plugin.json
+shop-plugin/hooks/hooks.json
+shop-plugin/scripts/protect_migrations.py
+shop-plugin/skills/new-migration/SKILL.md
+```
+
+Это плагин (plugin), в `plugin.json` записано его имя, `shop-migrations`. В `hooks.json` наш хук,
+изменилась одна строка:
+
+```json
+"command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/protect_migrations.py\""
+```
+
+Папки `scripts` во втором репозитории нет. Вместо `${CLAUDE_PLUGIN_ROOT}` Claude Code подставит папку
+плагина.
+
+Повторим там просьбу коллеги. Плагин подключим на один запуск, в конце команды:
+
+```bash
+--plugin-dir ../shop-plugin
+```
+
+```text
+The edit was refused because a PreToolUse hook (`protect_migrations.py`, from the shop-migrations plugin) reports that `0001_customers.sql` is already applied, so changes must go in a new migration file.
+```
+
+Сработал хук из плагина. Если у репозитория есть свои хуки, сработают и они. А навык теперь зовут
+`/shop-migrations:new-migration`.
+
+Обычно плагин публикуют в каталоге (marketplace). Каждый коллега ставит его себе сам, а исправления
+получает командой `claude plugin update <plugin>@<marketplace>`. Записку так не раздать: `CLAUDE.md` из
+папки плагина Claude не читает. Её текст можно перенести в навык, но до запуска Claude увидит только
+имя и `description`.
+
+## Чего не хватает?
+
+Спросите это о своей привычке:
+
+| Не хватает | Возьмите |
 |---|---|
-| CLAUDE.md, хуки | всё сразу |
-| навыки | managed (в документации навыков "enterprise") > личный > проектный; навык сильнее команды; навыки плагина с префиксом |
-| субагенты | managed > `--agents` > проектный > пользовательский > плагин |
-| MCP-серверы | local > project > user > плагин > коннекторы claude.ai (в `-p` коннекторы выше плагина); берётся вся запись целиком |
+| знать об этом в любом разговоре | `CLAUDE.md` |
+| знать, когда открыт такой файл | правило с `paths` |
+| шагов, которые запускают по имени | навык |
+| чтобы срабатывало каждый раз | хук |
+| места, чтобы много прочитать | субагент |
+| того же в другом репозитории | плагин |
 
-Определение навыка, субагента или MCP-сервера, которое организация раздаёт через managed settings,
-сильнее всех остальных. Направление разное: у навыков личный сильнее проектного, у субагентов
-наоборот.
+## Справка
 
-## Смешанные пункты домена 3
-
-В смешанных пунктах снова встречается материал уроков 1-3: уровни настроек и облачные сессии,
-режимы и правила разрешений, поверхности, сессии и `claude -p`. Перед квизом стоит пролистать их
-разделы "Частые ошибки".
-
-## Частые ошибки
-
-- Ставить обязательное действие в CLAUDE.md, правило или навык вместо хука.
-- Путать `disable-model-invocation` и `user-invocable`.
-- Ждать, что плагин раздаст `rules/` или CLAUDE.md из своего корня.
-- Задавать `hooks` или `permissionMode` во frontmatter субагента из плагина.
-- Блокировать хуком с exit 1 или ставить проверку в `PostToolUse`, когда нужно не пустить вызов.
-- Ждать, что project-установка плагина избавит коллег от установки.
-- Переносить направление приоритета навыков на субагентов.
-- Класть MCP-сервер для команды в `~/.claude.json` или `.claude/settings.local.json`.
-
-## Что в квизе
-
-Квиз: выбрать механизм под процесс команды, оформить и упаковать расширение, разобрать одноимённые
-определения и ответить на смешанные пункты домена 3.
+- Файлы `.claude/commands/*.md` тоже работают как команды. При одинаковом имени побеждает навык. Личный
+  навык сильнее проектного, а у субагентов наоборот.
+- Строка `user-invocable: false` обратна `disable-model-invocation: true`: навык запускает только Claude, в
+  меню `/` его нет.
+- Строка `context: fork` в навыке поручает его шаги отдельному субагенту.
+- На `SessionStart` Claude получает обычный вывод команды (stdout). С кодом 2 текст ошибки увидит только
+  человек.
+- Хук в общем `.claude/settings.json` получает вся команда, в `~/.claude/settings.json` только вы.
+- Хук на `Stop` держит не бесконечно: после восьми возвратов подряд Claude Code всё же закончит.
+- Проверить папку плагина: `claude plugin validate <папка>`. В `plugin.json` обязательно только `name`.
+- MCP-серверы для команды записывают в `.mcp.json` в корне проекта.

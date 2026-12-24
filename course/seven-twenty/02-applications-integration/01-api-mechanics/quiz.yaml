@@ -1,183 +1,107 @@
 version: 1
 questions:
-  - id: ccd-api-stateless-history
+  - id: ccd-api-cut-email
     type: single
     prompt: |
-      A support chat backend sends only the latest user message with each request. The model no longer
-      knows the order number the user gave two turns earlier.
-
-      What is the fix?
+      Программа пересказывает длинные письма. Стоп-строк в запросе нет. Среди ответов бывают целые,
+      обрезанные и отказы. Какая одна проверка отделит законченный пересказ от остальных?
     options:
-      - { id: a, text: "Enable prompt caching and let the server keep the earlier turns" }
-      - { id: b, text: "Raise `max_tokens` for the requests of every chat turn" }
-      - { id: c, text: "Send the whole conversation each time, with assistant replies appended unchanged" }
-      - { id: d, text: "Switch to a model with a larger context window" }
-    correct: [c]
-    explanation: |
-      "By default, the Messages API is stateless, so you send the full conversation history with each
-      request." Ответ модели добавляется в историю как `assistant` с `content` без изменений (включая
-      блоки `thinking` и `tool_use`), и следующий запрос несёт весь разговор. Кэш промпта ускоряет и
-      удешевляет чтение одинакового префикса, но не хранит ходы за приложение: то, чего нет в запросе,
-      модель не видит. `max_tokens` ограничивает только длину ответа, а окно контекста не поможет,
-      если ранние ходы в запрос не попали. Задокументированное исключение: message threads (beta),
-      где сервер держит разговор недолго ("Plan for 5 minutes", не больше часа), а источником правды
-      остаётся приложение.
-      Источник: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages; Message threads, https://platform.claude.com/docs/en/build-with-claude/message-threads
-
-  - id: ccd-api-thinking-passback
-    type: single
-    prompt: |
-      An Opus 5.5 tool loop trims the text of thinking blocks before it appends the assistant turn, to
-      save tokens. Requests that carry tool results now fail with "thinking or redacted_thinking blocks
-      in the latest assistant message cannot be modified".
-
-      What is the fix?
-    options:
-      - { id: a, text: "Append the assistant content complete and unmodified, thinking blocks included" }
-      - { id: b, text: "Set thinking to `disabled` on requests that carry tool results" }
-      - { id: c, text: "Move the thinking text into the user message with the results" }
-      - { id: d, text: "Drop the thinking blocks from the history before each request that carries tool results" }
+      - { id: a, text: "`stop_reason` равен `end_turn`" }
+      - { id: b, text: "`output_tokens` меньше, чем `max_tokens`" }
+      - { id: c, text: "Статус 200, и в `content` есть текст" }
+      - { id: d, text: "Текст кончается точкой" }
     correct: [a]
     explanation: |
-      "Add the response's `content` to `messages` as one assistant message, unchanged." Для возврата
-      результатов инструментов правило строгое: "Required. Send every thinking block of the turn in
-      progress." Цикл с инструментами считается одним ходом ассистента, поэтому обрезка, удаление или
-      перенос блока `thinking` в сообщение `user` ломают этот ход, и API отвечает 400 с текстом из
-      условия. `thinking: {"type": "disabled"}` на Opus 5.5 сам возвращает 400:
-      отключить мышление на этой модели нельзя.
-      Источник: Thinking blocks, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks; Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration; Claude API errors, https://platform.claude.com/docs/en/api/errors
+      Почему модель остановилась, она сообщает сама, в `stop_reason`. Отказ занимает десяток токенов, до
+      лимита ему далеко, поэтому счётчик его пропустит. Статус 200 и текст бывают и у отказа, и у
+      обрезанного ответа. А лимит может сработать как раз после точки: такой пересказ выглядит целым, но
+      конца у него нет.
 
-  - id: ccd-api-schema-json
+  - id: ccd-api-two-ways-on
     type: multiple
     prompt: |
-      A classifier on Sonnet 5.5 must produce schema-valid JSON, either as its text or as the input of a
-      tool call.
-
-      Which TWO configurations are accepted and constrain that JSON to the schema? Select TWO.
+      Программа составляет план тренировок на месяц. Ответ упёрся в лимит токенов и кончился на второй
+      неделе. Какие два запроса помогут получить план целиком? Выберите два верных варианта.
     options:
-      - { id: a, text: "Prefill the assistant turn with `{`" }
-      - { id: b, text: "`output_config.format` with a `json_schema`" }
-      - { id: c, text: "Force the classifier tool with `tool_choice` of type `tool`" }
-      - { id: d, text: "The classifier as a tool with `strict: true` and `tool_choice` left at `auto`" }
+      - { id: a, text: "Тот же вопрос с просьбой \"напиши план полностью\"" }
+      - { id: b, text: "Тот же вопрос с большим `max_tokens`" }
+      - { id: c, text: "Одна реплика: \"Продолжай со второй недели\"" }
+      - { id: d, text: "Вопрос, начало плана от `assistant` и \"продолжай\"" }
     correct: [b, d]
     explanation: |
-      JSON outputs (`output_config.format` с `type: "json_schema"`) ограничивают текст ответа схемой, а
-      `strict: true` в определении инструмента ограничивает его `input`: "Tool `input` strictly follows
-      the `input_schema`". При `tool_choice: auto` гарантия действует, когда модель вызывает инструмент;
-      модель может ответить и без вызова, поэтому код проверяет `stop_reason: "tool_use"`. Prefill на
-      моделях 4.6 и новее и на Claude Mythos Preview возвращает 400. `tool_choice` с типом `any` или
-      `tool` на Sonnet 5.5 и Opus 5.5 (и на 5.6) тоже возвращает 400, как и на Fable 5.2/5.1 и Mythos
-      5.2/5.1; документация предлагает оставить `tool_choice: {"type": "auto"}` и взять strict tool use
-      или structured outputs.
-      До Claude 4.6 (кроме Claude Mythos Preview): prefill принимался и задавал начало ответа.
-      Fable 5, Mythos 5, Opus 5, Sonnet 5 и Haiku 5.5 принимают принудительный `tool_choice` (но не с
-      extended thinking `thinking: {type: "enabled"}`), и ответ начинается с вызова инструмента.
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
+      Можно поднять лимит и спросить заново. А можно вернуть модели начало плана и попросить продолжить.
+      Просьба писать полностью лимит не меняет, и ответ снова в него упрётся. Одной реплики "Продолжай"
+      мало: прошлого ответа модель не помнит, поэтому вопрос и начало плана нужно прислать вместе с ней.
 
-  - id: ccd-api-cache-tools-change
+  - id: ccd-api-json-cut
     type: single
     prompt: |
-      A backend adds or removes tools per request, depending on the user's plan.
-      `cache_read_input_tokens` is 0, even for the long system prompt.
-
-      Why?
+      Программа турагентства просит карточки туров в JSON по схеме (structured output) и сразу разбирает
+      каждый ответ. На двух турах `json.loads` упал. В первом ответе текст обрывается посреди поля, во
+      втором вместо карточки вежливый отказ. Какая правка защитит от обоих случаев?
     options:
-      - { id: a, text: "`cache_control` on the system block is ignored when the request also carries any tools" }
-      - { id: b, text: "The cache is keyed on the text of the latest user message in each request" }
-      - { id: c, text: "Each API key in the organization has its own separate cache" }
-      - { id: d, text: "A change to the tool definitions invalidates the cached prefix from the tools onward" }
+      - { id: a, text: "Поднять `max_tokens` для всех запросов" }
+      - { id: b, text: "Дописывать недостающие скобки перед разбором" }
+      - { id: c, text: "Сделать все поля схемы необязательными" }
+      - { id: d, text: "Разбирать ответ только после `end_turn`" }
     correct: [d]
     explanation: |
-      "Prompt caching covers the full prefix: `tools`, `system`, and `messages` (in that order), up to and
-      including the block designated with `cache_control`." Инструменты стоят в префиксе первыми, и по
-      таблице инвалидации изменение определений инструментов сбрасывает кэш для tools, system и messages
-      сразу, а "Cache hits require 100 percent identical prompt segments". Инструменты входят в кэшируемый
-      префикс, а не отключают кэш. Ключ кэша это префикс до точки кэша, а не последнее сообщение
-      пользователя. Кэш изолирован по организации и по workspace, а не по ключу API. Решение: держать
-      список инструментов одинаковым во всех запросах; менять набор по ходу разговора можно через
-      `tool_addition`/`tool_removal` (beta, заголовок `inline-tools-2026-09-15` или
-      `mid-conversation-tool-changes-2026-07-01`).
-      Источник: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching; Mid-conversation system messages and tool changes, https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages
+      Ни обрезанный ответ, ни отказ не обязаны подходить под схему, а `stop_reason` у обоих не
+      `end_turn`. Проверка поймает и тот и другой. Больший лимит поможет только первому туру, отказ
+      останется отказом. Скобки не вернут потерянные поля, а во втором ответе чинить нечего.
+      Необязательные поля тоже не помогут: JSON не дописан или его нет совсем.
 
-  - id: ccd-api-pause-turn
+  - id: ccd-api-refused-translation
     type: single
     prompt: |
-      A request with the web search server tool returns `stop_reason: "pause_turn"`.
-
-      What should the application do next?
+      Программа переводит инструкции к бытовой технике. Для одной из них пришёл ответ: статус 200,
+      `stop_reason` равен `refusal`, в `content` одна вежливая фраза, занято 18 токенов из 500. Что
+      делать программе?
     options:
-      - { id: a, text: "Retry the same request with exponential backoff until it returns `end_turn`" }
-      - { id: b, text: "Send the assistant content back as is, with the same tools and no new user message" }
-      - { id: c, text: "Run the web search in your own code and return the search results in a `tool_result` block" }
-      - { id: d, text: "Append a user message that says \"continue\" and resend the same tools" }
+      - { id: a, text: "Повторить запрос с большим `max_tokens`" }
+      - { id: b, text: "Сообщить, что перевода нет" }
+      - { id: c, text: "Вернуть эту фразу в историю и попросить продолжить" }
+      - { id: d, text: "Показать фразу, если в ней нет слов \"не могу\"" }
     correct: [b]
     explanation: |
-      `pause_turn` значит "A server-tool loop reached its iteration limit" (по умолчанию 10 итераций), и
-      по таблице нужно "Send the assistant content back to continue": ответ ассистента уходит обратно как
-      есть, с теми же `tools` и без нового сообщения `user`. Это не ошибка, и повтор того же запроса с
-      backoff начнёт работу заново. Поиск выполняет сервер, поэтому `tool_result` от своего кода здесь
-      нет: "When Claude stops to call a tool that you run, the stop reason is `tool_use`, never
-      `pause_turn`."
-      Источник: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+      `refusal` значит, что модель отказалась, и показать пользователю нечего. Поднимать лимит и просить
+      продолжить нужно, когда ответ обрезан, а здесь занято 18 токенов из 500. Искать в этой фразе "не
+      могу" ненадёжно: слова в отказе могут быть любыми, его узнают по `stop_reason`.
 
-  - id: ccd-api-refusal-facts
+  - id: ccd-api-empty-after-result
     type: multiple
     prompt: |
-      Which TWO statements about `stop_reason: "refusal"` are true? Select TWO.
+      Помощник библиотеки ищет книги через инструмент. Рядом с каждым `tool_result` программа добавляет
+      текст "Вот что нашлось". Иногда модель отвечает `end_turn` с пустым `content`, и программа падает.
+      Что исправить? Выберите два верных варианта.
     options:
-      - { id: a, text: "It arrives in an HTTP 200 response, not as an error status" }
-      - { id: b, text: "The SDK raises a 4xx exception for it" }
-      - { id: c, text: "With `output_config.format` the body might not match the schema" }
-      - { id: d, text: "Retrying the same request with backoff is the documented handling" }
+      - { id: a, text: "Отправлять `tool_result` без этой фразы" }
+      - { id: b, text: "Отправлять фразу отдельной репликой `user` сразу после результата" }
+      - { id: c, text: "Проверять, есть ли в `content` блок с текстом" }
+      - { id: d, text: "Отправлять модели её пустой ответ и спрашивать снова" }
     correct: [a, c]
     explanation: |
-      "Safety classifiers return this stop reason as a normal HTTP 200 response, not an error." Stop
-      reason это часть тела ответа, а ошибки API это коды 4xx и 5xx, поэтому SDK исключения не бросает, и
-      обработчик ошибок такой ответ не увидит. Страница Troubleshooting structured outputs предупреждает:
-      "The output might not match your schema, because the refusal message takes precedence over schema
-      constraints.", так что разбор JSON должен проверить `stop_reason`
-      первым. Документированная обработка: прочитать `stop_details` и повторить на fallback-модели, а не
-      слать тот же запрос с backoff.
-      Источник: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+      Модель видит, что после каждого результата говорит пользователь, и иногда уступает ему очередь:
+      завершает ход, ничего не написав. Уберите фразу, и причина исчезнет. Отдельная реплика её не
+      уберёт: подряд идущие реплики `user` API объединит в одну. Проверка нужна, чтобы программа не
+      падала, если пустой ответ всё же придёт. А вернуть его модели бесполезно: она уже решила, что
+      закончила.
+      Источник: Claude API, Stop reasons and fallback.
 
-  - id: ccd-api-batch-custom-id
+  - id: ccd-api-shortened-thinking
     type: single
     prompt: |
-      A translation service submits a Message Batch of 3,000 product descriptions every hour. Its
-      importer writes the n-th line of the results file into the n-th product row, and some products
-      get another product's translation.
-
-      What is the fix?
+      Модель попросила инструмент. В её ответе три блока: `thinking`, текст и `tool_use`. Программа
+      готовит запрос с результатом. В каком виде положить ответ модели в историю, чтобы модель ничего не
+      потеряла, а API не вернул ошибку?
     options:
-      - { id: a, text: "Sort the results by their creation timestamps before writing them to the rows" }
-      - { id: b, text: "Submit the batch with `stream: true` and read results as they come" }
-      - { id: c, text: "Write each result to the product row named by its `custom_id`" }
-      - { id: d, text: "Split the job into batches of 100 and write each batch's results in file order" }
+      - { id: a, text: "Только `tool_use`: результат относится к нему" }
+      - { id: b, text: "Текст и `tool_use`, рассуждения модели не нужны" }
+      - { id: c, text: "Все три блока, как пришли" }
+      - { id: d, text: "Все три блока, но `thinking` короче, для экономии" }
     correct: [c]
     explanation: |
-      "Batch results can be returned in any order, and might not match the ordering of requests when the
-      batch was created." "To correctly match results with their corresponding requests, always use the
-      `custom_id` field." Порядок строк в файле результатов ничего не гарантирует при любом размере батча, а
-      сортировка по времени не восстанавливает порядок запросов: связь с запросом несёт только
-      `custom_id`. `stream: true` внутри батча не допускается.
-      Источник: Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing
-
-  - id: ccd-api-batch-mechanics
-    type: multiple
-    prompt: |
-      A team has moved its hourly classification job to Message Batches.
-
-      Which TWO are true? Select TWO.
-    options:
-      - { id: a, text: "Each request in the batch sees the conversation of the requests submitted before it" }
-      - { id: b, text: "Invalid `params` are reported only after the whole batch has ended" }
-      - { id: c, text: "A batch returns results only when every request succeeded" }
-      - { id: d, text: "Requests inside a batch cannot use `stream: true`" }
-    correct: [b, d]
-    explanation: |
-      Проверка `params` в батче асинхронная: API "returns validation errors when processing of the entire
-      batch has ended", поэтому форму запроса сначала проверяют обычным вызовом Messages API. Внутри
-      батча не допускаются `stream: true`, `speed` и `fallbacks`. Запросы батча независимы и не видят
-      друг друга. Результат приходит по каждому запросу отдельно с типом `succeeded`, `errored`,
-      `canceled` или `expired`, так что один неудачный запрос не задерживает остальные.
-      Источник: Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing
+      Ответ модели возвращают целиком. Если выбросить `thinking`, модель потеряет свои рассуждения,
+      поэтому первые два варианта не подходят. А если блок сократить, он станет изменённым, и API
+      ответит ошибкой 400.
+      Источник: Claude API, Thinking with tool use.

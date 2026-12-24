@@ -1,170 +1,234 @@
-# Сессии, headless-режим и CI
+# Сессии, headless-режим и CI: каждый запуск оставляет запись
 
-## Проблема
+Каждую ночь магазин загружает новые цены. Сегодня импорт остановился, и в журнале `night.log` осталось
+вот что:
 
-Ночная задача запускает `claude -p "fix the lint errors" --permission-mode default`. Режим задан
-явно (Manual), на встроенный режим по умолчанию задача не полагается. Списка инструментов нет,
-allow-правил, хуков и плагинов тоже. Запуск заканчивается без ошибки и печатает аккуратную сводку,
-но ни один файл не изменился.
-
-Причина в документации headless-режима: "In a Manual mode `claude -p` run, a call that needs approval
-is denied unless something approves it, such as a `PermissionRequest` hook or a
-`--permission-prompt-tool`". Хук `PermissionRequest` Claude Code запускает, когда собирается
-спросить разрешение, и хук может ответить за человека (хуки в уроке 4); `--permission-prompt-tool`
-называет MCP-инструмент, который отвечает на такие запросы в неинтерактивном режиме. В Manual правка
-файла требует одобрения, одобрить было некому, поэтому каждая правка была отклонена, а Claude описал
-их в тексте.
-
-Скрипт читал только текстовый вывод и отказов не увидел. В структурированном выводе итоговое
-сообщение `result` содержит список `permission_denials`; справочник Agent SDK называет его
-"the authoritative record" отказов. Урок собирает исправление: перечислить инструменты, выбрать
-режим под задачу, читать структурированный вывод.
-
-Гайд относит это к навыку Claude Code Operation: управление сессиями, headless и потоковый режимы,
-встроенные команды, поверхности.
-
-## Сессии
-
-- `claude -c` (`--continue`) открывает последнюю сессию в текущем каталоге. Сессии от `claude -p` и
-  Agent SDK он пропускает, а `claude -p --continue` их включает.
-- `claude -r` (`--resume`) открывает сессию по ID, по имени или через выбор из списка.
-- `--fork-session` вместе с `--resume` или `--continue` создаёт новый ID сессии вместо старого;
-  исходная сессия не меняется. Внутри сессии то же делает `/branch`.
-- Если одну сессию одновременно открыть в двух терминалах или двух запусках `claude -p`, "both
-  write to one transcript", и при следующем возобновлении часть сообщений может пропасть.
-- При возобновлении не восстанавливаются `--tools`, `--allowedTools`, `--disallowedTools`,
-  `--settings`, `--mcp-config`, `--add-dir` и некоторые другие флаги; их передают снова.
-
-```bash
-claude -n billing-cleanup          # name the session at start
-claude --resume billing-cleanup    # return to it later
+```text
+02:00:01 start nightly import
+02:00:04 loaded 1200 products
+02:00:09 ERROR price.csv line 482: "12,50" is not a number
+02:00:09 import stopped, 0 products updated
 ```
 
-## Контекст внутри сессии
-
-- `/clear`: "Start a new conversation with empty context ... To free up context while continuing
-  the same conversation, use `/compact` instead."
-- `/compact [instructions]`: "Free up context by summarizing the conversation so far", с
-  необязательными указаниями, на чём сосредоточить сводку.
-- `/context`: "Visualize current context usage". Команда показывает, места она не освобождает.
-- `/rewind` возвращает разговор и/или код к прошлой точке или сжимает разговор от выбранного
-  сообщения. Точку создаёт каждый промпт, который начинает ход. Про сжатие:
-  "Summarize keeps you in the same session and compresses context, like a targeted `/compact`".
-
-Чего `/rewind` не откатывает:
-
-- "Once Claude has edited a file with its file editing tools in your conversation, `/rewind` undoes
-  changes that Bash commands make to that file afterward."
-- "A file that only Bash commands changed isn't tracked and stays as it is."
-- Правки субагентов обычно не попадают в точки сессии: откатываются только файлы, которые Claude уже
-  правил в этом разговоре.
-- Точки "not a replacement for version control".
-
-## Что переживает сжатие
-
-| Механизм | После сжатия |
-|---|---|
-| CLAUDE.md в корне проекта и правила без `paths` | заново читаются с диска |
-| правила с `paths` и CLAUDE.md подкаталогов | загружаются снова по требованию |
-| тексты вызванных навыков | возвращаются в пределах лимита токенов, старые отбрасываются |
-| контекст, добавленный хуками раньше | сжимается вместе с разговором |
-
-Что было сказано только в чате, часть истории, и оно сжимается вместе с ней.
-
-## Поверхности
-
-Claude Code работает в терминале, в расширениях IDE, в десктопном приложении и в вебе. "Each surface
-connects to the same underlying Claude Code engine, so your repo's CLAUDE.md files, settings, and MCP
-servers work across all of them." Мобильное приложение Claude "is a client for Claude Code sessions":
-с телефона открывают облачные сессии или сессию на своей машине через Remote Control. Remote Control
-подключает приложение Claude к сессии Claude Code, запущенной на вашем компьютере: код и файлы
-остаются на машине, а ведёте сессию с телефона. Меню `/config`
-это часть терминального интерфейса. В десктопном приложении и на claude.ai/code `/config`
-открывает не терминальное меню, а настройки приложения: Settings > Code (в десктопе также
-Settings > Claude Code). В чате VS Code такого меню нет: настройки меняют в файле
-настроек или в настройках самого VS Code. Облачная сессия читает только часть настроек (урок 1).
-
-## `claude -p`: вывод
-
-Код выхода 0 при успехе и ненулевой при неудаче. Формат задаёт `--output-format`:
-
-- `text` (по умолчанию);
-- `json`: результат, ID сессии и метаданные, в том числе стоимость;
-- `stream-json`: события по одному JSON-объекту в строке.
-
-"Use `--output-format stream-json` with `--verbose` and `--include-partial-messages` to receive
-tokens as they're generated." "A successful `result` message holds any final response text, the
-running cost total, and session metadata." Итоговое сообщение `result` и в `json`, и в `stream-json`
-содержит поле `session_id`.
+После импорта запускается скрипт `nightly.sh`. Он просит Claude найти причину и записать её одним
+предложением в `report.txt`:
 
 ```bash
-claude -p "Summarize this project" --output-format json | jq -r '.result'
+#!/bin/bash
+claude -p "Find why the import stopped and save the reason, one short sentence, to report.txt with the Write tool. If that is refused, do not try another way." < night.log && echo "job finished: OK"
 ```
 
-С `--json-schema` ответ по схеме лежит в поле `structured_output`, но поля может не быть (например,
-если Claude отказался); проверяйте его наличие.
+С флагом `-p` Claude Code отвечает на один вопрос и завершается. Человек у экрана ему не нужен, это
+называют headless-режимом.
 
-## Инструменты
+`< night.log` отдаёт Claude журнал вместе с вопросом. Строку после `&&` увидим, только если запуск
+закончился без сбоя.
 
-- `--allowedTools`: "Tools that execute without prompting for permission". Инструменты оно не
-  убирает.
-- `--tools "Bash,Read"` ограничивает встроенные инструменты этим списком. "The flag doesn't affect
-  MCP tools; to deny those too, use `--disallowedTools "mcp__*"`."
-- `--disallowedTools` задаёт deny-правила; голое имя инструмента убирает его из контекста.
+Утром на экране такой вывод. Ответ Claude мы сократили:
 
-## Режим и лимиты
+```text
+The import stopped because of a bad price value.
 
-- `--permission-mode` "Overrides `defaultMode` from settings files". `dontAsk` отклоняет всё, что
-  спросило бы; headless-документация называет его подходящим "for locked-down CI runs".
-- `--max-turns` ограничивает число ходов агента, только в print mode; по умолчанию лимита нет.
-- `--max-budget-usd` останавливает запуск по оценке расходов, но "Spend can pass the cap".
+I could not save this to `report.txt`. The Write call was refused because permission to write to `shop/report.txt` hasn't been granted.
 
-## Системный промпт
+job finished: OK
+```
 
-`--append-system-prompt` добавляет текст к промпту по умолчанию. `--system-prompt` заменяет его
-целиком, и тогда пропадают и инструкции по инструментам, и инструкции безопасности.
+Скрипт написал "OK", а файла `report.txt` нет.
 
-## Что `-p` загружает из непроверенного проекта
+## Почему скрипт поверил
 
-"If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json` and connects
-the MCP servers in its `.mcp.json`, even in a folder you've never trusted." Правила
-`permissions.allow` проекта при этом ждут доверия к папке (урок 1). Флаг `--bare` пропускает хуки,
-навыки, субагентов, MCP-серверы, auto memory и CLAUDE.md, но читает настройки и правила разрешений;
-ему нужен `ANTHROPIC_API_KEY` или `apiKeyHelper`, вход по подписке он не использует.
+Чтобы создать файл, Claude попросил инструмент `Write`. На запись нужно разрешение, а ночью дать его
+некому, и Claude Code отказал. Claude честно рассказал об этом и закончил ответ.
 
-## GitHub Actions: claude-code-action@v1
+Но скрипт смотрит только на код выхода, а тот равен 0: программа закончилась без сбоя. Сделана ли
+работа, этот код не говорит.
 
-- С входом `prompt` шаг работает в режиме автоматизации; без него ждёт упоминания `@claude`.
-- `claude_args` принимает любые аргументы CLI, например `--max-turns` или `--allowedTools`.
-- Вход `settings` принимает настройки JSON-строкой или путём к файлу.
-- Секрет `ANTHROPIC_API_KEY` или `CLAUDE_CODE_OAUTH_TOKEN`.
+## Запись, которую прочитает скрипт
 
-Переход с beta по документации:
+Искать в ответе слова "could not" ненадёжно: текст пишет модель, и завтра она скажет иначе.
 
-1. `@beta` заменить на `@v1`.
-2. Убрать вход `mode`: режим определяется сам.
-3. `direct_prompt` заменить на `prompt`.
-4. Опции CLI вроде `max_turns` и `model` перенести в `claude_args`; `custom_instructions`
-   становится `--append-system-prompt`.
+Добавим к той же команде `--output-format json`. Без этого флага Claude Code печатает просто текст
+(`text`), а с ним отдаёт запись о запуске. В ней много полей, мы оставили четыре, а текст ответа и путь
+сократили:
 
-## Ночная задача из начала
+```json
+{
+  "is_error": false,
+  "result": "I could not save it to `report.txt`.",
+  "session_id": "44168ba5-a181-4f13-b10a-a790f2c031e5",
+  "permission_denials": [
+    { "tool_name": "Write", "tool_input": { "file_path": "shop/report.txt" } }
+  ]
+}
+```
 
-Правкам в том же Manual нужно одобрение, и его даёт `--allowedTools "Edit"`: перечисленные
-инструменты "execute without prompting for permission". Скрипт запускает задачу с
-`--output-format json` и считает её неудачной, если список `permission_denials` не пуст.
+`is_error` равен `false`, потому что сам запуск прошёл без ошибки. В `result` лежит текст ответа.
+`session_id` пригодится позже. А в `permission_denials` перечислены отклонённые вызовы, и там стоит наш
+`Write`.
 
-## Частые ошибки
+Пусть скрипт сохранит запись в `answer` и посчитает отказы, а поле из JSON достанет программа `jq`. Вот
+эта проверка, весь скрипт будет ниже:
 
-- Открывать одну сессию в двух местах вместо `--fork-session`.
-- Путать `/clear` и `/compact` или ждать, что `/context` освободит место.
-- Ждать, что `/rewind` вернёт файлы, которые менял только Bash.
-- Читать в CI только текст и не видеть `permission_denials`.
-- Ограничивать инструменты через `--allowedTools`; забывать, что `--tools` не трогает MCP.
-- Принимать бюджет за лимит ходов.
-- Заменять системный промпт, когда нужно дополнить.
-- Запускать `claude -p` в чужом репозитории без `--bare`, думая, что без доверия ничего не загрузится.
+```bash
+refused=$(echo "$answer" | jq '.permission_denials | length')
+if [ "$refused" -gt 0 ]; then
+  echo "job failed, refused tool calls: $refused"
+  exit 1
+fi
+```
 
-## Что в квизе
+Последняя строка вывода теперь другая:
 
-Квиз: выбрать команду или флаг для сессии, собрать вызов `claude -p` для скрипта и CI и шаг
-claude-code-action@v1.
+```text
+job failed, refused tool calls: 1
+```
+
+А почему просто не проверить файл, `test -f report.txt`? Это тоже полезно. Но так вы не узнаете, почему
+файла нет и что отклонили. А многие задачи файла и не оставляют. Запись есть у любой.
+
+Она приходит в самом конце. Следить за работой, пока она идёт, помогает третий формат, `stream-json`
+вместе с флагом `--verbose`. Он печатает по одному JSON на строку после каждого шага. Обычно последняя
+строка - та же запись, её узнают по `"type": "result"`.
+
+## Даём один инструмент
+
+Чтобы отчёт появился, запись нужно разрешить заранее. Добавим в скрипт
+`--allowedTools "Write" --max-turns 8`, про второй флаг расскажем в следующем разделе. Запускаем:
+
+```text
+job failed, refused tool calls: 1
+```
+
+На этот раз `report.txt` на месте. Что же отклонили? Claude объясняет это в ответе:
+
+```text
+I didn't open `price.csv` to confirm the bad line myself. My shell command was refused for containing shell operators, so I relied on the error message in the log.
+```
+
+Shell operators - это знаки вроде `|` и `&&`, которые соединяют команды. Claude хотел проверить больше,
+чем смог, и отчёт опирается только на журнал. `--allowedTools` разрешает названный инструмент, но
+остальные не убирает, и Claude может их просить.
+
+Нам журнала достаточно, поэтому уберём лишнее. С `--tools "Write"` у Claude остаётся один встроенный
+инструмент. Разрешения этот флаг не даёт, так что нужны оба. Слова в просьбе их не заменят: про `Write`
+мы писали с самого начала.
+
+Вот весь `nightly.sh` после этих правок:
+
+```bash
+#!/bin/bash
+answer=$(claude -p "Find why the import stopped and save the reason, one short sentence, to report.txt with the Write tool. If that is refused, do not try another way." --tools "Write" --allowedTools "Write" --max-turns 8 --output-format json < night.log) || exit 1
+echo "$answer" | jq -r '.result'
+refused=$(echo "$answer" | jq '.permission_denials | length')
+if [ "$refused" -gt 0 ]; then
+  echo "job failed, refused tool calls: $refused"
+  exit 1
+fi
+echo "job finished: OK"
+```
+
+Последняя строка вывода и содержимое `report.txt`:
+
+```text
+job finished: OK
+```
+
+```text
+The nightly import stopped at price.csv line 482 because the value "12,50" is not a valid number (it uses a comma as the decimal separator).
+```
+
+Этот скрипт прошёл три раза из трёх.
+
+Так же Claude запускают в CI, на сервере, который сам проверяет код. В GitHub Actions есть готовый шаг
+`anthropics/claude-code-action@v1`. Задачу ему пишут в поле `prompt`, а флаги, например `--model` и
+`--max-turns`, в `claude_args`.
+
+## Чтобы не крутился до утра
+
+Остался флаг `--max-turns 8`. Ход (turn) - это один ответ Claude, в котором он может попросить
+инструмент. Получил результат, ответил ещё раз - это уже следующий ход.
+
+Поставим лимит 1 и дадим работу на два хода: открыть журнал и пересказать его.
+
+```bash
+claude -p "Read night.log, then write a one-line summary." --max-turns 1 --output-format json
+```
+
+Единственный ход ушёл на просьбу прочитать файл, ответить Claude не успел. Два поля из записи:
+
+```json
+{
+  "is_error": true,
+  "errors": ["Reached maximum number of turns (1)"]
+}
+```
+
+Поля `result` в ней нет, а код выхода равен 1. Лимит прервал работу, ответа не будет. В нашем скрипте
+на этот случай стоит `|| exit 1`: до слова "OK" он не доходит.
+
+## Утром вы спрашиваете ещё раз
+
+Какая строка в `price.csv` неверная? Ночной разговор сохранился под тем `session_id`, который мы видели
+в записи. Такой разговор называют сессией (session), и её можно продолжить:
+
+```bash
+claude -p "Which line of price.csv was wrong? Reply with the number only." --resume 44168ba5-a181-4f13-b10a-a790f2c031e5 --output-format json
+```
+
+В `result` пришло `482`, а `session_id` остался прежним. Журнал мы второй раз не передавали.
+
+А без `--resume` начинается новый разговор. Мы спросили в нём, какую строку Claude имел в виду. Вот
+начало ответа:
+
+```text
+I don't have a line number to give. Nothing earlier in this conversation refers to one.
+```
+
+Флаг `--continue` вместо `--resume` берёт последний разговор в этой папке, но это может быть уже
+другой. Поэтому сохраняйте запись в файл: наш скрипт печатает из неё только текст, и id теряется.
+
+Бывает нужен вопрос в сторону, который не попадёт в сам разговор. Тогда к команде с `--resume` добавьте
+`--fork-session`. Для сравнения мы спросили то же самое: ответ снова `482`, но `session_id` новый,
+`7008d722-23de-42ae-84fe-840850918ebc`. Это копия, ночной разговор остался как был.
+
+Флаги инструментов, например `--tools`, при продолжении передавайте заново: они не сохраняются. А сам
+разговор лежит на той машине, где шёл запуск: на чистом сервере CI `--resume` его не найдёт.
+
+## Дальше в терминале
+
+Причина известна, пора чинить. Команда `claude --resume <id>` без `-p` откроет ночной разговор в
+терминале, и его можно продолжить. Дальше рассказываем по документации, без запусков.
+
+Claude исправил цену в `price.csv`, а вы передумали: менять нужно сам импорт. `/rewind` вернёт разговор
+к выбранному сообщению, а с ним и файл. Claude Code хранит копии файлов, которые Claude правит своими
+инструментами. Если файл изменила только команда, копии нет и вернуть его нельзя. Перед такой командой
+сделайте коммит.
+
+К обеду задача та же, но разговор стал длинным. `/compact` заменит его коротким пересказом. Просьба,
+которую вы написали только в чате, может туда не попасть. А `CLAUDE.md` из корня проекта, файл с
+постоянными пожеланиями для Claude, будет прочитан заново.
+
+Импорт заработал, и пришла новая задача. `/clear` начнёт пустой разговор, про строку 482 Claude в нём
+не знает. Старый сохранён, к нему вернёт `/resume <id>`.
+
+Такие команды называют встроенными (built-in commands): их выполняет сам Claude Code.
+
+## Справка
+
+- `--max-turns` работает только с `-p`, без него лимита нет. `--max-budget-usd` останавливает запуск по
+  оценке расходов, поэтому потратить можно и больше.
+- `--tools` не касается инструментов внешних серверов (MCP). Их закрывают отдельно:
+  `--disallowedTools "mcp__*"`.
+- Чтобы видеть текст по мере написания, к `stream-json` добавляют ещё `--include-partial-messages`.
+- При продолжении разговора заново передают `--tools`, `--allowedTools`, `--disallowedTools`,
+  `--settings`, `--mcp-config`, `--add-dir`. `--fork-session` их тоже не переносит.
+- `claude --continue` без `-p` пропускает разговоры, созданные через `claude -p`. По id их открыть
+  можно.
+- Один разговор, открытый в двух терминалах, пишет в одну историю. Если нужны два, берите
+  `--fork-session`.
+- `claude -p` запускает хуки (команды, которые проект просит выполнять в определённые моменты) и
+  MCP-серверы репозитория, даже если вы не доверяли папке. `--bare` их пропускает, но требует API-ключ.
+- `--append-system-prompt` дополняет встроенную инструкцию для модели, `--system-prompt` заменяет её.
+- Если Claude хоть раз правил файл своим инструментом, копия уже есть. Поэтому `/rewind` отменит и то,
+  что потом сделала с этим файлом команда.

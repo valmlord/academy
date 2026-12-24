@@ -38,10 +38,12 @@ notes") says so itself. F, R and AC ids are defined in `design/flows/` and `desi
 ## Getting started
 
 Requirements: Node 22, pnpm 10, Docker, git, gh, python3. The line before the last builds the lesson image
-`academy-workspace:dev` (several minutes the first time; section Workspace image).
+`academy-workspace:dev` (several minutes the first time; section Workspace image). The web unit tests launch the
+Chromium shell, so the second line installs it.
 
 ```bash
 pnpm install
+pnpm --filter @academy/web exec playwright install --only-shell chromium
 pnpm lint && pnpm typecheck && pnpm test && pnpm content:validate
 cp .env.example .env
 printf 'BETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env

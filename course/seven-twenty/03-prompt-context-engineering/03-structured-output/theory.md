@@ -1,138 +1,262 @@
-# Структурированный вывод и защитный разбор
+# Структурированный вывод и защитный разбор: что проверить до записи в базу
 
-## Проблема
+Велосипедная мастерская принимает заявки в чате. Пишет Олег: "Привет, это Олег. Тормоз скрипит, в
+прошлый раз чинили два часа. Заберу в четверг в 18:30."
 
-Сервис учёта расходов на Python SDK извлекает из чеков JSON: продавец, дата, сумма, позиции. В
-модели Pydantic у поля продавца стоит ограничение длины 40 символов. Часть чеков падает: `parse()`
-бросает ошибку валидации, и всегда на чеках, где название продавца длиннее 40 символов.
+Мы попросили модель превращать такие сообщения в записи для базы. В записи пять полей: `name`,
+`phone`, `problem`, `hours` и `pickup`. В `hours` попадут два часа, которые Олег помнит с прошлого раза, а
+в `pickup` - день и время, когда он заберёт велосипед.
 
-Что произошло. API принимает `maxLength`, но не обеспечивает его: схема, отправленная напрямую,
-прошла бы без ошибки, и ограничение молча ни на что бы не влияло. Поэтому SDK преобразует схему
-перед отправкой: убирает `maxLength` из схемы, которую отправляет, дописывает его в описание поля
-для модели и добавляет `additionalProperties: false`. Модель видит "не длиннее 40" как подсказку,
-но грамматика этого не гарантирует. После ответа SDK сам проверяет длину: он сверяет результат
-"against your original schema and all its constraints, if the helper validates responses". Длинное
-название проходит генерацию и падает на этой проверке.
+В промпте мы написали: "верни только JSON". Модель ответила, и программа разбирает её ответ. Все ответы
+модели в этом уроке заготовлены заранее, поэтому у вас программа поведёт себя так же:
 
-Исправление: решить, что делать с длинным названием, и сделать это веткой кода, а не падением.
-Например, ловить ошибку валидации и отправлять такой чек на ручную проверку, или убрать ограничение
-из схемы и обрезать название при записи в базу. Главное: ограничение, которого нет в грамматике,
-держит код.
+```python
+import json
 
-Урок служит навыку домена 6 по гайду: Structured Output and Defensive Parsing.
+answer = """Вот заявка:
+{"name": "Олег", "phone": null, "problem": "скрипит тормоз", "hours": 2, "pickup": "четверг, 18:30"}"""
+print(json.loads(answer))
+```
 
-## Два механизма
+Программа упала. Последняя строка ошибки такая:
 
-- **JSON outputs**: `output_config.format` с `type: "json_schema"`; текст ответа соответствует
-  схеме.
-- **Strict tool use**: `"strict": true` в определении инструмента. Когда `stop_reason` равен
-  `tool_use`, "Tool `input` strictly follows the `input_schema`" и "Tool `name` is always valid".
-  Без `strict` модель может прислать значение не того типа. На Opus 5.6 и Sonnet 5.6 вызов, не
-  совпавший со схемой, может просто не попасть в ответ (вызовов меньше, чем ждали, без ошибки) или
-  ответ останавливается с `schema_enforcement_failed`: "Discard such a response, and don't run its
-  calls."
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+```
 
-Схема JSON outputs "applies only to Claude's direct output, not to tool calls, tool results, or
-thinking"; для входов инструментов нужен `strict`.
+Заявка в ответе хорошая, но перед ней стоит вежливое "Вот заявка:". Человек его и не заметит, а
+`json.loads` ждёт JSON с первого символа.
 
-## Что схема поддерживает
+Фраза в промпте - это просьба. Чаще всего модель её выполнит, но рассчитывать на это программа не может.
+Нельзя ли не просить, а потребовать?
 
-Поддерживается: базовые типы, `enum` и `const`, `anyOf` и `allOf` (с исключениями), `$ref` и
-`$defs`, `default`, `required`, `additionalProperties: false`, `pattern`, форматы строк
-(date-time, date, email, uri, uuid и другие), `minItems` 0 или 1.
+## Не просить, а задать схему
 
-Дают 400, если схему отправить как есть: рекурсивные схемы, `oneOf`, `not`, числовые ограничения
-(`minimum`, `maximum`, `multipleOf`), внешние `$ref` и другие пункты списка "These features return
-a 400 error with details". На Opus 5.6 и Sonnet 5.6 400 дают и большинство ключевых слов не из
-JSON Schema, например `nullable` из OpenAPI; модели 5.5 и ранее их принимают ("Don't rely on them,
-because later models return an error").
+Форму ответа можно передать отдельно от промпта. Для неё в запросе есть своё поле, `output_config`:
 
-`minLength` и `maxLength` отдельный случай: ошибки нет, но и гарантии нет. "The API accepts
-`minLength` and `maxLength` but doesn't enforce them, so check string lengths in your own code."
+```json
+{"output_config": {"format": {"type": "json_schema", "schema": {
+  "type": "object",
+  "properties": {
+    "name": {"type": "string"},
+    "phone": {"type": "string"},
+    "problem": {"type": "string"},
+    "hours": {"type": "integer"},
+    "pickup": {"type": "string"}},
+  "required": ["name", "phone", "problem", "hours", "pickup"],
+  "additionalProperties": false
+}}}}
+```
 
-Схему перед генерацией компилируют. На Opus 5.6 и Sonnet 5.6 компиляция "happens after any change
-to the schema, including a `description`, and it can happen again with the same schema", и может
-вернуть 529 `overloaded_error`. На любой модели она может дать 429 с кодом
-`schema_compilation_rate_limit_exceeded`. На моделях 5.5 и ранее скомпилированная грамматика
-кэшируется на 24 часа с последнего использования, а правка только `description` кэш не сбрасывает.
+Такое описание полей называют схемой (schema). В `required` перечислены поля, без которых
+ответ не годится, а `additionalProperties: false` запрещает добавлять свои. Ответ, который следует схеме,
+называют структурированным выводом (structured outputs).
 
-## Хелперы SDK
+Спросим про Олега ещё раз. Вот что может прийти:
 
-| Хелпер | Преобразует схему | Проверяет ответ |
-|---|---|---|
-| Python `client.messages.parse()` с моделью Pydantic | да | да, по исходной схеме |
-| TypeScript `zodOutputFormat()` | да | да, по исходной схеме |
-| TypeScript `jsonSchemaOutputFormat()` | да, по умолчанию как `zodOutputFormat()` | нет: "doesn't validate the response" |
+```json
+{"name": "Олег", "phone": "+7 900 123-45-67", "problem": "скрипит тормоз", "hours": 2, "pickup": "четверг, 18:30"}
+```
 
-С `{ transform: false }` `jsonSchemaOutputFormat()` отправляет схему без изменений, и
-неподдерживаемое ограничение вроде `minimum` даёт 400.
+Вежливой строки больше нет, и `json.loads` справится. Только откуда взялся телефон? Олег его не называл.
 
-Python SDK v1.0 и новее: словарь в `output_format={...}` бросает `TypeError`; модель Pydantic,
-переданная в `parse()`, работает. До выхода structured outputs из beta параметр назывался
-`output_format`; теперь схему передают в `output_config.format`.
+В первый раз модель поставила в `phone` значение `null`, то есть "пусто". Наша схема этого не разрешает:
+поле обязательное, и в нём должна быть строка. Написать "не знаю" модели негде, вот она и придумала
+правдоподобный номер.
 
-## Где схема всё равно ломается
+Оставим ей место для честного ответа. Клиент может не назвать телефон, время ремонта и день, поэтому в
+этих трёх полях разрешим `null`:
 
-Правило со страницы Troubleshooting: "Parse JSON output only when `stop_reason` is `end_turn`, and
-a strict tool's input only when it's `tool_use`. With any other stop reason, the output might not
-match your schema." Чаще всего это такие случаи:
+```json
+"phone": {"type": ["string", "null"]},
+"hours": {"type": ["integer", "null"]},
+"pickup": {"type": ["string", "null"]}
+```
 
-- `stop_reason: "refusal"`: "The output might not match your schema, because the refusal message
-  takes precedence over schema constraints."
-- `stop_reason: "max_tokens"`: "Its output might be short, empty, or incomplete, and not match your
-  schema."
-- `stop_reason: "schema_enforcement_failed"`, только на Opus 5.6 и Sonnet 5.6: ответ не совпал со
-  схемой. "Discard the response. Don't run its tool calls, and leave it out of your conversation
-  history." Такой ответ всё равно оплачивается, и SDK его не повторяет.
+Теперь у Олега в ответе снова `"phone": null`.
 
-`stop_reason` смотрят до разбора: если JSON оборван, `client.messages.parse()` бросает ошибку
-валидации, а "The error doesn't name the stop reason".
+С новой схемой за утро пришло пять ответов, мы сложили их в файл `workshop.py`. Рядом с текстом каждого
+лежит `stop_reason`, причина, по которой модель остановилась:
 
-Ещё два места, где код не должен полагаться на форму ответа:
+```python
+# Prepared answers stand in for the model.
+ANSWERS = [
+    {"stop_reason": "end_turn",
+     "text": '{"name": "Олег", "phone": null, "problem": "скрипит тормоз",'
+             ' "hours": 2, "pickup": "четверг, 18:30"}'},
+    {"stop_reason": "max_tokens",
+     "text": '{"name": "Марина", "phone": null, "problem": "слетает цепь, а ещё'},
+    {"stop_reason": "refusal", "text": ""},
+    {"stop_reason": "end_turn",
+     "text": '{"name": "Павел", "phone": null, "problem": "стучит каретка",'
+             ' "hours": null, "pickup": null}'},
+    {"stop_reason": "end_turn",
+     "text": '{"name": "Ирина", "phone": null, "problem": "проколото колесо",'
+             ' "hours": 120, "pickup": null}'},
+]
+```
 
-- Регистр `enum`, на моделях 5.5 и ранее (например Haiku 5.5, Fable 5.2, Sonnet 5.5): "Structured
-  outputs don't guarantee the capitalization of string `enum` and `const` values ... Compare enum
-  values case-insensitively". Ответ при этом завершается нормально, без особого `stop_reason`. На
-  Opus 5.6 и Sonnet 5.6 значения совпадают со схемой точно ("which the output matches exactly").
-- Порядок свойств: "Read values by key, not by position". На Opus 5.6 и Sonnet 5.6 обязательные
-  свойства в JSON outputs идут в порядке схемы, необязательные в большинстве схем могут стоять где
-  угодно, во входах strict-инструментов порядок любой. На моделях 5.5 и ранее "Claude writes
-  properties in the order that your schema lists them, whether they're required or optional. It can
-  skip an optional property, and it can't go back to that property after it writes a later one."
-  Чтобы не терять значения ни на какой модели, документация советует "make each property required
-  and to allow `null` for a value that your input might lack".
+Какие из них вы записали бы в базу?
 
-## Проверка ввода со structured output
+## Чем закончился ответ
 
-Harmlessness screen из урока 2 (небольшая модель со структурированным выводом перед основным
-вызовом) тоже может вернуть `refusal`. Mitigate jailbreaks: `refusal` от проверки считается вредным
-вердиктом, а не "проверка не ответила".
+Заявка Марины обрывается на полуслове. Причина названа рядом: `max_tokens` значит, что кончился лимит
+длины ответа. Модель писала по схеме, просто не успела дописать. Здесь нужно поднять лимит и спросить
+ещё раз.
 
-## Свободный текст: citations
+В третьем ответе стоит `refusal`, это отказ: модель не стала отвечать. Разбирать тут нечего, пусть
+сообщение клиента прочитает человек.
 
-Citations и `output_config.format` вместе дают 400: "The API returns a 400 error if you enable
-citations with `output_config.format`." Если нужны и цитаты, и поля для кода, ответ остаётся текстом.
+Выходит, на форму из схемы можно рассчитывать, только если модель закончила сама, то есть при
+`end_turn`. Поэтому программа сначала смотрит на `stop_reason` и лишь потом разбирает текст. Код, который
+заранее ждёт от ответа подвоха, называют защитным разбором (defensive parsing). Сохранять эту версию не
+нужно, мы её ещё дополним:
 
-Форма ответа с citations: несколько блоков `text`, у каждого свой список `citations`. Страница
-Citations предупреждает: промпт, требующий "только JSON", даёт мало цитат или ни одной. Вместо JSON
-просят строки "field: value" и разбирают их по документированной процедуре:
+```python
+import json
+from workshop import ANSWERS
 
-1. читать блоки `text` по порядку и привязывать цитаты к строкам;
-2. "Skip lines that have no colon";
-3. "Split each remaining line at its first colon";
-4. "Skip lines whose name isn't one of your fields";
-5. "Check that each field has a value and at least one citation. The API doesn't guarantee either."
+for answer in ANSWERS:
+    if answer["stop_reason"] != "end_turn":
+        print("не разбираем:", answer["stop_reason"])
+        continue
+    order = json.loads(answer["text"])
+    print(f"в базу: {order['name']}, часов {order['hours']}")
+```
 
-## Частые ошибки
+```text
+в базу: Олег, часов 2
+не разбираем: max_tokens
+не разбираем: refusal
+в базу: Павел, часов None
+в базу: Ирина, часов 120
+```
 
-- Думать, что ограничение из схемы гарантировано, когда SDK перенёс его в описание.
-- Брать хелпер, который не проверяет ответ, и не проверять сам.
-- Сравнивать `enum` с учётом регистра на моделях 5.5 и ранее.
-- Разбирать JSON при `stop_reason`, отличном от `end_turn`.
-- Выполнять вызовы инструментов из ответа с `schema_enforcement_failed`.
-- Описывать тип поля инструмента словами вместо `strict: true`.
+Обрыв и отказ до базы не дошли. Но дошла Ирина, и на её проколотое колесо уйдёт 120 часов. Это пять
+суток.
 
-## Что в квизе
+## Число есть, а смысла нет
 
-Квиз `structured-output-quiz`: ограничения схемы, хелперы, `stop_reason`, регистр, strict tool use,
-проверка ввода и разбор строк в пунктах экзамена.
+Откроем сообщение Ирины: "в прошлый раз заняло 120 минут". В `hours` должно было попасть 2, а модель
+переписала число как есть. Схема не возражает: она просила целое число и получила его. Много это или мало,
+она не знает.
+
+Павел о времени ничего не написал, и модель честно ответила `null`, в Python это `None`. Но без `hours`
+мастер не поставит ремонт в план дня. Пусть он сначала ответит Павлу и уточнит.
+
+С телефоном проще. Его не назвал никто, но мастерская отвечает в том же чате и обойдётся без него.
+
+Значит, проверять надо `hours`. Мастерская открыта 8 часов в день, а ремонты дольше мастер планирует сам.
+Хочется добавить этот предел прямо в схему, но запрос с ограничением `maximum` API отклонит. Поэтому
+проверка живёт в коде. Вот файл `orders.py`, в нём добавились `LONGEST_REPAIR` и второй `if`:
+
+```python
+import json
+from workshop import ANSWERS
+
+LONGEST_REPAIR = 8
+
+for answer in ANSWERS:
+    if answer["stop_reason"] != "end_turn":
+        print("не разбираем:", answer["stop_reason"])
+        continue
+    order = json.loads(answer["text"])
+    hours = order["hours"]
+    if hours is None or not 1 <= hours <= LONGEST_REPAIR:
+        print(f"человеку: {order['name']}, часов {hours}")
+        continue
+    print(f"в базу: {order['name']}, часов {hours}")
+```
+
+```text
+в базу: Олег, часов 2
+не разбираем: max_tokens
+не разбираем: refusal
+человеку: Павел, часов None
+человеку: Ирина, часов 120
+```
+
+Павел и Ирина попали к мастеру. Но ловит такая проверка не всё. Запиши модель Олегу 3 часа вместо двух,
+число прошло бы и схему, и наш `if`: ни та, ни другой не читали его сообщение.
+
+Пока что модель отдавала данные нам. Но она может и попросить программу запустить функцию, то есть
+инструмент, и данные для неё тоже напишет сама. Поможет ли там наша схема?
+
+## Когда данные уходят в инструмент
+
+В мастерской есть инструмент `book_repair`, он ставит ремонт в план дня. Модель просит его запустить и
+передаёт в `hours` строку `"два"`. Функция ждала число и упала.
+
+Схема из `output_config.format` тут ни при чём, она действует только на ответ модели. У инструмента
+своя схема, `input_schema`. Чтобы модель следовала ей точно, рядом с `name` ставят `"strict": true`:
+
+```json
+{"name": "book_repair", "description": "Ставит ремонт в план дня", "strict": true,
+ "input_schema": {"type": "object", "properties": {"hours": {"type": "integer"}},
+   "required": ["hours"], "additionalProperties": false}}
+```
+
+Теперь в `hours` придёт целое число. На `stop_reason` смотрим и здесь, только ждём другого значения:
+`tool_use`, то есть "модель просит инструмент". А не слишком ли число большое, по-прежнему проверяет
+наш код.
+
+Новые заявки теперь приходят по схеме. Но в базу нужно перенести и старые, которые накопились до неё.
+
+## Старые заявки без схемы
+
+Раньше программа просила модель отвечать строками "поле: значение". Формы здесь никто не обещал, поэтому
+защитный разбор нужен ещё больше. Вот заявка Олега из старого файла и код, который её читает:
+
+```python
+FIELDS = ["name", "phone", "problem", "hours", "pickup"]
+
+answer = """Вот заявка
+name: Олег
+problem: скрипит тормоз
+pickup: четверг, 18:30
+mood: спешит"""
+
+order = {}
+for line in answer.splitlines():
+    if ":" not in line:
+        continue
+    name, value = line.split(":", 1)
+    if name.strip() in FIELDS:
+        order[name.strip()] = value.strip()
+
+print(order)
+print("нет значения:", [field for field in FIELDS if not order.get(field)])
+```
+
+```text
+{'name': 'Олег', 'problem': 'скрипит тормоз', 'pickup': 'четверг, 18:30'}
+нет значения: ['phone', 'hours']
+```
+
+Первая строка снова вежливая. Двоеточия в ней нет, и код её пропускает.
+
+В строке `pickup` двоеточий два, второе стоит внутри времени. Поэтому делим только по первому, иначе
+18:30 развалится на части. Поля `mood` мы не заказывали, его тоже пропускаем.
+
+Последняя строка вывода показывает, чего в заявке нет. Без телефона можно обойтись, а без `hours` заявка
+уйдёт к мастеру, как у Павла.
+
+В старом файле нет `stop_reason`, поэтому проверяем то, что видно: все ли нужные поля на месте и разумны ли
+значения. Всех ошибок это не поймает, но явно негодная заявка в базу не попадёт.
+
+## Справка
+
+**Где лежит текст.** В настоящем API текст ответа лежит в блоке с `type: "text"`, и перед ним могут
+стоять другие блоки. Значения берите по имени поля, а не по порядку: необязательное поле модель может
+пропустить.
+
+**Ограничения в схеме.** `maxLength` API принимает, но не соблюдает, поэтому длину строки проверяйте в
+коде. Библиотеки Anthropic (SDK) обычно сами убирают `maximum` и `maxLength` из схемы и дописывают их в
+описание поля. Потом `messages.parse()` с Pydantic в Python и `zodOutputFormat()` в TypeScript сверяют
+ответ с исходной схемой. `jsonSchemaOutputFormat()` этого не делает.
+
+**Ответ не по схеме.** Изредка такое бывает. На моделях новее Claude 5.5 об этом может сказать `stop_reason`
+со значением `schema_enforcement_failed`: такой ответ выбрасывают и инструменты из него не запускают.
+
+**Регистр букв.** Если поле принимает одно значение из списка (`enum`), модели Claude 5.5 и более
+ранние могут вернуть его с другими заглавными буквами. Сравнивайте без учёта регистра.

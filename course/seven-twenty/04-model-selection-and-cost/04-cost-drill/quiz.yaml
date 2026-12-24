@@ -3,227 +3,194 @@ questions:
   - id: ccd-thinking-heavy-bill
     type: single
     prompt: |
-      A real-time coding assistant runs on `claude-sonnet-5-5` at $2 per million input tokens and
-      $10 per million output tokens. Last month it used 100 million input tokens and 60 million
-      output tokens, most of the output being thinking. Answers must stay interactive, and the
-      team wants to cut the bill.
-
-      Which change targets the dominant cost?
+      Developers use a code helper and wait for each answer. Last month it used 20M uncached input
+      tokens at $2 per million, 10M tokens written to the cache at $2.50, 400M tokens read from the
+      cache at $0.20, and 40M output tokens at $10. Most of the output was thinking. The team has a
+      set of test questions to check quality after any change. Which change can cut the bill most?
     options:
-      - { id: a, text: "Add prompt caching to the shared system prompt and tool definitions." }
-      - { id: b, text: "Lower `output_config.effort`, cutting thinking and reply tokens." }
-      - { id: c, text: "Move the requests to the Message Batches API for the 50% discount." }
-      - { id: d, text: "Set thinking `display` to `\"omitted\"` so thinking is no longer billed." }
+      - { id: a, text: "Cut the cached text in half" }
+      - { id: b, text: "Lower the effort level" }
+      - { id: c, text: "Send the requests in batches" }
+      - { id: d, text: "Hide the thinking text" }
     correct: [b]
     explanation: |
-      Вход: 100 x $2 = $200, выход: 60 x $10 = $600 из $800, то есть главная статья - выход, и в
-      основном это thinking. Effort - основной рычаг объёма рассуждений: он "affects all tokens in
-      the response", а качество подтверждают eval-ом. Кэширование действует только на вход ($200).
-      Batch не подходит: он для "non-time-sensitive tasks", а ответы нужны в реальном времени.
-      `display: "omitted"` и так по умолчанию на Sonnet 5.5, а счёт от него не зависит: "The bill
-      is the same for every `display` value. Hiding the text doesn't lower it."
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, раздел How effort works; Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, раздел How usage is counted; Claude API, Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration, раздел Display defaults by model; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Cost optimization strategies
+      Считаем каждую часть: обычный вход 20 x $2 = $40, запись 10 x $2.50 = $25, чтение 400 x $0.20 =
+      $80, выход 40 x $10 = $400. Главная статья - выход, и в нём больше всего рассуждения. Его и
+      уменьшает effort, а качество покажут проверочные вопросы. Прочитанных токенов больше всего, но
+      стоят они $80, и половина текста сэкономит на чтении только $40. Пакет не подходит: разработчики
+      ждут ответа. Скрытое рассуждение стоит столько же, сколько видимое.
 
   - id: ccd-nightly-scoring-batch
-    type: single
+    type: multiple
     prompt: |
-      Every night a compliance team scores 40,000 archived documents with Claude. Results are read
-      the next morning, and nobody waits on a single document. The team must choose how to submit
-      the work.
-
-      Which option should it choose?
+      It is Monday, 9 a.m. To pay half price, a team wants to send some of its jobs to batch
+      processing now, one batch for each job. No job may be late. Which TWO jobs fit? Select TWO.
     options:
-      - { id: a, text: "Fast mode on each request, so that the whole run ends sooner." }
-      - { id: b, text: "Streaming on each request, so partial results arrive earlier." }
-      - { id: c, text: "Real-time requests run in parallel, as many as rate limits allow." }
-      - { id: d, text: "The Message Batches API, with 50% off input and output tokens." }
-    correct: [d]
+      - { id: a, text: "Labels for 200 new photos, due on Tuesday at 6 a.m." }
+      - { id: b, text: "Topics for 900 survey comments, due on Friday at 9 a.m." }
+      - { id: c, text: "A report in 30 steps, each using the last, due on Friday at 6 p.m." }
+      - { id: d, text: "Scores for 3,000 essays, due on Wednesday at 6 p.m." }
+    correct: [b, d]
     explanation: |
-      Работа не срочная, поэтому подходит Message Batches API: "All usage is charged at 50 percent
-      of the standard API prices", обработка идёт "with most batches completing within 1 hour", а
-      пакет истекает, если обработка не закончилась за 24 часа; к утру это укладывается. Fast mode
-      - премиальная цена ради скорости вывода и в Batch недоступен. Стриминг и параллельные
-      запросы в реальном времени не дают скидки, а `stream: true` внутри пакета вообще не
-      поддерживается.
-      Источник: Claude API, Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing, разделы Batch limitations, What can be batched, Pricing; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Fast mode pricing
+      Обычно пакет готов быстро, но твёрдый предел только один, 24 часа, то есть вторник, 9 утра.
+      Комментарии и сочинения нужны позже, и запросы там не зависят друг от друга. Фотографии нужны
+      во вторник в 6 утра, через 21 час. Их мало, но успеть к этому времени никто не обещает. У отчёта
+      время есть, зато каждый шаг ждёт ответа на предыдущий. Запросы одного пакета идут одновременно
+      и не видят чужих результатов, поэтому такую цепочку в него не сложить.
 
   - id: ccd-batch-results-code
     type: multiple
     prompt: |
-      A developer writes the job that stores the results of a 5,000-request scoring batch and then
-      reconciles the month's invoice against the number of submitted requests.
-
-      Which TWO should the code assume? Select TWO.
+      A shop sent 5,000 product reviews to a model in one batch, one request per review. The batch is
+      over: 4,990 requests have a label, and 10 ended in an error. Which TWO statements are true?
+      Select TWO.
     options:
-      - { id: a, text: "Results may come in any order; match each by its `custom_id`." }
-      - { id: b, text: "Results arrive one by one; store each as soon as it is done." }
-      - { id: c, text: "Errored, canceled and expired requests are not billed at all." }
-      - { id: d, text: "Expired requests are billed at batch rate; errored ones are free." }
-    correct: [a, c]
+      - { id: a, text: "A label is matched to its review by `custom_id`" }
+      - { id: b, text: "The labels come in the same order as the reviews" }
+      - { id: c, text: "The service will try the failed requests again" }
+      - { id: d, text: "The shop does not pay for the failed requests" }
+    correct: [a, d]
     explanation: |
-      "Batch results can be returned in any order, and might not match the ordering of requests
-      when the batch was created", поэтому результаты сопоставляют по `custom_id`. Для статусов
-      `errored`, `canceled` и `expired` документация пишет одно и то же: "You aren't billed for
-      these requests." Значит, счёт сверяют с числом успешных запросов, а не с числом отправленных,
-      и истёкшие запросы в нём не появляются. По одному результаты не приходят: "You can access
-      batch results when all messages have completed or after 24 hours, whichever comes first."
-      Источник: Claude API, Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing, разделы Batch limitations и Retrieving batch results
+      Результаты могут прийти в любом порядке, поэтому отзыв находят по метке `custom_id`, а не по
+      месту в списке. За запросы, которые закончились ошибкой, денег не берут. Но и повторять их
+      сервис не станет: пакет уже завершён. Магазин сам исправит эти десять запросов, если ошибка
+      в них, и отправит их снова.
 
   - id: ccd-batch-shared-prefix
     type: single
     prompt: |
-      A batch of 10,000 requests shares the same 20,000-token system prompt, and only the document
-      at the end differs. The team decides how to cache the shared prompt inside the batch.
-
-      What should it do?
+      A team sends 10,000 requests as one batch. Each request is the same 20,000-token instruction,
+      then a breakpoint, then a different document. The cache record lives for one hour. What should
+      the team expect to see in the usage data for the instruction?
     options:
-      - { id: a, text: "Skip caching: requests inside a batch cannot read a cached prefix." }
-      - { id: b, text: "Use the 5-minute TTL; a batch finishes long before an entry expires." }
-      - { id: c, text: "Use the 1-hour TTL on the shared prefix; hits are best-effort, discounts stack." }
-      - { id: d, text: "Send the 10,000 requests in real time instead, so cache hits are certain." }
+      - { id: a, text: "One write, then a read in all the other requests" }
+      - { id: b, text: "No writes and no reads, as a batch has no cache" }
+      - { id: c, text: "Several writes and fewer than 9,999 reads" }
+      - { id: d, text: "A write in every request, as the documents differ" }
     correct: [c]
     explanation: |
-      Кэширование в пакетах работает, но "cache hits are provided on a best-effort basis", потому
-      что запросы обрабатываются параллельно и в любом порядке. Документация советует 1 час:
-      "Because batches can take longer than 5 minutes to process, consider using the 1-hour cache
-      duration". Скидки складываются: "Batch API and prompt caching discounts can be combined".
-      Перевод в реальное время отказывается от скидки Batch в 50%, а гарантии попадания кэш не даёт
-      и там.
-      Источник: Claude API, Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing, разделы What can be batched и Using prompt caching with Message Batches; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел How do discounts stack?
+      Запись появляется, только когда модель начала отвечать на первый запрос. Запросы пакета идут
+      одновременно, и те, что ушли раньше, прочитать её не могут: они записывают инструкцию сами.
+      Поэтому записей будет несколько, а чтений меньше 9,999. Кэш в пакете работает, так что остаться
+      совсем без записей и чтений инструкция не должна. Документы чтению не мешают: они стоят после
+      точки и в запись не входят.
 
   - id: ccd-batch-savings-math
     type: single
     prompt: |
-      A team runs 10,000 classification requests on `claude-sonnet-5-5` at $2 per million input
-      tokens and $10 per million output tokens. Each request has 3,000 input tokens and 500 output
-      tokens. It plans to move them to the Message Batches API, which charges 50% of the standard
-      price for both input and output.
-
-      What will the 10,000 requests cost in the batch?
+      A company uses 30M input tokens and 5M output tokens a month. Prices per million tokens: input
+      $2, output $10. All requests are the same size. 60% of them can wait and will move to batch
+      processing, which halves the price of both input and output. The other 40% stay as they are.
+      What will the month cost?
     options:
-      - { id: a, text: "$35" }
+      - { id: a, text: "$44" }
       - { id: b, text: "$55" }
-      - { id: c, text: "$80" }
-      - { id: d, text: "$110" }
-    correct: [b]
+      - { id: c, text: "$77" }
+      - { id: d, text: "$92" }
+    correct: [c]
     explanation: |
-      Вход: 10,000 x 3,000 = 30,000,000 токенов x $2 / 1,000,000 = $60. Выход: 10,000 x 500 =
-      5,000,000 x $10 / 1,000,000 = $50. В реальном времени $110, в пакете вдвое меньше: $55,
-      потому что "All usage is charged at 50 percent of the standard API prices". $80 - скидка
-      только на вход ($30 + $50), $110 - без скидки. $35 - выход посчитан по цене входа
-      (5,000,000 x $2 / 1,000,000 = $10, затем ($60 + $10) / 2), хотя у выхода своя цена $10.
-      Источник: Claude API, Batch processing, https://platform.claude.com/docs/en/build-with-claude/batch-processing, раздел Pricing; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Batch processing
+      Сейчас месяц стоит 30 x $2 + 5 x $10 = $60 + $50 = $110. В пакет уходит 60%, это $66, и за них
+      заплатят половину, $33. Остальные 40% стоят прежние $44. Вместе $33 + $44 = $77. $44 - это
+      только то, что осталось вне пакета. $55 вышло бы, если перевести все запросы. $92 - если скидку
+      получит один вход: $110 минус половина от $36.
 
   - id: ccd-loop-task-budget
     type: single
     prompt: |
-      A research agent on `claude-opus-5-5` answers each user message by calling tools over several
-      API requests before it replies. The team wants it to pace itself so that the work for one user
-      message, across all of those requests, stays within about 60,000 tokens, and it accepts a
-      soft limit.
-
-      Which setting fits?
+      A travel assistant answers each customer question in many requests, with tool calls between
+      them. One question often takes 200,000 new tokens. The team wants the model to plan all this
+      work so that it finishes with a full answer after about 60,000 new tokens. A little more is
+      fine. What fits this goal best?
     options:
-      - { id: a, text: "`max_tokens: 60000` on each API request that the agent sends." }
-      - { id: b, text: "`output_config.effort: \"low\"` on each request of the loop." }
-      - { id: c, text: "A system prompt line: \"Use at most 60k tokens per user message.\"" }
-      - { id: d, text: "A task budget, `output_config.task_budget` with `total: 60000`." }
+      - { id: a, text: "`max_tokens` of 60,000 on every request" }
+      - { id: b, text: "`max_tokens` of 6,000 and a limit of ten requests" }
+      - { id: c, text: "A prompt line: \"Keep count and stop near 60,000 tokens\"" }
+      - { id: d, text: "A task budget of 60,000 in the request settings" }
     correct: [d]
     explanation: |
-      Task budget (beta) задаёт бюджет на весь агентный цикл: "The budget covers one agentic turn,
-      also called an agentic loop: everything Claude does in response to one user message that
-      carries no tool results. A turn can span several requests." Модель видит обратный отсчёт и
-      распределяет работу; это "a soft hint, not a hard cap". `max_tokens` - "a hard per-request cap
-      on generated tokens", он не считает цикл целиком. Effort - поведенческий сигнал без числа, а
-      фраза в промпте не даёт модели счётчика оставшихся токенов.
-      Источник: Claude API, Task budgets, https://platform.claude.com/docs/en/build-with-claude/task-budgets, разделы What counts as a turn, Task budgets are advisory, not enforced, Interaction with other parameters
+      Бюджет задачи считает новые токены всей работы, и модель по ходу видит, сколько осталось.
+      Поэтому она может спланировать работу и закончить ответ около нужного числа. Строка в
+      инструкции называет то же число, но счётчика не даёт, и модель не видит, сколько уже потрачено.
+      `max_tokens` в 60,000 ограничивает один ответ модели, а запросов много. 6,000 на десять запросов
+      похоже на то же число, но это стены: модель о них не знает, и ответ может оборваться на
+      середине. К тому же результаты инструментов `max_tokens` не считает.
 
-  - id: ccd-long-prompt-tier-math
+  - id: ccd-cost-per-passed-task
     type: single
     prompt: |
-      A request to `claude-haiku-5-5` has 120,000 input tokens and 1,000 output tokens. The price
-      list says: for prompts up to 100,000 tokens, $0.10 per million input and $0.50 per million
-      output; for prompts over 100,000 tokens, $0.50 per million input and $2.50 per million output.
-
-      What does this request cost?
+      A team ran the same 1,000 tasks on two models. Model A cost $30 in total and passed 600 tasks;
+      its input price is $2 per million tokens. Model B cost $36 and passed 900; its input price is
+      $4. In real work a check finds each failed task, and the same model tries it again until it
+      passes. Which model is cheaper for this work, and why?
     options:
-      - { id: a, text: "$0.0205" }
-      - { id: b, text: "$0.0625" }
-      - { id: c, text: "$0.3025" }
-      - { id: d, text: "$0.0605" }
-    correct: [b]
+      - { id: a, text: "B, because it costs less per passed task" }
+      - { id: b, text: "A, because it costs less per attempt" }
+      - { id: c, text: "A, because its input tokens cost half as much" }
+      - { id: d, text: "B, because a higher token price means fewer failures" }
+    correct: [a]
     explanation: |
-      Промпт больше 100,000 токенов, поэтому весь запрос идёт по старшим ценам: "Each request is
-      priced on its own: a request over the threshold pays the higher prices". 120,000 x $0.50 /
-      1,000,000 = $0.06, плюс 1,000 x $2.50 / 1,000,000 = $0.0025, итого $0.0625. $0.0205 - старшая
-      цена только на 20,000 токенов сверх порога и младшая на выход. $0.3025 - все 121,000 токенов,
-      включая вход, посчитаны по старшей цене выхода $2.50. $0.0605 - старшая цена на вход и младшая на выход.
-      Источник: Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, разделы Model pricing и Long context pricing
+      Каждая задача должна быть выполнена, поэтому делим деньги на выполненные задачи. У A это $30 /
+      600 = $0.05, у B $36 / 900 = $0.04. Одна попытка у A и правда дешевле, $0.030 против $0.036, но
+      неудачные придётся оплачивать снова. Дешёвый токен тоже ничего не решает: важно, сколько
+      потрачено на готовую задачу. А высокая цена токена не обещает меньше ошибок, это показал только
+      прогон.
 
   - id: ccd-orchestrator-workers
     type: single
     prompt: |
-      An agent on `claude-opus-5-5` plans a due-diligence review and then runs hundreds of simple
-      field-extraction subtasks, which consume most of its tokens. Evals show the planning needs
-      Opus 5.5, while the extraction subtasks pass on Haiku 5.5. The team must cut cost.
-
-      Which design should it adopt?
+      An insurance company gets 10,000 claims a month, and each one must end with a right answer. In
+      tests the big model gets every claim right and costs $0.10 for each claim it reads. The small
+      model costs $0.01 for each claim it reads. It gets 90% right and answers "unsure" on the other
+      10%. Which design costs least?
     options:
-      - { id: a, text: "Move the planning and the extraction to Fable 5.2, the most capable model." }
-      - { id: b, text: "Move the planning and the extraction to Haiku 5.5, the cheapest model." }
-      - { id: c, text: "Keep Opus 5.5 for the planning; hand the extraction to Haiku 5.5 workers." }
-      - { id: d, text: "Keep Opus 5.5 everywhere and raise effort, so it finishes in fewer turns." }
-    correct: [c]
+      - { id: a, text: "The big model answers every claim" }
+      - { id: b, text: "Both models answer every claim, and a program compares the answers" }
+      - { id: c, text: "The big model sorts all claims, and the small one answers the easy ones" }
+      - { id: d, text: "The small model tries all claims, and the big one finishes the rest" }
+    correct: [d]
     explanation: |
-      Документация описывает именно эту связку: "pair a lower-cost model with a frontier model so
-      that most tokens are billed at the lower rate", в том числе "an orchestrator that delegates
-      bulk work to lower-cost workers". Перенос всего на Haiku 5.5 ломает планирование, которое по
-      eval-ам требует Opus 5.5. Fable 5.2 дороже Opus 5.5 и не нужен там, где Haiku 5.5 проходит.
-      Более высокий effort увеличивает расход токенов, а не уменьшает его.
-      Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, раздел Combine models; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Model Tier Selection and Release Planning
+      Маленькая модель прочитает все заявки за 10,000 x $0.01 = $100. Большой останется 1,000
+      неуверенных, это 1,000 x $0.10 = $100. Вместе $200, и все ответы верные. Одна большая модель
+      стоит 10,000 x $0.10 = $1,000. Две модели на каждой заявке стоят $1,000 + $100 = $1,100. Чтобы
+      отсортировать заявки, большая должна прочитать их все, это уже $1,000. Ещё $90 уйдёт на 9,000
+      простых у маленькой, вместе $1,090.
 
-  - id: ccd-input-dominant-prefix
-    type: multiple
+  - id: ccd-cache-writes-dominate
+    type: single
     prompt: |
-      A real-time support assistant's usage shows that input is 80% of its cost. Every request
-      starts with the same 25,000 tokens of tool definitions and system prompt, followed by the
-      customer's message. No caching is set up yet.
-
-      Which TWO changes address the dominant cost? Select TWO.
+      A help desk sends a request every minute. Each request is a long shared text, then a new
+      question, then a short line with the current time. Last month: 300M tokens written to the cache
+      at $2.50 per million, 280M of them the shared text; 0 tokens read, at $0.20; 5M uncached input
+      tokens at $2, all of them the time lines; 15M output tokens at $10. Which change cuts the bill
+      most?
     options:
-      - { id: a, text: "Move the requests to the Message Batches API to get the 50% discount." }
-      - { id: b, text: "Cache the shared prefix with a breakpoint right after the system prompt." }
-      - { id: c, text: "Lower `output_config.effort` so the assistant generates fewer output tokens." }
-      - { id: d, text: "Make the tool-list builder emit identical tool names, sequence and text." }
-    correct: [b, d]
+      - { id: a, text: "Lower the effort level on each request" }
+      - { id: b, text: "Put the breakpoint after the shared text" }
+      - { id: c, text: "Keep each cache record for a full hour" }
+      - { id: d, text: "Remove the line with the current time" }
+    correct: [b]
     explanation: |
-      Главная статья - повторяющийся вход, поэтому рычаг - кэш префикса с точкой в конце
-      неизменной части ("place the breakpoint at the end of the static prefix, not on the varying
-      block"). Попадание требует "100 percent identical prompt segments", а "Modifying tool
-      definitions (names, descriptions, parameters) invalidates the entire cache", так что
-      определения инструментов должны оставаться одинаковыми. Batch не подходит для ответов в
-      реальном времени, а effort действует на выход, то есть на 20% счёта.
-      Источник: Claude API, Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching, разделы How automatic prefix checking works, Cache storage and sharing, What invalidates the cache
+      Запись стоит 300 x $2.50 = $750, выход 15 x $10 = $150, строки со временем 5 x $2 = $10.
+      Главная статья - запись. Вопрос попал в записанное, значит, точка стоит после него, и каждая
+      запись новая. Если поставить точку после общего текста, он будет читаться: 280 x $0.20 = $56
+      (редкие записи не считаем). 20 миллионов токенов вопросов пойдут по обычной цене, 20 x $2 =
+      $40. Effort действует только на $150. Запись на час стоит дороже, а вопрос в ней всё равно не
+      совпадёт. Строка со временем стоит после точки, чтению не мешает и даёт самое большее $10.
 
   - id: ccd-migration-token-recount
     type: single
     prompt: |
-      A team plans to move its prompts from `claude-sonnet-4-6` to `claude-sonnet-5-5` and must put
-      the new monthly input cost into a budget request. It has last month's input token counts,
-      measured on Sonnet 4.6.
-
-      How should it estimate the new input token volume?
+      Next month a team will move its work from an old model to a newer one. The requests will stay the
+      same. The team has the number of input tokens from last month's bill and the input price of the
+      new model. How should it estimate the new input cost?
     options:
-      - { id: a, text: "Recount sample prompts with the token counting endpoint and `claude-sonnet-5-5`." }
-      - { id: b, text: "Reuse last month's Sonnet 4.6 counts and multiply them by the new price." }
-      - { id: c, text: "Count characters in the prompts and divide by four for the token count." }
-      - { id: d, text: "Send a few live requests to `claude-sonnet-4-6`, read `usage.input_tokens`." }
+      - { id: a, text: "Recount samples with the new id, then use the new price" }
+      - { id: b, text: "Take last month's tokens, then use the new price" }
+      - { id: c, text: "Count the letters, divide by four, then use the new price" }
+      - { id: d, text: "Add 10% to last month's tokens, then use the new price" }
     correct: [a]
     explanation: |
-      Claude 4.7 и новее используют новый токенизатор, который "produces approximately 30% more
-      tokens for the same text", а Sonnet 4.6 - старый. Старые счётчики занизят объём. Эндпоинт
-      подсчёта "counts under the tokenizer of the `model` you pass", поэтому считать нужно с id
-      новой модели. Живые запросы к Sonnet 4.6 покажут в `usage` счёт старого токенизатора, то есть
-      то же заниженное число. Деление символов на четыре не учитывает
-      ни токенизатор, ни тип текста. Подсчёт бесплатный ("free to use"), хотя и даёт оценку.
-      Источник: Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Model pricing; Claude API, Token counting, https://platform.claude.com/docs/en/build-with-claude/token-counting, разделы Token counts on Claude Fable and Claude Mythos models и Pricing and rate limits
+      Другая модель может разрезать тот же текст на другое число токенов. Поэтому берут несколько
+      настоящих запросов и считают их токены с id новой модели. Число из старого счёта получено на
+      старой модели, и с новой ценой оно может дать неверную сумму. Запас в 10% взят наугад: разница
+      бывает и больше. А постоянного числа букв в токене нет, деление на четыре - тоже догадка.

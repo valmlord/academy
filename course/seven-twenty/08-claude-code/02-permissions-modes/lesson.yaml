@@ -1,40 +1,37 @@
 id: ccd-cc-permissions-modes
-title: "Режимы разрешений и правила permissions"
+title: "Режимы разрешений и правила permissions: Claude просит, программа решает"
 type: quiz
 outcomes:
-  - "Выбирает режим разрешений под сценарий по его назначению и предсказывает исход вызова инструмента по правилам permissions (deny > ask > allow независимо от уровня и точности правила, deny действует и в `bypassPermissions`, ограничения `defaultMode` по уровням, защищённые пути) и выбирает механизм, который запрет действительно обеспечивает, а не только просит (правило или хук вместо CLAUDE.md)."
-estimatedMinutes: 35
+  - "Предсказывает, что будет с вызовом инструмента: выполнится, потребует вопроса или будет отклонён, по правилам deny, ask, allow и по режиму разрешений; выбирает режим под задачу; вместо просьбы в CLAUDE.md выбирает запрет, который выполняет сама программа, и предсказывает, какой вызов он пропустит."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-cc-config-precedence
 sources:
-  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Domain 3, Claude Code Operation"
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5, Domain 3"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Choose a permission mode (таблица режимов, классификатор auto, acceptEdits, dontAsk, bypassPermissions, защищённые пути, стартовый режим)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Choose a permission mode (режимы, с какого начинается сессия, защищённые места)"
     url: https://code.claude.com/docs/en/permission-modes
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Configure permissions (порядок deny, ask, allow; синтаксис Bash, снимаемые обёртки и присваивания VAR=x, Read и Edit, MCP, WebFetch; правила, хуки и плагины; CLAUDE.md не меняет правила; Bash-правило не граница безопасности, PreToolUse и песочница)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Configure permissions (порядок deny, ask, allow; правила Bash и Edit; что правило не видит)"
     url: https://code.claude.com/docs/en/permissions
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: CLI reference (--permission-mode: manual как алиас default, claude --help показывает manual, оба значения работают)"
-    url: https://code.claude.com/docs/en/cli-reference
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Mods overview (мод как плагин с обработчиками событий внутри Claude Code, может одобрить вызов инструмента)"
-    url: https://code.claude.com/docs/en/plugins/mods/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: All settings (permissions.defaultMode: auto и bypassPermissions не действуют из project и local)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: All settings (permissions.defaultMode)"
     url: https://code.claude.com/docs/en/settings-reference
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Settings files and precedence (\"Yes, and don't ask again\" пишет allow в local)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Settings files and precedence (списки из разных файлов складываются, доверие к папке)"
     url: https://code.claude.com/docs/en/settings
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: How Claude remembers your project (CLAUDE.md не исполняемая конфигурация)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: How Claude remembers your project (CLAUDE.md не запрещает вызовы)"
     url: https://code.claude.com/docs/en/memory
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Run Claude Code programmatically (отклонённый вызов в claude -p)"
+    url: https://code.claude.com/docs/en/headless
+    checkedAt: "2026-12-24"
 checks:
   - id: permissions-modes-quiz
-    title: "Квиз: режимы по назначению, исход вызова, запрет, который исполняется"
+    title: "Квиз: пройдёт ли вызов и какой режим выбрать"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

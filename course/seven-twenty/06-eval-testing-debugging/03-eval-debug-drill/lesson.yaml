@@ -1,76 +1,70 @@
 id: ccd-eval-debug-drill
-title: "Тренировка по домену 4: обоснованное сравнение, смена модели, нестабильный вывод, смешанные пункты"
+title: "Тренировка по домену 4: мерить или чинить"
 type: quiz
 outcomes:
-  - "Для заявленной цели качества выбирает измеримый критерий успеха, тип грейдера (код, LLM, человек) и состав golden set и проверяет, что сам eval исправен (чистое окружение на каждый прогон, 0% как сигнал сломанной задачи)."
-  - "Выбирает, как откалибровать LLM-судью по человеческой разметке и как построить его рубрику и промпт."
-  - "Различает capability и regression evals и выбирает метрику и объём прогонов для вывода (pass@k, pass^k, стандартная ошибка, парное сравнение)."
-  - "По трассе или симптому называет failure mode, определяет слой (интеграция или вывод модели) и выбирает исправление причины, а не симптома."
-estimatedMinutes: 40
+  - "Для заявленной цели качества выбирает критерий, который можно проверить, вид проверяющего (код, модель-судья, человек) и состав набора примеров (golden set), а при странном результате находит поломку самой проверки."
+  - "Выбирает, как сверить модель-судью с оценками людей (калибровка) и какую рубрику ей дать."
+  - "Отличает проверку старых умений (regression eval) от проверки нового (capability eval), выбирает между pass@k и pass^k и решает, как проверить, что одна версия правда лучше другой."
+  - "По журналу запросов называет вид сбоя (failure mode), определяет, где причина: в вашем коде (интеграция) или в ответе модели, и выбирает исправление причины, а не симптома."
+estimatedMinutes: 35
 status: ready
 prerequisites:
   - ccd-failure-diagnosis
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Evaluation Design, Failure-Mode Diagnosis"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Define success criteria and build evaluations (грейдеры, edge cases)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define success criteria and build evaluations (проверка кодом, людьми и моделью)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checkedAt: "2026-12-23"
-  - title: "Anthropic: Demystifying evals for AI agents (несколько попыток, evals на каждое обновление модели, чистое окружение, 0% как сломанная задача, pass^k)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: Demystifying evals for AI agents (regression и capability evals, проверка при смене модели, чистое окружение, записи попыток, pass@k и pass^k)"
     url: https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
-    checkedAt: "2026-12-23"
-  - title: "Anthropic: A statistical approach to model evaluations (стандартная ошибка, кластеризация, парные разности, power analysis)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: A statistical approach to model evaluations (стандартная ошибка, кластеры, парные разности, power analysis)"
     url: https://www.anthropic.com/research/statistical-approach-to-model-evals
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Claude Opus 5.6 migration guide (подбирать effort на своих задачах, пересмотреть промпты, сравнить качество, стоимость и задержку)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Claude Opus 5.6 migration guide (пересмотреть инструкции и настройки при смене модели)"
     url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Effort (output_config.effort: все токены ответа, уровни low-max, поведенческий сигнал, а не бюджет)"
-    url: https://platform.claude.com/docs/en/build-with-claude/effort
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Glossary (temperature 0 не даёт полного детерминизма)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Glossary (даже при temperature 0 ответы могут различаться)"
     url: https://platform.claude.com/docs/en/about-claude/glossary
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Thinking configuration (sampling-параметры не принимаются в версии API 2026-10-21)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Thinking configuration (в версии API 2026-10-21 нет temperature)"
     url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Increase output consistency (structured outputs, примеры, retrieval)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Increase output consistency (structured outputs для JSON, примеры в инструкции)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Stop reasons and fallback (max_tokens, refusal, schema_enforcement_failed)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Stop reasons and fallback (max_tokens, refusal)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Refusals and fallback (отказ как HTTP 200, частичный вывод выбрасывается, отказы считать отдельно)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Refusals and fallback (отказ приходит с кодом 200, недописанный текст выбросить)"
     url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs (output_config.format, проверять stop reason до разбора)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Troubleshooting structured outputs (разбирать JSON только при end_turn; отказ важнее схемы, max_tokens, schema_enforcement_failed)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (нет schema_enforcement_failed, регистр enum и const не гарантирован)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Define tools (описание инструмента: когда использовать и когда нет)"
-    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Streaming refusals (отклонённый ход убрать из истории)"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Refusal responses (продолжение после отказа: убрать ход или другая модель)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Refusal responses (убрать отклонённую реплику или взять другую модель)"
     url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Reduce hallucinations (I don't know, цитаты, ссылки)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Streaming refusals (отказ посреди ответа, убрать отклонённую реплику из истории)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Structured outputs (схема ответа, редкие несовпадения со схемой)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Troubleshooting structured outputs (разбирать JSON только при end_turn, обрыв по max_tokens)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define tools (описание инструмента: когда нужен и когда нет)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Reduce hallucinations (разрешить \"не знаю\", цитаты)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
   - title: "Claude API: Context windows (context rot)"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-23"
-  - title: "Claude API reference: Create a Message (stateless multi-turn: история в каждом запросе)"
-    url: https://platform.claude.com/docs/en/api/messages/create
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Working with messages (API по умолчанию не хранит разговор, история уходит с каждым запросом)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-24"
 checks:
   - id: eval-debug-drill-quiz
     title: "Квиз: смешанные пункты домена 4"

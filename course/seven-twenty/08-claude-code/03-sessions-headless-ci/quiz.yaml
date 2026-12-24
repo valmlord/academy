@@ -1,194 +1,153 @@
 version: 1
 questions:
-  - id: cc-fork-experiment
+  - id: ccd-read-the-record
     type: single
     prompt: |
-      Yesterday's session `auth-refactor` holds a plan. The developer wants to try a risky
-      alternative from that point, and keep the original conversation unchanged so that he can
-      come back to it.
-
-      What should he run?
+      Скрипт кафе просит `claude -p` перевести меню и сохранить перевод в `menu_en.md`. До запуска
+      такого файла не было. Код выхода 0. В JSON после запуска: `is_error` равен `false`, в `result`
+      стоит "Soup, Salad, Tea", в `permission_denials` один вызов: `Write`, `menu_en.md`. Других
+      вызовов Claude не делал. Что с файлом?
     options:
-      - { id: a, text: "`claude --continue` and try the alternative in that conversation." }
-      - { id: b, text: "`/clear`, then paste the plan in and try the alternative from there." }
-      - { id: c, text: "`claude --resume auth-refactor` in a second terminal, the first left open." }
-      - { id: d, text: "`claude --resume auth-refactor --fork-session`, then try it there." }
-    correct: [d]
-    explanation: |
-      `--fork-session` при возобновлении создаёт "a new session ID instead of reusing the
-      original": новая ветка получает весь контекст, а исходная сессия остаётся как была.
-      `--continue` продолжает ту же сессию и дописывает в неё. Второй терминал с тем же
-      `--resume` не помогает: "both write to one transcript", и при следующем возобновлении
-      часть сообщений может пропасть. `/clear` начинает пустой разговор, и всё, кроме
-      вставленного плана, теряется.
-      Источник: Claude Code, CLI reference, https://code.claude.com/docs/en/cli-reference; Claude Code, Manage sessions, https://code.claude.com/docs/en/sessions; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
-
-  - id: cc-compact-vs-clear
-    type: multiple
-    prompt: |
-      Halfway through a long refactor, the context is nearly full. After the refactor the
-      developer will fix an unrelated bug.
-
-      Which steps fit? Select TWO.
-    options:
-      - { id: a, text: "Run `/context` now; it frees space by dropping the largest items." }
-      - { id: b, text: "Run `/compact` now, saying what to keep, and go on with the refactor." }
-      - { id: c, text: "Run `/clear` now and carry on with the refactor in the same window." }
-      - { id: d, text: "Run `/clear` once the refactor is done, before the unrelated bug." }
-    correct: [b, d]
-    explanation: |
-      `/compact [instructions]` - "Free up context by summarizing the conversation so far": задача
-      та же, контекст сжимается, а в инструкции можно сказать, что сохранить. `/clear` -
-      "Start a new conversation with empty context", это граница между задачами: посреди
-      рефакторинга он выбросит всё, что уже известно, а перед несвязанным багом как раз нужен.
-      `/context` только показывает расход: "Visualize current context usage", он ничего не
-      освобождает.
-      Источник: Claude Code, Commands, https://code.claude.com/docs/en/commands; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
-
-  - id: cc-rewind-bash
-    type: single
-    prompt: |
-      In one turn Claude edited `api.ts` and `db.ts` with the Edit tool. It also ran `sed -i`
-      through Bash on three config files that Claude never edited with its file tools in this
-      conversation. The developer runs `/rewind` to the checkpoint before that turn and
-      restores code.
-
-      What happens?
-    options:
-      - { id: a, text: "`api.ts` and `db.ts` come back; the three `sed` files stay as is." }
-      - { id: b, text: "All five files return to the state they had at the chosen checkpoint." }
-      - { id: c, text: "No file changes, because `/rewind` only ever restores the conversation." }
-      - { id: d, text: "`/rewind` refuses, because a Bash command ran after the checkpoint." }
-    correct: [a]
-    explanation: |
-      Checkpoints отслеживают правки файловых инструментов Claude. "A file that only Bash
-      commands changed isn't tracked and stays as it is", такой файл возвращают через систему
-      контроля версий. Если бы Claude раньше правил эти файлы своими инструментами, откат
-      затронул бы и Bash-изменения: "Once Claude has edited a file with its file editing tools
-      in your conversation, `/rewind` undoes changes that Bash commands make to that file
-      afterward". `/rewind` умеет восстанавливать код, разговор или и то и другое, и Bash-команда
-      после checkpoint его не блокирует.
-      Источник: Claude Code, Checkpointing, https://code.claude.com/docs/en/checkpointing
-
-  - id: cc-stream-resume
-    type: single
-    prompt: |
-      Several scripts run `claude -p` in parallel in the same directory with
-      `--output-format stream-json --verbose`. One script must show Claude's reply token by
-      token as it is generated, and later continue that same conversation in a new
-      `claude -p` call.
-
-      What does it add to the first call, and how does the next call continue?
-    options:
-      - { id: a, text: "No flag; the next call runs `claude -p --continue` in the same directory." }
-      - { id: b, text: "`--json-schema` with a `tokens` field; the next call runs `claude -p --continue`." }
-      - { id: c, text: "`--include-partial-messages`; the next call uses `--resume <session_id>`." }
-      - { id: d, text: "`--include-partial-messages`; the next call runs `claude -p --continue`." }
-    correct: [c]
-    explanation: |
-      "Use `--output-format stream-json` with `--verbose` and `--include-partial-messages` to
-      receive tokens as they're generated": без последнего флага в потоке нет событий с
-      токенами. `--json-schema` задаёт форму итогового ответа в `structured_output` и потоковой
-      выдачи не даёт. Для продолжения нужен id именно этой сессии: итоговое сообщение `result`
-      "holds any final response text, the running cost total, and session metadata", включая
-      `session_id`, который передают в `--resume`. `--continue` берёт "the most recent
-      conversation in the current directory", а при параллельных запусках это может быть
-      сессия другого скрипта.
-      Источник: Claude Code, Run Claude Code programmatically, https://code.claude.com/docs/en/headless; Claude Code, CLI reference, https://code.claude.com/docs/en/cli-reference; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
-
-  - id: cc-restrict-tools
-    type: multiple
-    prompt: |
-      A CI review job must let Claude use only Read, Grep and Glob: no Bash, no Edit, and none
-      of the MCP tools from the repository's `.mcp.json`.
-
-      Which flags together achieve this? Select TWO.
-    options:
-      - { id: a, text: "`--allowedTools \"Read,Grep,Glob\"` so only these three tools are available." }
-      - { id: b, text: "`--permission-mode plan`, so Claude can read but can't run or change anything at all." }
-      - { id: c, text: "`--tools \"Read,Grep,Glob\"`, which limits the built-in tools to these three." }
-      - { id: d, text: "`--disallowedTools \"mcp__*\"`, which removes every MCP tool from the session." }
-    correct: [c, d]
-    explanation: |
-      `--tools` ограничивает набор встроенных инструментов, но "The flag doesn't affect MCP
-      tools; to deny those too, use `--disallowedTools "mcp__*"`". Поэтому нужны оба флага.
-      `--allowedTools` только снимает вопросы для перечисленных инструментов и ничего не
-      убирает: "To restrict which tools are available, use `--tools` instead". Режим `plan` не
-      удаляет инструменты, пропускает "classifier-approved commands when auto mode is
-      available", а "a shell command that runs during planning can change your files".
-      Источник: Claude Code, CLI reference, https://code.claude.com/docs/en/cli-reference; Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes
-
-  - id: cc-ci-dontask
-    type: single
-    prompt: |
-      A nightly job runs `claude -p ... --allowedTools "Bash(npm test *)" "Edit"`. The
-      requirements:
-
-      - only the listed tools, and actions that need no approval, may run;
-      - nothing may be approved by a classifier or by a broader mode;
-      - the run must stop after a bounded number of agent turns.
-
-      No hooks or plugins are installed. What do you add?
-    options:
-      - { id: a, text: "`--permission-mode auto --max-turns 30`." }
-      - { id: b, text: "`--permission-mode dontAsk --max-turns 30`." }
-      - { id: c, text: "`--permission-mode dontAsk --max-budget-usd 5`." }
-      - { id: d, text: "`--permission-mode acceptEdits --max-turns 30`." }
+      - { id: a, text: "Он записан: `is_error` равен `false`" }
+      - { id: b, text: "Его нет: вызов `Write` не пропустили" }
+      - { id: c, text: "Он записан: перевод виден в `result`" }
+      - { id: d, text: "Он появится, когда кто-нибудь разрешит `Write`" }
     correct: [b]
     explanation: |
-      В `dontAsk` выполняются чтение, действия без одобрения и заранее разрешённые инструменты,
-      а "anything that would prompt is denied". Назначение режима в таблице - "Locked-down CI
-      and scripts". Флаг задаёт явный режим для CI и не зависит от встроенного режима по
-      умолчанию. В `auto` фоновый классификатор одобряет действия сверх списка, в
-      `acceptEdits` сам режим пропускает файловые команды вроде `mkdir` и `mv`. Предел ходов
-      задаёт `--max-turns` (только print mode, "No limit by default"). `--max-budget-usd`
-      ограничивает деньги, а не ходы, и "Spend can pass the cap".
-      Источник: Claude Code, Choose a permission mode, https://code.claude.com/docs/en/permission-modes; Claude Code, Run Claude Code programmatically, https://code.claude.com/docs/en/headless; Claude Code, CLI reference, https://code.claude.com/docs/en/cli-reference; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+      В `permission_denials` попадают отклонённые вызовы. Единственная попытка записать файл там,
+      значит, файла нет. `is_error: false` и код 0 говорят только о том, что запуск закончился без
+      сбоя. В `result` лежит текст ответа: перевод Claude сделал, но на диск он не попал. Разрешать
+      уже поздно, запуск закончен.
 
-  - id: cc-action-migration
+  - id: ccd-tool-given-not-allowed
     type: single
     prompt: |
-      A beta workflow uses `direct_prompt`, `max_turns: 10` and
-      `custom_instructions: "Follow docs/STYLE.md"`. It is being moved to
-      `anthropics/claude-code-action@v1` and will use `prompt` for the task. Claude must keep
-      the default system prompt with its tool guidance.
-
-      Which other setting completes the migration?
+      Задача в CI просит Claude дописать строку в готовый файл `CHANGELOG.md`. Запуск такой:
+      `claude -p "..." --tools "Read,Edit"`. Правил в настройках нет, режим не указан. Код выхода 0,
+      Claude пытался вызвать `Edit`, но файл не изменился. Чего не хватает?
     options:
-      - { id: a, text: "`claude_args: --max-turns 10 --system-prompt \"Follow docs/STYLE.md\"`." }
-      - { id: b, text: "`max_turns: 10` and `claude_args: --append-system-prompt \"Follow docs/STYLE.md\"`." }
-      - { id: c, text: "`custom_instructions: \"Follow docs/STYLE.md\"` and `claude_args: --max-turns 10`." }
-      - { id: d, text: "`claude_args: --max-turns 10 --append-system-prompt \"Follow docs/STYLE.md\"`." }
+      - { id: a, text: "Флага `--allowedTools \"Edit\"`" }
+      - { id: b, text: "Инструмента `Write` в списке `--tools`" }
+      - { id: c, text: "Слов \"разрешаю менять файл\" в просьбе" }
+      - { id: d, text: "Флага `--permission-mode dontAsk`" }
+    correct: [a]
+    explanation: |
+      `--tools` решает, какие встроенные инструменты есть у Claude, но ничего не разрешает.
+      Разрешение даёт `--allowedTools`. Если добавить в список `Write`, инструментов станет больше,
+      а разрешения так и не будет. Слова в просьбе читает модель, программа по ним вызовы не
+      пропускает. Режим `dontAsk` звучит как "можно не спрашивать", но без правила он отклонит тот
+      же `Edit`.
+      Источник: Claude Code, CLI reference.
+
+  - id: ccd-more-steps-than-limit
+    type: single
+    prompt: |
+      Скрипт запускает `claude -p` с флагами `--max-turns 5 --output-format json`. На задачу нужно
+      ходов десять, и после пятого Claude всё ещё просит инструмент. Что получит скрипт?
+    options:
+      - { id: a, text: "Код 0 и часть ответа" }
+      - { id: b, text: "Ничего: запуск ждёт, пока лимит поднимут" }
+      - { id: c, text: "Код 1 и запись без итогового ответа" }
+      - { id: d, text: "Код 0 и полный ответ, лимит сверят в конце" }
+    correct: [c]
+    explanation: |
+      На лимите запуск останавливается: код выхода 1, в записи `is_error: true`, а поля `result`
+      нет. Поэтому скрипт с `|| exit 1` здесь остановится и не примет работу за готовую. Ответа по
+      сделанной части Claude Code не собирает. Ждать он тоже не станет, лимит задан на весь запуск.
+      И проверяют его по ходу работы, а не в конце.
+      Источник: Claude Code, CLI reference.
+
+  - id: ccd-watch-long-run
+    type: single
+    prompt: |
+      Большая проверка кода идёт минут двадцать. Бот должен писать в чат команды, что Claude делает
+      прямо сейчас, а в конце взять из вывода id разговора. Как запустить `claude -p`?
+    options:
+      - { id: a, text: "С `--output-format json`" }
+      - { id: b, text: "С `--output-format json --verbose`" }
+      - { id: c, text: "С `--output-format text --verbose`" }
+      - { id: d, text: "С `--output-format stream-json --verbose`" }
     correct: [d]
     explanation: |
-      Список миграции на v1: "Replace `direct_prompt` with `prompt`"; "Move CLI options such
-      as `max_turns` and `model` into `claude_args`. `custom_instructions` has no same-name
-      flag and becomes `--append-system-prompt`". Отдельных входов `max_turns` и
-      `custom_instructions` в v1 нет. `--system-prompt` не подходит по условию: он заменяет
-      системный промпт целиком, а "Replacing drops all of the default prompt, including tool
-      guidance and safety instructions". `--append-system-prompt` дописывает текст и оставляет
-      промпт по умолчанию.
-      Источник: Claude Code GitHub Actions, https://code.claude.com/docs/en/github-actions; Claude Code, CLI reference, https://code.claude.com/docs/en/cli-reference
+      `stream-json` печатает по одной строке JSON, пока идёт работа, а в конце отдаёт запись о
+      запуске с типом `result`, где есть id разговора. Формат `json` тоже даёт id, но печатает всё
+      один раз, в конце. С `--verbose` он выведет больше подробностей, только опять в конце. `text`
+      тоже ждёт конца работы, и id в нём нет.
+      Источник: Claude Code, Run Claude Code programmatically.
 
-  - id: cc-print-untrusted
+  - id: ccd-what-to-save
+    type: single
+    prompt: |
+      Вечером вы спросили через `claude -p` о ценах. Ночью в той же папке скрипт запустил
+      `claude -p` с вопросом об остатках на складе. Утром вы пишете:
+      `claude -p "А что со скидками?" --continue`. Какой разговор продолжится?
+    options:
+      - { id: a, text: "О ценах: ночной разговор начал скрипт, а не вы" }
+      - { id: b, text: "Об остатках: в этой папке он последний" }
+      - { id: c, text: "Оба: Claude Code сложит их в один" }
+      - { id: d, text: "Никакой: `-p` всегда начинает новый" }
+    correct: [b]
+    explanation: |
+      `--continue` берёт последний разговор в папке, а последним был ночной, об остатках. Кто его
+      начал, вы или скрипт, неважно. Два разговора Claude Code не склеивает. Новый `claude -p`
+      начинает, если такого флага нет. Чтобы вернуться к ценам, нужен `--resume` и id вечернего
+      разговора, поэтому его стоит сохранять.
+
+  - id: ccd-try-another-letter
+    type: single
+    prompt: |
+      Вчера вы с Claude согласовали письмо клиентам, id разговора у вас записан. После этого в той
+      же папке вы вели ещё два разговора о другом. Сегодня хочется попробовать смелый вариант
+      письма, а вчерашний разговор о нём оставить таким, как есть. Как запустить `claude`?
+    options:
+      - { id: a, text: "С `--resume <id> --fork-session`" }
+      - { id: b, text: "С `--resume <id>`" }
+      - { id: c, text: "С `--continue --fork-session`" }
+      - { id: d, text: "С `--continue`" }
+    correct: [a]
+    explanation: |
+      `--resume` поднимает разговор о письме, а `--fork-session` продолжает его под новым id. Claude
+      помнит письмо, а старый разговор не меняется. С одним `--resume` смелый вариант допишется
+      прямо туда. `--continue` берёт последний разговор в папке, а он уже о другом. Копия через
+      `--fork-session` тут не поможет: это будет копия не того разговора.
+      Источник: Claude Code, Manage sessions.
+
+  - id: ccd-compact-or-clear
     type: multiple
     prompt: |
-      A CI job clones a repository that nobody has opened in Claude Code and runs
-      `claude -p "summarise open TODOs"` in it, without `--bare`.
-
-      Which of these happen? Select TWO.
+      Вы пишете с Claude руководство для новых сотрудников. Готова половина, разговор стал очень
+      длинным. Чтобы дописать, Claude должен помнить в общих чертах, о чём вы говорили, дословно не
+      нужно. Потом вы займётесь ошибкой в форме оплаты, с руководством она не связана. Какие шаги
+      подойдут? Выберите два верных варианта.
     options:
-      - { id: a, text: "Hooks in the repo's `.claude/settings.json` run during the job." }
-      - { id: b, text: "MCP servers listed in the repo's `.mcp.json` connect for the job." }
-      - { id: c, text: "The repo's `permissions.allow` rules apply as they would in a trusted folder." }
-      - { id: d, text: "Nothing from the repo's config loads until someone accepts a trust prompt." }
-    correct: [a, b]
+      - { id: a, text: "Сейчас выполнить `/clear`" }
+      - { id: b, text: "Сейчас выполнить `/compact`" }
+      - { id: c, text: "Перед ошибкой выполнить `/clear`" }
+      - { id: d, text: "Сейчас вернуться через `/rewind` к началу" }
+    correct: [b, c]
     explanation: |
-      "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json`
-      and connects the MCP servers in its `.mcp.json`, even in a folder you've never trusted."
-      Диалога доверия в `-p` нет ("You see no workspace trust dialog"), так что хуки и MCP
-      ничего не ждут. А вот `permissions.allow` из общего файла проекта ждёт доверия:
-      такие правила "apply only after each teammate trusts the folder", поэтому в
-      недоверенной папке они не действуют. Пропустить хуки и MCP проекта можно флагом
-      `--bare`.
-      Источник: Claude Code, Run Claude Code programmatically, https://code.claude.com/docs/en/headless; Claude Code, Settings files and precedence, https://code.claude.com/docs/en/settings
+      `/compact` заменяет длинный разговор кратким пересказом. Подробности могут пропасть, но здесь
+      хватит общих черт. Для ошибки в оплате старый разговор не нужен, `/clear` начнёт новый. Если
+      выполнить `/clear` уже сейчас, Claude забудет о первой половине всё. Возврат к началу через
+      `/rewind` тоже сделает разговор коротким, но всё, о чём вы говорили после, из него уйдёт.
+      Источник: Claude Code, Commands.
+
+  - id: ccd-before-mass-command
+    type: single
+    prompt: |
+      Claude собирается заменить старый адрес сайта в 300 файлах одной командой `sed`. Раньше он эти
+      файлы не трогал. Разработчик соглашается и думает: "Не понравится, вернусь к сообщению до
+      замены через `/rewind`". Команда прошла, результат не понравился, и он так и сделал. Что с
+      файлами?
+    options:
+      - { id: a, text: "Во всех 300 снова старый адрес, как до замены" }
+      - { id: b, text: "Они стали такими, как в коммите, сделанном последним перед заменой" }
+      - { id: c, text: "Во всех 300 остался новый адрес, но разговор вернулся назад" }
+      - { id: d, text: "Старый адрес вернулся, пока открыта сессия" }
+    correct: [c]
+    explanation: |
+      `/rewind` возвращает файлы, которые Claude правил своим инструментом. Здесь их меняла только
+      команда, поэтому разговор вернулся назад, а файлы нет. Открыта ли сессия, неважно: команду
+      `/rewind` не отменяет и в ней. К последнему коммиту он тоже не обращается. Перед такой заменой
+      стоит сделать коммит, тогда файлы можно вернуть через git.
+      Источник: Claude Code, Checkpointing.

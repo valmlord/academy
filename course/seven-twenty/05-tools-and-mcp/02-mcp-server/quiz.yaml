@@ -3,158 +3,104 @@ questions:
   - id: ccd-mcp-stdout-cache-warmed
     type: single
     prompt: |
-      A stdio MCP server prints "cache warmed" with `print()` when it starts. The client reports
-      a parse error and drops the server before any tool is listed.
-
-      What should the developer change?
+      MCP-сервер на stdio при запуске выполняет `print("cache warmed")`. Клиент сразу отключается. Что
+      исправить?
     options:
-      - id: a
-        text: "Prefix every log line with `#`, so that clients know to skip it."
-      - id: b
-        text: "Write the log line to stderr and keep stdout for MCP messages only."
-      - id: c
-        text: "Wrap the log line in a JSON object, so that it parses like the rest."
-      - id: d
-        text: "Print the log line only after the server has answered its first request."
+      - { id: a, text: "Начинать такие строки с символа `#`" }
+      - { id: b, text: "Писать такие строки в stderr" }
+      - { id: c, text: "Печатать их как JSON: `{\"log\": \"cache warmed\"}`" }
+      - { id: d, text: "Печатать их после первого ответа" }
     correct: [b]
     explanation: |
-      В транспорте stdio "The server MUST NOT write anything to its stdout that is not a valid
-      MCP message", а для логов есть stderr: сервер "MAY write UTF-8 strings to its standard
-      error (stderr) for any logging purposes". Префикс `#` не делает строку сообщением MCP.
-      JSON-объект без `jsonrpc`, `method` или `id` - тоже не сообщение JSON-RPC. Запрет на мусор
-      в stdout действует всё время работы, а не только до первого ответа. Правило одинаково в
-      ревизиях 2025-11-25 и 2026-07-28.
-      Источник: MCP Specification 2026-07-28, stdio transport, https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio; MCP Specification 2025-11-25, Transports, https://modelcontextprotocol.io/specification/2025-11-25/basic/transports, раздел stdio
+      В stdout клиент ждёт только сообщения MCP, а заметки для людей пишут в stderr. Символ `#` не
+      сделает строку сообщением. Строка с `log` - правильный JSON, но всё равно не сообщение MCP:
+      клиент не поймёт, что с ней делать. После первого ответа правило то же, лишней строке в stdout
+      не место до самого конца работы.
+      Источник: MCP Specification, stdio transport.
 
   - id: ccd-mcp-booking-error-kinds
     type: multiple
     prompt: |
-      The maintainer of a room-booking MCP server goes through the ways a `tools/call` request
-      can fail and decides, failure by failure, how to report each one so that the model can
-      correct itself.
-
-      Which TWO failures should come back as a tool result with `isError: true`? Select TWO.
+      MCP-сервер бронирует комнаты. Какие сбои он должен вернуть результатом с `isError: true`?
+      Выберите два верных варианта.
     options:
-      - id: a
-        text: "The `date` argument is in the wrong format, for example `12/03` instead of `2026-03-12`."
-      - id: b
-        text: "The request names a tool, `book_rooms`, that this server does not define."
-      - id: c
-        text: "The booking breaks a business rule: the room has no free seats at that time."
-      - id: d
-        text: "The request uses a method name that the server does not implement at all."
+      - { id: a, text: "Дата пришла как \"12/03\", а нужна \"2026-03-12\"" }
+      - { id: b, text: "Вызван инструмент `book_rooms`, которого на сервере нет" }
+      - { id: c, text: "Комната на это время уже занята" }
+      - { id: d, text: "Пришёл запрос `rooms/open`, такого метода сервер не знает" }
     correct: [a, c]
     explanation: |
-      В MCP два механизма ошибок. Tool execution errors возвращаются результатом с
-      `isError: true`: сбои API, ошибки проверки входа ("date in wrong format, value out of
-      range") и нарушения бизнес-правил. В них есть то, по чему модель может исправиться, и
-      "Clients SHOULD provide tool execution errors to language models to enable
-      self-correction". Неизвестный инструмент и неизвестный метод - protocol errors, обычные
-      ошибки JSON-RPC: для неизвестного инструмента пример в спецификации -32602 "Unknown tool",
-      для неизвестного метода код -32601. Деление одинаково в ревизиях 2025-11-25 и 2026-07-28.
-      Источник: MCP Specification 2026-07-28, Tools, https://modelcontextprotocol.io/specification/2026-07-28/server/tools, раздел Error Handling; MCP Specification 2025-11-25, Tools, https://modelcontextprotocol.io/specification/2025-11-25/server/tools, раздел Error Handling
+      Результат с `isError: true` клиент покажет модели, и она сможет исправиться: написать дату иначе
+      или выбрать другое время. С инструментом, которого нет, и с неизвестным методом иначе: клиент
+      попросил то, чего на сервере не существует. На это сервер отвечает не результатом, а полем
+      `error` с кодом.
+      Источник: MCP Specification, Tools.
 
-  - id: ccd-mcp-incident-template-prompt
+  - id: ccd-mcp-complaint-template-prompt
     type: single
     prompt: |
-      A team wants users of its MCP client to pick a "draft incident report" template from a
-      menu, fill in the details and send it. The template lives on the team's MCP server.
-
-      Which server primitive fits?
+      Оператор магазина нажимает в меню чата "Ответить на жалобу". MCP-сервер присылает текст запроса, и
+      он появляется в чате. Чем этот текст должен быть для сервера?
     options:
-      - id: a
-        text: "A tool that the model calls when the conversation turns to incidents."
-      - id: b
-        text: "A resource that the client application attaches to the conversation."
-      - id: c
-        text: "A tool whose description tells the model to offer the template on incidents."
-      - id: d
-        text: "A prompt, which the user picks and invokes, for example from a menu."
-    correct: [d]
+      - { id: a, text: "Инструментом" }
+      - { id: b, text: "Ресурсом" }
+      - { id: c, text: "Заготовкой" }
+      - { id: d, text: "Уведомлением" }
+    correct: [c]
     explanation: |
-      У трёх примитивов сервера разный хозяин. Prompts - "User-controlled", "Interactive
-      templates invoked by user choice", примеры: slash commands и пункты меню. Resources -
-      "Application-controlled": данные, которые прикрепляет клиентское приложение. Tools -
-      "Model-controlled": их вызывает модель. Инструмент, описание которого просит модель
-      предлагать шаблон, всё равно остаётся под управлением модели и не даёт пункта в меню.
-      Источник: MCP Specification 2026-07-28, Server overview, https://modelcontextprotocol.io/specification/2026-07-28/server/index; MCP Specification 2025-11-25, Server overview, https://modelcontextprotocol.io/specification/2025-11-25/server
+      Спросите, кто решает. Здесь решает человек: он открывает меню и нажимает на строку. Это заготовка,
+      по-английски prompt. Инструмент выбрала бы модель. Ресурс - тоже данные с сервера, но его
+      приложила бы к чату сама программа. А уведомление - строка без `id`, на неё не отвечают.
+      Источник: MCP Specification, Server overview.
 
   - id: ccd-mcp-project-files-resources
     type: single
     prompt: |
-      In an IDE client, the application decides which project files to attach to the
-      conversation as context. The model should not be the one to trigger that.
-
-      How should the server expose the files?
+      Редактор кода подключён к MCP-серверу с файлами проекта. Какие из них приложить к разговору,
+      решает сам редактор. Чем файлы должны быть для сервера?
     options:
-      - id: a
-        text: "As resources, which the client application attaches and manages."
-      - id: b
-        text: "As tools, one per file, which the model calls when it wants a file."
-      - id: c
-        text: "As prompts, which the user picks from a menu before each request."
-      - id: d
-        text: "As one tool that returns every project file in a single result."
+      - { id: a, text: "Ресурсами" }
+      - { id: b, text: "Инструментами" }
+      - { id: c, text: "Заготовками" }
+      - { id: d, text: "Уведомлениями" }
     correct: [a]
     explanation: |
-      Resources - "Application-controlled", "Contextual data attached and managed by the
-      client", пример в спецификации - содержимое файлов и история git. Инструменты (по одному
-      на файл или один на все) вызывает модель, а по условию решает приложение. Prompts
-      выбирает пользователь, а не приложение.
-      Источник: MCP Specification 2026-07-28, Server overview, https://modelcontextprotocol.io/specification/2026-07-28/server/index; MCP Specification 2025-11-25, Server overview, https://modelcontextprotocol.io/specification/2025-11-25/server
+      Решает программа, а не модель и не человек. Для этого есть ресурсы, по-английски resources:
+      программа сама прикладывает их к чату. Инструмент выбирает модель, заготовку - человек. А
+      уведомление - строка, на которую не отвечают, файл за ней не придёт.
+      Источник: MCP Specification, Server overview.
 
   - id: ccd-mcp-message-without-id
     type: single
     prompt: |
-      A stdio server's log shows that the client sent a message with `"jsonrpc": "2.0"`, a
-      `method` and `params`, and no `id` key at all. The developer decides what the server
-      writes to stdout in reply.
-
-      What should the server write?
+      Сервер прочитал строку `{"jsonrpc": "2.0", "method": "cache/clear"}`. Такого метода он не знает.
+      Что он должен написать в stdout?
     options:
-      - id: a
-        text: "A response with an empty `result` object and `id` set to null, to confirm it arrived."
-      - id: b
-        text: "An error response with code -32600 Invalid Request, because there is no id."
-      - id: c
-        text: "Nothing at all: process the message if it is relevant and send no response."
-      - id: d
-        text: "An error response with code -32601 if the server does not know the method."
-    correct: [c]
+      - { id: a, text: "Ошибку \"нет такого метода\" с `\"id\": null`" }
+      - { id: b, text: "Пустой результат с `\"id\": null`" }
+      - { id: c, text: "Результат с `isError: true` для модели" }
+      - { id: d, text: "Ничего, он читает следующую строку" }
+    correct: [d]
     explanation: |
-      Сообщение без `id` - уведомление: "Notifications MUST NOT include an ID", и "The receiver
-      MUST NOT send a response". Это верно для любого метода, в том числе неизвестного, так что
-      и -32601 отправлять нельзя. JSON-RPC 2.0 (раздел 4.1) говорит то же: на уведомление
-      сервер не отвечает. Ответ с `id: null` ломает и это правило, и правило MCP, что id запроса
-      не бывает null. Правила одинаковы в ревизиях 2025-11-25 и 2026-07-28.
-      Источник: MCP Specification 2026-07-28, Overview, https://modelcontextprotocol.io/specification/2026-07-28/basic/index, раздел Notifications; MCP Specification 2025-11-25, Overview, https://modelcontextprotocol.io/specification/2025-11-25/basic, раздел Notifications; JSON-RPC 2.0 Specification, https://www.jsonrpc.org/specification, раздел 4.1 Notification
+      В строке нет `id`, значит, это уведомление, и отвечать на него нельзя. Знает сервер такой метод
+      или нет, уже неважно. Поэтому не подходит ни ошибка, ни пустой результат, ни `isError`. А
+      `"id": null` не спасает: клиент не присылал номера и ответа не ждёт.
+      Источник: MCP Specification, Overview.
 
-  - id: ccd-mcp-forecast-structured
-    type: multiple
+  - id: ccd-mcp-tool-not-listed
+    type: single
     prompt: |
-      A `get_forecast` tool gains an `outputSchema`, so that a dashboard client can read the
-      forecast fields directly. Older clients still read only `content`.
-
-      Which TWO should a successful result of this tool include? Select TWO.
+      В MCP-сервер добавили инструмент `cancel_booking`. Если послать `tools/call` из терминала, бронь
+      отменяется. Но в чате модель говорит, что отменять брони не умеет. Что, скорее всего, забыли?
     options:
-      - id: a
-        text: "Only `structuredContent`, with an empty `content` array, so the data is not sent twice."
-      - id: b
-        text: "`structuredContent` holding an object that conforms to the tool's `outputSchema`."
-      - id: c
-        text: "`structuredContent` holding the whole forecast as a single JSON-encoded string."
-      - id: d
-        text: "The same JSON, serialized, in a text content block inside `content`."
-    correct: [b, d]
+      - { id: a, text: "Объявить `cancel_booking` ещё и ресурсом" }
+      - { id: b, text: "Добавить `cancel_booking` в ответ на `tools/list`" }
+      - { id: c, text: "Напечатать имя `cancel_booking` в stderr при запуске" }
+      - { id: d, text: "Вернуть `isError: false` в ответе `cancel_booking`" }
+    correct: [b]
     explanation: |
-      Если у инструмента есть `outputSchema`, то "Servers MUST provide structured results that
-      conform to this schema": это `structuredContent`. Для старых клиентов спецификация просит
-      (SHOULD, не MUST) продублировать данные: "For backwards compatibility, a tool that returns
-      structured content SHOULD also return the serialized JSON in a TextContent block". Пустой
-      `content` оставит старых клиентов без данных. Прогноз, закодированный в одну JSON-строку,
-      не соответствует объектной `outputSchema` и нарушает MUST: в `structuredContent` кладут
-      сам JSON-объект, а сериализованная строка нужна только в текстовом блоке. В спецификации
-      есть пример `list_users` с кратким описанием в тексте вместо JSON; он отходит от SHOULD,
-      а нормативное правило - сериализованный JSON, его и проверяет вопрос. Оба правила есть в
-      ревизиях 2025-11-25 и 2026-07-28.
-      Источник: MCP Specification 2026-07-28, Tools, https://modelcontextprotocol.io/specification/2026-07-28/server/tools, разделы Structured Content и Output Schema; MCP Specification 2025-11-25, Tools, https://modelcontextprotocol.io/specification/2025-11-25/server/tools, разделы Structured Content и Output Schema
+      Об инструментах модель узнаёт из ответа на `tools/list`. Чего там нет, того для неё не
+      существует, даже если вызов из терминала работает. Ресурс прикладывает к разговору программа, и
+      вызвать его модель не может. В stderr пишут для людей. А `isError` стоит в ответе на вызов,
+      до которого в чате дело не дошло.
+      Источник: MCP Specification, Tools.
