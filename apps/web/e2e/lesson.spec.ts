@@ -1247,12 +1247,12 @@ for (const { name, splitter, presets, growKey, min, max, grow, share } of SPLIT_
       Math.abs((await splitValue(handle)) - start),
       "a 4 px press is a drag, which moves by less than one percent",
     ).toBeLessThanOrEqual(1);
-    await startOver("the 100 px drag");
+    await startOver("the 60 px drag");
     const shareBefore = share(await workspaceBoxes(page));
-    await pressHandle(handle, grow(100));
+    await pressHandle(handle, grow(60));
     const dragged = await splitValue(handle);
-    expect(dragged, "a 100 px drag grows the region").toBeGreaterThan(start);
-    expect(presets, `a 100 px drag gives no preset (${dragged})`).not.toContain(dragged);
+    expect(dragged, "a 60 px drag grows the region").toBeGreaterThan(start);
+    expect(presets, `a 60 px drag gives no preset (${dragged})`).not.toContain(dragged);
     expect(share(await workspaceBoxes(page)), "the region grew").toBeGreaterThan(shareBefore);
     await pressHandle(handle);
     expect(await splitValue(handle), "a click after a drag").toBe(start);
