@@ -1,10 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import { moduleNavigationLabel, stepTitle } from "../lib/copy";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { brandName, moduleNavigationLabel, stepNextLabel, stepTitle } from "../lib/copy";
 import { hasStep, type LessonStep } from "../lib/lesson-steps/steps";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { repoLessons } from "./course";
-import { createConfirmedUser, trackLoadFailures, useOwnBucket } from "./fixtures";
+import { createConfirmedUser, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { openRailModuleDialog } from "./module-dialog";
 import {
   attachCount,
@@ -80,23 +80,47 @@ async function sidewaysScrolls(page: Page): Promise<string[]> {
   return found;
 }
 
-test("SR-focus: Esc after the window crossed the rail breakpoint focuses the module row drawn now", async ({
+// The rail follows main; on the practice step the row in main is a navigation of the same name.
+function railRow(page: Page): Locator {
+  return page.locator('main + nav [data-rail-trigger="module"]');
+}
+
+for (const step of ["theory", "practice"] as const) {
+  test(`SR-focus: Esc after the window crossed the rail breakpoint on the ${step} step focuses the module row drawn now`, async ({
+    page,
+  }) => {
+    await signUp(page);
+    await page.setViewportSize({ width: 768, height: HEIGHT });
+    await openStep(page, step);
+    const dialog = await openRailModuleDialog(page);
+
+    await page.setViewportSize({ width: 1280, height: HEIGHT });
+    await expect(railRow(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await expect(dialog).toBeHidden();
+    await expect(railRow(page)).toBeFocused();
+  });
+}
+
+test("SR-f6: below the rail breakpoint F6 goes from the top bar to the controls drawn above the workspace", async ({
   page,
 }) => {
   await signUp(page);
-  await page.setViewportSize({ width: 768, height: HEIGHT });
-  await openStep(page, "theory");
-  const dialog = await openRailModuleDialog(page);
+  await page.setViewportSize({ width: 1024, height: HEIGHT });
+  await openStep(page, "practice");
+  const brand = page.getByRole("link", { name: brandName });
+  await waitForHydration(brand, "practice hydrated before F6");
+  await brand.focus();
 
-  await page.setViewportSize({ width: 1280, height: HEIGHT });
-  const railRow = page
-    .getByRole("navigation", { name: moduleNavigationLabel, includeHidden: true })
-    .locator('[data-rail-trigger="module"]');
-  await expect(railRow).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("F6");
 
-  await expect(dialog).toBeHidden();
-  await expect(railRow).toBeFocused();
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("navigation", { name: moduleNavigationLabel })
+      .getByRole("link", { name: stepNextLabel, exact: true }),
+  ).toBeFocused();
 });
 
 for (const step of STEPS) {

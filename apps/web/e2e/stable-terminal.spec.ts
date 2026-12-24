@@ -61,7 +61,7 @@ test("E-stable: hiding, showing and covering parts of the page sends the shell n
   // A ticket renewal attaches again and sends the size with it, so a red step with a changed count is the renewal's.
   const attached = attachCount(page);
 
-  const violations = await hidingViolations(page);
+  const violations = await hidingViolations(page, lesson.view.title);
 
   expect(
     { violations, attached: attachCount(page) },
