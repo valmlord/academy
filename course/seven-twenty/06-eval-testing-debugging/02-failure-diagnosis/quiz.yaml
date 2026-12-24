@@ -1,186 +1,163 @@
 version: 1
 questions:
-  - id: ccd-silent-truncation
+  - id: ccd-gift-budget
     type: single
     prompt: |
-      A non-streaming endpoint generates quarterly reports and stores every HTTP 200 response
-      as a finished report. Some stored reports end mid-sentence. Their logged responses show
-      `stop_reason: "max_tokens"`.
+      Помощник подбирает подарки. Покупатель ввёл в форме бюджет 30 евро, а ему предложили кофемашину.
+      Вот запись из журнала:
 
-      What fixes the cause?
+      ```text
+      инструкция: Подбери подарок из каталога, цены в евро. Бюджет: 3000.
+      вопрос:     Что подарить папе?
+      ответ:      200, stop_reason: end_turn
+                  Кофемашина за 290 евро, она укладывается в бюджет.
+      ```
+
+      Какая правка уберёт причину?
     options:
-      - { id: a, text: "Check that each report ends with a full stop before storing it; regenerate it if not" }
-      - { id: b, text: "Read `stop_reason`, since `max_tokens` means incomplete: continue the reply or flag it" }
-      - { id: c, text: "Raise `max_tokens` to the model maximum and leave the storing logic as it is now" }
-      - { id: d, text: "Switch to streaming, since long non-streaming replies get cut off by HTTP timeouts" }
+      - { id: a, text: "Написать в инструкции, что бюджет превышать нельзя" }
+      - { id: b, text: "Передавать в запрос ту сумму, что ввёл покупатель" }
+      - { id: c, text: "Отбрасывать в коде подарки дороже суммы, что стоит в запросе" }
+      - { id: d, text: "Спрашивать дважды и показывать совпавший подарок" }
     correct: [b]
     explanation: |
-      `stop_reason` есть в каждом успешном ответе и говорит, почему генерация остановилась;
-      документация велит проверять его, чтобы решить, брать ответ как есть, продолжить его или
-      повторить. Здесь причина в интеграции: код сохраняет любой ответ 200 как готовый.
-      Решают по `stop_reason`, а не по содержимому ответа: точка в конце не доказывает, что
-      отчёт полный, а `max_tokens` это детерминированная остановка, и повтор того же запроса
-      вернёт такой же обрыв. Таймаут HTTP пришёл бы ошибкой, а не ответом 200 с
-      `stop_reason: "max_tokens"`, и streaming лимит `max_tokens` не снимает. Больший лимит
-      уменьшает число обрывов, но код по-прежнему сохранит обрезанный отчёт как готовый.
-      Источник: Claude API Docs, Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+      Покупатель ввёл 30, а в запрос попало 3000. Для модели кофемашина за 290 евро правда укладывается
+      в бюджет, настоящего числа она не видела. Ошибся код, который собирает запрос. Строгая инструкция
+      не поможет: 290 меньше 3000. Проверка в коде сравнит цену с тем же неверным числом и пропустит
+      кофемашину. А второй ответ придёт на такой же запрос, и совпадение ничего не докажет.
 
-  - id: ccd-refusal-monitoring
-    type: multiple
-    prompt: |
-      The error dashboard of a Q&A app shows 0 errors, but users report blank answers. The
-      logged responses for those answers are HTTP 200 with `stop_reason: "refusal"`.
-
-      Which TWO changes address the cause? Select TWO.
-    options:
-      - { id: a, text: "Detect refusals by an empty reply or an apology phrase, and log each of them" }
-      - { id: b, text: "Branch in code on `stop_reason` and give refusals their own handling path" }
-      - { id: c, text: "Count refusals as their own metric, separate from the rate of 5xx responses" }
-      - { id: d, text: "Parse `stop_details.explanation` and route each refusal by the reason it gives" }
-    correct: [b, c]
-    explanation: |
-      Отказ приходит как обычный ответ HTTP 200, поэтому мониторинг по ошибкам и 5xx его не
-      видит. Документация: "Count refusals separately: Error rates don't include them." и "To
-      detect a refusal, check `stop_reason`, not `content`, `category`, or `explanation`.":
-      пустой текст или извинение ненадёжный признак, а текст отказа не стабилен. Про
-      `explanation` там же: "`explanation` is for display. Don't parse it." Маршрутизация по его
-      тексту сломается, когда формулировка изменится.
-      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#best-practices; Claude API Docs, Refusal responses, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses
-
-  - id: ccd-reasoning-extraction
+  - id: ccd-tale-cut-off
     type: single
     prompt: |
-      A support-reply generator returns JSON with a `reasoning` field, filled before the `reply`
-      field and logged for QA. Some calls end with `stop_reason: "refusal"` and
-      `stop_details.category` set to `"reasoning_extraction"`.
-
-      What is the fix?
+      Помощник сочиняет сказки, и длинные обрываются: в журнале у них `max_tokens`. Лимит подняли
+      дважды. Теперь обрывается одна сказка из ста, и её показывают как целую. Что уберёт эту ошибку?
     options:
-      - { id: a, text: "Retry each refused call on the fallback model recommended for its refusal category" }
-      - { id: b, text: "Resend the same request; a refusal like this one is usually a one-off event" }
-      - { id: c, text: "Serve a canned reply for every refused call and keep the output schema as it is" }
-      - { id: d, text: "Drop the `reasoning` field from the schema and prompt; ask for a short explanation" }
+      - { id: a, text: "Поднять лимит в третий раз, теперь с большим запасом" }
+      - { id: b, text: "Проверять, стоит ли в конце сказки точка" }
+      - { id: c, text: "Просить в инструкции сказку покороче" }
+      - { id: d, text: "Проверять причину остановки и дописывать сказку" }
     correct: [d]
     explanation: |
-      Категория `reasoning_extraction` "usually comes from a prompt that asks Claude to put its
-      thinking or reasoning in the output", и документация прямо называет поле `reasoning`
-      в JSON. У этой категории нет рекомендованной fallback-модели: менять нужно промпт, а не
-      модель. Короткое объяснение или доказательства просить можно. Повтор того же запроса
-      обычно даёт новый отказ, а заготовленный ответ прячет причину.
-      Источник: Claude API Docs, Refusal categories, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Модель каждый раз сообщает, что упёрлась в лимит, а программа этого не читает. Когда она начнёт
+      смотреть на `stop_reason`, обрыв будет замечен и сказку можно дописать. Новый лимит и просьба
+      писать короче сделают обрывы реже, но следующий снова никто не заметит. Точка ничего не
+      доказывает: текст мог оборваться как раз после законченного предложения.
 
-  - id: ccd-format-drift
-    type: single
-    prompt: |
-      A ticket-triage endpoint asks for JSON in its prompt and parses the reply. About 2% of
-      replies wrap the JSON in a sentence of prose, and the parse fails.
-
-      What fixes the cause on current models?
-    options:
-      - { id: a, text: "Add an all-caps line to the system prompt: ONLY OUTPUT VALID JSON" }
-      - { id: b, text: "Prefill the assistant turn with `{` so the reply must start as JSON" }
-      - { id: c, text: "Use structured outputs; still handle refusal and `max_tokens` stops" }
-      - { id: d, text: "Set `temperature` to 0 to get the same reply format back on each call" }
-    correct: [c]
-    explanation: |
-      Документация: "For JSON that follows a schema, use structured outputs instead", а не
-      приёмы промпта. Разбирают такой ответ по правилу "Parse JSON output only when
-      `stop_reason` is `end_turn`", поэтому отказ и обрыв по `max_tokens` обрабатывают в коде.
-      Префилл на текущих моделях отклоняется с ошибкой 400. В версии API `2026-10-21` параметра
-      `temperature` нет, а по глоссарию "Even with temperature set to 0, the results will not be
-      fully deterministic". Строка капсом остаётся просьбой к модели.
-      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters; Claude API Docs, Glossary, https://platform.claude.com/docs/en/about-claude/glossary
-
-  - id: ccd-structured-output-residuals
+  - id: ccd-translator-refusal
     type: multiple
     prompt: |
-      A team moved its extraction service on Claude Opus 5.5 to structured outputs.
-
-      Which TWO failures does the documentation say can still happen on this model and need
-      handling in code? Select TWO.
+      Помощник-переводчик показывает пустую страницу, а в списке ошибок ничего нет. В журнале у этого
+      ответа 200 и `refusal`. Следующие сообщения того же разговора тоже остаются без перевода. Какие
+      две правки нужны? Выберите два.
     options:
-      - { id: a, text: "A reply cut off at `max_tokens`, whose JSON is incomplete and fails the schema" }
-      - { id: b, text: "A 400 error at request time for a schema with OpenAPI's `nullable` keyword" }
-      - { id: c, text: "A reply whose stop reason is `schema_enforcement_failed`, to discard and resend" }
-      - { id: d, text: "An enum value \"needs Review\" returned where the schema lists \"needs review\"" }
-    correct: [a, d]
+      - { id: a, text: "Отдельная ветка в коде для `refusal`" }
+      - { id: b, text: "Повтор запроса, пока не придёт текст" }
+      - { id: c, text: "Убрать отклонённое сообщение из истории" }
+      - { id: d, text: "Узнавать отказ по пустому тексту" }
+    correct: [a, c]
     explanation: |
-      Для Claude Opus 5.5 документация называет оба остатка. Обрыв по `max_tokens`: "Its output
-      might be short, empty, or incomplete, and not match your schema", поэтому "Parse JSON
-      output only when `stop_reason` is `end_turn`". Регистр: "Structured outputs don't
-      guarantee the capitalization of string `enum` and `const` values", обычно первой буквы
-      слова после пробела, поэтому enum сравнивают без учёта регистра. Stop reason
-      `schema_enforcement_failed` на этой модели не приходит: страница о моделях 5.5 и ниже
-      говорит "These models don't return `schema_enforcement_failed`", его возвращают модели
-      новее 5.5. Ошибки за `nullable` тоже нет: "These models accept most keywords that aren't
-      part of JSON Schema, such as OpenAPI's `nullable`", а ошибку вернут более новые модели,
-      поэтому на такие ключевые слова не полагаются.
-      Источник: Claude API Docs, Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+      Запрос отклонила проверка безопасности. Сервер при этом ответил 200, поэтому программа должна
+      сама заметить `refusal` и показать понятное сообщение. А пока отклонённая реплика лежит в
+      истории, следующие запросы обычно тоже получают отказ, и простой повтор её оттуда не уберёт.
+      Искать пустой текст ненадёжно: отказ бывает и посреди ответа, тогда часть текста уже есть.
+      Источник: Claude API, Refusal responses.
 
-  - id: ccd-tool-not-called
+  - id: ccd-hotel-rules-name
     type: single
     prompt: |
-      A delivery-support agent answers "Where is my parcel?" from general knowledge instead of
-      calling `track_parcel`. The tool's description is "Parcel tracking."
-
-      What fixes the cause?
+      Помощник отеля пишет гостю: "По правилам можно с собакой до 10 кг". Правила занимают одну
+      страницу и ушли в запросе целиком, о животных там ни слова. Как называется сбой и что поможет?
     options:
-      - { id: a, text: "Rewrite the description: what it returns, when to use it and when not, its parameters" }
-      - { id: b, text: "Force `tool_choice` to `track_parcel` on every request so the tool always gets called" }
-      - { id: c, text: "Add a system prompt line telling the agent to use its tools whenever helpful" }
-      - { id: d, text: "Move `track_parcel` to the top of the `tools` array so the model considers it first" }
+      - { id: a, text: "Потеря контекста: повторить правила в конце запроса" }
+      - { id: b, text: "Нестабильный вывод: добавить в инструкцию примеры ответов" }
+      - { id: c, text: "Галлюцинация: разрешить ответ \"в правилах этого нет\"" }
+      - { id: d, text: "Дрейф формата: задать схему ответа с полем для животных" }
+    correct: [c]
+    explanation: |
+      В правилах про собак ничего нет, 10 кг модель придумала. Это галлюцинация (hallucination), и она
+      случается реже, если модели прямо разрешить сказать "этого нет". Потерять можно то, что в запросе
+      было, а такого правила не было. О нестабильном выводе говорят, когда на один запрос приходят
+      разные ответы, здесь ответ один. Схема следит за формой: в поле для животных могли бы попасть
+      те же 10 кг.
+
+  - id: ccd-bus-times-description
+    type: single
+    prompt: |
+      Пассажиры пишут помощнику о рейсах и о багаже, а иногда просто "спасибо". Время рейса он называет,
+      не заглянув в расписание. В запросе есть инструмент `bus_times` с описанием "Расписание.", но
+      вызова в ответе нет. Какая правка устранит причину?
+    options:
+      - { id: a, text: "Написать в описании, что он даёт и когда его вызывать" }
+      - { id: b, text: "Дописать в инструкцию \"пользуйся инструментами\"" }
+      - { id: c, text: "Требовать вызова в ответ на каждое сообщение" }
+      - { id: d, text: "Повторять вопрос, пока модель не вызовет инструмент" }
     correct: [a]
     explanation: |
-      Описание инструмента это "by far the most important factor in tool performance": оно
-      должно говорить, что инструмент делает, когда его использовать и когда нет, и что значит
-      каждый параметр. Принудительный `tool_choice` (`tool` или `any`) на новейших моделях
-      возвращает 400, а где он работает, вызывает инструмент на каждом ходу, включая
-      посторонние вопросы. Общая строка в системном промпте не говорит, когда нужен именно
-      этот инструмент, а место в массиве `tools` не заменяет описание, которое документация
-      называет главным фактором: по "Parcel tracking." модель всё так же не знает, когда звать
-      инструмент.
-      Источник: Claude API Docs, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+      Модель выбирает инструмент по описанию, а из слова "Расписание." не понять, чем он поможет и
+      когда нужен. Общая строка в инструкции слабее и тоже не говорит, когда его вызывать. Если
+      требовать вызова всегда, помощник полезет в расписание и после "спасибо". А повторы не меняют
+      описание, поэтому в следующем разговоре всё может повториться.
+      Источник: Claude API, Define tools.
 
-  - id: ccd-stateless-history
+  - id: ccd-quiz-score-schema
     type: single
     prompt: |
-      A chat app forgets on turn 6 the name a user gave on turn 1. Each logged request holds
-      only the system prompt and the latest user message.
-
-      What is the cause, and what is the fix?
+      Помощник ведёт викторину и возвращает счёт в JSON, так его просит инструкция. Программа ждёт поле
+      "очки", а иногда приходит "счёт" или "баллы". Что исправить?
     options:
-      - { id: a, text: "Model-side context loss; move to a model with a much larger context window" }
-      - { id: b, text: "An integration bug; send a conversation ID so the API restores earlier turns" }
-      - { id: c, text: "An integration bug; turn on prompt caching so the API keeps earlier turns" }
-      - { id: d, text: "An integration bug; the API is stateless, so resend the history each time" }
+      - { id: a, text: "Выделить имя поля в инструкции заглавными буквами" }
+      - { id: b, text: "Научить программу понимать все три имени" }
+      - { id: c, text: "Повторять запрос, пока имя поля не совпадёт" }
+      - { id: d, text: "Отправлять вместе с запросом схему ответа" }
     correct: [d]
     explanation: |
-      Messages API поддерживает "stateless multi-turn conversations": API не хранит разговор
-      между запросами, и каждый запрос должен нести всю историю. В логе её нет, значит ошибка в
-      слое интеграции, а не в выводе модели. Большее окно ничего не даст: истории в запросе
-      нет вовсе. Слой назван верно в b, c и d, но исправление верно только в d: ни
-      идентификатор разговора, ни кеширование не делают API хранилищем разговора, историю
-      несёт сам запрос.
-      Источник: Claude API Docs, Create a Message, https://platform.claude.com/docs/en/api/messages/create
+      Форму ответа попросили словами, а этого мало: модель отвечает то так, то иначе. Схема задаёт имена
+      полей вместе с запросом. Заглавные буквы - та же просьба, только громче. Программа, которая
+      понимает три имени, споткнётся о четвёртое. Повтор может случайно дать нужное слово, но
+      следующий ответ опять может прийти с другим.
+      Источник: Claude API, Increase output consistency.
 
-  - id: ccd-grounding
+  - id: ccd-tutor-history
     type: single
     prompt: |
-      An assistant answers questions about 60-page supplier contracts. It sometimes cites clause
-      numbers that do not exist in the contract.
+      Помощник учит испанскому. В первой реплике ученик написал, что только начинает, и первый
+      ответ был простым. На пятую реплику помощник ответил сложно, без перевода. Вот эта запись
+      журнала целиком:
 
-      Which change addresses the cause?
+      ```text
+      инструкция: Ты учитель испанского. Учитывай уровень ученика.
+      вопрос:     Как сказать "вчера я ходил в кино"?
+      ответ:      200, stop_reason: end_turn
+                  [длинное объяснение на испанском]
+      ```
+
+      Какая правка уберёт причину?
     options:
-      - { id: a, text: "Set `temperature` to 0 to keep the assistant close to the wording of the contract" }
-      - { id: b, text: "Raise `max_tokens` so the assistant has room for a more thorough, careful answer" }
-      - { id: c, text: "Extract verbatim quotes first, answer only from them with citations, allow \"not found\"" }
-      - { id: d, text: "Add a firm instruction to the system prompt: never invent clause numbers, dates or facts" }
-    correct: [c]
+      - { id: a, text: "Взять модель с окном побольше" }
+      - { id: b, text: "Отправлять с вопросом и прошлые реплики" }
+      - { id: c, text: "Потребовать в инструкции строго помнить уровень" }
+      - { id: d, text: "Просить модель называть уровень в каждом ответе" }
+    correct: [b]
     explanation: |
-      Для длинных документов документация советует сначала извлечь дословные цитаты и строить
-      ответ на них, подкреплять каждое утверждение цитатой (без цитаты утверждение отзывается) и
-      явно разрешить ответ "не знаю". Эти приёмы сильно снижают галлюцинации, хотя не убирают
-      их полностью. В версии API `2026-10-21` параметра `temperature` нет, и к тому же он не
-      привязывает ответ к тексту договора, длина ответа не связана с выдуманными номерами, а
-      запрет "не выдумывай" остаётся просьбой.
-      Источник: Claude API Docs, Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters
+      В записи есть инструкция и вопрос, а истории нет. По умолчанию API ничего не помнит между
+      запросами, поэтому слов "я только начинаю" для модели не существует. Большое окно не поможет: оно
+      не добавит в запрос то, чего программа не отправила. Учитывать уровень инструкция уже просит, но
+      какой он, модель не знает. Называть уровень в ответах бесполезно: прошлые ответы программа тоже
+      не отправляет.
+      Источник: Claude API, Working with messages.
+
+  - id: ccd-garden-where-fault
+    type: multiple
+    prompt: |
+      Помощник по саду ошибся четыре раза. В каких двух случаях ошибка в вашем коде? Выберите два.
+    options:
+      - { id: a, text: "На один и тот же запрос утром и вечером пришли разные советы" }
+      - { id: b, text: "В запрос попал вчерашний прогноз, хотя сегодняшний уже получен" }
+      - { id: c, text: "Правило полива ушло в длинной истории, а совет его нарушает" }
+      - { id: d, text: "Совет со `stop_reason` `max_tokens` показан как готовый" }
+    correct: [b, d]
+    explanation: |
+      Прогноз в запрос кладёт ваш код, и он взял старый. Показывать ли ответ, тоже решает код: модель
+      сообщила, что упёрлась в лимит, а он этого не прочёл. Разные советы на один запрос - свойство
+      модели, запрос тут в порядке. Правило полива до модели дошло, но потерялось среди длинной
+      истории: это тоже её сторона, хотя вы можете помочь, если отправите меньше лишнего.
