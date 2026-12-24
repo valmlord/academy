@@ -3,8 +3,8 @@ questions:
   - id: skipped-agent-files
     type: multiple
     prompt: |
-      В новом проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.317 пропустит и не
-      загрузит как субагента.
+      В новом проекте четыре файла. Отметьте каждый файл, который Claude Code 2.1.311 пропустит и не
+      загрузит как субагента. Выберите все верные.
 
       - `.claude/agents/a.md`: frontmatter открывается `---` в первой строке, в нём `name: a-review` и
         `tools: Read`, а поля `description` нет.
@@ -28,18 +28,19 @@ questions:
     type: single
     prompt: |
       В проекте два корректных файла с `name: code-reviewer`: `.claude/agents/reviewer.md` и
-      `.claude/agents/old/reviewer.md`. Какое определение загрузит Claude Code 2.1.317?
+      `.claude/agents/old/reviewer.md`. Какое определение загрузит Claude Code 2.1.311?
     options:
       - { id: a, text: "Из `.claude/agents/reviewer.md`: файл верхнего уровня важнее вложенного" }
       - { id: b, text: "Из `.claude/agents/old/reviewer.md`: вложенный файл переопределяет верхний" }
       - { id: c, text: "Тот файл, который изменяли последним" }
-      - { id: d, text: "Один из двух, по порядку чтения файловой системы; документированного приоритета нет, поэтому оставить нужно один файл" }
+      - { id: d, text: "Только один из двух, и какой именно, документация не определяет, поэтому оставить нужно один файл" }
     correct: [d]
     explanation: |
-      Страница про субагентов: если два файла в одном дереве `.claude/agents/`, включая подпапки, объявляют
-      одно имя, Claude Code загружает только один из них, "chosen by filesystem read order rather than a
-      documented precedence". Ни глубина, ни время изменения не решают. Единственный надёжный способ
-      знать, какое определение работает, это оставить одно.
+      Страница про субагентов: "If two files under the same `.claude/agents/` directory declare the same
+      name, Claude Code loads only one of them." Какой именно, там не сказано: ни глубина, ни время
+      изменения приоритета не дают. Дальше та же заметка: "The `/doctor` setup checkup reports files in
+      the same directory that share a name and proposes renaming or removing all but one." Единственный
+      надёжный способ знать, какое определение работает, это оставить одно.
 
   - id: force-overrides-frontmatter
     type: single
@@ -47,7 +48,7 @@ questions:
       В `.claude/settings.json` в `env` стоят `"CLAUDE_CODE_SUBAGENT_MODEL": "opus"` и
       `"CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "Yes"`. У субагента в frontmatter `model: haiku`. Главная сессия
       идёт на Sonnet 5 через Anthropic API, вызов модель не называет. На какой модели работает субагент
-      в Claude Code 2.1.317?
+      в Claude Code 2.1.311?
     options:
       - { id: a, text: "Haiku 5.5: модель из frontmatter важнее переменной окружения" }
       - { id: b, text: "Opus 5.5" }
@@ -57,8 +58,9 @@ questions:
     explanation: |
       Переключатели вкл/выкл принимают `1`, `true`, `yes`, `on` в любом регистре (справка по переменным
       окружения), так что `"Yes"` включает FORCE. Когда FORCE включён и задана `CLAUDE_CODE_SUBAGENT_MODEL`,
-      субагенты работают на этой модели, а поле `model` в определениях Claude Code игнорирует. Алиас
-      `opus` в Anthropic API указывает на Opus 5.5. Модель главной сессии досталась бы субагенту, только
+      субагенты работают на этой модели, а поле `model` в определениях Claude Code игнорирует. В Claude
+      Code 2.1.311 алиас `opus` в Anthropic API указывает на Opus 5.5 (с 2.1.354 документация связывает
+      его с Opus 5.6). Модель главной сессии досталась бы субагенту, только
       если бы FORCE был задан без `CLAUDE_CODE_SUBAGENT_MODEL`.
 
   - id: denylist-only-keeps
@@ -66,7 +68,7 @@ questions:
     prompt: |
       У субагента в frontmatter из инструментов задано только `disallowedTools: Write, Edit`, поля `tools`
       нет. В сессии подключён MCP-сервер `tracker`. Отметьте всё, что этот субагент по-прежнему может
-      сделать в Claude Code 2.1.317.
+      сделать в Claude Code 2.1.311. Выберите все верные.
     options:
       - { id: a, text: "Изменить файл инструментом Edit" }
       - { id: b, text: "Запустить команду оболочки инструментом Bash" }
@@ -95,9 +97,10 @@ questions:
       patterns in file contents".
       Read-only набор в документации SDK это `Read`, `Grep`, `Glob`: "Can examine code but not modify or
       execute"; best practices советуют дать ревьюеру только `tools: Read, Grep, Glob`, и тогда ограничение
-      "enforced by Claude Code rather than requested in a prompt". Список `tools` закрытый: с
-      `Read, Grep, Glob, Bash` субагент, по странице Claude Code про субагентов (раздел "Restrict which tools
-      a subagent can use"), "can't edit files, write files", то есть Edit он не получает, но Bash остаётся.
+      "enforced by Claude Code rather than requested in a prompt". Список `tools` закрытый: Edit и Write
+      субагент с `Read, Grep, Glob, Bash` не получает, но Bash остаётся. Страница Claude Code про
+      субагентов (раздел "Restrict which tools a subagent can use") говорит об этом прямо: "This example
+      sets `tools` to Read, Grep, Glob, and Bash. The subagent can still change files through Bash".
 
   - id: fork-not-fresh-eyes
     type: single

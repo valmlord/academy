@@ -20,15 +20,27 @@ sources:
   - title: "Google Cloud blog: DORA AI Capabilities Model (2025-09-23): working in small batches; frequent use of rollback features"
     url: https://cloud.google.com/blog/products/ai-machine-learning/introducing-doras-inaugural-ai-capabilities-model
     checkedAt: "2026-11-17"
-  - title: "Claude Code: Code Review (For Team and Enterprise plans; A review never approves or blocks the pull request; check run doesn't conclude as a failure; REVIEW.md from the base or default branch, never from the pull request's own changes; without building or running your code)"
+  - title: "Claude Code: Code Review (Team and Enterprise; By itself, a review doesn't approve or block the pull request; To set who has to approve based on the review's result, use a Claude Approvals policy file; check run Claude Code Review; REVIEW.md from the base or default branch and never from the pull request's own changes; without building or running your code)"
     url: https://code.claude.com/docs/en/code-review
-    checkedAt: "2026-11-17"
-  - title: "Claude Code: GitHub Actions (anthropics/claude-code-action@v1; режимы interactive и automation; For a plain-text prompt, Claude has no shell or GitHub API access until you grant the tools; If you invoke a skill instead, Claude can use the tools its allowed-tools frontmatter grants; пример ревью через skill code-review)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Code Review on pull requests (The check run concludes as neutral, or as skipped after some pushes that keep the earlier result. GitHub counts both as passing for a required check; Claude Approvals policy can use a review's result to decide who has to approve)"
+    url: https://code.claude.com/docs/en/code-review-pull-requests
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Claude Approvals (public beta, Team и Enterprise, github.com; файл политики: сколько людей одобряют изменение пути и где может одобрять Claude; блокирует слияние только как required check с применённой политикой; режим наблюдения; claude: approves и seats, при seats: 0 can merge without any human review; GitHub counts Claude's approval: одно одобрение по правилу веток GitHub может дать ревью Claude; автоматические Code Review normally stop на пул-реквесте, где каждый изменённый файл под каталогом с файлом политики, если правило не называет claude/code_review)"
+    url: https://code.claude.com/docs/en/approvals
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: GitHub Actions (anthropics/claude-code-action@v1; режимы interactive и automation; prompt as plain text or a skill invocation; пример ревью через skill code-review и --allowedTools в claude_args, потому что MCP-сервер inline-комментариев запускается, только если он там назван)"
     url: https://code.claude.com/docs/en/github-actions
-    checkedAt: "2026-11-17"
-  - title: "Claude Code: Run Claude Code programmatically (bare mode: skipping auto-discovery of hooks, skills, custom commands, subagents, installed plugins, MCP servers, auto memory, and CLAUDE.md; без --bare claude -p discovers and loads them; --append-system-prompt-file)"
+    checkedAt: "2026-12-23"
+  - title: "anthropics/claude-code-action, docs/usage.md, Permission Mode (auto mode by default: Reads and file edits in the workspace run without asking, and a safety review decides any other tool call that your allow rules don't cover; когда auto mode не включается; --permission-mode default как прежнее поведение; auto mode can run other tool calls when the review passes)"
+    url: https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
+    checkedAt: "2026-12-23"
+  - title: "anthropics/claude-code-action, release v1.0.273 (2026-11-12): Run sessions in auto mode by default"
+    url: https://github.com/anthropics/claude-code-action/releases/tag/v1.0.273
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Run Claude Code programmatically (bare mode: skipping auto-discovery of your hooks, skills, custom commands, subagents, MCP servers, auto memory, and CLAUDE.md; still reads settings files and their permission rules; без --bare claude -p discovers and loads them; If you omit --bare: хуки .claude/settings.json и серверы .mcp.json даже в папке без доверия; --append-system-prompt-file)"
     url: https://code.claude.com/docs/en/headless
-    checkedAt: "2026-11-17"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Configure permissions (Project allow rules and workspace trust: deny and ask rules aren't affected; What runs before you trust a folder: permissions.allow под claude -p в папке без доверия Not used)"
     url: https://code.claude.com/docs/en/permissions
     checkedAt: "2026-11-17"

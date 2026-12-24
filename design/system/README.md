@@ -186,12 +186,16 @@ bottom two under a header (lesson prose), whose top corners are square (0). In t
 `--duration-fast` 150ms (hover, chevrons), `--duration-normal` 200ms (progress width); easing
 `cubic-bezier(0.2, 0, 0, 1)`. Spinner 800ms per turn, skeleton pulse 1.6s. Nothing moves on its own
 except the spinner, the running status icon and the skeleton. Under `prefers-reduced-motion: reduce`
-every duration is 0, the spinner and the `running` icon stop and turn into a static dotted ring, and the
-skeleton stops pulsing. The Sheet: the prototype opens and closes it with no slide; the app keeps shadcn's
+every duration is 0, the spinner and the `running` icon stop and keep their open ring (the app's
+`motion-reduce:animate-none`; a dotted ring would be `muted`'s shape), and the skeleton stops pulsing. The Sheet: the prototype opens and closes it with no slide; the app keeps shadcn's
 `slide-in-from-left` / `-right` (500ms in, 300ms out) and the overlay fade, both off under
 `prefers-reduced-motion: reduce` (`motion-reduce:animate-none` on `SheetContent` and `SheetOverlay`), because
-a sliding panel is motion the learner did not start. `running-still` is the other still form: it never moves in any motion setting and
-keeps its open side, so the reduced-motion rule does not select it. Spinners always sit next to a word
+a sliding panel is motion the learner did not start. `running-still` never moves in any motion setting and
+keeps its open side; the reduced-motion rule selects only the exact value `running`, so it does not select it.
+Under reduced motion `running` then looks like `running-still`, which loses nothing: both stand for a run
+going, and no product page shows both (`running` in the lesson's check rows and Проверки tab,
+`running-still` only in the dashboard's "Последние попытки", `progress.md` A72-8); the gallery
+(`components.html`) shows both, next to each other. Spinners always sit next to a word
 ("Создаём окружение", "Входим..."), so stopping them removes no information.
 
 ## Focus ring
@@ -292,7 +296,7 @@ shadcn names (ui.shadcn.com/docs/components/radix/<name>). Prototype markup: cla
 |------------------|-----------------|---------|----------------|
 | Button | `.button` | all | default, secondary, outline, ghost, link, destructive; sizes default, sm, icon; `aria-disabled` + `.disabled-reason` (R1), cursor `not-allowed`; busy: `aria-busy` plus `aria-disabled` with Spinner, the busy label is the reason (R1), cursor `progress` |
 | Card | `.card`, `.card-header`, `.card-title`, `.card-description`, `.card-footer` | sign-in, dashboard (the "Следующий урок" Card, #525), sign-up, reset-password, account (from #525 the sections "Профиль", "Пароль", "Выход и удаление") | one |
-| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block) | default, `aria-invalid="true"` |
+| Field, Label, Input | `.field`, `.label`, `.input`, `.field-description`, `.field-error` | sign-in, sign-up, reset-password, account; lesson, Квиз (`.field-description` and `.field-error` in the question block; `.field-description` also for the quiz rules note in `.quiz-intro`) | default, `aria-invalid="true"` |
 | RadioGroup | `.choice-group` (`role="radiogroup"`), `label.choice`, `input.radio`, `.choice-text` | lesson, Квиз (from #36; option cards from #517) | option card: unchecked, hover, checked (`:has(:checked)`), focused (ring on the card), locked (`aria-disabled="true"` on the group and every option: no hover, cursor `not-allowed`). Not in `apps/web` yet |
 | Checkbox | `.choice-group` (`role="group"`), `label.choice`, `input.checkbox`, `.choice-text` | lesson, Квиз (from #36) | as RadioGroup. Not in `apps/web` yet (only the menu's `DropdownMenuCheckboxItem`, `ui/dropdown-menu.tsx:76`, a menu item, not a form control) |
 | Alert | `.alert`, `.alert-title`, `.alert-description`, `.alert-actions`, `.alert-links` | all | default, destructive, warning (custom: border in `warning`, words in `foreground`; for the prerequisite alert F6.2 and the API key note). A message that takes focus instead of a live region (sign-in, R2; the quiz result block, error summary and send error) is `<div class="alert" role="group" tabindex="-1" aria-labelledby="<title id>" [aria-describedby="<description ids>"]>`: a name on a `div` without a role is not exposed. A load error whose failed retry focuses its title (`ia.md` R2 page-level retry table: the dashboard course error, the lesson text load error, the quiz load error) keeps the plain Alert (no role, no tabindex on the Alert) and makes its title a heading, `h1`-`h3` by its place, with `class="alert-title text-sm"` and `tabindex="-1"`, as the catalog course error. Every part after the leading icon sits in the text column, however many `p.alert-description` lines follow (the app's `col-start-2`, `ui/alert.tsx:47`, `:58`). `.alert-links`: a `ul role="list"` of links after the title (the quiz error summary), each link at least `--hit-min` tall; a link Button entry (`li > .button[data-variant="link"]`, the pre-send error summary) wraps (`white-space: normal`, start-aligned) instead of widening the Alert, and a list of such entries flows into rows (`space-1` by `space-4`, as `.quiz-summary-list`) |
@@ -330,7 +334,8 @@ stroke, `aria-hidden="true" focusable="false"`; `[data-filled="true"]` fills it.
 `.status-icon` (`data-status` success, destructive, warning, info,
 queued, running, running-still, muted, closed, chosen, partial): one icon per status with a different shape, except
 `running-still`, the motionless form of `running`, which keeps its shape; shapes differ because colour is
-never the only signal (`checks.md`) and the app will use lucide icons with the same meaning; `running-still`
+never the only signal (`checks.md`) and the app draws them with lucide icons of the same meaning (the mapping
+below); `running-still`
 is the `running` ring (`info`, right side open) with no animation in any motion setting, for a snapshot of a
 run that is not updated until the next load (dashboard "Последние попытки", "Идёт проверка"; the app's icon:
 lucide `LoaderCircle`, imported as `Loader2Icon` like `apps/web/components/ui/spinner.tsx:2`, without the
@@ -343,6 +348,18 @@ reads as a result ("Верный ответ" takes the `success` check mark); `p
 процессе": a `primary` ring with its right half filled 2px inside it (6.325:1 / 7.247:1 on `background`, 5.802:1 /
 5.539:1 on `accent`), a shape no other status uses; the app's icon: lucide `Contrast` (a circle with its right
 half filled), in `text-primary`.
+The app's icon for each `data-status` (`apps/web/components/status-icon.tsx`, #424, #448), one shape per status
+as in the prototype, though not the prototype's shapes: `success` `CircleCheck`, `destructive` `CircleX`,
+`warning` `TriangleAlert` (the prototype: "!" in a rounded square), `info` `Info`, `queued` `Clock` in `info`
+(the prototype: a dashed ring, which in the app is `muted`'s `CircleDashed`, and two statuses must not share a
+shape), `running` `LoaderCircle` (`Loader2Icon`), whose ring sits inside the 1.25rem box and so draws smaller
+than the prototype's bordered ring, `muted` `CircleDashed` (the prototype: a dotted ring), `closed` `Lock`,
+`partial` `Contrast`, `chosen` an svg of its own (a ring with a dot); `running-still` is not built yet. The
+app's Alerts lead with an icon of their tone where the prototype puts a `.status-icon`: the form messages
+`CircleCheck` success, `CircleX` destructive, `TriangleAlert` warning, `Info` info
+(`apps/web/components/auth-form-parts.tsx`); the check-state error, the course error and the notifications'
+error `CircleX`, their notices `Info`; the quiz Alerts the `StatusIcon` of their status
+(`apps/web/components/quiz/quiz-result.tsx`, `quiz-panel.tsx`), so the shapes above.
 Lesson status set (#525, `ia.md` "Closed status sets", one shape each, never colour alone): "Не начат" `muted`
 (dotted ring), "В процессе" `partial`, "Пройден" `success` (check mark), "Не пройден" `destructive` (cross); the
 app's lucide icons: `CircleDashed`, `Contrast`, `CircleCheck`, `CircleX` (`apps/web/components/status-icon.tsx:57-71`).
@@ -373,9 +390,14 @@ and leaves the line box unchanged (the row measures the same height with either 
 only inside a text run: a child of a flex or grid container (`.tabs-trigger`, `.check-row-trigger`,
 `.item-content`) is blockified and the space comes back, so it sits inside the field's own span
 (`<span class="item-title">№ 3<span class="sr-only-inline">. </span></span>`), or the text and it are wrapped
-in one span. Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
-`.sr-only-inline` only for hidden text joined to visible text. The app's equivalent is a span with the same
-four declarations (Tailwind's `sr-only` is the absolute one, so it is not that).
+in one span (the running Проверки tab: `<span>Проверки<span class="sr-only-inline">, идёт проверка</span></span>`,
+then the status icon; #139). Use `.sr-only` for hidden headings and live containers, which are blocks of their own;
+`.sr-only-inline` only for hidden text joined to visible text. The app's equivalent of `.sr-only-inline` is a
+span with the same four declarations (Tailwind's `sr-only` is the absolute one, so it is not that). One instance
+keeps `.sr-only`: the one-pane switch's " остановлено" and " ошибка" after "Окружение", a direct child of the
+flex `.tabs-trigger` after the status icon, whose separator is a space. The space Chromium puts before that
+blockified span is the separator ("Окружение остановлено", measured in #134), and the app builds the same name
+with a space text node before Tailwind's `sr-only` span (`apps/web/components/lesson/pane-switch.tsx:73-80`).
 
 Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.topbar-menu`, `.topbar-end`,
 `.topbar-label`, `.user-email`; `.topbar-nav` is removed in #525, "Header rules"), the frame and step shells
@@ -386,7 +408,7 @@ Compositions (no new primitives): the header `.topbar` (with `.topbar-brand`, `.
 `.question-progress`), `.notifications` (R2), `.env-statusbar` (`.env-status`, `.env-status-text`,
 `.env-status-note`, `.env-status-note[data-tone="warning"]` with a leading warning `.status-icon` for
 the API key note F8.3, `.env-actions`, `.env-hint`, `.error-details`), `.check-bar` (`.check-bar-controls`,
-`.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-title`, `.check-row-status`,
+`.check-bar-status`), `.check-list` / `.check-row-trigger` (`.check-row-line` with `.check-row-title` and `.check-row-status`,
 `.check-row-meta` with `.check-row-time` and `[data-tone="warning"]`) / `.check-row-panel` /
 `.check-row-message` / `.error-details`, the mentor block and hint ladder (`.mentor-block`, `.hint-levels`,
 `.hint-level`, `.hint-level-name`, `.mentor-actions`, `.mentor-action`, `.mentor-busy`; "Hint ladder" below), the attempt row and attempt panel (`.history-plain`,
@@ -442,8 +464,8 @@ hidden>...</ul></div>`. Pages define none of them.
 
 Check row (F13.3, F14; `design/flows/checks.md` "Check row fields" decides which item shows for which status
 word):
-- Collapsed: `button.check-row-trigger` holds, in order, the status icon, `.check-row-title`,
-  `.check-row-status` and, when the meta table says so, `.check-row-meta` with the running time
+- Collapsed: `button.check-row-trigger` holds, in order, the status icon, `span.check-row-line` holding
+  `.check-row-title` and `.check-row-status`, and, when the meta table says so, `.check-row-meta` with the running time
   (`span.check-row-time`), "лимит M:SS" (a plain `span`), then the last-attempt warning
   `<span data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталась 1 попытка</span>`.
   The warning's words are `foreground`, not muted (S4 asks for a visible warning, and colour alone is not
@@ -452,6 +474,22 @@ word):
   `.env-status-note[data-tone="warning"]`. The quiz header shows the same element with the same markup
   (`.quiz-header > [data-tone="warning"]`, one rule with the row's in `proto.css`), because one string has
   one look wherever it shows (`quiz.md`, "Quiz panel, in DOM order").
+  The trigger is a two-column grid (`grid-template-columns: auto minmax(0, 1fr)`): the status icon, then
+  `.check-row-line`, one wrapping flex line with the title and the status word, and `.check-row-meta` under
+  it in the second column. The title has a 12rem basis and grows (`flex: 1 1 12rem`) and wraps anywhere
+  (`overflow-wrap: anywhere`, the app's `wrap-anywhere`), so a single word wider than the column, such as a
+  file path, stays in it. The status word sits at the end of the title's line while the title keeps its 12rem
+  beside it, and otherwise wraps under the title, left-aligned, because it then starts where the title
+  starts. The line's items share the text baseline. The icon and `.check-row-line` share the grid's first
+  row and the meta sits under them in the second, so the icon is centred on the line with the title and
+  the status word, a wrapped status included (`align-items: center`), not on the meta below. 12rem (192px)
+  is wider than the 188px the title column gets on the practice step at 320px (320px less 16px page padding
+  on each side, the lesson layout's 1px borders, the pane's 16px padding on each side and the list's 1px
+  borders leaves the row 252px; less its 16px padding on each side, 220px; less the 20px icon and one 12px
+  gap, 188px), so there the status always takes its own line. The app builds the same two columns
+  (`apps/web/components/check-bar/check-rows.tsx`, #607, #648). The history's attempt rows share the grid
+  rule (`.history-plain` and the history `.check-row-trigger`): each has two children, the status icon and
+  `.item-content` in the second column, and no `.check-row-line`.
 - Open: `.check-row-panel` holds, in order, the closed note and the sticky-pass note (`p.text-sm`), the
   grader message (`pre.check-row-message`), "Подробности" (`button.button.collapsible-trigger`, ghost, sm,
   `data-collapsible`, collapsed by default, controlling one `pre.error-details`: the environment's markup
@@ -611,6 +649,7 @@ Markup, in DOM order (ids are the page's):
       <p>Попытка 3 из 3</p>
       <span data-tone="warning"><span class="status-icon" data-status="warning" aria-hidden="true"></span>Осталась 1 попытка</span>
     </div>
+    <!-- on question 1's view of attempt 1 only: <p class="field-description" id="quiz-rules-note">...</p> -->
   </div>
   <!-- result block, error summary: focusable Alerts (below) -->
   <div class="question" data-anchor-block>
@@ -627,7 +666,8 @@ Markup, in DOM order (ids are the page's):
 </div>
 ```
 
-- `.quiz`: parts `space-6` apart; `.quiz-intro` keeps the heading and the header `space-2` apart. The button
+- `.quiz`: parts `space-6` apart; `.quiz-intro` keeps its parts (heading, the visually hidden load status
+  container, header, the quiz rules note) `space-2` apart. The button
   keeps its own width.
 - `.quiz-header`: muted `text-sm` items, wrapping, as in `.lesson-meta` (the colour, size and wrap; not its
   gap): `space-4` between items in a line, `space-1` between wrapped lines; the warning is the

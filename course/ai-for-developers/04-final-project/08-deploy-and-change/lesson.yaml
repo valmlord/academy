@@ -3,9 +3,10 @@ title: "Итоговый проект: развёртывание в Docker и �
 type: project
 outcomes:
   - "Пишет многостадийные Dockerfile для API и страницы и compose.yaml, которые проходят статическую проверку: закреплённые базовые образы, последняя стадия не от root, проверка здоровья вызывает сам сервер, наружу открыт только web."
+  - "Репетирует развёртывание в рабочем окружении без Docker: собирает сервер и страницу командами сборки из своих Dockerfile, запускает каждый под env -i с ENV последней стадии и environment сервиса из compose.yaml, вызывает проверку здоровья и запрос через страницу и прикладывает команды и вывод в docs/deploy-run.md (проверяется рубрикой)."
   - "Вносит видимое изменение требования (GET /bookings/{bookingId}) так, что контракт совпадает с обязательным, пробы API урока 5 по-прежнему проходят, а make ci падает на двух новых подложенных ошибках этой операции."
   - "Доводит репозиторий до состояния, в котором скрытое изменение, выполненное агентом, проходит те же проверки (hidden-task, исполняется после #39)."
-estimatedMinutes: 90
+estimatedMinutes: 100
 status: ready
 prerequisites:
   - final-ci-gate
@@ -13,9 +14,9 @@ workspace:
   image: academy-workspace:dev
   starter: starter
 sources:
-  - title: "Dockerfile reference (FROM, AS name, default latest tag, USER, ENTRYPOINT exec and shell forms, last CMD/ENTRYPOINT)"
+  - title: "Dockerfile reference (FROM, AS name, default latest tag, USER, ARG scope before FROM, ENTRYPOINT exec and shell forms, last CMD/ENTRYPOINT, CMD/ENTRYPOINT interaction table, ENTRYPOINT resets an inherited CMD)"
     url: https://docs.docker.com/reference/dockerfile/
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
   - title: "BuildKit: frontend/dockerfile/instructions/parse.go (stage name lowercased, validStageName)"
     url: https://github.com/moby/buildkit/blob/master/frontend/dockerfile/instructions/parse.go
     checkedAt: "2026-11-04"
@@ -37,12 +38,18 @@ sources:
   - title: "moby/sys: user/user.go (a numeric user is parsed as a number)"
     url: https://github.com/moby/sys/blob/main/user/user.go
     checkedAt: "2026-11-10"
-  - title: "Compose file reference: services (healthcheck test, depends_on service_healthy, environment, env_file, ports as quoted strings)"
-    url: https://docs.docker.com/reference/compose-file/services/
-    checkedAt: "2026-11-04"
+  - title: "Compose file reference: workload specification (healthcheck test, depends_on service_healthy, ports as quoted strings)"
+    url: https://docs.docker.com/reference/compose-file/workload-spec/
+    checkedAt: "2026-12-23"
+  - title: "Compose file reference: container specification (environment, env_file)"
+    url: https://docs.docker.com/reference/compose-file/container-spec/
+    checkedAt: "2026-12-23"
+  - title: "Compose: environment variables precedence (environment attribute above the image ENV directive)"
+    url: https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/
+    checkedAt: "2026-12-23"
   - title: "docker compose up (--build)"
     url: https://docs.docker.com/reference/cli/docker/compose/up/
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
   - title: "Compose: Merge Compose files (by default compose.yaml and an optional compose.override.yaml)"
     url: https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/
     checkedAt: "2026-11-10"
@@ -92,7 +99,7 @@ checks:
     budgetUsd: 8
     weight: 2
   - id: deploy-rubric
-    title: "README воспроизводит docker compose up, данные часовых поясов в образе, вывод локального запуска, AGENTS.md (оценка ментора по рубрике)"
+    title: "README воспроизводит docker compose up, данные часовых поясов в образе, репетиция развёртывания в рабочем окружении, AGENTS.md, хранение как сделано (оценка ментора по рубрике)"
     kind: rubric
     rubric: checks/rubric.md
     artifacts:

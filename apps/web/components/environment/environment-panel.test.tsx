@@ -3,6 +3,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  PracticeGateRefreshContext,
+  type PracticeGateRefreshValue,
+} from "@/components/lesson/practice-gate-refresh";
+import {
   actionsMenuLabel,
   agentApiKeyNote,
   cancelLabel,
@@ -32,6 +36,7 @@ import {
   retryLabel,
   screenReaderModeLabel,
   shellExitedStatus,
+  signInAgainFirstReason,
   startAgainLabel,
   startFailedStatus,
   takenOverStatus,
@@ -39,7 +44,11 @@ import {
   volumeRecreatedNote,
   workspaceResetNote,
 } from "@/lib/copy";
-import { IDLE_CLEARED_EVENT, IDLE_WARNING_EVENT } from "@/lib/environment/idle";
+import {
+  IDLE_CLEARED_EVENT,
+  IDLE_STEP_LEFT_EVENT,
+  IDLE_WARNING_EVENT,
+} from "@/lib/environment/idle";
 import { SCREEN_READER_MODE_KEY } from "@/lib/environment/screen-reader-mode";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
@@ -59,21 +68,31 @@ interface Setup extends PanelActions {
   rerender: (actions: PanelActions["actions"]) => FakeXterm[];
 }
 
-function setup(options: { reconnectAttempts?: number; startSlowSeconds?: number } = {}): Setup {
+function setup(
+  options: {
+    reconnectAttempts?: number;
+    startSlowSeconds?: number;
+    statusTextGapMs?: number;
+    gate?: PracticeGateRefreshValue | null;
+  } = {},
+): Setup {
   const terminals: FakeXterm[] = [];
   const fakes = fakePanelActions();
   const panel = (actions: PanelActions["actions"]): ReactElement => (
-    <EnvironmentPanel
-      actions={actions}
-      createTerminal={(terminalOptions) => {
-        const terminal = new FakeXterm(terminalOptions);
-        terminals.push(terminal);
-        return terminal;
-      }}
-      courseHref={COURSE_HREF}
-      reconnectAttempts={options.reconnectAttempts ?? 5}
-      startSlowSeconds={options.startSlowSeconds ?? 7}
-    />
+    <PracticeGateRefreshContext value={options.gate ?? null}>
+      <EnvironmentPanel
+        actions={actions}
+        createTerminal={(terminalOptions) => {
+          const terminal = new FakeXterm(terminalOptions);
+          terminals.push(terminal);
+          return terminal;
+        }}
+        courseHref={COURSE_HREF}
+        reconnectAttempts={options.reconnectAttempts ?? 5}
+        startSlowSeconds={options.startSlowSeconds ?? 7}
+        statusTextGapMs={options.statusTextGapMs ?? 150}
+      />
+    </PracticeGateRefreshContext>
   );
   const { unmount, rerender } = render(panel(fakes.actions));
   return {
@@ -335,6 +354,18 @@ describe("EnvironmentPanel states (U-env-region)", () => {
     expect(actionButtons()).toEqual([reconnectLabel]);
   });
 
+  it("asks the page for the gate refresh when the ticket is refused practice-locked, with no failed start", async () => {
+    const gate = { request: vi.fn(), isPending: false };
+    const env = setup({ gate });
+    await answer(env.peeks, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "practice-locked" });
+
+    expect(gate.request).toHaveBeenCalledTimes(1);
+    expect(statusText()).not.toBe(startFailedStatus);
+    expect(actionButtons()).toEqual([]);
+  });
+
   it("keeps the text without an action and raises the session alert when the session expired", async () => {
     const env = setup();
     const onExpired = vi.fn();
@@ -551,6 +582,82 @@ describe("EnvironmentPanel actions menu and reset dialog (#106)", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(env.resets).toHaveLength(0);
+  });
+
+  /** Opens the menu and checks both maintenance items: locked with `reason`, and Enter on one does nothing. */
+  function expectActionsLocked(env: Setup, reason: string): void {
+    const restartsBefore = env.restarts.length;
+    openMenu();
+    for (const name of [restartEnvironmentLabel, resetWorkspaceLabel]) {
+      const item = screen.getByRole("menuitem", { name });
+      expect(item).toHaveAttribute("aria-disabled", "true");
+      expect(item).toHaveAccessibleDescription(reason);
+    }
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(env.restarts).toHaveLength(restartsBefore);
+    expect(env.resets).toHaveLength(0);
+  }
+
+  it("locks both actions items with the sign-in reason after a restart answered 401, and Enter does nothing (P14)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await waitFor(() => expect(actionsTrigger()).toHaveFocus());
+
+    await answer(env.restarts, { kind: "unauthenticated" });
+
+    expectActionsLocked(env, signInAgainFirstReason);
+  });
+
+  it("locks them after the ticket that follows a successful restart answered 401 (P14b)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await waitFor(() => expect(actionsTrigger()).toHaveFocus());
+    await answer(env.restarts, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "unauthenticated" });
+
+    expect(statusText()).toBe(environmentRunningStatus);
+    expectActionsLocked(env, signInAgainFirstReason);
+  });
+
+  it("leaves the actions items enabled after the page-open ticket answered 401 (P14c)", async () => {
+    const env = setup();
+    await answer(env.peeks, { kind: "running", outcome: "running", isVolumeRecreated: false });
+
+    await answer(env.opens, { kind: "unauthenticated" });
+
+    openMenu();
+    for (const name of [restartEnvironmentLabel, resetWorkspaceLabel])
+      expect(screen.getByRole("menuitem", { name })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows the pressed state only after the status text gap, after the alert, for Retry answered 401 (P15)", async () => {
+    vi.useFakeTimers();
+    const onExpired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    const env = setup({ statusTextGapMs: 300 });
+    await answer(env.peeks, { kind: "docker-down" });
+    fireEvent.click(screen.getByRole("button", { name: retryLabel }));
+    expect(actionsTrigger()).toHaveFocus();
+
+    await answer(env.starts, { kind: "unauthenticated" });
+    window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(statusText()).toBe(environmentStartingStatus);
+    expect(actionsTrigger()).toHaveFocus();
+    await act(async () => vi.advanceTimersByTime(299));
+    expect(statusText()).toBe(environmentStartingStatus);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(statusText()).toBe(dockerDownStatus);
+    expect(actionButtons()).toEqual([]);
+    expect(screen.getByRole("button", { name: detailsLabel })).toBeInTheDocument();
+    expect(actionsTrigger()).toHaveFocus();
   });
 
   it("keeps the status announced while the modal menu hides the rest of the page (P13)", async () => {
@@ -839,6 +946,22 @@ describe("EnvironmentPanel idle watcher (#106 design 5)", () => {
     expect(cleared).toEqual([{ isEnvironmentStopped: false }]);
   });
 
+  it("sends the step-left event and no clear when the panel unmounts with a warning shown (NV6)", async () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const stepLeft = recordDetails(IDLE_STEP_LEFT_EVENT);
+    const cleared = recordDetails(IDLE_CLEARED_EVENT);
+    const env = setup();
+    await reachRunning(env);
+    await answer(env.idleReads, WARNING);
+    await flushMicrotasks();
+
+    env.unmount();
+    await flushMicrotasks();
+
+    expect(stepLeft).toHaveLength(1);
+    expect(cleared).toEqual([]);
+  });
+
   it("reads nothing in a tab hidden when the environment starts running, and reads once it shows (P12)", async () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const env = setup();
@@ -851,5 +974,86 @@ describe("EnvironmentPanel idle watcher (#106 design 5)", () => {
     });
 
     expect(env.idleReads).toHaveLength(1);
+  });
+});
+
+// #570 (A456-3, AC119-AC121): the connection open at the press is kept through the call; the bar keeps the
+// starting text while the frame and the busy state follow that connection.
+describe("EnvironmentPanel during a restart or reset (#570)", () => {
+  async function pressRestart(): Promise<void> {
+    openMenu();
+    pressEnter(screen.getByRole("menuitem", { name: restartEnvironmentLabel }));
+    await act(async () => undefined);
+  }
+
+  function expectAttachedFrame(env: Setup): void {
+    expect(frameOf(env.terminals[0])).not.toHaveAttribute("data-connection");
+    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+  }
+
+  it("keeps the panel usable on the same socket while a restart is pending (PK-1)", async () => {
+    const env = setup();
+    const socket = await reachRunning(env);
+    const socketsBefore = FakeWebSocket.instances.length;
+
+    await pressRestart();
+    act(() => env.terminals[0]?.dataListener?.("pending\r"));
+
+    expect(env.restarts).toHaveLength(1);
+    expect(statusText()).toBe(environmentStartingStatus);
+    expectAttachedFrame(env);
+    expect(socket.sent.map((text) => JSON.parse(text))).toContainEqual({
+      t: "input",
+      d: "pending\r",
+    });
+    expect(FakeWebSocket.instances).toHaveLength(socketsBefore);
+  });
+
+  it("marks the frame lost, not busy, when the connection drops during the call (PK-2)", async () => {
+    const env = setup();
+    const socket = await reachRunning(env);
+    await pressRestart();
+
+    act(() => socket.closedBy(1006));
+
+    expect(frameOf(env.terminals[0])).toHaveAttribute("data-connection", "lost");
+    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(statusText()).toBe(environmentStartingStatus);
+  });
+
+  it("stays on the same attached socket when the restart is refused because a check runs (PK-3)", async () => {
+    const env = setup();
+    await reachRunning(env);
+    const socketsBefore = FakeWebSocket.instances.length;
+    const opensBefore = env.opens.length;
+    await pressRestart();
+
+    await answer(env.restarts, { kind: "check-running", runningAttemptId: "attempt-1" });
+
+    expect(FakeWebSocket.instances).toHaveLength(socketsBefore);
+    expect(env.opens).toHaveLength(opensBefore);
+    expectAttachedFrame(env);
+    expect(statusText()).toBe(environmentRunningStatus);
+  });
+
+  it("follows the kept connection in the frame after the restart answered 401 (PK-4)", async () => {
+    vi.useFakeTimers();
+    const env = setup();
+    const socket = await reachRunning(env);
+    await pressRestart();
+    await answer(env.restarts, { kind: "unauthenticated" });
+
+    act(() => socket.closedBy(1006));
+    const lost = frameOf(env.terminals[0])?.getAttribute("data-connection");
+    await act(async () => vi.advanceTimersByTime(1000));
+    await answer(env.opens, { kind: "ticket", ticket: "t2", renewInMs: null });
+    const connecting = frameOf(env.terminals[0])?.getAttribute("data-connection");
+    const busy = screen.getByRole("tabpanel").getAttribute("aria-busy");
+    act(() => lastSocket().receive({ t: "attached", resumed: false }));
+
+    expect(lost).toBe("lost");
+    expect(connecting).toBe("connecting");
+    expect(busy).toBe("true");
+    expectAttachedFrame(env);
   });
 });

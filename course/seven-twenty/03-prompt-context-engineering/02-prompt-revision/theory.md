@@ -78,10 +78,11 @@ version". Что вместо него, по Using the Messages API (Alternative
 До 4.6 prefill работал и был обычным способом задать начало ответа.
 
 В версии API `2026-10-21` убраны `temperature`, `top_p` и `top_k`: они дают 400 на любой модели. До
-неё их принимали модели старше 4.7; на Claude 4.7+ и 5.x нестандартные значения давали 400 и раньше.
-Страница миграции: запрос, который понижал `temperature` ради стабильности, "loses
-that effect. No other setting replaces it." Стабильность теперь держат инструкции, примеры,
-structured outputs и измерение на eval.
+неё нестандартные значения принимали модели до 4.7 (например, Sonnet 4.6); на Claude 4.7+ и 5.x они
+давали 400 и раньше. Страница миграции: запрос, который понижал `temperature` ради стабильности,
+"loses that effect. No other setting replaces it." Выхода документация даёт два: "either stop
+sending the parameter, or keep that request on `2023-06-01`". На `2026-10-21` стабильность держат
+инструкции, примеры, structured outputs и измерение на eval.
 
 ## Проверка ввода
 

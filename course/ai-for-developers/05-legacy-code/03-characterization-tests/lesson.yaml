@@ -20,18 +20,21 @@ sources:
   - title: "Claude blog: AI code migration (2026-07-16): судья проверяет исходный и новый код на равных, проходит на исходном и падает на нарочно сломанном"
     url: https://claude.com/blog/ai-code-migration
     checkedAt: "2026-11-16"
-  - title: "ApprovalTests.Python (golden master, received и approved; PyPI approvaltests 20.0.1, 2026-10-25, Python >=3.11, зависит от pytest>=8)"
+  - title: "ApprovalTests.Python (golden master, received и approved; на 2026-12-23 PyPI approvaltests 21.1.3, Python >=3.11, зависит от pytest>=8.0.0)"
     url: https://github.com/approvals/ApprovalTests.Python
-    checkedAt: "2026-11-16"
-  - title: "syrupy (zero-dependency pytest snapshot plugin, pytest --snapshot-update; PyPI 7.0.2, 2026-11-16)"
+    checkedAt: "2026-12-23"
+  - title: "syrupy (zero-dependency pytest snapshot plugin, pytest --snapshot-update; на 2026-12-23 PyPI 7.0.4, зависит от pytest>=8.0.0)"
     url: https://github.com/syrupy-project/syrupy
-    checkedAt: "2026-11-16"
-  - title: "mutmut docs (PyPI 3.8.1, 2026-10-28; Mutmut must be run on a system with fork support; mutmut run, mutmut browse)"
+    checkedAt: "2026-12-23"
+  - title: "mutmut docs (на 2026-12-23 PyPI 3.10.0; Requirements: Mutmut runs on Linux, macOS and Windows; mutmut run will run pytest on tests in the tests or test folder; mutmut browse)"
     url: https://mutmut.readthedocs.io/en/latest/
-    checkedAt: "2026-11-16"
-  - title: "cosmic-ray на PyPI (8.9.0, 2026-11-10)"
+    checkedAt: "2026-12-23"
+  - title: "mutmut HISTORY.rst (3.9.0: Run natively on Windows)"
+    url: https://github.com/boxed/mutmut/blob/main/HISTORY.rst
+    checkedAt: "2026-12-23"
+  - title: "cosmic-ray на PyPI (на 2026-12-23 8.9.0)"
     url: https://pypi.org/project/cosmic-ray/
-    checkedAt: "2026-11-16"
+    checkedAt: "2026-12-23"
   - title: "Python 3.12: sys.addaudithook (They are not suitable for implementing a sandbox)"
     url: https://docs.python.org/3.12/library/sys.html
     checkedAt: "2026-11-17"

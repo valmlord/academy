@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { agentApiKeyNote, volumeRecreatedNote, workspaceResetNote } from "@/lib/copy";
+import {
+  agentApiKeyNote,
+  environmentStartingStatus,
+  volumeRecreatedNote,
+  workspaceResetNote,
+} from "@/lib/copy";
 import type { TerminalStatus } from "@/lib/terminal/state";
-import { statusView } from "./status-view";
+import { isStatusTextDelayed, statusView } from "./status-view";
 
 // #106 design 2.5: the icon, the switch tab's attention, the details code and the reset note per status
 // (prototype.html F8.1 for the icons; D3 for the codes), and the agent API key note (#170).
@@ -171,4 +176,121 @@ describe("statusView agent API key note", () => {
     expect(view.action).toBeNull();
     expect(view.detailsCode).toBeNull();
   });
+});
+
+describe("isStatusTextDelayed", () => {
+  const STARTING: TerminalStatus = {
+    kind: "starting",
+    copy: "starting",
+    startedAt: 0,
+    isSlow: false,
+  };
+  const expired = (shown: TerminalStatus): TerminalStatus => ({ kind: "session-expired", shown });
+
+  it.each<{ name: string; shown: TerminalStatus | null; next: TerminalStatus; isDelayed: boolean }>(
+    [
+      {
+        name: "an expiry that shows stopped after starting",
+        shown: STARTING,
+        next: expired({ kind: "stopped", isMemoryLimit: false }),
+        isDelayed: true,
+      },
+      {
+        name: "an expiry that shows docker-down after connecting",
+        shown: { kind: "connecting" },
+        next: expired({ kind: "failed", failure: { kind: "docker-down" } }),
+        isDelayed: true,
+      },
+      {
+        name: "an expiry that keeps the same starting text",
+        shown: STARTING,
+        next: expired(STARTING),
+        isDelayed: false,
+      },
+      {
+        name: "an expiry that keeps the same connecting text",
+        shown: { kind: "connecting" },
+        next: expired({ kind: "connecting" }),
+        isDelayed: false,
+      },
+      {
+        name: "the key note composed on inside an expiry already shown",
+        shown: expired({ kind: "connecting" }),
+        next: expired({ kind: "connecting", isAgentKeyMissing: true }),
+        isDelayed: false,
+      },
+      {
+        name: "a failure that is no expiry",
+        shown: STARTING,
+        next: { kind: "failed", failure: { kind: "start-failed" } },
+        isDelayed: false,
+      },
+      {
+        name: "an expiry before any status showed",
+        shown: null,
+        next: expired(STARTING),
+        isDelayed: false,
+      },
+    ],
+  )("holds the bar back for $name: $isDelayed", ({ shown, next, isDelayed }) => {
+    expect(isStatusTextDelayed(shown, next)).toBe(isDelayed);
+  });
+});
+
+describe("statusView of a pending restart and of the kept expiry (#570)", () => {
+  const STARTING = { kind: "starting", copy: "starting", startedAt: 0, isSlow: false } as const;
+
+  it.each<{
+    row: number;
+    connection: TerminalStatus | undefined;
+    isAwaitingAttach: boolean;
+    isConnectionLost: boolean;
+  }>([
+    { row: 1, connection: { kind: "connecting" }, isAwaitingAttach: true, isConnectionLost: false },
+    { row: 2, connection: { kind: "running" }, isAwaitingAttach: false, isConnectionLost: false },
+    {
+      row: 3,
+      connection: { kind: "reconnecting" },
+      isAwaitingAttach: false,
+      isConnectionLost: true,
+    },
+    {
+      row: 4,
+      connection: { kind: "taken-over" },
+      isAwaitingAttach: false,
+      isConnectionLost: false,
+    },
+    { row: 5, connection: undefined, isAwaitingAttach: false, isConnectionLost: false },
+  ])(
+    "keeps the starting text and follows the kept connection's frame, row $row (SV-K1)",
+    ({ connection, isAwaitingAttach, isConnectionLost }) => {
+      const status: TerminalStatus =
+        connection === undefined ? STARTING : { ...STARTING, connection };
+
+      const view = statusView(status);
+
+      expect(view).toMatchObject({
+        text: environmentStartingStatus,
+        action: null,
+        startedAt: 0,
+        isAwaitingAttach,
+        isConnectionLost,
+        isHintShown: false,
+      });
+    },
+  );
+
+  it.each<{ row: number; isConnectionKept: boolean; isAwaitingAttach: boolean }>([
+    { row: 1, isConnectionKept: true, isAwaitingAttach: true },
+    { row: 2, isConnectionKept: false, isAwaitingAttach: false },
+  ])(
+    "awaits the attach of a session-expired connection only when it is kept, row $row (SV-K2)",
+    ({ isConnectionKept, isAwaitingAttach }) => {
+      const status: TerminalStatus = isConnectionKept
+        ? { kind: "session-expired", shown: { kind: "connecting" }, isConnectionKept: true }
+        : { kind: "session-expired", shown: { kind: "connecting" } };
+
+      expect(statusView(status).isAwaitingAttach).toBe(isAwaitingAttach);
+    },
+  );
 });

@@ -40,11 +40,12 @@ questions:
     correct: [b, c]
     explanation: |
       Отказ приходит как обычный ответ HTTP 200, поэтому мониторинг по ошибкам и 5xx его не
-      видит. Документация: "Instrument refusals as their own signal" и "Branch on `stop_reason`
-      ... not on `content`": пустой текст или извинение ненадёжный признак, а текст отказа не
-      стабилен. По той же причине `explanation` показывают, но не парсят: маршрутизация по его
+      видит. Документация: "Count refusals separately: Error rates don't include them." и "To
+      detect a refusal, check `stop_reason`, not `content`, `category`, or `explanation`.":
+      пустой текст или извинение ненадёжный признак, а текст отказа не стабилен. Про
+      `explanation` там же: "`explanation` is for display. Don't parse it." Маршрутизация по его
       тексту сломается, когда формулировка изменится.
-      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#best-practices; Claude API Docs, Refusal responses, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses
 
   - id: ccd-reasoning-extraction
     type: single
@@ -61,12 +62,12 @@ questions:
       - { id: d, text: "Drop the `reasoning` field from the schema and prompt; ask for a short explanation" }
     correct: [d]
     explanation: |
-      Категория `reasoning_extraction` "usually comes from a prompt that asks the model to put
-      its thinking or reasoning in the output", и документация прямо называет поле `reasoning`
+      Категория `reasoning_extraction` "usually comes from a prompt that asks Claude to put its
+      thinking or reasoning in the output", и документация прямо называет поле `reasoning`
       в JSON. У этой категории нет рекомендованной fallback-модели: менять нужно промпт, а не
       модель. Короткое объяснение или доказательства просить можно. Повтор того же запроса
       обычно даёт новый отказ, а заготовленный ответ прячет причину.
-      Источник: Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+      Источник: Claude API Docs, Refusal categories, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction; Claude API Docs, Refusals and fallback, https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
 
   - id: ccd-format-drift
     type: single
@@ -82,32 +83,39 @@ questions:
       - { id: d, text: "Set `temperature` to 0 to get the same reply format back on each call" }
     correct: [c]
     explanation: |
-      Документация: если нужен всегда валидный JSON по схеме, берите structured outputs, а не
-      приёмы промпта; они дают "guaranteed schema compliance". Остаются отказ и обрыв по
-      `max_tokens`, их обрабатывают в коде. Префилл на текущих моделях отклоняется с ошибкой
-      400. `temperature` на текущих моделях убран, а `temperature = 0` "never guaranteed
-      identical outputs". Строка капсом остаётся просьбой к модели.
-      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
+      Документация: "For JSON that follows a schema, use structured outputs instead", а не
+      приёмы промпта. Разбирают такой ответ по правилу "Parse JSON output only when
+      `stop_reason` is `end_turn`", поэтому отказ и обрыв по `max_tokens` обрабатывают в коде.
+      Префилл на текущих моделях отклоняется с ошибкой 400. В версии API `2026-10-21` параметра
+      `temperature` нет, а по глоссарию "Even with temperature set to 0, the results will not be
+      fully deterministic". Строка капсом остаётся просьбой к модели.
+      Источник: Claude API Docs, Increase output consistency, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency; Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters; Claude API Docs, Glossary, https://platform.claude.com/docs/en/about-claude/glossary
 
   - id: ccd-structured-output-residuals
     type: multiple
     prompt: |
-      A team moved its extraction service to structured outputs with a JSON schema.
+      A team moved its extraction service on Claude Opus 5.5 to structured outputs.
 
-      Which TWO failures can still happen and need handling in code? Select TWO.
+      Which TWO failures does the documentation say can still happen on this model and need
+      handling in code? Select TWO.
     options:
       - { id: a, text: "A reply cut off at `max_tokens`, whose JSON is incomplete and fails the schema" }
-      - { id: b, text: "A complete `end_turn` reply that leaves out a property the schema marks as required" }
-      - { id: c, text: "A complete reply in which a field typed as a number holds the string \"12\"" }
+      - { id: b, text: "A 400 error at request time for a schema with OpenAPI's `nullable` keyword" }
+      - { id: c, text: "A reply whose stop reason is `schema_enforcement_failed`, to discard and resend" }
       - { id: d, text: "An enum value \"needs Review\" returned where the schema lists \"needs review\"" }
     correct: [a, d]
     explanation: |
-      Structured outputs гарантируют валидный JSON, типы полей и обязательные поля ("Type safe:
-      Guaranteed field types and required fields"). Раздел Invalid outputs называет, что
-      остаётся: отказ (он важнее схемы), обрыв по `max_tokens` (вывод может быть неполным) и
-      регистр значений `enum` и `const`, обычно первой буквы слова после пробела. Поэтому enum
-      сравнивают без учёта регистра.
-      Источник: Claude API Docs, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Для Claude Opus 5.5 документация называет оба остатка. Обрыв по `max_tokens`: "Its output
+      might be short, empty, or incomplete, and not match your schema", поэтому "Parse JSON
+      output only when `stop_reason` is `end_turn`". Регистр: "Structured outputs don't
+      guarantee the capitalization of string `enum` and `const` values", обычно первой буквы
+      слова после пробела, поэтому enum сравнивают без учёта регистра. Stop reason
+      `schema_enforcement_failed` на этой модели не приходит: страница о моделях 5.5 и ниже
+      говорит "These models don't return `schema_enforcement_failed`", его возвращают модели
+      новее 5.5. Ошибки за `nullable` тоже нет: "These models accept most keywords that aren't
+      part of JSON Schema, such as OpenAPI's `nullable`", а ошибку вернут более новые модели,
+      поэтому на такие ключевые слова не полагаются.
+      Источник: Claude API Docs, Structured outputs on Claude 5.5 and earlier, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models; Claude API Docs, Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
 
   - id: ccd-tool-not-called
     type: single
@@ -131,7 +139,7 @@ questions:
       этот инструмент, а место в массиве `tools` не заменяет описание, которое документация
       называет главным фактором: по "Parcel tracking." модель всё так же не знает, когда звать
       инструмент.
-      Источник: Claude API Docs, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API Docs, Claude Opus 5.5 migration guide, https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
+      Источник: Claude API Docs, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
 
   - id: ccd-stateless-history
     type: single
@@ -172,7 +180,7 @@ questions:
       Для длинных документов документация советует сначала извлечь дословные цитаты и строить
       ответ на них, подкреплять каждое утверждение цитатой (без цитаты утверждение отзывается) и
       явно разрешить ответ "не знаю". Эти приёмы сильно снижают галлюцинации, хотя не убирают
-      их полностью. `temperature` на текущих моделях убран и к тому же не привязывает ответ к
-      тексту договора, длина ответа не связана с выдуманными номерами, а запрет "не выдумывай"
-      остаётся просьбой.
-      Источник: Claude API Docs, Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+      их полностью. В версии API `2026-10-21` параметра `temperature` нет, и к тому же он не
+      привязывает ответ к тексту договора, длина ответа не связана с выдуманными номерами, а
+      запрет "не выдумывай" остаётся просьбой.
+      Источник: Claude API Docs, Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations; Claude API Docs, Thinking configuration (Sampling parameters), https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters

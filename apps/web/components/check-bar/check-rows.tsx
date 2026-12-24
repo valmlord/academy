@@ -15,13 +15,14 @@ import { Button } from "@/components/ui/button";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import type { CheckBarView } from "@/lib/check-bar/machine";
 import { isRunShown } from "@/lib/check-bar/status-line";
-import { checksEmptyText, detailsLabel } from "@/lib/copy";
+import { detailsLabel } from "@/lib/copy";
 import type { AttemptCheckView, CheckView } from "@/lib/progress/check-state";
 import { checkRowView, latestKnownResult, type RowMetaItem } from "./check-row-view";
 import type { CheckRowsState } from "./check-rows-state";
 
 // The check rows of the checks tab (design/system/README.md "Check row", proto.css `.check-list` and
 // `.check-row-*`): check-row-view.ts decides what a row says, this file draws it.
+// The attempt history reuses its raw error toggle and its no-run-yet condition.
 
 const MS_PER_SECOND = 1000;
 
@@ -43,29 +44,32 @@ export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElemen
   // Null while no run is followed. A running row meets that only before the bar's machine mounts, so
   // the page's HTML holds no time of the server's clock.
   const now = isGoing ? Date.now() : rows.runStoppedAt;
+  return (
+    <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
+      {view.state.checks
+        .filter((check) => check.isCounted)
+        .map((check) => (
+          <CheckRow
+            key={check.checkId}
+            check={check}
+            attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
+            now={now}
+            rows={rows}
+            quizHref={quizHref}
+          />
+        ))}
+    </ul>
+  );
+}
+
+/** No run started yet: the attempt history then shows its first empty form. */
+export function hasNoRunYet(view: CheckBarView): boolean {
+  if (view.state === null) return false;
   // Quiz records never become the latest finished attempt, so a result on any row also means a start.
-  const hasNoRunYet =
+  return (
     view.attemptChecks.length === 0 &&
     view.state.latestFinishedAttempt === null &&
-    view.state.checks.every((check) => !check.isCounted || check.latestResult === null);
-  return (
-    <>
-      <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
-        {view.state.checks
-          .filter((check) => check.isCounted)
-          .map((check) => (
-            <CheckRow
-              key={check.checkId}
-              check={check}
-              attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
-              now={now}
-              rows={rows}
-              quizHref={quizHref}
-            />
-          ))}
-      </ul>
-      {hasNoRunYet ? <p className="text-sm text-muted-foreground">{checksEmptyText}</p> : null}
-    </>
+    view.state.checks.every((check) => !check.isCounted || check.latestResult === null)
   );
 }
 
@@ -103,19 +107,22 @@ function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): 
         data-check-row={checkId}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        // 7rem: without a floor, a long status word narrows the title to one letter per line at 320 px
-        // (AC1). On the practice step at 320 the row has 220 px: the frame's 2 x 1rem gutters, the box's
-        // 1 px borders, the pane's 2 x 1rem padding, the list's borders and the row's own 2 x 1rem padding
-        // come off. The 20 px icon, two 12 px gaps and 7rem leave 64 px for the status word, which
-        // needs about 52 at its longest word (8rem left 48 and the row overflowed by 4 px).
-        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(7rem,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
+        // Two columns: the title and its status share the second. The status sits at the end of the title's line while
+        // the title keeps its 12rem basis beside it, and wraps under the title otherwise. A third `auto` column gave a
+        // whole status phrase its full width and broke the title mid-word (#607), and at 320 px left a status word less
+        // than it needs (#648). 12rem is above the 188 px this column gets on the practice step at 320 px (a 220 px row
+        // less the 20 px icon and one 12 px gap), so there the status always takes its own line. The title still wraps
+        // anywhere for a single word wider than the column, such as a file path.
+        className="group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent hover:text-accent-foreground"
         onClick={() => rows.toggleRow(checkId)}
       >
         <StatusIcon kind={icon} />
-        <span className="font-medium wrap-anywhere">{check.title}</span>
-        <span className="text-sm">{word}</span>
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="min-w-0 grow basis-48 font-medium wrap-anywhere">{check.title}</span>
+          <span className="text-sm">{word}</span>
+        </span>
         {meta.length === 0 ? null : (
-          <span className="col-[2/-1] flex flex-wrap gap-2 text-sm text-muted-foreground">
+          <span className="col-start-2 flex flex-wrap gap-2 text-sm text-muted-foreground">
             {meta.map((item) => (
               <MetaItem key={item.kind} item={item} />
             ))}
@@ -189,14 +196,14 @@ function MetaItem({ item }: { item: RowMetaItem }): ReactElement {
   }
 }
 
-interface RawErrorProps {
+export interface RawErrorProps {
   text: string;
   isExpanded: boolean;
   onToggle(): void;
   buttonRef: Ref<HTMLButtonElement>;
 }
 
-function RawError({ text, isExpanded, onToggle, buttonRef }: RawErrorProps): ReactElement {
+export function RawError({ text, isExpanded, onToggle, buttonRef }: RawErrorProps): ReactElement {
   const textId = useId();
   return (
     <>

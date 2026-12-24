@@ -47,24 +47,27 @@ sources:
   - title: "Claude Code: Run Claude Code programmatically (-p, --bare)"
     url: https://code.claude.com/docs/en/headless
     checkedAt: "2026-12-17"
-  - title: "Claude Code: GitHub Actions (модель по умолчанию без --model)"
+  - title: "Claude Code: GitHub Actions (модель по умолчанию без --model зависит от установленной версии)"
     url: https://code.claude.com/docs/en/github-actions
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Model configuration (алиасы, переменные окружения для закрепления)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Code: Model configuration (алиасы по провайдерам, история версий, закрепление для сторонних провайдеров)"
     url: https://code.claude.com/docs/en/model-config
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Model IDs and versioning (каждый ID закреплён, ID без даты не плавают)"
     url: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
     checkedAt: "2026-12-17"
   - title: "Claude Code: Plugin dependencies (semver-диапазоны, конфликт, =)"
     url: https://code.claude.com/docs/en/plugins/dependencies
     checkedAt: "2026-12-17"
-  - title: "Claude Managed Agents: Agent setup (версии агента)"
+  - title: "Claude Managed Agents: overview (beta, заголовок managed-agents-2026-04-01)"
+    url: https://platform.claude.com/docs/en/managed-agents/overview
+    checkedAt: "2026-12-23"
+  - title: "Claude Managed Agents: Define your agent (версии агента, 409 при несовпадении version, без version побеждает последняя запись)"
     url: https://platform.claude.com/docs/en/managed-agents/agent-setup
-    checkedAt: "2026-12-17"
-  - title: "Claude Managed Agents: Sessions (закрепление сессии за версией агента)"
+    checkedAt: "2026-12-23"
+  - title: "Claude Managed Agents: Start a session (закрепление сессии за версией агента)"
     url: https://platform.claude.com/docs/en/managed-agents/sessions
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
 checks:
   - id: surfaces-config-quiz
     title: "Квиз: claude.ai и API, CORS, file_id, алиасы моделей, настройки Claude Code, --bare, плагины, версии агента"

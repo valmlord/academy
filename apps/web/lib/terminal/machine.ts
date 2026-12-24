@@ -25,8 +25,54 @@ import {
 } from "./state";
 
 // The browser terminal state machine of #32 design 3.6.1 (rows 1-38, rules G1-G6) with Delta 2's page-open rows
-// 0a-0h and rule G7, and the agent API key read of #170. Row numbers in the comments are the design's. It holds
-// no React state: the region feeds it events and renders the status it reports.
+// 0a-0h and rule G7, the agent API key read of #170, the press window of #486 (ia.md R2 B37, B38), and the kept
+// connection of #570 (rows KP0-KP9, KA1-KA5, KE1-KE4 and rule G8 below; written here because the 3.6.1 table
+// exists only in these comments). Row numbers in the comments are the design's. It holds no React state: the
+// region feeds it events and renders the status it reports.
+//
+// KP: a restart or reset call is pending (`#maintenance !== null`). KA: the call's answer. KE: the kept-connection
+// session-expired overlay (`#isExpiredWithKeptConnection`).
+// KP0 restart()/reset(), no overlay: refused unless mounted, not `#isMaintenanceUnauthenticated`, no overlay set,
+//     and `isEnvironmentRunning(status)`. Else: `#pressWindow = null`; `#pressRequestStates = null`; `#note = null`;
+//     `seq += 1`; overlay `{ seq, isReset, held: null }`; `#startCopy`, `#startedAt = now`, `#isSlow = false`; slow
+//     timer armed for this `seq`; emit; call. `#attempt`, `current`, `renewal` and every connection timer are left as
+//     they are.
+// KP1 attached, snapshot, output, ack, resize, input, userInput, the renewal timer and its ticket (ticket or
+//     non-401 answer, practice-locked included), backoff timer, a try's ticket answered ticket or practice-locked,
+//     a try rejected: rows 1-31 and the two practice-locked branches unchanged (a reconnect under way goes on).
+// KP2 close with any code but 4000/4001/4002, attach timeout: rows 9, 17, 27, 29, 29a unchanged.
+// KP3 close 4001, close 4000: rows 7-8, 14-16, 23, 23a, 26, 28 unchanged (TO, SX at once).
+// KP4 ES entry (4002 on current or on the renewal socket, 4002 at a new socket's join, a try's ticket
+//     stopped/limits): held `{ stopped, isMemoryLimit, shouldPeek }` (shouldPeek for a close code only); freeze.
+// KP5 SE entry (a try's or the renewal's ticket answered 401): held `{ unauthenticated }`; freeze.
+// KP6 a try's ticket answered a failure (`failureOf`): held `{ failed, failure }`; freeze.
+// KP7 slow timer of this `seq`: `#isSlow = true`; emit.
+// KP8 act(), restart(), reset(): ignored (so no press window opens while pending).
+// KP9 unmount(): row 38 unchanged; `#unmountedStatus` is the wrapped status at the unmount, and `#baseStatus()`
+//     returns it first in state unmounted, so the getter returns it as it was taken. The answer is dropped by the
+//     mounted check.
+// KA1 answer running: end the overlay; ignore `held`; `#attempt = 0`; the reset note or `recreatedNote`; release
+//     the connection; `gen += 1`; open the maintenance press window and its request states; `#openTerminal()`.
+// KA2 answer unauthenticated (B37): end the overlay; `#isMaintenanceUnauthenticated = true`. If `held` is
+//     unauthenticated, or the state is SE: `#enterSessionExpired(true)`. Else set `#isExpiredWithKeptConnection`,
+//     call `onSessionExpired(true)`, then apply `held`: stopped -> `#enterStopped`; failed -> `#enterFailed`; none
+//     -> emit. `true` on both branches: the call's own 401 answers the press (B37).
+// KA3 answer check-running (R34-18): end the overlay. If the state is SE: `#attempt = 0`; `#openTerminal()`. Else
+//     apply `held`: stopped -> `#enterStopped`; failed -> `#enterFailed`; unauthenticated ->
+//     `#enterSessionExpired()` (no #486 flag); none -> emit. Then `onCheckRunning(id)` last.
+// KA4 any other answer: end the overlay; ignore `held`; `#enterFailed(failureOf(result))`.
+// KA5 call rejected: end the overlay; ignore `held`; `#enterFailed({ kind: "start-failed" })`.
+// KE1 any connection event: rows unchanged; the status is SE whose `shown` is the live connection status.
+// KE2 SE entry (a try's or the renewal's ticket 401): `#enterSessionExpired()` clears the overlay, state SE with
+//     `shown` = the connection status, event again.
+// KE3 act(), restart(), reset(): ignored (act here, the other two by #486's lock).
+// KE4 unmount(): as KP9.
+// Freeze (G8): keep the first held end; `gen += 1` (G1); drop `current` and `renewal` and set both null (G2);
+//     clear the backoff, renew and renew-retry timers; `#isRenewalRequested = false`; `#awaitingSnapshot = false`.
+//     The state and `#isCurrentLost` are left, so the status does not change and nothing is emitted.
+// End the overlay: `#maintenance = null`; clear the slow timer; `#isSlow = false`.
+// G8: while a restart or reset call is pending, ES and SE are never entered and a try's failure is never shown;
+//     they are held and decided at the answer. Every other row runs.
 
 /** 3.6.1 timers. */
 const ATTACH_TIMEOUT_MS = 10_000;
@@ -81,11 +127,20 @@ export interface MachineOptions {
   /** The fitted size of the visible frame, or null while it has none. */
   fitSize: () => TerminalSize | null;
   clock: MachineClock;
-  /** Dispatches `academy:session-expired` (state.ts `SESSION_EXPIRED_EVENT`). */
-  onSessionExpired: () => void;
+  /**
+   * Dispatches `academy:session-expired` (state.ts `SESSION_EXPIRED_EVENT`). `isPressRequest`: the 401 answered a
+   * request of the last press `act()`, `restart()` or `reset()` took (ia.md R2 B37, B38), so the host sends the
+   * press report instead of the plain event.
+   */
+  onSessionExpired: (isPressRequest: boolean) => void;
   onStatus: (status: TerminalStatus) => void;
   /** The check run that made the server refuse a restart or a reset (F11, checks.md B7). */
   onCheckRunning: (attemptId: string) => void;
+  /**
+   * A ticket refused `practice-locked` (ADR-0015 item 3; open, reconnect or renewal): the page, not
+   * the terminal, reacts to it, so the machine sets no status for it and arms no retry.
+   */
+  onPracticeLocked: () => void;
   /** `TERMINAL_RECONNECT_ATTEMPTS` (N). */
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS` (Delta 2 section 2.1). */
@@ -109,6 +164,45 @@ type StateId =
 
 /** G5: entering one of these drops `current` and clears `backoffTimer`. */
 const TERMINAL_STATES: ReadonlySet<StateId> = new Set(["TO", "SX", "ES", "SE", "FA"]);
+
+/**
+ * The span in which a 401 answers a press (ia.md R2 B37, B38): it closes at the first state outside
+ * `states`. A status action's 401 shows `pressedStatus`; a restart's or reset's 401 locks the actions items.
+ */
+type PressWindow =
+  | { kind: "maintenance"; states: ReadonlySet<StateId> }
+  | { kind: "status-action"; pressedStatus: TerminalStatus; states: ReadonlySet<StateId> };
+
+/**
+ * Retry, Start again: the state whose action was pressed shows for a 401 while the start is
+ * pending. The ticket after a start that answered running is still this press's request (B38),
+ * but the environment runs by then, so a 401 there shows the status at the answer (the running
+ * text, B38 last sentence); `START_REQUEST_STATES` still reports it as the press's.
+ */
+const START_WINDOW_STATES: ReadonlySet<StateId> = new Set(["ST"]);
+/**
+ * Retry, Start again: the states whose requests are the press's own for its expiry report (ia.md R2, B38): the
+ * start, and the ticket after a start that answered running.
+ */
+const START_REQUEST_STATES: ReadonlySet<StateId> = new Set(["ST", "CO"]);
+/** Open here, Open a new session: the ticket, their only request. */
+const TICKET_WINDOW_STATES: ReadonlySet<StateId> = new Set(["CO"]);
+/** Reconnect: the ticket and the tries of the cycle it starts; RU or any terminal state ends it. */
+const RECONNECT_WINDOW_STATES: ReadonlySet<StateId> = new Set(["CO", "AP", "RC"]);
+/** Restart, reset: the ticket after a call that answered running (B37); the call itself is the KP overlay. */
+const MAINTENANCE_WINDOW_STATES: ReadonlySet<StateId> = new Set(["CO"]);
+
+/** G8: an end held back while a restart or reset call is pending, decided at its answer. */
+type HeldEnd =
+  | { kind: "stopped"; isMemoryLimit: boolean; shouldPeek: boolean }
+  | { kind: "unauthenticated" }
+  | { kind: "failed"; failure: TerminalFailure };
+
+interface PendingMaintenance {
+  seq: number;
+  isReset: boolean;
+  held: HeldEnd | null;
+}
 
 class TimerSlot {
   #cancel: (() => void) | null = null;
@@ -172,6 +266,22 @@ export class TerminalMachine {
   #isMemoryLimit = false;
   #failure: TerminalFailure = { kind: "start-failed" };
   #expiredShown: TerminalStatus = { kind: "connecting" };
+  #pressWindow: PressWindow | null = null;
+  /**
+   * The states in which a 401 answers the last press (ia.md R2 B37, B38), so `onSessionExpired` reports it as the
+   * press's. Opened and closed with `#pressWindow`; wider only for Retry and Start again (START_REQUEST_STATES).
+   */
+  #pressRequestStates: ReadonlySet<StateId> | null = null;
+  /** Never cleared: a reload makes a new machine, which is what ends the lock (ia.md R2). */
+  #isMaintenanceUnauthenticated = false;
+  /** KP rows: the pending restart or reset; `held` is the end G8 held back. */
+  #maintenance: PendingMaintenance | null = null;
+  #maintenanceSeq = 0;
+  /**
+   * KE rows. SE itself is not entered for B37 because G5 drops `current`; cleared only by the next SE entry, a
+   * reload makes a new machine.
+   */
+  #isExpiredWithKeptConnection = false;
   #isStartedRecorded = false;
   #isStartedInFlight = false;
   #startedFailedAt: number | null = null;
@@ -207,6 +317,29 @@ export class TerminalMachine {
   }
 
   #baseStatus(): TerminalStatus {
+    // The snapshot taken at unmount() already carries the overlays; neither is cleared by unmount, so wrapping
+    // again would nest it.
+    if (this.#state === "unmounted") return this.#unmountedStatus;
+    if (this.#maintenance !== null)
+      return {
+        kind: "starting",
+        copy: this.#startCopy,
+        startedAt: this.#startedAt,
+        isSlow: this.#isSlow,
+        connection: this.#connectionStatus(),
+      };
+    if (this.#isExpiredWithKeptConnection)
+      return {
+        kind: "session-expired",
+        shown: this.#connectionStatus(),
+        isMaintenanceUnauthenticated: true,
+        isConnectionKept: true,
+      };
+    return this.#connectionStatus();
+  }
+
+  /** The status of the terminal connection itself, without the KP and KE overlays. */
+  #connectionStatus(): TerminalStatus {
     switch (this.#state) {
       case "idle":
       case "ST":
@@ -236,7 +369,13 @@ export class TerminalMachine {
       case "FA":
         return { kind: "failed", failure: this.#failure };
       case "SE":
-        return { kind: "session-expired", shown: this.#expiredShown };
+        return this.#isMaintenanceUnauthenticated
+          ? {
+              kind: "session-expired",
+              shown: this.#expiredShown,
+              isMaintenanceUnauthenticated: true,
+            }
+          : { kind: "session-expired", shown: this.#expiredShown };
       case "unmounted":
         return this.#unmountedStatus;
     }
@@ -303,48 +442,86 @@ export class TerminalMachine {
     });
   }
 
-  /** Rows 33-36: the status action of TO, SX, ES and FA (open here, open a new session, start again, retry). */
-  act(): void {
-    if (!this.#isMounted) return;
+  /**
+   * Rows 33-36: the status action of TO, SX, ES and FA (open here, open a new session, start again, retry). True
+   * when the press sent a request; false when it was ignored (no action in this state, a call pending, after the
+   * call's 401, after unmount) or the action is the rejected state's link.
+   */
+  act(): boolean {
+    // No status action while a call is pending or after its 401: neither status shows one (starting and
+    // session-expired views have no action), and one would send a request beside the pending call or after the
+    // session ended (B37).
+    if (!this.#isMounted || this.#maintenance !== null || this.#isExpiredWithKeptConnection)
+      return false;
     const state = this.#state;
+    // The base status: the agent key note is composed on live, also inside SE.
+    const pressedStatus = this.#baseStatus();
+    const openWindow = (
+      states: ReadonlySet<StateId>,
+      requestStates: ReadonlySet<StateId> = states,
+    ): void => {
+      this.#pressWindow = { kind: "status-action", pressedStatus, states };
+      this.#pressRequestStates = requestStates;
+    };
     if (state === "TO" || state === "SX") {
       this.#attempt = 0;
+      openWindow(TICKET_WINDOW_STATES);
       this.#openTerminal();
-    } else if (state === "ES") {
+      return true;
+    }
+    if (state === "ES") {
+      openWindow(START_WINDOW_STATES, START_REQUEST_STATES);
       this.#restart();
-    } else if (state === "FA") {
+      return true;
+    }
+    if (state === "FA") {
       const failure = this.#failure.kind;
       if (failure === "reconnect-failed") {
         this.#attempt = 0;
+        openWindow(RECONNECT_WINDOW_STATES);
         this.#openTerminal();
-      } else if (failure !== "rejected") {
-        this.#restart();
+        return true;
       }
-      // Rejected's action (open the course) is a link and leaves the machine.
+      if (failure !== "rejected") {
+        openWindow(START_WINDOW_STATES, START_REQUEST_STATES);
+        this.#restart();
+        return true;
+      }
     }
+    // The rejected state's action is a link that leaves the machine; no other state shows one.
+    return false;
   }
 
-  /** The menu's restart: stop and start the container; the files stay. */
-  restart(): void {
-    this.#maintain("starting", () => this.#options.actions.restartEnvironment(), false);
+  /** The menu's restart: stop and start the container; the files stay. True when the call was sent. */
+  restart(): boolean {
+    return this.#maintain("starting", () => this.#options.actions.restartEnvironment(), false);
   }
 
-  /** The menu's reset: create the workspace again from the lesson's starter. */
-  reset(): void {
-    this.#maintain("creating", () => this.#options.actions.resetEnvironment(), true);
+  /** The menu's reset: create the workspace again from the lesson's starter. True when the call was sent. */
+  reset(): boolean {
+    return this.#maintain("creating", () => this.#options.actions.resetEnvironment(), true);
   }
 
   // --- state changes -------------------------------------------------------------------------------------
 
   /**
    * Every state change bumps `gen` (G1). G1 lists the rows that must; the remaining changes (rows 0a, 1, 6, 6a,
-   * 18, 21 and 27 to RU, 22, 24, 31) leave no call in flight, so bumping them too drops nothing, and a call is
-   * always issued after its row's change, so it captures the new `gen`.
+   * 18, 21 and 27 to RU, 22, 24, 31, and a renewal refused `practice-locked` back to RU) leave no call in flight,
+   * so bumping them too drops nothing, and a call is always issued after its row's change, so it captures the new
+   * `gen`.
    */
   #setState(next: StateId): void {
     const previous = this.#state;
     if (previous === next) return;
     this.#gen += 1;
+    // A press window and its request states close at the first state outside them, whichever branch enters that
+    // state. SE is left to #enterSessionExpired, which reads both: what the expired status shows, and whether the 401
+    // answered the press.
+    const isLeft = (states: ReadonlySet<StateId>): boolean => next !== "SE" && !states.has(next);
+    const pressWindow = this.#pressWindow;
+    if (pressWindow !== null && isLeft(pressWindow.states)) this.#pressWindow = null;
+    const requestStates = this.#pressRequestStates;
+    if (requestStates !== null && isLeft(requestStates)) this.#pressRequestStates = null;
     if (previous === "ST") {
       // G7.
       this.#slowTimer.clear();
@@ -393,16 +570,36 @@ export class TerminalMachine {
     this.#emit();
   }
 
-  #enterSessionExpired(): void {
+  /** `isMaintenanceCall`: the restart's or reset's own call answered 401 (KA2), a press request with no window. */
+  #enterSessionExpired(isMaintenanceCall = false): void {
+    // G8.
+    if (this.#maintenance !== null) {
+      this.#hold({ kind: "unauthenticated" });
+      return;
+    }
+    // KE2: cleared first, so when no status-action window is open `shown` is the live connection status, not the
+    // KE status.
+    this.#isExpiredWithKeptConnection = false;
+    const pressWindow = this.#pressWindow;
+    const isPressRequest = isMaintenanceCall || this.#pressRequestStates !== null;
     const shown = this.#baseStatus();
-    this.#expiredShown = shown.kind === "session-expired" ? shown.shown : shown;
+    if (pressWindow?.kind === "status-action") this.#expiredShown = pressWindow.pressedStatus;
+    else this.#expiredShown = shown.kind === "session-expired" ? shown.shown : shown;
+    if (pressWindow?.kind === "maintenance") this.#isMaintenanceUnauthenticated = true;
     this.#setState("SE");
-    this.#options.onSessionExpired();
+    this.#pressWindow = null;
+    this.#pressRequestStates = null;
+    this.#options.onSessionExpired(isPressRequest);
     this.#emit();
   }
 
   /** ES; a stop seen as a close code is refined by a peek for the memory-limit copy (rows 7, 15). */
   #enterStopped(isMemoryLimit: boolean, shouldPeek: boolean): void {
+    // G8.
+    if (this.#maintenance !== null) {
+      this.#hold({ kind: "stopped", isMemoryLimit, shouldPeek });
+      return;
+    }
     this.#setState("ES");
     this.#isMemoryLimit = isMemoryLimit;
     this.#emit();
@@ -549,41 +746,158 @@ export class TerminalMachine {
   }
 
   /**
-   * Restart and reset. After `unmount()` the status getter returns the last mounted status, which can read
-   * running, so the mount is checked first. The connection is dropped before the call: the service's stop then
-   * closes a socket the machine already ignores (G2), so its 4002 cannot show "stopped" in between.
+   * Restart and reset. The connection open at the press is kept until the answer (A456-3, FU39 item 2). The
+   * service's own stop closes it with 4002 while the call is pending, and the same code comes from a real stop
+   * (idle stop, another tab's restart, a container that died), so G8 holds it and the answer decides: a call
+   * answered 401 or 409 stopped nothing (restartEnvironment and resetEnvironment in lib/workspace/environment.ts
+   * check the session and the check lock before any stop), so a held stop was real; a call answered running did
+   * stop, so it was this call's. After `unmount()` the status getter returns the last mounted status, which can
+   * read running, so the mount is checked first. After a restart's or reset's own 401 both refuse until a reload
+   * (ia.md B37).
    */
   #maintain(
     copy: "creating" | "starting",
     call: () => Promise<MaintenanceResult>,
     isReset: boolean,
-  ): void {
-    if (!this.#isMounted || !isEnvironmentRunning(this.status)) return;
-    this.#releaseConnection();
+  ): boolean {
+    if (
+      !this.#isMounted ||
+      this.#isMaintenanceUnauthenticated ||
+      // Kept although a pending status reads starting, so a second call can never orphan the first one's answer.
+      this.#maintenance !== null ||
+      !isEnvironmentRunning(this.status)
+    )
+      return false;
+    // A status action's records still open (Open here, Reconnect, ...) would make a later 401 show the state that
+    // action was pressed from (B38) and report it as that press's; after this press the restart's answer decides both
+    // (B37).
+    this.#pressWindow = null;
+    this.#pressRequestStates = null;
     this.#note = null;
-    this.#attempt = 0;
-    this.#enterStarting(copy);
-    this.#call(
-      call,
+    this.#maintenanceSeq += 1;
+    const seq = this.#maintenanceSeq;
+    this.#maintenance = { seq, isReset, held: null };
+    this.#startCopy = copy;
+    this.#startedAt = this.#options.clock.now();
+    this.#isSlow = false;
+    this.#slowTimer.arm(this.#options.startSlowSeconds * 1000, () => {
+      if (this.#maintenance?.seq !== seq) return;
+      this.#isSlow = true;
+      this.#emit();
+    });
+    this.#emit();
+    // Not through `#call`: its `gen` check would drop the answer at the first change of the kept connection (G1).
+    // The answer applies while mounted and while this call is the pending one, as `#readAgentKey` does.
+    const isCurrent = (): boolean => this.#isMounted && this.#maintenance?.seq === seq;
+    call().then(
       (result) => {
-        // Refused because a check runs (R34-18): nothing was restarted, and the connection was dropped
-        // before the call, so it opens again. The callback goes last: no step of the machine
-        // runs after it.
-        if (result.kind === "check-running") {
-          this.#openTerminal();
-          this.#options.onCheckRunning(result.runningAttemptId);
-          return;
-        }
-        if (result.kind !== "running") {
-          this.#onStartFailure(result);
-          return;
-        }
-        this.#attempt = 0;
-        this.#note = isReset ? "workspace-reset" : recreatedNote(result);
-        this.#openTerminal();
+        if (!isCurrent()) return;
+        if (result.kind === "running") this.#maintenanceRan(result, isReset);
+        else if (result.kind === "unauthenticated") this.#maintenanceUnauthenticated();
+        else if (result.kind === "check-running") this.#maintenanceRefused(result.runningAttemptId);
+        else this.#maintenanceFailed(failureOf(result));
       },
-      () => this.#enterFailed({ kind: "start-failed" }),
+      () => {
+        if (isCurrent()) this.#maintenanceFailed({ kind: "start-failed" });
+      },
     );
+    return true;
+  }
+
+  /** Ends the KP overlay and returns the end G8 held back, if any. */
+  #endMaintenance(): HeldEnd | null {
+    const held = this.#maintenance?.held ?? null;
+    this.#maintenance = null;
+    this.#slowTimer.clear();
+    this.#isSlow = false;
+    return held;
+  }
+
+  /**
+   * KP4-KP6, the freeze. G8: frozen rather than shown as lost, because AC119 wants the panel neither busy nor
+   * marked lost by the call from the press to the answer, and in a successful restart the call's own stop sends
+   * exactly this 4002. The `gen` bump drops a try's or the renewal's ticket in flight, so nothing reopens a socket
+   * to a container that is stopping.
+   */
+  #hold(end: HeldEnd): void {
+    const maintenance = this.#maintenance;
+    if (maintenance === null) return;
+    maintenance.held ??= end;
+    this.#gen += 1;
+    this.#drop(this.#current);
+    this.#drop(this.#renewal);
+    this.#current = null;
+    this.#renewal = null;
+    this.#backoffTimer.clear();
+    this.#renewTimer.clear();
+    this.#renewRetryTimer.clear();
+    this.#isRenewalRequested = false;
+    this.#awaitingSnapshot = false;
+  }
+
+  /**
+   * KA1. The held end, if any, was this call's stop. The kept socket is dropped here, as it was at the press
+   * before #570, so its late 4002 is ignored (G2). `gen` is bumped because CO to CO is no state change, and a
+   * try's ticket in flight must not open a second socket (G1).
+   */
+  #maintenanceRan(result: Extract<EnvironmentResult, { kind: "running" }>, isReset: boolean): void {
+    this.#endMaintenance();
+    this.#attempt = 0;
+    this.#note = isReset ? "workspace-reset" : recreatedNote(result);
+    this.#releaseConnection();
+    this.#gen += 1;
+    this.#pressWindow = { kind: "maintenance", states: MAINTENANCE_WINDOW_STATES };
+    this.#pressRequestStates = MAINTENANCE_WINDOW_STATES;
+    this.#openTerminal();
+  }
+
+  /**
+   * KA2. B37: nothing was restarted or reset. A held end was real and shows now. Without one the
+   * session-expired status follows the live connection (KE rows); SE is not entered because G5 would drop it. A
+   * held 401, or a press from SE, already ended the connection: that is today's SE.
+   */
+  #maintenanceUnauthenticated(): void {
+    const held = this.#endMaintenance();
+    this.#isMaintenanceUnauthenticated = true;
+    if (held?.kind === "unauthenticated" || this.#state === "SE") {
+      this.#enterSessionExpired(true);
+      return;
+    }
+    this.#isExpiredWithKeptConnection = true;
+    this.#options.onSessionExpired(true);
+    this.#applyHeld(held);
+  }
+
+  /**
+   * KA3. R34-18: nothing was restarted. A press from SE had no connection to keep, and the 409 shows the session
+   * is valid, so the terminal opens again as before #570. Otherwise the kept connection stays as it is (A456-3)
+   * and a held end was real and shows now. The callback goes last: no step of the machine runs after it.
+   */
+  #maintenanceRefused(runningAttemptId: string): void {
+    const held = this.#endMaintenance();
+    if (this.#state === "SE") {
+      this.#attempt = 0;
+      this.#openTerminal();
+    } else if (held?.kind === "unauthenticated") {
+      // A 401 of the connection, not of the call: no #486 mark.
+      this.#enterSessionExpired();
+    } else {
+      this.#applyHeld(held);
+    }
+    this.#options.onCheckRunning(runningAttemptId);
+  }
+
+  /** KA4, KA5: F8 as before #570; G5 drops current, G4 the renewal. */
+  #maintenanceFailed(failure: TerminalFailure): void {
+    this.#endMaintenance();
+    this.#enterFailed(failure);
+  }
+
+  /** KA2, KA3: a held stop or failure was real and shows now; with none the status is emitted as it is. */
+  #applyHeld(held: HeldEnd | null): void {
+    if (held?.kind === "stopped") this.#enterStopped(held.isMemoryLimit, held.shouldPeek);
+    else if (held?.kind === "failed") this.#enterFailed(held.failure);
+    else this.#emit();
   }
 
   #releaseConnection(): void {
@@ -638,9 +952,17 @@ export class TerminalMachine {
           this.#emit();
           return;
         }
+        // The state stays CO with the connecting status emitted above, and no timer is armed.
+        if (result.kind === "practice-locked") {
+          this.#options.onPracticeLocked();
+          return;
+        }
         if (result.kind === "unauthenticated") this.#enterSessionExpired();
         else if (result.kind === "stopped" || result.kind === "limits")
           this.#enterStopped(result.kind === "limits", false);
+        // G8: during the call a try may meet the service busy stopping, so its failure is decided at the answer.
+        else if (this.#maintenance !== null)
+          this.#hold({ kind: "failed", failure: failureOf(result) });
         else this.#enterFailed(failureOf(result));
       },
       () => this.#retryOrFail(),
@@ -662,6 +984,13 @@ export class TerminalMachine {
           const entry = this.#openEntry(result.ticket, result.renewInMs);
           this.#renewal = entry;
           entry.attachTimer.arm(ATTACH_TIMEOUT_MS, () => this.#onAttachTimeout(entry));
+          return;
+        }
+        // The current socket keeps working until it closes. Back to RU with no emit and no retry
+        // timer; the callback goes last, since it may dispose the machine.
+        if (result.kind === "practice-locked") {
+          this.#setState("RU");
+          this.#options.onPracticeLocked();
           return;
         }
         // Row 20, else row 21.
@@ -963,7 +1292,8 @@ function withAgentKeyNote(status: TerminalStatus, isAgentKeyMissing: boolean): T
     case "running":
       return { ...status, isAgentKeyMissing: true };
     case "session-expired":
-      return { kind: "session-expired", shown: withAgentKeyNote(status.shown, true) };
+      // Spread, so the restart's or reset's 401 mark stays on.
+      return { ...status, shown: withAgentKeyNote(status.shown, true) };
     default:
       return status;
   }

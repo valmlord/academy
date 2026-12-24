@@ -3,21 +3,34 @@ import { type NextRequest, NextResponse } from "next/server";
 import { forwardedRequestHeaders, isPublicPath, signInPath } from "./lib/next-path";
 import { readPublicOrigin } from "./server/public-origin.ts";
 
-// Default deny, optimistic only (ADR-0008 item 8): a request without a session cookie goes to sign-in
-// with its path and query as `next`. A forged cookie passes here; the data access layer in every page,
-// action and route handler is the real check.
+// Default deny, optimistic only (ADR-0008 item 8): a request without a session cookie, other than a
+// server action call, goes to sign-in with its path and query as `next`. A forged cookie passes here;
+// the data access layer in every page, action and route handler is the real check.
 // 307 keeps the method, so a redirected POST is never replayed as a GET.
 const TEMPORARY_REDIRECT = 307;
+// The request header Next's client sets on a server action call
+// (next/dist/client/components/app-router-headers.js).
+const SERVER_ACTION_HEADER = "next-action";
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
-  if (isPublicPath(pathname) || getSessionCookie(request) !== null) {
+  if (isPublicPath(pathname) || isServerActionCall(request) || getSessionCookie(request) !== null) {
     return NextResponse.next({ request: { headers: forwardedRequestHeaders(request) } });
   }
   return NextResponse.redirect(
     signInUrl(request, signInPath(pathname + search)),
     TEMPORARY_REDIRECT,
   );
+}
+
+// A server action checks the session itself: every one but sign-out reads it through the data access
+// layer and answers a missing one in its own result, which the page can show as a lost session. A
+// redirect never reaches the action: the browser repeats the POST at /sign-in, Next forwards it to the
+// action's own page, this proxy redirects that too, and the client gets `{}`, which it can only report
+// as an unexpected response (#457). Next takes the header for an action call on a POST only, so a page
+// load that carries it still goes to sign-in.
+function isServerActionCall(request: NextRequest): boolean {
+  return request.method === "POST" && request.headers.has(SERVER_ACTION_HEADER);
 }
 
 // Next's middleware adapter parses the Location with `new URL`, so it must be absolute. NextRequest

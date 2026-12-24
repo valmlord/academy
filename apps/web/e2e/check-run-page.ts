@@ -1,16 +1,28 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Locator, type Page, type ViewportSize } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+  type ViewportSize,
+} from "@playwright/test";
+import type { StartCheckResult } from "../lib/check-run/start-entry";
 import {
   checkRegionHeading,
   checksPassedStatus,
   environmentPaneTabLabel,
+  environmentStoppedSuffix,
   lessonPaneTabLabel,
+  lessonTabsLabel,
   paneSwitchLabel,
   runChecksLabel,
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
+import { firstLineOf, RequestFailedError } from "./request-error";
+import { escapeRegExp } from "./running-status";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   expectOutputRow,
@@ -75,21 +87,31 @@ export async function failRun(page: Page): Promise<void> {
   await expect(statusLine(page)).toHaveText(FAILED_RUN_TEXT);
 }
 
-/** The four sizes of design/pages/lesson/acceptance.md AC13. */
+/** The five sizes of design/pages/lesson/acceptance.md AC13. */
 export const AC13_SIZES: readonly ViewportSize[] = [
   { width: 375, height: 667 },
   { width: 320, height: 500 },
   { width: 320, height: 200 },
+  { width: 640, height: 480 },
   { width: 1280, height: 800 },
 ];
 /** 64rem: below it the lesson page shows one pane at a time (globals.css). */
 export const TWO_PANES_MIN_WIDTH = 1024;
+/** acceptance.md AC1: at this width `scrollWidth` equals the viewport width in every state. */
+export const AC1_WIDTH = 320;
+/** The learner's work dir (services/workspace/src/identity.ts WORK_DIR) and where tests move it. */
+export const WORK_DIR = "/workspace/home/work";
+export const WORK_DIR_AWAY = "/workspace/home/work-away";
 
-/** The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). */
+/**
+ * The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). Matches `name`
+ * exactly or `name` plus the stopped suffix: once the environment stops, PaneSwitch appends the suffix to the
+ * environment tab's accessible name, and a test measuring a stopped environment still switches panes by the label.
+ */
 export function switchTab(page: Page, name: string): Locator {
-  return page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name, exact: true });
+  return page.getByRole("tablist", { name: paneSwitchLabel }).getByRole("tab", {
+    name: new RegExp(`^${escapeRegExp(name)}(?: ${escapeRegExp(environmentStoppedSuffix)})?$`),
+  });
 }
 
 function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
@@ -137,16 +159,71 @@ export async function expectRunButtonHit(
 }
 
 /**
- * AC13 in the page's present state, without a reload. Puts the viewport back; leaves focus on the run button and, in
- * one-pane mode, the environment pane selected.
+ * AC1 at a one-pane size: the page has no horizontal scroll with either pane shown. Lesson pane first, so the
+ * environment pane is left shown, as after `expectRunButtonHit`; leaves focus on the run button.
+ */
+async function expectNoPageOverflowInEachPane(
+  page: Page,
+  size: ViewportSize,
+  state: string,
+): Promise<void> {
+  for (const paneTab of [lessonPaneTabLabel, environmentPaneTabLabel]) {
+    await switchTab(page, paneTab).click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
+        message: `${state}, ${size.width}x${size.height}, ${paneTab} (AC1)`,
+      })
+      .toBe(size.width);
+  }
+  await runButton(page).focus();
+}
+
+/**
+ * AC13 in the page's present state, without a reload, and AC1 at 320 px. Puts the viewport back; leaves focus on the
+ * run button and, in one-pane mode, the environment pane selected.
  */
 export async function expectRunButtonHitAtEverySize(page: Page, state: string): Promise<void> {
   const sizeBefore = page.viewportSize();
   for (const size of AC13_SIZES) {
     await page.setViewportSize(size);
     await expectRunButtonHit(page, size, state);
+    if (size.width === AC1_WIDTH) await expectNoPageOverflowInEachPane(page, size, state);
   }
   if (sizeBefore !== null) await page.setViewportSize(sizeBefore);
+}
+
+/**
+ * The check list neither scrolls inside itself nor ends past the window: a row word wider than its column grows the
+ * list's `scrollWidth`, because overflow is visible all the way up.
+ */
+export async function expectCheckListInsideWindow(page: Page, message: string): Promise<void> {
+  const overflow = await page.locator("ul:has(> li > [data-check-row])").evaluate((list) => ({
+    inside: list.scrollWidth - list.clientWidth,
+    isPastTheWindow: list.getBoundingClientRect().right > window.innerWidth,
+  }));
+  expect(overflow, message).toEqual({ inside: 0, isPastTheWindow: false });
+}
+
+export interface LessonTabState {
+  /** The `id` of the selected lesson tab's trigger. */
+  selectedTabId: string | null;
+  /** The page URL's `?tab=`. */
+  tabParam: string | null;
+}
+
+/**
+ * AC18's two parts: the selected lesson tab and `?tab=`. The tab is read by its trigger id, not its text, which gains
+ * hidden words while a run goes; through a CSS locator, because one-pane mode can hide the lesson pane and a role
+ * locator skips hidden elements.
+ */
+export async function lessonTabState(page: Page): Promise<LessonTabState> {
+  const selected = page.locator(
+    `[role="tablist"][aria-label="${lessonTabsLabel}"] [role="tab"][aria-selected="true"]`,
+  );
+  return {
+    selectedTabId: await selected.getAttribute("id"),
+    tabParam: new URL(page.url()).searchParams.get("tab"),
+  };
 }
 
 /**
@@ -228,18 +305,41 @@ export async function countCheckStateReads(
   const reads: CheckStateReads = { count: 0 };
   await page.route(
     (url) => url.pathname === pathOf(lesson),
-    async (route) => {
-      if (route.request().headers()["next-action"] === undefined) {
-        await route.fallback();
-        return;
-      }
-      const response = await route.fetch();
-      const body = await response.text();
-      await route.fulfill({ response, body });
-      if (body.includes(CHECK_STATE_KEY)) reads.count += 1;
-    },
+    (route) => forwardCheckStateRead(route, reads),
   );
   return reads;
+}
+
+/** The parts of a route `forwardCheckStateRead` uses, so a unit test can pass a route without a page. */
+export type CheckStateRoute = Pick<Route, "fetch" | "fulfill" | "fallback"> & {
+  request(): Pick<Request, "headers" | "method" | "url">;
+};
+
+/**
+ * Passes a server action on and counts it when its answer is a check-state read. A failure is rethrown at once, so the
+ * test fails on it rather than on a read that never came; the request carries the test user's session cookie, so only
+ * a `RequestFailedError` leaves.
+ */
+export async function forwardCheckStateRead(
+  route: CheckStateRoute,
+  reads: CheckStateReads,
+): Promise<void> {
+  const request = route.request();
+  if (request.headers()["next-action"] === undefined) {
+    await route.fallback();
+    return;
+  }
+  try {
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({ response, body });
+    if (body.includes(CHECK_STATE_KEY)) reads.count += 1;
+  } catch (error: unknown) {
+    throw new RequestFailedError(
+      { method: request.method(), url: request.url(), failure: "could not be passed on" },
+      error,
+    );
+  }
 }
 
 /**
@@ -260,6 +360,199 @@ export async function showUntilReadApplied(page: Page, reads: CheckStateReads): 
     .toBeGreaterThanOrEqual(2);
 }
 
+/**
+ * A check of the start stub failed, or route.fetch, response.text() or route.fulfill threw (wrapped, with the first
+ * line of the throw's text in the message), so the stub aborted the armed server action instead of passing it on.
+ * A throw of that abort is wrapped the same way.
+ */
+export class StartStubError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "StartStubError";
+  }
+}
+
+// Outside the lesson slug grammar `[a-z0-9]+(?:-[a-z0-9]+)*` (lesson-schema), so no lesson can ever carry this id and
+// the forwarded action can never reach a real lesson. For the start, lookupWorkspaceKey answers `failed` before any
+// write or launch.
+const UNKNOWN_LESSON_ID = "E2E_no_such_lesson";
+// `satisfies`, so a renamed result kind breaks typecheck rather than the e2e.
+const HARMLESS_ANSWER = { kind: "failed" } satisfies StartCheckResult;
+const CHECK_INTERVAL_MS = 100;
+// Consecutive checks with no action in flight before the page counts as settled, as in practice-locked.spec.ts.
+const QUIET_TICKS = 5;
+
+export interface StartStub {
+  /** Waits until no server action of the page has been in flight on `QUIET_TICKS` checks in a row. */
+  settle(): Promise<void>;
+  /** The stub takes the next server action of the page; every later one goes through. */
+  arm(): void;
+  /** Armed server actions answered with the stub's answer. */
+  handled(): number;
+  /** Why the stub aborted the armed server action, and any error of that abort. */
+  errors: unknown[];
+}
+
+function isServerAction(request: Request, lesson: RepoLesson): boolean {
+  return (
+    request.method() === "POST" &&
+    new URL(request.url()).pathname === pathOf(lesson) &&
+    request.headers()["next-action"] !== undefined
+  );
+}
+
+/** Listeners, not a route, so the count changes no request and cannot hide or delay one. */
+function trackActionsInFlight(page: Page, lesson: RepoLesson): () => number {
+  const inFlight = new Set<Request>();
+  page.on("request", (request) => {
+    if (isServerAction(request, lesson)) inFlight.add(request);
+  });
+  const settled = (request: Request): void => {
+    inFlight.delete(request);
+  };
+  page.on("requestfinished", settled);
+  page.on("requestfailed", settled);
+  return () => inFlight.size;
+}
+
+async function settleActions(inFlight: () => number): Promise<void> {
+  let quietTicks = 0;
+  await expect
+    .poll(
+      () => {
+        quietTicks = inFlight() === 0 ? quietTicks + 1 : 0;
+        return quietTicks;
+      },
+      {
+        message: "no server action of the page in flight on consecutive checks",
+        timeout: ACTION_TIMEOUT_MS,
+        intervals: [CHECK_INTERVAL_MS],
+      },
+    )
+    .toBeGreaterThanOrEqual(QUIET_TICKS);
+}
+
+/**
+ * Guards only against the zero- and three-argument actions: eleven actions of the lesson page take
+ * `(courseId, lessonId)`, so this does not tell the start from them.
+ */
+function isLessonArguments(postData: string | null, lesson: RepoLesson): boolean {
+  if (postData === null) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(postData);
+  } catch {
+    // A body that is not JSON is not the two arguments; the caller names it in its error.
+    return false;
+  }
+  return (
+    Array.isArray(parsed) &&
+    parsed.length === 2 &&
+    parsed[0] === lesson.view.courseId &&
+    parsed[1] === lesson.view.id
+  );
+}
+
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
+/**
+ * Sends the action on for an unknown lesson and puts `answer` in place of the harmless answer it gets, so the reply
+ * keeps Next's real framing and headers.
+ */
+async function answerArmedAction(
+  route: Route,
+  lesson: RepoLesson,
+  answer: StartCheckResult,
+): Promise<void> {
+  const postData = route.request().postData();
+  if (!isLessonArguments(postData, lesson)) {
+    throw new StartStubError(
+      `the armed server action's body was \`${String(postData)}\`, not the two lesson arguments ` +
+        `[${lesson.view.courseId}, ${lesson.view.id}]`,
+    );
+  }
+  const response = await route.fetch({
+    postData: JSON.stringify([lesson.view.courseId, UNKNOWN_LESSON_ID]),
+    timeout: ACTION_TIMEOUT_MS,
+  });
+  const text = await response.text();
+  const harmless = JSON.stringify(HARMLESS_ANSWER);
+  const count = occurrences(text, harmless);
+  if (count !== 1) {
+    throw new StartStubError(`the fetched answer held ${harmless} ${count} times, not once`);
+  }
+  // The new body has another length, and fulfill keeps a given content-length instead of counting the body.
+  const headers = Object.fromEntries(
+    Object.entries(response.headers()).filter(([name]) => name.toLowerCase() !== "content-length"),
+  );
+  await route.fulfill({
+    response,
+    body: text.replace(harmless, JSON.stringify(answer)),
+    headers,
+  });
+}
+
+/**
+ * Answers the first server action of the lesson page after `arm()` with `answer`, built from the real answer of the
+ * same action for an unknown lesson. Call it before `page.goto`, so the tracker sees every action of the page.
+ */
+export async function answerNextStart(
+  page: Page,
+  lesson: RepoLesson,
+  answer: StartCheckResult,
+): Promise<StartStub> {
+  const inFlight = trackActionsInFlight(page, lesson);
+  let isArmed = false;
+  let handled = 0;
+  const errors: unknown[] = [];
+  await page.route(
+    (url) => url.pathname === pathOf(lesson),
+    async (route) => {
+      if (!isArmed || !isServerAction(route.request(), lesson)) {
+        await route.fallback();
+        return;
+      }
+      isArmed = false;
+      try {
+        await answerArmedAction(route, lesson, answer);
+        handled += 1;
+      } catch (error: unknown) {
+        // Reached by a failed check and by any throw of route.fetch, response.text() or route.fulfill. Aborted, never
+        // continued: continuing would send the real start, which would be granted and count an attempt.
+        // Only the first line and no `cause`: Playwright's message goes on with a call log of every request and
+        // response header, and the armed action's headers carry the test user's session cookie, which must not reach
+        // the CI log.
+        errors.push(
+          error instanceof StartStubError
+            ? error
+            : new StartStubError(
+                `the armed server action could not be fetched or answered: ${firstLineOf(error)}`,
+              ),
+        );
+        await route
+          .abort()
+          .catch((abortError: unknown) =>
+            errors.push(
+              new StartStubError(
+                `the armed server action could not be aborted: ${firstLineOf(abortError)}`,
+              ),
+            ),
+          );
+      }
+    },
+  );
+  return {
+    settle: () => settleActions(inFlight),
+    arm: () => {
+      isArmed = true;
+    },
+    handled: () => handled,
+    errors,
+  };
+}
+
 export interface HeldStreams {
   /** The events URLs the page asked for. */
   urls: string[];
@@ -268,20 +561,22 @@ export interface HeldStreams {
   stop(): Promise<void>;
 }
 
+/** The events URL of a check run. */
+export const CHECK_STREAM_URL = /\/attempts\/[^/]+\/events$/;
+
 /** Leaves every result stream of the page without an answer until `refuse()`; none reaches the server. */
 export async function holdCheckStreams(page: Page): Promise<HeldStreams> {
-  const streamUrl = /\/attempts\/[^/]+\/events$/;
   const urls: string[] = [];
   let refuse: () => void = () => undefined;
   const isRefused = new Promise<void>((resolve) => {
     refuse = resolve;
   });
-  await page.route(streamUrl, async (route) => {
+  await page.route(CHECK_STREAM_URL, async (route) => {
     urls.push(route.request().url());
     await isRefused;
     await route.fulfill({ status: 404 });
   });
-  return { urls, refuse, stop: () => page.unroute(streamUrl) };
+  return { urls, refuse, stop: () => page.unroute(CHECK_STREAM_URL) };
 }
 
 /** Waits for a run's end on its events URL, past the page's own routes. */
@@ -289,8 +584,16 @@ export async function waitForRunEnd(page: Page, streamUrl: string): Promise<void
   await expect
     .poll(
       async () => {
-        const response = await page.request.get(streamUrl, { timeout: CHECK_RUN_TIMEOUT_MS });
-        return (await response.text()).includes('"type":"end"');
+        // The request carries the page's session cookie; expect.poll rethrows this at once.
+        try {
+          const response = await page.request.get(streamUrl, { timeout: CHECK_RUN_TIMEOUT_MS });
+          return (await response.text()).includes('"type":"end"');
+        } catch (error: unknown) {
+          throw new RequestFailedError(
+            { method: "GET", url: streamUrl, failure: "could not be read" },
+            error,
+          );
+        }
       },
       { message: "the run's end on its stream", timeout: CHECK_RUN_TIMEOUT_MS },
     )
@@ -326,8 +629,8 @@ async function referenceAnswers(lesson: RepoLesson): Promise<string> {
 }
 
 /**
- * Types the reference answers into answers.json and waits until the file has their size. A failed test's trace, which
- * CI uploads, holds the typed answers: fine only while the reference file itself is public.
+ * Types the reference answers into answers.json and waits until the file has their size. A failed local test's trace
+ * holds the typed answers; CI records no traces.
  */
 export async function writeReferenceAnswers(page: Page, lesson: RepoLesson): Promise<void> {
   const answers = await referenceAnswers(lesson);

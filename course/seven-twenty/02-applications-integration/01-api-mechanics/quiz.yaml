@@ -39,12 +39,13 @@ questions:
       - { id: d, text: "Drop the thinking blocks from the history before each request that carries tool results" }
     correct: [a]
     explanation: |
-      "When you return tool results, you must pass the thinking blocks from the assistant message back to
-      the API, complete and unmodified." Цикл с инструментами считается одним ходом ассистента, поэтому
-      обрезка, удаление или перенос блока `thinking` в сообщение `user` ломают этот ход, и API отвечает
-      400 с текстом из условия. `thinking: {"type": "disabled"}` на Opus 5.5 сам возвращает 400:
+      "Add the response's `content` to `messages` as one assistant message, unchanged." Для возврата
+      результатов инструментов правило строгое: "Required. Send every thinking block of the turn in
+      progress." Цикл с инструментами считается одним ходом ассистента, поэтому обрезка, удаление или
+      перенос блока `thinking` в сообщение `user` ломают этот ход, и API отвечает 400 с текстом из
+      условия. `thinking: {"type": "disabled"}` на Opus 5.5 сам возвращает 400:
       отключить мышление на этой модели нельзя.
-      Источник: Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking; Claude API errors, https://platform.claude.com/docs/en/api/errors
+      Источник: Thinking blocks, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/blocks; Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration; Claude API errors, https://platform.claude.com/docs/en/api/errors
 
   - id: ccd-api-schema-json
     type: multiple
@@ -64,13 +65,14 @@ questions:
       `strict: true` в определении инструмента ограничивает его `input`: "Tool `input` strictly follows
       the `input_schema`". При `tool_choice: auto` гарантия действует, когда модель вызывает инструмент;
       модель может ответить и без вызова, поэтому код проверяет `stop_reason: "tool_use"`. Prefill на
-      моделях 4.6 и новее возвращает 400. `tool_choice` с типом `any` или `tool` на Sonnet 5.5 и Opus 5.5
-      тоже возвращает 400; документация предлагает `tool_choice: {"type": "auto"}` вместе со strict tool
-      use или structured outputs.
-      До Claude 4.6: prefill принимался и задавал начало ответа.
-      До Opus 5.5, Sonnet 5.5 и моделей Fable/Mythos 5.x: принудительный `tool_choice` принимался, и ответ
-      начинался с вызова инструмента.
-      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Thinking, https://platform.claude.com/docs/en/build-with-claude/thinking, раздел Response prefill and forced tool use
+      моделях 4.6 и новее и на Claude Mythos Preview возвращает 400. `tool_choice` с типом `any` или
+      `tool` на Sonnet 5.5 и Opus 5.5 (и на 5.6) тоже возвращает 400, как и на Fable 5.2/5.1 и Mythos
+      5.2/5.1; документация предлагает оставить `tool_choice: {"type": "auto"}` и взять strict tool use
+      или structured outputs.
+      До Claude 4.6 (кроме Claude Mythos Preview): prefill принимался и задавал начало ответа.
+      Fable 5, Mythos 5, Opus 5, Sonnet 5 и Haiku 5.5 принимают принудительный `tool_choice` (но не с
+      extended thinking `thinking: {type: "enabled"}`), и ответ начинается с вызова инструмента.
+      Источник: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools#forcing-tool-use
 
   - id: ccd-api-cache-tools-change
     type: single
@@ -93,8 +95,9 @@ questions:
       префикс, а не отключают кэш. Ключ кэша это префикс до точки кэша, а не последнее сообщение
       пользователя. Кэш изолирован по организации и по workspace, а не по ключу API. Решение: держать
       список инструментов одинаковым во всех запросах; менять набор по ходу разговора можно через
-      `tool_addition`/`tool_removal` (beta).
-      Источник: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+      `tool_addition`/`tool_removal` (beta, заголовок `inline-tools-2026-09-15` или
+      `mid-conversation-tool-changes-2026-07-01`).
+      Источник: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching; Mid-conversation system messages and tool changes, https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages
 
   - id: ccd-api-pause-turn
     type: single
@@ -130,11 +133,12 @@ questions:
     explanation: |
       "Safety classifiers return this stop reason as a normal HTTP 200 response, not an error." Stop
       reason это часть тела ответа, а ошибки API это коды 4xx и 5xx, поэтому SDK исключения не бросает, и
-      обработчик ошибок такой ответ не увидит. Страница Structured outputs предупреждает: при `refusal`
-      "The output might not match your schema", так что разбор JSON должен проверить `stop_reason`
+      обработчик ошибок такой ответ не увидит. Страница Troubleshooting structured outputs предупреждает:
+      "The output might not match your schema, because the refusal message takes precedence over schema
+      constraints.", так что разбор JSON должен проверить `stop_reason`
       первым. Документированная обработка: прочитать `stop_details` и повторить на fallback-модели, а не
       слать тот же запрос с backoff.
-      Источник: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Источник: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Troubleshooting structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
 
   - id: ccd-api-batch-custom-id
     type: single

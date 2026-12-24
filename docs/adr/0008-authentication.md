@@ -279,3 +279,95 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     log. Working folders of lessons no longer in the course content are not removed on deletion. ADR-0013 residual
     7 stays: web records no deletion start and checks none before a capture.
   - Out of scope: public hosting, billing, who pays for a learner's agent tokens, an active-sessions list.
+- Amended by #457 (Proposed), 2026-12-23: server action calls without a session cookie. Proposed until Stepan
+  accepts it in the #457 PR; the text above stays, and the text here wins once accepted.
+  - Item 8: a server action call (a `POST` carrying Next's `next-action` header) passes the proxy without a session
+    cookie, like `/api/auth/*`, because the action's own DAL read answers it in the action's result, which the page
+    shows as a lost session; redirected, it reached the client as an unreadable `{}`. Every other request without
+    a cookie, a `GET` with that header included, is still redirected.
+- Amended by #78 (Accepted), 2026-12-23: the start of an account deletion is recorded. Accepted by Stepan on
+  2026-12-23 in the #749 PR; the text above stays, and the text here wins.
+  - Item 12 reads in full: deletion requires the password, checked on the server (a before-hook refuses
+    `/delete-user` without one). Web first records that the deletion has started (ADR-0007 item 6 as amended by
+    #78); if that write fails, nothing is deleted and the request fails. Before any row is deleted, web removes the
+    user's working folders (every lesson of the course content) and transcripts through the workspace service; if
+    that fails or the service is down, nothing is deleted, the request fails, and the record is removed only while
+    the user row exists, no other deletion of the same user in this web process has begun writing it, and the record
+    still carries this deletion's start. The FK cascade then removes progress, attempts, check results, closures,
+    mentor reviews, sessions and accounts; the transcripts are deleted once more afterwards. While the record exists
+    web starts no environment, no check and no transcript capture for the user. A sweep in web, at its start and 5
+    minutes after the end of each pass, removes a deleted user's working folders and transcripts again once the
+    record is 180 s old, and removes the record only after that succeeded.
+  - Residuals: "ADR-0013 residual 7 stays: web records no deletion start and checks none before a capture." is
+    replaced by these:
+    - ADR-0013 residual 7 as amended by #78: a capture try whose check ran before the record existed and that
+      reached the service only after the sweep's last delete can leave transcript files that no row names.
+    - The same holds for an environment start (PUT W) whose check ran before the record existed and that reached
+      the service more than 120 s later, after the sweep's last delete: a working folder that no row names.
+    - A deletion that fails after its record was written and before the record could be removed (web stopped, the
+      database failed in between, or the record write was applied after web gave up on it at its 20 s statement
+      bound) keeps the user from starting an environment, a check or a capture until web's next start, or for a day
+      at most.
+    - If the database clock steps back between the record writes of two deletions of the same user, a refused one
+      can remove the record that the later one relies on, and that deletion's files may then be left with no record.
+- Amended by #708 (Accepted, Stepan 2026-12-23 in #720): no Playwright traces and no html report in CI. The text
+  above stays; the text here wins.
+  - The Consequences bullet "Playwright traces of a failed CI run hold ..." no longer holds for traces or for the
+    html report. CI records no Playwright traces (`trace` is off when `CI` is set) and writes no html report (the
+    CI reporters are github and json), and `e2e-report` no longer names `playwright-report`. A trace holds the
+    session cookie in the context options' storageState, in request headers, in `APIRequestContext.fetch` params
+    and in call logs, and Playwright has no option to redact them. The html report keeps each failed Playwright API
+    step's own error, call log and session cookie included, even when the test caught that error and threw a safe
+    one, and it stores it in a base64 zip inside index.html that a plain text search does not see. Local runs keep
+    `retain-on-failure` and the `list` reporter (`test-results/` is git-ignored).
+  - The e2e request helpers of check-run-page.ts and practice-locked.spec.ts report only the first line of a
+    Playwright error, which never held a header in any observed shape. A Playwright API call log holds the request
+    headers (the cookie sent) and the response headers (a `set-cookie` received), so a call leaks when its request
+    carries a session cookie or its response sets one. Residual, until valmlord/academy#715: the unguarded call
+    sites listed there (the seeded user's sign-in in auth.setup.ts among them) still print the full call log, with
+    the session cookie on either side, or the session's DB token into the error text (github annotation, e2e.json,
+    error-context.md) when they fail.
+  - #708 is about the session cookie. It adds no acceptance for any password and widens none; it did not
+    inventory passwords and claims nothing about where they remain.
+  - The evidence for a failed e2e run is now the screenshots, error-context.md and the JSON reports in
+    `test-results`, plus the job log's annotations. A trace or the html step view needs a local or isolated-stack
+    repro.
+- Amended by #574 (Accepted, Stepan 2026-12-23 in #721): one learner on a deploy with a public origin. The text
+  above stays; the text here wins.
+  - Item 1 as amended by #223, "Item 1: sign-up, required email confirmation and password reset are on;
+    `disableSignUp` is gone." reads: "Item 1: required email confirmation and password reset are on. Sign-up is on
+    when `ACADEMY_PUBLIC_ORIGIN` is unset or empty, and off (`disableSignUp: true`, Better Auth answers
+    `/sign-up/email` with 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`) when it is set and not empty. Nothing else switches
+    it."
+  - Why: the workspace runtime was accepted for one learner. Every account's terminal holds the operator's agent key
+    (ADR-0002 item 14), the workspaces of one instance share one network (ADR-0002 as amended by #293), and nothing
+    caps or bounds their number and size (ADR-0014 residuals 6 and 7). A deploy that browsers on other devices use
+    needs the public origin, because Better Auth refuses every other non-loopback `Host` (item 6 as amended by #331);
+    that check stops DNS rebinding and is not access control. The compose stacks without the origin publish web on
+    `127.0.0.1` only, so their callers are the machine's own; `pnpm dev` listens on every interface (see the
+    residuals).
+  - Item 8 as amended by #223 gains: "With sign-up off, `/sign-up` redirects to `/sign-in` before it renders."
+  - Item 10 as amended by #223 gains: "With sign-up off, the seed is the only way an account is created."
+  - Consequences as amended by #223, "Several learners sign up since #223; items 7, 8, 10 and 12 were reviewed for
+    it." reads "Several learners sign up since #223 on a stack without a public origin; items 7, 8, 10 and 12 were
+    reviewed for it. On a deploy with a public origin (ADR-0014) sign-up is off since #574 while a release with #574
+    runs, and the seeded owner is meant to be the one learner: Context's 'one learner, who is also its operator'
+    describes the accounts there as long as the runbook's listing of `users` shows only the owner (residuals below)."
+  - Not built: a multi-tenant workspace runtime; an agent key per learner; a network per workspace or per learner; a
+    cap on running workspaces or a volume quota; an invite flow; an email allowlist; a "first account only" rule; a
+    switch that opens sign-up on a deploy with a public origin; any block on signing in for accounts that already
+    exist; a deploy-tool refusal of releases without #574.
+  - Residuals: sign-up is off only while a release with #574 runs. Any release without it that runs on a deploy (a
+    rollback while the previous release predates #574, a deploy of an older commit, a recovery deploy; ADR-0014 items
+    4 and 5) has sign-up on for as long as it runs, for every device that reaches the origin; a restore can bring back
+    accounts from a dump written before #574 or during such a run. Accounts that exist when a deploy runs a release
+    with #574 keep signing in. A fresh deploy's database holds only the seeded owner; the runbook (docs/deploy-vps.md,
+    part 2) lists `users` after the first deploy with #574, after every rollback, deploy of a commit id and restore,
+    and once more when a release with #574 runs again, so the operator sees any row besides the owner. A sign-up page
+    opened before a deploy with #574 and submitted after it shows the server error. The sign-in page keeps its
+    sign-up link, which leads back to sign-in on such a deploy; both wait for the DESIGN issue #712. On a stack
+    without a public origin any client that reaches web's port directly with a loopback `Host` reaches sign-up: a LAN
+    peer of `pnpm dev`, which listens on every interface, or anything behind a proxy that rewrites `Host` to a
+    loopback value; the compose stacks publish on `127.0.0.1` only. ADR-0002 items 14 and 15 and ADR-0014 residuals 1,
+    6, 7 and 14 stay as accepted for one learner: admitting a second learner on a deploy needs their review and its
+    own decision.

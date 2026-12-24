@@ -39,6 +39,8 @@ jobs:
       - run: pnpm build
       - name: the build traced nothing from course/
         run: bash apps/web/scripts/check-build-course.sh
+      - name: one isolated-stack run per slot
+        run: bash services/workspace/test/manual/stack-claim.test.sh
       - name: fail if the build changed tracked files
         run: |
           changes=$(git status --porcelain)
@@ -162,9 +164,11 @@ jobs:
     runs-on: ubuntu-24.04
     if: github.event_name != 'schedule'
     # The terminal specs start workspace containers and run after every other spec (#32 design 10.5); the job
-    # also builds the workspace image the lessons name (#33). 75, not 60: on a workspace image cache miss the
-    # job's worst path came to 59.75 min (#316), so one slow mirror would have timed it out.
-    timeout-minutes: 75
+    # also builds the workspace image the lessons name (#33). 90: on a workspace image cache miss the worst path
+    # below comes to 74.75 min (#316, #543: 2, #407: 3 for the fixture workspace start, an estimate, and 10 for the
+    # fixture-check e2e), and the uncapped steps took about 8.5 min in run 51093452416, about 10.5 with #467's
+    # check-run tests and #646's prefetch tests (estimates), so one slow mirror would have timed out 75.
+    timeout-minutes: 90
     env:
       # db is unpublished by default (ADR-0002 item 6); the seed step reaches it on the host port the override adds.
       # compose.e2e-hold.yaml turns on the dashboard read hold (ADR-0008 item 9 as amended by #359) that the #309 focus
@@ -279,10 +283,12 @@ jobs:
           du -sh "${RUNNER_TEMP:?}" || echo "workspace image cache: cleanup item 3 failed (exit $?)"
           df -h / || echo "workspace image cache: cleanup item 3 failed (exit $?)"
       # 25 min: green builds on a slow snapshot mirror took up to 14 min, and three cut at 15 were still progressing
-      # (#258). The job's 75 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
+      # (#258). The job's 90 leaves headroom over the worst path, a cache miss (#271): about 0.25 min before the cache steps, 5 min
       # of cache steps before this one, this step's 25, 7 min of cache steps after it, up to 5.5 for the later steps,
-      # 2 for the network isolation step, 7 for the volume-recreated step and 8 for the egress proxy step, 59.75 in all.
-      # So this step times out before the job.
+      # 2 for the network isolation step, 7 for the volume-recreated step, 8 for the egress proxy step, 3 for the
+      # fixture workspace start (an estimate), 10 for the fixture-check e2e and 2 for the lesson_progress and
+      # attempts restore (#543, #491), 74.75 in all, plus about 8.5 min of uncapped steps (run 51093452416) and about
+      # 1.5 for #467's tests (an estimate). So this step times out before the job.
       - name: build the workspace image the lessons name
         timeout-minutes: 25
         shell: bash
@@ -368,6 +374,22 @@ jobs:
             echo "web log: stale sweep summary at line ${swept:-none}, recompute summary at line ${recomputed:-none}; the sweep must log first"
             exit 1
           fi
+      # #78: runStartup must start the account deletion sweep, after the lesson outcome recompute (startup-node.ts).
+      # The armed line prints at every start that reaches the sweep, also with no deletion record and when the
+      # sweep's start drop fails, so this fresh database is enough.
+      - name: web armed the account deletion sweep after the outcome recompute
+        run: |
+          docker compose logs --no-color web > "$RUNNER_TEMP/web-startup.log" 2>&1
+          recomputed=$(grep -m 1 -nF 'web: lesson outcomes recomputed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          armed=$(grep -m 1 -nF 'web: account deletion sweep armed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          if [ -z "$recomputed" ] && [ -z "$armed" ]; then
+            echo "web log: neither the recompute summary nor the armed line found; the log may come from another stack, or web logged nothing"
+            exit 1
+          fi
+          if [ -z "$recomputed" ] || [ -z "$armed" ] || [ "$recomputed" -ge "$armed" ]; then
+            echo "web log: recompute summary at line ${recomputed:-none}, deletion sweep armed at line ${armed:-none}; the sweep must be armed after the recompute"
+            exit 1
+          fi
       # P7: root without capabilities can use the mounted socket. 404 workspace-not-found means the service asked
       # Docker and got an answer; 503 means it could not reach the socket. The secret stays in the container.
       - name: workspace service reaches Docker
@@ -415,11 +437,12 @@ jobs:
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
       # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
       # proved only here. #521: the quiz strip (Q7) and the quiz-only lesson (Q8) tests skip off a disposable stack,
-      # so this job is where they must have passed. Right after the e2e step, because a later Playwright step with
-      # the config's reporters writes the same file.
-      - name: the passing check run and the quiz strip and quiz-only lesson were tested
+      # so this job is where they must have passed. #713: so do the attempt history tests (AH-1, AH-2). #741: and the
+      # mentor remarks tests (MR-1, MR-2, MR-3). Right after the e2e step, because a later Playwright step with the
+      # config's reporters writes the same file.
+      - name: the passing check run and the quiz strip and quiz-only lesson and the attempt history and the mentor remarks were tested
         run: |
-          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
+          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:","AH-1:","AH-2-1280:","AH-2-375:","MR-1:","MR-2:","MR-3:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
       # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
       # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
       # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
@@ -473,9 +496,10 @@ jobs:
       # the frame pages' course errors and F6 landings (frame-states.spec.ts). Called directly, not through turbo,
       # whose strict env would drop E2E_COURSE_UNREADABLE and E2E_COMPOSE_PROJECT (turbo.json test:e2e
       # passThroughEnv). The specs change the course root only in a web container of the compose project
-      # E2E_COMPOSE_PROJECT names. #543 also: the frame pages' progress error, for which frame-states.spec.ts renames
-      # lesson_progress in the DATABASE_URL database and back (e2e/progress-read-fault.ts); the step after the course
-      # restore puts it back whatever the spec did.
+      # E2E_COMPOSE_PROJECT names. #543, #491 also: the frame pages' progress error and the practice step's
+      # check-state error, for which frame-states.spec.ts renames lesson_progress or attempts in the DATABASE_URL
+      # database and back (e2e/progress-read-fault.ts); the step after the course restore puts both back whatever the
+      # spec did.
       - id: course_unreadable
         name: course-unreadable e2e
         run: pnpm --filter @academy/web exec playwright test e2e/course-unreadable.spec.ts e2e/course-states.spec.ts e2e/frame-states.spec.ts --project=chromium --workers=1 --output test-results/course-unreadable --reporter=github,json
@@ -496,26 +520,33 @@ jobs:
           docker compose exec -T web sh -c 'ls -1A /app/course' | diff "$RUNNER_TEMP/course-listing.txt" -
           docker compose exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" | diff "$RUNNER_TEMP/course-modes.txt" -
           docker compose exec -T web sh -c 'cat /app/course/*/course.yaml >/dev/null'
-      # #543: whatever frame-states.spec.ts did, service-down and the fixture-root web below read lesson_progress, so
-      # it is put back under its name and checked; the output names the state found first. One psql session, so the
-      # SETs bound the ALTER; -q drops the command tags and client_min_messages the IF EXISTS notice.
-      - name: lesson_progress visible again
+      # #543, #491: whatever frame-states.spec.ts did, service-down and the fixture-root web below read
+      # lesson_progress and attempts, so each is put back under its name and checked; the output names the state
+      # found first. One psql session, so the SETs bound the ALTERs; -q drops the command tags and
+      # client_min_messages the IF EXISTS notices. ON_ERROR_STOP ends the session at the first failing command, so a
+      # failed lesson_progress rename skips the attempts one and the step fails loudly.
+      - name: lesson_progress and attempts visible again
         if: always() && steps.course_unreadable.outcome != 'skipped'
         timeout-minutes: 2
         run: |
           # The table names are owned by apps/web/e2e/progress-read-fault.ts.
           if ! out=$(docker compose exec -T db psql -U academy -d academy -v ON_ERROR_STOP=1 -qtA \
             -c "SET client_min_messages = warning" -c "SET lock_timeout = '5s'" -c "SET statement_timeout = '10s'" \
-            -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'hidden_before=no' ELSE 'hidden_before=yes' END" \
+            -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_hidden_before=no' ELSE 'lesson_progress_hidden_before=yes' END" \
             -c "ALTER TABLE IF EXISTS lesson_progress_hidden_by_e2e RENAME TO lesson_progress" \
-            -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'restored=yes' ELSE 'restored=no' END" 2>&1); then
+            -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_restored=yes' ELSE 'lesson_progress_restored=no' END" \
+            -c "SELECT CASE WHEN to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_hidden_before=no' ELSE 'attempts_hidden_before=yes' END" \
+            -c "ALTER TABLE IF EXISTS attempts_hidden_by_e2e RENAME TO attempts" \
+            -c "SELECT CASE WHEN to_regclass('public.attempts') IS NOT NULL AND to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_restored=yes' ELSE 'attempts_restored=no' END" 2>&1); then
             echo "$out"
-            echo "psql failed while putting lesson_progress back"
+            echo "psql failed while putting lesson_progress and attempts back"
             exit 1
           fi
           echo "$out"
-          grep -qxE 'hidden_before=(yes|no)' <<<"$out"
-          grep -qx 'restored=yes' <<<"$out"
+          grep -qxE 'lesson_progress_hidden_before=(yes|no)' <<<"$out"
+          grep -qx 'lesson_progress_restored=yes' <<<"$out"
+          grep -qxE 'attempts_hidden_before=(yes|no)' <<<"$out"
+          grep -qx 'attempts_restored=yes' <<<"$out"
       - name: course-unreadable report counts
         if: always() && steps.course_unreadable.outcome != 'skipped'
         run: |
@@ -548,6 +579,32 @@ jobs:
         if: always() && steps.several_courses.outcome != 'skipped'
         run: |
           node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("several-courses stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected>1?0:1)' apps/web/test-results/several-courses.json
+      # #407: the stopped service starts on the raw fixture tree, which this file set mounts at /course, so web and
+      # the service agree on the fixture lessons and their checks. The cap is an estimate, not a measurement: the
+      # wait timeout plus compose overhead.
+      - name: workspace service reads the fixture course root
+        timeout-minutes: 3
+        run: docker compose up -d --no-deps --no-build --wait --wait-timeout 120 workspace
+        env:
+          COMPOSE_FILE: docker-compose.yml:compose.db-port.yaml:compose.fixture-course-root.yaml
+          FIXTURE_COURSE_ROOT_EXPORT: ${{ runner.temp }}/fixture-course-root
+      # The cap comes from the spec's two tests at their 240 s test timeout plus the setup sign-in, not from a run.
+      - id: fixture_checks
+        name: fixture-check e2e
+        timeout-minutes: 10
+        run: pnpm --filter @academy/web exec playwright test e2e/fixture-checks.spec.ts --project=chromium --output test-results/fixture-checks --reporter=github,json
+        env:
+          E2E_BASE_URL: http://127.0.0.1:53082
+          E2E_FIXTURE_CHECKS: "1"
+          E2E_DISPOSABLE_STACK: "1"
+          DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/fixture-checks.json
+      # Exactly the setup test plus K1 and K2: a lost switch skips both and Playwright exits 0, and a test added to
+      # the spec changes this number on purpose.
+      - name: fixture-check report ran every test
+        if: always() && steps.fixture_checks.outcome != 'skipped'
+        run: |
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; console.log("fixture-checks stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped); process.exit(s.unexpected===0&&s.skipped===0&&s.expected===3?0:1)' apps/web/test-results/fixture-checks.json
       - name: web logged no server error on the fixture root
         run: |
           docker compose logs --no-color web > "$RUNNER_TEMP/web-fixture.log"
@@ -571,7 +628,6 @@ jobs:
         with:
           name: e2e-report
           path: |
-            apps/web/playwright-report
             apps/web/test-results
             compose.log
             compose-ps.txt
@@ -604,9 +660,9 @@ jobs:
         run: |
           bash apps/web/scripts/handover-scope.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
 
-  # AC68 (#334): 40 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
-  # (apps/web/scripts/handover-scope.sh), 40 x 10 nightly; each handover about 5 s (measured on one worker for #334),
-  # on two workers. Its own job so the e2e job keeps its 75-minute margin (#316).
+  # AC68 (#334, #646): 20 cases x 5 repetitions on a PR or push whose diff touches what the handover depends on
+  # (apps/web/scripts/handover-scope.sh), 20 x 10 nightly; each handover about 5 s (measured on one worker for #334),
+  # on two workers. Its own job so the e2e job keeps its margin under its timeout (#316).
   e2e-handover:
     name: AC68 handover e2e
     needs: handover-scope
@@ -666,7 +722,7 @@ jobs:
           E2E_HANDOVER: "1"
           E2E_HANDOVER_REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/handover.json
-      # 40 cases x the repetitions, plus the one setup test: with the switch lost every test skips and Playwright
+      # 20 cases x the repetitions, plus the one setup test: with the switch lost every test skips and Playwright
       # exits 0.
       - name: handover report ran every repetition
         if: always() && steps.handover.outcome != 'skipped'
@@ -674,7 +730,7 @@ jobs:
           REPETITIONS: ${{ needs.handover-scope.outputs.repetitions }}
         run: |
           case "$REPETITIONS" in 5|10) ;; *) echo "repetitions '$REPETITIONS' is not 5 or 10" >&2; exit 1;; esac
-          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; const want=40*Number(process.argv[2])+1; console.log("handover stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky+" (want expected="+want+")"); process.exit(s.unexpected===0&&s.skipped===0&&s.flaky===0&&s.expected===want?0:1)' apps/web/test-results/handover.json "$REPETITIONS"
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).stats; const want=20*Number(process.argv[2])+1; console.log("handover stats: expected="+s.expected+" unexpected="+s.unexpected+" skipped="+s.skipped+" flaky="+s.flaky+" (want expected="+want+")"); process.exit(s.unexpected===0&&s.skipped===0&&s.flaky===0&&s.expected===want?0:1)' apps/web/test-results/handover.json "$REPETITIONS"
       - if: failure() || cancelled()
         run: |
           docker compose logs --no-color > compose.log

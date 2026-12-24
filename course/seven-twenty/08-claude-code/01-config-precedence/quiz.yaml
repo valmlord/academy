@@ -10,7 +10,7 @@ questions:
       What explains this, and what fixes it?
     options:
       - { id: a, text: "The user file loads first and wins; move the 4-space rule to `CLAUDE.local.md`." }
-      - { id: b, text: "Both files are in context and they contradict; keep the rule in one file only." }
+      - { id: b, text: "Both files are in context and they contradict each other; keep the rule in one file only." }
       - { id: c, text: "Import the user file with `@` from the project file, so the order is fixed." }
       - { id: d, text: "The project file overrides the user file, so check why it sometimes fails to load." }
     correct: [b]
@@ -35,8 +35,8 @@ questions:
     options:
       - { id: a, text: "`~/.claude/CLAUDE.md`, a file that exists only on his own machine." }
       - { id: b, text: "`./.claude/CLAUDE.md` in the repo, the project's own memory file." }
-      - { id: c, text: "`~/.claude/rules/local-env.md`, a rule file only he has." }
-      - { id: d, text: "`CLAUDE.local.md` at the repo root, listed in its `.gitignore`." }
+      - { id: c, text: "`~/.claude/rules/local-env.md`, a personal rule file that only he has." }
+      - { id: d, text: "`CLAUDE.local.md` at the repo root, listed in `.gitignore`." }
     correct: [d]
     explanation: |
       `CLAUDE.local.md` в корне проекта - личные инструкции для одного проекта, и документация
@@ -55,10 +55,10 @@ questions:
 
       Which statements about this file are true? Select TWO.
     options:
-      - { id: a, text: "Claude Code refuses an edit to a `.sql` file that would break the rule." }
-      - { id: b, text: "Claude Code also reads a `description` field to decide when the rule is relevant." }
-      - { id: c, text: "Without `paths`, it would load at launch, like `.claude/CLAUDE.md` does." }
-      - { id: d, text: "It loads when Claude reads, writes or edits a file matching the glob." }
+      - { id: a, text: "Claude Code refuses a `.sql` edit that would break the rule." }
+      - { id: b, text: "Claude Code also reads a `description` field to judge when the rule applies." }
+      - { id: c, text: "Without a `paths` field, it would load at launch, just as the `.claude/CLAUDE.md` file does." }
+      - { id: d, text: "It loads when Claude reads, writes or edits files matching the glob." }
     correct: [c, d]
     explanation: |
       Правило с `paths` подгружается, "when Claude uses the Read, Write, or Edit tool on a
@@ -80,10 +80,10 @@ questions:
 
       No managed settings and no `--settings` flag are in use. Which value applies?
     options:
-      - { id: a, text: "`\"spanish\"`, the value set in `.claude/settings.local.json`." }
+      - { id: a, text: "`\"spanish\"`, the value that is set in the local `.claude/settings.local.json` file." }
       - { id: b, text: "`\"french\"`, since the committed team file outranks personal files." }
       - { id: c, text: "`\"german\"`, since personal user settings outrank project files." }
-      - { id: d, text: "None; the session reports a conflict and uses a default." }
+      - { id: d, text: "None; the session reports a conflict between the three files and falls back to a default value." }
     correct: [a]
     explanation: |
       Для скалярного ключа действует порядок managed > `--settings` > локальный файл проекта >
@@ -106,9 +106,9 @@ questions:
       Which statements are true? Select TWO.
     options:
       - { id: a, text: "Both `npm` allow rules apply, because allow lists from all files are combined." }
-      - { id: b, text: "`git push` stays denied; an allow in another file can't lift a deny." }
+      - { id: b, text: "`git push` stays denied; another file's allow can't lift a deny." }
       - { id: c, text: "Only the local file's allow list applies; local has the highest precedence." }
-      - { id: d, text: "`git push` runs without a prompt, because local settings outrank project settings." }
+      - { id: d, text: "`git push` runs without a prompt, because the local settings outrank the project settings." }
     correct: [a, b]
     explanation: |
       Списочные ключи вроде `permissions.allow` не перекрываются по приоритету файлов:
@@ -130,9 +130,9 @@ questions:
 
       No plugins are installed. Which two changes together do this? Select TWO.
     options:
-      - { id: a, text: "A line \"never read .env files\" in each repo's committed CLAUDE.md." }
-      - { id: b, text: "A managed CLAUDE.md file that states the team's commit-message style." }
-      - { id: c, text: "A `permissions.deny` rule for `.env` in each user's `~/.claude/settings.json`." }
+      - { id: a, text: "A line \"never read .env files\" in the committed CLAUDE.md of every repository." }
+      - { id: b, text: "A managed CLAUDE.md file stating the team's commit-message style." }
+      - { id: c, text: "A `permissions.deny` rule for `.env` in every developer's own `~/.claude/settings.json` file." }
       - { id: d, text: "A `permissions.deny` rule for reading `.env` files in managed settings." }
     correct: [b, d]
     explanation: |
@@ -155,8 +155,8 @@ questions:
 
       What actually happens?
     options:
-      - { id: a, text: "He's right: an imported file loads only when Claude decides it's relevant." }
-      - { id: b, text: "The import fails from a subdirectory, since the path resolves from the cwd." }
+      - { id: a, text: "He's right: an imported file loads only later, when Claude decides that it's relevant." }
+      - { id: b, text: "The import fails from a subdirectory, since the path resolves from the current working directory." }
       - { id: c, text: "It loads at launch with the CLAUDE.md that imports it, using up context." }
       - { id: d, text: "Imports deeper than one hop are ignored, so nesting would hide it." }
     correct: [c]
@@ -174,13 +174,13 @@ questions:
     prompt: |
       A developer keeps a `permissions.deny` rule for `Bash(npm publish *)` in his
       `~/.claude/settings.json`. He will now also work on this repository in Claude Code on the
-      web, in a session with this one repository, outside any project's threads. He wants the
-      deny rule to hold there too.
+      web, in a session started with this one repository, with none added since, outside any
+      project's threads. He wants the deny rule to hold there too.
 
       What should he do?
     options:
-      - { id: a, text: "Nothing; the web session reads the same settings files as his terminal." }
-      - { id: b, text: "Commit the deny rule to `.claude/settings.json` in the repository." }
+      - { id: a, text: "Nothing; the web session reads the same files as his terminal." }
+      - { id: b, text: "Commit the deny rule to the shared `.claude/settings.json` file in the repository." }
       - { id: c, text: "Add the deny rule to his device's `managed-settings.json` file." }
       - { id: d, text: "Move the deny rule to `.claude/settings.local.json` in the repository." }
     correct: [b]
@@ -188,8 +188,10 @@ questions:
       Облачная сессия работает на другой машине и читает не все файлы настроек. Его
       `~/.claude/settings.json` и `settings.local.json` туда не попадают, а "a
       `managed-settings.json` file or MDM profile on your device doesn't reach a cloud
-      session". Общий файл проекта читается: `.claude/settings.json` "read in a session with
-      one repository outside a project's threads", и документация советует "Commit a setting
-      there". Условие из вопроса здесь важно: "in a cloud thread in a project, none of a
-      repository's `.claude/settings.json` permission rules, hooks, or `env` apply".
-      Источник: Claude Code, Settings files and precedence (Settings in cloud sessions), https://code.claude.com/docs/en/settings; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation
+      session". Общий файл проекта читается: `.claude/settings.json` "read if the session
+      started with one repository and none was added since", и документация советует "Commit
+      a setting there". Для правил `deny` таблица облачных окружений отвечает так же: "Yes, if
+      the session started with one repository and none was added since". Условие из вопроса
+      здесь важно: "in a cloud thread in a project, none of a repository's
+      `.claude/settings.json` permission rules, hooks, or `env` apply".
+      Источник: Claude Code, Settings files and precedence (Settings in cloud sessions), https://code.claude.com/docs/en/settings; Claude Code, Configure cloud environments (What carries over from your setup), https://code.claude.com/docs/en/cloud-environments; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Domain 3, Claude Code Operation

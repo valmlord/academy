@@ -2,6 +2,7 @@ import json
 import os
 import stat
 import unittest
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from unittest import mock
 
@@ -74,6 +75,7 @@ class ConfigTest(ToolTestCase):
                 {"WORKSPACE_AGENT_API_KEY": "canary-".ljust(15, "x")}, "must be at least 16 characters"
             ),
             "empty required value": ({"ACADEMY_PROXY_CONTAINER": ""}, ""),
+            "empty public origin": ({"ACADEMY_PUBLIC_ORIGIN": ""}, ""),
             "option-like proxy container": ({"ACADEMY_PROXY_CONTAINER": "-x"}, ""),
             **{f"origin {origin}": ({"ACADEMY_PUBLIC_ORIGIN": origin}, "") for origin in origins},
             "origin under .localhost": ({"ACADEMY_PUBLIC_ORIGIN": "https://app.localhost"}, ""),
@@ -122,8 +124,15 @@ class ConfigTest(ToolTestCase):
             self.assert_refused(f"{self.where(key + '=')}: {key} {RULES[key].text}")
 
     def test_a_missing_required_key_is_refused_by_name(self) -> None:
-        self.write_config(ACADEMY_PROXY_CONTAINER=None)
-        self.assert_refused(f"{self.config_path}: ACADEMY_PROXY_CONTAINER is required")
+        # ACADEMY_PUBLIC_ORIGIN is required also because web closes sign-up only while it is set (#574).
+        writers: tuple[tuple[str, Callable[[], str]], ...] = (
+            ("ACADEMY_PROXY_CONTAINER", lambda: self.write_config(ACADEMY_PROXY_CONTAINER=None)),
+            ("ACADEMY_PUBLIC_ORIGIN", lambda: self.write_config(ACADEMY_PUBLIC_ORIGIN=None)),
+        )
+        for key, write_without_key in writers:
+            with self.subTest(key):
+                write_without_key()
+                self.assert_refused(f"{self.config_path}: {key} is required")
 
     def test_a_malformed_line_is_refused_by_line_number_only(self) -> None:
         rows = {

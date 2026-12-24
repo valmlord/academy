@@ -170,7 +170,12 @@ class CatalogLessonNotFoundError extends Error {
 
 // The wiring below copies only which helper or component a page applies to which field. Its inventory was built with
 // `rg '\$\{'` and the copy.ts helpers over app/ and components/ (non-test files); a string a page newly
-// composes from learner text is missed here until it is added (e2e still scans the real bodies).
+// composes from learner text is missed here until it is added. e2e (leak.spec.ts) scans the HTML, JavaScript,
+// JSON, plain text, RSC and server action bodies the pages receive (its TEXT_TYPE and route). Since #205 it
+// visits the practice step without JavaScript, so the bodies a JS-on learner receives there after load are not
+// scanned: server action answers such as the environment peek and start, terminal open, agent-key status, idle
+// read and check-state reads. The check-run event stream, terminal socket frames and CSS are not scanned on any
+// page (before #205 too).
 
 function catalogPageStrings(view: CourseProgramView): string[] {
   return [

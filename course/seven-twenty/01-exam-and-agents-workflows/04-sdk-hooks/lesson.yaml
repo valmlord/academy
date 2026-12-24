@@ -20,6 +20,9 @@ sources:
   - title: "Claude Agent SDK: Subagents in the SDK (AgentDefinition: description, prompt, tools, model)"
     url: https://code.claude.com/docs/en/agent-sdk/subagents
     checkedAt: "2026-12-17"
+  - title: "Claude Code: Create custom subagents (description, tools, frontmatter)"
+    url: https://code.claude.com/docs/en/sub-agents
+    checkedAt: "2026-12-23"
 checks:
   - id: sdk-hooks-quiz
     title: "Квиз: код или промпт, приоритет хуков, updatedInput, определение субагента"

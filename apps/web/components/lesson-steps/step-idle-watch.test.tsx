@@ -335,3 +335,54 @@ describe("StepIdleWatch listeners", () => {
     expect(calls.reads).toHaveLength(1);
   });
 });
+
+// ia.md R2: continue working is a press; a 401 of its activity call or of the read after it sends the press report,
+// which says whether the session alert showed when continue working was pressed.
+describe("StepIdleWatch press report for continue working", () => {
+  async function pressContinue(): Promise<void> {
+    await act(async () => window.dispatchEvent(new Event(IDLE_CONTINUE_EVENT)));
+  }
+
+  async function showAlertByPlainEvent(): Promise<void> {
+    await act(async () => window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT)));
+  }
+
+  it("sends the press report when continue working's activity call answers unauthenticated, and reads nothing more (SI-1)", async () => {
+    await mount(true);
+    await underWarning();
+    const readsBefore = calls.reads.length;
+
+    await pressContinue();
+    await act(async () => calls.activities.at(-1)?.resolve({ kind: "unauthenticated" }));
+
+    expect(events).toEqual([
+      [IDLE_CLEARED_EVENT, { isEnvironmentStopped: false }],
+      [SESSION_EXPIRED_EVENT, { isAlertShownAtPress: false }],
+    ]);
+    expect(calls.reads).toHaveLength(readsBefore);
+  });
+
+  it("sends the press report saying the alert showed when the read after continue working answers unauthenticated (SI-2)", async () => {
+    await mount(true);
+    await underWarning();
+    await showAlertByPlainEvent();
+    events = [];
+
+    await pressContinue();
+    await act(async () => calls.activities.at(-1)?.resolve({ kind: "recorded" }));
+    await answer({ kind: "unauthenticated" });
+
+    expect(events.at(-1)).toEqual([SESSION_EXPIRED_EVENT, { isAlertShownAtPress: true }]);
+  });
+
+  it("reads the alert at the press, not at the answer (SI-3)", async () => {
+    await mount(true);
+    await underWarning();
+
+    await pressContinue();
+    await showAlertByPlainEvent();
+    await act(async () => calls.activities.at(-1)?.resolve({ kind: "unauthenticated" }));
+
+    expect(events.at(-1)).toEqual([SESSION_EXPIRED_EVENT, { isAlertShownAtPress: false }]);
+  });
+});

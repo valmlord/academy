@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test, type ViewportSize } from "@playwright/test";
 import { splitRange } from "../components/lesson/split";
 import { sectionsOf } from "../components/markdown/headings";
 import {
@@ -20,6 +20,7 @@ import {
   lessonRegionHeading,
   lessonTabsLabel,
   moduleNavigationLabel,
+  nextLessonHeading,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
@@ -28,17 +29,27 @@ import {
   signInAgainLabel,
   splitHandleLabel,
   splitHandleTooltip,
+  startLessonLabel,
+  stepNextLabel,
+  stepTitle,
   tableOfContentsHeading,
   taskTabLabel,
   terminalTabLabel,
 } from "../lib/copy";
 import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
+import { hasStep } from "../lib/lesson-steps/steps";
 import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
-import { type RepoLesson, repoCatalog, repoLessons } from "./course";
+import { type RepoLesson, repoCatalog, repoDashboard, repoLessons } from "./course";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import {
+  credentials,
+  pressSkipLink,
+  trackLoadFailures,
+  useOwnBucket,
+  waitForHydration,
+} from "./fixtures";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   firstPracticeLesson,
@@ -71,6 +82,8 @@ const lessonWithPrerequisite = lessonWith(
   (lesson) => lesson.view.prerequisites.length > 0,
   "with a prerequisite",
 );
+// The quiz step follows theory and starts no environment for the shared seeded user.
+const lessonWithQuiz = lessonWith((lesson) => hasStep(lesson.steps, "quiz"), "with a quiz");
 
 function theoryPath(lesson: RepoLesson): string {
   return lessonStepPath(lesson.view.courseId, lesson.view.id, "theory");
@@ -190,6 +203,226 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
     .toBe(`${path}?tab=task`);
+});
+
+const RELOAD_MARKER = "__nv3Marker";
+
+/** Sets a window property that a document load would drop, so a check after Back can tell a reload. */
+async function setReloadMarker(page: Page): Promise<void> {
+  await page.evaluate((key) => Reflect.set(window, key, true), RELOAD_MARKER);
+}
+
+function hasReloadMarker(page: Page): Promise<boolean> {
+  return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
+}
+
+test("E-nv3-dashboard: Back to the skip link's entry on / shows the dashboard by a client navigation (NV3, NV4)", async ({
+  page,
+}) => {
+  const { next } = await repoDashboard();
+  if (next === null) throw new Error("the repo course needs a next lesson for the Card");
+  const card = page.getByRole("region", { name: nextLessonHeading });
+  const start = card.getByRole("link", { name: startLessonLabel });
+  const lessonHeading = page.getByRole("heading", { level: 1, name: next.title });
+
+  await page.goto("/");
+  await waitForHydration(start, "the Card link hydrated before the skip link");
+  await pressSkipLink(page);
+  await start.click();
+  await expect(lessonHeading).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(card).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname + url.hash).toBe("/#main");
+  await expect(lessonHeading).toBeHidden();
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
+test("E-nv3-catalog: Back to the skip link's entry on a catalog shows the catalog by a client navigation (NV3)", async ({
+  page,
+}) => {
+  const catalog = await repoCatalog();
+  const module = catalog.modules.find((candidate) => candidate.id === firstLesson.view.module.id);
+  const row = module?.lessons.find((candidate) => candidate.id === firstLesson.view.id);
+  if (module === undefined || row === undefined)
+    throw new Error("the first lesson is not in the catalog");
+  const rowLink = page
+    .getByRole("region", { name: `${module.number}. ${module.title}`, exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: `${row.number}. ${row.title}` })
+    .getByRole("link")
+    .first();
+  const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
+  const lessonHeading = page.getByRole("heading", { level: 1, name: firstLesson.view.title });
+
+  await page.goto(catalogPath(catalog.id));
+  await waitForHydration(rowLink, "the lesson row hydrated before the skip link");
+  await pressSkipLink(page);
+  await rowLink.click();
+  await expect(lessonHeading).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(catalogHeading).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname).toBe(catalogPath(catalog.id));
+  expect(url.hash).toBe("#main");
+  await expect(lessonHeading).toBeHidden();
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
+test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its URL names (NV3, defect iii)", async ({
+  page,
+}) => {
+  const catalog = await repoCatalog();
+  const checksTab = page
+    .getByRole("tablist", { name: lessonTabsLabel })
+    .getByRole("tab", { name: checksTabLabel, exact: true });
+  const courseCrumb = page
+    .getByRole("navigation", { name: breadcrumbLabel, exact: true })
+    .locator(`a[href="${catalogPath(practiceLesson.view.courseId)}"]`);
+
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(checksTab, "hydrated before the checks tab click");
+  await checksTab.click();
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).search).toBe("?tab=checks");
+  await courseCrumb.click();
+  await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect.poll(() => new URL(page.url()).search).toBe("?tab=checks");
+  await expect
+    .poll(() => selectedTab(page), { message: "the tab shown after Back" })
+    .toBe(checksTabLabel);
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+});
+
+test("E-nv6-skip-back: Back from a step to the skip link's entry of the step before shows it with no h1 focus (NV3, NV6)", async ({
+  page,
+}) => {
+  const { title } = lessonWithQuiz.view;
+  const theory = theoryPath(lessonWithQuiz);
+  const next = page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByRole("link", { name: stepNextLabel, exact: true });
+  const theoryHeading = page.getByRole("heading", {
+    level: 1,
+    name: stepTitle("theory", title),
+    exact: true,
+  });
+  const quizHeading = page.getByRole("heading", {
+    level: 1,
+    name: stepTitle("quiz", title),
+    exact: true,
+  });
+
+  await page.goto(theory);
+  await waitForHydration(next, "the rail's next link hydrated before the skip link");
+  await pressSkipLink(page);
+  await next.click();
+  // The step change moves focus to the h1 in this walk, so the check after Back can fail.
+  await expect(quizHeading).toBeFocused();
+  await setReloadMarker(page);
+
+  await page.goBack();
+
+  await expect(theoryHeading).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname + url.hash).toBe(`${theory}#main`);
+  // A reload would also leave the focus on the body, so the marker tells it from a client navigation.
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+    "focus after Back",
+  ).toBe(true);
+});
+
+const HREF_AFTER_POPSTATE = "__nv5HrefAfterPopstate";
+
+/** Records path, query and fragment in the frame after the next popstate (NV5: "by the frame after popstate"). */
+async function recordHrefAfterPopstate(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    Reflect.deleteProperty(window, key);
+    // Capture on window runs before the app's own popstate listeners, so the frame it asks for is the first one
+    // after their synchronous work.
+    window.addEventListener(
+      "popstate",
+      () =>
+        requestAnimationFrame(() =>
+          Reflect.set(window, key, location.pathname + location.search + location.hash),
+        ),
+      { once: true, capture: true },
+    );
+  }, HREF_AFTER_POPSTATE);
+}
+
+function hrefAfterPopstate(page: Page): Promise<unknown> {
+  return page.evaluate((key) => Reflect.get(window, key) ?? null, HREF_AFTER_POPSTATE);
+}
+
+function hrefOf(page: Page): Promise<string> {
+  return page.evaluate(() => location.pathname + location.search + location.hash);
+}
+
+test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and write it onto the entry (NV5, AC107)", async ({
+  page,
+}) => {
+  const path = practicePath(practiceLesson);
+  const lessonTabs = page.getByRole("tablist", { name: lessonTabsLabel });
+  const checksTab = lessonTabs.getByRole("tab", { name: checksTabLabel, exact: true });
+  const taskTab = lessonTabs.getByRole("tab", { name: taskTabLabel, exact: true });
+
+  await page.goto(`${path}?tab=task`);
+  await waitForHydration(checksTab, "hydrated before the skip link");
+  await pressSkipLink(page);
+  await checksTab.click();
+  await expect(checksTab).toHaveAttribute("aria-selected", "true");
+  expect(await hrefOf(page)).toBe(`${path}?tab=checks#main`);
+  const lengthBefore = await page.evaluate(() => window.history.length);
+  await setReloadMarker(page);
+  await recordHrefAfterPopstate(page);
+
+  await page.goBack();
+
+  await expect
+    .poll(() => hrefAfterPopstate(page), { message: "the URL in the frame after popstate" })
+    .toBe(`${path}?tab=checks`);
+  expect(await selectedTab(page), "the tab shown after Back").toBe(checksTabLabel);
+  await expect(checksTab).toBeFocused();
+  expect(await page.evaluate(() => window.history.length), "history length").toBe(lengthBefore);
+  expect(await hasReloadMarker(page), "the document was not reloaded").toBe(true);
+  await afterRendering(page);
+  expect(await hrefOf(page), "the URL after the router's commit").toBe(`${path}?tab=checks`);
+
+  await taskTab.click();
+  await expect(taskTab).toHaveAttribute("aria-selected", "true");
+  expect(await hrefOf(page)).toBe(`${path}?tab=task`);
+  await recordHrefAfterPopstate(page);
+
+  await page.goForward();
+
+  await expect
+    .poll(() => hrefAfterPopstate(page), {
+      message: "the URL in the frame after popstate, Forward",
+    })
+    .toBe(`${path}?tab=task#main`);
+  expect(await selectedTab(page), "the tab shown after Forward").toBe(taskTabLabel);
+  await afterRendering(page);
+  expect(await hrefOf(page), "the URL after the router's commit, Forward").toBe(
+    `${path}?tab=task#main`,
+  );
 });
 
 // The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
@@ -1060,10 +1293,29 @@ test("E-ac13: a focused run button is the element at its centre, in view, at eve
   }
 });
 
+const statusGrowthText = "e2e status growth";
+
+/**
+ * Shows the environment status again if it was hidden and appends a block as tall as the viewport to it, so no
+ * starting position keeps the run button in view unless the page scrolls.
+ */
+async function growEnvironmentStatus(page: Page): Promise<void> {
+  await page.evaluate((text) => {
+    const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
+    if (status === null) throw new Error("the environment pane has no status to grow");
+    status.style.removeProperty("display");
+    const block = document.createElement("span");
+    block.textContent = text;
+    block.style.display = "block";
+    block.style.height = `${window.innerHeight}px`;
+    status.append(block);
+  }, statusGrowthText);
+  await expect(page.getByText(statusGrowthText)).toBeVisible();
+}
+
 test("E-ac13-growth: the focused run button stays in view when the environment status above it grows", async ({
   page,
 }) => {
-  const addedText = "e2e status growth";
   await page.setViewportSize({ width: 320, height: 200 });
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(runChecksButton(page), "hydrated before the switch at 320x200");
@@ -1071,20 +1323,111 @@ test("E-ac13-growth: the focused run button stays in view when the environment s
   await runChecksButton(page).focus();
   await expectRunButtonInView(page, "after focus");
 
-  // The block is as tall as the viewport, so no starting position keeps the button in view unless
-  // the page scrolls.
-  await page.evaluate((text) => {
-    const status = document.querySelector('#environment-pane [role="status"]');
-    if (status === null) throw new Error("the environment pane has no status to grow");
-    const block = document.createElement("span");
-    block.textContent = text;
-    block.style.display = "block";
-    block.style.height = `${window.innerHeight}px`;
-    status.append(block);
-  }, addedText);
+  await growEnvironmentStatus(page);
 
-  await expect(page.getByText(addedText)).toBeVisible();
   await expectRunButtonInView(page, "after the status grew");
+});
+
+// #447: the sizes that lost the focused run button; 480 px is the tallest height at which the page scrolls as one
+// document (globals.css `height <= 30rem`).
+const GROWTH_AT_TOP_SIZES: readonly ViewportSize[] = [
+  { width: 640, height: 480 },
+  { width: 900, height: 480 },
+];
+
+// E-ac13-growth focuses with the status at full height, so at these sizes the focus scrolls the top bar out of view,
+// and there scroll anchoring holds the button without a fix. Here the status text is hidden while the button is
+// focused, close to the short status of a starting environment, so the top bar stays in view as it did when the
+// button was lost; the growth then pushes the button down unless the page scrolls after it.
+test("E-ac13-growth-top: at 480 px of height the focused run button stays in view when the status grows with the top bar in view", async ({
+  page,
+}) => {
+  for (const size of GROWTH_AT_TOP_SIZES) {
+    const at = `${size.width}x${size.height}`;
+    await page.setViewportSize(size);
+    await page.goto(practicePath(practiceLesson));
+    await waitForHydration(runChecksButton(page), `hydrated before the switch at ${at}`);
+    await switchTab(page, environmentPaneTabLabel).click();
+    await page.evaluate(() => {
+      const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
+      if (status === null) throw new Error("the environment pane has no status to hide");
+      status.style.display = "none";
+      window.scrollTo(0, 0);
+    });
+    await runChecksButton(page).focus();
+    await expectRunButtonInView(page, `after focus at ${at}`);
+    expect(
+      await page.getByRole("banner").evaluate((banner) => banner.getBoundingClientRect().bottom),
+      `precondition: the top bar is in view after the focus at ${at}`,
+    ).toBeGreaterThan(0);
+
+    await growEnvironmentStatus(page);
+
+    await expectRunButtonInView(page, `after the status grew at ${at}`);
+  }
+});
+
+// #750: a focus scroll stops on whole pixels, so an overhang below half a pixel is rounded away and the button stays
+// past the edge. 0.25 is a multiple of Chromium's 1/64 px layout unit and rounds down; the test builds it itself, so
+// it does not depend on the fixture prose that happens to give K2 (fixture-checks.spec.ts) a fractional offset.
+const subpixelOverhangPx = 0.25;
+const layoutUnitPx = 1 / 64;
+
+test("E-ac13-subpixel: at 640x480 a run button 0.25 px past the bottom edge is fully in view after the focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto(practicePath(practiceLesson));
+  await waitForHydration(runChecksButton(page), "hydrated before the switch at 640x480");
+  await switchTab(page, lessonPaneTabLabel).click();
+  // Focus must not be in the bar, so keepFocusedCheckInView cannot scroll on its own; the spacer cannot shrink in
+  // the pane's column flex, and it gives the button's document bottom the fractional part 0.25.
+  const { bottomBefore, spacerPx } = await runChecksButton(page).evaluate((button, overhang) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    window.scrollTo(0, 0);
+    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
+    const pane = document.querySelector<HTMLElement>('.lesson-layout > [data-pane="lesson"]');
+    if (pane === null)
+      throw new Error("the lesson layout has no lesson pane to prepend the spacer to");
+    const height = (((overhang - (bottom % 1)) % 1) + 1) % 1;
+    const spacer = document.createElement("div");
+    spacer.style.flex = "none";
+    spacer.style.height = `${height}px`;
+    pane.prepend(spacer);
+    return { bottomBefore: bottom, spacerPx: height };
+  }, subpixelOverhangPx);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+  const placed = await runChecksButton(page).evaluate((button, overhang) => {
+    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
+    const target = bottom - window.innerHeight - overhang;
+    window.scrollTo(0, target);
+    const box = button.getBoundingClientRect();
+    return {
+      bottom,
+      target,
+      scrollY: window.scrollY,
+      overhang: box.bottom - window.innerHeight,
+      isTopInView: box.top < window.innerHeight,
+    };
+  }, subpixelOverhangPx);
+  const measured = `B0=${bottomBefore}, h=${spacerPx}, B=${placed.bottom}, N=${placed.target}, scrollY=${placed.scrollY}, overhang=${placed.overhang}`;
+  expect(placed.scrollY, `precondition: the page scrolled to N (${measured})`).toBe(placed.target);
+  expect(
+    Math.abs(placed.overhang - subpixelOverhangPx),
+    `precondition: the run button is 0.25 px past the bottom edge (${measured})`,
+  ).toBeLessThanOrEqual(layoutUnitPx);
+  expect(placed.isTopInView, `precondition: the run button's top is in view (${measured})`).toBe(
+    true,
+  );
+
+  await runChecksButton(page).focus();
+
+  await expectRunButtonInView(page, "after focus with a 0.25 px overhang at 640x480");
 });
 
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.

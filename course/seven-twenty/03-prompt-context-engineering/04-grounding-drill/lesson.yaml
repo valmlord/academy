@@ -16,7 +16,7 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Citations (включение на документах, типы документов, сканы, cited_text, несовместимость с output_config.format)"
     url: https://platform.claude.com/docs/en/build-with-claude/citations
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Search results (блоки search_result с citations)"
     url: https://platform.claude.com/docs/en/build-with-claude/search-results
     checkedAt: "2026-12-17"
@@ -28,37 +28,40 @@ sources:
     checkedAt: "2026-12-17"
   - title: "Claude API: Prompting best practices (длинные данные сверху, вопрос в конце, теги document)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Migrating to API version 2026-10-21 (document в assistant и citations в user дают 400)"
     url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Models overview (окно 1M токенов у текущих моделей)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Models overview (текущие модели Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5, окно 1M токенов)"
     url: https://platform.claude.com/docs/en/models/overview
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Anthropic: Effective context engineering for AI agents (context rot, загрузка по идентификаторам)"
     url: https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Anthropic: Introducing Contextual Retrieval (2024-09-19, порог 200k как старая цифра)"
     url: https://www.anthropic.com/engineering/contextual-retrieval
     checkedAt: "2026-12-17"
   - title: "Claude API: Embeddings (Anthropic не предлагает свою модель эмбеддингов)"
     url: https://platform.claude.com/docs/en/build-with-claude/embeddings
     checkedAt: "2026-12-17"
-  - title: "Claude API: Using the Messages API (stateless, полная история в каждом запросе)"
+  - title: "Claude API: Using the Messages API (stateless по умолчанию, полная история в каждом запросе)"
     url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Message threads (beta, разговор хранится недолго)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Message threads (beta, message-threads-2026-08-12, тред истекает около 5 минут после последнего ответа, не больше часа, цены не меняет)"
     url: https://platform.claude.com/docs/en/build-with-claude/message-threads
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Prompt caching (механика, без цен)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Structured outputs (citations вместе с output_config.format дают 400)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs (citations вместе с output_config.format дают 400, prefill с JSON outputs невозможен)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Compaction at a token threshold (beta, instructions)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Compaction at a token threshold (beta, instructions, max_tokens ограничивает сводку, с instructions сводка только по видимому разговору)"
     url: https://platform.claude.com/docs/en/build-with-claude/compaction-threshold
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Compaction on demand (beta, сводка читает весь разговор с instructions или без)"
+    url: https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
+    checkedAt: "2026-12-23"
 checks:
   - id: grounding-drill-quiz
     title: "Квиз: ответ только по документам, citations, порядок длинного контекста, свежесть данных, цена контекста"

@@ -23,6 +23,12 @@ import {
   IDLE_STOPPED_EVENT,
   IDLE_WARNING_EVENT,
 } from "@/lib/environment/idle";
+import {
+  isSessionAlertShown,
+  type PressExpiryReport,
+  reportPressSessionExpired,
+  SESSION_ALERT_SET_EVENT,
+} from "@/lib/session-expiry";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { Notifications } from "./notifications";
 import { SHOW_PANE_EVENT } from "./region-cycle";
@@ -71,6 +77,170 @@ describe("Notifications and the terminal's session-expired event (#32 design 3.6
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 
     expect(screen.queryByText(sessionExpiredMessage)).toBeNull();
+  });
+});
+
+describe("the press report (ia.md R2)", () => {
+  beforeEach(() => {
+    // Only the frames matter here; vitest fakes no promise and not queueMicrotask, so the mount read
+    // still settles.
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function renderNotifications(): Promise<void> {
+    render(<Notifications />);
+    await act(async () => undefined);
+  }
+
+  function showAlertByPlainEvent(): void {
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+  }
+
+  function alertTitle(): Element {
+    const title = screen.getByRole("alert").querySelector('[data-slot="alert-title"]');
+    if (title === null) throw new Error("the session alert has no title");
+    return title;
+  }
+
+  function observeTitle(): MutationObserver {
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(alertTitle(), { childList: true, characterData: true, subtree: true });
+    return observer;
+  }
+
+  function advanceFrames(count: number): void {
+    for (let frame = 0; frame < count; frame += 1) {
+      act(() => {
+        vi.advanceTimersToNextFrame();
+      });
+    }
+  }
+
+  it("N23 empties a shown alert's title for a report from a press that saw it and sets the text back from the second frame, once for two reports, with the same nodes and focus", async () => {
+    await renderNotifications();
+    showAlertByPlainEvent();
+    const container = screen.getByRole("alert");
+    const alert = container.firstElementChild;
+    const title = alertTitle();
+    const link = screen.getByRole("link", { name: signInAgainLabel });
+    link.focus();
+
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true }));
+    expect(title.textContent).toBe("");
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true }));
+    advanceFrames(1);
+    expect(title.textContent).toBe("");
+    advanceFrames(1);
+    expect(title.textContent).toBe(sessionExpiredMessage);
+    const observer = observeTitle();
+    advanceFrames(2);
+
+    expect(observer.takeRecords()).toEqual([]);
+    expect(title.textContent).toBe(sessionExpiredMessage);
+    expect(container.firstElementChild).toBe(alert);
+    expect(alertTitle()).toBe(title);
+    expect(screen.getByRole("link", { name: signInAgainLabel })).toBe(link);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("N24 says the alert's text is set at its first show and at the set after the emptied title, once for two reports, and never at the emptying", async () => {
+    // Arrange
+    await renderNotifications();
+    const titlesAtSet: Array<string | null> = [];
+    const onSet = (): void => {
+      titlesAtSet.push(alertTitle().textContent);
+    };
+    window.addEventListener(SESSION_ALERT_SET_EVENT, onSet);
+
+    // Act
+    showAlertByPlainEvent(); // first show
+    showAlertByPlainEvent(); // already shown: nothing set
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true })); // emptied
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true })); // coalesced
+    advanceFrames(1);
+    const titlesBeforeSet = [...titlesAtSet];
+    advanceFrames(1); // set again
+    advanceFrames(2);
+    window.removeEventListener(SESSION_ALERT_SET_EVENT, onSet);
+
+    // Assert
+    expect(titlesBeforeSet).toEqual([sessionExpiredMessage]);
+    expect(titlesAtSet).toEqual([sessionExpiredMessage, sessionExpiredMessage]);
+  });
+
+  const noResetEvents: ReadonlyArray<{ name: string; event: () => Event }> = [
+    { name: "the plain event", event: () => new Event(SESSION_EXPIRED_EVENT) },
+    {
+      name: "a report from a press that did not see the alert",
+      event: () =>
+        new CustomEvent<PressExpiryReport>(SESSION_EXPIRED_EVENT, {
+          detail: { isAlertShownAtPress: false },
+        }),
+    },
+    {
+      name: "a null detail",
+      event: () => new CustomEvent(SESSION_EXPIRED_EVENT, { detail: null }),
+    },
+    {
+      name: 'a detail whose flag is the string "true"',
+      event: () =>
+        new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { isAlertShownAtPress: "true" } }),
+    },
+  ];
+
+  it.each(noResetEvents)(
+    "N25 leaves a shown alert's title untouched for $name",
+    async ({ event }) => {
+      await renderNotifications();
+      showAlertByPlainEvent();
+      const observer = observeTitle();
+
+      act(() => {
+        window.dispatchEvent(event());
+      });
+      advanceFrames(2);
+
+      expect(observer.takeRecords()).toEqual([]);
+      expect(alertTitle().textContent).toBe(sessionExpiredMessage);
+    },
+  );
+
+  it.each(noResetEvents)(
+    "N25 shows the alert once, with no later change, for $name with no alert shown",
+    async ({ event }) => {
+      await renderNotifications();
+      const container = screen.getByRole("alert");
+
+      act(() => {
+        window.dispatchEvent(event());
+      });
+      const observer = new MutationObserver(() => undefined);
+      observer.observe(container, { childList: true, characterData: true, subtree: true });
+      advanceFrames(2);
+
+      expect(observer.takeRecords()).toEqual([]);
+      expect(alertTitle().textContent).toBe(sessionExpiredMessage);
+    },
+  );
+
+  it("N26 reads the session alert as shown once the plain event rendered it and while a report empties its title", async () => {
+    await renderNotifications();
+    const isShownBefore = isSessionAlertShown();
+
+    showAlertByPlainEvent();
+    const isShownAfterEvent = isSessionAlertShown();
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true }));
+
+    expect(isShownBefore).toBe(false);
+    expect(isShownAfterEvent).toBe(true);
+    expect(alertTitle().textContent).toBe("");
+    expect(isSessionAlertShown()).toBe(true);
   });
 });
 

@@ -18,9 +18,9 @@ sources:
   - title: "Go 1.27.3: package net/http (Serve: a goroutine per connection; Header.Get: case-insensitive, \"\" when absent)"
     url: https://pkg.go.dev/net/http
     checkedAt: "2026-11-04"
-  - title: "draft-ietf-httpapi-idempotency-key-header-08, 22 October 2026 (2.1 String value, 2.2 no reuse, 2.7 SHOULD 422 and 409)"
-    url: https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-08.html
-    checkedAt: "2026-11-04"
+  - title: "draft-ietf-httpapi-idempotency-key-header-09, 21 November 2026 (2.1 String value, 2.2 no reuse, 2.7 SHOULD 422 and 409)"
+    url: https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.html
+    checkedAt: "2026-12-23"
   - title: "RFC 9651: Structured Field Values for HTTP, 3.3.3 Strings (delimited with double quotes)"
     url: https://www.rfc-editor.org/rfc/rfc9651.html
     checkedAt: "2026-11-04"
@@ -29,13 +29,7 @@ sources:
     checkedAt: "2026-11-04"
   - title: "SQLite: Transaction (DEFERRED upgrade fails with SQLITE_BUSY, BEGIN IMMEDIATE)"
     url: https://www.sqlite.org/lang_transaction.html
-    checkedAt: "2026-11-04"
-  - title: "SQLite: sqlite3_busy_timeout (the busy handler sleeps and retries, then SQLITE_BUSY)"
-    url: https://www.sqlite.org/c3ref/busy_timeout.html
-    checkedAt: "2026-11-04"
-  - title: "modernc.org/sqlite v1.61.1 (CGo-free SQLite driver for database/sql)"
-    url: https://pkg.go.dev/modernc.org/sqlite
-    checkedAt: "2026-11-04"
+    checkedAt: "2026-12-23"
   - title: "MDN: JavaScript execution model, run-to-completion"
     url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model
     checkedAt: "2026-11-04"

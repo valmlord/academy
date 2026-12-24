@@ -8,6 +8,9 @@ import {
 } from "@academy/db";
 import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
+import { hasPracticeGate, isPracticeLocked } from "../lesson-steps/gate";
+import { lessonSteps } from "../lesson-steps/steps";
+import { type AttemptHistoryView, toAttemptHistory } from "./attempt-history";
 import {
   type DbTransaction,
   type LessonKey,
@@ -237,7 +240,7 @@ function lessonKey(target: OutcomeTarget): LessonKey {
   return { userId: target.userId, courseId: target.courseId, lessonId: target.lesson.id };
 }
 
-async function storedStatus(
+export async function readStoredStatus(
   executor: Database | DbTransaction,
   key: LessonKey,
 ): Promise<LessonProgressStatus | null> {
@@ -284,7 +287,7 @@ async function readSnapshot(
   const key = lessonKey(target);
   return db.transaction(
     async (tx) => {
-      const stored = await storedStatus(tx, key);
+      const stored = await readStoredStatus(tx, key);
       const facts = await loadLessonFacts(tx, key);
       const evaluation = evaluateLesson({
         checks: target.lesson.checks,
@@ -296,6 +299,45 @@ async function readSnapshot(
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+export interface PracticeGateInput {
+  lesson: Lesson;
+  shippedKinds: ReadonlySet<CheckKind>;
+  stored: LessonProgressStatus | null;
+  attempts: readonly AttemptFact[];
+  evaluation: LessonEvaluation;
+}
+
+/** ADR-0015 item 2 over one learner's stored facts; the run start and readPracticeLocked use it. */
+export function isPracticeLockedBy(input: PracticeGateInput): boolean {
+  return isPracticeLocked(lessonSteps(input.lesson, input.shippedKinds), {
+    checks: input.evaluation.checks,
+    outcome: storedOutcome(input.stored),
+    hasPracticeAttempt: hasPracticeAttemptIn(input.attempts),
+  });
+}
+
+/**
+ * Reads the facts in one read-only REPEATABLE READ snapshot and derives the gate. A lesson without
+ * a gate answers before any query. Rejects on a database error or a StoredFactError; the caller
+ * decides.
+ */
+export async function readPracticeLocked(
+  db: Database,
+  target: OutcomeTarget,
+  deps: Pick<ReadDeps, "shippedKinds"> = {},
+): Promise<boolean> {
+  const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
+  if (!hasPracticeGate(lessonSteps(target.lesson, shippedKinds))) return false;
+  const { stored, facts, evaluation } = await readSnapshot(db, target, shippedKinds);
+  return isPracticeLockedBy({
+    lesson: target.lesson,
+    shippedKinds,
+    stored,
+    attempts: facts.attempts,
+    evaluation,
+  });
 }
 
 /**
@@ -330,6 +372,23 @@ export async function readCheckState(
     runningAttempt,
     hasPracticeAttemptIn(facts.attempts),
   );
+}
+
+/**
+ * The learner's finished runs of the lesson from one snapshot. Rejects on a database error or a
+ * StoredFactError; the caller decides.
+ */
+export async function readAttemptHistory(
+  db: Database,
+  target: OutcomeTarget,
+  deps: Pick<ReadDeps, "shippedKinds"> = {},
+): Promise<AttemptHistoryView> {
+  const { facts, evaluation } = await readSnapshot(
+    db,
+    target,
+    deps.shippedKinds ?? SHIPPED_CHECK_KINDS,
+  );
+  return toAttemptHistory(target.lesson, facts.attempts, evaluation);
 }
 
 /** Null for an unknown id, another user's attempt and an attempt of another lesson alike. */

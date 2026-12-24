@@ -9,8 +9,8 @@ questions:
       What is the fix?
     options:
       - { id: a, text: "Use App Attest, so the page calls Claude with no key inside the bundle" }
-      - { id: b, text: "Keep it in the bundle but set a 1-day expiry, so a stolen key dies quickly" }
-      - { id: c, text: "Have the back end pass each browser request on to Claude as is, adding the key" }
+      - { id: b, text: "Keep it in the bundle with a 1-day expiry, so a stolen key dies quickly" }
+      - { id: c, text: "Have the back end pass each browser request on to Claude just as it is, adding the key" }
       - { id: d, text: "Move the call to the team's back end, which holds the key; the app calls it" }
     correct: [d]
     explanation: |
@@ -30,14 +30,15 @@ questions:
 
       What is the right response?
     options:
-      - { id: a, text: "Use a short-lived `org:admin` token instead, so no standing admin secret sits in the app" }
+      - { id: a, text: "Use a short-lived `org:admin` token, so no standing admin secret sits in the app" }
       - { id: b, text: "Use a Developer key scoped to the app's workspace; an Admin key can't call Claude at all" }
       - { id: c, text: "Use the ops lead's personal Developer key, scoped to the production workspace only" }
       - { id: d, text: "Keep the Admin key, with IP allowlisting limiting it to the production servers" }
     correct: [b]
     explanation: |
       "An Admin API key can't call Claude": Developer key вызывает API Claude (Messages, Files),
-      Admin key управляет организацией, у него нет scopes, и он действует на всю организацию.
+      Console Admin key управляет организацией, у него нет scopes на выбор, и он действует на
+      всю организацию.
       Для приложения нужен Developer key, ограниченный его workspace. Короткоживущий токен со
       scope `org:admin` заменяет постоянный Admin key в задачах администрирования, но страница
       Admin API keys and tokens говорит о нём: "With only this scope, it can't call Claude". IP
@@ -52,8 +53,8 @@ questions:
 
       Which TWO changes fix the setup? Select TWO.
     options:
-      - { id: a, text: "Keep one org-wide key; send each env's workspace ID per call" }
-      - { id: b, text: "Set prod's workspace limits above the organization's limits" }
+      - { id: a, text: "Keep one key; pass workspace IDs per call" }
+      - { id: b, text: "Set prod's workspace limits above the org's limits" }
       - { id: c, text: "Create a workspace per environment, each with its own key" }
       - { id: d, text: "Set spend and rate limits on every environment's workspace" }
     correct: [c, d]
@@ -76,9 +77,9 @@ questions:
       What should the team do?
     options:
       - { id: a, text: "Delete the key, create a new one, update the apps that used it, then clean the history" }
-      - { id: b, text: "Create a new key, update the apps, and keep the old key disabled for the audit trail" }
-      - { id: c, text: "Clean the git history first, then create a new key and switch the apps over to it" }
-      - { id: d, text: "Make the repository private and rotate the workspace's other keys as a first precaution" }
+      - { id: b, text: "Create a new key, update the apps, keep the old key disabled for audit" }
+      - { id: c, text: "Clean the git history first, then create a new key and switch the apps" }
+      - { id: d, text: "Make the repository private and rotate the workspace's other keys first" }
     correct: [a]
     explanation: |
       GitHub сообщает Anthropic о ключе в публичном репозитории, Anthropic автоматически
@@ -97,10 +98,10 @@ questions:
 
       Which plan works?
     options:
-      - { id: a, text: "A script that creates each new Developer key through the Admin API and swaps it in" }
+      - { id: a, text: "A script that creates each new Developer key through the Admin API and swaps it into production" }
       - { id: b, text: "Extend the current key's expiry by 90 days each quarter instead of replacing it" }
       - { id: c, text: "Create a key in the Console, deploy it, disable the old one, confirm, then delete it" }
-      - { id: d, text: "Set the key's expiry to Never and skip rotation, since it lives in a secrets manager" }
+      - { id: d, text: "Set the key's expiry to Never and skip rotation, since the key lives in a secrets manager" }
     correct: [c]
     explanation: |
       Admin API ключи не создаёт: "You create API keys in the Claude Console. The Admin API can
@@ -119,9 +120,9 @@ questions:
 
       What fits?
     options:
-      - { id: a, text: "Alert when a service's workspace spend gets close to its monthly spend limit" }
-      - { id: b, text: "Query usage and cost with the app's own workspace-scoped Developer key" }
-      - { id: c, text: "Review the Console invoice for unusual totals at the end of each quarter" }
+      - { id: a, text: "Alert when a service's workspace spend gets close to the monthly spend limit set on it" }
+      - { id: b, text: "Query usage and cost for each service with its own workspace-scoped Developer API key" }
+      - { id: c, text: "Review the Console invoice for any unusual totals at the end of each quarter" }
       - { id: d, text: "Pull cost grouped by API key with an Admin credential; alert on outliers" }
     correct: [d]
     explanation: |
@@ -144,7 +145,7 @@ questions:
       - { id: a, text: "A personal key stops working when its owner leaves; use a service account key" }
       - { id: b, text: "An org-scoped key must send `anthropic-workspace-id` on every Claude API call" }
       - { id: c, text: "A workspace-scoped key must send `anthropic-workspace-id` on every Claude API call" }
-      - { id: d, text: "A legacy Workspace key is the recommended choice for a new production integration" }
+      - { id: d, text: "A legacy Workspace key is the recommended pick for a new integration" }
     correct: [a, b]
     explanation: |
       Personal key "acts as you" и перестаёт работать, когда владелец уходит; service account
@@ -164,9 +165,9 @@ questions:
       How should the prototype call Claude?
     options:
       - { id: a, text: "Store a Developer key in the iOS Keychain and read it at app launch" }
-      - { id: b, text: "Call the API from a web view using `dangerouslyAllowBrowser`" }
+      - { id: b, text: "Call the API from a web view with `dangerouslyAllowBrowser`" }
       - { id: c, text: "Use App Attest, so the app calls Claude with no key inside it" }
-      - { id: d, text: "Ship a short-expiry Developer key with each new prototype build" }
+      - { id: d, text: "Ship a short-expiry Developer key with each new build of the prototype for testers" }
     correct: [c]
     explanation: |
       "App Attest lets an iOS or macOS app call Claude straight from the device, with no key

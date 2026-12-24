@@ -52,8 +52,9 @@ questions:
   - id: raw-output-missing-file
     type: single
     prompt: |
-      Claude Code 2.1.312. Хук пересылает сырой вывод unittest в stderr и выходит с кодом 2, stdout
-      пустой. Красный тест упал с `FileNotFoundError`. Что произойдёт?
+      Claude Code 2.1.311. Хук пересылает сырой вывод unittest в stderr и выходит с кодом 2, stdout
+      пустой. Красный тест упал с `FileNotFoundError: [Errno 2] No such file or directory`. Что
+      произойдёт?
     options:
       - { id: a, text: "Остановка заблокируется, причина это весь stderr" }
       - { id: b, text: "Claude Code сочтёт это неблокирующей ошибкой: в stderr фраза о ненайденном файле" }
@@ -61,9 +62,9 @@ questions:
       - { id: d, text: "Хук перезапустится с stop_hook_active: true" }
     correct: [b]
     explanation: |
-      На Stop при exit 2 с пустым stdout и stderr, где сказано, что файла нет, Claude Code считает
-      запуск неблокирующей ошибкой. Красный прогон пройдёт незамеченным. JSON-блок в stdout с причиной
-      не зависит от этой фразы.
+      На Stop при exit 2 с пустым stdout и stderr, где есть `No such file` или `can't open` (в любом
+      регистре), Claude Code считает запуск неблокирующей ошибкой. Красный прогон пройдёт незамеченным.
+      JSON-блок в stdout с причиной не зависит от этой фразы.
 
   - id: who-has-last-word
     type: multiple

@@ -6,13 +6,18 @@
 # nor the caller's shell can change the project, a tag or a port.
 #   bash services/workspace/test/manual/isolated-stack.sh [t31|t32] [--e2e [--handover] [--design-shots=<absolute dir>]]
 # A preflight stops the run before anything starts when objects of the run's project, instance or images are left
-# over, or when a Docker listing fails. Checks: web answers, the service reaches Docker (P7), I1-I4 of
+# over, or when a Docker listing fails. Before the preflight the run claims its slot with the link
+# /tmp/academy-isolated-stack-<uid>-<run>.lock (stack-claim.sh). A second run of the slot, of this version or later,
+# stops with `<PREFIX> STOP <run> is claimed by <record>`. A claim whose process is gone is taken over, except when a
+# run that was taking it over was itself killed: then the STOP message names the claim and the reclaim token to
+# remove. Checks: web answers, the service reaches Docker (P7), I1-I4 of
 # check-image-migrations.sh, the egress proxy probe (EG), with --e2e the seed, the e2e suite, the volume-recreated spec after the e2e suite, the
 # course-unreadable, course-states and frame-states specs
-# between a record of the course root and its restore, then the lesson_progress restore (progress-restore),
+# between a record of the course root and its restore, then the lesson_progress and attempts restore (progress-restore),
 # the service-down spec and the several-course spec on a web
 # recreated over the fixture root (#241; with --design-shots
-# also the design-shots spec, writing into that directory), the network probe with and without compose.db-port.yaml
+# also the design-shots spec, writing into that directory), then the fixture-check spec with the workspace service
+# started on the raw fixture tree (#407, line fixture-checks), the network probe with and without compose.db-port.yaml
 # (NP), and the red runs, each between `<PREFIX> RED <name> BEGIN` and `<PREFIX> RED <name> END`: s-row and d-row
 # (the probe workspace joins the service's or db's network), direct-egress and direct-dns (it joins the proxy's
 # network, which has a way out), gateway-path (it joins an internal network without gateway mode isolated),
@@ -100,9 +105,29 @@ readonly T31_TRANSCRIPTS_VOLUME=${PROJECT}_transcripts
 readonly T31_IMAGES=("academy-web:$TAG" "academy-workspace-service:$TAG")
 readonly MANAGED=(--filter label=academy.workspace.managed=true --filter "label=academy.workspace.instance=$INSTANCE")
 
-# Preflight, fail closed, before mktemp, openssl and the trap: a refusal creates nothing and removes nothing, so
-# leftovers of an earlier run (or a planted object) are never taken for this run's own. One reference per listing:
-# `docker image ls` accepts at most one.
+# By $root, not by $0: a relative $0 no longer resolves after the cd above.
+. "$root/services/workspace/test/manual/stack-claim.sh"
+# Machine-wide, not per worktree: the Docker objects of a slot are machine-wide too.
+readonly CLAIM_DIR=/tmp
+# Docker's default stop grace (`docker stop -t 10`). The children here are compose, pnpm and Playwright, which stop on
+# TERM within seconds; a longer bound would only delay a run that is already being killed.
+readonly CHILD_GRACE_SECONDS=10
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)
+if ! stack_claim "$CLAIM_DIR" "$run" "branch=$branch worktree=$root"; then
+  echo "$PREFIX STOP $STACK_CLAIM_ERROR"
+  exit 1
+fi
+if [ -n "$STACK_CLAIM_RECLAIMED" ]; then
+  echo "$PREFIX OK slot claim taken over from a dead run: $STACK_CLAIM_RECLAIMED"
+fi
+# Children first, claim last: the slot stays claimed until the run's own commands have stopped. The trap keeps the
+# status of the exit that fired it.
+trap 'stack_stop_children "$CHILD_GRACE_SECONDS" || echo "$PREFIX WARN $STACK_CLAIM_ERROR"
+stack_release || echo "$PREFIX WARN slot claim $STACK_CLAIM_PATH not released"' EXIT
+
+# Preflight, fail closed, after the slot claim and before mktemp, openssl and the teardown trap: a refusal creates
+# nothing and removes nothing, so leftovers of an earlier run (or a planted object) are never taken for this run's
+# own. One reference per listing: `docker image ls` accepts at most one.
 for kind in ps volume network; do
   for label in "com.docker.compose.project=$PROJECT" "academy.workspace.instance=$INSTANCE"; do
     case $kind in
@@ -230,6 +255,12 @@ if (label === "fixture-root") {
   expect(mounts.length === 1 && mounts[0].type === "bind" && mounts[0].source === fixtureExport
     && mounts[0].target === "/fixture-course-root" && mounts[0].read_only === true
     && mounts[0].bind?.create_host_path === false, "services.web.volumes");
+  // The fixture tree replaces only the /course mount of the service; the socket and transcripts stay.
+  const serviceMounts = services.workspace?.volumes ?? [];
+  const course = serviceMounts.filter((mount) => mount.target === "/course");
+  expect(serviceMounts.length === 3 && course.length === 1 && course[0].type === "bind"
+    && course[0].source === `${root}/tests/fixtures/course-root` && course[0].read_only === true
+    && course[0].bind?.create_host_path === false, "services.workspace.volumes");
 }
 if (issues.length > 0) {
   console.log(`wrong at: ${issues.join(", ")}`);
@@ -284,6 +315,11 @@ teardown() {
   tfail() {
     echo "$PREFIX TEARDOWN FAIL $*"
     failed=1
+  }
+  # First: every later step (down, image rm) would otherwise race a still running `up --build` or e2e suite.
+  stack_stop_children "$CHILD_GRACE_SECONDS" || {
+    tfail "$STACK_CLAIM_ERROR"
+    pgrep -l -P $$
   }
   if [ -n "$stack_started" ]; then
     api delete "$PROBE_USER" >/dev/null || tfail "delete of the $PROBE_USER workspace through the API"
@@ -373,6 +409,14 @@ teardown() {
       fi
     done <<<"$owner_containers"
   fi
+  # Released even after a surviving child: once $$ exits the claim is stale and taken over anyway, and the red result
+  # is the signal.
+  stack_release
+  case $? in
+    0) ;;
+    1) tfail "slot claim $STACK_CLAIM_PATH is no longer this run's" ;;
+    *) tfail "release of the slot claim $STACK_CLAIM_PATH" ;;
+  esac
   if [ "$rc" -ne 0 ] || [ "$status" -ne 0 ] || [ "$failed" -ne 0 ]; then
     echo "$PREFIX RESULT FAIL (run rc=$rc, check status=$status, teardown failed=$failed)"
     exit 1
@@ -418,7 +462,7 @@ fixture_spec() {
 }
 
 # run_e2e_stages: seed, the e2e suite, the course-root record, the course-unreadable, course-states and frame-states
-# specs, the course-root restore, the lesson_progress restore, the service-down spec and the fixture-root stage
+# specs, the course-root restore, the lesson_progress and attempts restore, the service-down spec and the fixture-root stage
 # against this stack (design 9, order 10). A failed stage sets status and the run goes on, so fixture-restore and
 # service-back always run before the probes. The seed password lives only in this function's arguments and is never
 # echoed.
@@ -460,8 +504,8 @@ run_e2e_stages() {
   # in this run's web container only (E2E_COMPOSE_PROJECT). The record before them is what the restore after them puts
   # back and compares, whatever they did, so service-down gets the course root as it was. Without a record neither
   # runs: nothing is staged without the specs, and an exact restore needs the record. frame-states.spec.ts also
-  # renames lesson_progress in this run's database and back; progress-restore below puts it back whatever the spec
-  # did.
+  # renames lesson_progress or attempts in this run's database and back; progress-restore below puts both back
+  # whatever the spec did.
   local has_course_record=0
   if "${base[@]}" exec -T web sh -c 'ls -1A /app/course' >"$tmp/course-listing.txt" &&
     "${base[@]}" exec -T web sh -c "stat -c '%a %n' /app/course /app/course/*/course.yaml" >"$tmp/course-modes.txt"; then
@@ -493,16 +537,21 @@ run_e2e_stages() {
       status=1
     fi
     # The table names are owned by apps/web/e2e/progress-read-fault.ts. One psql session, so the SETs bound the
-    # ALTER; -q drops the command tags and client_min_messages the IF EXISTS notice, so the output is the two
-    # labelled lines.
+    # ALTERs; -q drops the command tags and client_min_messages the IF EXISTS notices, so the output is the four
+    # labelled lines. ON_ERROR_STOP ends the session at the first failing command, so a failed lesson_progress rename
+    # skips the attempts one and the step fails loudly.
     local out
     if out=$("${base[@]}" exec -T db psql -U academy -d academy -v ON_ERROR_STOP=1 -qtA \
       -c "SET client_min_messages = warning" -c "SET lock_timeout = '5s'" -c "SET statement_timeout = '10s'" \
-      -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'hidden_before=no' ELSE 'hidden_before=yes' END" \
+      -c "SELECT CASE WHEN to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_hidden_before=no' ELSE 'lesson_progress_hidden_before=yes' END" \
       -c "ALTER TABLE IF EXISTS lesson_progress_hidden_by_e2e RENAME TO lesson_progress" \
-      -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'restored=yes' ELSE 'restored=no' END" 2>&1); then
+      -c "SELECT CASE WHEN to_regclass('public.lesson_progress') IS NOT NULL AND to_regclass('public.lesson_progress_hidden_by_e2e') IS NULL THEN 'lesson_progress_restored=yes' ELSE 'lesson_progress_restored=no' END" \
+      -c "SELECT CASE WHEN to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_hidden_before=no' ELSE 'attempts_hidden_before=yes' END" \
+      -c "ALTER TABLE IF EXISTS attempts_hidden_by_e2e RENAME TO attempts" \
+      -c "SELECT CASE WHEN to_regclass('public.attempts') IS NOT NULL AND to_regclass('public.attempts_hidden_by_e2e') IS NULL THEN 'attempts_restored=yes' ELSE 'attempts_restored=no' END" 2>&1); then
       printf '%s\n' "$out" | sed "s/^/$PREFIX progress-restore found /"
-      if grep -qxE 'hidden_before=(yes|no)' <<<"$out" && grep -qx 'restored=yes' <<<"$out"; then
+      if grep -qxE 'lesson_progress_hidden_before=(yes|no)' <<<"$out" && grep -qx 'lesson_progress_restored=yes' <<<"$out" &&
+        grep -qxE 'attempts_hidden_before=(yes|no)' <<<"$out" && grep -qx 'attempts_restored=yes' <<<"$out"; then
         echo "$PREFIX OK progress-restore"
       else
         echo "$PREFIX FAIL progress-restore"
@@ -547,6 +596,18 @@ run_e2e_stages() {
       status=1
     fi
   fi
+  # #407: the stopped service starts on the raw fixture tree (the fixture file set mounts it at /course), so web and
+  # the service agree on the fixture lessons and their checks. service-back below recreates it on ./course.
+  if [ -z "$is_fixture_web" ]; then
+    echo "$PREFIX FAIL fixture-checks: web was not recreated over the fixture root"
+    status=1
+  elif "${fixture[@]}" up -d --no-deps --no-build --wait workspace &&
+    fixture_spec fixture-checks "${e2e_env[@]}" E2E_FIXTURE_CHECKS=1; then
+    echo "$PREFIX OK fixture-checks"
+  else
+    echo "$PREFIX FAIL fixture-checks"
+    status=1
+  fi
   # Without the recreate, web's log is the one service-down filled with errors on purpose.
   if [ -z "$is_fixture_web" ]; then
     echo "$PREFIX FAIL web-log-fixture: web was not recreated over the fixture root"
@@ -571,6 +632,7 @@ run_e2e_stages() {
     status=1
   fi
 }
+# Replaces the claim trap: teardown stops the children and releases the claim itself.
 trap teardown EXIT
 
 # Guard every file set before any up, including the COMPOSE_FILE form check-image-migrations.sh uses.

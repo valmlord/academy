@@ -1,8 +1,13 @@
 """Stop-hook registration (stage 0) and behaviour probes (design #41, section 2.8; L1 and L7).
 
-Registration is decided the way Claude Code 2.1.312 decides it, restricted to the forms the exercise
+Registration is decided the way Claude Code 2.1.311 decides it, restricted to the forms the exercise
 accepts. The behaviour verdict reproduces Claude Code's outcome only for the forms the hooks reference
-documents (2.8 rules 1-5); other forms fail as outside the exercise with their own reason.
+documents (2.8 rules 1-5), with the course's stricter missing-file phrases (see classify); other forms
+fail as outside the exercise with their own reason.
+
+Source: the hooks reference read 2026-10-29/30, when 2.1.312 was current; the changelog has no Stop
+hook entry from 2.1.312 to 2.1.317. The missing-file rule was read from the 2.1.311 binary on
+2026-12-22 (see classify).
 """
 
 import json
@@ -307,7 +312,14 @@ def _reject(name: str) -> None:
 
 
 def classify(code: int | None, stdout: str, stderr: str, missing_phrases: list[str]) -> Observation:
-    """Claude Code 2.1.312's outcome for the documented forms (2.8 rules 1-4)."""
+    """Claude Code 2.1.311's outcome for the documented forms (2.8 rules 1-4), except one rule.
+
+    2.1.311 treats exit 2 with blank stdout as non-blocking when stderr matches `/no such file|can't
+    open/i`. Here it is non-blocking when stderr holds any phrase of missing_phrases, matched
+    case-insensitively as a substring. The list holds both phrases 2.1.311 tests and adds others
+    (FileNotFoundError, ENOENT, ...), so every stderr 2.1.311 calls non-blocking is non-blocking here
+    too, and a hook must not rely on exit 2 to block when its stderr holds one of the added phrases.
+    """
     if code is None:
         return Observation("timeout", "", "таймаут: Claude Code отменяет хук и отбрасывает его вывод", None)
     text = stdout.strip()
@@ -327,7 +339,7 @@ def classify(code: int | None, stdout: str, stderr: str, missing_phrases: list[s
         if "decision" in data and data["decision"] != "block":
             return Observation("outside", "", f"decision {data['decision']!r}: единственное значение это \"block\"", code)
         if data.get("continue") is False:
-            return Observation("outside", "", "continue: false останавливает Claude целиком", code)
+            return Observation("outside", "", "continue: false заканчивает ход Claude, а не держит его в работе", code)
         if "continue" in data and data["continue"] is not True:
             return Observation("outside", "", "continue должен быть true или отсутствовать", code)
         if "systemMessage" in data and not isinstance(data["systemMessage"], str):

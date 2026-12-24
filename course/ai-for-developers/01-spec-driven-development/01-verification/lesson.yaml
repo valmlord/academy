@@ -19,7 +19,7 @@ sources:
     checkedAt: "2026-10-29"
   - title: "Claude Code: Hooks reference (Stop, коды выхода, JSON-вывод, onFailure, CLAUDE_PROJECT_DIR, лимит блокировок)"
     url: https://code.claude.com/docs/en/hooks
-    checkedAt: "2026-10-29"
+    checkedAt: "2026-12-23"
   - title: "Claude Code: Automate actions with hooks (guide)"
     url: https://code.claude.com/docs/en/hooks-guide
     checkedAt: "2026-10-29"
@@ -40,7 +40,7 @@ sources:
     checkedAt: "2026-10-29"
   - title: "Matt Pocock: skills v1.3.2 (скилл tdd)"
     url: https://github.com/mattpocock/skills/tree/v1.3.2
-    checkedAt: "2026-10-29"
+    checkedAt: "2026-12-23"
 checks:
   - id: late-fee-verified
     title: "Тесты ловят сломанные версии late_fee, код проходит скрытые приёмочные тесты"

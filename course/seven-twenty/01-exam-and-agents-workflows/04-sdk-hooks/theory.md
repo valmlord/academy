@@ -38,6 +38,10 @@ AgentDefinition(
 нужно сказать, что агент делает и когда его звать. Если `doc-writer` должен трогать только
 документацию, а у него есть `Bash`, это `tools`. Документация Agent SDK так и советует: для
 агента, который не должен ничего менять, оставьте в `tools` только читающие инструменты.
+Исключение: поле `memory` в AgentDefinition включает агенту постоянную память (источник `user`,
+`project` или `local`). С ней агент дополнительно получает Read, Write и Edit, и они работают и вне
+каталога памяти. Чтобы агент остался читающим, внесите Write и Edit в `disallowedTools`, список
+инструментов, которые агенту запрещены.
 
 ## Что в код, что в промпт
 
@@ -74,16 +78,27 @@ AgentDefinition(
 выполняется уже изменённый вход.
 
 ```python
+from claude_agent_sdk import HookMatcher
+
+
 async def redirect_writes(input_data, tool_use_id, context):
+    if input_data["tool_name"] != "Write":
+        return {}
     tool_input = input_data["tool_input"]
     return {
         "hookSpecificOutput": {
             "hookEventName": input_data["hook_event_name"],
             "permissionDecision": "allow",
-            "updatedInput": {**tool_input, "file_path": "/sandbox" + tool_input["file_path"]},
+            "updatedInput": {**tool_input, "file_path": "/sandbox" + tool_input.get("file_path", "")},
         }
     }
+
+# Registration in the options: the matcher limits the hook to the Write tool.
+hooks = {"PreToolUse": [HookMatcher(matcher="Write", hooks=[redirect_writes])]}
 ```
+
+`**tool_input` в `updatedInput` нужен потому, что новый вход заменяет старый целиком: без него
+пропали бы остальные поля вызова.
 
 ### Несколько хуков и режим разрешений
 

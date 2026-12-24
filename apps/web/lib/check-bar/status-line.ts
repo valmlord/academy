@@ -16,6 +16,7 @@ import {
   lessonNotPassedStatus,
   lessonPassedCountStatus,
   lessonPassedStatus,
+  quizOpenChecksFinishedReason,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   startEnvironmentFirstReason,
@@ -75,8 +76,6 @@ export interface CheckBarInput {
 export interface CheckBarDisplay {
   /** The first R1 reason of the run-checks button; null when it is enabled. */
   runChecksReason: string | null;
-  /** The first R1 reason of the restart and reset items of the actions menu; null when enabled. */
-  actionsReason: string | null;
   isToEnvironmentShown: boolean;
   isReconnectShown: boolean;
   isOpenResultsShown: boolean;
@@ -117,6 +116,22 @@ const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
 export function isNothingToRun(state: CheckStateView): boolean {
   if (state.countedCount === 0) return false;
   return state.outcome === "not-passed" || (state.outcome !== "not-started" && !state.hasNextRun);
+}
+
+/**
+ * Called only where `isNothingToRun` holds, so an open counted quiz is the one open check (ia.md
+ * R1). Not on S3: a deploy can add a quiz to a lesson finished not passed, and S3 keeps
+ * `checksFinishedReason` (ia.md:227-228 tie the quiz reason to in-progress and passed only).
+ */
+function isQuizLeftOpen(state: CheckStateView): boolean {
+  if (state.outcome === "not-passed") return false;
+  return state.checks.some(
+    (check) => check.kind === "quiz" && check.isCounted && !check.hasPassed && !check.isClosed,
+  );
+}
+
+function nothingToRunReason(state: CheckStateView): string {
+  return isQuizLeftOpen(state) ? quizOpenChecksFinishedReason : checksFinishedReason;
 }
 
 /** The notes of summary 7 and of summary 5's second form, in checks.md's order. */
@@ -180,9 +195,10 @@ function loadLine(state: CheckStateView): StatusLine {
 }
 
 /**
- * B31: summary 6 or 5 when the refusal read shows nothing to run, else summary 4: a read that shows
- * something to run or that the nothing-to-run rule could not judge (`state`), a failed read, or no
- * read at all (the type allows it).
+ * B31: summary 6, 5 or 7 (7 in the third case of checks.md "Nothing to run") when the refusal read
+ * shows nothing to run, else summary 4: a read that shows something to run or that the
+ * nothing-to-run rule could not judge (`state`), a failed read, or no read at all (the type allows
+ * it).
  */
 function refusalLine(reread: RefusalReread | undefined): StatusLine {
   return reread?.kind === "nothing-to-run" ? outcomeLine(reread.state) : RUNNER_ERROR_LINE;
@@ -220,18 +236,20 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
 }
 
 /**
- * B29 after B28: the first read that succeeds sets summary 6 or 5 when it shows nothing to run and
- * nothing else decides the line: a visibility, restore or retry read that finds no run going,
- * published from idle to idle. On every other path of a first read the line is already decided:
+ * B29 after B28: the first read that succeeds sets summary 6, 5 or 7 (7 in the third case of
+ * checks.md "Nothing to run") when it shows nothing to run and nothing else decides the line: a
+ * visibility, restore or retry read that finds no run going, published from idle to idle. On every
+ * other path of a first read the line is already decided:
  * - the refusal read (from starting) and the end read (from ending) report a status;
  * - a refusal, end, visibility or restore read that finds a run going reports `running`, and so
  *   does a retry read in idle;
- * - an attach read (after a start answer, an attach or a confirmed reconnect) publishes the view
- *   only, while the line holds the `running` status that came with it or a later status;
+ * - an attach read (after a start answer, an attach or a confirmed reconnect) answered in following
+ *   or reconnecting publishes the view only, while the line holds the `running` status that came
+ *   with it or a later status;
  * - a retry read in starting, following, reconnecting or ending publishes the view only: the line
  *   holds summary 1 or 2, or the pending start answer or end read sets it;
- * - a visibility or retry read in a reconnect phase (summary 3) reports `running` or `ended`, or,
- *   when no run has finished, publishes the view only and summary 3 stays.
+ * - a visibility, retry or attach read in a reconnect phase (summary 3) reports `running` or
+ *   `ended`, or, when no run has finished, publishes the view only and summary 3 stays.
  */
 export function firstReadLine(previous: CheckBarView, next: CheckBarView): StatusLine | null {
   if (previous.state !== null || next.state === null) return null;
@@ -265,10 +283,10 @@ function runChecksReason(input: CheckBarInput): string | null {
     RECONNECT_PHASES.has(view.phase) ||
     (view.phase === "session-expired" && view.attemptId !== null);
   if (isResultLost) return checkResultPendingReason;
-  if (view.state !== null && isNothingToRun(view.state)) return checksFinishedReason;
-  // R1 order: after checksFinishedReason (signing in would not enable the button there either),
-  // before the environment reasons: before signing in nothing else enables it, so no environment
-  // button.
+  if (view.state !== null && isNothingToRun(view.state)) return nothingToRunReason(view.state);
+  // R1 order: after the two nothing-to-run reasons (signing in would not enable the button there
+  // either), before the environment reasons: before signing in nothing else enables it, so no
+  // environment button.
   if (view.phase === "session-expired") return signInAgainFirstReason;
   if (input.environment === "starting") return environmentStartingReason;
   if (input.environment === "not-running") return startEnvironmentFirstReason;
@@ -277,13 +295,17 @@ function runChecksReason(input: CheckBarInput): string | null {
 
 /**
  * ia.md R1, the restart and reset items of the actions menu. `view` is null on a page without a
- * check bar.
+ * check bar. `isMaintenanceUnauthenticated`: a restart's or reset's own request was answered 401.
  */
 export function actionsDisabledReason(
   view: CheckBarView | null,
   environment: CheckBarEnvironment,
+  isMaintenanceUnauthenticated: boolean,
 ): string | null {
   if (view !== null && RUN_SHOWN_PHASES.has(view.phase)) return waitForCheckReason;
+  // R1 order: after the wait-for-check reason, before the environment reasons: before signing in
+  // nothing else enables the items.
+  if (isMaintenanceUnauthenticated) return signInAgainFirstReason;
   return environment === "running" ? null : environmentNotRunningReason;
 }
 
@@ -302,7 +324,6 @@ export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
   const isShown = isRunShown(input.view);
   return {
     runChecksReason: reason,
-    actionsReason: actionsDisabledReason(input.view, input.environment),
     isToEnvironmentShown: reason === startEnvironmentFirstReason,
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
     isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),

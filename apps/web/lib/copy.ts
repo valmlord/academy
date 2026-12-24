@@ -257,6 +257,18 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
+// design/flows/quiz.md "Quiz rules note" (ADR-0015 item 9): its sentences N1-N4, joined by one space in the
+// order of the lesson shape's row.
+export const quizRulesScoreOnlySentence =
+  "После неудачной попытки квиз покажет только число верных ответов.";
+export const quizRulesAnswersSentence =
+  "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.";
+export const quizRulesAnswersNoLimitSentence =
+  "Верные ответы и пояснения квиз покажет после прохождения.";
+export const quizRulesClosesLessonSentence =
+  "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.";
+export const quizRulesClosesSentence = "Если все попытки будут неудачными, квиз закроется.";
+export const quizRulesLessonSentence = "Если квиз закроется, урок уже не будет пройден.";
 // design/flows/quiz.md "Views and navigation (#517)", design/pages/lesson-quiz/acceptance.md Copy: the exam
 // screen's strip, navigator and pre-send summary, and the move buttons of both modes, renamed by A525-7 so that
 // "Далее" names only the step walk.
@@ -356,6 +368,13 @@ export function progressValueText(passed: number, total: number): string {
 // design/pages/dashboard/acceptance.md, Copy "program heading" and "course line"; design/pages/my-courses Copy
 // "table headers" (F31, F32, from #525).
 export const programHeading = "Программа обучения";
+// design/pages/dashboard/acceptance.md, Copy rows "mentor remarks heading", "mentor remarks empty text" and
+// "mentor remarks error text" (F39, #741), as design/flows/ia.md row "dashboard, mentor remarks" quotes them.
+export const mentorRemarksHeading = "Замечания ментора";
+export const mentorRemarksEmptyText =
+  "Замечаний ментора пока нет. Они появятся после проверок с оценкой ментора.";
+export const mentorRemarksErrorText =
+  "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз.";
 export const courseColumnHeading = "Курс";
 export const progressColumnHeading = "Прогресс";
 export const noCountedLessonsInCourseMessage = "Платформа пока не проверяет ни один урок курса";
@@ -513,13 +532,14 @@ export const openResultsLabel = "Открыть результаты";
 export const toEnvironmentLabel = "К окружению";
 
 // design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
-// "disabled reasons" (the seventh is environmentNotRunningReason above).
+// "disabled reasons" (the eighth is environmentNotRunningReason above).
 export const environmentStartingReason =
   "Окружение запускается, проверка станет доступна после запуска";
 export const startEnvironmentFirstReason = "Сначала запустите окружение";
 export const waitForCheckReason = "Дождитесь окончания проверки";
 export const checkResultPendingReason = "Результат проверки ещё не получен";
 export const checksFinishedReason = "Проверки завершены";
+export const quizOpenChecksFinishedReason = "Все проверки, кроме квиза, завершены";
 export const signInAgainFirstReason = "Сначала войдите снова";
 
 // design/flows/ia.md, closed set "check bar status line", summaries;
@@ -593,8 +613,26 @@ export function failedAttemptsCounter(failedCount: number, attemptLimit: number 
   return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
 }
 
-// design/pages/lesson/acceptance.md, Copy "checks empty".
+// design/pages/lesson/acceptance.md, Copy "checks empty": the attempt history's first empty form.
 export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
+
+// design/pages/lesson/acceptance.md, Copy rows "history heading" to "removed check" (#713).
+export const historyHeading = "История попыток";
+export const historyErrorHeading = "История попыток недоступна";
+export const historyEmptyText = "Попыток пока нет";
+export const historyRemovedCheckNote = "Этой проверки больше нет в уроке";
+
+export function attemptNumberLabel(attemptNumber: number): string {
+  return `№ ${attemptNumber}`;
+}
+
+export function attemptSummaryPassed(passedCount: number, resultCount: number): string {
+  return `Пройдено проверок: ${passedCount} из ${resultCount}`;
+}
+
+export function attemptSummaryNotCountedNote(notCountedCount: number): string {
+  return `Проверок с незасчитанной попыткой: ${notCountedCount}`;
+}
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).
@@ -615,6 +653,9 @@ export const stepNextLabel = "Далее";
 // gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
 export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
 export const openQuizLabel = "Открыть квиз";
+// design/pages/lesson-practice/acceptance.md Copy "load error (gate unknown)": the `<title>` and h1 when the
+// practice step's gate cannot be read (AC8).
+export const practiceLoadErrorTitle = "Не удалось загрузить практику";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";

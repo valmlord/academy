@@ -11,36 +11,54 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Failure-Mode Diagnosis"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude API: Stop reasons and fallback (семь значений stop_reason, stop reason против ошибки)"
+  - title: "Claude API: Stop reasons and fallback (значения stop_reason, включая server_timeout и schema_enforcement_failed; stop reason против ошибки)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Refusals and fallback (HTTP 200, stop_details, reasoning_extraction, отказы как отдельный сигнал, серверный fallback в beta)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Refusals and fallback (HTTP 200, stop_details, reasoning_extraction, отказы как отдельный сигнал, серверный и клиентский fallback в beta)"
     url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Handle streaming refusals (сброс контекста после отказа)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Refusal responses (проверять stop_reason, а не content; продолжение после отказа)"
+    url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Refusal categories (список категорий может расти, у моделей разный; reasoning_extraction)"
+    url: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Streaming refusals (частичный текст заменить, отклонённый ход убрать из истории)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/handle-streaming-refusals
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Structured outputs (output_config.format, strict, что остаётся: отказ, max_tokens, регистр enum)"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs (output_config.format, проверять stop reason до разбора)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Troubleshooting structured outputs (разбирать JSON только при end_turn; отказ, max_tokens, schema_enforcement_failed)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Structured outputs on Claude 5.5 and earlier (нет schema_enforcement_failed, регистр enum и const не гарантирован)"
+    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models
+    checkedAt: "2026-12-23"
   - title: "Claude API: Increase output consistency (structured outputs вместо промпт-приёмов, prefill не поддерживается)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Reduce hallucinations (I don't know, цитаты, ссылки, best-of-N)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Define tools (описание инструмента как главный фактор, tool_choice)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
   - title: "Claude API: Context windows (context rot)"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Migration guide (prefill 400, sampling-параметры удалены, temperature = 0 не гарантировал одинаковых ответов, принудительный tool_choice отклоняется)"
-    url: https://platform.claude.com/docs/en/models/opus-5-5/migration-guide
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Claude Opus 5.6 migration guide (prefill и sampling-параметры отклоняются, tool_choice только auto или none)"
+    url: https://platform.claude.com/docs/en/models/opus-5-6/migration-guide
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Thinking configuration (sampling-параметры не принимаются в версии API 2026-10-21)"
+    url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration#sampling-parameters
+    checkedAt: "2026-12-23"
+  - title: "Claude API: Glossary (temperature 0 не даёт полного детерминизма)"
+    url: https://platform.claude.com/docs/en/about-claude/glossary
+    checkedAt: "2026-12-23"
   - title: "Claude API reference: Create a Message (stateless multi-turn: история в каждом запросе)"
     url: https://platform.claude.com/docs/en/api/messages/create
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-23"
 checks:
   - id: failure-diagnosis-quiz
     title: "Квиз: failure mode, слой и исправление причины"

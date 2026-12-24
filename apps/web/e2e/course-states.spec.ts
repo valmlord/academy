@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { expect, type Page, test } from "@playwright/test";
 import { homeTitle, myCoursesTitle, retryLabel, rootErrorTitle } from "../lib/copy";
@@ -10,6 +11,13 @@ import { repoCourse } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { expectNoHorizontalScroll, sidebar } from "./frame";
+import {
+  isPrefetchOfPath,
+  isRequestForPath,
+  PREFETCH_CHECK_TIMEOUT_MS,
+  PREFETCH_SETTLE_MS,
+  watchRequests,
+} from "./request-watch";
 
 // The course read errors and their retries on the stack's own course root (#222, #525): the dashboard's root error
 // (ES2) with the frame's two fixed places, and one retry per page that loads after the error (dashboard AC8, my
@@ -134,4 +142,42 @@ test("E-R3 a catalog retry that loads focuses the course h1 (catalog AC8)", asyn
 
   await expect(page.locator("#course-title")).toBeFocused();
   await expect(page.locator("#course-title")).toHaveText(course.title);
+});
+
+// #646: router.refresh() after the retry prefetches the links in view again (Next 16.4.5 refresh-reducer.js and
+// links.js pingVisibleLinks), so neither link to / on the frame page may send a request for / after it. The Sheet's
+// link is not here: the Sheet is a modal, so the retry cannot be pressed while it is open, and a closed Sheet mounts
+// no link. The myCoursesTitle link of the sidebar is the control, as in home-links-prefetch.spec.ts.
+test(`PF-retry ${retryLabel} on the catalog course error sends no request for / from the header or the sidebar link (#646)`, async ({
+  page,
+}) => {
+  test.setTimeout(PREFETCH_CHECK_TIMEOUT_MS);
+  await staged().chmod(repoCourseFile, "a-r");
+  const root = watchRequests(page, isRequestForPath("/"));
+  const control = watchRequests(page, isPrefetchOfPath(MY_COURSES_PATH));
+  await page.goto(catalogPath(course.id));
+  await waitForHydration(page.locator("#course-error-title"), "course-error-title hydrated");
+  await expect
+    .poll(control.count, { message: "the load's prefetch pass prefetched the control link" })
+    .toBeGreaterThanOrEqual(1);
+  await sleep(PREFETCH_SETTLE_MS);
+  const afterLoad = root.count();
+  const controlBase = control.count();
+
+  await staged().restoreMode(repoCourseFile);
+  await page.getByRole("main").getByRole("button", { name: retryLabel, exact: true }).click();
+  await expect(page.locator("#course-title")).toBeVisible();
+  await expect
+    .poll(control.count, { message: "the refresh after the retry prefetched the control link" })
+    .toBeGreaterThan(controlBase);
+  await sleep(PREFETCH_SETTLE_MS);
+
+  const afterRetry = root.count() - afterLoad;
+  console.log(
+    `#646 PF-retry: requests for / after load=${afterLoad} after retry=${afterRetry}; control prefetches after load=${controlBase} after retry=${control.count() - controlBase}`,
+  );
+  expect({ afterLoad, afterRetry }, root.lines().join("\n")).toEqual({
+    afterLoad: 0,
+    afterRetry: 0,
+  });
 });

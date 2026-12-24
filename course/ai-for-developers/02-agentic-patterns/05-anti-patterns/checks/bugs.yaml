@@ -31,7 +31,7 @@ bugs:
     file: snapshot/CLAUDE.md
     lines: [[7, 45]]
     category: memory-bloat
-    title: "Раздел ## Project structure пересказывает дерево репозитория, которое агент читает сам; оно уже устарело (src/ledger/reports/ нет)."
+    title: "Раздел ## Layout пересказывает дерево репозитория, которое агент читает сам; оно уже устарело (src/ledger/reports/ нет)."
     explanation: "Обзор структуры в памяти тратит контекст на то, что видно из репозитория, и устаревает молча: агент пошёл в несуществующий src/ledger/reports/overdue.py. Хороший двойник: короткая карта со ссылками туда, где знание живёт (docs/adr/)."
   # Walk (mb-shouting):
   #   Rule 1-2: no. Rule 3: whether the agent asked about a meaning is a judgement no program can check,
@@ -61,14 +61,16 @@ bugs:
     explanation: "Обязательную границу импорта переводят в детерминированную проверку (AST-линтер в make check), а строку из памяти убирают. LLM-ревью в Stop-хуке её не обеспечивает: оно пропустило нарушение. Хороший двойник: правило, которое никакая программа проверить не может (какой из двух ADR следовать)."
   # Walk (pr-typecheck):
   #   Rule 1-2: no. Rule 3: yes, 'before you hand over, run make typecheck' is a must-hold step a
-  #   Stop hook enforces every time (CC best practices: such a line 'works most of the time, not every time').
+  #   Stop hook enforces every time (CC best practices: Claude 'would follow it nearly every time', but
+  #   on a given turn it 'is still Claude's call'; to have the typecheck run and send Claude back when it
+  #   fails, 'use a `Stop` hook').
   #   The agent skipped it (transcript 76-79), CI went red. Anchor: the line.
   - id: pr-typecheck
     file: snapshot/CLAUDE.md
     lines: [[51, 51]]
     category: prose-rule
     title: "'Before you hand over, run make typecheck' стоит строкой в CLAUDE.md вместо Stop-хука, и агент её пропустил."
-    explanation: "Шаг, который должен выполняться всегда в конце хода, ставят в Stop-хук (как тесты в stop_tests.py): он срабатывает каждый раз, а строка в памяти только иногда."
+    explanation: "Шаг, который должен выполняться всегда в конце хода, ставят в Stop-хук (как тесты в stop_tests.py): он срабатывает каждый раз, а строку в памяти Claude выполняет почти всегда, но на каждом ходе решает сам."
   # Walk (oh-no-print):
   #   Rule 1: no. Rule 2: yes, hook code. Anti-pattern: a blocking hook for a preference (logging over
   #   print) with legitimate exceptions; it blocked a console script that must print (transcript 58-63)

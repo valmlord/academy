@@ -1,5 +1,5 @@
 {
-  "source": "https://code.claude.com/docs/en/cli-reference, section 'CLI flags' (docs for 2.1.317, checked 2026-11-03)",
+  "source": "https://code.claude.com/docs/en/cli-reference, section 'CLI flags' (docs checked 2026-11-03 at 2.1.317; every flag re-checked present in the 2.1.311 binary on 2026-12-22)",
   "note": "One entry per table row, spellings as the row writes them, long form first. Arity of the C10 flags follows design 4.3 Parsing; the arity of every other flag is best effort and only shapes parsing after a C10 failure.",
   "flags": [
     {

@@ -1,5 +1,16 @@
 import { join } from "node:path";
-import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
+import { sessions } from "@academy/db";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request as PageRequest,
+  type Response as PageResponse,
+  type Route,
+  type TestInfo,
+  test,
+} from "@playwright/test";
+import { eq } from "drizzle-orm";
 import {
   cancelLabel,
   environmentPaneTabLabel,
@@ -7,14 +18,20 @@ import {
   environmentStoppedStatus,
   paneSwitchLabel,
   resetConfirmLabel,
+  resetWorkspaceLabel,
   restartEnvironmentLabel,
   screenReaderModeLabel,
+  sessionExpiredMessage,
+  signInAgainFirstReason,
+  signInAgainLabel,
   workspaceResetNote,
 } from "../lib/copy";
 import { SCREEN_READER_MODE_KEY } from "../lib/environment/screen-reader-mode";
+import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { useOwnBucket } from "./fixtures";
-import { runningStatusPattern } from "./running-status";
+import { ACTION_TIMEOUT_MS } from "./check-run-page";
+import { credentials, SESSION_COOKIE, signInByApi, useOwnBucket, withDatabase } from "./fixtures";
+import { escapeRegExp, runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
   attachCount,
@@ -40,6 +57,12 @@ import {
 // tests share one lesson's workspace, so they run in order, and each one creates the files it reads.
 // The isolated stack's shell is busybox: matches are whole rendered rows or the bare error text, never a tool's
 // message prefix, and never the raw socket stream, whose colour codes xterm renders away.
+// E-keep-restart holds the restart's server action in the browser and checks that the connection is kept through
+// it (#570, AC119).
+// E-revoked-restart signs the seeded user in again in a context of its own, deletes that session's row and presses
+// restart: the answer must set no cookie and the page must stay (#649).
+// E-keep-401-restart clears the cookies, holds the restart's server action and checks that its 401 keeps the
+// socket and the shell and locks the actions (#674, AC117, AC119).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.describe.configure({ mode: "serial" });
@@ -231,4 +254,483 @@ test("E-sr-mode: the screen reader mode turns on, is remembered across a reload,
   await page.getByRole("menuitemcheckbox", { name: screenReaderModeLabel }).click();
   await expect(accessibility).toHaveCount(0);
   expect(await stored()).toBe("off");
+});
+
+const SOCKETS_KEY = "__e2eTerminalSockets";
+const MARKED_SOCKET_KEY = "__e2eMarkedTerminalSocket";
+const PANEL_RECORDS_KEY = "__e2ePanelRecords";
+/** AC119: the restart held 3 s by the fixture. */
+const HOLD_MS = 3_000;
+/** `WebSocket.OPEN`: the `readyState` the socket open at the press must still have during the hold. */
+const WEBSOCKET_OPEN = 1;
+
+/**
+ * Records every terminal socket the page opens. Installed before the lesson opens; it works because the panel reads
+ * the global `WebSocket` when its effect opens a socket, not at import.
+ */
+async function recordTerminalSockets(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ key, socketPath }) => {
+      const sockets: WebSocket[] = [];
+      Reflect.set(window, key, sockets);
+      const NativeWebSocket = window.WebSocket;
+      class RecordingWebSocket extends NativeWebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          if (String(url).includes(socketPath)) sockets.push(this);
+        }
+      }
+      window.WebSocket = RecordingWebSocket;
+    },
+    { key: SOCKETS_KEY, socketPath: TERMINAL_SOCKET_PATH },
+  );
+}
+
+/** Marks the last terminal socket opened so far and returns how many were opened. */
+async function markLastSocket(page: Page): Promise<number> {
+  return page.evaluate(
+    ({ key, markedKey }) => {
+      const sockets: unknown = Reflect.get(window, key);
+      if (!Array.isArray(sockets) || sockets.length === 0)
+        throw new Error("no terminal socket was recorded");
+      Reflect.set(window, markedKey, sockets.at(-1));
+      return sockets.length;
+    },
+    { key: SOCKETS_KEY, markedKey: MARKED_SOCKET_KEY },
+  );
+}
+
+interface KeptSocket {
+  count: number;
+  isMarkedLast: boolean;
+  readyState: number;
+}
+
+async function keptSocket(page: Page): Promise<KeptSocket> {
+  return page.evaluate(
+    ({ key, markedKey }) => {
+      const sockets: unknown = Reflect.get(window, key);
+      const marked: unknown = Reflect.get(window, markedKey);
+      if (!Array.isArray(sockets) || !(marked instanceof WebSocket))
+        throw new Error("the marked terminal socket was not recorded");
+      return {
+        count: sockets.length,
+        isMarkedLast: sockets.at(-1) === marked,
+        readyState: marked.readyState,
+      };
+    },
+    { key: SOCKETS_KEY, markedKey: MARKED_SOCKET_KEY },
+  );
+}
+
+/** The tab panel's `aria-busy` and the frame's `data-connection`, as the panel set them. */
+interface PanelRecord {
+  busy: string | null;
+  connection: string | null;
+  isAfterRelease: boolean;
+}
+
+/** Records the busy state and the frame mark now and at every change, read back by `panelRecords`. */
+async function recordPanelBusy(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    const panel = document.querySelector('#environment-pane [role="tabpanel"]');
+    const frame = document.querySelector("[data-terminal-frame]");
+    if (panel === null || frame === null) throw new Error("no terminal tab panel or frame");
+    const records: unknown[] = [];
+    const state = { records, isAfterRelease: false };
+    Reflect.set(window, key, state);
+    const record = (): void => {
+      records.push({
+        busy: panel.getAttribute("aria-busy"),
+        connection: frame.getAttribute("data-connection"),
+        isAfterRelease: state.isAfterRelease,
+      });
+    };
+    record();
+    const observer = new MutationObserver(record);
+    observer.observe(panel, { attributes: true, attributeFilter: ["aria-busy"] });
+    observer.observe(frame, { attributes: true, attributeFilter: ["data-connection"] });
+  }, PANEL_RECORDS_KEY);
+}
+
+/** From now on the panel records count as after the release. */
+async function markRelease(page: Page): Promise<void> {
+  await page.evaluate((key) => {
+    const state: unknown = Reflect.get(window, key);
+    if (typeof state !== "object" || state === null) throw new Error("the panel was not recorded");
+    Reflect.set(state, "isAfterRelease", true);
+  }, PANEL_RECORDS_KEY);
+}
+
+function isPanelRecord(value: unknown): value is PanelRecord {
+  if (typeof value !== "object" || value === null) return false;
+  const busy: unknown = Reflect.get(value, "busy");
+  const connection: unknown = Reflect.get(value, "connection");
+  return (
+    (busy === null || typeof busy === "string") &&
+    (connection === null || typeof connection === "string") &&
+    typeof Reflect.get(value, "isAfterRelease") === "boolean"
+  );
+}
+
+async function panelRecords(page: Page): Promise<PanelRecord[]> {
+  const records = await page.evaluate((key): unknown => {
+    const state: unknown = Reflect.get(window, key);
+    return typeof state === "object" && state !== null ? Reflect.get(state, "records") : null;
+  }, PANEL_RECORDS_KEY);
+  if (!Array.isArray(records)) throw new Error("the panel was not recorded");
+  return records.filter(isPanelRecord);
+}
+
+interface ActionHold {
+  /** Holds the next server action the page posts, and only that one. */
+  arm(): void;
+  held: Route[];
+  release(): Promise<void>;
+}
+
+/**
+ * Only the first action after `arm()` is held: the idle read and the agent key read must not wait behind the
+ * test's hold. Every other request falls back, so `useOwnBucket` still applies. `release()` never unroutes:
+ * `page.unroute` hands a held route on, and a `continue()` after it throws "Route is already handled!".
+ */
+async function holdServerActions(page: Page): Promise<ActionHold> {
+  const held: Route[] = [];
+  let isArmed = false;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (isArmed && request.method() === "POST" && request.headers()["next-action"] !== undefined) {
+      isArmed = false;
+      held.push(route);
+      return;
+    }
+    await route.fallback();
+  });
+  return {
+    arm: () => {
+      isArmed = true;
+    },
+    held,
+    release: async () => {
+      isArmed = false;
+      // Settled, not awaited one by one: a route whose page is gone can no longer be continued.
+      await Promise.allSettled(held.splice(0).map((route) => route.continue()));
+    },
+  };
+}
+
+test("E-keep-restart: the restart answered running keeps the panel usable while pending, then opens a new session (AC119)", async ({
+  page,
+}) => {
+  await recordTerminalSockets(page);
+  await openLesson(page);
+  await runInTerminal(page, "export MARK570=old");
+  await expectOutputRow(page, 'echo "mark:$MARK570"', "mark:old");
+  await recordStatusTexts(page);
+  await recordPanelBusy(page);
+  const marked = await markLastSocket(page);
+  const attached = attachCount(page);
+  const hold = await holdServerActions(page);
+
+  try {
+    await actionsTrigger(page).click();
+    // Armed after the menu opened and right before the click, so the held action is the restart's.
+    hold.arm();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await expect
+      .poll(() => hold.held.length, {
+        message: "E-keep-restart arrange: the restart's server action was not held",
+      })
+      .toBe(1);
+    const heldAt = Date.now();
+
+    const kept = await keptSocket(page);
+    expect(kept.readyState, "E-keep-restart hold: the socket open at the press was closed").toBe(
+      WEBSOCKET_OPEN,
+    );
+    expect(
+      kept.isMarkedLast,
+      "E-keep-restart hold: a new terminal socket opened during the hold",
+    ).toBe(true);
+    expect(attachCount(page), "E-keep-restart hold: the terminal attached again").toBe(attached);
+    // A456-3: the bar keeps the starting text while the call is pending.
+    await expect(environmentStatus(page)).toHaveText(
+      new RegExp(`^${escapeRegExp(environmentStartingStatus)}`),
+    );
+    await expectOutputRow(page, "echo pending", "pending");
+    await page.waitForTimeout(Math.max(HOLD_MS - (Date.now() - heldAt), 0));
+    const duringHold = await panelRecords(page);
+    expect(
+      duringHold.every((record) => record.busy === null && record.connection === null),
+      "E-keep-restart hold: the panel was busy or marked during the hold",
+    ).toBe(true);
+
+    await markRelease(page);
+    await hold.release();
+    await waitForAttach(page, attached);
+    await waitForShell(page);
+
+    const afterRelease = (await panelRecords(page)).filter((record) => record.isAfterRelease);
+    // F8.2: the new session waits for its attach like any other.
+    expect(
+      afterRelease.some((record) => record.busy === "true"),
+      "E-keep-restart after: busy while the new session attached",
+    ).toBe(true);
+    expect(
+      afterRelease.some((record) => record.connection === "lost"),
+      "E-keep-restart after: the frame was marked lost",
+    ).toBe(false);
+    expect(afterRelease.at(-1), "E-keep-restart after: the panel ends attached").toEqual({
+      busy: null,
+      connection: null,
+      isAfterRelease: true,
+    });
+    expect((await keptSocket(page)).count, "E-keep-restart after: one new terminal socket").toBe(
+      marked + 1,
+    );
+    // The shell where `echo pending` ran has ended, so the variable is gone.
+    await expectOutputRow(page, 'echo "mark:$MARK570"', "mark:");
+    const texts = await recordedStatusTexts(page);
+    expect(
+      texts.some((text) => text.includes(environmentStoppedStatus)),
+      "never stopped",
+    ).toBe(false);
+  } finally {
+    await hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+class RevokedSessionSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RevokedSessionSetupError";
+  }
+}
+
+function isServerAction(request: PageRequest): boolean {
+  return request.method() === "POST" && request.headers()["next-action"] !== undefined;
+}
+
+/** Fails naming only the cookies the answers set: a value or a header list could carry a session token. */
+async function expectNoSetCookie(answers: readonly PageResponse[]): Promise<void> {
+  const names: string[] = [];
+  for (const answer of answers) {
+    for (const header of await answer.headersArray()) {
+      if (header.name.toLowerCase() === "set-cookie")
+        names.push(header.value.split("=", 1)[0] ?? "");
+    }
+  }
+  expect(
+    names.length,
+    `set-cookie on a server action answer after revocation: ${names.join(", ")}`,
+  ).toBe(0);
+}
+
+test.describe("a session revoked elsewhere", () => {
+  // A context of its own, so the storage-state session every other spec shares is never revoked.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("E-revoked-restart: a restart after the session was revoked elsewhere keeps the page and shows the session alert (#649, B35, AC117)", async ({
+    page,
+  }) => {
+    const address = await useOwnBucket(page);
+    await signInByApi(page, address, { ...credentials(), name: "seed" });
+    await openLesson(page);
+    // Armed before the revocation: an idle read or a ticket renewal can answer between the delete and the press.
+    const navigatedPaths: string[] = [];
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigatedPaths.push(new URL(frame.url()).pathname);
+    });
+    const actionAnswers: PageResponse[] = [];
+    page.on("response", (response) => {
+      if (isServerAction(response.request())) actionAnswers.push(response);
+    });
+    const cookie = (await page.context().cookies()).find((each) => each.name === SESSION_COOKIE);
+    if (cookie === undefined) {
+      throw new RevokedSessionSetupError(`no ${SESSION_COOKIE} cookie after the sign-in`);
+    }
+    const token = decodeURIComponent(cookie.value).split(".")[0] ?? "";
+    const deleted = await withDatabase((db) =>
+      db.delete(sessions).where(eq(sessions.token, token)).returning({ id: sessions.id }),
+    );
+    // Zero rows would make this the no-cookie case, which never expired a cookie.
+    expect(deleted, "E-revoked-restart arrange: the session row was deleted").toHaveLength(1);
+    const firstAnswer = page.waitForResponse(
+      (response) => isServerAction(response.request()) && new URL(response.url()).pathname === path,
+    );
+
+    await actionsTrigger(page).click();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await firstAnswer;
+
+    expect(
+      actionAnswers.length,
+      "E-revoked-restart: no server action answer was seen",
+    ).toBeGreaterThan(0);
+    await expectNoSetCookie(actionAnswers);
+    await expect(page.locator('[data-notifications] > [role="alert"]')).toContainText(
+      sessionExpiredMessage,
+      { timeout: ACTION_TIMEOUT_MS },
+    );
+    await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+    expect(navigatedPaths, "E-revoked-restart: the page went to sign-in").not.toContain("/sign-in");
+    expect(new URL(page.url()).pathname).toBe(path);
+    // The first answer can be an idle read that landed before the press; by now the restart's own answer and every
+    // answer while the status returned are collected too.
+    await expectNoSetCookie(actionAnswers);
+  });
+});
+
+test("E-keep-401-restart: a restart answered 401 keeps the same socket and shell, locks the actions and shows the session alert (AC117, AC119, AC120)", async ({
+  page,
+  context,
+}) => {
+  await recordTerminalSockets(page);
+  await openLesson(page);
+  // A name of its own, so no variable left by an earlier test's shell can satisfy the same-shell check.
+  await runInTerminal(page, "export MARK674=old");
+  await expectOutputRow(page, 'echo "mark:$MARK674"', "mark:old");
+  await recordStatusTexts(page);
+  await recordPanelBusy(page);
+  const marked = await markLastSocket(page);
+  const attached = attachCount(page);
+  // Without a cookie the action answers 401 before any stop, so the workspace and the session row stay unchanged.
+  await context.clearCookies();
+  const hold = await holdServerActions(page);
+
+  try {
+    await actionsTrigger(page).click();
+    // Armed after the menu opened and right before the click, so the held action is the restart's.
+    hold.arm();
+    await page.getByRole("menuitem", { name: restartEnvironmentLabel }).click();
+    await expect
+      .poll(() => hold.held.length, {
+        message: "E-keep-401-restart arrange: the restart's server action was not held",
+      })
+      .toBe(1);
+    const heldAt = Date.now();
+    const restartRequest = hold.held[0]?.request();
+    if (restartRequest === undefined) {
+      throw new Error("E-keep-401-restart arrange: the held restart route is missing");
+    }
+
+    const keptDuringHold = await keptSocket(page);
+    expect(
+      keptDuringHold.readyState,
+      "E-keep-401-restart hold: the socket open at the press was closed",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptDuringHold.isMarkedLast,
+      "E-keep-401-restart hold: a new terminal socket opened",
+    ).toBe(true);
+    expect(attachCount(page), "E-keep-401-restart hold: the terminal attached again").toBe(
+      attached,
+    );
+    // The press sets the text synchronously and the hold lasts HOLD_MS, so the default timeout is enough.
+    await expect(
+      environmentStatus(page),
+      "E-keep-401-restart hold: the bar did not show the starting text",
+    ).toHaveText(new RegExp(`^${escapeRegExp(environmentStartingStatus)}`));
+    await expectOutputRow(page, "echo pending", "pending");
+    await page.waitForTimeout(Math.max(HOLD_MS - (Date.now() - heldAt), 0));
+
+    // Matched by the request object: the idle read posts to the same path with the same headers.
+    const answered = page.waitForResponse((response) => response.request() === restartRequest, {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+    await hold.release();
+    await answered;
+
+    // The lock comes first: only the page applying the restart's own 401 sets this description, so once it shows,
+    // every read below sees the state that answer left. While the call is pending the items are aria-disabled
+    // already, with another reason, so the description is what waits.
+    await actionsTrigger(page).click();
+    for (const label of [restartEnvironmentLabel, resetWorkspaceLabel]) {
+      const item = page.getByRole("menuitem", { name: label });
+      await expect(
+        item,
+        "E-keep-401-restart after: the actions are not locked by the restart's own 401",
+      ).toHaveAccessibleDescription(signInAgainFirstReason, { timeout: ACTION_TIMEOUT_MS });
+      await expect(
+        item,
+        "E-keep-401-restart after: a locked action is not aria-disabled",
+      ).toHaveAttribute("aria-disabled", "true");
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: restartEnvironmentLabel })).toBeHidden();
+
+    const keptAfterAnswer = await keptSocket(page);
+    expect(
+      keptAfterAnswer.readyState,
+      "E-keep-401-restart after: the socket open at the press was closed",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptAfterAnswer.isMarkedLast,
+      "E-keep-401-restart after: a new terminal socket opened",
+    ).toBe(true);
+    expect(keptAfterAnswer.count, "E-keep-401-restart after: a new terminal socket opened").toBe(
+      marked,
+    );
+    expect(attachCount(page), "E-keep-401-restart after: the terminal attached again").toBe(
+      attached,
+    );
+
+    // Before the shell check: the alert is an in-flow block that can change the terminal's height.
+    await expect(
+      page.locator('[data-notifications] > [role="alert"]'),
+      "E-keep-401-restart after: the session alert did not show",
+    ).toContainText(sessionExpiredMessage, { timeout: ACTION_TIMEOUT_MS });
+    await expect(
+      page.getByRole("link", { name: signInAgainLabel }),
+      "E-keep-401-restart after: the sign-in link does not lead back to the step",
+    ).toHaveAttribute("href", `/sign-in?next=${encodeURIComponent(path)}`);
+
+    // A row text not seen before, so a refit that scrolls earlier rows away cannot change its count.
+    await expectOutputRow(page, 'echo "after:$MARK674"', "after:old");
+
+    await expect(
+      environmentStatus(page),
+      "E-keep-401-restart after: the bar did not return to the running text",
+    ).toHaveText(runningStatusPattern(), { timeout: ACTION_TIMEOUT_MS });
+    const texts = await recordedStatusTexts(page);
+    expect(
+      texts.some((text) => text.includes(environmentStoppedStatus)),
+      "E-keep-401-restart after: the bar showed the stopped text",
+    ).toBe(false);
+
+    // Read again after the latest wait: a change the 401 scheduled shows only later.
+    const records = await panelRecords(page);
+    expect(
+      records.every((record) => record.busy === null && record.connection === null),
+      "E-keep-401-restart after: the terminal tab panel was busy or the frame was marked",
+    ).toBe(true);
+    const keptAtEnd = await keptSocket(page);
+    expect(
+      keptAtEnd.readyState,
+      "E-keep-401-restart after: the socket open at the press closed after the answer",
+    ).toBe(WEBSOCKET_OPEN);
+    expect(
+      keptAtEnd.isMarkedLast,
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(true);
+    expect(
+      keptAtEnd.count,
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(marked);
+    expect(
+      attachCount(page),
+      "E-keep-401-restart after: a terminal socket opened or attached late",
+    ).toBe(attached);
+
+    expect(
+      new URL(page.url()).pathname,
+      "E-keep-401-restart after: the page left the practice step",
+    ).toBe(path);
+  } finally {
+    await hold.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });

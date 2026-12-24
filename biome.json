@@ -24,6 +24,7 @@
       "!packages/db/drizzle/meta/**",
       "!course/**/starter/**",
       "!course/**/checks/**",
+      "!course/**/solution/**",
       "!images/workspace/package-lock.json"
     ]
   },

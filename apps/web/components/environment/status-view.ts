@@ -78,14 +78,20 @@ const QUIET: Omit<StatusView, "text" | "icon"> = {
 
 export function statusView(status: TerminalStatus): StatusView {
   switch (status.kind) {
-    case "starting":
+    case "starting": {
+      // A456-3: while a restart or reset call is pending the status bar keeps the starting text, as today; the
+      // frame and the busy state follow the kept connection.
+      const connection = status.connection === undefined ? null : statusView(status.connection);
       return {
         ...QUIET,
         icon: null,
         text: status.copy === "creating" ? environmentCreatingStatus : environmentStartingStatus,
         note: status.isSlow ? environmentSlowNote : null,
         startedAt: status.startedAt,
+        isAwaitingAttach: connection?.isAwaitingAttach ?? false,
+        isConnectionLost: connection?.isConnectionLost ?? false,
       };
+    }
     case "connecting":
       return {
         ...QUIET,
@@ -142,11 +148,34 @@ export function statusView(status: TerminalStatus): StatusView {
     case "failed":
       return failedView(status.failure);
     case "session-expired": {
-      // Design 3.6: the region keeps the text it showed, without its action; the terminal stays disconnected.
+      // Design 3.6: the region shows the text of `shown`, without its action. The terminal stays disconnected,
+      // except after a restart's or reset's own 401, whose connection is kept and followed (B37).
       const shown = statusView(status.shown);
-      return { ...shown, action: null, startedAt: null, isAwaitingAttach: false };
+      return {
+        ...shown,
+        action: null,
+        startedAt: null,
+        isAwaitingAttach: status.isConnectionKept === true ? shown.isAwaitingAttach : false,
+      };
     }
   }
+}
+
+/**
+ * ia.md R2 "Two live texts": whether the status bar holds `shown` back from `next` for the status text gap. Only
+ * an expiry that changes what the bar speaks (its text and both notes) is held: the session alert speaks at the
+ * same moment, and two live texts set together can cut each other off.
+ */
+export function isStatusTextDelayed(shown: TerminalStatus | null, next: TerminalStatus): boolean {
+  if (shown === null || shown.kind === "session-expired" || next.kind !== "session-expired")
+    return false;
+  const before = statusView(shown);
+  const after = statusView(next);
+  return (
+    before.text !== after.text ||
+    before.note !== after.note ||
+    before.agentKeyNote !== after.agentKeyNote
+  );
 }
 
 // Every failure but a lost reconnect: the environment did not start or was refused.

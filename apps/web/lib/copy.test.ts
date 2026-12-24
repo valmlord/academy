@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  attemptNumberLabel,
+  attemptSummaryNotCountedNote,
+  attemptSummaryPassed,
   checkStateErrorTitle,
   checksEmptyText,
   checksHeading,
@@ -8,17 +11,31 @@ import {
   checksRunningTabSuffix,
   checksTabLabel,
   closedChecksNote,
+  historyEmptyText,
+  historyErrorHeading,
+  historyHeading,
+  historyRemovedCheckNote,
   InvalidLessonCountError,
   type KeyHintPart,
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
+  mentorRemarksEmptyText,
+  mentorRemarksErrorText,
+  mentorRemarksHeading,
   moduleUncountedLessonsNote,
   openQuizLabel,
   practiceGatedReason,
+  practiceLoadErrorTitle,
   quizNextLabel,
   quizPreviousLabel,
   quizRetryLabel,
+  quizRulesAnswersNoLimitSentence,
+  quizRulesAnswersSentence,
+  quizRulesClosesLessonSentence,
+  quizRulesClosesSentence,
+  quizRulesLessonSentence,
+  quizRulesScoreOnlySentence,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -119,6 +136,48 @@ describe("lesson checks tab copy", () => {
       row: 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.',
     },
     {
+      id: "U-copy-h1",
+      constant: "historyHeading",
+      text: historyHeading,
+      row: "История попыток",
+    },
+    {
+      id: "U-copy-h2",
+      constant: "historyErrorHeading",
+      text: historyErrorHeading,
+      row: "История попыток недоступна",
+    },
+    {
+      id: "U-copy-h3",
+      constant: "historyEmptyText",
+      text: historyEmptyText,
+      row: "Попыток пока нет",
+    },
+    {
+      id: "U-copy-h4",
+      constant: "historyRemovedCheckNote",
+      text: historyRemovedCheckNote,
+      row: "Этой проверки больше нет в уроке",
+    },
+    {
+      id: "U-copy-h5",
+      constant: "attemptNumberLabel(3)",
+      text: attemptNumberLabel(3),
+      row: "№ 3",
+    },
+    {
+      id: "U-copy-h6",
+      constant: "attemptSummaryPassed(1, 3)",
+      text: attemptSummaryPassed(1, 3),
+      row: "Пройдено проверок: 1 из 3",
+    },
+    {
+      id: "U-copy-h7",
+      constant: "attemptSummaryNotCountedNote(2)",
+      text: attemptSummaryNotCountedNote(2),
+      row: "Проверок с незасчитанной попыткой: 2",
+    },
+    {
       id: "U-copy-2f",
       constant: "checkStateErrorTitle",
       text: checkStateErrorTitle,
@@ -166,7 +225,76 @@ describe("lesson checks tab copy", () => {
       text: openQuizLabel,
       row: "Открыть квиз",
     },
+    {
+      id: "U-copy-p2",
+      constant: "practiceLoadErrorTitle",
+      text: practiceLoadErrorTitle,
+      row: "Не удалось загрузить практику",
+    },
+    {
+      id: "U-copy-q6",
+      constant: "quizRulesScoreOnlySentence",
+      text: quizRulesScoreOnlySentence,
+      row: "После неудачной попытки квиз покажет только число верных ответов.",
+    },
+    {
+      id: "U-copy-q7",
+      constant: "quizRulesAnswersSentence",
+      text: quizRulesAnswersSentence,
+      row: "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.",
+    },
+    {
+      id: "U-copy-q8",
+      constant: "quizRulesAnswersNoLimitSentence",
+      text: quizRulesAnswersNoLimitSentence,
+      row: "Верные ответы и пояснения квиз покажет после прохождения.",
+    },
+    {
+      id: "U-copy-q9",
+      constant: "quizRulesClosesLessonSentence",
+      text: quizRulesClosesLessonSentence,
+      row: "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.",
+    },
+    {
+      id: "U-copy-q10",
+      constant: "quizRulesClosesSentence",
+      text: quizRulesClosesSentence,
+      row: "Если все попытки будут неудачными, квиз закроется.",
+    },
+    {
+      id: "U-copy-q11",
+      constant: "quizRulesLessonSentence",
+      text: quizRulesLessonSentence,
+      row: "Если квиз закроется, урок уже не будет пройден.",
+    },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
+});
+
+// The expected strings are design/flows/ia.md's row "dashboard, mentor remarks (F39, #102)", which the Copy rows of
+// design/pages/dashboard/acceptance.md repeat (#741).
+describe("dashboard mentor remarks copy", () => {
+  it.each([
+    {
+      id: "U-copy-mr1",
+      constant: "mentorRemarksHeading",
+      text: mentorRemarksHeading,
+      row: "Замечания ментора",
+    },
+    {
+      id: "U-copy-mr2",
+      constant: "mentorRemarksEmptyText",
+      text: mentorRemarksEmptyText,
+      row: "Замечаний ментора пока нет. Они появятся после проверок с оценкой ментора.",
+    },
+    {
+      id: "U-copy-mr3",
+      constant: "mentorRemarksErrorText",
+      text: mentorRemarksErrorText,
+      row: "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз.",
+    },
+  ])("$id $constant equals its ia.md copy row", ({ text, row }) => {
     expect(text).toBe(row);
   });
 });

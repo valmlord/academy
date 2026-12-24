@@ -9,6 +9,7 @@ import {
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
+  practiceLoadErrorTitle,
   runChecksLabel,
   stepTitle,
   taskTabLabel,
@@ -60,7 +61,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 // An async server component, which a client render cannot run; the lesson text has its own tests.
@@ -77,8 +78,10 @@ vi.mock("@/components/check-bar/check-bar-slot", () => ({
 }));
 // PG5 runs the real server part. Its marker throws outside Next's bundler, and its reads are the
 // real ones over a database query that fails.
+// The history read fails through a fn of its own, because PG5 counts the calls of the first.
 vi.mock("server-only", () => ({}));
 const failingQuery = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("no database"))));
+const failingHistoryQuery = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("no database"))));
 vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () => {
   const { createCheckReads, lookupCheckTarget } = await import("@/lib/check-run/reads");
   const { getCourseById } = await import("@/lib/course/server");
@@ -87,11 +90,14 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
     lookupTarget: (...ids) => lookupCheckTarget(getCourseById, ...ids),
     readState: failingQuery,
     readAttempt: failingQuery,
+    readHistory: failingHistoryQuery,
     log: () => undefined,
   });
   return {
     readLessonCheckState: (courseId: unknown, lessonId: unknown) =>
       reads.readCheckState(getSession, courseId, lessonId),
+    readLessonAttemptHistory: (courseId: unknown, lessonId: unknown) =>
+      reads.readAttemptHistory(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
   };
 });
@@ -379,6 +385,13 @@ describe("the practice step's tabs", () => {
     };
   }
 
+  // As on a request, the page's search params and the browser URL hold the same query; the path stays the
+  // mocked usePathname's, so the tabs see the URL naming the page rendered.
+  async function openPractice(lessonId: string, tab: string): Promise<void> {
+    window.history.replaceState(null, "", `/?tab=${tab}`);
+    render(await PracticePage(practiceProps(lessonId, tab)));
+  }
+
   function lessonTabs(): { names: (string | null)[]; selected: string | null } {
     const list = within(screen.getByRole("tablist", { name: lessonTabsLabel }));
     return {
@@ -395,7 +408,7 @@ describe("the practice step's tabs", () => {
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(openPracticeState());
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
+    await openPractice(SECOND_LESSON_ID, "checks");
 
     // The fixture lesson's quiz has its own step page, so the tab list holds no quiz tab.
     expect(lessonTabs()).toEqual({
@@ -431,7 +444,7 @@ describe("the practice step's tabs", () => {
     vi.mocked(readFirstCheckState).mockClear();
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(initial);
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "checks")));
+    await openPractice(SECOND_LESSON_ID, "checks");
 
     expect(document.querySelector("[data-check-row='run-check']")).toHaveTextContent(
       VISIBLE_CHECK_TITLE,
@@ -446,17 +459,18 @@ describe("the practice step's tabs", () => {
     );
   });
 
-  it("PG5 keeps the lesson text and the run button when the check-state query throws (B28)", async () => {
+  it("PG5 shows the practice load error with no lesson text and no run button when the check-state query of a lesson with a quiz throws", async () => {
     const slot = await vi.importActual<typeof import("@/components/check-bar/check-bar-slot")>(
       "@/components/check-bar/check-bar-slot",
     );
     vi.mocked(readFirstCheckState).mockImplementationOnce(slot.readFirstCheckState);
     vi.mocked(CheckBarSlot).mockImplementationOnce(slot.CheckBarSlot);
 
-    render(await PracticePage(practiceProps(SECOND_LESSON_ID, "task")));
+    await openPractice(SECOND_LESSON_ID, "task");
 
     expect(failingQuery).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("task text")).toBeVisible();
-    expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(practiceLoadErrorTitle);
+    expect(screen.queryByText("task text")).toBeNull();
+    expect(screen.queryByRole("button", { name: runChecksLabel })).toBeNull();
   });
 });

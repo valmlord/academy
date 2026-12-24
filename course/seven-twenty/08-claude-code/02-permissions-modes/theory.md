@@ -34,12 +34,17 @@ not by the model".
 `make && make install`, потому что `make install` не совпадает с `make`. Deny и ask срабатывают, если
 совпала любая часть.
 
-**Обёртки.** Перед сравнением Claude Code снимает `timeout`, `time`, `nice`, `nohup`, `stdbuf`:
+**Обёртки.** Перед сравнением Claude Code снимает обёртки, например `timeout`, `time`, `nice`,
+`nohup`, `stdbuf`, встроенные команды оболочки `command` и `builtin`, а также `noglob` из zsh:
 `Bash(npm test *)` подходит и к `timeout 30 npm test`. Запускатели вроде `npx` и `docker exec` не
-снимаются.
+снимаются. Deny и ask не обращают внимания на любое присваивание `VAR=x` в начале команды:
+"`Bash(rm *)` in deny still matches `FOO=bar rm -rf tmp/`". Allow смотрит мимо только "certain
+known-safe variables": `Bash(npm test *)` подходит к `NODE_ENV=test npm test`, а с другой
+переменной allow может не совпасть.
 
 **Не граница безопасности.** Bash-правило сравнивается с текстом команды, как его написал Claude.
-Deny `Bash(rm *)` остановит `rm -rf build/`, но не `/bin/rm -rf build/`. Документация: такое правило
+Deny `Bash(rm *)` остановит `rm -rf build/`, но не `/bin/rm -rf build/` и не
+`bash -c 'rm -rf build/'`. Документация: такое правило
 "isn't a security boundary around the program".
 
 **Read и Edit.** Пути в синтаксисе gitignore: `Read(./.env)`, `Edit(src/**)`. "`Edit` rules apply
@@ -65,7 +70,8 @@ to Claude's built-in file tools", а в Bash "some commands can still read or ch
 считает рискованным. Мод в строке `dontAsk` это плагин, чьи обработчики событий работают внутри
 Claude Code и могут одобрить вызов (плагины в уроке 4).
 
-`manual` это другое имя `default`, в интерфейсе режим подписан Manual. Про `plan` не стоит думать,
+`manual` это другое имя `default`, в интерфейсе режим подписан Manual. `claude --help` показывает
+`manual` вместо `default`, и "both values work". Про `plan` не стоит думать,
 что он ничего не меняет: "a shell command that runs during planning can change your files".
 
 ## Детали режимов

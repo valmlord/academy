@@ -20,7 +20,7 @@ DRAFT07_URIS = ("http://json-schema.org/draft-07/schema", "http://json-schema.or
 SCENARIOS = ("ok", "no-structured", "retries", "budget", "failed", "auth")
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 MODEL_IDS = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5",
-             "fable": "claude-fable-5-2"}
+             "fable": "claude-fable-5-1"}
 ERROR_SUBTYPES = {
     "retries": ("error_max_structured_output_retries",
                 "Structured output validation failed after 5 attempts: data must have required property"),

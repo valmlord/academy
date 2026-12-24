@@ -1,0 +1,25 @@
+id: hold-lesson
+title: Урок с долгой проверкой
+type: artifact
+outcomes:
+  - "Завершить проверку файлом в рабочей папке."
+estimatedMinutes: 5
+status: ready
+sources:
+  - title: "Example source"
+    url: https://example.com/hold-lesson
+    checkedAt: "2026-12-22"
+workspace:
+  image: academy-workspace:dev
+  starter: starter
+checks:
+  - id: hold-check
+    kind: command
+    title: Проверка до сигнала
+    run: 'sh "$ACADEMY_CHECKS_DIR/hold-check.sh"'
+    timeoutSec: 120
+  - id: after-hold-check
+    kind: command
+    title: Проверка после сигнала
+    run: "true"
+    timeoutSec: 10

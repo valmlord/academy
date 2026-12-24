@@ -18,7 +18,10 @@ export const IDLE_CLEARED_EVENT = "academy:idle-cleared";
 export const IDLE_CONTINUE_EVENT = "academy:idle-continue";
 /** Theory and quiz only: the environment stopped; the detail `{ practiceHref }` is the link of the stop line. */
 export const IDLE_STOPPED_EVENT = "academy:idle-stopped";
-/** Theory and quiz only: the step page unmounted, so its warning or stop line goes and focus stays. */
+/**
+ * A step page unmounted (StepIdleWatch on theory and quiz, the environment panel on practice), so its warning or
+ * stop line goes and focus stays.
+ */
 export const IDLE_STEP_LEFT_EVENT = "academy:idle-step-left";
 
 // The service accepts ENVIRONMENT_IDLE_WARNING_MINUTES from 1 to the stop minutes less one, whose maximum is 1440
@@ -62,7 +65,11 @@ export interface IdleWatcherOptions {
   clock: MachineClock;
   /** The warning's minutes while it shows, `null` when it goes. Called only when that changes. */
   onWarning: (minutes: number | null) => void;
-  onSessionExpired: () => void;
+  /**
+   * `isPressRequest`: the 401 answered continue working, its activity call or the read after it (ia.md R2), so the
+   * host sends the press report instead of the plain event.
+   */
+  onSessionExpired: (isPressRequest: boolean) => void;
 }
 
 /** No read sooner than this after a predicted time, so a clock at the boundary cannot spin. */
@@ -121,17 +128,25 @@ export class IdleWatcher {
     if (!isHidden) this.#read();
   }
 
-  /** "Continue working": the warning goes at once, the window moves, then the schedule is read again. */
+  /**
+   * "Continue working": the warning goes at once, the window moves, then the schedule is read again. Its activity
+   * call and the read after it are the press's own requests (ia.md R2). A 401 of the activity call answers the press
+   * also in a tab hidden since, so it is not tied to `gen`; only a stop drops it, and no read follows it.
+   */
   continue(): void {
     if (!this.#isStarted || this.#isStopped) return;
     this.#cancel();
     this.#show(null);
     const gen = this.#gen;
     const readAgain = (): void => {
-      if (gen === this.#gen && !this.#isHidden) this.#read();
+      if (gen === this.#gen && !this.#isHidden) this.#read(true);
+    };
+    const onActivity = (result: ActivityResult): void => {
+      if (result.kind !== "unauthenticated") readAgain();
+      else if (!this.#isStopped) this.#expire(true);
     };
     // A failed or rejected activity call still ends in a read: the read shows what the service now holds.
-    this.#options.actions.recordEnvironmentActivity().then(readAgain, readAgain);
+    this.#options.actions.recordEnvironmentActivity().then(onActivity, readAgain);
   }
 
   #cancel(): void {
@@ -154,11 +169,11 @@ export class IdleWatcher {
     }, ms);
   }
 
-  #read(): void {
+  #read(isPressRequest = false): void {
     const gen = this.#gen;
     this.#options.actions.readEnvironmentIdle().then(
       (result) => {
-        if (gen === this.#gen) this.#apply(result);
+        if (gen === this.#gen) this.#apply(result, isPressRequest);
       },
       // A rejection (a failed session read or request) is a failed read: handled here, never unhandled.
       () => {
@@ -167,7 +182,7 @@ export class IdleWatcher {
     );
   }
 
-  #apply(result: IdleResult): void {
+  #apply(result: IdleResult, isPressRequest: boolean): void {
     switch (result.kind) {
       case "idle":
         this.#failures = 0;
@@ -188,10 +203,14 @@ export class IdleWatcher {
         this.#failed();
         return;
       case "unauthenticated":
-        this.#options.onSessionExpired();
-        this.stop();
+        this.#expire(isPressRequest);
         return;
     }
+  }
+
+  #expire(isPressRequest: boolean): void {
+    this.#options.onSessionExpired(isPressRequest);
+    this.stop();
   }
 
   /** Keeps what shows and backs off: 30 s, 60 s, 120 s, then the 5 min cap. */

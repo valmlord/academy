@@ -50,6 +50,33 @@ bash scripts/build-workspace-image.sh
 docker compose up -d --build --wait
 ```
 
+### Chromium on the same Linux host as Docker
+
+With Docker Engine installed on a Linux machine itself, Chromium and Chrome on that machine can fail requests with
+`ERR_NETWORK_CHANGED` right after a lesson environment starts, stops, restarts or is reset, in every tab (#204). Each
+workspace start and stop adds or removes an IPv6 link-local (`fe80::`) address on a `veth` interface on the host, and
+no Docker option prevents it. Docker Desktop on macOS is not affected, its interfaces stay inside its VM. The VPS
+setup (`docs/deploy-vps.md`) is not affected either, the browser runs on another device. Docker Desktop on Windows or
+Linux, WSL2 and Firefox were not checked.
+
+A workaround, opt-in and at your own risk. Stop running lesson environments first (command under "Workspace
+service"; `docker compose restart` leaves them running), run this, then start the stack or run
+`docker compose restart`:
+
+```bash
+sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+```
+
+Every interface created afterwards on the host, outside containers, gets no IPv6: Docker `veth` interfaces, network
+cards plugged in later and VPN interfaces. A VPN that connects while the setting is on can fail to connect or let
+IPv6 traffic go around the tunnel (inferred from kernel behaviour, not tried), so connect a VPN before you run it, or
+undo the setting first. Interfaces that already exist keep IPv6. The setting is gone after a reboot: run it again,
+then restart the stack. Do not put it in `/etc/sysctl.d`: at boot it can take IPv6 off the machine's own network
+card. To undo, run `sudo sysctl -w net.ipv6.conf.default.disable_ipv6=0`; interfaces created in the meantime stay
+without IPv6 until they are created again. CI sets the same value on its runner (`.github/workflows/ci.yml`, #201).
+A udev rule that took IPv6 off new `veth` interfaces only was tried in #204 and lost the race: one interface still
+got its address first.
+
 ## Web app
 
 `apps/web` applies the database migrations at startup and exits if the database is down or a migration
@@ -126,9 +153,11 @@ isolated compose run passes `BETTER_AUTH_SECRET` and `WORKSPACE_SERVICE_SECRET` 
 
 ### Signing in
 
-Learners sign up at `/sign-up` and confirm their address by a mailed link. The seed creates or re-keys the owner, the
-`SEED_EMAIL` user, with a confirmed address. Without SMTP (`.env.example`) no mail is sent and the confirmation and
-reset links are written to the web log (`docker compose logs web`). From the repository root:
+On a stack without `ACADEMY_PUBLIC_ORIGIN` learners sign up at `/sign-up` and confirm their address by a mailed link;
+a deploy with it, such as the VPS, has sign-up off and its one account is the seeded owner (ADR-0008 as amended by
+#574). The seed creates or re-keys the owner, the `SEED_EMAIL` user, with a confirmed address. Without SMTP
+(`.env.example`) no mail is sent and the confirmation and reset links are written to the web log
+(`docker compose logs web`). From the repository root:
 
 1. `ls .env`; if it is missing, `cp .env.example .env`.
 2. Append both secrets as above; `grep -c '^BETTER_AUTH_SECRET=' .env` and
@@ -172,7 +201,8 @@ reason on `isolated-stack.sh` and must run in CI.
 and `E2E_COMPOSE_PROJECT` naming that stack's compose project; it runs `course-unreadable.spec.ts`,
 `course-states.spec.ts` and `frame-states.spec.ts`, which make course files unreadable or stage a course inside that
 stack's web container. `frame-states.spec.ts` also needs `DATABASE_URL` naming that stack's database: it renames
-`lesson_progress` there and back, after checking that the database holds the user it signed up through the stack.
+`lesson_progress` or `attempts` there and back, after checking that the database holds the user it signed up through
+the stack.
 `E2E_VOLUME_RECREATED=1` is set only by CI and `isolated-stack.sh --e2e`, together with
 `E2E_DISPOSABLE_STACK=1`, `E2E_COMPOSE_PROJECT` and `E2E_WORKSPACE_INSTANCE` naming that stack's compose project and
 workspace instance (never `local`); it runs `volume-recreated.spec.ts`, which removes one lesson's workspace container
@@ -182,6 +212,11 @@ and volume of that instance and writes `lesson/app-recreated-*` screenshots and 
 `design-shots.spec.ts`, which writes its screenshots under that directory. Both expect a stack whose web serves an
 export of `tests/fixtures/course-root` (`compose.fixture-course-root.yaml`); CI sets the switch for the several-course
 spec only, `isolated-stack.sh --e2e` for its fixture-root stage.
+`E2E_FIXTURE_CHECKS=1` (with `E2E_DISPOSABLE_STACK=1` and `DATABASE_URL`) runs `fixture-checks.spec.ts`, a timed-out
+check and the grader's checks dir during a run (the first also takes the check bar through summaries 7 and 6, the second
+through summary 7 with the runner-error note; both measure AC13 and AC1 there), against a stack whose web serves that
+export and whose workspace service reads `tests/fixtures/course-root` itself; CI and `isolated-stack.sh --e2e` set it in
+the fixture-root stage.
 `E2E_HANDOVER=1` runs `handover.spec.ts`, the AC68 handovers (#334), against a web with the e2e read hold below;
 `E2E_HANDOVER_REPETITIONS` (1 to 10, default 10) sets the repetitions per case. CI's `e2e-handover` job and
 `isolated-stack.sh --handover` set them.
@@ -259,21 +294,27 @@ is its other member. A workspace that was running when you upgraded keeps its ol
 yours. The run name (`t31`, the default, or `t32`) picks the project `academy-<run>`, the image tag, the
 workspace instance and the host ports (`t31`: 55432 and 53080, `t32`: 55433 and 53081). A preflight stops the
 script before anything starts, and so removes nothing, when objects of that project, instance or images are left
-over from an earlier run, or when a Docker listing fails. `--e2e` adds the seed, the whole e2e suite with the terminal
+over from an earlier run, or when a Docker listing fails. A run of this version or later first claims its slot
+(`/tmp/academy-isolated-stack-<uid>-<run>.lock`); a second such run of the same slot stops at once and names the
+holder's pid, branch and worktree. A claim left by a killed run is taken over by the next run, except after a killed
+takeover, whose STOP message names the two paths to remove. Runs from worktrees without this change take no claim and
+are not seen. `--e2e` adds the seed, the whole e2e suite with the terminal
 specs (the region keys in Chromium, WebKit and Firefox), the volume-recreated spec (line `volume-recreated`), the
 course-unreadable, course-states and frame-states specs with a check that the web user can read `course.yaml` again
-(line `course-restore`) and that `lesson_progress` is back under its name (line `progress-restore`, after a line naming
-the state it found), the service-down spec and the fixture-root stage.
+(line `course-restore`) and that `lesson_progress` and `attempts` are back under their names (line `progress-restore`,
+after the lines naming the state it found), the service-down spec and the fixture-root stage.
 That stage exports `tests/fixtures/course-root` and recreates web from the same image over the export, keeping db,
 the seeded user and the stopped workspace service. It runs `several-courses.spec.ts` (line `fixture-root`) and, with
 `--design-shots=<dir>`, `design-shots.spec.ts`, which writes its screenshots under `<dir>` (line `design-shots`); each
 fails unless its JSON report counts no unexpected and no skipped test and more passed tests than the one setup
-test. It then checks the recreated web's log for a
+test. For this stage only, the workspace service is then started on the raw fixture tree and
+`fixture-checks.spec.ts` runs (line `fixture-checks`, with the same report check); `service-back` later puts the
+service back on `course/`. It then checks the recreated web's log for a
 server error (line `web-log-fixture`) and recreates web with the run's own file set (line `fixture-restore`).
 With `--e2e` the stack's web, the fixture-root web included, also runs with `compose.e2e-hold.yaml` (the e2e read
 hold above).
 `--design-shots` needs `--e2e` and the absolute path of an existing directory. `--handover` (needs `--e2e`) runs
-`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 40 cases with
+`handover.spec.ts` right after the e2e suite (line `handover`): the AC68 handovers of #334, 20 cases with
 `E2E_HANDOVER_REPETITIONS` repetitions each (passed through from your shell, 10 when unset), on two workers.
 The last line is `T32 RESULT OK` (the prefix is the run name), or `RESULT FAIL (run rc=..., check status=...,
 teardown failed=...)`, where `check status` covers the probes, the red runs and the e2e stages.

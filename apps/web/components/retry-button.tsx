@@ -18,6 +18,10 @@ import { subscribeTransitionStarts } from "@/lib/router-transition-log";
 // must therefore run in the refresh's own commit: the first two mount there, the button stays mounted there (no
 // Suspense boundary between a page and its taker).
 //
+// The button is not the only setter: a refresh that is not a retry, such as the practice gate's, leaves the same
+// flag through leaveRetryFocus and drops it through dropRetryFocusLater, so the takers and the guard above decide
+// its focus move by the same rules.
+//
 // The press focuses the button (Safari leaves focus where it was on a pointer press) and stores the retry's
 // block in the flag. The retry focus guard then lets FocusOnMount and the button move focus only when, at the
 // take, focus is on `body` or still inside that block; a learner who moved elsewhere before the answer keeps
@@ -29,7 +33,7 @@ import { subscribeTransitionStarts } from "@/lib/router-transition-log";
 // accepted on each of them, its unmount drops nothing, and the next router transition that is a Back or Forward,
 // or that goes to none of them, drops it instead.
 
-interface RetryFocusFlag {
+export interface RetryFocusFlag {
   /** The success target the retry named. */
   targetId: string;
   /** `window.location.pathname` when the retry was pressed, then the pathnames its page may redirect to. */
@@ -95,6 +99,22 @@ export function takeRetryFocusOutcome(id: string): "none" | "move" | "stay" {
   return isFocusLeftToRetry(flag.block, document.activeElement) ? "move" : "stay";
 }
 
+/** Leaves `flag` for the takers of the next commits, replacing any flag left before. */
+export function leaveRetryFocus(flag: RetryFocusFlag): void {
+  pendingRetryFocus = flag;
+}
+
+/**
+ * Drops `flag` in a later macrotask if no taker has taken it by then. Passive unmount effects run before the mount
+ * effects of the same commit, so dropping at once from an unmount would beat the taker of the view that replaced the
+ * setter.
+ */
+export function dropRetryFocusLater(flag: RetryFocusFlag): void {
+  setTimeout(() => {
+    if (pendingRetryFocus === flag) pendingRetryFocus = null;
+  }, 0);
+}
+
 /** Drops the flag, whatever it named, and reports whether it is accepted on the pathname window.location holds now. */
 export function takeAnyRetryFocus(): boolean {
   const flag = pendingRetryFocus;
@@ -143,16 +163,13 @@ export function RetryButton({
   const hasStarted = useRef(false);
   const ownFlag = useRef<RetryFocusFlag | null>(null);
 
-  // Passive unmount effects run before the mount effects of the same commit, so clearing here at once would beat
-  // the taker of the view that replaced this button. The drop waits for a later macrotask, and touches the flag
-  // only if it is still the one this button set.
+  // The drop waits for a later macrotask (dropRetryFocusLater), so the taker of the view that replaced this button
+  // runs first.
   useEffect(
     () => () => {
       const flag = ownFlag.current;
-      if (flag?.isHandedOver === true) return;
-      setTimeout(() => {
-        if (pendingRetryFocus === flag) pendingRetryFocus = null;
-      }, 0);
+      if (flag === null || flag.isHandedOver) return;
+      dropRetryFocusLater(flag);
     },
     [],
   );
@@ -179,7 +196,7 @@ export function RetryButton({
       isHandedOver: redirectPathnames.length > 0,
       block,
     };
-    pendingRetryFocus = flag;
+    leaveRetryFocus(flag);
     ownFlag.current = flag;
     startTransition(() => {
       router.refresh();

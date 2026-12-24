@@ -1,10 +1,10 @@
 {
-  "source": "design #43 revision 6, section 4.4; field lists from research addendum 1, section 3d (TS reference, 0.3.317 docs); auth shape, error texts and the stream-json refusal observed on 2.1.267 (RS7)",
+  "source": "design #43 revision 6, section 4.4; field lists from research addendum 1, section 3d (TS reference, 0.3.317 docs); auth shape, error texts and the stream-json refusal observed on 2.1.267 (RS7). Re-checked on 2.1.311, the version the course pins (research #553, 2026-12-22): unknownOption, noPrompt and streamJsonNeedsVerbose verbatim, the invalidSchema prefix, and the auth shape; the auth result text is the 2.1.267 one, 2.1.311 printed \"Invalid API key · Fix external API key\" for a bad key. resolvedModelIds are the 2.1.311 aliases: fable is Fable 5.1 until v2.1.321",
   "resolvedModelIds": {
     "sonnet": "claude-sonnet-5-5",
     "opus": "claude-opus-5-5",
     "haiku": "claude-haiku-5-5",
-    "fable": "claude-fable-5-2"
+    "fable": "claude-fable-5-1"
   },
   "usage": {
     "input_tokens": 0,

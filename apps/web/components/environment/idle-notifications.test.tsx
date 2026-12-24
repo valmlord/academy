@@ -60,6 +60,7 @@ describe("the idle warning between the panel and Notifications (NI1)", () => {
           courseHref="/courses/c1"
           reconnectAttempts={5}
           startSlowSeconds={7}
+          statusTextGapMs={150}
         />
       </>,
     );

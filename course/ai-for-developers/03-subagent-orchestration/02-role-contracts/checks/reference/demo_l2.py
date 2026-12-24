@@ -768,6 +768,8 @@ def role_call_corpus() -> list[Line]:
             ("    if message is None:\n        raise RoleCallError(role, \"failed\", f\"exit {code}, no result message: "
              "{stderr.strip()[:300]}\", None)\n",
              "    if message is None:\n        return {}\n")), {"C5"}),
+        ("no result message trusted on exit 0", patch(
+            ("    if message is None:\n", "    if message is None and code != 0:\n")), {"C5"}),
         ("stdout parsed with json.loads, no guard for an empty stdout", patch(
             ("message = last_result_message(completed.stdout)", "message = json.loads(completed.stdout)")), {"C5"}),
         ("every failure kind 'failed'", patch(

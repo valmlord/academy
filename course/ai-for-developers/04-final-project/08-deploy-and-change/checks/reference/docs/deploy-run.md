@@ -1,90 +1,50 @@
-# Локальный запуск в Docker
+# Репетиция развёртывания в рабочем окружении
 
-Запускал на своём Mac, Docker 29.9.2. Порт страницы на хосте перенёс с 3000 на 3100 файлом
-`ports.override.yaml`: на 3000 у меня уже работает другой стек, и два `web` не поделили бы порт. Сам
-`compose.yaml` не менялся, внутри контейнера web по-прежнему слушает 3000.
+Docker в рабочем окружении нет, поэтому я прогнал то, что запустят два контейнера из `compose.yaml`, прямо в нём:
 
-```yaml
-# Moves the R8 page to host port 3100 so the demo run cannot collide with another local stack on 3000.
-services:
-  web:
-    ports: !override
-      - "3100:3000"
-```
+- `api`: сервер собран командой сборки из `backend/Dockerfile` и запущен под `env -i` только с теми переменными,
+  которые задают `backend/Dockerfile` и `compose.yaml`: `ENV` последней стадии (`HOST=0.0.0.0`, `PORT=8080`)
+  плюс `environment` сервиса `api` из `compose.yaml` (`HOST=0.0.0.0`, `PORT=8080`, `CALENDAR_DATA_DIR=/tmp`,
+  совпадающие имена берутся из compose), без тестовых переменных. Проверка здоровья та же, что в `healthcheck` compose: подкоманда `healthcheck` самого сервера.
+  Пока сервер работает, она завершается с кодом 0, после остановки сервера с кодом 1.
+- `web`: страница собрана командой сборки из `frontend/Dockerfile`, но с `CALENDAR_API_URL=http://127.0.0.1:8080`
+  вместо `http://api:8080`: имя `api` есть только в сети compose. Запущена командой последней стадии
+  (`node .output/server/index.mjs`) под `env -i` с `HOST` и `PORT` из Dockerfile и переменными `web` из
+  `compose.yaml`, где адрес API тоже заменён на `127.0.0.1:8080` (`PATH` оставлен, чтобы нашёлся `node`). `curl`
+  в окружении нет, запрос через страницу сделан из Node.
 
-## Сборка и запуск
-
-```sh
-docker compose -p calendar-r8-44 -f compose.yaml -f ports.override.yaml up --build -d
-```
-
-Пути к обоим файлам здесь сокращены. Первая полная сборка тоже прошла, но ниже вывод повторного запуска той же
-команды: слои взяты из кеша, поэтому шаги сборки помечены `CACHED`, а контейнеры уже работали с первого запуска
-(`Running`). Начало вывода:
+Вывод, без сокращений (образ рабочего окружения, Go 1.27.3, Node 22.23.4, 2026-12-23):
 
 ```text
- Image calendar-r8-44-web Building 
- Image calendar-r8-44-api Building 
-#1 [internal] load local bake definitions
-#1 reading from stdin 1.59kB done
-#1 DONE 0.0s
+$ cd backend && CGO_ENABLED=0 go build -trimpath -o /tmp/app/server ./cmd/server; echo "exit $?"; cd ..
+exit 0
+$ env -i HOST=0.0.0.0 PORT=8080 CALENDAR_DATA_DIR=/tmp /tmp/app/server &
+2026/12/23 07:03:48 listening on 0.0.0.0:8080, now 2026-12-23T07:03:48Z
+$ HOST=0.0.0.0 PORT=8080 /tmp/app/server healthcheck; echo "exit $?"
+exit 0
+$ cd frontend && CALENDAR_API_URL=http://127.0.0.1:8080 node node_modules/nuxt/bin/nuxt.mjs build > /tmp/nuxt-build.log 2>&1; echo "exit $?"; tail -n 3 /tmp/nuxt-build.log
+exit 0
+[nitro] ✔ You can preview this build using node .output/server/index.mjs
+config 264ms · modules 71ms · app 676ms · types 402ms · client 970ms · server 245ms · nitro 2.55s
+◆ ✨ Build complete in 5.18s!
+$ env -i PATH="$PATH" HOST=0.0.0.0 PORT=3000 CALENDAR_API_URL=http://127.0.0.1:8080 NUXT_API_BASE=http://127.0.0.1:8080 node .output/server/index.mjs &
+Listening on http://0.0.0.0:3000
+$ node -e 'fetch("http://127.0.0.1:3000/api/event-types").then(async (r) => console.log(r.status, r.headers.get("content-type"), await r.text()))'
+200 application/json {"items":[]}
+
+$ kill %1; wait %1
+$ HOST=0.0.0.0 PORT=8080 /tmp/app/server healthcheck; echo "exit $?"
+healthcheck: Get "http://127.0.0.1:8080/event-types": dial tcp 127.0.0.1:8080: connect: connection refused
+exit 1
+$ kill %2; wait %2
+$ jobs
 ```
 
-Шаги #2-#32 вырезаны, кроме двух финальных шагов сборки, по одному на образ:
+Список пустой: данных я не создавал. Ответ 200 с `{"items":[]}` на запрос к странице показывает, что цепочка
+страница -> прокси `/api/` -> api работает.
 
-```text
-#14 [api build 5/5] RUN CGO_ENABLED=0 go build -trimpath -o /out/server ./cmd/server
-#14 CACHED
-```
+В конце остановлена и страница (`kill %2`), поэтому `jobs` ничего не выводит и порт 3000 свободен.
 
-```text
-#26 [web build 6/6] RUN CALENDAR_API_URL="http://api:8080" node node_modules/nuxt/bin/nuxt.mjs build
-#26 CACHED
-```
-
-Конец вывода, без сокращений:
-
-```text
- Image calendar-r8-44-api Built 
- Image calendar-r8-44-web Built 
- Container calendar-r8-44-web-1 Running 
- Container calendar-r8-44-api-1 Running 
- Container calendar-r8-44-api-1 Waiting 
- Container calendar-r8-44-api-1 Healthy 
-```
-
-## Состояние контейнеров
-
-```sh
-docker compose -p calendar-r8-44 ps
-```
-
-```text
-NAME                   IMAGE                                                                     COMMAND                  SERVICE   CREATED          STATUS                    PORTS
-calendar-r8-44-api-1   sha256:c18ecf4b16ea7ea392738562029d07eabc3c8cf170b3d707cd3f6510bc862bba   "/app/server"            api       11 minutes ago   Up 11 minutes (healthy)   8080/tcp
-calendar-r8-44-web-1   sha256:9c76fd5982ef52116bd023f6648a15a4b72d5ee6a070cff8a2595293670cabf8   "/nodejs/bin/node /a…"   web       11 minutes ago   Up 11 minutes             0.0.0.0:3100->3000/tcp, [::]:3100->3000/tcp
-```
-
-api в состоянии healthy, его порт 8080 наружу не открыт. web запущен и открыт на хосте на 3100.
-
-## Запрос через страницу
-
-Запрос идёт на порт web, страница проксирует `/api/` на api:
-
-```sh
-curl -si http://localhost:3100/api/event-types
-```
-
-```text
-HTTP/1.1 200 OK
-content-type: application/json
-date: Mon, 09 Nov 2026 13:05:46 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-Transfer-Encoding: chunked
-
-{"items":[]}
-```
-
-Список пустой: compose не создаёт никаких данных, а расписание и вид встречи я перед этим запросом не
-создавал. Ответ 200 с `{"items":[]}` показывает, что цепочка страница -> прокси `/api/` -> api работает.
+Чего репетиция не показывает: что образы собираются (скачивание базовых образов, пути `COPY`, `.dockerignore`), что
+сервер работает в distroless без оболочки, что `web` находит `api` по имени в сети compose и ждёт его через
+`depends_on: service_healthy`.

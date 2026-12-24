@@ -15,6 +15,12 @@ sources:
   - title: "Claude Agent SDK: How the agent loop works (автоматическое сжатие, CLAUDE.md в каждом запросе, субагент возвращает только финальный ответ)"
     url: https://code.claude.com/docs/en/agent-sdk/agent-loop
     checkedAt: "2026-12-17"
+  - title: "Claude Agent SDK: Use Claude Code features in the SDK (settingSources, загрузка CLAUDE.md)"
+    url: https://code.claude.com/docs/en/agent-sdk/claude-code-features
+    checkedAt: "2026-12-23"
+  - title: "Claude Agent SDK: Modifying system prompts (CLAUDE.md и system prompt)"
+    url: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts
+    checkedAt: "2026-12-23"
   - title: "Claude API: Memory tool (memory_20250818, на стороне клиента)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
     checkedAt: "2026-12-17"

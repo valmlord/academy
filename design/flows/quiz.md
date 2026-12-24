@@ -72,6 +72,71 @@ each rule below replaces, in this mode, the exam-mode rule named in brackets.
   clears the entry as in exam mode: a passed or closed quiz then shows its result and review, an open quiz
   shows question 1.
 
+## Quiz rules note (ADR-0015 item 9, #555)
+
+ADR-0015 item 9: before the first send the quiz step states K of Q, the limit, that a failed send shows only the
+total, that the pass or the last failure opens the answers and the practice, and that a closed quiz leaves the
+lesson not passed. The quiz header already states K of Q and the limit ("Нужно K из Q", "Попытка A из M", F15.1,
+from the server's values), so the quiz rules note carries no number: one fact gets one wording in one view, and
+"5 из 6" or "3 попытки" in a sentence under the header that says them would be a second wording of the same
+figures. The note is one `p.field-description` in `.quiz-intro`, right after the header ("Quiz panel, in DOM
+order" item 3), holding the sentences of its row joined by one space.
+
+Sentences (no placeholder: K, Q and M are in the header, so the placeholder table gets no row):
+
+| Id | Sentence |
+|----|----------|
+| N1 | После неудачной попытки квиз покажет только число верных ответов. |
+| N2 | Верные ответы и пояснения квиз покажет после прохождения или после последней попытки. |
+| N2u | Верные ответы и пояснения квиз покажет после прохождения. |
+| N3 | Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден. |
+| N3c | Если все попытки будут неудачными, квиз закроется. |
+| N4 | Если квиз закроется, урок уже не будет пройден. |
+
+Wording sources, so each fact keeps the wording it already has: N1 counts right answers, as the failed score line
+"Верно C из Q. Нужно K." does; the conditions of N2 and N2u are the failed description's (limit known and limit
+unknown, R7 table below), "верные ответы и пояснения" is the pass block's "Ниже верные ответы и пояснения."; N3 and
+N3c say "все попытки", true for any limit (M = 1 included), and "закроется" is the closed check (`ia.md` glossary
+"closed check"); "урок уже не будет пройден" is ADR-0015 item 7, never "не пройден" now, because while the quiz is
+open the lesson is never `not-passed` (ADR-0007 rule 4).
+
+Rows, the first that matches:
+
+| # | Lesson shape | Note | Practice clause |
+|---|--------------|------|-----------------|
+| V0 | quiz passed or closed, attempt number above 1, quiz load error | none | - |
+| V1 | limit unknown (`attemptLimit` null; R7; never in a visible lesson, ADR-0015 item 5) | with a practice step: N1 N2u. No practice step: none (task.md in "Задание" is the text) | as V2-V4 |
+| V2 | no practice step (most seven-twenty lessons and both mock exams), lesson not `completed`, check state read | N4 | none: there is no practice |
+| V3 | no practice step, lesson `completed` or check state unreadable (`failed`, `unauthenticated`) | none | none |
+| V4 | practice step, lesson not `completed`, check state read; gate locked (first visit) or already open by ADR-0015 item 2 (d) | N1 N2 N3 | locked: the gated "Далее" reason; open by (d): none, because it is open |
+| V5 | practice step, lesson `completed` (open by item 2 (c)) | N1 N2 N3c | none: open by (c) |
+| V6 | practice step, check state unreadable on the quiz page (status and gate unknown; the page treats the gate as open) | N1 N2 N3c | none: no gated "Далее" is rendered, so nothing claims the practice is closed |
+
+Exam mode (Q above 12) takes the row of its lesson's shape; the two mock exams are V2. V3 shows no note because
+everything the note would say is either in the "Задание" block (task.md, rendered as written) or unknown.
+
+- **The practice clause is not in the note.** Item 9's "the pass or the last failure opens ... the practice" is
+  the gated "Далее" reason "Практика откроется, когда квиз будет пройден или закрыт" (`ia.md` R1,
+  `frame-and-steps.md` A525-4), which the quiz step shows exactly while the gate is locked. Because then the
+  clause shows in exactly the shapes where it is true (locked) and nowhere else (practice already open by (c) or
+  (d), quiz-only lesson, gate unknown), with one wording, and the note needs no gate branch.
+- **When.** Quiz open, attempt number 1 (no counted send yet), on question 1's view only, in both modes.
+  Attempt 1 only, because from attempt 2 the failed result block states the score-only and answers rules in its
+  own wording and the header's "Осталась 1 попытка" marks the last attempt: the note on later attempts would put
+  the same facts in two wordings on question Q's view. Question 1's view only, the same rule as the "Задание"
+  block (A525-17), because it is read before the first answer, and on every view it would repeat unchanged text Q
+  times above the question; a learner returned to question 4 by `sessionStorage` has passed question 1 already.
+  A refused send or one that failed to send leaves attempt 1, so the note shows again on question 1: still true.
+- **A `completed` lesson gets no lesson clause.** `completed` is sticky (`apps/web/lib/progress/rules.ts`
+  `nextStoredStatus` returns `completed` whatever the derived outcome; "a "Пройден" lesson whose added quiz closes
+  is not S3", #147), so "урок уже не будет пройден" is false there today: V5 and V3. V6 drops the lesson clause too,
+  because the page cannot know the lesson is not `completed`. If a closure is ever made to move `completed` to
+  `not-passed` (its own issue, a change to rule 4), V5 merges into V4 and V6's lesson clause can return.
+- **Reading and focus.** After a step change: h1, ("Задание"), h2 check title, header, note, "Вопрос 1 из Q".
+  Static text read in order: not live, not in any `aria-describedby`, because it changes only with the view.
+  Nothing focusable is added; hiding the note on "Следующий вопрос" changes nothing for focus (focus goes to the
+  new heading).
+
 
 ## Decisions for #517
 
@@ -182,7 +247,7 @@ alert set, and of the page copy row "lesson, quiz" in `ia.md`) each letter has o
 
 | Letter | Meaning | Strings |
 |--------|---------|---------|
-| Q | the number of questions in the quiz; in the attempt history's "Верно C из Q." (`progress.md` F19.2, from #35) the number of questions of that quiz attempt record, as #36 stored it with the result (item 11 of "Requirements for #36"), because the quiz may change later | "Нужно K из Q", "Верно C из Q. Нужно K.", "Верно C из Q.", "Вопрос I из Q", "Вопрос I из Q: выберите ответ", "Вопрос I из Q: выберите хотя бы один вариант", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
+| Q | the number of questions in the quiz; in the attempt history's "Верно C из Q." (`progress.md` F19.2, from #723) the number of questions of that quiz attempt record, as #36 stored it with the result (item 11 of "Requirements for #36"), because the quiz may change later | "Нужно K из Q", "Верно C из Q. Нужно K.", "Верно C из Q.", "Вопрос I из Q", "Вопрос I из Q: выберите ответ", "Вопрос I из Q: выберите хотя бы один вариант", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
 | I | the position of one question, 1 to Q | "Вопрос I из Q", the summary links |
 | K | the required number of correct answers (`requiredCorrect`) | "Нужно K из Q", "Верно C из Q. Нужно K.", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
 | C | the number of correct answers of the attempt shown (after a refusal, the latest attempt of another browser tab; in the attempt history, F19.2, that quiz attempt record's, item 11) | "Верно C из Q. Нужно K.", "Верно C из Q.", "Последний результат: Верно C из Q. Нужно K.", notice rows 1-2 |
@@ -239,7 +304,8 @@ check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return f
 1. F15.1 Learner sees the quiz header under the panel heading (the check `title`): "Нужно 5 из 6" (P2:
    K and Q from the server), then the attempt line, "Попытка 1 из 3" when the server reports the limit and
    "Попытка 1" when it does not (R7, P3). On the last attempt with a known limit the line "Осталась 1
-   попытка" with the warning icon follows it.
+   попытка" with the warning icon follows it. On question 1's view of attempt 1 the quiz rules note follows the
+   header ("Quiz rules note (ADR-0015 item 9, #555)").
 2. F15.2 Learner answers each question, one question per view (#517): the heading "Вопрос 2 из 6", its
    prompt, and one group: a radio group for `single`, a checkbox group for `multiple`. A `multiple` question
    also shows the note "Засчитывается только точный набор ответов" (exact-set scoring, task.md) and the pick
@@ -273,12 +339,14 @@ check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return f
 
 **Limit known and limit unknown (R7, P3).** "Limit known" means the server reports the quiz check's limit M
 (from #68). Without it the page never infers 3 from task.md, because a number the platform does not enforce
-would misinform (R7).
+would misinform (R7). In a visible lesson the quiz check always declares a limit (ADR-0001 item 8) and the
+server reports it, so the right-hand column below applies only to a server that does not report it.
 
 | Element | Limit known (drawn) | Limit unknown (one state drawn) |
 |---------|---------------------|---------------------------------|
 | attempt line (F15.1, F15.4) | "Попытка A из M" | "Попытка A" |
 | last-attempt warning (F15.1) | "Осталась 1 попытка", while exactly one attempt remains | never |
+| quiz rules note (F15.1, "Quiz rules note") | N2, then N3, N3c or N4 by row | N2u (with N1, practice step only), no closure sentence |
 | failed result description (F15.4) | "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения или после последней попытки." | "Ответы остались выбранными. Какие из них неверны, квиз покажет после прохождения." |
 | review (F15.5) | after a pass, or after the failure that closes the quiz | after a pass; after a failure only if the server reports the quiz closed |
 | closed state (F15.6) | when the server reports it, after the warning | only when the server reports it, with no warning before |
@@ -324,8 +392,8 @@ includes it.
 | empty (no run ended on this page view) | any outcome that leaves a command check open to run | unchanged: empty; "Проверить" and its reason unchanged | yes: a reload shows an empty line (`checks.md` B1) |
 | 1, 2 or 3 (a run going, its stream lost or given up) | any | unchanged; the run's end text, when it comes, is computed from the server's state at that time, so it already counts the quiz as it then stands. **Accepted double announcement:** a send answered during the run that changes the lesson status (a quiz pass that makes the lesson passed, possible because a run re-runs passed `command` checks, `checks.md` "Run composition"; or a pass or close, or a refusal finding one, that finishes the lesson) carries the lesson line in its result block or quiz notice, and the run's end text says it again as summary 5 or 6. Accepted, because the end text answers the learner's own "Проверить" press, and holding the result block's line back can lose the outcome: summary 4 wins over 5 and 6, and summary 3 sets no end text (`checks.md` "Check bar status line"). This is the one path where the lesson outcome is announced twice in a page view; #36's tester confirms it with a screen reader (`ia.md` FU13, Q6) | yes |
 | 4 or 8 (the run could not start, every check errored, or a press was answered that a restart or reset was under way) | any outcome that leaves a command check open to run | unchanged: the text describes a run or a press and stays true | the reload shows an empty line; the text is about a run or a press, not false |
-| 7, and the send leaves N, M and every note of it true (a failed attempt that does not close the quiz) | failed, not closing | unchanged and still true: the quiz was not passed and is still not passed | the reload shows an empty line |
-| 7, and the send makes its count or a note untrue (a pass raises N; a close adds a closed check to "Закрытых проверок: N" or adds that note), including a pass that makes the lesson passed; not S3 (next row) | passed, or failed and closing | P7: the status line is emptied silently (nothing is set in its place, so nothing is announced and no text gap applies); "Открыть результаты" stays, because the rows it opens now show the quiz's new state; "Проверить" and its reason unchanged; no control is removed, so focus is on the result block when the learner is not away and stays where it was when away. The re-read baseline (`checks.md`, "Baseline of a re-read") is unchanged, because no run ended (it names runs only; a quiz attempt record never enters it, item 11 of "Requirements for #36"): a later re-read that finds the same run sets nothing, one that finds a newer run shows its end text | the reload shows an empty line without "Открыть результаты" (B1); neither state is false |
+| 7, and the send leaves N, M and every note of it true (a failed attempt that does not close the quiz) | failed, not closing | unchanged and still true: the quiz was not passed and is still not passed | the reload shows an empty line, or summary 7 again in the third nothing-to-run case (`checks.md` "Nothing to run") |
+| 7, and the send makes its count or a note untrue (a pass raises N; a close adds a closed check to "Закрытых проверок: N" or adds that note), including a pass that makes the lesson passed; not S3 (next row) | passed, or failed and closing | P7: the status line is emptied silently (nothing is set in its place, so nothing is announced and no text gap applies); "Открыть результаты" stays, because the rows it opens now show the quiz's new state; "Проверить" and its reason unchanged, except the quiz-open reason, which "Проверки завершены" replaces silently (an S12 lesson whose added quiz passes or closes, `checks.md` "Nothing to run"); no control is removed, so focus is on the result block when the learner is not away and stays where it was when away. The re-read baseline (`checks.md`, "Baseline of a re-read") is unchanged, because no run ended (it names runs only; a quiz attempt record never enters it, item 11 of "Requirements for #36"): a later re-read that finds the same run sets nothing, one that finds a newer run shows its end text | the reload shows an empty line without "Открыть результаты" (B1); neither state is false |
 | any, no run going, and the send leaves nothing for "Проверить" to run with the lesson finished (S3: the server now reports the lesson "Не пройден", no counted check open and at least one closed, `checks.md` "Nothing to run"; the send is the quiz's pass or close; a "Пройден" lesson whose added quiz closes is not S3 and keeps "Проверить", #147) | passed, or failed and closing | P8: the status line is empty (emptied silently if it held a text); "Проверить" becomes `aria-disabled` with the R1 reason "Проверки завершены", silently (read when the learner reaches it); "Открыть результаты" is shown after it (kept if it was there); "К окружению" and "Переподключиться" go if shown, as in #69's B10. Focus: on the result block when the learner is not away; when away, it stays where it was, unless it was on "К окружению" or "Переподключиться" (the check bar is away while the Квиз panel is not shown), which P8 removes: then it moves to "Проверить", now `aria-disabled` "Проверки завершены" (`ia.md` R2, "Focus after a background change", as #69's B10). The outcome is announced once, by the result block's lesson line when the result block takes focus; when the learner is away, by the quiz notice instead (P9, "Quiz notice (P9)") | the reload renders summary 6 in the line, not announced on load (B2), with the same controls; only the unannounced text differs |
 | any, and the send is refused because the quiz changed in another browser tab | refused; the page re-reads and shows the quiz's current state | by that current state, as if the change were this page's own, the first branch that holds: the line already at 5 or 6 and matching the current lesson status (next row): unchanged, text and controls as the run end or #69's B10 left them, and since the lesson status has not changed since the page last read it ("Lesson outcome after a send"), neither the refusal result block nor the notice carries a lesson line (the notice is row 3 or 6 text); the quiz still open: nothing changed for the bar (the rows of a failed attempt that does not close it: unchanged); the quiz now passed or closed and summary 7 untrue: P7 (line emptied silently, "Открыть результаты" stays); the quiz now passed or closed and the lesson in S3: P8 (empty line, "Проверить" `aria-disabled` "Проверки завершены", "Открыть результаты"; focus on a removed "К окружению" or "Переподключиться" moves to "Проверить", as in the P8 row). A lesson outcome that changed since the page last read it is announced once, by the refusal result block's lesson line or by notice rows 4, 5 or 7 when away; a refusal answered during a run is said again by the run's end text (row "1, 2 or 3", accepted) | as the matching row above; for the line at 5 or 6, as before the send |
 | 5 in its first form ("Урок пройден") or 6, set by a run end on this page view or by #69's re-read when the browser tab became visible (`checks.md` B9, B10) while the quiz panel kept its earlier state (the panel does not re-read on its own, Error states); the second form "Урок пройден. Пройдено: N из M" is the P7 row (`ia.md` FU28) | refused only: the first form of summary 5 means every counted check is passed, so the quiz is passed, and summary 6 means the server reports the lesson "Не пройден", no counted check open and at least one closed (S3), so the quiz is passed or closed too; a send from a panel that still shows the quiz open is refused | the refused row above, branch "line already at 5 or 6": unchanged, no lesson line anywhere. The line always matches the current status, because a passed lesson stays passed (S1) and a closed check stays closed; the branch is stated so the app has one rule | as before the send: the send changes nothing in the bar |
@@ -339,7 +407,11 @@ Decided for the notes of summary 7, which a later run's end text carries:
   header and in the quiz check row meta.
 - "Проверок со сбоем: N" counts the checks of the run, never the quiz (it is never in a run).
 
-A lesson whose every `command` check is closed while its quiz is open is FU8 (Seams below). A lesson that a
+A lesson "В процессе" with no check left for a run while its quiz is open is the third case of `checks.md`
+"Nothing to run" (#134): "Проверить" `aria-disabled`
+"Все проверки, кроме квиза, завершены" and summary 7 from page load. A send that passes or closes the quiz there finishes the lesson, in
+S3 (P8) or, by a pass with every other counted check passed, in S12 (next sentence); either way
+"Проверки завершены" replaces the quiz-open reason, silently. A lesson that a
 quiz pass makes passed while its other counted checks are passed and all spend tokens reaches "nothing to
 run" too (S12, from #37 / #39: a passed lesson for which a run would include no check); P8's rule applies to it the same way (empty line, "Проверки завершены", "Открыть результаты"; a reload
 renders summary 5), and it does not exist before #37.
@@ -482,6 +554,8 @@ bar of C of Q marked at K, `aria-hidden="true"`, because the line says every num
    warning (`<span data-tone="warning">` with a leading warning `.status-icon`, words not muted), because one
    string has one look wherever it shows. While the quiz is open (#517), then the timer (QV1, only with a
    declared limit) and the progress line "Отвечено D из Q" with its bar ("Views and navigation (#517)").
+   Then, on question 1's view while attempt 1 is open, the quiz rules note (`p.field-description`, "Quiz rules
+   note"), still inside the intro, before the result block (item 4).
 4. The result block, only after a send or on a return visit with a result: an Alert used as a focusable
    message (`design/system/README.md` Alert: `role="group" tabindex="-1" aria-labelledby` the title,
    `aria-describedby` the lines). Never `role="alert"`: the app's `Alert` renders `role="alert"` by default
@@ -1217,7 +1291,7 @@ the issue named.
      attempt number) writes none; a send repeated with the same client attempt id returns the recorded
      result and writes none, so one client attempt id has at most one record.
    - C and Q per result. C and Q of that send are stored with its result (for example as fields of
-     `check_results.details` beside the answers of item 7, Q as the quiz stood at that send), and the
+     `check_results.details` beside the answers of item 7, Q as the quiz stood at that send), and from #723 the
      history read serves a quiz result as its status and C and Q only: never `details`, the answers, the
      verdicts or `correct` (item 1).
    - Run-only fields (#34, which serves the check-state read). `latestFinishedAttempt` and
@@ -1225,7 +1299,8 @@ the issue named.
      quiz send never changes the run baseline (`checks.md` "Baseline of a re-read"), never makes a re-read
      B8, B9 or B10, never sets a run's end text and never attaches; a visibility re-read that finds only a
      quiz change is `checks.md` B27 (P7 or P8, silent).
-   - History read (#35). The check-state read serves `latestAttemptRecordId`, the newest finished record of
+   - History read (#723; #713 builds #35's history without quiz records, `progress.md` F19, "As #713 builds
+     F19"). The check-state read serves `latestAttemptRecordId`, the newest finished record of
      the lesson of either kind (`progress.md` F19 Loading, "History baseline"); the check-state re-read after
      an answered or refused send, and every visibility re-read, read the history in the same server read;
      the history lists quiz attempt records with the runs, numbered "№ N" (`progress.md` A72-10).
@@ -1233,12 +1308,12 @@ the issue named.
    - Mentor review (#37). A mentor review asked for by "Разобрать с ментором" in the closed quiz block (F15.6) is
      stored with the quiz attempt record of the closing send as its `attempt_id` and the quiz check as its
      `check_id`, so the history shows it in that record's panel (`progress.md` F19.2).
-   - Tests: two answered sends in one page view give two records and two history rows; a refusal and a
+   - Tests: two answered sends in one page view give two records and, from #723, two history rows; a refusal and a
      repeated client attempt id add none; after a send the next visibility re-read sets no text in the
      status line and shows no run's end (B11 or B27, never B9); a send in another browser tab followed by a
-     visibility re-read sets no status line text, applies P7 or P8 silently, and from #35 shows the new
-     history row in the same render as the changed quiz check row; the history response for a quiz result
-     holds C and Q and no `details`.
+     visibility re-read sets no status line text, applies P7 or P8 silently, and from #723 shows the new
+     history row in the same render as the changed quiz check row; from #723 the history response for a quiz
+     result holds C and Q and no `details`.
 12. Code blocks in the quiz (from #136): a fenced block in a prompt and in an explanation renders as a `pre`
    of the `.code-block` composition without its header, so neither has "Копировать" ("Question block");
    both use FU17's component (`ia.md` "Open follow-ups"), named "Код к вопросу" in a prompt and "Блок кода"
@@ -1268,14 +1343,15 @@ phase's, built against main after #69 merges (Stepan's decision for round 4), no
 
 Each item is a line the merge or the author phase's rebase must change; none is mechanical. "main" below
 is main at e469b09 (#69 merged), before this branch's merge; the merge of e469b09 applied every item
-except FU8's and the author phase's.
+except the third case of "Nothing to run", which #134 closed (below), and the author phase's.
 
 - `checks.md` "Status of one check" picks "Не запускалась" when nothing else holds; for the quiz check row
   that word is "Ответы не отправлялись" (above). One sentence in `checks.md` pointing here is needed when
   #69 has merged.
-- "Nothing to run" in `checks.md` covers S3 and S12. A lesson whose `command` checks are all closed while
-  its quiz is open has nothing for "Проверить" to run and is neither case: "Проверки завершены" would be
-  false there. Owner: the checks design (follow-up in `ia.md`, FU8).
+- "Nothing to run" in `checks.md` covered S3 and S12. A lesson whose `command` checks are all closed while
+  its quiz is open has nothing for "Проверить" to run and was neither case. Closed by #134: it
+  is the third case of `checks.md` "Nothing to run", with its own reason
+  "Все проверки, кроме квиза, завершены".
 - The check bar after a quiz send ("Check bar after a quiz send" above) reads `checks.md` "Check bar status
   line", "Run composition" and the re-read rows B8-B11 of "Background changes and focus" of #69 (also used by
   "changed since the page last read it", "Lesson outcome after a send"), and departs from two of its statements: "Открыть результаты" is shown

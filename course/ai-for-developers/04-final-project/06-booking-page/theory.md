@@ -106,11 +106,42 @@ component within the Nuxt environment". Клиент в тесте подмен�
 запрошено. Среду Nuxt выбирают глобы проекта vitest: "Use your projects' `include` globs to choose
 the environment for a test file".
 
-**E2E на Playwright** проверка не запускает: в образе нет браузера. Вы запускаете их у себя:
-`npx playwright install chromium` (браузер ставится отдельно, "You can also install specific
-browsers by providing an argument"), потом `npx playwright test`. Бэкенд для них запускается с
-тестовыми переменными, например `CALENDAR_NOW=2026-03-01T08:00:00Z`, чтобы весенний перевод часов
-попал в окно бронирования.
+**Сквозные сценарии без браузера.** Браузера в рабочем окружении нет, и поставить его нельзя.
+"Each version of Playwright needs specific versions of browser binaries to operate", и скачиваются
+они отдельно: "By default, Playwright downloads browsers from Microsoft's CDN". На
+`@playwright/test` 1.64.1 это cdn.playwright.dev, а сеть рабочего окружения открыта только до
+registry.npmjs.org и двух адресов Anthropic: API модели (api.anthropic.com) и входа агента
+(platform.claude.com), поэтому `npx playwright install chromium` падает с "Download
+failure".
+
+Выход: сценарии на фикстуре `request`. Документация Playwright: "Sometimes you may want to
+send requests to the server directly from Node.js without loading a page and running js code in
+it", и для этого "Playwright Test comes with the built-in `request` fixture that respects
+configuration options like `baseURL`". Такой сценарий идёт через всё настоящее, кроме браузера:
+ваш бэкенд, собранный сервер Nuxt и его прокси `/api/`. Он получает HTML страницы, как его отдал
+сервер, берёт из него слоты, шлёт запросы через `/api/` и проверяет ответы и страницу после них.
+Маленький пример, `baseURL` задан в `playwright.config.ts` (`use: { baseURL: 'http://127.0.0.1:3000' }`):
+
+```ts
+import { expect, test } from '@playwright/test'
+
+test('the page server proxies the event types', async ({ request }) => {
+  const response = await request.get('/api/event-types')
+  expect(response.status()).toBe(200)
+  expect(Array.isArray((await response.json()).items)).toBe(true)
+})
+```
+
+Что браузер для `request` не нужен, документация словами не говорит. Курс проверил это на
+1.64.1: тест только с `request` проходит без установленного браузера. Тест с фикстурой `page`
+падает с "browserType.launch: Executable doesn't exist at ...", и `context` с `browser` тоже
+объекты браузера. Это ожидаемо, а не сломанное окружение: такой тест здесь не запустить.
+
+Чего сценарии на `request` не видят: клики, форму, текст подтверждения и текст про занятый слот в
+браузере. Это остаётся компонентному тесту: он монтирует форму, подменяет ответ `POST /bookings`
+(201 или 409) и проверяет, что показано. Бэкенд для сценариев запускается с тестовыми переменными,
+например `CALENDAR_NOW=2026-03-01T08:00:00Z`, чтобы весенний перевод часов попал в окно
+бронирования.
 
 > **Nuxt для Vue-разработчика.**
 > - **Страницы из файлов.** `app/pages/book/[eventTypeId].vue` это маршрут `/book/:eventTypeId`:
@@ -138,9 +169,11 @@ browsers by providing an argument"), потом `npx playwright test`. Бэке�
 - Слоты рисуются только в браузере (`onMounted`, `ssr: false`): в HTML от сервера их нет.
 - `schema.d.ts` поправлен руками или сгенерирован другой версией `openapi-typescript`.
 - Компонентный тест ходит в настоящий бэкенд: без него он падает или пропускается.
+- Сценарий на фикстуре `page`: в рабочем окружении он не запустится, браузера нет.
 
 ## Что делать в практике
 
 `npm ci` в `frontend/`, потом `make gen` и клиент, потом страница со слотами и её проверка на
-собранном сервере, потом прокси, форма с 409, компонентный тест и E2E у себя. Правила проверок,
+собранном сервере, потом прокси, форма с 409, компонентный тест и сценарии Playwright на `request` в рабочем
+окружении. Правила проверок,
 адрес страницы и окружение описаны в задании.

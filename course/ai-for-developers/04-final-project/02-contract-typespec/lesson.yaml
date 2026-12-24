@@ -38,9 +38,9 @@ sources:
   - title: "RFC 9457: Problem Details for HTTP APIs"
     url: https://www.rfc-editor.org/rfc/rfc9457.html
     checkedAt: "2026-11-04"
-  - title: "draft-ietf-httpapi-idempotency-key-header-08 (2026-10-22), разделы 2.1, 2.2, 2.7"
-    url: https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header-08
-    checkedAt: "2026-11-04"
+  - title: "draft-ietf-httpapi-idempotency-key-header-09 (2026-11-21), разделы 2.1, 2.2, 2.7"
+    url: https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header-09
+    checkedAt: "2026-12-23"
   - title: "RFC 9651: Structured Field Values for HTTP, раздел 3.3.3 (Strings)"
     url: https://www.rfc-editor.org/rfc/rfc9651.html
     checkedAt: "2026-11-04"

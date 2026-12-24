@@ -56,6 +56,7 @@ function checkReads(db: TestDatabase, registry: CheckRunRegistry): CountedReads 
       calls.attempt += 1;
       return readAttempt(db.db, target, { live: registry });
     },
+    readHistory: () => Promise.reject(new Error("not read here")),
     log: () => undefined,
   });
   return { reads, calls };

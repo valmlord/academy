@@ -27,6 +27,7 @@ import {
   parseIdleWarningDetail,
 } from "@/lib/environment/idle";
 import { signInPath } from "@/lib/next-path";
+import { asksAlertReset, SESSION_ALERT_SET_EVENT } from "@/lib/session-expiry";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 
 const SESSION_ENDPOINT = "/api/auth/get-session";
@@ -44,7 +45,9 @@ const HEADING_ID = "notifications-heading";
 // useSearchParams; lesson AC17).
 //
 // The lesson terminal dispatches `academy:session-expired` when an action answers unauthenticated (#32 design
-// 3.6): the same alert, because the session is gone on the server.
+// 3.6): the same alert, because the session is gone on the server. A press report on the same event
+// sets a shown alert again (`lib/session-expiry.ts`). Every set of the alert's text dispatches
+// `academy:session-alert-set`, from which the environment panel counts its status text gap.
 //
 // The environment panel's idle watcher dispatches `academy:idle-warning` and `academy:idle-cleared` (#106 design
 // 5): the warning is an Alert inside the status container, and focus follows acceptance.md AC30 and ia.md R2
@@ -55,6 +58,7 @@ const HEADING_ID = "notifications-heading";
 // focus, because the arriving page owns it.
 export function Notifications(): ReactElement {
   const [isSessionGone, setIsSessionGone] = useState(false);
+  const [isAlertTitleEmptied, setIsAlertTitleEmptied] = useState(false);
   const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
   const [stopLineHref, setStopLineHref] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -62,6 +66,7 @@ export function Notifications(): ReactElement {
   const stopLinkRef = useRef<HTMLAnchorElement>(null);
   const isStopLinkFocusDueRef = useRef(false);
   const entryRef = useRef<Entry | null>(null);
+  const isAlertResetPendingRef = useRef(false);
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -76,10 +81,45 @@ export function Notifications(): ReactElement {
   }, []);
 
   useEffect(() => {
-    const onSessionExpired = (): void => setIsSessionGone(true);
+    const onSessionExpired = (event: Event): void => {
+      setIsSessionGone(true);
+      if (!asksAlertReset(event instanceof CustomEvent ? event.detail : null)) return;
+      // A report while a re-set waits for its frame is that re-set (ia.md R2).
+      if (isAlertResetPendingRef.current) return;
+      isAlertResetPendingRef.current = true;
+      setIsAlertTitleEmptied(true);
+    };
     window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
   }, []);
+
+  // ia.md R2 "A press answered 401": the same text set again at least one rendered frame after the
+  // emptied title was committed. A frame callback runs before that frame's paint, so the text comes
+  // back from the second one. The pending flag clears only once the restored text is committed: a
+  // report between the second callback and that commit would otherwise batch back to an emptied
+  // state equal to the committed one, and React would leave the title empty.
+  useEffect(() => {
+    if (!isAlertTitleEmptied) {
+      isAlertResetPendingRef.current = false;
+      return;
+    }
+    let secondFrame = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => setIsAlertTitleEmptied(false));
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, [isAlertTitleEmptied]);
+
+  // Tells the environment panel when the alert's text is in the DOM: its first show and the set after an
+  // emptied title (ia.md R2 "Two live texts"). A passive effect runs after that commit, so a gap counted from the
+  // event is never shorter than one counted from the text.
+  const isAlertTextSet = isSessionGone && !isAlertTitleEmptied;
+  useEffect(() => {
+    if (isAlertTextSet) window.dispatchEvent(new Event(SESSION_ALERT_SET_EVENT));
+  }, [isAlertTextSet]);
 
   // The entry into the wrapper (#106 design R8-1): where focus was when focus or a press entered it, so the
   // continue-working button can return there. Both listeners clear it for anything outside, record it from
@@ -219,7 +259,7 @@ export function Notifications(): ReactElement {
           // Not a live alert of its own: the container is the one live element (R2).
           <Alert variant="destructive" role={undefined}>
             <CircleXIcon aria-hidden />
-            <AlertTitle>{sessionExpiredMessage}</AlertTitle>
+            <AlertTitle>{isAlertTitleEmptied ? null : sessionExpiredMessage}</AlertTitle>
             <div className="col-start-2 mt-2">
               <Button asChild size="sm">
                 <a href={signInAgainHref}>{signInAgainLabel}</a>

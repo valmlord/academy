@@ -1,5 +1,6 @@
 "use server";
 
+import { isAccountDeletionStarted } from "@/lib/account/deletion-record";
 import { getDb } from "@/lib/auth";
 import { launchCheckRun } from "@/lib/check-run/driver";
 import { getCheckRunRegistry } from "@/lib/check-run/process-registry";
@@ -7,6 +8,7 @@ import {
   type AttemptResult,
   type CheckStateResult,
   createCheckReads,
+  type HistoryResult,
   lookupCheckTarget,
 } from "@/lib/check-run/reads";
 import {
@@ -15,7 +17,12 @@ import {
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
 import { getCourseById, getQuizFile } from "@/lib/course/server";
-import { readAttempt, readCheckState } from "@/lib/progress/check-state";
+import {
+  readAttempt,
+  readAttemptHistory,
+  readCheckState,
+  readPracticeLocked,
+} from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -40,7 +47,8 @@ import {
 import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/maintenance";
 import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
-// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, check start and quiz send. Each
+// The lesson page's environment actions (#32 design 3.3 layer 1), check reads, attempt history read,
+// check start and quiz send. Each
 // passes the data access layer's session read in, which the logic calls first; the arguments are
 // typed unknown because a browser can send anything.
 
@@ -54,6 +62,8 @@ const environment = createEnvironmentActions({
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
+  readPracticeLocked: (target) => readPracticeLocked(getDb(), target),
+  readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 
 // The registry is the live source, so a running check shows as running; results still come only from
@@ -63,6 +73,7 @@ const checkReads = createCheckReads({
     lookupCheckTarget(getCourseById, userId, courseId, lessonId),
   readState: (target) => readCheckState(getDb(), target, { live: getCheckRunRegistry() }),
   readAttempt: (target) => readAttempt(getDb(), target, { live: getCheckRunRegistry() }),
+  readHistory: (target) => readAttemptHistory(getDb(), target),
   log: (line) => console.error(line),
 });
 
@@ -74,6 +85,7 @@ const checkStart = createCheckStartAction({
   capturePort: workspaceTranscriptCapturePort,
   launch: launchCheckRun,
   log: (line) => console.error(line),
+  readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 
 const quizDeps = {
@@ -158,6 +170,13 @@ export async function readCheckAttempt(
   attemptId: unknown,
 ): Promise<AttemptResult> {
   return checkReads.readAttempt(() => getSession(), courseId, lessonId, attemptId);
+}
+
+export async function readLessonAttemptHistory(
+  courseId: unknown,
+  lessonId: unknown,
+): Promise<HistoryResult> {
+  return checkReads.readAttemptHistory(() => getSession(), courseId, lessonId);
 }
 
 export async function startLessonCheck(

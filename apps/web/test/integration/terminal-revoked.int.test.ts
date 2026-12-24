@@ -71,6 +71,8 @@ describe("I-revoked", () => {
       log: () => {},
       sleep: NO_SLEEP,
       decideMaintenance: PROCEED_GUARD,
+      readPracticeLocked: async () => false,
+      readDeletionStarted: async () => false,
     });
 
     const first = await actions.openTerminal(readSession, FIXTURE_COURSE_ID, LESSON);

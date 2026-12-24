@@ -118,8 +118,8 @@ Summarizer:
 | `subtype: "error_max_budget_usd"` | не 0 | `budget` |
 | `subtype: "error_max_turns"` | не 0 | `failed` |
 | `subtype: "error_during_execution"` | не 0 | `failed` |
-| ошибка аутентификации: `subtype: "success"`, `is_error: true`, в `result` текст `Failed to authenticate: ...` | не 0 | `failed` |
-| сообщения `result` нет вовсе (CLI отказался запускаться) | не 0 | `failed` |
+| ошибка аутентификации: `subtype: "success"`, `is_error: true`, в `result` текст ошибки входа, например `Failed to authenticate: ...` или `Invalid API key ...` | не 0 | `failed` |
+| сообщения `result` нет вовсе (CLI отказался запускаться) | обычно не 0, в 2.1.311 бывает и 0 | `failed` |
 
 `result` у `RoleCallError` это разобранное сообщение `result`, если вызов его напечатал, иначе `None`.
 
