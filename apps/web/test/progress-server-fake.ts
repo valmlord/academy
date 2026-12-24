@@ -1,14 +1,20 @@
 import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
+import type { CheckMarksRead } from "@/lib/progress/check-marks";
 import { type MentorRemarksRead, NO_MENTOR_REMARKS } from "@/lib/progress/mentor-remarks";
 import type * as progressServer from "@/lib/progress/server";
 import type { ProgressRead } from "@/lib/progress/stored-progress";
 
-// `@/lib/progress/server` for page tests, minus server-only and the database: getStoredProgress and
-// getMentorRemarks answer the reads the test set. A test mocks the module with
+// `@/lib/progress/server` for page tests, minus server-only and the database: getStoredProgress,
+// getCheckMarks and getMentorRemarks answer the reads the test set. A test mocks the module with
 // `vi.mock("@/lib/progress/server", async () => (await import("@/test/progress-server-fake")).progressServerFake)`;
-// a test that sets a read puts FIRST_RUN_PROGRESS and NO_MENTOR_REMARKS back in afterEach.
+// a test that sets a read puts FIRST_RUN_PROGRESS, NO_CHECK_MARKS and NO_MENTOR_REMARKS back in
+// afterEach.
+
+/** A read that found no passed and no closed check. */
+export const NO_CHECK_MARKS: CheckMarksRead = { kind: "read", marks: new Map() };
 
 let current: ProgressRead = FIRST_RUN_PROGRESS;
+let currentMarks: CheckMarksRead = NO_CHECK_MARKS;
 let currentRemarks: MentorRemarksRead = NO_MENTOR_REMARKS;
 
 export interface MentorRemarksCall {
@@ -20,6 +26,10 @@ let remarksCalls: MentorRemarksCall[] = [];
 
 export function useStoredProgress(progress: ProgressRead): void {
   current = progress;
+}
+
+export function useCheckMarks(read: CheckMarksRead): void {
+  currentMarks = read;
 }
 
 /** Sets the remarks read and forgets the calls recorded so far. */
@@ -35,6 +45,7 @@ export function mentorRemarksCalls(): readonly MentorRemarksCall[] {
 
 export const progressServerFake: typeof progressServer = {
   getStoredProgress: async () => current,
+  getCheckMarks: async () => currentMarks,
   getMentorRemarks: async (userId, courses) => {
     remarksCalls.push({
       userId,
