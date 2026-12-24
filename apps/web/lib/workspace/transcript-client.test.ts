@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { channel } from "node:diagnostics_channel";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -169,17 +170,31 @@ describe("transcript capture client (U-tc)", () => {
   );
 
   it.each([
-    { id: 4, held: "the service does not answer", answer: () => {} },
+    { id: 4, held: "the service does not answer", answer: () => {}, isHeldByClient: false },
     {
       id: 5,
       held: "a 200 keeps its body back",
       answer: (response: ServerResponse) => response.writeHead(200).flushHeaders(),
+      isHeldByClient: true,
     },
   ])("U-tc-$id times out when $held, and closes the socket", async (row) => {
-    const served = await serve(row.answer);
+    // The bound expires when the row is held, not after 200 ms: under a loop stall a timer armed
+    // before req.end() fired before the server accepted, so the row tested neither hold (#745).
+    const bound = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(bound.signal);
+    // A macrotask later, so the client already waits on what the row holds back.
+    const expire = (): void => void setImmediate(() => bound.abort());
+    const responded = channel("http.client.response.finish");
+    if (row.isHeldByClient) responded.subscribe(expire);
+    const served = await serve((response) => {
+      row.answer(response);
+      if (!row.isHeldByClient) expire();
+    });
 
     const answer = await capture(served.baseUrl, { timeoutMs: 200 });
+    responded.unsubscribe(expire);
 
+    expect(timeout).toHaveBeenCalledWith(200);
     expect(answer).toEqual(fault("timeout"));
     await expectClosed(served);
     expectSilent();
