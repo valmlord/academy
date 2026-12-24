@@ -343,23 +343,10 @@ export function quizReviewAllLabel(total: number): string {
   return `Все вопросы: ${total}`;
 }
 export const quizAnswerAndExplanationLabel = "Ответ и пояснение";
-// design/flows/quiz.md "Quiz check row in Проверки".
-export const quizNotSentWord = "Ответы не отправлялись";
 
 // design/pages/lesson/acceptance.md, Copy "check-state error (Проверки; #406)": the title of the
 // checks panel's Alert after a load that could not read the check state (B28).
 export const checkStateErrorTitle = "Не удалось загрузить результаты проверок";
-
-// design/pages/lesson/acceptance.md, Copy "one-pane switch label", "one-pane switch tabs" and "switch suffix
-// (hidden)": the switch shown in each pane below 64rem, and the hidden word after "Окружение".
-export const paneSwitchLabel = "Область";
-export const lessonPaneTabLabel = "Урок";
-export const environmentPaneTabLabel = "Окружение";
-export const environmentStoppedSuffix = "остановлено";
-
-// design/pages/lesson/acceptance.md, Copy "split handle name" and "split handle tooltip".
-export const splitHandleLabel = "Граница панелей";
-export const splitHandleTooltip = "Перетащите или щёлкните, чтобы сменить ширину";
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
 export const tableOfContentsHeading = "Содержание";
@@ -448,10 +435,6 @@ export const terminalTabLabel = "Терминал 1";
 export const secondTerminalTabLabel = "Терминал 2";
 export const terminalName = "Терминал 1";
 
-// design/pages/lesson/acceptance.md, Copy "key hint" and "key hint, macOS".
-export const regionKeyHint = "F6 или Ctrl+Shift+. (клавиша Ю): следующая область";
-export const regionKeyHintMac = "F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область";
-
 // Practice workspace: design/pages/lesson-practice/acceptance.md, Copy.
 export const filesHeading = "Файлы";
 export const newFileLabel = "Новый файл";
@@ -536,16 +519,8 @@ export const reconnectLabel = "Переподключиться";
 export const openNewSessionLabel = "Открыть новый сеанс";
 export const startAgainLabel = "Запустить снова";
 
-// design/flows/ia.md, vocabulary "page region" and page copy "lesson, accessible names (#69)";
-// design/pages/lesson/acceptance.md, Copy "region headings (hidden)": the check bar's hidden
-// heading.
-export const checkRegionHeading = "Проверка";
-
-// design/flows/ia.md, table "Action labels": "run the checks", "open the results", "move focus to
-// the environment"; design/pages/lesson/acceptance.md, Copy "check bar".
+// design/flows/ia.md, table "Action labels": "run the checks"; design/pages/lesson/acceptance.md, Copy "check bar".
 export const runChecksLabel = "Проверить";
-export const openResultsLabel = "Открыть результаты";
-export const toEnvironmentLabel = "К окружению";
 
 // design/flows/ia.md, closed set "disabled reason"; design/pages/lesson/acceptance.md, Copy
 // "disabled reasons" (the eighth is environmentNotRunningReason above).

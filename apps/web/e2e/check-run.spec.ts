@@ -20,13 +20,13 @@ import {
   checksTabLabel,
   failedAttemptsCounter,
   lessonPassedStatus,
-  openResultsLabel,
+  lessonTabsLabel,
   reconnectLabel,
   sessionExpiredMessage,
   signInAgainFirstReason,
   signInAgainLabel,
   startEnvironmentFirstReason,
-  toEnvironmentLabel,
+  taskTabLabel,
   waitForCheckReason,
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
@@ -38,7 +38,7 @@ import {
   answerNextStart,
   CHECK_RUN_TIMEOUT_MS,
   CHECK_STREAM_URL,
-  checkRegion,
+  checkPanel,
   countCheckStateReads,
   expectCheckListInsideWindow,
   expectRunButtonHitAtEverySize,
@@ -79,7 +79,7 @@ import {
 // on a disposable stack. It runs as a fresh user per worker whose quiz it passes first, because its last test passes
 // the lesson, so a second run on the same stack meets new users and is safe. The visibility tests
 // override `document.hidden` and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
-// The check bar state tests (#467) also move the work dir of the lesson's workspace away and back, close the page's
+// The check run state tests (#467) also move the work dir of the lesson's workspace away and back, close the page's
 // terminal socket, and answer one start with the maintenance refusal.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
@@ -92,7 +92,7 @@ test.setTimeout(240_000);
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const { checkRun: lesson } = await terminalLessons();
-// The lesson also has a quiz row since #36; the run's row is the command check's.
+// The one check a run of this lesson takes: its quiz has a step of its own and no row.
 const commandCheckId = await commandCheckIdOf(lesson.view.id);
 
 async function commandCheckIdOf(lessonId: string): Promise<string> {
@@ -158,16 +158,15 @@ interface CheckRow {
   panel: Locator;
 }
 
-/** Opens the checks tab with the results button and finds the row of the lesson's command check. */
-async function showCheckRow(page: Page): Promise<CheckRow> {
-  await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
+/** The row of the lesson's command check in the output tab, which the start of the run opened. */
+async function shownCheckRow(page: Page): Promise<CheckRow> {
   const rowSelector = `[data-check-row='${commandCheckId}']`;
   const row = page.locator(rowSelector);
   await expect(row).toBeVisible();
   return { row, panel: page.locator(`${rowSelector} + div`) };
 }
 
-test("E-check-fail: a failing run ends with its count, the results button and a next run (AC7, AC13)", async ({
+test("E-check-fail: a failing run ends with its count, its opened row and a next run (AC7, AC13)", async ({
   page,
 }) => {
   await openCheckLesson(page, lesson);
@@ -177,11 +176,10 @@ test("E-check-fail: a failing run ends with its count, the results button and a 
 
   expect(await shownTextValues(page)).toEqual([checkRunningStatus, FAILED_RUN_TEXT]);
   await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
-  await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
   await expectRunButtonHitAtEverySize(page, "after a failing run");
 
   await page.setViewportSize({ width: 320, height: 500 });
-  const { row, panel } = await showCheckRow(page);
+  const { row, panel } = await shownCheckRow(page);
   // The failure opened the row by itself (AC132).
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await expect(panel).toBeVisible();
@@ -262,7 +260,7 @@ test("E-check-gave-up: a tab that lost its result finds it when shown and keeps 
   await expectRunButtonHitAtEverySize(page, "the result lost");
   const [streamUrl] = streams.urls;
   if (streamUrl === undefined) throw new Error("the page opened no result stream");
-  const reconnect = checkRegion(page).getByRole("button", { name: reconnectLabel });
+  const reconnect = checkPanel(page).getByRole("button", { name: reconnectLabel });
   // Focused, not clicked: a click moves focus by itself (B16) and would prove nothing.
   await reconnect.focus();
   await expect(reconnect).toBeFocused();
@@ -294,9 +292,10 @@ test("E-check-no-cookie: a press after the session cookie is gone reads as a los
     sessionExpiredMessage,
     { timeout: ACTION_TIMEOUT_MS },
   );
+  // The press opened the output tab, so the way back leads there.
   await expect(page.getByRole("link", { name: signInAgainLabel })).toHaveAttribute(
     "href",
-    `/sign-in?next=${encodeURIComponent(pathOf(lesson))}`,
+    `/sign-in?next=${encodeURIComponent(`${pathOf(lesson)}?tab=checks`)}`,
   );
   await expect(runButton(page)).toHaveAccessibleDescription(signInAgainFirstReason);
 });
@@ -321,7 +320,7 @@ test("E-check-reconnecting: the run button stays in view while the page reconnec
   await expect(statusLine(page)).toHaveText(checkStreamFailedStatus, {
     timeout: ACTION_TIMEOUT_MS,
   });
-  const reconnect = checkRegion(page).getByRole("button", { name: reconnectLabel });
+  const reconnect = checkPanel(page).getByRole("button", { name: reconnectLabel });
   await expect(reconnect).toBeVisible();
   await streams.stop();
   await page.route(CHECK_STREAM_URL, (route) => route.fulfill({ status: 401 }));
@@ -346,7 +345,7 @@ test("E-check-reconnecting: the run button stays in view while the page reconnec
   await expectRunButtonHitAtEverySize(page, "a 401 in summary 3");
 });
 
-test("E-check-runner-error: a run whose work dir is gone ends as a runner error and keeps the selected tab, and a stopped environment after it offers the to-environment button (AC13, AC1, AC18)", async ({
+test("E-check-runner-error: a run whose work dir is gone ends as a runner error and keeps the tab opened during it, and a stopped environment after it blocks the next run with a reason (AC13, AC1, AC18)", async ({
   page,
 }) => {
   const routes: WebSocketRoute[] = [];
@@ -368,15 +367,19 @@ test("E-check-runner-error: a run whose work dir is gone ends as a runner error 
   expect(tabsBeforeRun.tabParam).toBe("task");
 
   await runButton(page).click();
+  await expect(checkPanel(page), "the start opens the output tab").toBeVisible();
+  await page
+    .getByRole("tablist", { name: lessonTabsLabel })
+    .getByRole("tab", { name: taskTabLabel, exact: true })
+    .click();
 
   await expect(statusLine(page)).toHaveText(checkRunnerErrorStatus, {
     timeout: CHECK_RUN_TIMEOUT_MS,
   });
   expect(
     await lessonTabState(page),
-    "the run button through a whole run keeps the selected tab and ?tab= (AC18)",
+    "the end of a run keeps the tab and ?tab= chosen during it (AC18)",
   ).toEqual(tabsBeforeRun);
-  await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
   // Before the size sweep: the terminal sends its resize 100 ms after the sweep restores the viewport, and the shell's
   // redraw on that resize can overwrite the output row of a command typed right after it.
   await expectOutputRow(
@@ -394,24 +397,13 @@ test("E-check-runner-error: a run whose work dir is gone ends as a runner error 
     throw new Error("no routed terminal socket");
   await pageSide.close({ code: CLOSE_CODE.environmentStopped });
   await serverSide.close();
-  const toEnvironment = checkRegion(page).getByRole("button", { name: toEnvironmentLabel });
-  await expect(toEnvironment).toBeVisible();
+  await expect(environmentRegion(page).locator("[data-status-action]")).toBeVisible();
   await expect(runButton(page)).toHaveAccessibleDescription(startEnvironmentFirstReason);
   await expect(statusLine(page)).toHaveText(checkRunnerErrorStatus);
-  await expectRunButtonHitAtEverySize(page, "the to-environment button after a run");
-  const tabsBeforeToEnvironment = await lessonTabState(page);
-  expect(tabsBeforeToEnvironment.tabParam).toBe("task");
-
-  await toEnvironment.click();
-
-  await expect(environmentRegion(page).locator("[data-status-action]")).toBeFocused();
-  expect(
-    await lessonTabState(page),
-    "the to-environment press keeps the selected tab and ?tab= (AC18)",
-  ).toEqual(tabsBeforeToEnvironment);
+  await expectRunButtonHitAtEverySize(page, "a stopped environment after a run");
 });
 
-test("E-check-maintenance: a press answered environment-maintenance shows summary 8 only and keeps the selected tab and the run button in view (AC13, AC1, AC18, B32)", async ({
+test("E-check-maintenance: a press answered environment-maintenance shows summary 8 only, in the output tab the press opened, and keeps the run button in view (AC13, AC1, AC18, B32)", async ({
   page,
 }) => {
   // The stub answers the start, so nothing here depends on when a restart's maintenance mark is released (#673). The
@@ -425,8 +417,7 @@ test("E-check-maintenance: a press answered environment-maintenance shows summar
   await waitForShell(page);
   await stub.settle();
   await recordStatusLine(page);
-  const tabs = await lessonTabState(page);
-  expect(tabs.tabParam).toBe("task");
+  expect((await lessonTabState(page)).tabParam).toBe("task");
   // Right before the click, which issues the start in the press, so the start is the first action after the arm.
   stub.arm();
 
@@ -449,11 +440,8 @@ test("E-check-maintenance: a press answered environment-maintenance shows summar
   });
   expect(await shownTextValues(page)).toEqual([checkMaintenanceStatus]);
   await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true");
-  await expect(checkRegion(page).getByRole("button", { name: openResultsLabel })).toBeVisible();
-  expect(
-    await lessonTabState(page),
-    "the run button press refused for maintenance keeps the selected tab and ?tab= (AC18)",
-  ).toEqual(tabs);
+  await expect(checkPanel(page).getByText(checkMaintenanceStatus, { exact: true })).toBeVisible();
+  expect((await lessonTabState(page)).tabParam, "the press opened the output tab").toBe("checks");
   await expectRunButtonHitAtEverySize(page, "summary 8, a start refused for maintenance");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -483,7 +471,7 @@ test("E-check-pass: the reference answers pass the command check", async ({ page
   expect(await shownTextValues(page)).toEqual([checkRunningStatus, lessonPassedStatus]);
   await expectRunButtonHitAtEverySize(page, "summary 5, the lesson passed");
   // Only here is a grader message certain: this test runs where python3 runs the grader.
-  const { row, panel } = await showCheckRow(page);
+  const { row, panel } = await shownCheckRow(page);
   // Earlier tests of this worker's user leave a result that is not a pass, which opened the row on load, and a
   // pass never closes it (AC132), while this test run alone can find it closed. The status line already shows the passed text, so
   // no further result can change the attribute after it is read.

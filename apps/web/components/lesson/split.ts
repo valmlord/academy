@@ -13,12 +13,6 @@ export interface SplitRange {
   max: number;
 }
 
-// A8: never below 25 % or above 75 %, whatever the width.
-const SPLIT_MIN_PERCENT = 25;
-const SPLIT_MAX_PERCENT = 75;
-// Both limits cross when the layout cannot hold two minimum panes; the split then stays even.
-const FALLBACK_PERCENT = 50;
-
 // proto.js `SPLIT_STEP`: one arrow key moves the split by 5 %.
 const KEY_STEP_PERCENT = 5;
 
@@ -27,32 +21,6 @@ const SHRINK_KEY: Record<SplitAxis, string> = { x: "ArrowLeft", y: "ArrowDown" }
 
 // lesson-environment.md:202: a press that moves less than 4 px is a click, not a drag.
 const CLICK_SLOP_PX = 4;
-
-/**
- * The limits for a layout `layoutWidthPx` wide: each pane keeps `paneMinPx` (20rem) beside the handle, and the
- * split stays within 25-75 %.
- */
-export function splitRange(
-  layoutWidthPx: number,
-  paneMinPx: number,
-  handleWidthPx: number,
-): SplitRange {
-  // When the widths are exact in binary (whole px or 1/64 px), multiplying by 100 before dividing leaves the
-  // division as the only rounding, so a bound that is exactly a whole percent (a pane keeping exactly 20rem)
-  // comes out as that whole number and rounding up or down cannot jump a percent. A fractional root font (17.6 px)
-  // or page zoom (90 %, 110 %) makes the widths inexact, and a bound within about 1e-13 of a whole percent can then
-  // still be off by one, as it could before. Dividing first gave 28.000000000000004 for 420 px of 1500 px, so the
-  // minimum became 29 (#156).
-  const min = Math.ceil(Math.max(SPLIT_MIN_PERCENT, (paneMinPx * 100) / layoutWidthPx));
-  const max = Math.floor(
-    Math.min(
-      SPLIT_MAX_PERCENT,
-      ((layoutWidthPx - handleWidthPx - paneMinPx) * 100) / layoutWidthPx,
-    ),
-  );
-  if (min > max) return { min: FALLBACK_PERCENT, max: FALLBACK_PERCENT };
-  return { min, max };
-}
 
 export function clampSplit(value: number, range: SplitRange): number {
   return Math.min(Math.max(value, range.min), range.max);

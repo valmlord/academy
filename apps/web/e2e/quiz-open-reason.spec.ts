@@ -9,16 +9,11 @@ import {
 } from "@academy/db";
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import {
-  environmentStartingReason,
-  openQuizLabel,
-  quizLeftStatus,
-  toEnvironmentLabel,
-} from "../lib/copy";
+import { environmentStartingReason, openQuizLabel, quizLeftStatus } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { checkRegion, runButton, statusLine } from "./check-run-page";
+import { checkPanel, runButton, statusLine } from "./check-run-page";
 import { repoCourse } from "./course";
 import {
   createConfirmedUser,
@@ -52,13 +47,15 @@ class QuizOpenSetupError extends Error {
 
 const { checkRun: lesson } = await terminalLessons();
 const practicePath = pathOf(lesson);
+// The link to the quiz stands in the output tab only.
+const outputTabPath = `${practicePath}?tab=checks`;
 const found = findLesson(await repoCourse(), lesson.view.id);
 if (found === undefined) throw new QuizOpenSetupError(`lesson ${lesson.view.id} is not visible`);
 const lessonChecks = found.node.lesson.checks;
 const runChecks = lessonChecks.filter((check) => check.kind !== "quiz");
 const quizzes = lessonChecks.filter((check) => check.kind === "quiz");
 const [runCheck] = runChecks;
-// The status lines below count two checks: one run check that can close and one quiz.
+// The status lines below count one check, the run check that can close; the quiz is what is left open.
 if (runChecks.length !== 1 || runCheck === undefined || quizzes.length !== 1) {
   throw new QuizOpenSetupError(
     `lesson ${lesson.view.id} needs exactly one run check and one quiz, has ${runChecks.length} run checks and ${quizzes.length} quizzes`,
@@ -73,8 +70,8 @@ if (runCheckLimit === undefined) {
 const closableRunCheck = { id: runCheck.id, kind: runCheck.kind, limit: runCheckLimit };
 
 const QUIZ_OPEN_REASON = "Все проверки, кроме квиза, завершены";
-const PASSED_LINE = "Урок пройден. Пройдено: 0 из 2. Закрытых проверок: 1";
-const IN_PROGRESS_LINE = "Пройдено: 0 из 2. Закрытых проверок: 1";
+const PASSED_LINE = "Урок пройден. Пройдено: 0 из 1. Закрытых проверок: 1";
+const IN_PROGRESS_LINE = "Пройдено: 0 из 1. Закрытых проверок: 1";
 // The failed run of the in-progress variant, back-dated so it never reads as a run going now.
 const RUN_STARTED_AGO_MS = 60_000;
 const RUN_FINISHED_AGO_MS = 30_000;
@@ -140,9 +137,6 @@ async function seedQuizOpen(email: string, variant: SeedVariant): Promise<void> 
 async function expectQuizOpenReason(page: Page): Promise<void> {
   await expect(runButton(page)).toHaveAttribute("aria-disabled", "true");
   await expect(runButton(page)).toHaveAccessibleDescription(QUIZ_OPEN_REASON);
-  await expect(
-    checkRegion(page).getByRole("button", { name: toEnvironmentLabel, exact: true }),
-  ).toHaveCount(0);
 }
 
 test.describe("server render", () => {
@@ -184,13 +178,13 @@ test.describe("server render", () => {
     const user = await createConfirmedUser(page, address);
     await storePassedRun(user.email, lesson);
 
-    const response = await page.goto(practicePath);
+    const response = await page.goto(outputTabPath);
 
-    expect(response?.status(), `status of ${practicePath}`).toBe(200);
+    expect(response?.status(), `status of ${outputTabPath}`).toBe(200);
     // The whole text of the live region, so the link is outside it.
     await expect(statusLine(page)).toHaveText(quizLeftStatus);
     await expect(
-      checkRegion(page).getByRole("link", { name: openQuizLabel, exact: true }),
+      checkPanel(page).getByRole("link", { name: openQuizLabel, exact: true }),
     ).toHaveAttribute("href", lessonStepPath(lesson.view.courseId, lesson.view.id, "quiz"));
     // Without JavaScript the environment never reports, so the button has its environment reason and not
     // the quiz one; that a running environment enables it is CB60's.
@@ -231,8 +225,13 @@ test.describe("shots", () => {
     const user = await createConfirmedUser(page, address);
     await seedQuizOpen(user.email, "passed");
 
-    await shootPractice(browser, context, SHOT_WIDTHS, "lesson/app-quiz-open", (shotPage) =>
-      expect(runButton(shotPage)).toHaveAccessibleDescription(QUIZ_OPEN_REASON),
+    await shootPractice(
+      browser,
+      context,
+      practicePath,
+      SHOT_WIDTHS,
+      "lesson/app-quiz-open",
+      (shotPage) => expect(runButton(shotPage)).toHaveAccessibleDescription(QUIZ_OPEN_REASON),
     );
   });
 
@@ -249,22 +248,24 @@ test.describe("shots", () => {
     await shootPractice(
       browser,
       context,
+      outputTabPath,
       QUIZ_LEFT_WIDTHS,
       "lesson-practice/app-quiz-left",
       async (shotPage) => {
         await expect(statusLine(shotPage)).toHaveText(quizLeftStatus);
         await expect(
-          checkRegion(shotPage).getByRole("link", { name: openQuizLabel, exact: true }),
+          checkPanel(shotPage).getByRole("link", { name: openQuizLabel, exact: true }),
         ).toBeVisible();
       },
     );
   });
 });
 
-/** Shoots the practice step of the user signed in to `context` once `isReady` holds, at every width and theme. */
+/** Shoots `target` for the user signed in to `context` once `isReady` holds, at every width and theme. */
 async function shootPractice(
   browser: Browser,
   context: BrowserContext,
+  target: string,
   widths: readonly number[],
   file: string,
   isReady: (page: Page) => Promise<void>,
@@ -283,7 +284,7 @@ async function shootPractice(
         const shotPage = await shotContext.newPage();
         await useOwnBucket(shotPage);
         trackLoadFailures(shotPage);
-        await shotPage.goto(practicePath);
+        await shotPage.goto(target);
         await waitForHydration(runButton(shotPage), "the run button hydrated before the shot");
         await isReady(shotPage);
         if (theme === "dark") {

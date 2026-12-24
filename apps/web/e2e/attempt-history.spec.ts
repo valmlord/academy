@@ -5,13 +5,7 @@ import { eq } from "drizzle-orm";
 import { findLesson } from "../lib/course/view";
 import type { DbTransaction } from "../lib/progress/facts";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import {
-  AC1_WIDTH,
-  ACTION_TIMEOUT_MS,
-  runButton,
-  setTabHidden,
-  TWO_PANES_MIN_WIDTH,
-} from "./check-run-page";
+import { AC1_WIDTH, ACTION_TIMEOUT_MS, runButton, setTabHidden } from "./check-run-page";
 import { repoCourse } from "./course";
 import {
   createConfirmedUser,
@@ -72,21 +66,19 @@ const NOT_PASSED_WORD = "Не пройдено";
 const FAILED_RUN_MESSAGE = "AH seeded message: the estimate of the second session is off";
 // Stored as a quiz answer; AH-1 asserts that the page does not carry it.
 const QUIZ_ANSWER_SENTINEL = "ah-quiz-answer-sentinel-713";
-// The quiz line of the seeded quiz record, whose details hold 0 correct of 1 question.
-const QUIZ_SCORE_TEXT = "Верно 0 из 1.";
 
 // A past year, so every date shows its year whatever year the run happens in. Local times are Vladivostok's.
-const RUN_1_STARTED_AT = "2025-03-14T15:30:00Z";
-const RUN_1_LOCAL = "15 марта 2025, 01:30";
+const FAILED_RUN_STARTED_AT = "2025-03-14T15:30:00Z";
+const FAILED_RUN_LOCAL = "15 марта 2025, 01:30";
 const QUIZ_SENT_AT = "2025-03-14T15:40:00Z";
-const QUIZ_LOCAL = "15 марта 2025, 01:40";
-const RUN_3_STARTED_AT = "2025-03-14T15:50:00Z";
-const RUN_3_LOCAL = "15 марта 2025, 01:50";
-const RUN_4_STARTED_AT = "2025-03-14T16:00:00Z";
-const RUN_4_LOCAL = "15 марта 2025, 02:00";
-// AH-3's quiz record, sent after every record seedHistory stores.
+const PLAIN_RUN_STARTED_AT = "2025-03-14T15:50:00Z";
+const PLAIN_RUN_LOCAL = "15 марта 2025, 01:50";
+const PASSED_RUN_STARTED_AT = "2025-03-14T16:00:00Z";
+const PASSED_RUN_LOCAL = "15 марта 2025, 02:00";
+// AH-3's quiz record and the run after it, both later than every record seedHistory stores.
 const LATE_QUIZ_SENT_AT = "2025-03-14T16:10:00Z";
-const LATE_QUIZ_LOCAL = "15 марта 2025, 02:10";
+const LATE_RUN_STARTED_AT = "2025-03-14T16:20:00Z";
+const LATE_RUN_LOCAL = "15 марта 2025, 02:20";
 const ATTEMPT_DURATION_MS = 60_000;
 // One practice page load hydrating while the page starts its environment: the 90 s this spec gave four loads
 // (22.5 s each) rounded down. Sign-up with seeding counts as one more unit.
@@ -97,11 +89,11 @@ const DEEP_LINK_TIMEOUT_MS = 6 * PAGE_LOAD_BUDGET_MS;
 interface SeededHistory {
   /** № 1: failed, one failed result with a message. */
   failedRunId: string;
-  /** № 2: a failed quiz send, 0 correct of 1 question. */
+  /** A failed quiz send between the two runs, 0 correct of 1 question; it has no number. */
   quizRecordId: string;
-  /** № 3: a run that included no check and ended in error, so it has no result. */
+  /** № 2: a run that included no check and ended in error, so it has no result. */
   plainRunId: string;
-  /** № 4: passed. */
+  /** № 3: passed. */
   passedRunId: string;
 }
 
@@ -182,20 +174,33 @@ async function insertQuizRecord(
   return quizRecordId;
 }
 
-/** Stores one quiz record for the user in a transaction of its own. */
-async function seedQuizRecord(email: string, values: QuizRecordValues): Promise<string> {
-  return withDatabase((db) =>
-    db.transaction(async (tx) => insertQuizRecord(tx, await userIdOf(tx, email), values)),
-  );
+/** Stores a passed run and its one result. */
+async function insertPassedRun(
+  tx: DbTransaction,
+  userId: string,
+  startedAt: string,
+): Promise<string> {
+  const passedRunId = await insertFinishedAttempt(tx, {
+    userId,
+    status: "passed",
+    startedAt,
+    includedChecks: [seededRunCheck],
+  });
+  await tx.insert(checkResults).values({
+    attemptId: passedRunId,
+    checkId: seededRunCheck.id,
+    checkKind: seededRunCheck.kind,
+    status: "passed",
+  });
+  return passedRunId;
 }
 
 /**
- * Enrolls the user, stores the lesson in progress and four finished attempt records in one transaction: run 1
- * (failed), a quiz record (listed as № 2), run 3 (no check, error) and run 4 (passed).
+ * Enrolls the user, stores the lesson in progress and four finished attempt records in one transaction: a failed run,
+ * a quiz record, a run with no check that ended in error, and a passed run.
  */
 async function seedHistory(email: string): Promise<SeededHistory> {
   const { courseId, id: lessonId } = lesson.view;
-  const included = [seededRunCheck];
   return withDatabase((db) =>
     db.transaction(async (tx) => {
       const userId = await userIdOf(tx, email);
@@ -204,8 +209,8 @@ async function seedHistory(email: string): Promise<SeededHistory> {
       const failedRunId = await insertFinishedAttempt(tx, {
         userId,
         status: "failed",
-        startedAt: RUN_1_STARTED_AT,
-        includedChecks: included,
+        startedAt: FAILED_RUN_STARTED_AT,
+        includedChecks: [seededRunCheck],
       });
       await tx.insert(checkResults).values({
         attemptId: failedRunId,
@@ -225,21 +230,10 @@ async function seedHistory(email: string): Promise<SeededHistory> {
       const plainRunId = await insertFinishedAttempt(tx, {
         userId,
         status: "error",
-        startedAt: RUN_3_STARTED_AT,
+        startedAt: PLAIN_RUN_STARTED_AT,
         includedChecks: [],
       });
-      const passedRunId = await insertFinishedAttempt(tx, {
-        userId,
-        status: "passed",
-        startedAt: RUN_4_STARTED_AT,
-        includedChecks: included,
-      });
-      await tx.insert(checkResults).values({
-        attemptId: passedRunId,
-        checkId: seededRunCheck.id,
-        checkKind: seededRunCheck.kind,
-        status: "passed",
-      });
+      const passedRunId = await insertPassedRun(tx, userId, PASSED_RUN_STARTED_AT);
       return { failedRunId, quizRecordId, plainRunId, passedRunId };
     }),
   );
@@ -293,7 +287,7 @@ async function openChecksTab(page: Page, query: string): Promise<void> {
   await waitForHydration(runButton(page), "the practice page hydrated");
 }
 
-test("AH-1: lists the seeded runs newest first with the quiz record among them, local dates and no horizontal scroll at 320 px (AC1, AC57-AC60)", async ({
+test("AH-1: lists the seeded runs newest first without the quiz record, local dates and no horizontal scroll at 320 px (AC1, AC57-AC60)", async ({
   page,
 }) => {
   // Sign-up with seeding and one page load; the rest runs in the browser.
@@ -308,29 +302,24 @@ test("AH-1: lists the seeded runs newest first with the quiz record among them, 
   // The first history assertion: every step above holds without the history too.
   await expect(historyHeading(page)).toBeVisible();
   const items = historyItems(page);
-  await expect(items).toHaveCount(4);
+  await expect(items, "the three runs and no quiz record").toHaveCount(3);
   await expect(
     items.nth(0).getByRole("button", {
-      name: `№ 4. ${RUN_4_LOCAL}. Пройдено проверок: 1 из 1`,
+      name: `№ 3. ${PASSED_RUN_LOCAL}. Пройдено проверок: 1 из 1`,
       exact: true,
     }),
   ).toHaveAttribute("id", `history-attempt-${seeded.passedRunId}`);
   await expect(items.nth(1)).toHaveAttribute("id", `history-attempt-${seeded.plainRunId}`);
   await expect(items.nth(1)).toHaveAttribute("tabindex", "-1");
-  await expect(items.nth(1)).toHaveText(`№ 3. ${RUN_3_LOCAL}. ${RUNNER_ERROR_SUMMARY}`);
+  await expect(items.nth(1)).toHaveText(`№ 2. ${PLAIN_RUN_LOCAL}. ${RUNNER_ERROR_SUMMARY}`);
   await expect(items.nth(1).getByRole("button")).toHaveCount(0);
-  const quizRecord = items.nth(2).getByRole("button", {
-    name: `№ 2. ${QUIZ_LOCAL}. Пройдено проверок: 0 из 1`,
-    exact: true,
-  });
-  await expect(quizRecord).toHaveAttribute("id", `history-attempt-${seeded.quizRecordId}`);
   await expect(
-    items.nth(3).getByRole("button", {
-      name: `№ 1. ${RUN_1_LOCAL}. Пройдено проверок: 0 из 1`,
+    items.nth(2).getByRole("button", {
+      name: `№ 1. ${FAILED_RUN_LOCAL}. Пройдено проверок: 0 из 1`,
       exact: true,
     }),
   ).toHaveAttribute("id", `history-attempt-${seeded.failedRunId}`);
-  const icons = ["success", "warning", "destructive", "destructive"];
+  const icons = ["success", "warning", "destructive"];
   for (const [index, status] of icons.entries()) {
     await expect(items.nth(index).locator("[data-status]").first()).toHaveAttribute(
       "data-status",
@@ -338,11 +327,6 @@ test("AH-1: lists the seeded runs newest first with the quiz record among them, 
     );
   }
 
-  // The quiz record's panel shows its score line in place of a grader message.
-  await quizRecord.click();
-  await expect(items.nth(2).getByText(NOT_PASSED_WORD, { exact: true })).toBeVisible();
-  await expect(items.nth(2).getByText(QUIZ_SCORE_TEXT, { exact: true })).toBeVisible();
-  await expect(items.nth(2).locator("pre")).toHaveCount(0);
   expect(await page.content(), "the page carries no quiz answer").not.toContain(
     QUIZ_ANSWER_SENTINEL,
   );
@@ -371,9 +355,6 @@ for (const { width, height } of [
 
     // Row 1: an attempt with results is expanded and its button focused.
     await openChecksTab(page, `&attempt=${seeded.failedRunId}`);
-    if (width < TWO_PANES_MIN_WIDTH) {
-      await expect(page.locator(".lesson-layout")).toHaveAttribute("data-active-pane", "lesson");
-    }
     const failedRun = attemptTarget(page, seeded.failedRunId);
     await expect(failedRun, "row 1 focuses the attempt's button").toBeFocused();
     await expect(failedRun).toHaveAttribute("aria-expanded", "true");
@@ -388,22 +369,20 @@ for (const { width, height } of [
       "row 2 focuses the plain item",
     ).toBeFocused();
 
-    // Row 1 for a quiz record: it has its one result, so it opens like a run.
-    await openChecksTab(page, `&attempt=${seeded.quizRecordId}`);
-    const quizRecord = attemptTarget(page, seeded.quizRecordId);
-    await expect(quizRecord, "row 1 focuses the quiz record's button").toBeFocused();
-    await expect(quizRecord).toHaveAttribute("aria-expanded", "true");
-    const quizItem = historyItems(page).filter({ has: quizRecord });
-    await expect(quizItem.getByText(QUIZ_SCORE_TEXT, { exact: true })).toBeVisible();
-
-    // Row 5: an id of no attempt of this lesson moves nothing and opens nothing.
-    await openChecksTab(page, `&attempt=${randomUUID()}`);
-    await expect(historyHeading(page)).toBeVisible();
-    expect(
-      await page.evaluate(() => document.activeElement === document.body),
-      "row 5 leaves focus on body",
-    ).toBe(true);
-    await expect(expandedAttempts(page)).toHaveCount(0);
+    // Row 5: a quiz record is not in the history, so its id is as unknown as an id of no attempt of this lesson. Both
+    // move nothing and open nothing.
+    for (const { what, attemptId } of [
+      { what: "a quiz record", attemptId: seeded.quizRecordId },
+      { what: "no attempt", attemptId: randomUUID() },
+    ]) {
+      await openChecksTab(page, `&attempt=${attemptId}`);
+      await expect(historyHeading(page)).toBeVisible();
+      expect(
+        await page.evaluate(() => document.activeElement === document.body),
+        `row 5, the id of ${what}, leaves focus on body`,
+      ).toBe(true);
+      await expect(expandedAttempts(page)).toHaveCount(0);
+    }
 
     // Row 3: the running attempt's id focuses the history heading.
     const runningRunId = await seedRunningRun(user.email);
@@ -413,7 +392,7 @@ for (const { width, height } of [
   });
 }
 
-test("AH-3: a quiz record found by a visibility re-read joins the history at the top (AC72, PR:456)", async ({
+test("AH-3: a run found by a visibility re-read joins the history at the top, and a quiz record stored before it does not (AC72, PR:456)", async ({
   page,
 }) => {
   // Sign-up with seeding, one page load, and the visibility read followed by the history read.
@@ -427,27 +406,34 @@ test("AH-3: a quiz record found by a visibility re-read joins the history at the
   const items = historyItems(page);
   await expect(
     items.nth(0).getByRole("button", {
-      name: `№ 4. ${RUN_4_LOCAL}. Пройдено проверок: 1 из 1`,
+      name: `№ 3. ${PASSED_RUN_LOCAL}. Пройдено проверок: 1 из 1`,
       exact: true,
     }),
   ).toHaveAttribute("id", `history-attempt-${seeded.passedRunId}`);
 
-  // Finished after every seeded record, so the newest record changes and the newest finished run does not.
-  const lateQuizRecordId = await seedQuizRecord(user.email, {
-    status: "passed",
-    startedAt: LATE_QUIZ_SENT_AT,
-    correctCount: 1,
-    questionCount: 1,
-    attemptNumber: 2,
-    answers: { "seeded-question": ["seeded-answer"] },
-  });
+  // The run is the proof that the list was read again after the quiz record was stored.
+  const lateRunId = await withDatabase((db) =>
+    db.transaction(async (tx) => {
+      const userId = await userIdOf(tx, user.email);
+      await insertQuizRecord(tx, userId, {
+        status: "passed",
+        startedAt: LATE_QUIZ_SENT_AT,
+        correctCount: 1,
+        questionCount: 1,
+        attemptNumber: 2,
+        answers: { "seeded-question": ["seeded-answer"] },
+      });
+      return insertPassedRun(tx, userId, LATE_RUN_STARTED_AT);
+    }),
+  );
   await setTabHidden(page, true);
   await setTabHidden(page, false);
 
   await expect(
     items.nth(0).getByRole("button", {
-      name: `№ 5. ${LATE_QUIZ_LOCAL}. Пройдено проверок: 1 из 1`,
+      name: `№ 4. ${LATE_RUN_LOCAL}. Пройдено проверок: 1 из 1`,
       exact: true,
     }),
-  ).toHaveAttribute("id", `history-attempt-${lateQuizRecordId}`, { timeout: ACTION_TIMEOUT_MS });
+  ).toHaveAttribute("id", `history-attempt-${lateRunId}`, { timeout: ACTION_TIMEOUT_MS });
+  await expect(items, "the quiz record is not listed").toHaveCount(4);
 });
