@@ -12,10 +12,10 @@ export interface TopBarProps {
   signOut: () => Promise<never>;
 }
 
-// The header of every signed-in page (the banner, first F6 stop), A525-8 in frame-and-steps.md and design/system
+// The header of every signed-in page (the banner, first F6 stop), A764-16 in reference-structure.md and design/system
 // README "Header rules": brand, the menu button, from 64rem the link to the dashboard and the courses menu, then the
-// user menu and the theme toggle. No nav. Not sticky. The height is --topbar-height, which globals.css also subtracts
-// from the practice box.
+// user menu and the theme toggle. No nav. Not sticky. --topbar-height is its minimum height, since the header can wrap;
+// globals.css also subtracts it from the practice box.
 export function TopBar({ email, signOut }: TopBarProps): ReactElement {
   return (
     <header

@@ -19,7 +19,7 @@ const TITLE_ID = "course-title";
 
 // design/pages/catalog (F33, A764-13): the course header (h1, description, course line), then "Программа обучения".
 // A course id that names no course of the root is not found; a course or a root that cannot be read shows the error
-// Alert alone, whose title is the h1 (catalog AC8). A progress read that fails turns the course line into the
+// Alert alone, whose title is the h1 (catalog AC7). A progress read that fails turns the course line into the
 // progress-unavailable note and leaves the modules with no dot; one of the marks leaves every step dot empty.
 export default async function CatalogPage({
   params,

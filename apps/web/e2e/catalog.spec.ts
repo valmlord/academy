@@ -227,7 +227,7 @@ test("a module button draws the global focus ring, inside its box (E-ring)", asy
   await page.keyboard.press("Tab");
 
   // Read right after the key press, in one evaluate: a retrying assertion would wait out a fade of
-  // outline-color . The probe sits inside the button, so var(--ring) resolves in
+  // outline-color. The probe sits inside the button, so var(--ring) resolves in
   // the button's own theme scope and the test holds no colour value.
   const read = await button.evaluate((element) => {
     const style = getComputedStyle(element);
