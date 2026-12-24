@@ -647,12 +647,12 @@ test("a refused clipboard renames the copy button and keeps focus (AC14)", async
   await expect(denied).toBeFocused();
 });
 
-// The local models block AC75 names (course/ai-for-developers/00-introduction/01-models-and-effort/theory.md);
-// looked up by its line so a course edit fails here instead of testing another block.
-const AC75_LINE = "export ANTHROPIC_BASE_URL=http://localhost:11434";
+// The apiKeyHelper block of course/ai-for-developers/02-agentic-patterns/04-closed-environments/theory.md, used by
+// the AC75 tests; looked up by its line so a course edit fails here instead of testing another block.
+const AC75_LINE = '"apiKeyHelper": "/usr/local/bin/get-llm-token"';
 const lessonWithAc75Block = lessonWith(
   (lesson) => lesson.theory.includes(AC75_LINE),
-  "with AC75's local models block",
+  "with AC75's apiKeyHelper block",
 );
 
 // A code line this long is far wider than the code pane at 320px; whether it overflows in the app is
