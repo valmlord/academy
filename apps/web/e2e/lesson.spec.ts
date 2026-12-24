@@ -1042,7 +1042,7 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
       "@layer utilities { .e2e-probe-display { display: flex } .e2e-probe-visible { visibility: visible } }",
   });
   const probes = await page.evaluate(() => {
-    const handle = document.querySelector('[role="separator"]');
+    const handle = document.querySelector('[role="separator"][aria-valuenow]');
     handle?.classList.add("e2e-probe-display");
     const span = document.createElement("span");
     span.className = "e2e-probe-visible";
@@ -1195,7 +1195,9 @@ test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F
   const measured = await page.evaluate(() => ({
     width: document.querySelector(".lesson-layout")?.getBoundingClientRect().width ?? 0,
     rootFont: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-    handle: document.querySelector('[role="separator"]')?.getBoundingClientRect().width ?? 0,
+    handle:
+      document.querySelector('[role="separator"][aria-valuenow]')?.getBoundingClientRect().width ??
+      0,
   }));
   const range = splitRange(measured.width, 20 * measured.rootFont, measured.handle);
   await expect(separator(page)).toHaveAttribute("aria-valuemin", String(range.min));
