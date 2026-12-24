@@ -51,7 +51,7 @@ export function UserMenu({ email, signOut }: UserMenuProps): ReactElement {
           <span className="sr-only">{email}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto">
+      <DropdownMenuContent align="end">
         <DropdownMenuGroup aria-labelledby={LABEL_ID}>
           <DropdownMenuLabel id={LABEL_ID} role="presentation">
             {email}
