@@ -30,6 +30,7 @@ const SCHEMA_TABLES = [
   "enrollments",
   "lesson_progress",
   "mentor_reviews",
+  "quiz_open_attempts",
   "sessions",
   "users",
   "verifications",
