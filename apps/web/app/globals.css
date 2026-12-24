@@ -916,7 +916,9 @@ html:has(.workspace) body[data-scroll-locked] {
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(10rem, var(--tree-share, 19%)) minmax(0, 1fr) 2.375rem;
-    grid-template-rows: minmax(0, 1fr) minmax(8rem, var(--env-share, 35%));
+    /* 16rem leaves the terminal some rows under a status line of several lines in a low window; a height the learner
+       sets brings a least height of its own (workspace-grid.tsx). */
+    grid-template-rows: minmax(0, 1fr) minmax(var(--env-least, 16rem), var(--env-share, 35%));
     grid-template-areas: "files lesson tools" "files env tools";
   }
   .workspace[data-files="hidden"] {

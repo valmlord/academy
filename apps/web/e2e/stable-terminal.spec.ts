@@ -4,6 +4,7 @@ import { useOwnBucket } from "./fixtures";
 import { runningStatusPattern } from "./running-status";
 import {
   hidingViolations,
+  isLastRowInsidePanel,
   showScrollbars,
   WIDE_SIZE,
   waitForQuietTerminal,
@@ -87,4 +88,23 @@ test("E-stable: hiding, showing and covering parts of the page sends the shell n
 
   await expectOutputRow(page, "echo stable-shell", "stable-shell");
   expect(attachCount(page), "the same shell answers").toBe(attached);
+});
+
+// Here and not in lesson.spec.ts: there another spec's page can take the session over, and the running status, whose
+// notes make the line above the tabs highest, would never show.
+test("E-layout frame: the last row of a running terminal is inside its panel at 1280x500", async ({
+  page,
+}) => {
+  await useOwnBucket(page);
+  trackAttaches(page);
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto(pathOf(lesson));
+  await waitForAttach(page, 0);
+  await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
+    timeout: ENVIRONMENT_START_TIMEOUT_MS,
+  });
+  // The notes come after the status and each may take a line, so the size has to settle before the one look.
+  await waitForQuietTerminal(page);
+
+  expect(await isLastRowInsidePanel(page), "the last row at 1280x500").toBe(true);
 });

@@ -52,7 +52,6 @@ import {
 } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem, expectNoHorizontalScroll } from "./frame";
 import { dialogLessonLink, moduleButton, openModuleDialog } from "./module-dialog";
-import { isLastRowInsidePanel } from "./stable-terminal";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   firstPracticeLesson,
@@ -1129,17 +1128,6 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
     };
   });
   expect(probes, "layer probes").toEqual({ display: "none", visibility: "hidden" });
-});
-
-test("E-layout frame: the terminal's last row is inside its panel at 1280x500", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto(practicePath(practiceLesson));
-
-  await expect
-    .poll(() => isLastRowInsidePanel(page), { message: "the last row at 1280x500" })
-    .toBe(true);
 });
 
 test("E-layout sizing: the terminal fits its frame at every size, narrows and shrinks (W1, W2, H1)", async ({

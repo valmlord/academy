@@ -4,13 +4,16 @@ import {
   type CSSProperties,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
-import type { SplitRange } from "@/components/lesson/split";
+import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
+import { clampSplit, type SplitRange } from "@/components/lesson/split";
 import { ResizableHandle } from "@/components/ui/resizable";
 import { bottomSplitterLabel, filesSplitterLabel } from "@/lib/copy";
 import { FilesRegion } from "./files-region";
@@ -37,6 +40,8 @@ const FILES_START_PERCENT = 19;
 const BOTTOM_RANGE: SplitRange = { min: 15, max: 75 };
 const BOTTOM_PRESETS: readonly number[] = [35, 50, 20];
 const BOTTOM_START_PERCENT = 35;
+/** `.workspace` of globals.css keeps "Окружение" at 16rem or more until the learner sets its height, then at this. */
+const CHOSEN_BOTTOM_LEAST_HEIGHT = "8rem";
 
 type CustomProperties = Record<`--${string}`, string>;
 
@@ -55,18 +60,28 @@ export function WorkspaceGrid({ lesson, environment }: WorkspaceGridProps): Reac
   // The server cannot know the width; until hydration globals.css puts the strip on top below 64rem.
   const isNarrow = useSyncExternalStore(subscribeToWidth, readIsNarrow, () => false);
   const [filesPercent, setFilesPercent] = useState(FILES_START_PERCENT);
-  const [bottomPercent, setBottomPercent] = useState(BOTTOM_START_PERCENT);
+  // Null until the learner moves the splitter: until then globals.css decides the height.
+  const [chosenBottomPercent, setChosenBottomPercent] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const leftToolRef = useRef<string | null>(null);
   const readWidth = useCallback(() => rootRef.current?.getBoundingClientRect().width ?? 0, []);
   const readHeight = useCallback(() => rootRef.current?.getBoundingClientRect().height ?? 0, []);
 
   const hasEnvironment = environment !== null;
+  const startBottomPercent = useStartBottomPercent(
+    rootRef,
+    hasEnvironment && chosenBottomPercent === null,
+  );
   const isFilesShown = hasEnvironment && (layout?.isFilesShown ?? true);
   const isBottomPanelShown = hasEnvironment && (layout?.isBottomPanelShown ?? true);
   const style: CSSProperties & CustomProperties = {
     "--tree-share": `${filesPercent}%`,
-    "--env-share": `${bottomPercent}%`,
+    ...(chosenBottomPercent === null
+      ? {}
+      : {
+          "--env-share": `${chosenBottomPercent}%`,
+          "--env-least": CHOSEN_BOTTOM_LEAST_HEIGHT,
+        }),
   };
   const strip = (
     <ToolStrip isNarrow={isNarrow} hasEnvironment={hasEnvironment} leftToolRef={leftToolRef} />
@@ -98,10 +113,10 @@ export function WorkspaceGrid({ lesson, environment }: WorkspaceGridProps): Reac
       {hasEnvironment ? (
         <ResizableHandle
           axis="y"
-          value={bottomPercent}
+          value={chosenBottomPercent ?? startBottomPercent}
           range={BOTTOM_RANGE}
           presets={BOTTOM_PRESETS}
-          onValueChange={setBottomPercent}
+          onValueChange={setChosenBottomPercent}
           label={bottomSplitterLabel}
           layoutLength={readHeight}
         />
@@ -110,4 +125,29 @@ export function WorkspaceGrid({ lesson, environment }: WorkspaceGridProps): Reac
       {isNarrow ? null : strip}
     </div>
   );
+}
+
+/**
+ * The share "Окружение" has while the learner has not set it, so the splitter tells the height that is seen and its
+ * first move starts there: in a low window the least height of globals.css is more than the share.
+ */
+function useStartBottomPercent(
+  rootRef: RefObject<HTMLDivElement | null>,
+  isMeasured: boolean,
+): number {
+  const [percent, setPercent] = useState(BOTTOM_START_PERCENT);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!isMeasured || root === null) return;
+    const observer = new ResizeObserver(() => {
+      const region = document.getElementById(LESSON_PANE_IDS.environment);
+      const rootHeight = root.getBoundingClientRect().height;
+      if (region === null || rootHeight === 0) return;
+      const share = (region.getBoundingClientRect().height / rootHeight) * 100;
+      setPercent(clampSplit(Math.round(share), BOTTOM_RANGE));
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [rootRef, isMeasured]);
+  return percent;
 }
