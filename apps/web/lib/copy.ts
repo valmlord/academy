@@ -364,7 +364,7 @@ export const splitHandleLabel = "Граница панелей";
 export const splitHandleTooltip = "Перетащите или щёлкните, чтобы сменить ширину";
 
 // design/flows/ia.md, copy register "lesson (F6-F13, F19)": table of contents and sources.
-export const tableOfContentsHeading = "Содержание";
+export const tableOfContentsHeading = "Содержание урока";
 export const sourcesHeading = "Источники";
 export function sourceCheckedLabel(date: string): string {
   return `проверено ${date}`;

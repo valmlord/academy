@@ -227,12 +227,14 @@ describe("the theory step page", () => {
     ).toBeInTheDocument();
   });
 
-  it("puts the table of contents in the rail from the text's sections", async () => {
+  it("puts the closed contents row in the rail from the text's sections", async () => {
     await renderTheory("first-lesson");
 
-    expect(rail().getByRole("list", { name: tableOfContentsHeading })).toHaveTextContent(
-      "Part one",
-    );
+    const contents = rail().getByRole("button", { name: tableOfContentsHeading });
+    expect(contents).toHaveAttribute("aria-expanded", "false");
+    expect(
+      document.getElementById(contents.getAttribute("aria-controls") ?? "")?.textContent,
+    ).toContain("Part one");
   });
 
   it("names a prerequisite not passed, and drops it once it is passed", async () => {
@@ -261,7 +263,7 @@ describe("the theory step page", () => {
       screen.getByRole("heading", { level: 2, name: lessonTextErrorTitle }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: stepNextLabel })).toHaveLength(2);
-    expect(rail().queryByRole("list", { name: tableOfContentsHeading })).toBeNull();
+    expect(rail().queryByRole("button", { name: tableOfContentsHeading })).toBeNull();
   });
 });
 

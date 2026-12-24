@@ -47,6 +47,7 @@ import {
   signInAgainFirstReason,
   stepLinkLabels,
   stepTitle,
+  tableOfContentsHeading,
   taskBlockLabel,
 } from "./copy";
 
@@ -293,6 +294,16 @@ describe("dashboard mentor remarks copy", () => {
   ])("$id $constant equals its ia.md copy row", ({ text, row }) => {
     expect(text).toBe(row);
   });
+});
+
+// The expected strings are the "rail" rows of design/pages/lesson-{theory,quiz,practice}/acceptance.md "Copy".
+describe("rail copy", () => {
+  it.each([{ text: tableOfContentsHeading, row: "Содержание урока" }])(
+    "reads $row",
+    ({ text, row }) => {
+      expect(text).toBe(row);
+    },
+  );
 });
 
 describe("step titles", () => {

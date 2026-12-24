@@ -8,7 +8,7 @@ import {
   TheoryStepText,
 } from "@/components/lesson/lesson-text";
 import { PrerequisiteAlert } from "@/components/lesson/prerequisite-alert";
-import { RailTableOfContents } from "@/components/lesson/toc";
+import { LessonContents } from "@/components/lesson/toc";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { StepEndNav, StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
@@ -59,7 +59,7 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
     <StepFrame
       rail={
         <StepRail next={next} moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}>
-          {markdown === null ? null : <RailTableOfContents sections={sectionsOf(markdown)} />}
+          {markdown === null ? null : <LessonContents sections={sectionsOf(markdown)} />}
         </StepRail>
       }
     >

@@ -432,20 +432,26 @@ test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and 
   );
 });
 
-// The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a list named
-// tableOfContentsHeading inside the rail's nav, below it as a nav of its own at the top of the text, `xl:hidden`.
-// Each width reads the copy it shows, so both links are clicked.
-const TOC_CASES: { width: number; tableOfContents: (page: Page) => Locator }[] = [
-  {
-    width: 1280,
-    tableOfContents: (page) =>
-      page
-        .getByRole("navigation", { name: moduleNavigationLabel })
-        .getByRole("list", { name: tableOfContentsHeading }),
-  },
+// The rail's closed row, opened first. The list has no name of its own; the row names it in `aria-controls`.
+async function openRailContents(page: Page): Promise<Locator> {
+  const row = page
+    .getByRole("navigation", { name: moduleNavigationLabel })
+    .getByRole("button", { name: tableOfContentsHeading });
+  await waitForHydration(row, "hydrated before the contents row's press");
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(row).toBeFocused();
+  return page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
+}
+
+// The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a row of the rail,
+// below it as a nav of its own at the top of the text, `xl:hidden`. Each width reads the copy it shows.
+const TOC_CASES: { width: number; tableOfContents: (page: Page) => Promise<Locator> }[] = [
+  { width: 1280, tableOfContents: openRailContents },
   {
     width: 1024,
-    tableOfContents: (page) => page.getByRole("navigation", { name: tableOfContentsHeading }),
+    tableOfContents: async (page) => page.getByRole("navigation", { name: tableOfContentsHeading }),
   },
 ];
 
@@ -459,7 +465,7 @@ for (const { width, tableOfContents } of TOC_CASES) {
 
     await page.setViewportSize({ width, height: 800 });
     await page.goto(path);
-    const tocLink = tableOfContents(page).getByRole("link", {
+    const tocLink = (await tableOfContents(page)).getByRole("link", {
       name: firstSection.text,
       exact: true,
     });
