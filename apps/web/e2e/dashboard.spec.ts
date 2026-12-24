@@ -59,12 +59,7 @@ import {
 } from "./fixtures";
 import { menuButton, menuDialog, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
-import {
-  HandoverRecordSchema,
-  installHandoverSampler,
-  SAMPLER_KEY,
-  SAMPLER_WINDOW_MS,
-} from "./handover-sampler";
+import { HandoverRecordSchema, installHandoverSampler, SAMPLER_KEY } from "./handover-sampler";
 import {
   failFullPrefetchAtNavigation,
   HANDOVER_READ_HOLD_MS,
@@ -824,9 +819,12 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     page,
   }) => {
     test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    // Samples until the content may come at the latest: the held read plus the release margin every held wait in
+    // this suite allows. AC68's SAMPLER_WINDOW_MS leaves 2 s after the hold, which a loaded host overran (#744).
+    const heldHandoverWindowMs = HANDOVER_READ_HOLD_MS + HOLD_RELEASE_MARGIN_MS;
     await page.addInitScript(installHandoverSampler, {
       key: SAMPLER_KEY,
-      windowMs: SAMPLER_WINDOW_MS,
+      windowMs: heldHandoverWindowMs,
     });
     const card = page.getByRole("region", { name: nextLessonHeading });
     await page.goto(catalogPath((await repoCourse()).id));
@@ -845,7 +843,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     await home.click();
     await expect(card, "the second press landed before the content").toHaveCount(0);
     const record = HandoverRecordSchema.parse(
-      await readDoneRecord(page, SAMPLER_KEY, SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS),
+      await readDoneRecord(page, SAMPLER_KEY, heldHandoverWindowMs + HOLD_RELEASE_MARGIN_MS),
     );
 
     expect(homeRequests.lines(), "navigation requests for /").toHaveLength(1);
