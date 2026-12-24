@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ReactElement, ReactNode } from "react";
 import { moduleLessonsHeading, moduleNavigationLabel } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
-import { NextLink, type NextLinkVariant } from "./next-link";
+import { NextLink } from "./next-link";
 
 // The step page below the header and the notifications region (A525-10, proto.css "Composition:
 // step page layout and the rail"): `main` in the reading column, or across the full width on the
@@ -67,7 +67,6 @@ export interface StepRailProps {
   /** The frame's width, which sets how far below the window top the rail sticks. */
   width?: StepFrameWidth;
   next: NextStepTarget;
-  nextVariant: NextLinkVariant;
   moduleLessons: ReactNode;
   /** After the module's lessons: the table of contents on the theory step. */
   children?: ReactNode;
@@ -79,7 +78,6 @@ export interface StepRailProps {
 export function StepRail({
   width = "reading",
   next,
-  nextVariant,
   moduleLessons,
   children,
 }: StepRailProps): ReactElement {
@@ -94,7 +92,7 @@ export function StepRail({
       )}
     >
       <div className="flex flex-col gap-6">
-        <NextLink target={next} variant={nextVariant} className="w-full" />
+        <NextLink target={next} className="w-full" />
         <div className="flex flex-col gap-3 border-t border-border pt-6">
           <h2 className="text-sm font-semibold">{moduleLessonsHeading}</h2>
           {moduleLessons}
@@ -106,16 +104,10 @@ export function StepRail({
 }
 
 /** Below the rail breakpoint, the last child of `main` on the theory and quiz steps: the header's next-step link again. */
-export function StepEndNav({
-  next,
-  nextVariant,
-}: {
-  next: NextStepTarget;
-  nextVariant: NextLinkVariant;
-}): ReactElement {
+export function StepEndNav({ next }: { next: NextStepTarget }): ReactElement {
   return (
     <div className="mt-10 flex flex-col items-start gap-2 border-t border-border pt-6 xl:hidden">
-      <NextLink target={next} variant={nextVariant} />
+      <NextLink target={next} />
     </div>
   );
 }

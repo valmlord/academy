@@ -70,11 +70,7 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
     >
       <StepFrame
         rail={
-          <StepRail
-            next={next}
-            nextVariant="default"
-            moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
-          >
+          <StepRail next={next} moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}>
             <RestartQuizRow className="border-t border-border pt-6" />
           </StepRail>
         }
@@ -92,7 +88,6 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
           lesson={lesson}
           step="quiz"
           next={next}
-          nextVariant="default"
           moduleLessons={<ModuleLessons rail={rail} />}
         >
           {/* The rail is not drawn below its breakpoint, so its control stands here. */}

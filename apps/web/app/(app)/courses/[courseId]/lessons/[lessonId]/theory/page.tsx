@@ -58,11 +58,7 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
   return (
     <StepFrame
       rail={
-        <StepRail
-          next={next}
-          nextVariant="default"
-          moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
-        >
+        <StepRail next={next} moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}>
           {markdown === null ? null : <RailTableOfContents sections={sectionsOf(markdown)} />}
         </StepRail>
       }
@@ -80,7 +76,6 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
         lesson={lesson}
         step="theory"
         next={next}
-        nextVariant="default"
         moduleLessons={<ModuleLessons rail={rail} />}
       >
         <PrerequisiteAlert
@@ -94,7 +89,7 @@ export default async function TheoryPage({ params }: TheoryPageProps): Promise<R
       ) : (
         <>
           <TheoryStepText markdown={markdown} sources={lesson.sources} />
-          <StepEndNav next={next} nextVariant="default" />
+          <StepEndNav next={next} />
         </>
       )}
     </StepFrame>

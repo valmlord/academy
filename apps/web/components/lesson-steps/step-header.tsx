@@ -16,7 +16,7 @@ import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import type { LessonStep } from "@/lib/lesson-steps/steps";
 import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
 import { LessonsSheet } from "./lessons-sheet";
-import { NextLink, type NextLinkVariant } from "./next-link";
+import { NextLink } from "./next-link";
 import { StepArrival } from "./step-arrival";
 
 /** The step h1: the focus target of a step change and of a course-error retry that reaches a step page. */
@@ -27,7 +27,6 @@ export interface StepHeaderProps {
   lesson: LessonView;
   step: LessonStep;
   next: NextStepTarget;
-  nextVariant: NextLinkVariant;
   /** The module's lessons for the Sheet below the rail breakpoint. */
   moduleLessons: ReactNode;
   /** After the header's own items: the prerequisite Alert on the theory step. */
@@ -44,7 +43,6 @@ export function StepHeader({
   lesson,
   step,
   next,
-  nextVariant,
   moduleLessons,
   children,
   className,
@@ -83,7 +81,7 @@ export function StepHeader({
       </h1>
       <StepArrival targetId={STEP_TITLE_ID} renderId={randomUUID()} />
       <div className="flex flex-wrap gap-2 xl:hidden">
-        <NextLink target={next} variant={nextVariant} />
+        <NextLink target={next} />
         <LessonsSheet>{moduleLessons}</LessonsSheet>
       </div>
       {step === "theory" ? (

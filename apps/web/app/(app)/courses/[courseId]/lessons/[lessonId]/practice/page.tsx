@@ -132,8 +132,7 @@ function PracticeSurface({
 
 // The practice step (design/pages/lesson-practice): the working surface across the full width beside
 // the rail, open whatever the quiz state is. A check state that cannot be read shows in the check
-// bar and the checks tab, not as an error of the page. The next-step link is outline, because the
-// run-checks button is this step's primary action.
+// bar and the checks tab, not as an error of the page.
 export default async function PracticePage({
   params,
   searchParams,
@@ -169,7 +168,6 @@ export default async function PracticePage({
       lesson={lesson}
       step="practice"
       next={next}
-      nextVariant="outline"
       moduleLessons={<ModuleLessons rail={rail} />}
       className="mb-6"
     />
@@ -182,7 +180,6 @@ export default async function PracticePage({
         <StepRail
           width="full"
           next={next}
-          nextVariant="outline"
           moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
         />
       }

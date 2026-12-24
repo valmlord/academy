@@ -223,7 +223,7 @@ function StepBody({
         ) : null}
         {children}
       </div>
-      {isEndShown ? <StepEndNav next={next} nextVariant="default" /> : null}
+      {isEndShown ? <StepEndNav next={next} /> : null}
     </>
   );
 }

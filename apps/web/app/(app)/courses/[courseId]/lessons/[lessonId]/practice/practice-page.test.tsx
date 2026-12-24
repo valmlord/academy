@@ -7,6 +7,7 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
+  openCourseLabel,
   stepTitle,
   taskTabLabel,
 } from "@/lib/copy";
@@ -143,6 +144,9 @@ describe("the practice step page", () => {
     expect(within(lessonRegion()).getByRole("heading", { level: 1 })).toHaveTextContent(
       stepTitle("practice", "Second lesson"),
     );
+    for (const link of screen.getAllByRole("link", { name: openCourseLabel })) {
+      expect(link).toHaveAttribute("data-variant", "default");
+    }
     expect(screen.getByRole("region", { name: "environment stand-in" })).toBeInTheDocument();
     expect(vi.mocked(EnvironmentRegion).mock.calls[0]?.[0]).toMatchObject({
       gatePath: PRACTICE_PATH,
