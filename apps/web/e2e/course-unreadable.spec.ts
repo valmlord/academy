@@ -4,7 +4,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   brandName,
   courseErrorTitle,
+  darkSchemeLabel,
   homeTitle,
+  learningTitle,
   myCoursesTitle,
   notFoundTitle,
   openCourseLabel,
@@ -17,8 +19,8 @@ import { type DockerRun, resolveStackWebContainer } from "../lib/stack-web-conta
 import { baseURL, DESTRUCTIVE_E2E, isSwitchOn, STACK_COMPOSE_PROJECT } from "../playwright.config";
 import { repoCatalog, repoCourses, repoLessons } from "./course";
 import { expectEmptyDashboardStatus } from "./dashboard-status";
-import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
-import { sidebar, sidebarLink } from "./frame";
+import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
+import { coursesMenuButton, sidebarLink } from "./frame";
 import { expectFocusKept, holdRefresh, pressRetryHeld, STAY_WINDOW_MS } from "./held-refresh";
 
 // The lesson and catalog pages and the dashboard while course.yaml of every course cannot be read, so no course
@@ -131,9 +133,9 @@ test("L1 a lesson whose course cannot be read shows only the course error, statu
   expect((await main.innerText()).replace(/\s/g, "")).toBe(
     `${courseErrorTitle}${retryLabel}`.replace(/\s/g, ""),
   );
-  // AC19 as A525-8 has it: the header links the brand only and marks no page as current.
+  // AC19 as A764-16 has it: the header links the brand and the dashboard and marks no page as current.
   const banner = page.getByRole("banner");
-  await expect(banner.getByRole("link")).toHaveText([brandName]);
+  await expect(banner.getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(banner.locator("[aria-current]")).toHaveCount(0);
 });
 
@@ -226,7 +228,7 @@ test("U1 an unmatched path while the course id is unknown answers 404 without К
   expect(response?.status(), "status of the not-found response").toBe(404);
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { level: 1, name: notFoundTitle })).toBeVisible();
-  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName]);
+  await expect(page.getByRole("banner").getByRole("link")).toHaveText([brandName, learningTitle]);
   await expect(main.getByRole("link", { name: openCourseLabel })).toHaveCount(0);
   // AC4 and AC6: the not-found page is a frame page, so F6 stops at the sidebar between the header and main; with
   // nothing focusable in main, the third F6 focuses main itself.
@@ -279,7 +281,7 @@ test("U3 Открыть курс after the retry on an unknown lesson opens the 
   expect(new URL(page.url()).pathname).toBe(catalogPath(catalog.id));
 });
 
-test("E1 while every course.yaml is unreadable the dashboard shows the course error, the sidebar names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
+test("E1 while every course.yaml is unreadable the dashboard shows the course error, the courses menu names the courses by id and my courses keeps one error row per course (dashboard Q1, my courses Q2)", async ({
   page,
 }) => {
   await makeCourseUnreadable();
@@ -298,11 +300,9 @@ test("E1 while every course.yaml is unreadable the dashboard shows the course er
   await expect(main.getByRole("button")).toHaveText([retryLabel]);
   await expect(main.locator('[role="alert"]')).toHaveCount(0);
   await expectEmptyDashboardStatus(main);
-  await expect(sidebar(page).getByRole("link")).toHaveText([
-    homeTitle,
-    myCoursesTitle,
-    ...courseIds,
-  ]);
+  await waitForHydration(coursesMenuButton(page), "the courses menu hydrated");
+  await coursesMenuButton(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText([...courseIds, myCoursesTitle]);
 
   await page.goto(MY_COURSES_PATH);
 
@@ -315,15 +315,15 @@ test("E1 while every course.yaml is unreadable the dashboard shows the course er
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
-/** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's user menu button. */
+/** Shift+Tab from the retry button, with the answer still held: focus reaches the top bar's last control, the theme toggle. */
 async function shiftTabToTopBar(page: Page): Promise<Locator> {
   await page.keyboard.press("Shift+Tab");
-  const userMenuButton = page
+  const themeToggle = page
     .getByRole("banner")
-    .getByRole("button", { name: credentials().email, exact: true });
-  await expect(userMenuButton).toBeFocused();
+    .getByRole("button", { name: darkSchemeLabel, exact: true });
+  await expect(themeToggle).toBeFocused();
   await expect(page.getByRole("heading", { level: 1, name: courseErrorTitle })).toBeVisible();
-  return userMenuButton;
+  return themeToggle;
 }
 
 test("a Shift+Tab to the top bar while the answer is held keeps focus there when the lesson loads (AC19, RG1)", async ({
@@ -334,7 +334,7 @@ test("a Shift+Tab to the top bar while the answer is held keeps focus there when
   const hold = await holdRefresh(page, lessonPathOfFirst);
   try {
     const { answerArrived } = await pressRetryHeld(page, lessonPathOfFirst, hold);
-    const userMenuButton = await shiftTabToTopBar(page);
+    const themeToggle = await shiftTabToTopBar(page);
 
     hold.release();
     await answerArrived;
@@ -342,7 +342,7 @@ test("a Shift+Tab to the top bar while the answer is held keeps focus there when
       page.getByRole("heading", { level: 1, name: firstLesson.view.title }),
     ).toBeVisible();
 
-    await expectFocusKept(userMenuButton, STAY_WINDOW_MS);
+    await expectFocusKept(themeToggle, STAY_WINDOW_MS);
   } finally {
     hold.release();
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -356,12 +356,12 @@ test("a Shift+Tab to the top bar while the answer is held keeps focus there when
   const hold = await holdRefresh(page, lessonPathOfFirst);
   try {
     const { answerArrived } = await pressRetryHeld(page, lessonPathOfFirst, hold);
-    const userMenuButton = await shiftTabToTopBar(page);
+    const themeToggle = await shiftTabToTopBar(page);
 
     hold.release();
     await answerArrived;
 
-    await expectFocusKept(userMenuButton, STAY_WINDOW_MS);
+    await expectFocusKept(themeToggle, STAY_WINDOW_MS);
   } finally {
     hold.release();
     await page.unrouteAll({ behavior: "ignoreErrors" });

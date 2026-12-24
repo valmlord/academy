@@ -4,12 +4,11 @@ import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CourseError } from "@/components/course-error";
 import { FocusOnMount } from "@/components/focus-on-mount";
-import { FrameCoursesProvider } from "@/components/frame/frame-courses";
 import { STEP_TITLE_ID } from "@/components/lesson-steps/step-header";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   homeTitle,
-  menuLabel,
+  learningTitle,
   myCoursesTitle,
   notFoundSentence,
   notFoundTitle,
@@ -149,20 +148,19 @@ describe("NotFound", () => {
     },
   );
 
-  it("draws the frame's sidebar with the provided courses and no current place (not-found AC5)", async () => {
+  it("draws the frame's sidebar with its two places and no current one (not-found AC5)", async () => {
     const path = "/courses/no-such-course";
     window.history.replaceState(null, "", path);
     requestPath(path);
-    const courses = [{ id: COURSE_ID, name: "Fixture course" }];
 
-    render(<FrameCoursesProvider courses={courses}>{await NotFound()}</FrameCoursesProvider>);
+    render(await NotFound());
 
-    const sidebar = screen.getByRole("navigation", { name: menuLabel });
+    const sidebar = screen.getByRole("navigation", { name: learningTitle });
     expect(
       within(sidebar)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([homeTitle, myCoursesTitle, ...courses.map((course) => course.name)]);
+    ).toEqual([homeTitle, myCoursesTitle]);
     expect(sidebar.querySelector("[aria-current]")).toBeNull();
   });
 

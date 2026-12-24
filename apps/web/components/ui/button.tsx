@@ -27,11 +27,12 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))]",
         link: "bg-transparent text-foreground underline underline-offset-[0.2em] hover:decoration-2 data-[variant=link]:px-0",
       },
-      // README "Controls": default 2.25rem, small 2rem, icon a 2.25rem square; no other size exists.
+      // README "Controls": default 2.25rem, small 2rem, icon a 2.25rem square, icon-sm a 2rem square.
       size: {
         default: "h-9 px-4",
         sm: "h-8 px-3",
         icon: "size-9 p-0",
+        "icon-sm": "size-8 p-0",
       },
     },
     defaultVariants: {

@@ -25,7 +25,7 @@ export const getCourseById = cache(
 // One listing and one read per listed course; cache() makes it once per request.
 export const getEveryCourse = cache((): Promise<EveryCourse> => reads.everyCourse());
 
-// One listing and each course.yaml alone, once per request: the frame's sidebar and its Sheet.
+// One listing and each course.yaml alone, once per request: the header's courses menu and its Sheet.
 export const getCourseList = cache((): Promise<CourseList> => reads.courseList());
 
 export const getLessonText = cache(

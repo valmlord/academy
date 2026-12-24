@@ -3,7 +3,7 @@ import { Slot } from "radix-ui";
 import type * as React from "react";
 
 // Mirrors design/system/proto.css `.item-group` and `.item`: a plain list whose rows are separated by a
-// top border, each row one link (`li > a.item`, the lesson lines of the course page and the dashboard). Hover is
+// top border, each row one link (`li > a.item`, the lesson lines of the dashboard). Hover is
 // the opaque accent pair; focus is the global ring, so the registry's ring and outline utilities are removed (a
 // utility would win over the base layer). The hover fade names its properties: `transition-colors` also
 // animates `outline-color`, so the ring would fade in on keyboard focus. No size or variant: the prototype

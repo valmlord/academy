@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { getDb } from "../auth";
 import type { ListedCourseRead } from "../course/courses";
+import { type CheckMarksRead, readCheckMarks, settleCheckMarksRead } from "./check-marks";
 import {
   type MentorRemarksRead,
   readMentorRemarks,
@@ -18,6 +19,14 @@ export const getStoredProgress = cache(
   (userId: string): Promise<ProgressRead> =>
     settleProgressRead(
       () => readStoredProgress(getDb(), userId),
+      (line) => console.error(line),
+    ),
+);
+
+export const getCheckMarks = cache(
+  (userId: string): Promise<CheckMarksRead> =>
+    settleCheckMarksRead(
+      () => readCheckMarks(getDb(), userId),
       (line) => console.error(line),
     ),
 );

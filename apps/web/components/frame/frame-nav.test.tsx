@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { homeTitle, myCoursesTitle } from "@/lib/copy";
+import { allCoursesLabel, homeTitle, learningTitle, myCoursesTitle } from "@/lib/copy";
 import type { FrameCourse } from "@/lib/course/view";
-import { catalogPath, MY_COURSES_PATH } from "@/lib/routes";
+import { catalogPath, lessonStepPath, MY_COURSES_PATH } from "@/lib/routes";
 import { FrameCoursesProvider } from "./frame-courses";
-import { FrameNav } from "./frame-nav";
+import { FrameNav, type FrameNavTone } from "./frame-nav";
 
 let pathname = "/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
@@ -12,10 +12,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 const FIRST: FrameCourse = { id: "ai-for-developers", name: "AI for developers" };
 const COURSES: FrameCourse[] = [FIRST, { id: "unreadable-course", name: "unreadable-course" }];
 
-function renderNav(courses: FrameCourse[] | null, onNavigate?: () => void): void {
+function renderNav(
+  tone: FrameNavTone,
+  courses: FrameCourse[] | null,
+  onNavigate?: () => void,
+): void {
   render(
     <FrameCoursesProvider courses={courses}>
-      <FrameNav tone="sidebar" onNavigate={onNavigate} />
+      <FrameNav tone={tone} onNavigate={onNavigate} />
     </FrameCoursesProvider>,
   );
 }
@@ -24,76 +28,101 @@ function linkNames(): (string | null)[] {
   return screen.getAllByRole("link").map((link) => link.textContent);
 }
 
-function currentLinks(): (string | null)[] {
+function currentLinks(): (string | null)[][] {
   return screen
     .getAllByRole("link")
-    .filter((link) => link.getAttribute("aria-current") === "page")
-    .map((link) => link.textContent);
+    .filter((link) => link.hasAttribute("aria-current"))
+    .map((link) => [link.textContent, link.getAttribute("aria-current")]);
 }
 
 beforeEach(() => {
   pathname = "/";
 });
 
-describe("FrameNav", () => {
-  it("lists the two fixed places, then every course in list order inside the my-courses item", () => {
-    renderNav(COURSES);
-
-    expect(linkNames()).toEqual([
-      homeTitle,
-      myCoursesTitle,
-      ...COURSES.map((course) => course.name),
-    ]);
-    const myCoursesItem = screen.getByRole("link", { name: myCoursesTitle }).closest("li");
-    if (myCoursesItem === null) throw new Error("the my-courses link sits in no list item");
-    expect(
-      within(myCoursesItem)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual([MY_COURSES_PATH, ...COURSES.map((course) => catalogPath(course.id))]);
-  });
-
-  it("shows only the two fixed places when the course root cannot be read", () => {
-    renderNav(null);
+describe("FrameNav in the sidebar", () => {
+  it("lists the two fixed places and no course", () => {
+    renderNav("sidebar", COURSES);
 
     expect(linkNames()).toEqual([homeTitle, myCoursesTitle]);
     expect(screen.getAllByRole("list")).toHaveLength(1);
   });
 
-  it("shows only the two fixed places outside a provider", () => {
-    render(<FrameNav tone="sheet" />);
-
-    expect(linkNames()).toEqual([homeTitle, myCoursesTitle]);
-  });
-
   it.each([
     ["/", homeTitle],
     [MY_COURSES_PATH, myCoursesTitle],
-    [catalogPath(FIRST.id), FIRST.name],
   ])("marks exactly the place of %s current", (path, name) => {
     pathname = path;
 
-    renderNav(COURSES);
+    renderNav("sidebar", COURSES);
 
-    expect(currentLinks()).toEqual([name]);
+    expect(currentLinks()).toEqual([[name, "page"]]);
   });
 
   it.each([
-    ["a lesson of a listed course", `${catalogPath(FIRST.id)}/lessons/x`],
+    ["a course page", catalogPath(FIRST.id)],
     ["the account page", "/account"],
-    ["an unlisted course", catalogPath("unknown")],
     ["an unmatched path", "/zzz"],
   ])("marks nothing current on %s", (_label, path) => {
     pathname = path;
 
-    renderNav(COURSES);
+    renderNav("sidebar", COURSES);
 
     expect(currentLinks()).toEqual([]);
+  });
+});
+
+describe("FrameNav in the Sheet", () => {
+  it("lists the dashboard link, the courses under their label, then the sidebar's places after a separator", () => {
+    renderNav("sheet", COURSES);
+
+    expect(linkNames()).toEqual([
+      learningTitle,
+      ...COURSES.map((course) => course.name),
+      homeTitle,
+      myCoursesTitle,
+    ]);
+    expect(
+      within(screen.getByRole("list", { name: allCoursesLabel }))
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(COURSES.map((course) => catalogPath(course.id)));
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+  });
+
+  it("shows no courses label when the course root cannot be read", () => {
+    renderNav("sheet", null);
+
+    expect(linkNames()).toEqual([learningTitle, homeTitle, myCoursesTitle]);
+    expect(screen.queryByText(allCoursesLabel)).toBeNull();
+  });
+
+  it("shows no course outside a provider", () => {
+    render(<FrameNav tone="sheet" />);
+
+    expect(linkNames()).toEqual([learningTitle, homeTitle, myCoursesTitle]);
+  });
+
+  it.each([
+    ["its course page", catalogPath(FIRST.id)],
+    ["its lesson step", lessonStepPath(FIRST.id, "x", "quiz")],
+  ])("marks only the course of %s, with a check icon", (_label, path) => {
+    pathname = path;
+
+    renderNav("sheet", COURSES);
+
+    expect(currentLinks()).toEqual([[FIRST.name, "true"]]);
+    expect(screen.getByRole("link", { name: FIRST.name }).querySelector("svg")).not.toBeNull();
+  });
+
+  it("marks the home place current on /, not the dashboard link", () => {
+    renderNav("sheet", COURSES);
+
+    expect(currentLinks()).toEqual([[homeTitle, "page"]]);
   });
 
   it("calls onNavigate when a link is pressed", () => {
     const onNavigate = vi.fn();
-    renderNav(COURSES, onNavigate);
+    renderNav("sheet", COURSES, onNavigate);
 
     fireEvent.click(screen.getByRole("link", { name: FIRST.name }));
 

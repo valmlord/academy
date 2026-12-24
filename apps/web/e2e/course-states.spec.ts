@@ -21,7 +21,7 @@ import {
 
 // The course read errors and their retries on the stack's own course root (#222, #525): the dashboard's root error
 // (ES2) with the frame's two fixed places, and one retry per page that loads after the error (dashboard AC8, my
-// courses AC5, catalog AC8). Each test stages its state inside the stack's web container with `docker exec -u 0`
+// courses AC5, catalog AC7). Each test stages its state inside the stack's web container with `docker exec -u 0`
 // through lib/course-stage.ts and undoes it after, so it has the same gate as course-unreadable.spec.ts: the switch,
 // the destructive decision and E2E_COMPOSE_PROJECT.
 
