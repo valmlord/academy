@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ListOrderedIcon } from "lucide-react";
+import { BookOpenIcon, CheckIcon, ListOrderedIcon } from "lucide-react";
 import {
   createContext,
   type ReactElement,
@@ -18,14 +18,16 @@ import {
   progressValueText,
   railProgressLabel,
   stepLinkLabels,
+  theoryRowNote,
 } from "@/lib/copy";
 import type { ModuleView } from "@/lib/course/view";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import type { LessonStep } from "@/lib/lesson-steps/steps";
 import { railRowClassName, srOnlyInlineClassName } from "./nav-list-styles";
 import { NextLink } from "./next-link";
+import { TheoryDialog } from "./theory-dialog";
 
-type RailDialog = "module";
+type RailDialog = "module" | "theory";
 
 class RailRowOutsideProviderError extends Error {
   constructor() {
@@ -50,9 +52,19 @@ function focusTrigger(dialog: RailDialog): void {
   target?.focus();
 }
 
+export interface TheoryDialogContent {
+  lessonTitle: string;
+  /** The lesson's theory step. */
+  pageHref: string;
+  /** The server-rendered text, or its load error. */
+  text: ReactNode;
+}
+
 export interface StepRailProviderProps {
   courseId: string;
   module: ModuleView;
+  /** Null on the theory step, whose page is the text. */
+  theory: TheoryDialogContent | null;
   children: ReactNode;
 }
 
@@ -63,6 +75,7 @@ export interface StepRailProviderProps {
 export function StepRailProvider({
   courseId,
   module,
+  theory,
   children,
 }: StepRailProviderProps): ReactElement {
   const [openDialog, setOpenDialog] = useState<RailDialog | null>(null);
@@ -77,6 +90,14 @@ export function StepRailProvider({
         onClose={close}
         returnFocus={() => focusTrigger("module")}
       />
+      {theory === null ? null : (
+        <TheoryDialog
+          {...theory}
+          isOpen={openDialog === "theory"}
+          onClose={close}
+          returnFocus={() => focusTrigger("theory")}
+        />
+      )}
     </OpenDialogContext>
   );
 }
@@ -128,6 +149,23 @@ export function RailControls({
         {children}
       </div>
     </div>
+  );
+}
+
+/** The row that opens the lesson's theory in a dialog, on the quiz and practice steps. */
+export function TheoryRow(): ReactElement {
+  const openDialog = useOpenDialog();
+  return (
+    <button
+      type="button"
+      data-rail-trigger="theory"
+      aria-haspopup="dialog"
+      className={railRowClassName}
+      onClick={() => openDialog("theory")}
+    >
+      <BookOpenIcon className="size-4" />
+      <RowText title={stepLinkLabels.theory}>{theoryRowNote}</RowText>
+    </button>
   );
 }
 

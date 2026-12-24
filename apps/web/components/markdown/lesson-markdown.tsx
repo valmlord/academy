@@ -57,12 +57,15 @@ export function LessonMarkdown({
   markdown,
   kind,
   isTitleDropped,
+  isNested,
   hasOwnContainer = true,
 }: {
   markdown: string;
   kind: LessonTextKind;
   /** Drops a leading "# ..." heading; the theory text always drops it. */
   isTitleDropped?: boolean;
+  /** True under a heading of its own, as in the theory dialog: the text's headings go one level down. */
+  isNested?: boolean;
   /**
    * False where the caller's element is the `.prose` container (the quiz step's "Задание" block).
    */
@@ -70,7 +73,7 @@ export function LessonMarkdown({
 }): ReactElement {
   const text = (
     <Markdown
-      remarkPlugins={[remarkGfm, [remarkLessonHeadings, { kind, isTitleDropped }]]}
+      remarkPlugins={[remarkGfm, [remarkLessonHeadings, { kind, isTitleDropped, isNested }]]}
       disallowedElements={["img"]}
       components={components}
     >

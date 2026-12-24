@@ -6,12 +6,16 @@ import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { LessonLayout } from "@/components/lesson/lesson-layout";
 import { LESSON_PANE_IDS, practiceTabOf } from "@/components/lesson/lesson-panels";
-import { LessonText } from "@/components/lesson/lesson-text";
+import {
+  LessonText,
+  readLessonTextOrNull,
+  TheoryDialogText,
+} from "@/components/lesson/lesson-text";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { PracticeTabs } from "@/components/lesson/practice-tabs";
 import { StepFrame } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
-import { RailControls } from "@/components/lesson-steps/step-rail";
+import { RailControls, TheoryRow } from "@/components/lesson-steps/step-rail";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { HistoryResult } from "@/lib/check-run/reads";
 import { courseErrorTitle, lessonRegionHeading, stepTitle } from "@/lib/copy";
@@ -149,7 +153,7 @@ export default async function PracticePage({
       </StepFrame>
     );
   }
-  const { tree, lesson, rail, checkState } = load.page;
+  const { tree, found, lesson, rail, checkState } = load.page;
   const state = checkState?.kind === "state" ? checkState.state : null;
   // progress.md A72-9: read on the server right after the check state, and only after it answered a
   // state, so an unreadable check state reads no history (AC64).
@@ -161,13 +165,24 @@ export default async function PracticePage({
       step="practice"
       progress={rail.progress}
       isLessonPassed={rail.isLessonPassed}
-    />
+    >
+      <TheoryRow />
+    </RailControls>
   );
+  const theory = {
+    lessonTitle: lesson.title,
+    pageHref: lessonStepPath(tree.id, lesson.id, "theory"),
+    text: <TheoryDialogText markdown={await readLessonTextOrNull(found.node.dir, "theory")} />,
+  };
   const header = (
     <StepHeader lesson={lesson} step="practice" controls={controls} className="mb-6" />
   );
   return (
-    <StepFrame width="full" isMainRegion={false} rail={{ courseId: tree.id, view: rail, controls }}>
+    <StepFrame
+      width="full"
+      isMainRegion={false}
+      rail={{ courseId: tree.id, view: rail, controls, theory }}
+    >
       <title>{stepTitle("practice", lesson.title)}</title>
       <PracticeSurface
         page={load.page}

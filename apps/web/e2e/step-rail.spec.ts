@@ -6,7 +6,15 @@ import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { repoLessons } from "./course";
 import { createConfirmedUser, trackLoadFailures, useOwnBucket } from "./fixtures";
 import { openRailModuleDialog } from "./module-dialog";
-import { ENVIRONMENT_START_TIMEOUT_MS } from "./terminal-page";
+import {
+  attachCount,
+  ENVIRONMENT_START_TIMEOUT_MS,
+  expectOutputRow,
+  trackAttaches,
+  waitForAttach,
+  waitForShell,
+} from "./terminal-page";
+import { openTheoryDialog } from "./theory-dialog";
 
 // The rail of the step pages (reference-structure.md A764-2), whose controls are in the page twice while CSS draws one
 // copy. Each test signs up a fresh user, and the practice step starts a workspace, so it runs only on a disposable
@@ -77,7 +85,7 @@ test("SR-focus: Esc after the window crossed the rail breakpoint focuses the mod
 });
 
 for (const step of STEPS) {
-  test(`SR-ids: every id of the ${step} step is unique, with the module dialog closed and open`, async ({
+  test(`SR-ids: every id of the ${step} step is unique, with each dialog closed and open`, async ({
     page,
   }) => {
     await signUp(page);
@@ -85,13 +93,41 @@ for (const step of STEPS) {
 
     expect(await repeatedIds(page), "dialog closed").toEqual([]);
     await openRailModuleDialog(page);
-    expect(await repeatedIds(page), "dialog open").toEqual([]);
+    expect(await repeatedIds(page), "module dialog open").toEqual([]);
+    if (step === "theory") return;
+    await page.keyboard.press("Escape");
+    await openTheoryDialog(page, title);
+    expect(await repeatedIds(page), "theory dialog open").toEqual([]);
   });
 
-  test(`SR-width: the ${step} step never scrolls sideways`, async ({ page }) => {
+  test(`SR-width: the ${step} step never scrolls sideways, with "Теория" closed or open`, async ({
+    page,
+  }) => {
     await signUp(page);
     await openStep(page, step);
 
     expect(await sidewaysScrolls(page)).toEqual([]);
+    if (step === "theory") return;
+    await page.setViewportSize({ width: 1280, height: HEIGHT });
+    await openTheoryDialog(page, title);
+    expect(await sidewaysScrolls(page), "theory dialog open").toEqual([]);
   });
 }
+
+test("SR-terminal: the terminal stays attached and takes keys after the theory dialog was open", async ({
+  page,
+}) => {
+  await signUp(page);
+  trackAttaches(page);
+  await openStep(page, "practice");
+  await waitForAttach(page, 0);
+  await waitForShell(page);
+  const attached = attachCount(page);
+
+  const dialog = await openTheoryDialog(page, title);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await expectOutputRow(page, "echo rail-$((40 + 2))", "rail-42");
+  expect(attachCount(page), "no new attach").toBe(attached);
+});

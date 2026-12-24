@@ -51,6 +51,8 @@ import {
   stepTitle,
   tableOfContentsHeading,
   taskBlockLabel,
+  theoryPageLinkLabel,
+  theoryRowNote,
 } from "./copy";
 
 // The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
@@ -303,6 +305,8 @@ describe("rail copy", () => {
   it.each([
     { text: moduleNavigationLabel, row: "Навигация по модулю" },
     { text: railProgressLabel, row: "Завершено" },
+    { text: theoryRowNote, row: "Освежить, если забылось" },
+    { text: theoryPageLinkLabel, row: "Открыть страницу теории" },
     { text: tableOfContentsHeading, row: "Содержание урока" },
   ])("reads $row", ({ text, row }) => {
     expect(text).toBe(row);

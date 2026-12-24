@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 import { CourseError } from "@/components/course-error";
+import { readLessonTextOrNull, TheoryDialogText } from "@/components/lesson/lesson-text";
 import { StepFrame } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
 import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
-import { RailControls } from "@/components/lesson-steps/step-rail";
+import { RailControls, TheoryRow } from "@/components/lesson-steps/step-rail";
 import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { QuizStep } from "@/components/quiz/quiz-step";
 import { RestartQuizRow } from "@/components/quiz/restart-quiz-row";
@@ -62,13 +63,19 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
       isLessonPassed={rail.isLessonPassed}
     >
       <RestartQuizRow />
+      <TheoryRow />
     </RailControls>
   );
+  const theory = {
+    lessonTitle: lesson.title,
+    pageHref: lessonStepPath(tree.id, lesson.id, "theory"),
+    text: <TheoryDialogText markdown={await readLessonTextOrNull(found.node.dir, "theory")} />,
+  };
   return (
     <StepStateProvider
       initialRestart={initial === null ? null : { disabledReason: restartDisabledReason(initial) }}
     >
-      <StepFrame rail={{ courseId: tree.id, view: rail, controls }}>
+      <StepFrame rail={{ courseId: tree.id, view: rail, controls, theory }}>
         <title>{stepTitle("quiz", lesson.title)}</title>
         {hasStep(steps, "practice") ? (
           <StepIdleWatch

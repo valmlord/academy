@@ -1,9 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { lessonPassedMark, moduleNavigationLabel, stepLinkLabels } from "@/lib/copy";
+import {
+  lessonPassedMark,
+  moduleNavigationLabel,
+  stepLinkLabels,
+  stepTitle,
+  theoryPageLinkLabel,
+  theoryRowNote,
+} from "@/lib/copy";
 import type { ModuleView } from "@/lib/course/view";
-import { RailControls, StepRailProvider } from "./step-rail";
+import { RailControls, StepRailProvider, TheoryRow } from "./step-rail";
 
 const MODULE: ModuleView = {
   id: "basics",
@@ -31,7 +38,7 @@ function controls(isLessonPassed = false): ReactElement {
 /** The two places of a step page; the styles stand in for the classes jsdom does not apply. */
 function page(display: { header: string; rail: string }): ReactElement {
   return (
-    <StepRailProvider courseId="c" module={MODULE}>
+    <StepRailProvider courseId="c" module={MODULE} theory={null}>
       <main id="main" tabIndex={-1}>
         <div data-testid="header" style={{ display: display.header }}>
           {controls()}
@@ -83,7 +90,7 @@ describe("the rail's module row", () => {
 
   it("says that the lesson is passed after the step's name", () => {
     render(
-      <StepRailProvider courseId="c" module={MODULE}>
+      <StepRailProvider courseId="c" module={MODULE} theory={null}>
         {controls(true)}
       </StepRailProvider>,
     );
@@ -93,5 +100,32 @@ describe("the rail's module row", () => {
         name: `${moduleNavigationLabel} ${stepLinkLabels.quiz}${lessonPassedMark}`,
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the rail's theory row", () => {
+  const THEORY_PATH = "/courses/c/lessons/b/theory";
+
+  it("opens the text on the dialog's title, with a link to the theory step, and takes focus back", async () => {
+    const theory = { lessonTitle: "Second", pageHref: THEORY_PATH, text: <p>The text.</p> };
+    render(
+      <StepRailProvider courseId="c" module={MODULE} theory={theory}>
+        <TheoryRow />
+      </StepRailProvider>,
+    );
+    const row = screen.getByRole("button", { name: `${stepLinkLabels.theory} ${theoryRowNote}` });
+
+    fireEvent.click(row);
+
+    const title = stepTitle("theory", "Second");
+    expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: title })).toHaveFocus();
+    expect(screen.getByRole("group", { name: title })).toHaveTextContent("The text.");
+    expect(screen.getByRole("link", { name: theoryPageLinkLabel })).toHaveAttribute(
+      "href",
+      THEORY_PATH,
+    );
+    await closeByEscape();
+    expect(row).toHaveFocus();
   });
 });

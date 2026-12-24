@@ -453,7 +453,8 @@ for (const lesson of visibleLessons) {
     test.setTimeout(TEST_TIMEOUT_MS);
     const capture = await startCapture(page, baseURL);
 
-    await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "theory"));
+    const theoryPath = lessonStepPath(catalogForTests.id, lesson.id, "theory");
+    await page.goto(theoryPath);
     await expect(page.getByRole("heading", { level: 1, name: lesson.title })).toBeVisible();
     await capture.settle(page);
 
@@ -477,10 +478,13 @@ for (const lesson of visibleLessons) {
     }
 
     const controls = theoryFragments.get(lesson.id) ?? [];
-    const bodies = [...capture.bodies.values()].map((entry) => entry.body);
+    // Only the theory step's own bodies: the quiz page's payload holds the text too, for its theory dialog.
+    const theoryBodies = [...capture.bodies.values()]
+      .filter((entry) => new URL(entry.url).pathname === theoryPath)
+      .map((entry) => entry.body);
     expect(
-      controls.some((fragment) => bodies.some((body) => body.includes(fragment))),
-      "positive control: a fragment of theory.md is in a captured body",
+      controls.some((fragment) => theoryBodies.some((body) => body.includes(fragment))),
+      "positive control: a fragment of theory.md is in a captured body of the theory step",
     ).toBe(true);
     expectNoLeak(capture);
   });

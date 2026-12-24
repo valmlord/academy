@@ -5,7 +5,7 @@ import { ArrowRightIcon, CheckIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
-import { DialogBody, DialogContent } from "@/components/ui/dialog";
+import { DialogBody, DialogContent, returnFocusUnlessTaken } from "@/components/ui/dialog";
 import { Sheet, SheetCloseButton, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   Table,
@@ -71,13 +71,6 @@ export function ModuleDialog({
   onClose,
   returnFocus,
 }: ModuleDialogProps): ReactElement {
-  // Radix calls this from a timer after the content is gone. When a link closed the dialog, the page it opened may
-  // have focused its heading before the timer, so focus moves only while no element has it.
-  function returnFocusUnlessTaken(event: Event): void {
-    event.preventDefault();
-    if (document.activeElement === document.body) returnFocus();
-  }
-
   return (
     <Sheet
       open={isOpen}
@@ -85,7 +78,10 @@ export function ModuleDialog({
         if (!isNowOpen) onClose();
       }}
     >
-      <DialogContent onOpenAutoFocus={focusMarkedLesson} onCloseAutoFocus={returnFocusUnlessTaken}>
+      <DialogContent
+        onOpenAutoFocus={focusMarkedLesson}
+        onCloseAutoFocus={(event) => returnFocusUnlessTaken(event, returnFocus)}
+      >
         <SheetHeader className="flex-row items-start gap-2.5 pb-4 pl-5">
           {module.dot === "full" ? (
             <CheckIcon className="mt-1 size-5 shrink-0 text-success" />

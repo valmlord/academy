@@ -70,6 +70,13 @@ describe("LessonMarkdown headings", () => {
     expect(container.querySelector("[id^=sec-]")).toBeNull();
   });
 
+  it("puts a nested theory one level lower, h4 at most, with no section ids", () => {
+    const { container } = render(<LessonMarkdown markdown={theory} kind="theory" isNested />);
+
+    expect(headingsOf(container)).toEqual(["h3 One", "h4 Sub", "h4 Deep", "h3 Two", "h3 Three"]);
+    expect(container.querySelector("[id^=sec-]")).toBeNull();
+  });
+
   it("wraps a table so it scrolls on its own", () => {
     const container = renderMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n");
 

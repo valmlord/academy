@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import type { ReactElement } from "react";
 import { CourseError } from "@/components/course-error";
+import { THEORY_TEXT_ID } from "@/components/lesson/lesson-panels";
 import {
   LessonTextError,
   readLessonTextOrNull,
-  THEORY_TEXT_ID,
   TheoryStepText,
 } from "@/components/lesson/lesson-text";
 import { PrerequisiteAlert } from "@/components/lesson/prerequisite-alert";

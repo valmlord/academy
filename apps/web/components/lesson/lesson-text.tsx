@@ -9,7 +9,7 @@ import { LessonTextReadError } from "@/lib/course/errors";
 import { getLessonText } from "@/lib/course/server";
 import type { LessonTextKind } from "@/lib/course/text";
 import type { SourceView } from "@/lib/course/view";
-import { LESSON_PANEL_IDS } from "./lesson-panels";
+import { LESSON_PANEL_IDS, THEORY_TEXT_ID } from "./lesson-panels";
 import { Sources } from "./sources";
 
 export interface LessonTextProps {
@@ -93,9 +93,6 @@ export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactE
   );
 }
 
-/** The theory step's text container: the focus target of its load error's retry. */
-export const THEORY_TEXT_ID = "theory-text";
-
 // The theory step's text (proto.css `.theory-text`): the text, then its sources, both as wide as the column. The
 // container takes the retry's focus with its ring drawn outside, as the prototype's `--focus-offset`.
 export function TheoryStepText({
@@ -115,5 +112,26 @@ export function TheoryStepText({
       <LessonMarkdown markdown={markdown} kind="theory" />
       <Sources sources={sources} />
     </div>
+  );
+}
+
+/** The text in the theory dialog of the quiz and practice steps; null shows its load error. */
+export function TheoryDialogText({ markdown }: { markdown: string | null }): ReactElement {
+  if (markdown === null) {
+    // The dialog itself is the block: once the new text removes the pressed button, Radix moves focus to the dialog,
+    // and the error's own Alert as the block would read that as the learner's move and keep focus there.
+    return (
+      <LessonTextError
+        kind="theory"
+        successTargetId={THEORY_TEXT_ID}
+        guardBlockSelector='[role="dialog"]'
+      />
+    );
+  }
+  return (
+    <>
+      <FocusOnMount id={THEORY_TEXT_ID} />
+      <LessonMarkdown markdown={markdown} kind="theory" isNested />
+    </>
   );
 }

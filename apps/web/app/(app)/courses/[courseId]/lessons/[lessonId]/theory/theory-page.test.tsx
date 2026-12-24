@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFirstCheckState } from "@/components/check-bar/check-bar-slot";
-import { THEORY_TEXT_ID } from "@/components/lesson/lesson-text";
+import { THEORY_TEXT_ID } from "@/components/lesson/lesson-panels";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   courseErrorTitle,

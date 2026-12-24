@@ -672,6 +672,10 @@ export const openQuizLabel = "Открыть квиз";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleNavigationLabel = "Навигация по модулю";
+// The rail row of the theory dialog and the dialog's link (A764-5).
+export const theoryRowNote = "Освежить, если забылось";
+export const theoryPageLinkLabel = "Открыть страницу теории";
+
 // The rail's progress of the module and the hidden words beside the check icon of a passed lesson (A764-2).
 export const railProgressLabel = "Завершено";
 export const lessonPassedMark = ", пройден";

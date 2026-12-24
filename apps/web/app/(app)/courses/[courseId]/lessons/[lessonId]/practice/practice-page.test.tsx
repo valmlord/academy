@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { rmSync } from "node:fs";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
@@ -7,12 +8,14 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
+  lessonTextErrorTitle,
   moduleNavigationLabel,
   openCourseLabel,
   railProgressLabel,
   stepLinkLabels,
   stepTitle,
   taskTabLabel,
+  theoryRowNote,
 } from "@/lib/copy";
 import { FIRST_RUN_PROGRESS, findLesson } from "@/lib/course/view";
 import { requireSession } from "@/lib/session";
@@ -167,8 +170,23 @@ describe("the practice step page", () => {
       openCourseLabel,
       `${moduleNavigationLabel} ${stepLinkLabels.practice}`,
       `${railProgressLabel} 0 / 1`,
+      `${stepLinkLabels.theory} ${theoryRowNote}`,
     ].join("");
     expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
+  });
+
+  it("works without theory.md, and only the theory dialog shows the error", async () => {
+    rmSync(fixture.path(`${FIXTURE_COURSE_ID}/00-basics/02-second/theory.md`));
+
+    await renderPractice();
+
+    expect(screen.getByText("task text")).toBeInTheDocument();
+    const [theoryRow] = screen.getAllByRole("button", { name: new RegExp(theoryRowNote) });
+    if (theoryRow === undefined) throw new Error("no theory row on the practice step");
+    fireEvent.click(theoryRow);
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: lessonTextErrorTitle }),
+    ).toBeInTheDocument();
   });
 
   it("opens on the checks tab and returns to sign-in with the tab and attempt it accepts", async () => {

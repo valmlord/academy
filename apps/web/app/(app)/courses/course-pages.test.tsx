@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { rmSync } from "node:fs";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
@@ -8,6 +9,7 @@ import {
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
+  lessonTextErrorTitle,
   moduleNavigationLabel,
   quizRetryLabel,
   railProgressLabel,
@@ -16,6 +18,7 @@ import {
   stepNextLabel,
   stepTitle,
   taskTabLabel,
+  theoryRowNote,
 } from "@/lib/copy";
 import { findLesson } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
@@ -362,8 +365,25 @@ describe("the quiz step's rail", () => {
       `${moduleNavigationLabel} ${stepLinkLabels.quiz}`,
       `${railProgressLabel} 0 / 1`,
       quizRetryLabel,
+      `${stepLinkLabels.theory} ${theoryRowNote}`,
     ].join("");
     expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
+  });
+
+  it("works without theory.md, and only the theory dialog shows the error", async () => {
+    rmSync(fixture.path(`${FIXTURE_COURSE_ID}/00-basics/02-second/theory.md`));
+
+    render(await QuizPage(quizProps()));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      stepTitle("quiz", "Second lesson"),
+    );
+    const [theoryRow] = screen.getAllByRole("button", { name: new RegExp(theoryRowNote) });
+    if (theoryRow === undefined) throw new Error("no theory row on the quiz step");
+    fireEvent.click(theoryRow);
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: lessonTextErrorTitle }),
+    ).toBeInTheDocument();
   });
 });
 

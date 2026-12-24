@@ -50,4 +50,13 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">): React
   );
 }
 
-export { DialogBody, DialogContent };
+/**
+ * For `onCloseAutoFocus`, which Radix calls from a timer after the content is gone. When a link closed the dialog, the
+ * page it opened may have focused its heading before the timer, so focus moves only while no element has it.
+ */
+function returnFocusUnlessTaken(event: Event, returnFocus: () => void): void {
+  event.preventDefault();
+  if (document.activeElement === document.body) returnFocus();
+}
+
+export { DialogBody, DialogContent, returnFocusUnlessTaken };

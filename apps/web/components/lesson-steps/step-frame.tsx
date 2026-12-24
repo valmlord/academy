@@ -4,7 +4,7 @@ import { moduleNavigationLabel } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import type { StepRailView } from "@/lib/lesson-steps/rail-view";
 import { NextLink } from "./next-link";
-import { StepRailProvider } from "./step-rail";
+import { StepRailProvider, type TheoryDialogContent } from "./step-rail";
 
 // The step page below the header and the notifications region (A525-10, proto.css "Composition:
 // step page layout and the rail"): `main` in the reading column, or across the full width on the
@@ -24,6 +24,8 @@ export interface StepFrameRail {
   view: StepRailView;
   /** The page's RailControls; the step header takes the same element. */
   controls: ReactNode;
+  /** The theory dialog of the quiz and practice steps. */
+  theory?: TheoryDialogContent;
 }
 
 export interface StepFrameProps {
@@ -72,7 +74,11 @@ export function StepFrame({
   );
   if (rail === null) return layout;
   return (
-    <StepRailProvider courseId={rail.courseId} module={rail.view.module}>
+    <StepRailProvider
+      courseId={rail.courseId}
+      module={rail.view.module}
+      theory={rail.theory ?? null}
+    >
       {layout}
     </StepRailProvider>
   );

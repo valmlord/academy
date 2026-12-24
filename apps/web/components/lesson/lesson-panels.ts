@@ -23,6 +23,11 @@ export const LESSON_TRIGGER_IDS: Record<LessonTab, string> = {
   checks: "tab-checks",
 };
 
+/**
+ * The theory text's container, on the theory step and in the theory dialog of the other two: what its load error's
+ * retry focuses.
+ */
+export const THEORY_TEXT_ID = "theory-text";
 /** The checks tab's heading, which the results button focuses (B25, prototype's id). */
 export const CHECKS_HEADING_ID = "checks-heading";
 /** The trigger of the quiz step's "Задание" block: the success target of its task text's retry. */
