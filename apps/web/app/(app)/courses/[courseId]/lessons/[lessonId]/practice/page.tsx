@@ -87,7 +87,6 @@ function PracticeSurface({
               initialHistory={initialHistory}
               initialTab={practiceTabOf(query.tab, hasChecksTab)}
               hasChecksTab={hasChecksTab}
-              quizHref={quizHref}
               task={<LessonText lessonDir={found.node.dir} />}
               statusTextGapMs={statusTextGapMs}
             />

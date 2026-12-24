@@ -15,7 +15,12 @@ import type {
 } from "@/lib/check-bar/protocol";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
-import type { AttemptCheckView, CheckStateView, ResultView } from "@/lib/progress/check-state";
+import type {
+  AttemptCheckView,
+  CheckStateView,
+  CheckView,
+  ResultView,
+} from "@/lib/progress/check-state";
 import { Deferred, settle } from "@/test/terminal-machine";
 
 // U-cb support: a fake stream opener whose handlers the test fires by hand, server actions whose
@@ -170,9 +175,27 @@ export function stateResult(state: CheckStateView): CheckStateResult {
   return { kind: "state", state };
 }
 
+/** The one counted check of `idleState`, never run. */
+const OPEN_CHECK: CheckView = {
+  checkId: "check",
+  kind: "command",
+  title: "Check",
+  timeoutSec: null,
+  isCounted: true,
+  spendsTokens: false,
+  maxSpendUsd: null,
+  failedCount: 0,
+  attemptLimit: null,
+  mentorAfter: null,
+  hasPassed: false,
+  isClosed: false,
+  isInNextRun: true,
+  latestResult: null,
+};
+
 export function idleState(): CheckStateView {
   return {
-    checks: [],
+    checks: [OPEN_CHECK],
     outcome: "in-progress",
     passedCount: 0,
     countedCount: 1,

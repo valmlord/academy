@@ -39,8 +39,18 @@ const SIGN_IN = "Сначала войдите снова";
 const QUIZ_LEFT = "Проверки пройдены. Чтобы завершить урок, пройдите квиз";
 const QUIZ_OPEN_REASON = "Все проверки, кроме квиза, завершены";
 
+/** Counts without `checks` stand for that many command checks, the passed ones first, then the closed ones. */
 function lesson(fields: Partial<CheckStateView>): CheckStateView {
-  return { ...idleState(), ...fields };
+  const state = { ...idleState(), ...fields };
+  if (fields.checks !== undefined) return state;
+  const checks = Array.from({ length: state.countedCount }, (_, index) =>
+    checkRead({
+      checkId: `c${index}`,
+      hasPassed: index < state.passedCount,
+      isClosed: index >= state.passedCount && index < state.passedCount + state.closedCount,
+    }),
+  );
+  return { ...state, checks };
 }
 
 /** The latest finished run: `included` checks, `errors` of them ended in a runner error. */
@@ -654,14 +664,13 @@ describe("initialStatusLine", () => {
 
     expect(initialLine).toEqual({
       summary: "lesson-not-passed",
-      text: "Урок завершён: не пройден. Пройдено: 0 из 2",
+      text: NOT_PASSED_TEXT,
     });
   });
 });
 
 describe("the line of a lesson whose run checks are done and whose quiz is not", () => {
-  const COUNT_CLOSED = "Пройдено: 0 из 2. Закрытых проверок: 1";
-  const PASSED_COUNT = "Урок пройден. Пройдено: 1 из 2";
+  const COUNT_CLOSED = "Пройдено: 0 из 1. Закрытых проверок: 1";
 
   it.each<{ lessonIs: string; state: CheckStateView; afterRun: StatusLine; onArrival: StatusLine }>(
     [
@@ -680,7 +689,7 @@ describe("the line of a lesson whose run checks are done and whose quiz is not",
       {
         lessonIs: "run check failed, quiz open",
         state: FAILED_QUIZ_OPEN,
-        afterRun: line("checks-count", "Пройдено: 0 из 2"),
+        afterRun: line("checks-count", "Пройдено: 0 из 1"),
         onArrival: line("empty"),
       },
       {
@@ -692,19 +701,19 @@ describe("the line of a lesson whose run checks are done and whose quiz is not",
       {
         lessonIs: "green, exam closed",
         state: GREEN_EXAM_CLOSED,
-        afterRun: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 2"),
-        onArrival: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 2"),
+        afterRun: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 1"),
+        onArrival: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 1"),
       },
       {
         lessonIs: "already passed, quiz added later",
         state: S12_QUIZ_OPEN,
-        afterRun: line("lesson-passed", PASSED_COUNT),
-        onArrival: line("lesson-passed", PASSED_COUNT),
+        afterRun: line("lesson-passed", "Урок пройден"),
+        onArrival: line("lesson-passed", "Урок пройден"),
       },
       {
         lessonIs: "already passed with a check still to run, quiz added later",
         state: { ...GREEN_QUIZ_OPEN, outcome: "passed" },
-        afterRun: line("lesson-passed", PASSED_COUNT),
+        afterRun: line("lesson-passed", "Урок пройден"),
         onArrival: line("empty"),
       },
     ],
@@ -718,6 +727,23 @@ describe("the line of a lesson whose run checks are done and whose quiz is not",
       expect(loaded).toEqual(onArrival);
     },
   );
+
+  it("counts only the listed checks: neither a closed quiz nor one not counted", () => {
+    const state = lesson({
+      checks: [
+        checkRead({ checkId: "c1", hasPassed: true }),
+        checkRead({ checkId: "c2" }),
+        checkRead({ checkId: "c3", isCounted: false, hasPassed: true }),
+        CLOSED_QUIZ,
+      ],
+      passedCount: 1,
+      countedCount: 3,
+      closedCount: 1,
+      latestFinishedAttempt: lastRun(2, 0),
+    });
+
+    expect(endLine(state).text).toBe("Пройдено: 1 из 2");
+  });
 
   it("does not speak of passed checks on a quiz-only lesson", () => {
     expect(initialStatusLine(stateResult(QUIZ_ONLY)).summary).not.toBe("quiz-left");
@@ -1450,7 +1476,7 @@ describe("isNothingToRun", () => {
     });
 
     expect(isNothing).toBe(true);
-    expect(decided.line.text).toBe("Пройдено: 0 из 2. Закрытых проверок: 1");
+    expect(decided.line.text).toBe("Пройдено: 0 из 1. Закрытых проверок: 1");
     expect(display.runChecksReason).toBe(QUIZ_OPEN_REASON);
   });
 

@@ -42,8 +42,6 @@ export interface LessonTabsProps {
   task: ReactNode;
   /** Only a lesson with an environment and a counted check has the checks tab (AC2, AC103). */
   hasChecksTab: boolean;
-  /** The quiz step, which "Пройти квиз" in Проверки opens; null on a lesson with no quiz. */
-  quizHref: string | null;
   /** The page's history read on load; absent or null: no history is shown. */
   initialHistory?: HistoryResult | null;
   /** Reads the history again; absent on a page that shows none. */
@@ -63,7 +61,6 @@ export function LessonTabs({
   initialTab,
   task,
   hasChecksTab,
-  quizHref,
   initialHistory = null,
   readHistory,
   statusTextGapMs = STATUS_TEXT_GAP_MS.fallback,
@@ -183,7 +180,6 @@ export function LessonTabs({
             headingRef={checksHeading.attach}
             view={checkView}
             rows={checkRows}
-            quizHref={quizHref ?? undefined}
             history={history}
           />
         </TabsContent>

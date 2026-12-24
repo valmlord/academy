@@ -145,6 +145,11 @@ const GREEN_CHECK: CheckView = {
   latestResult: null,
 };
 
+/** `attemptId` finished with the one check of the lesson passed: summary 5. */
+function passedState(attemptId: string): CheckStateView {
+  return { ...endedState(attemptId), outcome: "passed", passedCount: 1, checks: [GREEN_CHECK] };
+}
+
 /** `attemptId` finished green and only the quiz keeps the lesson from being passed. */
 function quizLeftState(attemptId: string): CheckStateView {
   const quiz: CheckView = {
@@ -903,7 +908,7 @@ describe("CheckBarPanel", () => {
   );
 
   it("CB33 sets summary 5 again when a refused press finds S12 the line holds (B31)", async () => {
-    const passedEnd: CheckStateView = { ...endedState("a1"), outcome: "passed", passedCount: 1 };
+    const passedEnd = passedState("a1");
     const bar = renderBar({ initial: stateResult(runningState("a1")) });
     lastStream(bar).open();
     act(() => lastStream(bar).event({ type: "end", status: "passed", finishedAt: T1 }));
@@ -1266,7 +1271,7 @@ describe("CheckBarPanel page refresh at a run's end (#735)", () => {
   it.each([
     {
       why: "summary 5, the lesson passed",
-      state: { ...endedState("a1"), outcome: "passed", passedCount: 1 } satisfies CheckStateView,
+      state: passedState("a1"),
       text: lessonPassedStatus,
     },
     {

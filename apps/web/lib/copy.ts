@@ -345,7 +345,6 @@ export function quizReviewAllLabel(total: number): string {
 export const quizAnswerAndExplanationLabel = "Ответ и пояснение";
 // design/flows/quiz.md "Quiz check row in Проверки".
 export const quizNotSentWord = "Ответы не отправлялись";
-export const takeQuizLabel = "Пройти квиз";
 
 // design/pages/lesson/acceptance.md, Copy "check-state error (Проверки; #406)": the title of the
 // checks panel's Alert after a load that could not read the check state (B28).

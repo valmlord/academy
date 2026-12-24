@@ -18,21 +18,11 @@ export interface ChecksPanelProps {
   /** Null outside a lesson layout. */
   view: CheckBarView | null;
   rows: CheckRowsState;
-  /**
-   * The quiz step, which "Пройти квиз" on the quiz row opens; undefined on a lesson without a quiz.
-   */
-  quizHref?: string;
   /** Null on a page with no history to show. */
   history: AttemptHistoryState | null;
 }
 
-export function ChecksPanel({
-  headingRef,
-  view,
-  rows,
-  quizHref,
-  history,
-}: ChecksPanelProps): ReactElement {
+export function ChecksPanel({ headingRef, view, rows, history }: ChecksPanelProps): ReactElement {
   // Both terms: a session that expired on load read no state and is not unreadable, so the tab
   // shows only its heading (#425); a read that fails after a good one can leave it unreadable
   // with the state and its rows kept (B30, B34).
@@ -47,7 +37,7 @@ export function ChecksPanel({
         {isStateErrorShown ? (
           <CheckStateError isSessionExpired={view.phase === "session-expired"} />
         ) : null}
-        {view === null ? null : <CheckRows view={view} rows={rows} quizHref={quizHref} />}
+        {view === null ? null : <CheckRows view={view} rows={rows} />}
       </KeepFocusInChecksPanel>
       {/* AC64 last clause: no section without a check state, and none for an unread history. */}
       {view?.state != null && history !== null && history.status.kind !== "unread" ? (

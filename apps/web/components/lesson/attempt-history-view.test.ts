@@ -40,7 +40,6 @@ function results(...kinds: ResultKind[]): HistoryResultView[] {
     title: `Check ${index}`,
     message: null,
     rawError: null,
-    quizCounts: null,
     ...RESULT_FIELDS[kind],
   }));
 }

@@ -27,22 +27,15 @@ import {
   historyHeading,
   historyRemovedCheckNote,
   lastAttemptNote,
-  openQuizLabel,
   openResultsLabel,
   passedThenRunnerErrorNote,
-  quizScoreCorrectPart,
   reconnectLabel,
   retryLabel,
   runChecksLabel,
   signInAgainFirstReason,
-  takeQuizLabel,
   taskTabLabel,
 } from "@/lib/copy";
-import {
-  type HistoryAttemptView,
-  type QuizCountsView,
-  toAttemptHistory,
-} from "@/lib/progress/attempt-history";
+import { type HistoryAttemptView, toAttemptHistory } from "@/lib/progress/attempt-history";
 import type {
   AttemptCheckView,
   CheckStateView,
@@ -87,7 +80,7 @@ import { LessonTabs } from "./lesson-tabs";
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 // AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
 // AH (#713): the attempt history and the attempt deep link rows 1-5.
-// AH (#723): quiz attempt records in the history.
+// AH (#723): the history's re-reads after a new attempt record.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
@@ -127,7 +120,6 @@ interface PageOptions {
   initial?: CheckStateResult;
   initialTab?: LessonTab;
   hasChecksTab?: boolean;
-  quizHref?: string | null;
   /** An earlier page's id makes this one a page restored from Next's client router cache. */
   readId?: string;
   /** Puts the server's HTML of the page in a container, which the page then hydrates. */
@@ -167,7 +159,6 @@ function renderPage({
   initial = stateResult(idleState()),
   initialTab = "task",
   hasChecksTab = true,
-  quizHref = null,
   // One id per page: a rerender keeps the same mount, so it keeps the same server read.
   readId = freshReadId(),
   prerender,
@@ -210,7 +201,6 @@ function renderPage({
           <LessonTabs
             initialTab={initialTab}
             hasChecksTab={isTabShown}
-            quizHref={quizHref}
             task={<p>task text</p>}
             initialHistory={initialHistory}
             readHistory={readHistory}
@@ -734,29 +724,12 @@ describe("the check rows", () => {
     expect(rowsHtml(), "after the answer").toBe(before);
   });
 
-  it.each([
-    { state: "passed", fields: { hasPassed: true } },
-    { state: "closed", fields: { failedCount: 3, isClosed: true } },
-  ])("CW-quiz-done links the $state quiz row to the quiz step", ({ fields }) => {
-    const quizHref = "/courses/course/lessons/lesson/quiz";
-    const checks = [checkOf("quiz", { kind: "quiz", attemptLimit: 3, ...fields })];
-    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
+  it("CW-quiz lists no row for the quiz, which has its own step", () => {
+    const checks = [checkOf(CARDS), checkOf("quiz", { kind: "quiz", attemptLimit: 3 })];
+    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks" });
 
-    fireEvent.click(row("quiz"));
-
-    const link = within(panelOf(row("quiz"))).getByRole("link", { name: openQuizLabel });
-    expect(link).toHaveAttribute("href", quizHref);
-  });
-
-  it("CW-quiz links the take-quiz action of an open quiz row to the quiz step", () => {
-    const quizHref = "/courses/course/lessons/lesson/quiz";
-    const checks = [checkOf("quiz", { kind: "quiz", failedCount: 1, attemptLimit: 3 })];
-    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
-
-    fireEvent.click(row("quiz"));
-
-    const link = within(panelOf(row("quiz"))).getByRole("link", { name: takeQuizLabel });
-    expect(link).toHaveAttribute("href", quizHref);
+    expect(row(CARDS)).toBeInTheDocument();
+    expect(document.querySelector("[data-check-row='quiz']")).toBeNull();
   });
 
   it("CW-8 draws an open row's items in order, the counter last (AC9, AC25, AC26)", () => {
@@ -1252,10 +1225,6 @@ function loadedWith(fields: Partial<CheckView>): CheckStateResult {
   return withChecks(finishedState("a0"), [checkOf(CARDS, fields)]);
 }
 
-function quizWith(fields: Partial<CheckView>): CheckStateResult {
-  return loadedWith({ kind: "quiz", timeoutSec: null, ...fields });
-}
-
 /** The cards row shows the result of `attemptId`, a failure, from the run's stream (B18). */
 async function streamFailure(page: Page, attemptId: string): Promise<void> {
   pressRun();
@@ -1324,23 +1293,6 @@ describe("a row that opens by itself (AC132)", () => {
       expanded: "true",
     },
     {
-      id: "CW-open-load-j",
-      result: "a quiz not passed",
-      initial: quizWith({ failedCount: 1, attemptLimit: 3, latestResult: failure("a0") }),
-      expanded: "true",
-    },
-    {
-      id: "CW-open-load-k",
-      result: "a quiz closed by its failures",
-      initial: quizWith({
-        isClosed: true,
-        failedCount: 3,
-        attemptLimit: 3,
-        latestResult: failure("a0"),
-      }),
-      expanded: "true",
-    },
-    {
       id: "CW-open-load-l",
       result: "no result",
       initial: loadedWith({ latestResult: null }),
@@ -1350,18 +1302,6 @@ describe("a row that opens by itself (AC132)", () => {
       id: "CW-open-load-m",
       result: "a pass",
       initial: loadedWith({ latestResult: passedResult("a0") }),
-      expanded: "false",
-    },
-    {
-      id: "CW-open-load-n",
-      result: "a quiz with no answers sent",
-      initial: quizWith({ failedCount: 0, attemptLimit: 3, latestResult: null }),
-      expanded: "false",
-    },
-    {
-      id: "CW-open-load-o",
-      result: "a quiz passed",
-      initial: quizWith({ hasPassed: true, latestResult: passedResult("a0") }),
       expanded: "false",
     },
   ])(
@@ -1894,12 +1834,7 @@ const NEXT_RUN_SPEC: AttemptSpec = { results: [{ checkId: CARDS, status: "failed
 
 function historyOf(specs: AttemptSpec[] = HISTORY_SPECS): HistoryResult {
   const facts = lessonFacts(HISTORY_LESSON.checks, specs);
-  const history = toAttemptHistory(
-    HISTORY_LESSON,
-    facts.attempts,
-    evaluateLesson(facts),
-    new Map(),
-  );
+  const history = toAttemptHistory(HISTORY_LESSON, facts.attempts, evaluateLesson(facts));
   return { kind: "history", history };
 }
 
@@ -2344,46 +2279,10 @@ describe("the attempt history (AH, #713)", () => {
   });
 });
 
-// AH (#723): quiz attempt records in the history, the quiz part of the empty-text rule, and the
-// re-reads after a new attempt record and after a pending retry, and the status container's one write
+// AH (#723): the quiz part of the empty-text rule, the re-reads after a new attempt record and after a pending retry, and the status container's one write
 // (SW rows, on the fake clock: performance.now() moves with vi.advanceTimersByTime).
 const QUIZ = "quiz";
-const QUIZ_TITLE = "Quiz on sessions";
 const QUIZ_RECORD = attemptId(7);
-const QUIZ_SENT_AT = new Date(T1.getTime() + 60_000);
-
-function quizRecordAttempt(quizCounts: QuizCountsView | null): HistoryAttemptView {
-  return {
-    attemptId: QUIZ_RECORD,
-    number: 4,
-    startedAt: QUIZ_SENT_AT,
-    results: [
-      {
-        checkId: QUIZ,
-        title: QUIZ_TITLE,
-        status: "failed",
-        isCounted: true,
-        isFormatError: false,
-        message: null,
-        rawError: null,
-        quizCounts,
-      },
-    ],
-  };
-}
-
-function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
-  return { kind: "history", history: { attempts: [quizRecordAttempt(quizCounts)] } };
-}
-
-/** historyOf()'s runs below a quiz record sent after them. */
-function quizRecordOnTop(): HistoryResult {
-  const runs = historyOf();
-  if (runs.kind !== "history") throw new Error("historyOf gave no history");
-  const quizRecord = quizRecordAttempt({ correctCount: 1, questionCount: 1 });
-  return { kind: "history", history: { attempts: [quizRecord, ...runs.history.attempts] } };
-}
-
 /** The same check state with another newest attempt record, as after a quiz send. */
 function withRecordId(result: CheckStateResult, recordId: string): CheckStateResult {
   if (result.kind !== "state") throw new Error("only a read state has a newest record");
@@ -2467,38 +2366,6 @@ async function pressRetryAfterFailedLoad(): Promise<Page> {
 }
 
 describe("the attempt history (AH, #723)", () => {
-  it.each<{ record: string; quizCounts: QuizCountsView | null; scoreLine: string | null }>([
-    {
-      record: "with its counts",
-      quizCounts: { correctCount: 4, questionCount: 6 },
-      scoreLine: quizScoreCorrectPart(4, 6),
-    },
-    { record: "whose details gave no counts", quizCounts: null, scoreLine: null },
-  ])("AH-Q1 lists a quiz record $record and opens its panel", ({ quizCounts, scoreLine }) => {
-    renderPage({
-      initial: AFTER_RECENT,
-      initialTab: "checks",
-      history: quizRecordHistory(quizCounts),
-    });
-    const record = attemptElement(QUIZ_RECORD);
-
-    fireEvent.click(record);
-
-    const date = formatAttemptDate(QUIZ_SENT_AT, new Date());
-    expect(record.textContent).toBe(`№ 4. ${date}. ${attemptSummaryPassed(0, 1)}`);
-    expect(record.querySelector("svg")?.getAttribute("data-status")).toBe("destructive");
-    const result = within(panelOf(record)).getByRole("listitem");
-    const lines = Array.from(result.querySelectorAll("p"), (line) => line.textContent);
-    expect(lines).toEqual(
-      [QUIZ_TITLE, checkStatusWords.failed, scoreLine].filter((line) => line !== null),
-    );
-    if (scoreLine !== null) {
-      expect(within(result).getByText(scoreLine)).toHaveClass("text-sm");
-    }
-    expect(result.querySelector("pre")).toBeNull();
-    expect(within(result).queryByRole("button", { name: detailsLabel })).toBeNull();
-  });
-
   it("AH-E0b holds the long empty text while the only result is a quiz's", () => {
     const checks = [
       checkOf(CARDS),
@@ -2514,15 +2381,13 @@ describe("the attempt history (AH, #723)", () => {
     expect(within(historySection()).getByText(checksEmptyText)).toBeInTheDocument();
   });
 
-  it("RB-1 a visibility re-read with a new record id and the same run reads the history once, and the quiz record lands on top", async () => {
+  it("RB-1 a visibility re-read with a new record id and the same run reads the history once", async () => {
     const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
 
     showBrowserTabAgain();
     await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
-    expect(page.historyReads).toHaveLength(1);
-    await answerHistory(page, quizRecordOnTop());
 
-    expect(historyItemIds()[0]).toBe(`history-attempt-${QUIZ_RECORD}`);
+    expect(page.historyReads).toHaveLength(1);
   });
 
   it("RB-2 a visibility re-read with the same run and record ids reads no history", async () => {

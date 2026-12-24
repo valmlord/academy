@@ -32,12 +32,7 @@ afterEach(() => {
 
 function renderTabs(initialTab: LessonTab, hasChecksTab = false): void {
   render(
-    <LessonTabs
-      initialTab={initialTab}
-      hasChecksTab={hasChecksTab}
-      quizHref={null}
-      task={<p>task text</p>}
-    />,
+    <LessonTabs initialTab={initialTab} hasChecksTab={hasChecksTab} task={<p>task text</p>} />,
   );
 }
 

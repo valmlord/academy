@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   type ReactElement,
   type Ref,
@@ -14,7 +13,7 @@ import { StatusIcon } from "@/components/status-icon";
 import { Button } from "@/components/ui/button";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import type { CheckBarView } from "@/lib/check-bar/machine";
-import { isRunShown } from "@/lib/check-bar/status-line";
+import { isRunShown, listedChecks } from "@/lib/check-bar/status-line";
 import { detailsLabel } from "@/lib/copy";
 import type { AttemptCheckView, CheckView } from "@/lib/progress/check-state";
 import { checkRowView, latestKnownResult, type RowMetaItem } from "./check-row-view";
@@ -29,13 +28,9 @@ const MS_PER_SECOND = 1000;
 export interface CheckRowsProps {
   view: CheckBarView;
   rows: CheckRowsState;
-  /**
-   * The quiz step, linked from the quiz row; without it the row shows no such link.
-   */
-  quizHref?: string;
 }
 
-export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElement | null {
+export function CheckRows({ view, rows }: CheckRowsProps): ReactElement | null {
   const isGoing = isRunShown(view);
   useSecondTick(isGoing && view.attemptChecks.some(({ state }) => state === "running"));
   // Not isStateUnreadable: it is false after a session that expired on load, and true after a failed
@@ -46,18 +41,15 @@ export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElemen
   const now = isGoing ? Date.now() : rows.runStoppedAt;
   return (
     <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
-      {view.state.checks
-        .filter((check) => check.isCounted)
-        .map((check) => (
-          <CheckRow
-            key={check.checkId}
-            check={check}
-            attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
-            now={now}
-            rows={rows}
-            quizHref={quizHref}
-          />
-        ))}
+      {listedChecks(view.state).map((check) => (
+        <CheckRow
+          key={check.checkId}
+          check={check}
+          attemptCheck={view.attemptChecks.find(({ checkId }) => checkId === check.checkId)}
+          now={now}
+          rows={rows}
+        />
+      ))}
     </ul>
   );
 }
@@ -65,15 +57,12 @@ export function CheckRows({ view, rows, quizHref }: CheckRowsProps): ReactElemen
 /** No run started yet: the attempt history then shows its first empty form. */
 export function hasNoRunYet(view: CheckBarView): boolean {
   if (view.state === null) return false;
-  // A quiz result is not a run made: from #723 a quiz send keeps the first form until the history's
-  // re-read lists its record (progress.md A72-17), and a quiz record never becomes the latest finished
-  // attempt (isRunAttempt in summarizeLatestFinished). A result on any other row means a start.
+  // The quiz is not listed, and its result is not a run made: a quiz record never becomes the latest
+  // finished attempt (isRunAttempt in summarizeLatestFinished). A result on a listed row means a start.
   return (
     view.attemptChecks.length === 0 &&
     view.state.latestFinishedAttempt === null &&
-    view.state.checks.every(
-      (check) => !check.isCounted || check.kind === "quiz" || check.latestResult === null,
-    )
+    listedChecks(view.state).every((check) => check.latestResult === null)
   );
 }
 
@@ -82,10 +71,9 @@ interface CheckRowProps {
   attemptCheck: AttemptCheckView | undefined;
   now: number | null;
   rows: CheckRowsState;
-  quizHref: string | undefined;
 }
 
-function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): ReactElement {
+function CheckRow({ check, attemptCheck, now, rows }: CheckRowProps): ReactElement {
   const { checkId } = check;
   const panelId = useId();
   const rowButtonRef = useRef<HTMLButtonElement>(null);
@@ -162,13 +150,6 @@ function CheckRow({ check, attemptCheck, now, rows, quizHref }: CheckRowProps): 
                 <p key={item.kind} className="text-sm text-muted-foreground">
                   {item.text}
                 </p>
-              );
-            case "take-quiz":
-              // A step change to the quiz step (frame-and-steps.md "Focus after a step change").
-              return quizHref === undefined ? null : (
-                <Button key={item.kind} asChild variant="outline" size="sm" className="self-start">
-                  <Link href={quizHref}>{item.text}</Link>
-                </Button>
               );
             case "closed-note":
             case "sticky-pass-note":
