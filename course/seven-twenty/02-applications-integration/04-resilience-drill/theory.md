@@ -224,14 +224,19 @@ LOG = [
 Кончился месячный предел расходов по тарифу. Пока доступ не вернётся, не пройдёт ни один повтор. Нужно
 остановиться и позвать человека.
 
-Значит, сначала смотрим на этот код, а потом на `error.type` вместо статуса:
+Есть и похожий код, `contract_spend_limit_reached`: исчерпан предел расходов по договору. С ним поступим
+так же: остановимся и позовём человека.
+
+Значит, сначала проверяем, нет ли в ошибке одного из этих двух кодов, они лежат в `SPEND_LIMIT_CODES`. А
+потом смотрим на `error.type` вместо статуса:
 
 ```python
+SPEND_LIMIT_CODES = {"enforced_spend_limit_reached", "contract_spend_limit_reached"}
 WAIT = {"rate_limit_error", "overloaded_error", "api_error", "timeout_error"}
 
 
 def next_step(error):
-    if error.get("error_code") == "enforced_spend_limit_reached":
+    if error.get("error_code") in SPEND_LIMIT_CODES:
         return "stop and tell a person"
     if "retry_after" in error:
         return f"wait {error['retry_after']} s, then retry"
@@ -252,7 +257,8 @@ def next_step(error):
 251 429 rate_limit_error -> stop and tell a person
 ```
 
-Все четыре решения верные. А незнакомый `error_code` программу не собьёт: она решит по `error.type`.
+Все четыре решения верные. А если `error_code` незнакомый, программа решит по `error.type`. Повтор тогда
+может и не помочь, поэтому после нескольких попыток всё равно останавливаются.
 
 Программа Веры теперь задаёт тот же вопрос, что и мы: пройдёт ли этот запрос позже? Да - ждём. Нет -
 исправляем. А если дело не в запросе и не в минутах, зовём Веру.
