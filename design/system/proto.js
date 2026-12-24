@@ -59,6 +59,83 @@
     container.focus();
   }
 
+  /* ---------- Icons: <i data-icon="<lucide name>"></i> becomes the inline svg.icon (#764) ---------- */
+
+  // lucide-react 1.65.0 (ISC), the version apps/web pins; the app renders the component of the same name.
+  var ICONS = {
+    "arrow-right": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    "book-open":
+      '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+    "file-plus":
+      '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
+    "file-text":
+      '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    folder:
+      '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    "folder-plus":
+      '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    "graduation-cap":
+      '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+    house:
+      '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    keyboard:
+      '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    library: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
+    list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+    "list-ordered":
+      '<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
+    menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
+    moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+    "panel-bottom": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>',
+    "panel-left": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+    play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+    plug: '<path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/>',
+    "refresh-cw":
+      '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+    "square-terminal":
+      '<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>',
+    "text-search":
+      '<path d="M21 5H3"/><path d="M10 12H3"/><path d="M10 19H3"/><circle cx="17" cy="15" r="3"/><path d="m21 19-1.9-1.9"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  };
+
+  function drawIcons(scope) {
+    scope.querySelectorAll("[data-icon]").forEach(function (placeholder) {
+      var name = placeholder.getAttribute("data-icon");
+      if (!ICONS[name]) {
+        console.error("Unknown icon: " + name);
+        return;
+      }
+      var holder = document.createElement("div");
+      holder.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+        ICONS[name] +
+        "</svg>";
+      var svg = holder.firstChild;
+      svg.setAttribute("class", ("icon " + placeholder.className).trim());
+      if (placeholder.hasAttribute("data-state"))
+        svg.setAttribute("data-state", placeholder.getAttribute("data-state"));
+      placeholder.replaceWith(svg);
+    });
+    scope.querySelectorAll("template").forEach(function (template) {
+      drawIcons(template.content);
+    });
+  }
+
+  function icon(name) {
+    var holder = document.createElement("div");
+    holder.innerHTML = '<i data-icon="' + name + '"></i>';
+    drawIcons(holder);
+    return holder.firstChild;
+  }
+
   /* ---------- Theme: follows prefers-color-scheme until the toggle is used ---------- */
 
   var schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -237,7 +314,9 @@
     var previous = root.getAttribute("data-active-state");
     document.querySelectorAll("[data-state]").forEach(function (el) {
       if (el.tagName === "TEMPLATE") return;
-      el.hidden = !hasState(el, active);
+      // The attribute, not the property: an svg icon has no `hidden` property.
+      el.toggleAttribute("hidden", !hasState(el, active));
+      el.removeAttribute("data-closed");
     });
     root.setAttribute("data-active-state", active);
     applyStateOpenings(active, Boolean(settings.keepTabs));
@@ -270,7 +349,13 @@
   }
 
   function dialogInitialControl(dialog) {
-    return dialog.querySelector("[autofocus]") || firstFocusable(dialog);
+    var marked = Array.from(dialog.querySelectorAll("[autofocus]")).find(isRendered);
+    if (marked) return marked;
+    // The module dialog with no marked lesson: "Закрыть" comes first in DOM, the first lesson link is meant.
+    var lessonLink = Array.from(dialog.querySelectorAll(".lesson-table th a[href]")).find(
+      isRendered,
+    );
+    return lessonLink || firstFocusable(dialog);
   }
 
   /* ---------- Background focus repair: data-focus-fallback (ia.md R2, A69-19) ---------- */
@@ -350,7 +435,9 @@
   }
 
   function isTabShownIn(tab, name) {
-    return !tab.hasAttribute("data-state") || hasState(tab, name);
+    var holder = tab.closest(".file-tab") || tab;
+    if (holder.hasAttribute("data-closed")) return false;
+    return !holder.hasAttribute("data-state") || hasState(holder, name);
   }
 
   // A tab list whose selected tab the state hides falls back to its data-select-in-states tab for the
@@ -384,7 +471,11 @@
     document.querySelectorAll("[data-open-in-states]").forEach(function (el) {
       var open = hasState(el, name, "data-open-in-states");
       if (el.tagName === "DIALOG") {
-        if (open && typeof el.showModal === "function") el.showModal();
+        if (open && typeof el.showModal === "function") {
+          el.showModal();
+          var initial = dialogInitialControl(el);
+          if (initial) initial.focus();
+        }
       } else if (el.hasAttribute("data-menu-trigger")) {
         if (open) showMenu(el, false);
       } else if (el.hasAttribute("data-tooltip")) {
@@ -483,6 +574,7 @@
       var panel = document.getElementById(other.getAttribute("aria-controls"));
       if (panel) panel.hidden = !selected;
     });
+    syncTreeSelection();
   }
 
   function initTabs() {
@@ -511,7 +603,7 @@
   /* ---------- Toggle, ToggleGroup and the question navigator (#517) ---------- */
 
   // A ToggleGroup (single) and the navigator grid are one Tab stop each: the arrow keys, Home and End move
-  // focus between their buttons; in a ToggleGroup the move also selects, as Radix does.
+  // focus between their buttons and select nothing, as in Radix: Enter or Space presses the focused one.
   var ROVING_GROUP = ".toggle-group, .quiz-nav-grid";
 
   function rovingItems(group) {
@@ -542,7 +634,6 @@
       other.setAttribute("tabindex", other === next ? "0" : "-1");
     });
     next.focus();
-    if (group.classList.contains("toggle-group")) selectToggleItem(next);
   }
 
   /* ---------- DropdownMenu ---------- */
@@ -568,6 +659,7 @@
     closeMenu(false);
     menu.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
+    if (trigger.hasAttribute("data-tooltip")) setTooltip(trigger, false);
     openMenu = { menu: menu, trigger: trigger };
     var items = menuItems(menu);
     if (moveFocus && items[0]) items[0].focus();
@@ -593,6 +685,402 @@
       event.preventDefault();
       next.focus();
     }
+  }
+
+  /* ---------- Practice workspace and the rail's narrow place (#764, reference-structure.md) ---------- */
+
+  // [data-moves="<name>"] stands in [data-moves-to="<name>"] while the window is narrower than data-below, and
+  // in its own place otherwise: one copy of the markup, one set of ids. Used by the rail (80rem), the tool strip
+  // and the files (64rem). The app renders the one place by the same breakpoint.
+  var wideQueries = {
+    "64rem": window.matchMedia("(min-width: 64rem)"),
+    "80rem": window.matchMedia("(min-width: 80rem)"),
+  };
+
+  // The gallery draws several pages in one document, each its own .app.
+  function movesScope(el) {
+    return el.closest(".app") || document;
+  }
+
+  function syncMoves() {
+    var focused = document.activeElement;
+    document.querySelectorAll("[data-moves]").forEach(function (el) {
+      var slot = movesScope(el).querySelector(
+        "[data-moves-to='" + el.getAttribute("data-moves") + "']",
+      );
+      var isWide = wideQueries[el.getAttribute("data-below")].matches;
+      if (!slot) return;
+      if (!isWide && !el.protoHome) {
+        el.protoHome = document.createComment("moved");
+        el.replaceWith(el.protoHome);
+        slot.appendChild(el);
+      } else if (isWide && el.protoHome) {
+        el.protoHome.replaceWith(el);
+        el.protoHome = null;
+      }
+      slot.hidden = isWide;
+    });
+    if (focused && focused !== document.activeElement && isRendered(focused)) focused.focus();
+  }
+
+  function isStacked() {
+    return !wideQueries["64rem"].matches;
+  }
+
+  // Below 64rem "Дерево файлов" opens a Sheet, so it is a dialog button there and a toggle above.
+  function syncPracticeControls() {
+    var stacked = isStacked();
+    document.querySelectorAll(".workspace-tools[role='toolbar']").forEach(function (bar) {
+      bar.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
+    });
+    document.querySelectorAll("[data-toggle-region='files']").forEach(function (button) {
+      var workspace = button.closest(".workspace");
+      if (stacked) {
+        button.removeAttribute("aria-pressed");
+        button.setAttribute("aria-haspopup", "dialog");
+        button.setAttribute("aria-expanded", "false");
+        return;
+      }
+      button.removeAttribute("aria-haspopup");
+      button.removeAttribute("aria-expanded");
+      button.setAttribute(
+        "aria-pressed",
+        String(workspace.getAttribute("data-files") !== "hidden"),
+      );
+    });
+  }
+
+  function onWidthChange() {
+    document.querySelectorAll("dialog[open]").forEach(function (dialog) {
+      if (dialog.querySelector("[data-moves-to]")) closeDialog(dialog);
+    });
+    syncMoves();
+    syncPracticeControls();
+  }
+
+  Object.keys(wideQueries).forEach(function (key) {
+    wideQueries[key].addEventListener("change", onWidthChange);
+  });
+
+  function setRegionShown(button, isShown) {
+    var workspace = button.closest(".workspace");
+    var name = button.getAttribute("data-toggle-region");
+    if (isShown) workspace.removeAttribute("data-" + name);
+    else workspace.setAttribute("data-" + name, "hidden");
+    button.setAttribute("aria-pressed", String(isShown));
+  }
+
+  function toggleRegion(button) {
+    if (button.getAttribute("data-toggle-region") === "files" && isStacked()) {
+      openDialog(button.getAttribute("data-narrow-dialog"), button);
+      return;
+    }
+    setRegionShown(button, button.getAttribute("aria-pressed") !== "true");
+  }
+
+  // A status with an action opens a hidden bottom panel, focus not moved (A764-9).
+  document.addEventListener("proto:statechange", function () {
+    document.querySelectorAll(".workspace[data-env='hidden']").forEach(function (workspace) {
+      var hasAction = Array.prototype.some.call(
+        workspace.querySelectorAll(".workspace-env > .workspace-line button"),
+        function (action) {
+          return !action.closest("[hidden]");
+        },
+      );
+      var toggle = workspace.querySelector("[data-toggle-region='env']");
+      if (hasAction && toggle) setRegionShown(toggle, true);
+    });
+  });
+
+  // Toolbars (WAI-ARIA): one Tab stop, the arrow keys of its orientation, Home, End. A menu or a panel that a
+  // button of the toolbar opens is not part of it.
+  function toolbarItems(bar) {
+    return Array.prototype.filter.call(bar.querySelectorAll("button"), function (button) {
+      return isRendered(button) && !button.closest("[role='menu'], .popover");
+    });
+  }
+
+  function setToolbarStop(bar, stop) {
+    toolbarItems(bar).forEach(function (item) {
+      item.tabIndex = item === stop ? 0 : -1;
+    });
+  }
+
+  function onToolbarKey(event, bar) {
+    var items = toolbarItems(bar);
+    var index = items.indexOf(event.target);
+    if (index < 0) return false;
+    var isVertical = bar.getAttribute("aria-orientation") === "vertical";
+    var next = null;
+    if (event.key === (isVertical ? "ArrowDown" : "ArrowRight"))
+      next = items[(index + 1) % items.length];
+    else if (event.key === (isVertical ? "ArrowUp" : "ArrowLeft"))
+      next = items[(index - 1 + items.length) % items.length];
+    else if (event.key === "Home") next = items[0];
+    else if (event.key === "End") next = items[items.length - 1];
+    if (!next) return false;
+    event.preventDefault();
+    next.focus();
+    return true;
+  }
+
+  document.addEventListener("focusin", function (event) {
+    if (!event.target.closest) return;
+    var bar = event.target.closest("[role='toolbar']");
+    if (bar && toolbarItems(bar).indexOf(event.target) >= 0) setToolbarStop(bar, event.target);
+    if (event.target.getAttribute("role") === "treeitem") setTreeStop(event.target);
+  });
+
+  /* The file tree: one Tab stop, the keys of the WAI-ARIA tree, Enter or a press opens. */
+
+  function treeItems(tree) {
+    return Array.prototype.filter.call(tree.querySelectorAll("[role='treeitem']"), isRendered);
+  }
+
+  function setTreeStop(item) {
+    item
+      .closest("[role='tree']")
+      .querySelectorAll("[role='treeitem']")
+      .forEach(function (other) {
+        other.tabIndex = other === item ? 0 : -1;
+      });
+  }
+
+  function openTreeItem(item) {
+    if (item.hasAttribute("aria-expanded")) {
+      item.setAttribute("aria-expanded", String(item.getAttribute("aria-expanded") !== "true"));
+      return;
+    }
+    var tab = document.getElementById(item.getAttribute("data-opens-tab") || "");
+    if (!tab) return;
+    var holder = tab.closest(".file-tab");
+    holder.hidden = false;
+    holder.removeAttribute("data-closed");
+    selectTab(tab, false);
+    var sheet = item.closest("dialog");
+    if (sheet) {
+      setOpenerExpanded(sheet.protoOpener, false);
+      sheet.protoOpener = null;
+      closeDialog(sheet);
+    }
+    focusInto(document.getElementById(tab.getAttribute("aria-controls")));
+  }
+
+  // The tree marks the file whose tab is selected.
+  function syncTreeSelection() {
+    document.querySelectorAll("[role='treeitem'][data-opens-tab]").forEach(function (item) {
+      var tab = document.getElementById(item.getAttribute("data-opens-tab"));
+      var isOpen = Boolean(tab) && tab.getAttribute("aria-selected") === "true";
+      item.setAttribute("aria-selected", String(isOpen));
+    });
+  }
+
+  function onTreeKey(event, item) {
+    var items = treeItems(item.closest("[role='tree']"));
+    var index = items.indexOf(item);
+    var expanded = item.getAttribute("aria-expanded");
+    var next = null;
+    if (event.key === "ArrowDown") next = items[index + 1];
+    else if (event.key === "ArrowUp") next = items[index - 1];
+    else if (event.key === "Home") next = items[0];
+    else if (event.key === "End") next = items[items.length - 1];
+    else if (event.key === "ArrowRight") {
+      if (expanded === "true") next = item.querySelector("[role='treeitem']");
+      else if (expanded) openTreeItem(item);
+    } else if (event.key === "ArrowLeft") {
+      if (expanded === "true") openTreeItem(item);
+      else next = item.parentElement.closest("[role='treeitem']");
+    } else if (event.key === "Enter" || event.key === " ") openTreeItem(item);
+    else return false;
+    event.preventDefault();
+    if (next) next.focus();
+    return true;
+  }
+
+  /* The tree's tools: a new file or folder asks for its name above the tree, a search filters it; Esc closes. */
+
+  function treeTool(field) {
+    return field.protoAction.getAttribute("data-tree-tool");
+  }
+
+  function openTreeField(button) {
+    var field = button.closest(".files-body").querySelector(".tree-field");
+    field.hidden = false;
+    field.protoAction = button;
+    field.querySelector("label").textContent = button.getAttribute("aria-label");
+    field.querySelector("[data-tree-count]").textContent = "";
+    var input = field.querySelector("input");
+    input.value = "";
+    input.focus();
+  }
+
+  function filterTree(body, text) {
+    var shown = 0;
+    body.querySelectorAll("[role='treeitem']:not([aria-expanded])").forEach(function (item) {
+      var isMatch = item.textContent.toLowerCase().indexOf(text.trim().toLowerCase()) >= 0;
+      item.hidden = !isMatch;
+      if (isMatch) shown += 1;
+    });
+    return shown;
+  }
+
+  function closeTreeField(field) {
+    filterTree(field.closest(".files-body"), "");
+    field.hidden = true;
+    field.protoAction.focus();
+  }
+
+  function addTreeItem(field, name) {
+    var list = field.closest(".files-body").querySelector("[role='tree'] [role='group']");
+    var item = document.createElement("li");
+    item.setAttribute("role", "treeitem");
+    item.tabIndex = -1;
+    var row = document.createElement("span");
+    row.className = "tree-row";
+    row.append(icon(treeTool(field) === "new-folder" ? "folder" : "file-text"), name);
+    item.appendChild(row);
+    list.appendChild(item);
+    closeTreeField(field);
+    item.focus();
+  }
+
+  function onTreeFieldKey(event, field) {
+    var isNew = treeTool(field).indexOf("new-") === 0;
+    if (event.key === "Escape") closeTreeField(field);
+    else if (event.key === "Enter" && isNew && event.target.value.trim())
+      addTreeItem(field, event.target.value.trim());
+    else return false;
+    event.preventDefault();
+    return true;
+  }
+
+  document.addEventListener("input", function (event) {
+    var field = event.target.closest(".tree-field");
+    if (field && treeTool(field).indexOf("search") === 0) {
+      var count = filterTree(field.closest(".files-body"), event.target.value);
+      field.querySelector("[data-tree-count]").textContent = count
+        ? "Найдено: " + count
+        : "Ничего не найдено";
+    }
+    if (event.target.matches(".code-editor-text")) onEditorInput(event.target);
+  });
+
+  /* File tabs: Delete or the pointer button closes, focus goes to the tab on the left (A764-14). */
+
+  function closeFileTab(tab) {
+    var holder = tab.closest(".file-tab");
+    if (!holder) return false;
+    var tabs = Array.prototype.filter.call(
+      tab.closest("[role='tablist']").querySelectorAll("[role='tab']"),
+      isRendered,
+    );
+    var left = tabs[tabs.indexOf(tab) - 1];
+    holder.hidden = true;
+    holder.setAttribute("data-closed", "");
+    selectTab(left, true);
+    left.focus();
+    return true;
+  }
+
+  /* The editor look: line numbers, Tab indents, and the unsaved mark until about a second after the last key. */
+
+  var SAVE_DELAY_MS = 1000; // A764-14: "saved about a second after the last key"
+  var EDITOR_INDENT = "  ";
+
+  function drawLineNumbers(text) {
+    var numbers = text.value.split("\n").map(function (_, i) {
+      return i + 1;
+    });
+    text.rows = numbers.length;
+    text.parentElement.querySelector(".code-editor-gutter").textContent = numbers.join("\n");
+  }
+
+  function onEditorInput(text) {
+    drawLineNumbers(text);
+    var panel = text.closest("[role='tabpanel']");
+    var mark = panel && document.querySelector("[aria-controls='" + panel.id + "'] [data-unsaved]");
+    if (!mark) return;
+    mark.hidden = false;
+    window.clearTimeout(text.protoSaveTimer);
+    text.protoSaveTimer = window.setTimeout(function () {
+      mark.hidden = true;
+    }, SAVE_DELAY_MS);
+  }
+
+  /* "Клавиши": a panel that is not modal; Esc, a press outside or leaving its button closes it. */
+
+  function closePopovers(except) {
+    document.querySelectorAll("[data-popover][aria-expanded='true']").forEach(function (trigger) {
+      if (trigger !== except) setCollapsible(trigger, false);
+    });
+  }
+
+  document.addEventListener("focusout", function (event) {
+    if (event.target.closest("[data-popover]") && event.relatedTarget) closePopovers();
+  });
+
+  // Both dispatchers below return true when they handled the event.
+  function onPracticeClick(el) {
+    var popover = el.closest("[data-popover]");
+    if (!el.closest(".popover")) closePopovers(popover);
+    if (popover) {
+      setTooltip(popover, false);
+      setCollapsible(popover, popover.getAttribute("aria-expanded") !== "true");
+      return true;
+    }
+    var close = el.closest(".file-tab-close");
+    if (close) return closeFileTab(close.closest(".file-tab").querySelector("[role='tab']"));
+    var toggle = el.closest("[data-toggle-region]");
+    if (toggle) {
+      toggleRegion(toggle);
+      return true;
+    }
+    var tool = el.closest("[data-tree-tool]");
+    if (tool && tool.getAttribute("data-tree-tool") !== "refresh") {
+      openTreeField(tool);
+      return true;
+    }
+    var item = el.closest("[role='treeitem']");
+    if (item) {
+      item.focus();
+      openTreeItem(item);
+      return true;
+    }
+    return false;
+  }
+
+  function onPracticeKey(event, el) {
+    if (!el.closest) return false;
+    if (event.key === "Escape") closePopovers();
+    var field = el.closest(".tree-field");
+    if (field) return onTreeFieldKey(event, field);
+    if (el.getAttribute("role") === "treeitem") return onTreeKey(event, el);
+    var bar = el.closest("[role='toolbar']");
+    if (bar) return onToolbarKey(event, bar);
+    var isIndent = event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey;
+    if (isIndent && el.matches(".code-editor-text")) {
+      event.preventDefault();
+      el.setRangeText(EDITOR_INDENT, el.selectionStart, el.selectionEnd, "end");
+      onEditorInput(el);
+      return true;
+    }
+    return false;
+  }
+
+  function initPractice() {
+    syncMoves();
+    syncPracticeControls();
+    document.querySelectorAll("[role='toolbar']").forEach(function (bar) {
+      setToolbarStop(bar, toolbarItems(bar)[0]);
+    });
+    document.querySelectorAll("[role='tree']").forEach(function (tree) {
+      var first = tree.querySelector("[role='treeitem']");
+      if (first) setTreeStop(first);
+    });
+    document.querySelectorAll(".code-editor-text").forEach(drawLineNumbers);
+    document.querySelectorAll("[data-popover]").forEach(function (trigger) {
+      setCollapsible(trigger, false);
+    });
   }
 
   /* ---------- AlertDialog (native <dialog>) ---------- */
@@ -658,7 +1146,98 @@
 
   function setTooltip(trigger, visible) {
     var tip = tooltipFor(trigger);
-    if (tip) tip.hidden = !visible;
+    if (!tip) return;
+    // An open menu or panel of the same button takes the tooltip's place.
+    tip.hidden = !visible || trigger.getAttribute("aria-expanded") === "true";
+    if (!tip.hidden) keepInView(tip, trigger);
+  }
+
+  // Closes every open tip; true when one was on the layer the learner is on. A tip left on the page behind an
+  // open dialog is out of reach and must not cost the learner a press.
+  function closeOpenTips() {
+    var isDialogOpen = Boolean(document.querySelector("dialog[open]"));
+    var hasClosed = false;
+    document.querySelectorAll("[data-tooltip]").forEach(function (trigger) {
+      var tip = tooltipFor(trigger);
+      if (!tip || tip.hidden) return;
+      if (isRendered(tip) && (!isDialogOpen || tip.closest("dialog[open]"))) hasClosed = true;
+      setTooltip(trigger, false);
+    });
+    return hasClosed;
+  }
+
+  // The part of the window a tip can be seen in: not only the window cuts it, but also every scrolling box
+  // around it, up to its Sheet or dialog. That one is in the top layer, so nothing above it counts.
+  function visibleArea(el) {
+    var area = {
+      left: 0,
+      top: 0,
+      right: document.documentElement.clientWidth,
+      bottom: window.innerHeight,
+    };
+    for (var box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (getComputedStyle(box).overflow !== "visible") {
+        var edge = box.getBoundingClientRect();
+        var left = edge.left + box.clientLeft;
+        var top = edge.top + box.clientTop;
+        area.left = Math.max(area.left, left);
+        area.top = Math.max(area.top, top);
+        area.right = Math.min(area.right, left + box.clientWidth);
+        area.bottom = Math.min(area.bottom, top + box.clientHeight);
+      }
+      if (box.matches("dialog")) break;
+    }
+    return area;
+  }
+
+  // As Radix in the app: when the tip has no room on its own side it takes the opposite one, then stands below;
+  // then it slides along its trigger's edge until it is inside the visible area. "" is above, the default side.
+  var TOOLTIP_MARGIN_PX = 4;
+  var OPPOSITE_SIDES = { right: "left", left: "right", bottom: "", "": "bottom" };
+  var ownTipSides = new WeakMap();
+
+  function setTipSide(tip, side) {
+    if (side) tip.setAttribute("data-side", side);
+    else tip.removeAttribute("data-side");
+  }
+
+  // The room left on each edge, negative where the tip is cut, and whether the tip stands beside its trigger.
+  function tipRoom(tip, trigger) {
+    var box = tip.getBoundingClientRect();
+    var anchor = trigger.getBoundingClientRect();
+    var area = visibleArea(tip);
+    return {
+      isBeside: box.top < anchor.bottom && box.bottom > anchor.top,
+      x: [box.left - area.left, area.right - box.right],
+      y: [box.top - area.top, area.bottom - box.bottom],
+    };
+  }
+
+  function hasRoom(tip, trigger) {
+    var room = tipRoom(tip, trigger);
+    return Math.min.apply(null, room.isBeside ? room.x : room.y) >= 0;
+  }
+
+  // How far to move along one axis so that both edges have the margin; the first edge wins when they cannot.
+  function slideInto(edges) {
+    return Math.max(TOOLTIP_MARGIN_PX - edges[0], Math.min(0, edges[1] - TOOLTIP_MARGIN_PX));
+  }
+
+  // With no room on any side the tip keeps its own and slides over the trigger: better covered than cut.
+  function keepInView(tip, trigger) {
+    if (!ownTipSides.has(tip)) ownTipSides.set(tip, tip.getAttribute("data-side") || "");
+    var own = ownTipSides.get(tip);
+    tip.style.translate = "";
+    var side = [own, OPPOSITE_SIDES[own], "bottom"].find(function (candidate) {
+      setTipSide(tip, candidate);
+      return hasRoom(tip, trigger);
+    });
+    var isCramped = side === undefined;
+    if (isCramped) setTipSide(tip, own);
+    var room = tipRoom(tip, trigger);
+    var x = isCramped || !room.isBeside ? slideInto(room.x) : 0;
+    var y = isCramped || room.isBeside ? slideInto(room.y) : 0;
+    if (x || y) tip.style.translate = x + "px " + y + "px";
   }
 
   document.addEventListener("pointerover", function (event) {
@@ -693,6 +1272,25 @@
 
   /* ---------- Split handle: drag, click or Enter cycles presets, arrows, Home, End (F9.3) ---------- */
 
+  // The practice splitters (#764) are the same control: data-split names the share of .workspace they set.
+  // "files" is the tree's share of the width, "env" the bottom panel's share of the height, so Up grows it.
+  var SPLIT_HANDLE = ".resizable-handle[role='separator'], .workspace-split[role='separator']";
+  var SPLIT_PROPERTIES = { files: "--tree-share", env: "--env-share" };
+
+  function isHeightSplit(handle) {
+    return handle.getAttribute("data-split") === "env";
+  }
+
+  function splitBox(handle) {
+    return handle.hasAttribute("data-split") ? handle.closest(".workspace") : layoutOf(handle);
+  }
+
+  function pointerShare(handle, event) {
+    var box = splitBox(handle).getBoundingClientRect();
+    if (isHeightSplit(handle)) return ((box.bottom - event.clientY) / box.height) * 100;
+    return ((event.clientX - box.left) / box.width) * 100;
+  }
+
   function handleRange(handle) {
     return {
       min: Number(handle.getAttribute("aria-valuemin") || 25),
@@ -703,8 +1301,9 @@
   function setSplit(handle, percent) {
     var range = handleRange(handle);
     var value = Math.round(Math.min(range.max, Math.max(range.min, percent)));
-    var layout = layoutOf(handle);
-    if (layout) layout.style.setProperty("--split-left", value + "%");
+    var box = splitBox(handle);
+    var property = SPLIT_PROPERTIES[handle.getAttribute("data-split")] || "--split-left";
+    if (box) box.style.setProperty(property, value + "%");
     handle.setAttribute("aria-valuenow", String(value));
     handle.setAttribute("aria-valuetext", value + " %");
   }
@@ -720,18 +1319,18 @@
   var drag = null;
 
   document.addEventListener("pointerdown", function (event) {
-    var handle = event.target.closest(".resizable-handle[role='separator']");
+    var handle = event.target.closest(SPLIT_HANDLE);
     if (!handle) return;
-    drag = { handle: handle, startX: event.clientX, moved: false };
+    drag = { handle: handle, startX: event.clientX, startY: event.clientY, moved: false };
     handle.setPointerCapture(event.pointerId);
   });
   document.addEventListener("pointermove", function (event) {
     if (!drag) return;
-    if (Math.abs(event.clientX - drag.startX) >= CLICK_SLOP_PX) drag.moved = true;
-    if (!drag.moved) return;
-    var layout = layoutOf(drag.handle);
-    var box = layout.getBoundingClientRect();
-    setSplit(drag.handle, ((event.clientX - box.left) / box.width) * 100);
+    var distance = isHeightSplit(drag.handle)
+      ? event.clientY - drag.startY
+      : event.clientX - drag.startX;
+    if (Math.abs(distance) >= CLICK_SLOP_PX) drag.moved = true;
+    if (drag.moved) setSplit(drag.handle, pointerShare(drag.handle, event));
   });
   document.addEventListener("pointerup", function () {
     if (!drag) return;
@@ -743,8 +1342,11 @@
   function onHandleKey(event, handle) {
     var range = handleRange(handle);
     var current = Number(handle.getAttribute("aria-valuenow"));
-    if (event.key === "ArrowLeft") setSplit(handle, current - SPLIT_STEP);
-    else if (event.key === "ArrowRight") setSplit(handle, current + SPLIT_STEP);
+    var isHeight = isHeightSplit(handle);
+    if (event.key === (isHeight ? "ArrowDown" : "ArrowLeft"))
+      setSplit(handle, current - SPLIT_STEP);
+    else if (event.key === (isHeight ? "ArrowUp" : "ArrowRight"))
+      setSplit(handle, current + SPLIT_STEP);
     else if (event.key === "Home") setSplit(handle, range.min);
     else if (event.key === "End") setSplit(handle, range.max);
     else if (event.key === "Enter") cyclePreset(handle);
@@ -802,7 +1404,11 @@
     }
     if (target.matches(".pane[data-pane]") && target.hidden)
       showPane(target.getAttribute("data-pane"), target);
-    focusInto(target);
+    // data-region-focus names the landing when it is not the region's first control (the tree after its tools).
+    var landing = target.getAttribute("data-region-focus");
+    var named = landing && target.querySelector(landing);
+    if (named && isRendered(named)) named.focus();
+    else focusInto(target);
   }
 
   function regionStep(event) {
@@ -912,7 +1518,10 @@
   document.addEventListener(
     "click",
     function (event) {
-      if (event.target.closest("[aria-disabled='true']")) {
+      var disabled = event.target.closest("[aria-disabled='true']");
+      if (disabled) {
+        // An icon button's reason is its tooltip (A764-7): a press shows it, on touch too.
+        if (disabled.hasAttribute("data-tooltip")) setTooltip(disabled, true);
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -953,16 +1562,17 @@
       return;
     }
 
-    // A Sheet ("Меню", "Уроки модуля") closes at the press of any of its links, before the navigation, and
-    // returns focus to its button (frame-and-steps.md "The two Sheets"); the link then does its own work. A
-    // press on the scrim closes it too, as Radix does: the backdrop's clicks target the dialog element, at a
-    // point outside its box.
-    var sheet = el.closest("dialog.sheet");
+    // A Sheet, the module dialog and the theory dialog close at the press of any of their links, before the
+    // navigation, and return focus to their button; the link then does its own work. A press on the scrim
+    // closes them too, as Radix does: the backdrop's clicks target the dialog element, at a point outside its box.
+    var sheet = el.closest("dialog.sheet, dialog.dialog");
     if (sheet && el === sheet && isOutside(sheet, event)) {
       closeDialog(sheet);
       return;
     }
     if (sheet && el.closest("a[href]")) closeDialog(sheet);
+
+    if (onPracticeClick(el) || onQuizClick(el)) return;
 
     var tab = el.closest("[role='tab']");
     if (tab) {
@@ -1064,16 +1674,21 @@
 
   document.addEventListener("keydown", function (event) {
     var el = event.target;
+    // The first Esc closes only the tip (WCAG 1.4.13); cancelling the key keeps the browser from closing the
+    // dialog or Sheet around it, which the next Esc does.
+    if (event.key === "Escape" && closeOpenTips()) {
+      event.preventDefault();
+      return;
+    }
     if (openMenu && openMenu.menu.contains(el)) {
       onMenuKey(event);
       return;
     }
-    if (event.key === "Escape") {
-      document.querySelectorAll("[data-tooltip]").forEach(function (trigger) {
-        setTooltip(trigger, false);
-      });
-    }
     var tab = el.closest && el.closest("[role='tab']");
+    if (tab && event.key === "Delete" && closeFileTab(tab)) {
+      event.preventDefault();
+      return;
+    }
     if (tab) {
       onTabKey(event, tab);
       return;
@@ -1084,8 +1699,163 @@
       onRovingKey(event, rovingItem);
       return;
     }
-    var handle = el.closest && el.closest(".resizable-handle[role='separator']");
+    if (onPracticeKey(event, el)) return;
+    var handle = el.closest && el.closest(SPLIT_HANDLE);
     if (handle) onHandleKey(event, handle);
+  });
+
+  /* ---------- Ordinary quiz: one question, checked at once (#764, quiz.md "Ordinary mode (#525)") ---------- */
+
+  // [data-quiz] holds the questions ([data-quiz-question], the right values in data-answer) and the always
+  // mounted [data-quiz-status]. Prototype only: the app asks the server and never sends a key to the browser.
+  // data-quiz-views="right:1=b! wrong:1=a! question:1": the view of each state, "<state>:<question>[=<values>][!]",
+  // "!" for a checked answer. data-passed-state and data-failed-state are the states "Показать результат" opens,
+  // data-need is K. "Пройти заново" is a data-goto-state to the state whose view is question 1 with nothing
+  // chosen ("question:1" above; a state not in the list has that view too). It starts over at any moment,
+  // mid-attempt and after a pass too, and drops a check still running.
+  var PROTO_CHECK_MS = 400; // long enough to see "Проверяем..."
+
+  function quizQuestions(quiz) {
+    return Array.prototype.slice.call(quiz.querySelectorAll("[data-quiz-question]"));
+  }
+
+  function resetQuestion(question) {
+    question.removeAttribute("data-verdict");
+    question.querySelectorAll("input").forEach(function (input) {
+      input.checked = false;
+    });
+    question.querySelectorAll(".choice").forEach(function (choice) {
+      choice.removeAttribute("data-verdict");
+      choice.querySelectorAll("[data-quiz-mark]").forEach(function (mark) {
+        mark.remove();
+      });
+    });
+    question.querySelector(".choice-group").removeAttribute("aria-disabled");
+    var explanation = question.querySelector("[data-quiz-explanation]");
+    if (explanation) explanation.hidden = true;
+    var button = question.querySelector("[data-quiz-check]");
+    button.removeAttribute("data-verdict");
+    button.removeAttribute("aria-busy");
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = "Проверить";
+  }
+
+  function showQuestion(quiz, index) {
+    quizQuestions(quiz).forEach(function (question, i) {
+      question.hidden = i !== index;
+    });
+  }
+
+  function markChoice(choice, isRight) {
+    choice.setAttribute("data-verdict", isRight ? "right" : "wrong");
+    var verdictWords = document.createElement("span");
+    verdictWords.className = "sr-only-inline";
+    verdictWords.textContent = isRight ? ", верно" : ", неверно";
+    verdictWords.setAttribute("data-quiz-mark", "");
+    choice.querySelector(".choice-text").appendChild(verdictWords);
+    var mark = icon(isRight ? "check" : "x");
+    mark.setAttribute("data-quiz-mark", "");
+    choice.appendChild(mark);
+  }
+
+  function settleQuestion(quiz, question, isAnnounced) {
+    var key = words(question.getAttribute("data-answer"));
+    var chosen = Array.prototype.filter.call(question.querySelectorAll("input"), function (input) {
+      return input.checked;
+    });
+    chosen.forEach(function (input) {
+      markChoice(input.closest(".choice"), key.indexOf(input.value) >= 0);
+    });
+    var isRight =
+      chosen.length === key.length &&
+      chosen.every(function (input) {
+        return key.indexOf(input.value) >= 0;
+      });
+    var verdict = isRight ? "Верно" : "Неверно";
+    var questions = quizQuestions(quiz);
+    var isLast = questions.indexOf(question) === questions.length - 1;
+    question.setAttribute("data-verdict", isRight ? "right" : "wrong");
+    question.querySelector(".choice-group").setAttribute("aria-disabled", "true");
+    var button = question.querySelector("[data-quiz-check]");
+    button.removeAttribute("aria-busy");
+    button.removeAttribute("aria-disabled");
+    button.setAttribute("data-verdict", isRight ? "right" : "wrong");
+    button.textContent = verdict + (isLast ? ". Показать результат" : ". Следующий вопрос");
+    var explanation = question.querySelector("[data-quiz-explanation]");
+    if (explanation) explanation.hidden = !isRight;
+    if (isAnnounced) quiz.querySelector("[data-quiz-status]").textContent = verdict;
+  }
+
+  function checkQuestion(quiz, question, button) {
+    question.querySelector(".choice-group").setAttribute("aria-disabled", "true");
+    button.setAttribute("aria-disabled", "true");
+    button.setAttribute("aria-busy", "true");
+    button.textContent = "Проверяем...";
+    quiz.protoCheckTimer = window.setTimeout(function () {
+      if (button.hasAttribute("aria-busy")) settleQuestion(quiz, question, true);
+    }, PROTO_CHECK_MS);
+  }
+
+  function goOn(quiz, question, button) {
+    var questions = quizQuestions(quiz);
+    var index = questions.indexOf(question);
+    quiz.querySelector("[data-quiz-status]").textContent = "";
+    if (index < questions.length - 1) {
+      showQuestion(quiz, index + 1);
+      focusElement(questions[index + 1].querySelector(".question-progress > :first-child"));
+      return;
+    }
+    var rightCount = quiz.querySelectorAll("[data-quiz-question][data-verdict='right']").length;
+    var isPassed = rightCount >= Number(quiz.getAttribute("data-need"));
+    var next = quiz.getAttribute(isPassed ? "data-passed-state" : "data-failed-state");
+    if (!next) return;
+    button.setAttribute("data-goto-state", next);
+    gotoState(button);
+    button.removeAttribute("data-goto-state");
+    focusSelector(quiz.getAttribute(isPassed ? "data-passed-focus" : "data-failed-focus"));
+  }
+
+  function onQuizClick(el) {
+    var button = el.closest("[data-quiz-check]");
+    if (!button) return false;
+    var question = button.closest("[data-quiz-question]");
+    var quiz = question.closest("[data-quiz]");
+    if (question.hasAttribute("data-verdict")) goOn(quiz, question, button);
+    else checkQuestion(quiz, question, button);
+    return true;
+  }
+
+  document.addEventListener("change", function (event) {
+    var question = event.target.closest("[data-quiz-question]");
+    if (!question || question.hasAttribute("data-verdict")) return;
+    var hasChoice = Boolean(question.querySelector("input:checked"));
+    question.querySelector("[data-quiz-check]").setAttribute("aria-disabled", String(!hasChoice));
+  });
+
+  function applyQuizView(quiz, state) {
+    window.clearTimeout(quiz.protoCheckTimer);
+    quizQuestions(quiz).forEach(resetQuestion);
+    quiz.querySelector("[data-quiz-status]").textContent = "";
+    var view = words(quiz.getAttribute("data-quiz-views")).filter(function (entry) {
+      return entry.split(":")[0] === state;
+    })[0];
+    var parts = view ? view.split(":")[1].replace("!", "").split("=") : ["1"];
+    var index = Number(parts[0]) - 1;
+    var question = quizQuestions(quiz)[index];
+    showQuestion(quiz, index);
+    if (!parts[1]) return;
+    var values = parts[1].split(",");
+    question.querySelectorAll("input").forEach(function (input) {
+      input.checked = values.indexOf(input.value) >= 0;
+    });
+    question.querySelector("[data-quiz-check]").setAttribute("aria-disabled", "false");
+    if (view.indexOf("!") > 0) settleQuestion(quiz, question, false);
+  }
+
+  document.addEventListener("proto:statechange", function (event) {
+    document.querySelectorAll("[data-quiz]").forEach(function (quiz) {
+      applyQuizView(quiz, event.detail.state);
+    });
   });
 
   /* ---------- Scrollable code: a code block is a Tab stop only while it overflows (WCAG 2.1.1) ---------- */
@@ -1137,8 +1907,8 @@
   });
 
   /* ---------- Step title: <title> follows the shown h1.step-title (frame-and-steps.md A525-16) ---------- */
-  // The app's <title> equals the step h1, and a state may show another h1 (the gated practice step, the last
-  // lesson). A page opened by a step link (?arrive=step) focuses the shown h1, the step change's arrival move.
+  // The app's <title> equals the step h1, and a state may show another h1 (the last lesson of
+  // the course). A page opened by a step link (?arrive=step) focuses the shown h1, the step change's arrival move.
   // Pages without an h1.step-title are left alone.
   function shownStepTitle() {
     return Array.prototype.slice
@@ -1166,9 +1936,8 @@
   });
 
   // Prototype only: the app renders each step as its own route, so a step link always arrives. Here a step
-  // link (?arrive=step) whose URL equals the current one except the hash (the rail's current step, the
-  // "Уроки модуля" Sheet's, the lesson crumb, each pointing at a #state- of this page) would only move the
-  // fragment and leave focus on the link. It does the arrival in place instead: the URL is written (a new
+  // link (?arrive=step) whose URL equals the current one except the hash (a link of the module dialog to the step
+  // shown) would only move the fragment and leave focus on the link. It does the arrival in place instead: the URL is written (a new
   // entry when it differs, so Back returns), the state follows it, the window goes to the top and the shown
   // h1.step-title takes focus. In a Sheet the click dispatcher has already closed it; its opener stops being
   // the focus return target, as gotoState does for a dialog, and is marked collapsed here.
@@ -1211,13 +1980,14 @@
   /* ---------- Start ---------- */
 
   function start() {
+    drawIcons(document);
     document.querySelectorAll(SCROLL_STOP).forEach(function (el) {
       scrollStopObserver.observe(el);
     });
     document.querySelectorAll(".dropdown-menu, .tooltip").forEach(function (el) {
       el.hidden = true;
     });
-    document.querySelectorAll(".resizable-handle[role='separator']").forEach(function (handle) {
+    document.querySelectorAll(SPLIT_HANDLE).forEach(function (handle) {
       setSplit(handle, Number(handle.getAttribute("aria-valuenow") || 50));
     });
     setTheme(root.classList.contains("dark"));
@@ -1225,6 +1995,7 @@
       setCollapsible(trigger, trigger.getAttribute("aria-expanded") === "true");
     });
     initTabs();
+    initPractice();
     applyAllLayouts();
     setState();
     syncStepTitle();

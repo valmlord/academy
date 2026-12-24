@@ -69,7 +69,7 @@
   --column-max: 48rem;
   --underline-offset: 0.2em;
   --underline-hover-width: 2px;
-  --topbar-height: 3.5rem;
+  --topbar-height: 3.25rem;
   --control-height: 2.25rem;
   --control-height-sm: 2rem;
   --hit-min: 1.5rem;
@@ -81,19 +81,24 @@
      page scrolls as a document, and its header is not sticky); a scroll area with top padding sets minus that
      padding, so the strip sits flush at the scrollport top. */
   --quiz-sticky-top: 0px;
-  /* The signed-in frame and the step pages (#525, README "Spacing scale", "Frame and step layout"). Widths only:
+  /* The signed-in frame and the step pages (#525, README "Spacing scale", "Frame, steps and workspace"). Widths only:
      a custom property cannot be read in a media query, so the two breakpoints are written as numbers in the
      media queries below, each with its name in a comment:
-       SIDEBAR_BREAKPOINT 64rem (1024px, Tailwind lg): the sidebar shows from here, the "Меню" Sheet below.
-       RAIL_BREAKPOINT 80rem (1280px, Tailwind xl): the rail shows from here; below it "Далее" and "Уроки модуля"
-       sit in the step header. */
-  /* shadcn Sidebar's SIDEBAR_WIDTH (16rem). */
-  --sidebar-width: 16rem;
-  /* The rail: "Далее" at full width and lesson titles of up to about 30 characters on one line. */
-  --rail-width: 18rem;
-  /* The readable step column (theory text, the quiz, the task block): 44rem, about 700px, which holds the
-     70ch prose measure of the system font stack with room for the question card's padding. */
-  --step-column-max: 44rem;
+       SIDEBAR_BREAKPOINT 64rem (1024px, Tailwind lg): the sidebar, the header links and the practice regions show
+       from here; below it the "Меню" Sheet, and practice stacks.
+       RAIL_BREAKPOINT 80rem (1280px, Tailwind xl): the rail shows from here; below it its controls stand at the top
+       of main (proto.js moves them, "data-moves"). */
+  /* The list is shadcn Sidebar's 16rem; one more rem is the page gutter at its left. */
+  --sidebar-width: 17rem;
+  /* The rail (#764): 196px, Tailwind w-49, "Навигация по модулю" with its two icons on one line. */
+  --rail-width: 12.25rem;
+  /* The column of theory and quiz (#764): 800px. */
+  --step-column-max: 50rem;
+  /* The practice tool strip: a --control-height-sm button and its margins, 38px. */
+  --strip-width: 2.375rem;
+  /* Practice splitters, set by proto.js: the tree's share of the width, the bottom panel's of the height. */
+  --tree-share: 19%;
+  --env-share: 35%;
   /* The handle column is the full 24px target (WCAG 2.5.8), so the handle never overlaps a pane's
      scrollbar. */
   --handle-width: var(--hit-min);
@@ -144,9 +149,6 @@ p { margin: 0; }
 
 a { color: var(--foreground); text-decoration: underline; text-underline-offset: var(--underline-offset); }
 a:hover { text-decoration-thickness: var(--underline-hover-width); }
-/* A heading whose whole text is one link (the dashboard course block h2). inline-block makes the target
-   the whole wrapped box, at least one heading line tall, and the focus ring one rectangle around it. */
-.heading-link > a { display: inline-block; max-width: 100%; color: inherit; }
 
 :focus { outline: none; }
 :focus-visible {
@@ -169,7 +171,6 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
 
 .muted { color: var(--muted-foreground); }
 .text-sm { font-size: var(--text-sm); line-height: var(--text-sm-line); }
-.text-xs { font-size: var(--text-xs); line-height: var(--text-xs-line); }
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .stack[data-gap="2"] { gap: var(--space-2); }
 .stack[data-gap="6"] { gap: var(--space-6); }
@@ -202,6 +203,7 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
    specificity, as data-[variant=link]:px-0 does in the app. */
 .button[data-size="sm"] { min-height: var(--control-height-sm); padding-inline: var(--space-3); }
 .button[data-size="icon"] { width: var(--control-height); padding: 0; }
+.button[data-size="icon-sm"] { width: var(--control-height-sm); min-height: var(--control-height-sm); padding: 0; }
 .button:hover { background: color-mix(in oklab, var(--primary) 90%, var(--background)); }
 .button[data-variant="secondary"] { background: var(--secondary); color: var(--secondary-foreground); }
 .button[data-variant="secondary"]:hover { background: var(--accent); color: var(--accent-foreground); }
@@ -234,7 +236,7 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
 /* The R1 reason line next to a disabled control. */
 .disabled-reason { font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
 
-/* A muted line with a leading status icon ("Прогресс недоступен" on dashboard and catalog). Usable on a
+/* A muted line with a leading status icon ("Прогресс недоступен" on my-courses). Usable on a
    p or a heading (a heading keeps its level, not its weight). The 1.25rem icon equals the text-sm line
    height, so it stays on the first line when the text wraps. */
 .icon-note {
@@ -391,7 +393,7 @@ a:hover { text-decoration-thickness: var(--underline-hover-width); }
    rule select the exact value "running"; never select it by prefix or substring, or they reach this one. */
 .status-icon[data-status="running-still"] { color: var(--info); border-right-color: transparent; }
 .status-icon[data-status="muted"] { color: var(--muted-foreground); border-style: dotted; }
-/* Lesson status "В процессе" (#525): a --primary ring with its right half filled 2px inside it, as lucide
+/* Lesson status "В процессе" (#525; no page draws it since the #764 dots): a --primary ring with its right half filled 2px inside it, as lucide
    `contrast`, a shape no other status uses; progress is the accent's job. */
 .status-icon[data-status="partial"] {
   color: var(--primary); padding: 2px; background: linear-gradient(90deg, transparent 50%, currentColor 50%) content-box;
@@ -477,6 +479,12 @@ a.dropdown-item { text-decoration: none; }
 .dropdown-item[aria-disabled="true"] { cursor: not-allowed; color: var(--muted-foreground); }
 .dropdown-item[aria-disabled="true"]:hover,
 .dropdown-item[aria-disabled="true"]:focus-visible { background: var(--muted); color: var(--muted-foreground); }
+/* The current course in "Все курсы" (A764-16): aria-current="true" says it, the check icon shows it. */
+.dropdown-item[aria-current="true"] { font-weight: 600; }
+.dropdown-item > .icon:last-child, .nav-link > .icon:last-child:not(:first-child) { margin-left: auto; }
+.dropdown-item > .icon { margin-top: var(--space-0-5); }
+/* A menu whose trigger stands at the window's right edge near the foot (practice "Действия"). */
+.dropdown-menu[data-side="left"] { top: auto; bottom: 0; right: calc(100% + var(--space-2)); }
 .dropdown-item-body { display: flex; flex-direction: column; }
 .dropdown-item-reason { font-size: var(--text-xs); line-height: var(--text-xs-line); color: var(--muted-foreground); }
 .dropdown-check {
@@ -565,13 +573,6 @@ a.item:hover { background: var(--accent); color: var(--accent-foreground); }
 .item-content { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
 .item-title { font-weight: 500; }
 .item-description { font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
-.item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-/* A note under a row (the catalog prerequisite note F6.1): a sibling of .item in the same li, so links
-   inside it are not nested in the row link; indented to the row's text. */
-.item-note {
-  padding: 0 var(--space-4) var(--space-3);
-  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
-}
 
 /* ---------- Collapsible ---------- */
 
@@ -640,9 +641,13 @@ dialog.alert-dialog::backdrop { background: var(--scrim); }
 }
 .tooltip[data-side="right"] { bottom: auto; top: 50%; left: calc(100% + var(--space-2)); transform: translateY(-50%); }
 .tooltip[data-side="left"] { bottom: auto; top: 50%; left: auto; right: calc(100% + var(--space-2)); transform: translateY(-50%); }
+.tooltip[data-side="bottom"] { bottom: auto; top: calc(100% + var(--space-2)); }
+/* A Sheet is 75% of a narrow window and cuts what stands past its edge, so the tip is narrower than it. */
+.sheet .tooltip { max-width: min(16rem, 75vw - var(--space-4)); }
 /* A transparent bridge over the space-2 gap: it is part of the tooltip, which sits inside the anchor, so
    the pointer moving from the trigger to the tip never leaves the anchor and the tip stays (WCAG 1.4.13). */
 .tooltip::before { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--space-2); }
+.tooltip[data-side="bottom"]::before { top: auto; bottom: 100%; }
 .tooltip[data-side="right"]::before { top: 0; bottom: 0; left: auto; right: 100%; width: var(--space-2); height: auto; }
 .tooltip[data-side="left"]::before { top: 0; bottom: 0; left: 100%; right: auto; width: var(--space-2); height: auto; }
 
@@ -666,40 +671,34 @@ dialog.alert-dialog::backdrop { background: var(--scrim); }
 /* ---------- Composition: page shell and top bar ---------- */
 
 .app { display: flex; flex-direction: column; min-height: 100vh; }
-/* The header (#525, A525-8; "header" is the bar earlier text calls the top bar): "Академия", "Меню", then
-   .topbar-end with the theme toggle and the user menu. It is not sticky at any width, so it never covers a
-   focused element (WCAG 2.4.11); the step rail and the exam strip are the only sticky parts of a page. */
+/* The header (#764, A764-16): "Академия", from SIDEBAR_BREAKPOINT "Моё обучение" and the menu "Все курсы", below it
+   "Меню"; .topbar-end holds the user menu, then "Тёмное оформление". It is not sticky at any width, so it never
+   covers a focused element (WCAG 2.4.11). */
 .topbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-height: var(--topbar-height);
-  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); background: var(--background);
+  padding: var(--space-1-5) var(--space-4); border-bottom: 1px solid var(--border); background: var(--background);
 }
 .topbar-brand { font-weight: 600; text-decoration: none; color: var(--foreground); }
-/* "Меню": a ghost sm Button with the lucide menu icon and its word. Shown on every lesson step page; on a frame
-   page only below SIDEBAR_BREAKPOINT, where the sidebar is folded into the Sheet. */
 .topbar-menu { margin-left: calc(-1 * var(--space-2)); }
+.topbar-links { display: none; align-items: center; gap: var(--space-2); }
+.topbar-links > a { text-decoration: none; }
+.topbar-links .button { font-weight: 400; }
 @media (min-width: 64rem) { /* SIDEBAR_BREAKPOINT */
-  .app[data-shell="frame"] .topbar-menu { display: none; }
+  .app[data-shell] .topbar-menu { display: none; }
+  .topbar-links { display: flex; }
 }
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
 /* "Тёмное оформление": shadcn Toggle, default variant (no border at rest). It is pressed on every page in the
    dark scheme, so its pressed look is not the Toggle's --primary edge (that would put the accent in every dark
    header): pressed draws the --input edge (3.641:1 / 3.606:1 on --background) around the --muted fill, so an
    outline appears and the fill changes, and the moon icon stays. */
+.toggle[data-size="icon-sm"] { min-height: var(--control-height-sm); min-width: var(--control-height-sm); padding: 0; }
 .topbar .toggle[data-theme-toggle][aria-pressed="true"] { border-color: var(--input); box-shadow: none; background: var(--muted); }
-/* The words of a header control that fold to its icon on a narrow screen: visually hidden below 48rem, so the
-   control keeps its name (WCAG 2.5.3 holds: an icon-only control has no visible words to match). */
-@media (max-width: 47.99rem) {
-  .topbar-label {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
-    clip-path: inset(50%); white-space: nowrap; border: 0;
-  }
-}
-/* The email is cut with an ellipsis only visually: the button's accessible name is the full text, and
+/* Only in the older header of lesson. The email is cut with an ellipsis only visually: the button's accessible name is the full text, and
    the menu's .dropdown-label shows it in full. */
 .user-email { display: block; min-width: 0; max-width: 14rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Below 480px the header keeps one row down to 375px: brand, "Меню", the icon toggle and a 6rem email with
-   space-2 gaps. At 320px, or at 400 % zoom, .topbar wraps and .topbar-end moves to a second row,
-   right-aligned (WCAG 1.4.10). */
+/* Below 480px tighter gaps, so the #764 header is one row down to 320px. The older header of lesson wraps there:
+   .topbar-end moves to a second row, right-aligned (WCAG 1.4.10). */
 @media (max-width: 30rem) {
   .topbar { gap: var(--space-2); padding-inline: var(--space-3); }
   .user-email { max-width: 6rem; }
@@ -707,10 +706,10 @@ dialog.alert-dialog::backdrop { background: var(--scrim); }
 
 .page { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--space-6) var(--space-4); }
 main:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
-/* One readable column inside .page (dashboard, catalog; decision A8): sections space-8 apart. */
+/* One readable column inside .page (the frame pages; decision A8): sections space-8 apart. */
 .column { display: flex; flex-direction: column; gap: var(--space-8); max-width: var(--column-max); }
 
-/* ---------- Composition: outcomes ("Чему научитесь", catalog and lesson) ---------- */
+/* ---------- Composition: outcomes ("Чему научитесь", lesson) ---------- */
 /* One structure: a heading of the page's level, then one or more lists. Nested wrappers (the lesson's
    collapsible) are allowed, so the list rules use descendant selectors. */
 .outcomes { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -1027,6 +1026,10 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .code-block > .code-block-header + pre { border-top-left-radius: 0; border-top-right-radius: 0; }
 .code-block > pre:focus-visible { outline-offset: calc(var(--focus-offset) * -1); }
 .code-block-header { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+/* A picture in the text (#764). */
+.prose figure { margin-inline: 0; margin-block: var(--space-6); }
+.prose figure > :is(img, svg) { display: block; max-width: 100%; height: auto; }
+.prose figcaption { margin-top: var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
 .toc { font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .toc > :is(h2, h3, h4) { font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .toc ol { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
@@ -1093,6 +1096,8 @@ html:has(> .editor-mock) { background: var(--terminal); }
   position: sticky; top: var(--quiz-sticky-top); z-index: 10;
   padding-block: var(--space-3); border-bottom: 1px solid var(--border); background: var(--background);
 }
+/* A low window (400 % zoom): a stuck strip would take 30 to 40 % of it, so it scrolls away. */
+@media (max-height: 30rem) { .quiz-progress[data-sticky="true"] { position: static; } }
 /* What scrolls under the strip keeps clear of it when focus or a link scrolls it into view (WCAG 2.4.11).
    Scroll margins measure from the scrollport top, where a negative --quiz-sticky-top puts the strip, so only a
    positive one (a fixed bar) adds to the clearance. 6rem covers the tallest wide strip (the over clock with its note, space-3 padding, the bar); in a narrow
@@ -1104,6 +1109,10 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress),
 .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress) * {
   scroll-margin-top: calc(max(0px, var(--quiz-sticky-top)) + var(--quiz-strip-clearance));
+}
+@media (max-height: 30rem) {
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress),
+  .quiz-main:has(> .quiz-progress[data-sticky="true"]:not([hidden])) > :not(.quiz-progress) * { scroll-margin-top: 0; }
 }
 
 /* The question view: one Card-like surface holding the question block and the footer bar. */
@@ -1341,9 +1350,9 @@ html:has(> .editor-mock) { background: var(--terminal); }
 
 /* ---------- Composition: the signed-in frame (#525, A525-8) ---------- */
 /* .app[data-shell="frame"] (dashboard, my-courses, catalog, account, not-found): the header, "Уведомления",
-   then .frame holding the sidebar nav "Меню" and main. From SIDEBAR_BREAKPOINT the sidebar is a
+   then .frame holding the sidebar nav "Моё обучение" and main. From SIDEBAR_BREAKPOINT the sidebar is a
    --sidebar-width column; below it the sidebar is not rendered (display: none: no Tab or F6 stop) and "Меню"
-   in the header opens the Sheet with the same list. Lesson step pages use .app[data-shell="step"] and have
+   in the header opens the Sheet with the header links, the courses and the same list. Lesson step pages use .app[data-shell="step"] and have
    no sidebar at any width. */
 .frame { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .frame > .sidebar { display: none; }
@@ -1351,24 +1360,25 @@ html:has(> .editor-mock) { background: var(--terminal); }
   .frame { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
   .frame > .sidebar { display: block; }
   /* Content starts beside the sidebar, not centred in what is left, with a wider gutter than the phone's. */
-  .frame > .page { margin: 0; padding: var(--space-10) var(--space-10) var(--space-16); }
+  .frame > .page { margin: 0; padding: var(--space-10) var(--space-8) var(--space-16); }
 }
 
-/* Sidebar (custom, not shadcn Sidebar: README inventory). The sidebar-* tokens colour it; the list stays in view
-   while the page scrolls (sticky, scrolling by itself when it is taller than the window). */
-.sidebar { min-width: 0; background: var(--sidebar); color: var(--sidebar-foreground); border-right: 1px solid var(--sidebar-border); }
-.sidebar > .nav-list {
-  position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: var(--space-6) var(--space-3);
+/* Sidebar (custom, not shadcn Sidebar: README inventory). The title "Моё обучение", a rule, the list (#764); no
+   surface and no side border. It stays in view while the page scrolls. */
+.sidebar { min-width: 0; color: var(--foreground); }
+.sidebar-body {
+  position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: var(--space-10) 0 var(--space-6) var(--space-4);
 }
-
-/* Nav list: one row look for the sidebar, both Sheets and the rail. A row is a link at least --control-height
-   tall (above the 24px target of WCAG 2.5.8), text-sm 400, no underline (a list of places, as .item). The
-   current place (aria-current="page") is marked three ways: weight 600, the accent surface and a 2px
-   --foreground bar at its start edge (README "Contrast runs"; the surface alone is 1.090:1). A nested list (the
-   courses under "Мои курсы", the steps of the current lesson) is indented behind a 1px --border rule at
-   space-5, under the status icon of a lesson row, so a step's name starts where the lesson title does. */
+.sidebar-title {
+  display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-1) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--border); font-size: var(--text-lg); line-height: var(--text-lg-line);
+}
+.sidebar-title > .icon { width: var(--space-5); height: var(--space-5); color: var(--primary); }
+/* Nav list: one row look for the sidebar, the "Меню" Sheet and the rail's "Содержание урока". A row is a link at
+   least --control-height tall, text-sm, no underline. The current page is marked three ways: weight 600, the
+   accent surface and a 2px --foreground bar at its start edge (README "Contrast runs"; the surface alone is
+   1.090:1). */
 .nav-list { display: flex; flex-direction: column; gap: var(--space-0-5); margin: 0; padding: 0; list-style: none; }
-.nav-list .nav-list { margin: var(--space-0-5) 0 0 var(--space-5); padding-left: var(--space-2); border-left: 1px solid var(--border); }
 .nav-link {
   display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--control-height);
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-md);
@@ -1379,16 +1389,14 @@ html:has(> .editor-mock) { background: var(--terminal); }
 .nav-link[aria-current="page"] {
   background: var(--accent); color: var(--accent-foreground); font-weight: 600; box-shadow: inset 2px 0 0 var(--foreground);
 }
-.sidebar .nav-link { color: var(--sidebar-foreground); }
-.sidebar .nav-list .nav-list { border-left-color: var(--sidebar-border); }
-.sidebar .nav-link:hover, .sidebar .nav-link[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
-.sidebar .nav-link[aria-current="page"] { box-shadow: inset 2px 0 0 var(--sidebar-foreground); }
-/* A step mark after the step's name (A525-12): the icon one text-sm line tall, pushed to the row's end. */
-.nav-link > .status-icon:last-child { margin-left: auto; }
+.nav-link > .icon { margin-top: var(--space-0-5); }
+.nav-link[aria-current="true"] { font-weight: 600; }
+.sidebar .nav-link { min-height: var(--space-10); padding-block: var(--space-2-5); gap: var(--space-3); }
+/* The "Меню" Sheet's group label over the courses. */
+.nav-label { padding: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); }
 
 /* ---------- Sheet (shadcn Sheet: a Radix Dialog drawn as a side panel) ---------- */
-/* The two Sheets of frame-and-steps.md, "Меню" (side left, where the sidebar is) and "Уроки модуля" (side
-   right, where the rail is). A native modal <dialog> in the prototype: focus trap, Esc and the return of focus
+/* "Меню" and, on practice below 64rem, "Файлы" (#764), both on the left. A native modal <dialog> in the prototype: focus trap, Esc and the return of focus
    come from proto.js "AlertDialog". shadcn's width (w-3/4, sm:max-w-sm: 24rem), header padding (p-4) and title
    (font-semibold) are kept; the close button is a ghost icon Button "Закрыть" (shadcn's opacity-70 X with the
    sr-only "Close" would put opacity on a control), last in DOM, so focus opens on the first link. */
@@ -1397,81 +1405,97 @@ dialog.sheet {
   margin: 0; padding: 0; border: 0; border-right: 1px solid var(--border);
   background: var(--background); color: var(--foreground); box-shadow: var(--shadow-md); overflow-y: auto;
 }
-dialog.sheet[data-side="right"] { inset: 0 0 0 auto; border-right: 0; border-left: 1px solid var(--border); }
 dialog.sheet::backdrop { background: var(--scrim); }
 .sheet-header { display: flex; flex-direction: column; gap: var(--space-1-5); padding: var(--space-4) var(--space-16) var(--space-2) var(--space-4); }
 .sheet-title { font-size: var(--text-lg); line-height: var(--text-lg-line); font-weight: 600; }
 .sheet-body { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-2) var(--space-3) var(--space-8); }
 .sheet-close { position: absolute; top: var(--space-3); right: var(--space-3); }
 
-/* ---------- Composition: step page layout and the rail (#525, A525-10, A525-16) ---------- */
-/* .app[data-shell="step"]: the header, "Уведомления", then .step-layout holding main (.step-main) and, after it
-   in DOM order, the rail nav "Навигация по модулю". Below RAIL_BREAKPOINT the rail is not rendered and the
-   step column is centred; from it the column and the rail sit side by side (space-12 apart) and the pair is
-   centred. The practice step takes the whole width (data-width="full"): its two panes need it. */
+/* ---------- Composition: step page layout and the rail (#764, reference-structure.md A764-2) ---------- */
+/* .app[data-shell="step"]: the header, "Уведомления", then .step-layout holding main (.step-main) and, after it in
+   DOM order, the rail. From RAIL_BREAKPOINT the rail is flush with the window's right edge (space-2) right under
+   the header, and the column is centred in what is left. */
 .step-layout {
-  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-12);
-  width: 100%; max-width: calc(var(--step-column-max) + var(--space-12) + var(--rail-width) + var(--space-16));
-  margin-inline: auto; padding: var(--space-6) var(--space-4) var(--space-16);
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;
+  width: 100%; padding: var(--space-4) var(--space-4) var(--space-16);
 }
 .step-main { width: 100%; max-width: var(--step-column-max); min-width: 0; margin-inline: auto; }
-.step-layout[data-width="full"] { max-width: none; }
-.step-layout[data-width="full"] > .step-main { max-width: none; }
 .step-layout > .rail { display: none; }
 @media (min-width: 48rem) {
-  .step-layout { padding: var(--space-10) var(--space-8) var(--space-16); }
+  .step-layout { padding-inline: var(--space-8); }
 }
 @media (min-width: 80rem) { /* RAIL_BREAKPOINT */
-  .step-layout { grid-template-columns: minmax(0, var(--step-column-max)) var(--rail-width); }
-  .step-layout[data-width="full"] { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
-  .step-main { margin-inline: 0; }
-  /* Sticky beside the column, so it never covers main content (WCAG 2.4.11); a rail taller than the window
-     scrolls by itself. space-1 padding keeps the focus ring of its edge rows inside the scrollport. */
+  .step-layout { grid-template-columns: minmax(0, 1fr) var(--rail-width); column-gap: var(--space-2); padding: 0 var(--space-2) var(--space-16) 0; }
+  .step-main { padding-top: var(--space-6); }
+  /* Sticky beside the column, scrolling by itself when it is taller than the window. The space-1 margin and
+     padding keep the focus ring of its rows inside the scrollport. */
   .step-layout > .rail {
-    display: block; position: sticky; top: var(--space-8); max-height: calc(100vh - var(--space-16));
-    overflow-y: auto; margin: calc(-1 * var(--space-1)); padding: var(--space-1);
+    display: block; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;
+    margin-inline: calc(-1 * var(--space-1)); padding: var(--space-4) var(--space-1);
   }
-  .step-layout .step-header-nav,
   .step-layout .step-end-nav { display: none; }
 }
 
-/* The rail: "Далее" first, then "Уроки модуля" (heading, module line, the list), then on the theory step
-   "Содержание". Sections are space-6 apart, each after a 1px --border rule. */
-.rail-body { display: flex; flex-direction: column; gap: var(--space-6); }
+/* The rail, in order: "Далее"; "Навигация по модулю"; "Завершено"; .rail-own with the step's own rows. */
+.rail-body { display: flex; flex-direction: column; gap: var(--space-4); }
 .rail-next { width: 100%; }
-.rail-next[aria-disabled="true"] + .disabled-reason { margin-top: calc(-1 * var(--space-4)); }
-.rail-section { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); border-top: 1px solid var(--border); }
-.rail-heading { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; }
-.rail-section > .nav-list { margin-inline: calc(-1 * var(--space-3)); }
+.rail-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-1-5); width: 100%;
+  min-height: var(--control-height); padding: var(--space-2) 0; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--foreground); font: inherit; font-size: var(--text-sm); line-height: var(--text-sm-line);
+  text-align: left; cursor: pointer;
+}
+.rail-row:hover .rail-row-title { text-decoration: underline; text-underline-offset: var(--underline-offset); }
+.rail-row-text { display: flex; flex-direction: column; min-width: 0; }
+.rail-row-note { font-size: var(--text-xs); line-height: var(--text-xs-line); color: var(--muted-foreground); }
+.rail-row > .rail-check { color: var(--success); }
+.rail-row[data-collapsible] > .icon:last-child { transition: transform var(--duration-fast) var(--ease-standard); }
+.rail-row[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
+.rail-progress { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.rail-progress-text {
+  display: flex; justify-content: space-between; gap: var(--space-2);
+  font-size: var(--text-xs); line-height: var(--text-xs-line); color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+.rail-progress > .progress { height: var(--space-1-5); }
+.rail-own { display: flex; flex-direction: column; gap: var(--space-4); }
+.rail-own .button { width: 100%; }
+.rail-reason { display: flex; flex-direction: column; gap: var(--space-1-5); min-width: 0; }
+.rail-reason > .disabled-reason { font-size: var(--text-xs); line-height: var(--text-xs-line); }
+.rail-toc { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.rail-toc > .nav-list { padding-left: var(--space-3); }
 
-/* Step header (A525-16): breadcrumb, h1.step-title (tabindex="-1", the focus target of a step change), below
-   RAIL_BREAKPOINT "Далее" and "Уроки модуля", then on the theory step "около N мин" and the closed
-   "Чему научитесь". The h1 is the largest text of the page: text-2xl on a phone, text-3xl from 48rem. */
-.step-header { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-8); }
+/* The same controls below RAIL_BREAKPOINT: proto.js moves .rail-body into .rail-slot, first in main. The step's own
+   rows share one line. */
+.rail-slot { margin-bottom: var(--space-6); padding-bottom: var(--space-4); border-bottom: 1px solid var(--border); }
+.rail-slot .rail-body { flex-flow: row wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.rail-slot .rail-body > .separator { display: none; }
+.rail-slot .rail-next, .rail-slot .rail-row, .rail-slot .rail-own .button { width: auto; }
+/* The button keeps its own width over a longer reason. */
+.rail-slot .rail-reason { align-items: flex-start; }
+.rail-slot .rail-progress { flex: 1 1 9rem; max-width: 16rem; }
+.rail-slot .rail-own { flex-flow: row wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+
+/* Step head (#764): the module title, one muted line and a link to the module on the course page (A764-13), then
+   the h1 .step-title (tabindex="-1", the focus target of a step change). */
+.step-header { display: flex; flex-direction: column; gap: var(--space-0-5); margin-bottom: var(--space-8); }
+.step-module {
+  display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--hit-min);
+  color: var(--muted-foreground); font-size: var(--text-sm); line-height: var(--text-sm-line); text-decoration: none;
+}
+.step-module:hover { text-decoration: underline; }
 .step-title { font-size: var(--text-2xl); line-height: var(--text-2xl-line); font-weight: 600; overflow-wrap: break-word; }
 @media (min-width: 48rem) {
   .step-title { font-size: var(--text-3xl); line-height: var(--text-3xl-line); }
 }
-.step-header-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-/* The end of a reading step's content (#525): below RAIL_BREAKPOINT a second "Далее" after "Источники" (theory)
-   and after the review list or the result block (quiz; a failed attempt's result on question Q's view counts),
-   never while a question with no result is shown, so a learner at the end of a long text goes on without
-   scrolling back to the step header. From RAIL_BREAKPOINT it is display: none (rule above): the sticky rail's
-   "Далее" is in view there. The same link Button as the header's, the gated form with its R1 reason under it.
-   Not on the practice step (README "Frame and step layout"). */
+/* The end of a reading step below RAIL_BREAKPOINT: a second "Далее" after the text or the quiz result
+   (A525-10), never while a question with no result is shown. */
 .step-end-nav {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
   margin-top: var(--space-10); padding-top: var(--space-6); border-top: 1px solid var(--border);
 }
-.step-meta {
-  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
-  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
-}
-/* A closed disclosure under a heading (the step header's and the course page's "Чему научитесь", the quiz
-   step's "Задание"): the heading holds a ghost sm Button with the chevron; the button's text lines up with
-   the column edge, its hover surface reaches into the gutter. */
+/* A disclosure under a heading (the quiz step's "Задание"): the button's text lines up with the column edge, its
+   hover surface reaches into the gutter. */
 :is(h2, h3, h4, h5) > .collapsible-trigger[data-variant="ghost"] { margin-inline-start: calc(-1 * var(--space-3)); }
-.outcomes > :is(h2, h3, h4) > .collapsible-trigger { font-size: var(--text-sm); }
 
 /* "Задание" on the quiz step of a lesson with no practice step (A525-17): open on arrival, collapsible. A
    bordered block (no fill, so inline code and code blocks keep their --muted surface) above question 1's
@@ -1490,41 +1514,12 @@ dialog.sheet::backdrop { background: var(--scrim); }
   .task-block { padding-inline: var(--space-4); }
 }
 
-/* ---------- Composition: course line and module line (frame-and-steps.md "Module and course lines") ---------- */
+/* ---------- Composition: course line (frame-and-steps.md "Module and course lines") ---------- */
 /* Course line: the p that labels the course bar (role="progressbar", aria-labelledby it, aria-valuetext "N из M"),
-   or one line with no bar (no counted lesson, no visible lesson; "Прогресс недоступен" is an .icon-note).
-   Module line: "N из M уроков" over an aria-hidden bar space-1-5 tall (thinner than the course bar: a part of the
-   course), then the module row caption when it applies; or the caption alone. */
+   or one line with no bar (no counted lesson, no visible lesson; "Прогресс недоступен" is an .icon-note). */
 .course-line { display: flex; flex-direction: column; gap: var(--space-2); min-width: 9rem; }
 .course-line > p { font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .course-line > p:only-child:not(.icon-note) { color: var(--muted-foreground); }
-.module-line {
-  display: flex; flex-direction: column; gap: var(--space-1-5);
-  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground);
-}
-.module-line > .progress { height: var(--space-1-5); }
-/* The ordinary quiz's thin bar (A525-6), aria-hidden: no border, a --muted track. */
-.progress[data-size="thin"] { height: var(--space-1); border: 0; background: var(--muted); }
-
-/* Lesson status as an icon and its visible label (course page lines, the dashboard program): muted text-sm,
-   the icon one line tall. In the rail the label is the icon's hidden text instead (.sr-only-inline). */
-.lesson-status {
-  display: inline-flex; align-items: flex-start; gap: var(--space-1-5);
-  font-size: var(--text-sm); line-height: var(--text-sm-line); color: var(--muted-foreground); white-space: nowrap;
-}
-
-/* Lesson line (course page F33.2, dashboard program F32.2): an Item link row on a grid, so the status icon, the
-   title block and .item-actions ("Следующий урок", the status label) keep their columns; below 30rem the actions
-   move under the title instead of squeezing it. */
-.item.lesson-line { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: start; column-gap: var(--space-3); row-gap: var(--space-2); }
-.lesson-line > .item-actions { justify-content: flex-end; }
-/* A prerequisite note under a lesson line starts where the title does. */
-.lesson-line + .item-note { padding-left: calc(var(--space-4) + 1.25rem + var(--space-3)); }
-@media (max-width: 30rem) {
-  .item.lesson-line { grid-template-columns: 1.25rem minmax(0, 1fr); }
-  .lesson-line > .item-actions { grid-column: 2; justify-content: flex-start; }
-}
-
 /* ---------- Table (shadcn Table) ---------- */
 /* The my-courses table (F31). shadcn's classes, with three departures: cells wrap (no whitespace-nowrap), so a
    long course name never widens the page at 320px; cells pad space-4 by space-3 (p-2 upstream), for the airy
@@ -1541,100 +1536,364 @@ dialog.sheet::backdrop { background: var(--scrim); }
 .table tbody tr:last-child { border-bottom: 0; }
 .table td > a { font-weight: 500; }
 
-/* ---------- Ordinary quiz question view (A525-6) ---------- */
-/* The question's heading "Вопрос I из Q" (text-sm 600, tabular) over the thin bar, at the top of the question
-   card; then the prompt and the options as in exam mode. No navigator, no flag; the footer holds only
-   .quiz-footer-nav. */
-.question-progress { display: flex; flex-direction: column; gap: var(--space-2); }
-.question-progress > :is(h3, h4) { font-size: var(--text-sm); line-height: var(--text-sm-line); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* ---------- Dots: module and step (#764, A764-4, A764-12) ---------- */
+/* aria-hidden; the words stand beside it as hidden text. The outline is --primary, never --border. Four shapes:
+   empty ring, half, full, crossed. */
+.dot {
+  display: inline-block; flex: none; width: var(--space-2-5); height: var(--space-2-5);
+  border: 1px solid var(--primary); border-radius: var(--radius-full); background: transparent;
+}
+.dot[data-fill="half"] { background: linear-gradient(90deg, transparent 50%, var(--primary) 50%); }
+.dot[data-fill="full"] { background: var(--primary); }
+.dot[data-fill="crossed"] {
+  width: var(--space-3); height: var(--space-3); border-color: var(--destructive);
+  background:
+    linear-gradient(45deg, transparent 44%, var(--destructive) 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, var(--destructive) 44% 56%, transparent 56%);
+}
+@media (forced-colors: active) {
+  .dot { forced-color-adjust: none; border-color: CanvasText; }
+  .dot[data-fill="half"] { background: linear-gradient(90deg, transparent 50%, CanvasText 50%); }
+  .dot[data-fill="full"] { background: CanvasText; }
+  .dot[data-fill="crossed"] {
+    border-color: CanvasText;
+    background:
+      linear-gradient(45deg, transparent 44%, CanvasText 44% 56%, transparent 56%),
+      linear-gradient(-45deg, transparent 44%, CanvasText 44% 56%, transparent 56%);
+  }
+}
 
-/* ---------- Composition: theory step (#525, A525-10) ---------- */
-/* .theory-text (tabindex="-1", the target of the text load error's retry) holds .toc, the text and .sources.
-   "Содержание" sits at the top of the text below RAIL_BREAKPOINT as a bordered block; from it the rail's
-   "Содержание" section takes over and the in-text copy is not drawn (display: none, so no duplicate links). */
+/* ---------- Module dialog and theory dialog (shadcn Dialog, #764, A764-4, A764-5) ---------- */
+
+dialog.dialog {
+  width: min(42rem, calc(100vw - var(--space-8))); max-width: none; max-height: calc(100dvh - var(--space-16) - var(--space-4));
+  margin: var(--space-10) auto auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--background); color: var(--foreground); box-shadow: var(--shadow-md); overflow: hidden;
+}
+dialog.dialog[open] { display: flex; flex-direction: column; }
+dialog.dialog::backdrop { background: var(--scrim); }
+.dialog-header {
+  display: flex; align-items: flex-start; gap: var(--space-2-5); padding: var(--space-4) var(--space-16) var(--space-4) var(--space-5);
+}
+.dialog-header > .icon { width: var(--space-5); height: var(--space-5); margin-top: var(--space-1); color: var(--success); }
+.dialog-title { font-size: var(--text-xl); line-height: var(--text-xl-line); font-weight: 600; overflow-wrap: anywhere; }
+.dialog-close { position: absolute; top: var(--space-3); right: var(--space-3); }
+.dialog-body { min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-4); }
+/* The caption "Уроки" stands where the reference has a selected tab: the word underlined on a full-width rule. */
+.lesson-table > caption { caption-side: top; text-align: left; border-bottom: 1px solid var(--border); }
+.lesson-table > caption > span { display: inline-block; margin-bottom: -1px; padding: 0 var(--space-3) var(--space-2); border-bottom: 2px solid var(--primary); }
+.table.lesson-table :is(th, td) { height: 2.875rem; padding: var(--space-1) var(--space-2); }
+.table.lesson-table thead th { font-weight: 600; }
+.table.lesson-table tbody th { font-weight: 400; }
+.table.lesson-table :is(th, td):nth-child(1) { width: 3.5rem; font-variant-numeric: tabular-nums; }
+.table.lesson-table :is(th, td):nth-child(n + 3) { width: 5.5rem; text-align: center; }
+@media (max-width: 30rem) {
+  .dialog-body { padding-inline: var(--space-2); }
+  .table.lesson-table { font-size: var(--text-sm); }
+  .table.lesson-table :is(th, td) { padding-inline: var(--space-1); }
+  .table.lesson-table :is(th, td):nth-child(1) { width: 2.25rem; }
+  .table.lesson-table :is(th, td):nth-child(n + 3) { width: 4.25rem; }
+}
+.lesson-number { display: inline-flex; align-items: center; gap: var(--space-1); }
+.lesson-number > .icon { color: var(--primary); }
+.lesson-table tbody th > a { display: inline-flex; align-items: center; min-height: var(--hit-min); text-decoration: none; overflow-wrap: anywhere; }
+.lesson-table tbody th > a:hover { text-decoration: underline; }
+.lesson-table a[aria-current="true"] { font-weight: 600; }
+/* A dot that is a link to its step: a 24px target (WCAG 2.5.8) around the dot. */
+.dot-link { display: inline-grid; place-content: center; width: var(--hit-min); height: var(--hit-min); border-radius: var(--radius-full); vertical-align: middle; }
+.dot-link:hover { background: var(--accent); }
+/* The theory text over quiz and practice: wide, nearly window high; the text scrolls and is a Tab stop. */
+dialog.dialog[data-size="lg"] { width: min(56rem, calc(100vw - var(--space-8))); height: calc(100dvh - var(--space-16) - var(--space-4)); }
+.dialog-link { padding: 0 var(--space-5) var(--space-3); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.dialog-link > a { display: inline-flex; align-items: center; min-height: var(--hit-min); }
+.dialog-notice { padding: 0 var(--space-5) var(--space-3); }
+.dialog-notice:empty { display: none; }
+.dialog-text { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-8); border-top: 1px solid var(--border); }
+.dialog-text:focus-visible { outline-offset: calc(var(--focus-width) * -1); }
+/* A low window (400 % zoom, WCAG 1.4.10): the whole dialog scrolls, not a strip under its title. */
+@media (max-height: 30rem) {
+  dialog.dialog, dialog.dialog[data-size="lg"] { margin-top: var(--space-2); max-height: calc(100dvh - var(--space-4)); }
+  dialog.dialog[data-size="lg"] { height: auto; }
+  dialog.dialog[open] { display: block; overflow-y: auto; }
+  dialog.dialog > :is(.dialog-body, .dialog-text) { overflow: visible; }
+}
+.dialog-text > .prose { max-width: none; }
+.dialog-text > .prose > :first-child { margin-top: 0; }
+
+/* ---------- Composition: theory step ---------- */
+/* .theory-text (tabindex="-1", the target of the text load error's retry) holds the text and .sources; both take
+   the whole step column. */
 .theory-text:focus-visible { outline-offset: var(--focus-offset); }
+.theory-text .prose, .step-main .sources { max-width: none; }
 .theory-text .prose > :first-child { margin-top: 0; }
-.step-main .toc {
-  margin-bottom: var(--space-10); padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--border); border-radius: var(--radius-lg);
-}
-@media (min-width: 80rem) { /* RAIL_BREAKPOINT */
-  .step-main .toc { display: none; }
-}
-/* The prerequisite Alert (F6.2) in the step header: space-2 more than the header's space-3 item gap. */
-.step-header .alert { margin-top: var(--space-2); }
-/* "Источники": the text's source list after the prose, on the prose measure, a 1px --border rule above it. The
-   lesson page (pre-#525) keeps its own page copy of .sources; this one is scoped to the step column. */
-.step-main .sources { max-width: var(--prose-measure); margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1px solid var(--border); }
+.step-header .alert { margin-top: var(--space-4); }
+.step-main .sources { margin-top: var(--space-12); padding-top: var(--space-8); border-top: 1px solid var(--border); }
 .step-main .sources > :is(h2, h3, h4) { font-size: var(--text-lg); line-height: var(--text-lg-line); }
 .step-main .sources ul { margin: var(--space-3) 0 0; padding-left: var(--space-5); font-size: var(--text-sm); line-height: var(--text-sm-line); }
 .step-main .sources li + li { margin-top: var(--space-2); }
 
-/* ---------- Composition: quiz step (#525, A525-6, A525-17) ---------- */
-/* .quiz-step holds the "Задание" block and the quiz, space-8 apart; inside .quiz the parts keep the system's
-   space-6 (.quiz rule). The quiz's own h2 is text-xl, as the lesson's quiz panel heading. */
+/* ---------- Composition: ordinary quiz (#764, A764-17) ---------- */
+/* One question: "Вопрос I из Q" over its bar, the hint line, the prompt, plain option rows, "Проверить". No card. */
 .quiz-step { display: flex; flex-direction: column; gap: var(--space-8); }
-.quiz-step .quiz-intro > h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
-.quiz-step .question .alert { margin-block: var(--space-2); }
+.quiz-question { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-6); }
+.question-progress { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; }
+.question-progress > :is(h2, h3, h4, h5) { font-size: var(--text-base); line-height: var(--text-base-line); font-variant-numeric: tabular-nums; }
+.quiz-prompt { display: flex; flex-direction: column; gap: var(--space-1); }
+.quiz-prompt > .prose { max-width: none; font-size: var(--text-lg); line-height: var(--text-lg-line); }
+.icon-note > .icon { margin-top: var(--space-0-5); }
+/* Plain rows: 24px targets, 26px apart. The control alone shows the choice; a checked answer is marked at its end by
+   an icon, a colour and hidden words. */
+.choice-group[data-variant="plain"] { gap: var(--space-0-5); width: 100%; }
+.choice-group[data-variant="plain"] > .choice { width: fit-content; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; box-shadow: none; }
+.choice-group[data-variant="plain"] > .choice[data-verdict="right"] { color: var(--success); font-weight: 500; }
+.choice-group[data-variant="plain"] > .choice[data-verdict="wrong"] { color: var(--destructive); font-weight: 500; }
+.choice > .icon { margin-top: var(--space-1); }
+.quiz-question > .explanation { max-width: none; }
+.button[data-verdict="right"], .button[data-verdict="right"]:hover { background: var(--success); color: var(--success-foreground); }
+.button[data-verdict="wrong"], .button[data-verdict="wrong"]:hover { background: var(--destructive); color: var(--destructive-foreground); }
+.quiz-result { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 
-/* ---------- Composition: practice working surface (#525, A525-18) ---------- */
-/* The practice step (.step-layout[data-width="full"]) is the IDE-like working surface: the lesson layout (two
-   panes, the check bar, the environment) is a bordered radius-xl box that fills the window under the header,
-   at least 34rem tall, beside the rail from RAIL_BREAKPOINT. The page gutters are tighter than the reading
-   steps' (space-4, then space-4 / space-6 from 48rem), so the panes get the width. Below the 30rem height
-   breakpoint the box grows with its content, as the lesson layout's document mode. */
-.step-layout[data-width="full"] { gap: var(--space-6); padding: var(--space-4); }
+/* ---------- Composition: practice workspace (#764, A764-6 to A764-10, A764-14) ---------- */
+/* .app[data-layout="workspace"]. From SIDEBAR_BREAKPOINT (64rem) the page is one window high: the tree, the centre
+   (top and bottom), the tool strip, edge to edge with 1px separators, then the rail; every region scrolls by itself.
+   Below it the regions stack and the page scrolls. */
+.app[data-layout="workspace"] > .step-layout { padding: 0; }
+.app[data-layout="workspace"] .step-main { display: flex; flex-direction: column; max-width: none; padding: 0; }
+.app[data-layout="workspace"] .rail-slot { margin: 0; padding: var(--space-2) var(--space-4); }
+.workspace { display: flex; flex-direction: column; min-width: 0; }
+.workspace > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); }
+.workspace > .workspace-files, .workspace > .workspace-split { display: none; }
+.workspace > .workspace-lesson { height: 65vh; min-height: 24rem; }
+.workspace > .workspace-env { height: 55vh; min-height: 20rem; border-top: 1px solid var(--border); }
+.workspace[data-env="hidden"] > .workspace-env { display: none; }
+@media (min-width: 64rem) { /* SIDEBAR_BREAKPOINT */
+  .app[data-layout="workspace"] { height: 100vh; height: 100dvh; }
+  .app[data-layout="workspace"] > .step-layout { min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .app[data-layout="workspace"] .step-main { min-height: 0; }
+  .workspace {
+    position: relative; flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(10rem, var(--tree-share)) minmax(0, 1fr) var(--strip-width);
+    grid-template-rows: minmax(0, 1fr) minmax(8rem, var(--env-share));
+    grid-template-areas: "files lesson tools" "files env tools";
+  }
+  .workspace[data-files="hidden"] {
+    grid-template-columns: minmax(0, 1fr) var(--strip-width); grid-template-areas: "lesson tools" "env tools";
+  }
+  .workspace[data-env="hidden"] { grid-template-rows: minmax(0, 1fr) 0; }
+  .workspace > .workspace-files { grid-area: files; display: flex; background: var(--sidebar); border-right: 1px solid var(--border); }
+  .workspace > .workspace-lesson { grid-area: lesson; height: auto; min-height: 0; }
+  .workspace > .workspace-env { grid-area: env; height: auto; min-height: 0; }
+  .workspace > .workspace-split { display: flex; }
+  .workspace[data-files="hidden"] > :is(.workspace-files, .workspace-split[data-split="files"]),
+  .workspace[data-env="hidden"] > .workspace-split[data-split="env"] { display: none; }
+}
+@media (min-width: 80rem) { /* RAIL_BREAKPOINT */
+  .app[data-layout="workspace"] > .step-layout { padding-right: var(--space-2); }
+  .app[data-layout="workspace"] > .step-layout > .rail { position: static; max-height: none; padding-top: var(--space-1); }
+}
+/* A short, wide window: the page scrolls instead of squeezing the regions. */
+@media (min-width: 64rem) and (max-height: 30rem) {
+  .app[data-layout="workspace"] { height: auto; }
+  .workspace { flex: none; height: 34rem; }
+}
+
+/* Splitters: a separator on the 1px line, dragged anywhere along it. The grip in its middle is an 8 by 36px
+   pill inside a 24 by 48px target (WCAG 2.5.8). Focus is drawn on the grip. */
+.workspace-split { position: relative; z-index: 5; align-items: center; justify-content: center; touch-action: none; }
+.workspace-split[data-split="files"] {
+  grid-column: 1; grid-row: 1 / -1; justify-self: end; width: var(--space-2); margin-right: calc(-1 * var(--space-1)); cursor: col-resize;
+}
+.workspace-split[data-split="env"] {
+  grid-area: env; align-self: start; height: var(--space-2); margin-top: calc(-1 * var(--space-1)); cursor: row-resize;
+}
+.workspace-split::after { content: ""; position: absolute; width: var(--space-6); height: var(--space-12); }
+.workspace-split[data-split="env"]::after { width: var(--space-12); height: var(--space-6); }
+.workspace-split-grip { width: var(--space-2); height: 2.25rem; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--background); }
+.workspace-split[data-split="env"] > .workspace-split-grip { width: 2.25rem; height: var(--space-2); }
+.workspace-split:focus-visible { outline: none; }
+.workspace-split:focus-visible > .workspace-split-grip { outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset); }
+.workspace-split:hover > .workspace-split-grip { border-color: var(--ring); }
+
+/* Tabs, variant strip: flush on the panel, 1px between tabs, the selected one on the panel's surface with a 2px
+   --primary line at its top. */
+.tabs-list[data-variant="strip"] {
+  display: flex; flex: none; flex-wrap: nowrap; gap: 0; width: 100%; padding: 0; overflow: auto hidden;
+  border-bottom: 1px solid var(--border); border-radius: 0; background: var(--muted);
+}
+.tabs-list[data-variant="strip"] .tabs-trigger {
+  flex: none; min-height: var(--control-height-sm); padding: 0 var(--space-3); border: 0; border-radius: 0; font-weight: 400; white-space: nowrap;
+}
+.tabs-list[data-variant="strip"] > :is(.tabs-trigger, .file-tab) { flex: none; border-right: 1px solid var(--border); }
+.tabs-list[data-variant="strip"] .tabs-trigger:hover { color: var(--foreground); }
+.tabs-list[data-variant="strip"] .tabs-trigger[aria-selected="true"],
+.file-tab:has(> [aria-selected="true"]) { background: var(--background); box-shadow: inset 0 2px 0 var(--primary); }
+.tabs-list[data-variant="strip"] .tabs-trigger:focus-visible { outline-offset: calc(var(--focus-width) * -1); }
+/* A file tab: the tab and its pointer button "Закрыть <file>" (Delete on the tab does the same). */
+.file-tab { display: inline-flex; align-items: center; padding-right: var(--space-1); }
+.tabs-list[data-variant="strip"] > .file-tab > .tabs-trigger { padding-right: var(--space-1); background: none; box-shadow: none; }
+.file-tab-close {
+  display: inline-grid; place-content: center; width: var(--hit-min); height: var(--hit-min); padding: 0; border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: var(--muted-foreground); cursor: pointer;
+}
+.file-tab-close:hover { background: var(--accent); color: var(--accent-foreground); }
+[data-unsaved] { display: inline-flex; }
+.unsaved-mark { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: currentColor; }
+
+/* A region's panel: the one scroller of its region, a Tab stop when nothing inside takes focus. */
+.workspace-panel { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-3) var(--space-4) var(--space-6); }
+.workspace-panel:focus-visible { outline-offset: calc(var(--focus-width) * -1); }
+.workspace-panel > .prose { max-width: none; line-height: var(--text-base-line); }
+.workspace-panel > .prose > :first-child { margin-top: 0; }
+.workspace-panel > .prose :is(h2, h3) { margin-top: var(--space-6); }
+.workspace-panel[data-flush] { display: flex; flex-direction: column; padding: 0; }
+.workspace-panel > .terminal-frame { min-height: 0; border: 0; border-radius: 0; }
+.workspace-panel > .terminal-frame:is(:focus-visible, :focus-within) { outline-offset: calc(var(--focus-width) * -1); }
+.workspace-panel > .terminal-placeholder { min-height: 0; border: 0; border-radius: 0; }
+/* Positioned, because its hidden heading "Проверки" is absolute: placed against a box outside the scrolling
+   panel, it would not bring the panel back to its top when it takes focus. */
+.checks-panel { position: relative; display: flex; flex-direction: column; gap: var(--space-4); }
+/* One line at the top of a region while something needs a word: the environment status (A764-9), a file that was
+   not saved or changed in the terminal (A764-14). */
+.workspace-line {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+.workspace-line > p { flex: 1 1 14rem; }
+
+/* Files: the five tools, then the tree. Rows are 24px, one Tab stop (WAI-ARIA tree). */
+.tree-tools { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-0-5); min-height: var(--control-height-sm); padding: 0 var(--space-2); }
+.tool-button {
+  display: inline-grid; place-content: center; flex: none; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0;
+  border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--foreground); cursor: pointer;
+}
+.tree-tools .tool-button { width: var(--hit-min); height: var(--hit-min); border-radius: var(--radius-sm); }
+.tool-button:hover { background: var(--accent); }
+.tool-button[aria-pressed="true"] { border-color: var(--input); background: var(--background); }
+.tool-button[data-tone="primary"] { color: var(--primary); }
+.tool-button[aria-disabled="true"] { cursor: not-allowed; color: var(--muted-foreground); }
+.tree-field { display: flex; flex: none; flex-direction: column; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.tree-field > .input { min-height: var(--control-height-sm); font-size: var(--text-sm); }
+.files-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.tree { flex: 1; min-height: 0; margin: 0; padding: 0 0 var(--space-4); overflow: auto; list-style: none; font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.tree ul { margin: 0; padding: 0; list-style: none; }
+.tree-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--hit-min); padding: 0 var(--space-2); white-space: nowrap; cursor: pointer; }
+.tree ul ul .tree-row { padding-left: var(--space-6); }
+.tree-row:hover { background: var(--accent); }
+.tree [aria-selected="true"] > .tree-row { background: var(--accent); font-weight: 600; box-shadow: inset 2px 0 0 var(--foreground); }
+.tree [aria-expanded="false"] > ul { display: none; }
+.tree [role="treeitem"]:focus-visible { outline: none; }
+.tree [role="treeitem"]:focus-visible > .tree-row { outline: var(--focus-width) solid var(--ring); outline-offset: calc(var(--focus-width) * -1); }
+.tree-empty { padding: var(--space-2) var(--space-3); color: var(--muted-foreground); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+
+/* The editor look: line numbers beside a textarea that grows with its text; .code-editor is the scroller. */
+.code-editor { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; padding: var(--space-3) 0; font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.code-editor-gutter {
+  position: sticky; left: 0; flex: none; min-width: 2.5rem; margin: 0; padding: 0 var(--space-3) 0 var(--space-2);
+  background: var(--background); color: var(--muted-foreground); font: inherit; text-align: right; user-select: none;
+}
+.code-editor-text {
+  flex: 1; min-width: 0; min-height: 100%; margin: 0; padding: 0 var(--space-4) 0 0; border: 0; resize: none; overflow: hidden;
+  background: transparent; color: var(--foreground); font: inherit; white-space: pre; tab-size: 2; field-sizing: content;
+}
+.code-editor-text:focus-visible { outline: none; }
+.code-editor:has(> .code-editor-text:focus-visible) { outline: var(--focus-width) solid var(--ring); outline-offset: calc(var(--focus-width) * -1); }
+
+/* The tool strip "Инструменты": a vertical toolbar beside the rail; below 64rem a row, first in the workspace. */
+.workspace-tools { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--border); background: var(--sidebar); }
+.workspace-tools > [data-foot] { margin-left: auto; }
+.tooltip-reason { display: block; }
+@media (max-width: 63.99rem) {
+  .workspace-tools .tooltip[data-side="left"] { top: calc(100% + var(--space-2)); right: auto; left: 0; transform: none; }
+  .workspace-tools .tooltip[data-side="left"]::before { inset: auto 0 100% 0; width: auto; height: var(--space-2); }
+  .workspace-tools [data-foot] .tooltip[data-side="left"] { right: 0; left: auto; }
+  /* Focus scrolls a button into view with room for its tooltip under it. */
+  .workspace-tools .tool-button { scroll-margin-block: var(--space-16); }
+  .workspace-tools .dropdown-menu[data-side="left"] { top: calc(100% + var(--space-1)); bottom: auto; right: 0; }
+}
+@media (min-width: 64rem) { /* SIDEBAR_BREAKPOINT */
+  .workspace > .workspace-slot { display: none; }
+  .workspace-tools { grid-area: tools; flex-direction: column; padding: var(--space-1) 0; border-bottom: 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+  .workspace-tools > [data-foot] { margin-top: auto; margin-left: 0; }
+}
+/* "Клавиши": shadcn Popover, not modal. */
+.popover {
+  position: absolute; z-index: 50; top: 0; right: calc(100% + var(--space-2)); width: 20rem; max-width: calc(100vw - var(--space-8)); padding: var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--popover); color: var(--popover-foreground);
+  box-shadow: var(--shadow-md); font-size: var(--text-sm); line-height: var(--text-sm-line);
+}
+/* Below 64rem it hangs under the tool row and scrolls with the page, so a low window reaches its last row. */
+@media (max-width: 63.99rem) {
+  .workspace-tools { position: relative; }
+  .tooltip-anchor:has(> .popover:not([hidden])) { position: static; }
+  .popover { inset: calc(100% + var(--space-1)) var(--space-4) auto; width: auto; max-width: 20rem; }
+}
+.key-list { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); margin: 0; }
+.key-list > dt { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); }
+.key-list > dd { margin: 0; }
+
+/* ---------- Composition: dashboard cards and "Программа обучения" (#764, A764-11, A764-12) ---------- */
+/* Two cards side by side, about 10 to 7, each with its bar under it. A single one takes the row. */
+.lead-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6) var(--space-4); }
 @media (min-width: 48rem) {
-  .step-layout[data-width="full"] { padding: var(--space-4) var(--space-6) var(--space-6); }
+  .lead-cards:has(> .lead:not([hidden]) ~ .lead:not([hidden])) { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); }
 }
-.step-layout[data-width="full"] > .rail { top: var(--space-4); padding-top: var(--space-4); }
-.step-main > .lesson-layout {
-  height: calc(100vh - var(--topbar-height) - var(--space-10)); min-height: 34rem;
-  border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; background: var(--background);
+.lead { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.lead-card {
+  position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 9.5rem;
+  padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--card-foreground);
 }
-@media (max-height: 30rem) {
-  .step-main > .lesson-layout { height: auto; }
+.lead-card-text { align-self: flex-start; display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0; font-size: var(--text-sm); line-height: var(--text-sm-line); }
+.lead-card-text > h2 { font-size: var(--text-lg); line-height: var(--text-lg-line); overflow-wrap: anywhere; }
+/* The heading's link covers the card; the ring is drawn on the card. */
+.lead-card a { text-decoration: none; }
+.lead-card a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.lead-card:has(a):hover { border-color: var(--input); }
+.lead-card:hover h2 > a { text-decoration: underline; }
+.lead-card a:focus-visible { outline: none; }
+.lead-card:has(a:focus-visible) { outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset); }
+.lead-card > .icon { width: var(--space-6); height: var(--space-6); }
+
+.program { padding: var(--space-3) var(--space-4) var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.program:not(:has(.program-body:not([hidden]))) { padding-bottom: var(--space-3); }
+.program-title { font-size: var(--text-base); line-height: var(--text-base-line); font-weight: 400; }
+.program-trigger {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.pane[data-pane="lesson"] .step-header { margin-bottom: var(--space-6); }
-.step-main .pane[data-pane="lesson"] .tabs-content > .prose > :first-child { margin-top: 0; }
-.checks-panel { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--prose-measure); }
-/* The gated practice step (ADR-0015): section.gated holds the step header and an Empty aligned to the column
-   start, not centred, so it reads under the h1. */
-.gated .empty { align-items: flex-start; text-align: left; }
+.program-trigger:hover > span { text-decoration: underline; text-underline-offset: var(--underline-offset); }
+.program-trigger > .icon:last-child { margin-left: auto; transition: transform var(--duration-fast) var(--ease-standard); }
+.program-trigger[aria-expanded="true"] > .icon:last-child { transform: rotate(180deg); }
+.program-body { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-5); }
+.program-group { display: flex; flex-direction: column; gap: var(--space-3); }
+.program-group > h3 { font-size: var(--text-base); line-height: var(--text-base-line); }
+/* Two columns, down the first and then the second. */
+.module-list { margin: 0; padding: 0; list-style: none; }
+.module-list > li { break-inside: avoid; }
+@media (min-width: 48rem) { .module-list { columns: 2; column-gap: var(--space-5); } }
+.module-row {
+  display: grid; grid-template-columns: var(--space-5) minmax(0, 1fr) var(--space-6); align-items: center; column-gap: var(--space-2); width: 100%;
+  min-height: 2.6875rem; padding: var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground);
+  font: inherit; text-align: left; overflow-wrap: anywhere;
+}
+.module-row > .module-title { grid-column: 2; }
+.module-row > .icon { grid-row: 1; }
+.module-row > .dot { justify-self: center; }
+.module-note { display: block; color: var(--muted-foreground); font-size: var(--text-sm); line-height: var(--text-sm-line); }
+button.module-row { cursor: pointer; }
+button.module-row:hover { background: var(--accent); color: var(--accent-foreground); }
+button.module-row:focus-visible { outline-offset: calc(var(--focus-width) * -1); }
 
 /* ---------- Composition: frame pages (#525, A525-8) ---------- */
 /* The column of each frame page (.column, space-8 by default) and its parts. */
-.dashboard { gap: var(--space-10); }
-.next-lesson { display: flex; flex-direction: column; gap: var(--space-2); }
-.next-lesson-title { font-size: var(--text-xl); line-height: var(--text-xl-line); font-weight: 600; }
-.course-summary { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-8); }
-.course-summary > div { flex: 1 1 18rem; }
-.program { display: flex; flex-direction: column; gap: var(--space-8); }
-.program-module { display: flex; flex-direction: column; gap: var(--space-3); }
-.program-module-head { display: flex; flex-direction: column; gap: var(--space-2); }
-.program-module h3 { font-size: var(--text-base); line-height: var(--text-base-line); }
-.program-module .module-line { max-width: 20rem; }
 .my-courses { gap: var(--space-8); }
-.catalog { gap: var(--space-10); }
 .course-header { display: flex; flex-direction: column; gap: var(--space-3); }
 .course-header-line { max-width: 24rem; padding-top: var(--space-2); }
-.modules { display: flex; flex-direction: column; gap: var(--space-10); }
-.module-section { display: flex; flex-direction: column; gap: var(--space-3); }
-.module-section > h2 { font-size: var(--text-xl); line-height: var(--text-xl-line); }
 .account-form { display: flex; flex-direction: column; gap: var(--space-4); }
 .account-form + .account-form { padding-top: var(--space-6); border-top: 1px solid var(--border); }
 /* The password Field of the delete AlertDialog: one step below the description (README AlertDialog). */
 .delete-field { margin-top: var(--space-4); }
 
 /* ---------- Prototype chrome (state index, theme toggle): not part of the product ---------- */
-
-/* lesson-theory #state-narrow draws the form below RAIL_BREAKPOINT at any window width, so the folded rail can
-   be seen at 1440px too. The app has no such override: the breakpoint alone decides. */
-html[data-active-state="narrow"] .step-layout { grid-template-columns: minmax(0, 1fr); }
-html[data-active-state="narrow"] .step-layout > .rail { display: none; }
-html[data-active-state="narrow"] .step-layout :is(.step-header-nav, .step-end-nav) { display: flex; }
-html[data-active-state="narrow"] .step-main { margin-inline: auto; }
-html[data-active-state="narrow"] .step-main .toc { display: block; }
 
 .proto-chrome {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);

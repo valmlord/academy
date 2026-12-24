@@ -4,7 +4,9 @@ Page: lesson. The check bar is the region "Проверка", drawn under the le
 and at every width: "Проверить", one status line and a timer. It is a sibling of the "Урок" region, not
 inside it (rule R3 in `ia.md`). Disabled "Проверить" follows R1, live elements and focus R2, unshipped check
 kinds R6, attempt limits R7. Per-check results and attempt counters live in the Проверки tab; the attempt
-history is from #35 (`progress.md` F19, R6). Sources: `docs/learning-process.md` §1 (check results on the left) and §2 (the "Check"
+history is from #35 (`progress.md` F19, R6). From #764: see reference-structure.md A764-7 and A764-8 for the
+place of the bar and of Проверки and for the quiz check row, which goes; the other statuses, rows, texts and rules
+here hold. Sources: `docs/learning-process.md` §1 (check results on the left) and §2 (the "Check"
 button runs the checks from `lesson.yaml`; agent checks spend tokens, each has a budget); #34 (results
 streamed over SSE, timeout marked as timeout, concurrent checks do not collide, saved as an attempt); #39
 (hidden-task, timeout and budget from `lesson.yaml`); #37 (rubric checks, a budget per call, cost logging);
@@ -592,7 +594,8 @@ focused element is removed or the dialog holding it closes.
    today.
 2. F13.2 The check bar shows "Идёт проверка" and the timer "0:42"; the Проверки tab gets its running badge;
    the learner stays on the current tab (no automatic switch), because a run of 30-120 s, or up to an hour
-   for hidden-task, must not pull the learner away from reading or the terminal.
+   for hidden-task, must not pull the learner away from reading or the terminal. From #764: see
+   reference-structure.md A764-8.
 3. F13.3 In the Проверки tab each check row shows the fields of "Check row fields": while running, its
    status and the elapsed time against `timeoutSec` ("0:42 из 2:00"). Rows update as results stream in, and a row whose new result is not a pass opens ("When a row is open"). A
    check the run does not include (closed; passed and spending tokens, S11) keeps its word and is not run.
@@ -698,13 +701,12 @@ second form of summary 5.
   that succeeds replaces the error and shows the run's end (B29), also when the page gave the run up with
   "Не удалось получить результат проверки" (B15, B34): the page knows the run it followed, so that end is
   news, and "Проверить" comes back. Arriving by the attempt deep link (from #35) moves focus to the error
-  heading once, on load (`ia.md` "Attempt deep link", row 6). The environment is unaffected. On a lesson with a
-  quiz and a practice step the practice step shows "Не удалось загрузить практику" instead (`frame-and-steps.md`
-  F36 Error states, #555), so B28 there applies only to lessons without a quiz.
+  heading once, on load (`ia.md` "Attempt deep link", row 6). The environment is unaffected. From #764 B28
+  applies to a lesson with a quiz too (`frame-and-steps.md` F36 Error states).
 - The run cannot start (the service refuses for a reason other than a running run or, from #37, a mentor
   call, `ia.md` A71-8; or does not answer; a 401 is B35): no attempt exists, the rows keep their previous status unless a
   re-read changes them, "Открыть результаты" is shown, and each answer is announced, also when its text equals
-  the one shown (Live regions), except `practice-locked`, answered by the re-render (focus on the h1). No detail is shown, because no attempt row holds a raw error (design note,
+  the one shown (Live regions). No detail is shown, because no attempt row holds a raw error (design note,
   residuals). By answer (#406):
   - Nothing is left to run (`refused`, `no-check-in-next-run`: this page's last read showed an open counted
     check, and another tab or window, or a deploy, has closed or removed it since): the page re-reads the check
@@ -713,13 +715,6 @@ second form of summary 5.
     "Проверить" enabled. Because the server refuses every later press too until a deploy changes the lesson
     (`apps/web/lib/check-run/start.ts:126-127`, `apps/web/lib/progress/rules.ts:411-419`), and the quiz's
     stale-page refusal also shows the server's current state (`quiz.md` F15 error states).
-  - The practice step is gated (`refused`, `practice-locked`, #555: a content change locked the gate while this page
-    was open, ADR-0015 item 3): no summary, no "Открыть результаты"; the page re-renders from the server, which
-    shows `gated` (`frame-and-steps.md` F36 Error states). While that refresh is pending, further "Проверить"
-    presses are ignored. Where the re-render leaves focus on `body`, on `main` or inside `main`, it moves to the
-    step h1; elsewhere it stays (`lesson-practice` acceptance, "practice locked under an open page"). Because the
-    server has just said the step is gated, and the honest page is the one a reload shows; a status line would
-    hold a disabled reason (`ia.md` R1).
   - A restart or reset of the environment is under way (`start-failed`, `environment-maintenance`; started in
     another tab or window, since this tab disables "Проверить" while it shows "Запускаем окружение", R1):
     summary 8 "Проверка не началась: окружение перезапускается", "Проверить" stays enabled (B32). Because

@@ -7,7 +7,8 @@ Progress sections of the dashboard are F18 in `progress.md`. From #220: `courses
 "Several courses (#218)" (A218-1 to A218-7, A218-13). From #525 the dashboard is `frame-and-steps.md`
 F32 (A525-14): one Card course, its progress and "Программа обучения", no course blocks; the Card button
 opens the bare lesson URL, which picks the step (A525-3), so F4.3's tab choice and the "Why Задание"
-paragraph below no longer apply. The "Rule for next lesson" holds unchanged.
+paragraph below no longer apply. The "Rule for next lesson" holds unchanged. From #764: see
+reference-structure.md A764-11 for the two cards and A764-12 for the program; F32 holds the states.
 
 ## F4: Pick the next lesson on the dashboard
 
@@ -23,7 +24,7 @@ paragraph below no longer apply. The "Rule for next lesson" holds unchanged.
    ("около 60 мин"), and one button: "Продолжить" when the lesson is started, "Начать" otherwise (rule R5
    in `ia.md`: an attempt exists or terminal input was recorded; opening the lesson or the automatic
    environment start does not count). From #220: `ia.md` A218-2, A218-7.
-2. F4.2 Learner presses the button.
+2. F4.2 Learner presses the button. From #764: see reference-structure.md A764-11 (the card itself).
 3. F4.3 Learner lands on the lesson page: "Начать" opens tab Теория (Задание when the lesson has no
    theory), "Продолжить" opens tab Задание.
 

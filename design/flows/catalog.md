@@ -12,7 +12,8 @@ module link to its section.
 From #525 this page is the course page of `frame-and-steps.md` F33 (A525-15): modules as groups with no
 module list and no "Доступен" per line, lesson lines with status icons and the "Следующий урок" marker,
 no lesson type, no "Другие курсы"; a lesson link opens the bare lesson URL, which picks the step (A525-3),
-not Теория (F5.4). F6 holds unchanged on every step page.
+not Теория (F5.4). F6 holds unchanged on every step page. From #764: see reference-structure.md A764-13 for
+F5.1 and A764-4 for F5.2 to F5.4 and F6.1; the prerequisite shows only as F6.2's alert, on the theory step.
 
 ## F5: Find a lesson in the catalog
 
@@ -81,8 +82,8 @@ breadcrumb "Курс" by A218-8, the not-found "Открыть курс" by A218
   lesson list. It is the common case today (five of the six modules of `ai-for-developers`, research §3).
 - A module that is `ready` but has no `ready` lesson: the same text, module status "Готовится".
 
-**Loading:** none: the catalog draws no loading state, of the page or of a part of it (catalog acceptance, "No
-loading state (#336)"); a client navigation keeps the page left until the catalog's arrival frame ([NV2](ia.md#NV2)),
+**Loading:** none: the catalog draws no loading state, of the page or of a part of it (#336);
+a client navigation keeps the page left until the catalog's arrival frame ([NV2](ia.md#NV2)),
 and "Повторить" in the course error stays rendered while its retry runs, with no busy sign drawn (`ia.md` R2,
 page-level retry table; catalog acceptance draws none).
 

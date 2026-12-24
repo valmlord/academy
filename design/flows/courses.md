@@ -12,8 +12,9 @@ courses (#218)". The error and focus states (#222), except "Requirements for #22
 [Error and focus states (#222)](ia.md#errors-222), and F21 below.
 
 From #525 (`frame-and-steps.md`): the course blocks leave the dashboard (A525-14), so F20 and F21 apply only
-until then; every course is reached through the sidebar and "Мои курсы" (F30, F31), and "Другие курсы"
-(A218-14) leaves the course page (A525-15). F22 holds on every lesson step page.
+until then; every course is reached through the sidebar (from #764 the menu "Все курсы") and "Мои курсы" (F30, F31), and "Другие курсы"
+(A218-14) leaves the course page (A525-15). F22 holds on every lesson step page, from #764 with
+the elements its steps name.
 
 ## F20: Choose a course on the dashboard
 
@@ -85,9 +86,10 @@ or Space presses "Повторить" (R2).
 
 **Steps (2):**
 
-1. F22.1 Learner sees the breadcrumb, its first crumb the course name (A218-8).
-2. F22.2 Learner opens the course crumb, which opens that course's catalog (F5.1), or the module crumb
-   (F5.2).
+1. F22.1 Learner sees the breadcrumb, its first crumb the course name (A218-8). From #764 the learner opens
+   "Все курсы" (below the sidebar breakpoint "Меню") and reads the marked course (reference-structure.md A764-16).
+2. F22.2 Learner opens the course crumb (from #764 that marked item), which opens that course's catalog (F5.1),
+   or the module crumb (F5.2; from #764 the module title above the h1, on theory and quiz).
 
 **Success:** the catalog of the lesson's course opens.
 
@@ -100,7 +102,7 @@ not-found ways (3) and (4) (`ia.md` page inventory), with the action of A218-12.
 **Exit:** F22.2 into F5; the top bar ("Академия", "Главная") into F20. From #525 "Академия" in the header,
 or "Главная" in the Sheet "Меню", into the dashboard of F32 (`frame-and-steps.md` A525-8).
 
-**Keyboard path:** `ia.md` "Rules (#218)", row "course crumb landing". A long course name wraps; at 320 px
+**Keyboard path:** `ia.md` "Rules (#218)", row "course crumb landing"; from #764 the menu's (F30). A long course name wraps; at 320 px
 and at 200 % zoom on a 1280 px screen nothing scrolls sideways (WCAG 1.4.10).
 
 **Time limits:** the lesson page's own (F10, F2).

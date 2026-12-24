@@ -14,7 +14,7 @@ review and hints (#71)", A71-1 to A71-13; release: A71-12.
 #37; task.md "Попытки и подсказки" ("после 5 неудачных интерфейс предложит ментора"); G4, G6.
 
 **Entry:** "Разобрать с ментором" in an open check row panel (F13.6, F14.3) or in the closed quiz block
-(F15.6), where `ia.md` A71-1 offers it.
+(F15.6; from #764 of an exam quiz only, reference-structure.md A764-17), where `ia.md` A71-1 offers it.
 
 **Steps (4):**
 

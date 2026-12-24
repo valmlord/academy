@@ -11,15 +11,26 @@
 <div class="app" data-shell="frame">
   <a class="skip-link" href="#main">К содержимому</a>
 
-  <!-- The header of every page (README "Header rules", frame-and-steps.md A525-8): no nav, no aria-current.
-       "Меню" shows below SIDEBAR_BREAKPOINT only (proto.css). -->
+  <!-- The header of every page (reference-structure.md A764-16): no nav, no current page. Below SIDEBAR_BREAKPOINT
+       "Меню" replaces the links (proto.css). -->
   <header class="topbar" data-region data-step="F30.1">
     <a class="topbar-brand" href="../dashboard/prototype.html">Академия</a>
-    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>Меню</button>
-    <div class="topbar-end">
-      <button class="toggle" type="button" data-theme-toggle aria-pressed="false" data-step="F30.5"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg><span class="topbar-label">Тёмное оформление</span></button>
+    <button class="button topbar-menu" type="button" data-variant="ghost" data-size="sm" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet-menu" data-dialog-open="sheet-menu" data-step="F30.3"><i data-icon="menu"></i>Меню</button>
+    <div class="topbar-links">
+      <a class="button" data-variant="ghost" data-size="sm" href="../dashboard/prototype.html">Моё обучение</a>
       <div class="dropdown">
-        <button class="button" type="button" data-variant="ghost" data-size="sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><span class="user-email">learner@example.com</span></button>
+        <button class="button" type="button" data-variant="ghost" data-size="sm" id="courses-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="courses-menu">Все курсы<i data-icon="chevron-down"></i></button>
+        <div class="dropdown-menu" id="courses-menu" role="menu" data-align="start" aria-labelledby="courses-menu-trigger">
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html">ИИ для разработчиков</a>
+          <a class="dropdown-item" role="menuitem" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a>
+          <div class="dropdown-separator" role="separator"></div>
+          <a class="dropdown-item" role="menuitem" href="../my-courses/prototype.html">Мои курсы</a>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-end">
+      <div class="dropdown">
+        <button class="button" type="button" data-variant="outline" data-size="icon-sm" id="user-menu-trigger" data-menu-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-step="F3.1"><i data-icon="user"></i><span class="sr-only">learner@example.com</span></button>
         <div class="dropdown-menu" id="user-menu" role="menu" aria-labelledby="user-menu-trigger">
           <div role="group" aria-labelledby="user-menu-label">
             <p class="dropdown-label" id="user-menu-label" role="presentation">learner@example.com</p>
@@ -29,6 +40,7 @@
           </div>
         </div>
       </div>
+      <button class="toggle" type="button" data-variant="outline" data-size="icon-sm" data-theme-toggle aria-pressed="false" aria-label="Тёмное оформление" data-step="F30.5"><i data-icon="moon"></i></button>
     </div>
   </header>
 
@@ -39,15 +51,14 @@
   </div>
 
   <div class="frame">
-    <nav class="sidebar" aria-label="Меню" data-region data-step="F30.2">
-      <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="../dashboard/prototype.html">Главная</a></li>
-          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
-            </ul></li>
+    <nav class="sidebar" aria-labelledby="sidebar-title" data-region data-step="F30.2">
+      <div class="sidebar-body">
+        <p class="sidebar-title" id="sidebar-title"><i data-icon="graduation-cap"></i>Моё обучение</p>
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html"><i data-icon="house"></i>Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html"><i data-icon="library"></i>Мои курсы</a></li>
         </ul>
+      </div>
     </nav>
 
     <main id="main" class="page" tabindex="-1" data-region>
@@ -152,30 +163,35 @@
   <dialog class="sheet" id="sheet-menu" aria-labelledby="sheet-menu-title">
     <div class="sheet-header"><h2 class="sheet-title" id="sheet-menu-title">Меню</h2></div>
     <div class="sheet-body">
-      <nav aria-labelledby="sheet-menu-title">
+      <nav class="stack" data-gap="2" aria-labelledby="sheet-menu-title">
         <ul class="nav-list" role="list">
-          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4">Главная</a></li>
-          <li><a class="nav-link" href="../my-courses/prototype.html">Мои курсы</a>
-            <ul class="nav-list" role="list">
-              <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
-              <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
-            </ul></li>
+          <li><a class="nav-link" href="../dashboard/prototype.html">Моё обучение</a></li>
+        </ul>
+        <p class="nav-label" id="sheet-courses">Все курсы</p>
+        <ul class="nav-list" role="list" aria-labelledby="sheet-courses">
+          <li><a class="nav-link" href="../catalog/prototype.html">ИИ для разработчиков</a></li>
+          <li><a class="nav-link" href="../catalog/prototype.html">Claude Certified Developer - Foundations: подготовка к экзамену</a></li>
+        </ul>
+        <div class="separator" role="separator"></div>
+        <ul class="nav-list" role="list">
+          <li><a class="nav-link" href="../dashboard/prototype.html" data-step="F30.4"><i data-icon="house"></i>Главная</a></li>
+          <li><a class="nav-link" href="../my-courses/prototype.html"><i data-icon="library"></i>Мои курсы</a></li>
         </ul>
       </nav>
     </div>
-    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    <button class="button sheet-close" type="button" data-variant="ghost" data-size="icon" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
   </dialog>
+</div>
 
-  <div class="proto-chrome" lang="en">
-    <span>Prototype states:</span>
-    <nav data-state-index aria-label="Prototype states" class="row"></nav>
-    <span hidden data-state="default" data-state-label="default (F26.2)"></span>
-    <span hidden data-state="saving" data-state-label="saving"></span>
-    <span hidden data-state="saved" data-state-label="saved (F27.2, F27.4, F28.3)"></span>
-    <span hidden data-state="field-error" data-state-label="field errors"></span>
-    <span hidden data-state="server-error" data-state-label="server error"></span>
-    <span hidden data-state="delete-confirm" data-state-label="delete confirm (F29.2)"></span>
-  </div>
+<div class="proto-chrome" lang="en" data-proto-chrome>
+  <span>Prototype states:</span>
+  <nav data-state-index aria-label="Prototype states" class="row"></nav>
+  <span hidden data-state="default" data-state-label="default (F26.2)"></span>
+  <span hidden data-state="saving" data-state-label="saving"></span>
+  <span hidden data-state="saved" data-state-label="saved (F27.2, F27.4, F28.3)"></span>
+  <span hidden data-state="field-error" data-state-label="field errors"></span>
+  <span hidden data-state="server-error" data-state-label="server error"></span>
+  <span hidden data-state="delete-confirm" data-state-label="delete confirm (F29.2)"></span>
 </div>
 
 <script src="../../system/proto.js"></script>
