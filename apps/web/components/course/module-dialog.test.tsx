@@ -60,6 +60,14 @@ const cellTexts = (row: HTMLElement): (string | null)[] =>
 // A pressed link closing the dialog is checked in e2e/catalog.spec.ts: without the app router, next/link calls no
 // onNavigate.
 describe("ModuleDialog", () => {
+  it("holds its close button between the title and the table (A764-4)", () => {
+    const dialog = openDialog();
+
+    expect(
+      Array.from(dialog.querySelectorAll("h2, button, table"), (element) => element.tagName),
+    ).toEqual(["H2", "BUTTON", "TABLE"]);
+  });
+
   it("lists the lessons by position with one link per step and an empty cell for a missing step", () => {
     const dialog = openDialog();
 

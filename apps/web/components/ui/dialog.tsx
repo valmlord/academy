@@ -3,12 +3,12 @@
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
-import { SheetCloseButton } from "@/components/ui/sheet";
 
 // shadcn Dialog for design/system/proto.css `dialog.dialog` (#764): a panel 2.5rem from the top, as high as its
 // content up to 5rem less than the window; in a window of 30rem or less the whole panel scrolls, elsewhere the body.
 // Root, header, title and close button are ui/sheet.tsx's, which is a Radix Dialog too. The overlay is not: the
-// Sheet's fades out, and Radix returns focus only once the content is unmounted, so nothing here animates.
+// Sheet's fades out, and Radix returns focus only once the content is unmounted, so nothing here animates. The caller
+// renders the close button right after the header, where the prototype has it (the Sheet's own comes last).
 
 function DialogContent({
   className,
@@ -32,7 +32,6 @@ function DialogContent({
         {...props}
       >
         {children}
-        <SheetCloseButton size="icon-sm" />
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

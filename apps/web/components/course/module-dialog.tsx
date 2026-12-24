@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ReactElement } from "react";
 import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
 import { DialogBody, DialogContent } from "@/components/ui/dialog";
-import { Sheet, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetCloseButton, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   Table,
   TableBody,
@@ -97,6 +97,7 @@ export function ModuleDialog({
             ) : null}
           </SheetTitle>
         </SheetHeader>
+        <SheetCloseButton size="icon-sm" />
         <DialogBody>
           <Table>
             <caption className="caption-top border-b text-left">
