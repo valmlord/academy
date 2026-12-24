@@ -841,145 +841,307 @@
   }
 }
 
-/* Follows the .lesson-layout, .pane, .terminal-frame and .check-bar rules of design/system/proto.css. Unlayered on purpose:
-   an unlayered rule beats every @layer, so no utility on these elements can override it, and the elements it
-   targets carry no utility for the properties it sets (#106 design 2.2.3). Five rules differ from proto.css: in
-   one-pane mode the inactive pane is laid out invisible instead of display:none (design deviation D-6), and the
-   hidden lesson pane is left out of scroll anchoring; below 30rem of viewport height the terminal frame is 12rem
-   high instead of stretching to its row; and the frame takes min-width:0 where proto.css has overflow:auto, which
-   removes the same automatic minimum without making the frame a second scroll box around xterm's own viewport;
-   and the check bar's buttons keep a block scroll margin, so a focus scroll brings the whole button into view (#750).
-   The frame is an item of a row flex container: flex sizes its width, and min-width:0 keeps xterm's own width out
-   of that size; its height is the row's stretch, or the 12rem. */
-.lesson-layout {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  position: relative;
-  --split-left: 50%;
+/* proto.css "Composition: practice workspace". Unlayered on purpose: an unlayered rule beats every @layer, so no
+   utility on these elements can override it, and the elements it targets carry no utility for the properties it sets
+   (#106 design 2.2.3). The terminal's box may change only when the learner sees it change: each new size reaches the
+   shell and counts as activity for the idle stop (ADR-0011 item 8). Hence three differences from proto.css: a hidden
+   panel keeps its full size and is invisible, never display: none; `main` has a fixed height and the page always shows
+   its scrollbar, so a notice above the workspace changes neither the height nor the width; and the page scrolls by
+   that notice instead of shrinking the workspace. */
+
+/* proto.css --topbar-height: the least height of the top bar (components/top-bar.tsx), and what the workspace leaves
+   for it. */
+:root {
+  --topbar-height: 3.25rem;
 }
-.lesson-layout > .pane {
+html:has(.workspace) {
+  overflow-y: scroll;
+}
+/* A modal Radix layer gives `body` a margin as wide as the scrollbar it expects to disappear. Here the scrollbar
+   stays, so the margin would narrow the page. The library's rule is `!important` too. */
+html:has(.workspace) body[data-scroll-locked] {
+  margin-right: 0 !important;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+}
+.workspace > section {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-.lesson-layout > .pane[data-pane="environment"] {
   background: var(--background);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
-.lesson-layout .pane-switch {
-  padding: 0.5rem 1rem 0;
+.workspace > .workspace-lesson {
+  height: 65vh;
+  min-height: 24rem;
 }
-.lesson-layout [data-terminal-frame] {
-  flex: 1 1 0%;
-  min-width: 0;
+.workspace > .workspace-env {
+  height: 55vh;
+  min-height: 20rem;
+  border-top: 1px solid var(--border);
 }
-/* proto.css `.check-bar`: the row under the left pane (two panes) or under the area (one pane);
-   both width blocks name the area `checks`. Its controls, status and reason wrap inside it. */
-.lesson-layout > .check-bar {
-  grid-area: checks;
+/* A descendant with visibility: visible would show through its hidden panel; xterm toggles the class names visible
+   and invisible on its scrollbar nodes, which a Tailwind utility of that name would match. */
+.workspace[data-env="hidden"] > .workspace-env,
+.workspace[data-env="hidden"] > .workspace-env *,
+.workspace-panels > [data-state="inactive"],
+.workspace-panels > [data-state="inactive"] * {
+  visibility: hidden;
+}
+
+@media (width < 64rem) {
+  .workspace > .workspace-files,
+  .workspace > .workspace-split {
+    display: none;
+  }
+  /* Out of the flow at the top, where it lies within the lesson region and adds nothing to the page's height. */
+  .workspace[data-env="hidden"] > .workspace-env {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+}
+@media (width >= 64rem) {
+  .step-main:has(> .workspace) {
+    height: calc(100dvh - var(--topbar-height));
+  }
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(10rem, var(--tree-share, 19%)) minmax(0, 1fr) 2.375rem;
+    grid-template-rows: minmax(0, 1fr) minmax(8rem, var(--env-share, 35%));
+    grid-template-areas: "files lesson tools" "files env tools";
+  }
+  .workspace[data-files="hidden"] {
+    grid-template-columns: minmax(0, 1fr) 2.375rem;
+    grid-template-areas: "lesson tools" "env tools";
+  }
+  .workspace > .workspace-files {
+    grid-area: files;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+  }
+  .workspace > .workspace-lesson {
+    grid-area: lesson;
+    height: auto;
+    min-height: 0;
+  }
+  .workspace > .workspace-env {
+    grid-area: env;
+    height: auto;
+    min-height: 0;
+  }
+  /* The rows keep their tracks, so the hidden region keeps its size in its cell, under the lesson. */
+  .workspace[data-env="hidden"] > .workspace-lesson {
+    grid-row: 1 / -1;
+  }
+  .workspace[data-files="hidden"] > .workspace-files,
+  .workspace[data-files="hidden"] > .workspace-split[aria-orientation="vertical"],
+  .workspace[data-env="hidden"] > .workspace-split[aria-orientation="horizontal"] {
+    display: none;
+  }
+}
+/* A short, wide window: the page scrolls instead of squeezing the regions. */
+@media (width >= 64rem) and (height <= 30rem) {
+  .step-main:has(> .workspace) {
+    height: auto;
+  }
+  .workspace {
+    flex: none;
+    height: 34rem;
+  }
+}
+
+/* Splitters: a separator on the 1px line, dragged anywhere along it. The grip in its middle is an 8 by 36px pill
+   inside a 24 by 48px target (WCAG 2.5.8). Focus is drawn on the grip. */
+.workspace-split {
+  position: relative;
+  z-index: 5;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.workspace-split[aria-orientation="vertical"] {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  justify-self: end;
+  width: 0.5rem;
+  margin-right: -0.25rem;
+  cursor: col-resize;
+}
+.workspace-split[aria-orientation="horizontal"] {
+  grid-area: env;
+  align-self: start;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  cursor: row-resize;
+}
+.workspace-split::after {
+  content: "";
+  position: absolute;
+  width: 1.5rem;
+  height: 3rem;
+}
+.workspace-split[aria-orientation="horizontal"]::after {
+  width: 3rem;
+  height: 1.5rem;
+}
+.workspace-split-grip {
+  width: 0.5rem;
+  height: 2.25rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+}
+.workspace-split[aria-orientation="horizontal"] > .workspace-split-grip {
+  width: 2.25rem;
+  height: 0.5rem;
+}
+.workspace-split:focus-visible {
+  outline: none;
+}
+.workspace-split:focus-visible > .workspace-split-grip {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.workspace-split:hover > .workspace-split-grip {
+  border-color: var(--ring);
+}
+
+/* A region's panel: the one scroller of its region. */
+.workspace-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 1rem 1.5rem;
+}
+.workspace-panel:focus-visible {
+  outline-offset: -2px;
+}
+.workspace-panel > .prose {
+  max-width: none;
+  line-height: var(--text-base--line-height);
+}
+.workspace-panel > .prose > :first-child {
+  margin-top: 0;
+}
+.workspace-panel > .prose :is(h2, h3):not(:first-child) {
+  margin-top: 1.5rem;
+}
+/* Only on panels that stay mounted: a display here beats the `hidden` Radix sets on an emptied one. */
+.workspace-panel[data-flush] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+/* The bottom panel's tabs share one cell. */
+.workspace-panels {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.workspace-panels > .workspace-panel {
+  grid-area: 1 / 1;
+}
+/* Positioned, because its hidden heading is absolute: placed against a box outside the scrolling panel, it would not
+   bring the panel back to its top when it takes focus. */
+.checks-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+/* One line at the top of the region while its status needs a word. */
+.workspace-line {
+  display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--border);
-  background: var(--card);
-  color: var(--card-foreground);
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
 }
-/* A focus scroll stops on whole pixels in Chromium and WebKit, so a control the focus brings in from a fractional
-   offset can stay up to half a pixel past the viewport edge (#750). The margin is the width of the :focus-visible
-   ring of @layer base: 2px outline plus 2px offset. */
-.lesson-layout > .check-bar [data-slot="button"] {
-  scroll-margin-block: 4px;
+.workspace-line > p {
+  flex: 1 1 14rem;
 }
-@media (width >= 64rem) {
-  .lesson-layout {
-    grid-template-columns: minmax(20rem, var(--split-left)) 1.5rem minmax(20rem, 1fr);
-    grid-template-areas:
-      "lesson handle env"
-      "checks handle env";
-  }
-  .lesson-layout > .pane[data-pane="lesson"] {
-    grid-area: lesson;
-  }
-  .lesson-layout > .pane[data-pane="environment"] {
-    grid-area: env;
-  }
-  .lesson-layout > .resizable-handle {
-    display: flex;
-    grid-area: handle;
-  }
-  .lesson-layout .pane-switch {
-    display: none;
-  }
+
+.files-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.tool-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.tree-tools {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+}
+/* The tips of the file tools hang from the toolbar's left edge: centred on a button, they would leave the window
+   beside the narrowest tree. In the Sheet, which cuts what stands past its edge, they are also narrower than it. */
+.tree-tools > .tool-anchor {
+  position: static;
+}
+.tree-tools > .tool-anchor > [role="tooltip"] {
+  left: 0.5rem;
+  translate: none;
+}
+[data-slot="sheet-content"] .tree-tools > .tool-anchor > [role="tooltip"] {
+  max-width: min(16rem, 75vw - 1rem);
+}
+
+/* The tool strip: a vertical toolbar beside the rail; below 64rem a row, first in the workspace. */
+.workspace-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--sidebar);
 }
 @media (width < 64rem) {
-  .lesson-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "lesson"
-      "checks";
+  .workspace-tools {
+    /* The server renders the strip last, as from 64rem up; this holds until the client has moved it. */
+    order: -1;
+    padding: 0.25rem 1rem;
+    border-bottom: 1px solid var(--border);
   }
-  .lesson-layout > .pane {
-    grid-area: lesson;
+  .workspace-tools > [data-foot] {
+    margin-left: auto;
   }
-  .lesson-layout > .resizable-handle {
-    display: none;
-  }
-  .lesson-layout[data-active-pane="lesson"] > .pane[data-pane="environment"],
-  .lesson-layout[data-active-pane="environment"] > .pane[data-pane="lesson"] {
-    position: absolute;
-    inset: 0;
-    visibility: hidden;
-  }
-  /* Without this, at 320x200 a status that grows in the shown environment pane can push the focused run button
-     below the viewport, and the page does not scroll after it (#442). */
-  .lesson-layout[data-active-pane="environment"] > .pane[data-pane="lesson"] {
-    overflow-anchor: none;
-  }
-  /* A descendant with visibility:visible would show through its hidden pane; xterm toggles the class names
-     visible and invisible on its scrollbar nodes, which a Tailwind utility of that name would match. */
-  .lesson-layout[data-active-pane="lesson"] > .pane[data-pane="environment"] *,
-  .lesson-layout[data-active-pane="environment"] > .pane[data-pane="lesson"] * {
-    visibility: hidden;
+  .workspace-tools > [data-foot] [role="tooltip"] {
+    right: 0;
+    left: auto;
   }
 }
-@media (height > 30rem) {
-  .lesson-layout {
-    grid-template-rows: minmax(0, 1fr) auto;
+@media (width >= 64rem) {
+  .workspace-tools {
+    grid-area: tools;
+    flex-direction: column;
+    padding: 0.25rem 0;
+    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
-}
-/* proto.css: a short viewport scrolls as one document, so the rows size to their content. */
-@media (height <= 30rem) {
-  .lesson-layout {
-    grid-template-rows: auto auto;
-  }
-  .lesson-layout [data-terminal-frame] {
-    height: 12rem;
-  }
-}
-/* proto.css --topbar-height: the least height of the top bar (components/top-bar.tsx), and what the practice box
-   below leaves for it. */
-:root {
-  --topbar-height: 3.25rem;
-}
-/* proto.css "Composition: practice working surface": on the practice step the layout is a
-   bordered box inside the step frame's `main`. Over 30rem of window height it is the window's
-   height less the top bar and 2.5rem, the frame's gutters from 48rem (space-4 above, space-6
-   below), and at least 34rem; at 30rem or less it has no height, so the rows above grow it with
-   its content. */
-.step-main > .lesson-layout {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-  background: var(--background);
-}
-@media (height > 30rem) {
-  .step-main > .lesson-layout {
-    height: calc(100vh - var(--topbar-height) - 2.5rem);
-    min-height: 34rem;
+  .workspace-tools > [data-foot] {
+    margin-top: auto;
   }
 }

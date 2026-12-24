@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LessonLayout } from "@/components/lesson/lesson-layout";
 import { Notifications } from "@/components/notifications";
 import {
   actionsMenuLabel,
@@ -20,6 +21,7 @@ import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import type { IdleResult } from "@/lib/workspace/environment";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { FakeWebSocket, FakeXterm, fakePanelActions, type PanelActions } from "@/test/panel-fakes";
+import { Strip } from "@/test/practice-workspace";
 import type { Deferred } from "@/test/terminal-machine";
 import { EnvironmentPanel } from "./environment-panel";
 
@@ -64,11 +66,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Notifications, then the panel, as the lesson layout orders them; the mount read settled. */
+/** Notifications, the panel, then the strip with its actions, as the page orders them; the mount read settled. */
 async function setup(): Promise<PanelActions> {
   const fakes = fakePanelActions();
   render(
-    <>
+    <LessonLayout>
       <Notifications />
       <EnvironmentPanel
         actions={fakes.actions}
@@ -77,8 +79,10 @@ async function setup(): Promise<PanelActions> {
         reconnectAttempts={5}
         startSlowSeconds={7}
         statusTextGapMs={STATUS_TEXT_GAP_MS}
+        task={null}
       />
-    </>,
+      <Strip />
+    </LessonLayout>,
   );
   await act(async () => undefined);
   return fakes;
@@ -138,11 +142,11 @@ function observeTitle(): MutationObserver {
   return observer;
 }
 
-/** The status bar's live text; Notifications has a status container of its own, so it is found in the pane. */
+/** The environment's live text; Notifications has a status container of its own, so it is found by its id. */
 function statusBarText(): string {
-  const pane = document.querySelector<HTMLElement>('[data-pane="environment"]');
-  if (pane === null) throw new Error("no environment pane");
-  return within(pane).getByRole("status").textContent ?? "";
+  const status = document.getElementById("env-status");
+  if (status === null) throw new Error("no live element for the environment");
+  return status.textContent ?? "";
 }
 
 function advanceFrames(count: number): void {

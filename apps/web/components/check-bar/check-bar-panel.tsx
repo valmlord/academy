@@ -1,13 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { type ReactElement, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
-import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
-import { Button } from "@/components/ui/button";
-import { inlineLinkClassName } from "@/components/ui/link-styles";
-import { Spinner } from "@/components/ui/spinner";
 import { viewBeforeMount } from "@/lib/check-bar/initial-view";
 import { type CheckBarActions, CheckBarMachine } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
@@ -23,28 +18,22 @@ import {
   statusLineChange,
 } from "@/lib/check-bar/status-line";
 import type { CheckStateResult } from "@/lib/check-run/reads";
-import {
-  checkRegionHeading,
-  openQuizLabel,
-  openResultsLabel,
-  reconnectLabel,
-  runChecksLabel,
-  toEnvironmentLabel,
-} from "@/lib/copy";
 import { isSessionAlertShown, reportPressSessionExpired } from "@/lib/session-expiry";
 import { browserClock } from "@/lib/terminal/machine";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
+import { type CheckRun, CheckRunContext, focusRunButton } from "./check-run-context";
 
-// The check bar region (acceptance.md "Layout and breakpoints", "Components"; proto.css
-// `.check-bar`): the run, environment, reconnect and results buttons, the status line with its
-// spinner and timer, and the R1 reason. One CheckBarMachine per effect run drives it; the line goes
-// through the status text gap.
+// The check run of the practice page: one CheckBarMachine per effect run drives it, the line goes
+// through the status text gap into the page's one live element, and the parts that show the run
+// (the tool strip's button, the output tab's line) read it from CheckRunContext.
 
 // The read ids this tab has rendered a check bar with, a refresh's included. Next reuses a page's
 // server render on Back and Forward (its docs, glossary "Client Cache"), so only a restored page
 // brings an id back; a reload starts with an empty set. Only effects touch it, so the server render
 // never does.
 const mountedReadIds = new Set<string>();
+
+const CHECK_STATUS_ID = "check-status";
 
 export interface CheckBarPanelProps {
   actions: CheckBarActions;
@@ -65,6 +54,7 @@ export interface CheckBarPanelProps {
    * read the server instead of a copy Next kept. Passed in, so the panel needs no app router.
    */
   refreshPage: () => void;
+  children: ReactNode;
 }
 
 export function CheckBarPanel({
@@ -76,6 +66,7 @@ export function CheckBarPanel({
   reconnectAttempts,
   quizHref,
   refreshPage,
+  children,
 }: CheckBarPanelProps): ReactElement {
   // The first render's read only: a refresh of the page (such as the lesson text's retry or this
   // bar's own at a run's end) renders a new read, but the machine is the live source after load and
@@ -86,7 +77,6 @@ export function CheckBarPanel({
   const [line, setLine] = useState<StatusLine>(() => initialStatusLine(loaded));
   const [text, setText] = useState(line.text);
   const machineRef = useRef<CheckBarMachine | null>(null);
-  const runButtonRef = useRef<HTMLButtonElement>(null);
   // Whether the session alert showed at the latest press the machine took, one per press kind: one
   // start and one retry read are pending at most, and each is answered before the next is taken.
   const isAlertShownAtStartRef = useRef(false);
@@ -101,8 +91,6 @@ export function CheckBarPanel({
   useEffect(() => {
     refreshPageRef.current = refreshPage;
   }, [refreshPage]);
-  const headingId = useId();
-  const reasonId = useId();
 
   // One machine per effect run: mount() works once and dispose() is final, so a machine kept
   // across runs would stay dead after React's development mount-unmount-mount. Every callback
@@ -208,20 +196,6 @@ export function CheckBarPanel({
     mountedReadIds.add(readId);
   }, [readId]);
 
-  // ia.md R2 item 3: a bar control removed while it holds focus sends focus to the run button,
-  // never to body. React runs a ref's cleanup before it removes the node
-  // (commitDeletionEffectsOnFiber, case 5, in react-dom 19.3.1 and in Next's vendored
-  // 19.3.0-canary-278794d7, which the app runs; CB25 pins the first only), so the cleanup still
-  // sees the focus and needs no blur event. Stable: a new callback would run the cleanup on every
-  // render, moving focus to the run button and back, since React refocuses an element still in
-  // the page after a commit (CB27).
-  const keepFocusInBar = useCallback((node: HTMLElement | null) => {
-    if (node === null) return;
-    return () => {
-      if (document.activeElement === node) runButtonRef.current?.focus();
-    };
-  }, []);
-
   // The checks tab reads the run from this view through the layout (#409): the bar and the tab
   // share one check-state read and one machine.
   const setCheckView = layout?.setCheckView;
@@ -245,135 +219,45 @@ export function CheckBarPanel({
 
   const display = checkBarDisplay({
     view,
-    line,
     environment: layout?.checkEnvironment ?? "starting",
   });
-  const reason = display.runChecksReason;
-  const openCheckResults = layout?.openCheckResults ?? null;
-  // Only once the line's own text shows: the gap may still hold an older text the link would follow.
-  const quizLinkHref = line.summary === "quiz-left" && text === line.text ? quizHref : null;
 
   function runChecks(): void {
     // R1: an aria-disabled button stays focusable and its press does nothing.
-    if (reason !== null) return;
+    if (display.runChecksReason !== null) return;
     // Kept only for a press the machine took: an ignored one must not overwrite the reading of the
     // pending press.
     const isAlertShown = isSessionAlertShown();
-    if (machineRef.current?.start() === true) isAlertShownAtStartRef.current = isAlertShown;
+    if (machineRef.current?.start() !== true) return;
+    isAlertShownAtStartRef.current = isAlertShown;
+    // Only a start opens the output tab: a tab the learner opens during the run stays at its end (AC5).
+    layout?.openCheckResults();
   }
 
   function reconnect(): void {
     machineRef.current?.reconnect();
     // B16: the button goes; focus moves also after a press that did not focus it.
-    runButtonRef.current?.focus();
+    focusRunButton();
   }
 
-  function toEnvironment(): void {
-    layout?.showPane("environment");
-    document
-      .querySelector<HTMLElement>(`#${LESSON_PANE_IDS.environment} [data-status-action]`)
-      ?.focus();
-  }
-
+  const run: CheckRun = {
+    display,
+    text,
+    line,
+    // Only once the line's own text shows: the gap may still hold an older text the link would follow.
+    quizLinkHref: line.summary === "quiz-left" && text === line.text ? quizHref : null,
+    runStartedAt: view.runStartedAt,
+    runChecks,
+    reconnect,
+  };
   return (
-    <section
-      data-region
-      // The notifications read it to find the run button when a focused control of the bar is gone.
-      data-focus-fallback="[data-run-checks]"
-      aria-labelledby={headingId}
-      // Only `check-bar` and the text size: the layout's unlayered rule sets the box (globals.css).
-      className="check-bar text-sm"
-    >
-      <h2 id={headingId} className="sr-only">
-        {checkRegionHeading}
-      </h2>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          ref={runButtonRef}
-          type="button"
-          data-run-checks
-          aria-disabled={reason === null ? undefined : true}
-          aria-describedby={reason === null ? undefined : reasonId}
-          onClick={runChecks}
-        >
-          {runChecksLabel}
-        </Button>
-        {display.isToEnvironmentShown ? (
-          <Button ref={keepFocusInBar} type="button" variant="outline" onClick={toEnvironment}>
-            {toEnvironmentLabel}
-          </Button>
-        ) : null}
-        {display.isReconnectShown ? (
-          <Button ref={keepFocusInBar} type="button" variant="outline" onClick={reconnect}>
-            {reconnectLabel}
-          </Button>
-        ) : null}
-        {display.isOpenResultsShown && openCheckResults !== null ? (
-          <Button ref={keepFocusInBar} type="button" variant="ghost" onClick={openCheckResults}>
-            {openResultsLabel}
-          </Button>
-        ) : null}
-      </div>
-      {/* min-w-min: a status that cannot sit beside the controls at 320 px wraps to its own line
-          (proto.css `.check-bar-status`, AC1). */}
-      <div className="flex min-w-min flex-[1_1_10rem] items-center gap-2">
-        {display.isSpinnerShown ? (
-          // Not a second `status`: ui/spinner.tsx defaults to role="status".
-          <Spinner role={undefined} aria-label={undefined} aria-hidden />
-        ) : null}
-        {/* aria-live, not only the role: a modal menu or dialog hides every branch of the page but
-            [aria-live] ones (ia.md R2). */}
-        <span>
-          <span role="status" aria-live="polite">
-            {text}
-          </span>
-          {/* Outside the live region with its full stop, so the line is announced without the link. */}
-          {quizLinkHref === null ? null : (
-            <>
-              {". "}
-              <Link ref={keepFocusInBar} href={quizLinkHref} className={inlineLinkClassName}>
-                {openQuizLabel}
-              </Link>
-            </>
-          )}
-        </span>
-        {display.isTimerShown && view.runStartedAt !== null ? (
-          <RunTimer startedAt={view.runStartedAt.getTime()} />
-        ) : null}
-      </div>
-      {reason === null ? null : (
-        <p id={reasonId} className="basis-full text-muted-foreground">
-          {reason}
-        </p>
-      )}
-    </section>
+    <CheckRunContext value={run}>
+      {/* Outside the output tab, which Radix empties while another tab is selected. aria-live, not only the role: a
+          modal menu or dialog hides every branch of the page but [aria-live] ones (ia.md R2). */}
+      <p id={CHECK_STATUS_ID} role="status" aria-live="polite" className="sr-only">
+        {text}
+      </p>
+      {children}
+    </CheckRunContext>
   );
-}
-
-/** The timer ticks once a second and shows whole seconds as M:SS. */
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-
-/**
- * M:SS since the run's start on the server (checks.md "Containers and order"), against this
- * browser's clock; a clock behind the server's shows 0:00, not a negative time.
- */
-function RunTimer({ startedAt }: { startedAt: number }): ReactElement {
-  const [seconds, setSeconds] = useState(() => elapsedSeconds(startedAt));
-  useEffect(() => {
-    setSeconds(elapsedSeconds(startedAt));
-    const id = setInterval(() => setSeconds(elapsedSeconds(startedAt)), MS_PER_SECOND);
-    return () => clearInterval(id);
-  }, [startedAt]);
-  const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-  const rest = String(seconds % SECONDS_PER_MINUTE).padStart(2, "0");
-  return (
-    <span role="timer" className="text-muted-foreground tabular-nums">
-      {`${minutes}:${rest}`}
-    </span>
-  );
-}
-
-function elapsedSeconds(startedAt: number): number {
-  return Math.max(0, Math.floor((Date.now() - startedAt) / MS_PER_SECOND));
 }

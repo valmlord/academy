@@ -97,7 +97,7 @@ describe("LessonTabs", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: checksTabLabel }), { button: 0 });
 
     expect(screen.getByRole("tabpanel")).toHaveAttribute("id", "panel-checks");
-    expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: checksHeading })).toBeInTheDocument();
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
       "/courses/c/lessons/l/practice?ref=dash&tab=checks#sec-2",
     );

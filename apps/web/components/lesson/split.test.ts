@@ -18,6 +18,7 @@ import {
 const PANE_MIN_REM = 20;
 const HANDLE_REM = 1.5;
 const FULL = { min: 25, max: 75 };
+const PRESETS = [50, 35, 65];
 
 // Every comparison is scaled by 100 so that each term is an exact integer (or a multiple of 0.5) on the tested
 // widths and fonts. `value / 100 * width` rounds, which put a terminal of exactly 20rem on the wrong side (#156).
@@ -110,11 +111,11 @@ describe("splitRange", () => {
 
 describe("nextPreset", () => {
   it("cycles 50, 35, 65 and starts again at 50 from a value that is no preset (S3)", () => {
-    expect(nextPreset(50, FULL)).toBe(35);
-    expect(nextPreset(35, FULL)).toBe(65);
-    expect(nextPreset(65, FULL)).toBe(50);
-    expect(nextPreset(47, FULL)).toBe(50);
-    expect(nextPreset(55, FULL)).toBe(50);
+    expect(nextPreset(50, FULL, PRESETS)).toBe(35);
+    expect(nextPreset(35, FULL, PRESETS)).toBe(65);
+    expect(nextPreset(65, FULL, PRESETS)).toBe(50);
+    expect(nextPreset(47, FULL, PRESETS)).toBe(50);
+    expect(nextPreset(55, FULL, PRESETS)).toBe(50);
   });
 });
 
@@ -122,14 +123,14 @@ describe("keyedSplit", () => {
   it("moves by 5 within the range on the arrows, jumps to the limits on Home and End, cycles on Enter (S4)", () => {
     const range = { min: 32, max: 66 };
 
-    expect(keyedSplit("ArrowRight", 50, range)).toBe(55);
-    expect(keyedSplit("ArrowLeft", 50, range)).toBe(45);
-    expect(keyedSplit("ArrowRight", 64, range)).toBe(66);
-    expect(keyedSplit("ArrowLeft", 34, range)).toBe(32);
-    expect(keyedSplit("Home", 50, range)).toBe(32);
-    expect(keyedSplit("End", 50, range)).toBe(66);
-    expect(keyedSplit("Enter", 50, range)).toBe(35);
-    expect(keyedSplit("Tab", 50, range)).toBeNull();
+    expect(keyedSplit("ArrowRight", 50, range, "x", PRESETS)).toBe(55);
+    expect(keyedSplit("ArrowLeft", 50, range, "x", PRESETS)).toBe(45);
+    expect(keyedSplit("ArrowRight", 64, range, "x", PRESETS)).toBe(66);
+    expect(keyedSplit("ArrowLeft", 34, range, "x", PRESETS)).toBe(32);
+    expect(keyedSplit("Home", 50, range, "x", PRESETS)).toBe(32);
+    expect(keyedSplit("End", 50, range, "x", PRESETS)).toBe(66);
+    expect(keyedSplit("Enter", 50, range, "x", PRESETS)).toBe(35);
+    expect(keyedSplit("Tab", 50, range, "x", PRESETS)).toBeNull();
   });
 });
 

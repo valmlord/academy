@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactElement, startTransition, useMemo } from "react";
+import { type ReactElement, type ReactNode, startTransition, useMemo } from "react";
 import {
   readLessonCheckState,
   startLessonCheck,
@@ -22,6 +22,7 @@ export interface CheckBarProps {
   gapMs: number;
   reconnectAttempts: number;
   quizHref: string | null;
+  children: ReactNode;
 }
 
 export function CheckBar({
@@ -32,6 +33,7 @@ export function CheckBar({
   gapMs,
   reconnectAttempts,
   quizHref,
+  children,
 }: CheckBarProps): ReactElement {
   const actions = useMemo<CheckBarActions>(
     () => ({
@@ -62,6 +64,8 @@ export function CheckBar({
       reconnectAttempts={reconnectAttempts}
       quizHref={quizHref}
       refreshPage={refreshPage}
-    />
+    >
+      {children}
+    </CheckBarPanel>
   );
 }

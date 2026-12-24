@@ -209,10 +209,10 @@ export const lessonTabsLabel = "Разделы урока";
 // design/flows/ia.md, vocabulary "task"; design/pages/lesson/acceptance.md, Copy "left tabs".
 export const taskTabLabel = "Задание";
 
-// design/pages/lesson/acceptance.md, Copy "left tabs", "running tab name (hidden part)" and
-// "checks heading": the checks tab, the hidden words its name gains while a run is going (AC6),
-// and its panel's heading.
-export const checksTabLabel = "Проверки";
+// design/pages/lesson-practice/acceptance.md, Copy "tabs" and "Вывод"; design/pages/lesson/acceptance.md, Copy
+// "running tab name (hidden part)": the output tab, the hidden words its name gains while a run is going (AC6),
+// and its panel's hidden heading.
+export const checksTabLabel = "Вывод";
 export const checksRunningTabSuffix = ", идёт проверка";
 export const checksHeading = "Проверки";
 // design/flows/quiz.md F15 and "Quiz panel, in DOM order": the quiz header, results and errors. Every number
@@ -356,7 +356,6 @@ export const paneSwitchLabel = "Область";
 export const lessonPaneTabLabel = "Урок";
 export const environmentPaneTabLabel = "Окружение";
 export const environmentStoppedSuffix = "остановлено";
-export const environmentErrorSuffix = "ошибка";
 
 // design/pages/lesson/acceptance.md, Copy "split handle name" and "split handle tooltip".
 export const splitHandleLabel = "Граница панелей";
@@ -440,49 +439,18 @@ export const progressUnavailableTitle = "Прогресс недоступен";
 export const allLessonsPassedTitle = "Все уроки, которые проверяет платформа, пройдены";
 export const allLessonsFinishedTitle = "Все уроки, которые проверяет платформа, завершены";
 
-// design/pages/lesson/acceptance.md, Copy: the environment region's hidden heading, its tab list label, the
-// tab and the terminal's accessible name.
+// design/pages/lesson-practice/acceptance.md, Copy "tabs": the environment region's hidden heading, its tab list
+// label, its tabs beside "Задание" and the terminal's accessible name.
 export const environmentRegionHeading = "Окружение";
 export const environmentTabsLabel = "Окружение";
-export const terminalTabLabel = "Терминал";
-export const terminalName = "Терминал";
+export const pageGuideTabLabel = "Инструкция";
+export const terminalTabLabel = "Терминал 1";
+export const secondTerminalTabLabel = "Терминал 2";
+export const terminalName = "Терминал 1";
 
 // design/pages/lesson/acceptance.md, Copy "key hint" and "key hint, macOS".
 export const regionKeyHint = "F6 или Ctrl+Shift+. (клавиша Ю): следующая область";
 export const regionKeyHintMac = "F6 (Fn+F6) или Ctrl+Shift+. (клавиша Ю): следующая область";
-
-/** A piece of a key hint: a key name, drawn as a Kbd, or the text between keys. */
-export interface KeyHintPart {
-  kind: "key" | "text";
-  text: string;
-}
-
-// The same two hints split into keys and text, as the prototype marks them up (`<kbd>` per key,
-// prototype.html F9.4). Joined, each equals its string above (copy.test.ts).
-export const regionKeyHintParts: readonly KeyHintPart[] = [
-  { kind: "key", text: "F6" },
-  { kind: "text", text: " или " },
-  { kind: "key", text: "Ctrl" },
-  { kind: "text", text: "+" },
-  { kind: "key", text: "Shift" },
-  { kind: "text", text: "+" },
-  { kind: "key", text: "." },
-  { kind: "text", text: " (клавиша Ю): следующая область" },
-];
-export const regionKeyHintMacParts: readonly KeyHintPart[] = [
-  { kind: "key", text: "F6" },
-  { kind: "text", text: " (" },
-  { kind: "key", text: "Fn" },
-  { kind: "text", text: "+" },
-  { kind: "key", text: "F6" },
-  { kind: "text", text: ") или " },
-  { kind: "key", text: "Ctrl" },
-  { kind: "text", text: "+" },
-  { kind: "key", text: "Shift" },
-  { kind: "text", text: "+" },
-  { kind: "key", text: "." },
-  { kind: "text", text: " (клавиша Ю): следующая область" },
-];
 
 // Practice workspace: design/pages/lesson-practice/acceptance.md, Copy.
 export const filesHeading = "Файлы";
@@ -501,6 +469,11 @@ export const pageGuideItems: readonly string[] = [
 ];
 export const regionKeysText =
   "F6 переходит к следующей области, Shift+F6 к предыдущей. То же делают Ctrl+Shift+. (клавиша Ю) и Ctrl+Shift+, (клавиша Б), в том числе внутри терминала и редактора.";
+export const toolStripLabel = "Инструменты";
+export const filesToggleLabel = "Дерево файлов";
+export const bottomPanelToggleLabel = "Нижняя панель";
+export const filesSplitterLabel = "Ширина дерева файлов";
+export const bottomSplitterLabel = "Высота нижней панели";
 export const regionKeysLabel = "Клавиши";
 export const regionKeyList: ReadonlyArray<{ keys: readonly string[]; action: string }> = [
   { keys: ["F6"], action: "следующая область" },

@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FitAddon } from "@xterm/addon-fit";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LessonLayout } from "@/components/lesson/lesson-layout";
+import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
+import { BOTTOM_PANEL_CHOICE } from "@/components/workspace/stored-choice";
 import {
   actionsMenuLabel,
   agentApiKeyNote,
+  bottomPanelToggleLabel,
   cancelLabel,
   connectionLostStatus,
   detailsLabel,
@@ -22,21 +26,25 @@ import {
   openCourseLabel,
   openHereLabel,
   openNewSessionLabel,
+  pageGuideTabLabel,
   reconnectFailedStatus,
   reconnectLabel,
-  regionKeyHint,
+  regionKeysText,
   resetConfirmLabel,
   resetDialogTitle,
   resetWorkspaceLabel,
   restartEnvironmentLabel,
   retryLabel,
   screenReaderModeLabel,
+  secondTerminalTabLabel,
   shellExitedStatus,
   signInAgainFirstReason,
   startAgainLabel,
   startFailedStatus,
   takenOverStatus,
+  taskTabLabel,
   terminalName,
+  terminalTabLabel,
   volumeRecreatedNote,
   workspaceResetNote,
 } from "@/lib/copy";
@@ -49,6 +57,7 @@ import { SCREEN_READER_MODE_KEY } from "@/lib/environment/screen-reader-mode";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { FakeWebSocket, FakeXterm, fakePanelActions, type PanelActions } from "@/test/panel-fakes";
+import { Strip } from "@/test/practice-workspace";
 import type { Deferred } from "@/test/terminal-machine";
 import { EnvironmentPanel } from "./environment-panel";
 
@@ -70,18 +79,22 @@ function setup(
   const terminals: FakeXterm[] = [];
   const fakes = fakePanelActions();
   const panel = (actions: PanelActions["actions"]): ReactElement => (
-    <EnvironmentPanel
-      actions={actions}
-      createTerminal={(terminalOptions) => {
-        const terminal = new FakeXterm(terminalOptions);
-        terminals.push(terminal);
-        return terminal;
-      }}
-      courseHref={COURSE_HREF}
-      reconnectAttempts={options.reconnectAttempts ?? 5}
-      startSlowSeconds={options.startSlowSeconds ?? 7}
-      statusTextGapMs={options.statusTextGapMs ?? 150}
-    />
+    <LessonLayout>
+      <EnvironmentPanel
+        actions={actions}
+        createTerminal={(terminalOptions) => {
+          const terminal = new FakeXterm(terminalOptions);
+          terminals.push(terminal);
+          return terminal;
+        }}
+        courseHref={COURSE_HREF}
+        reconnectAttempts={options.reconnectAttempts ?? 5}
+        startSlowSeconds={options.startSlowSeconds ?? 7}
+        statusTextGapMs={options.statusTextGapMs ?? 150}
+        task={<p>the task text</p>}
+      />
+      <Strip />
+    </LessonLayout>
   );
   const { unmount, rerender } = render(panel(fakes.actions));
   return {
@@ -130,6 +143,11 @@ function region(): HTMLElement {
   return screen.getByRole("region", { name: environmentRegionHeading });
 }
 
+/** "Терминал 1", mounted whatever tab is selected. */
+function terminalPanel(): HTMLElement {
+  return screen.getByRole("tabpanel", { name: terminalTabLabel });
+}
+
 /** The status action, a button or the course link; the actions menu and the details trigger are not one. */
 function actionButtons(): string[] {
   return Array.from(region().querySelectorAll("[data-status-action]")).map(
@@ -137,10 +155,14 @@ function actionButtons(): string[] {
   );
 }
 
-/** The key hint, found through the terminal's description: its text sits mostly in Kbd children. */
-function hintElement(env: Setup): HTMLElement | null {
-  const id = env.terminals[0]?.textarea?.getAttribute("aria-describedby") ?? "";
-  return document.getElementById(id);
+/** The region's selected tab, where focus goes when a status action removes itself. */
+function selectedTab(): HTMLElement {
+  return within(region()).getByRole("tab", { selected: true });
+}
+
+/** "Нижняя панель" in the strip: pressed while the region is shown. */
+function bottomPanelToggle(): HTMLElement {
+  return screen.getByRole("button", { name: bottomPanelToggleLabel });
 }
 
 function actionsTrigger(): HTMLElement {
@@ -212,23 +234,15 @@ describe("EnvironmentPanel states (U-env-region)", () => {
     expect(screen.getByRole("timer")).toHaveTextContent("0:07");
   });
 
-  it("says the environment runs, with the key hint and no timer, once attached", async () => {
+  it("says the environment runs, with no line in the region, once attached", async () => {
     const env = setup();
 
     await reachRunning(env);
 
     expect(statusText()).toBe(environmentRunningStatus);
     expect(screen.queryByRole("timer")).toBeNull();
-    expect(hintElement(env)).toBeVisible();
-    expect(hintElement(env)).toHaveTextContent(regionKeyHint);
+    expect(within(region()).queryByText(environmentRunningStatus)).toBeNull();
     expect(actionButtons()).toEqual([]);
-  });
-
-  it("hides the key hint while the environment starts", () => {
-    const env = setup();
-
-    expect(hintElement(env)).not.toBeVisible();
-    expect(hintElement(env)).toHaveTextContent(regionKeyHint);
   });
 
   it("shows the lost-connection frame without a busy tab panel while reconnecting", async () => {
@@ -239,7 +253,7 @@ describe("EnvironmentPanel states (U-env-region)", () => {
 
     expect(statusText()).toBe(connectionLostStatus);
     expect(frameOf(env.terminals[0])).toHaveAttribute("data-connection", "lost");
-    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(terminalPanel()).not.toHaveAttribute("aria-busy");
   });
 
   it("hides the cursor and marks the tab panel busy while the terminal is not attached yet", async () => {
@@ -250,7 +264,7 @@ describe("EnvironmentPanel states (U-env-region)", () => {
 
     expect(statusText()).toBe(environmentRunningStatus);
     expect(frameOf(env.terminals[0])).toHaveAttribute("data-connection", "connecting");
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-busy", "true");
+    expect(terminalPanel()).toHaveAttribute("aria-busy", "true");
   });
 
   it("neither hides the cursor nor marks the tab panel busy once attached", async () => {
@@ -259,7 +273,7 @@ describe("EnvironmentPanel states (U-env-region)", () => {
     await reachRunning(env);
 
     expect(frameOf(env.terminals[0])).not.toHaveAttribute("data-connection");
-    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(terminalPanel()).not.toHaveAttribute("aria-busy");
   });
 
   it("shows neither the connecting frame nor a busy tab panel once the session expired while connecting", async () => {
@@ -271,7 +285,7 @@ describe("EnvironmentPanel states (U-env-region)", () => {
     expect(statusText()).toBe(environmentRunningStatus);
     expect(actionButtons()).toEqual([]);
     expect(frameOf(env.terminals[0])).not.toHaveAttribute("data-connection");
-    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(terminalPanel()).not.toHaveAttribute("aria-busy");
   });
 
   it.each([
@@ -359,18 +373,18 @@ describe("EnvironmentPanel states (U-env-region)", () => {
 });
 
 describe("EnvironmentPanel actions and focus (U-env-region)", () => {
-  it("moves focus to the actions menu trigger and restarts when the status action is used (P1)", async () => {
+  it("moves focus to the region's selected tab and starts when the status action is used (P1)", async () => {
     const env = setup();
     await answer(env.peeks, { kind: "failed" });
 
     fireEvent.click(screen.getByRole("button", { name: retryLabel }));
 
-    expect(actionsTrigger()).toHaveFocus();
+    expect(selectedTab()).toHaveFocus();
     expect(env.starts).toHaveLength(1);
     expect(screen.queryByRole("button", { name: retryLabel })).toBeNull();
   });
 
-  it("moves focus to the actions menu trigger from a click that left focus on the page (P1b)", async () => {
+  it("moves focus to the region's selected tab from a click that left focus on the page (P1b)", async () => {
     const env = setup();
     const socket = await reachRunning(env);
     act(() => socket.closedBy(4002));
@@ -379,7 +393,7 @@ describe("EnvironmentPanel actions and focus (U-env-region)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: startAgainLabel }));
 
-    expect(actionsTrigger()).toHaveFocus();
+    expect(selectedTab()).toHaveFocus();
   });
 
   it("never focuses anything by itself while starting, attaching or running", async () => {
@@ -411,13 +425,13 @@ describe("EnvironmentPanel terminal wiring (U-env-region)", () => {
     expect(terminal?.addons[0]).toBeInstanceOf(FitAddon);
   });
 
-  it("names xterm's textarea and ties it to the key hint", () => {
+  it("names xterm's textarea and ties it to the keys text of the guide", () => {
     const env = setup();
     const textarea = env.terminals[0]?.textarea;
 
     expect(textarea).toHaveAttribute("aria-label", terminalName);
-    const hintId = textarea?.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(hintId)).toHaveTextContent(regionKeyHint);
+    const keysTextId = textarea?.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(keysTextId)).toHaveTextContent(regionKeysText);
   });
 
   it("records the lesson as started on a typed key or a paste, not on a region key or a lone modifier", async () => {
@@ -620,32 +634,32 @@ describe("EnvironmentPanel actions menu and reset dialog (#106)", () => {
     const env = setup({ statusTextGapMs: 300 });
     await answer(env.peeks, { kind: "docker-down" });
     fireEvent.click(screen.getByRole("button", { name: retryLabel }));
-    expect(actionsTrigger()).toHaveFocus();
+    expect(selectedTab()).toHaveFocus();
 
     await answer(env.starts, { kind: "unauthenticated" });
     window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
 
     expect(onExpired).toHaveBeenCalledOnce();
     expect(statusText()).toBe(environmentStartingStatus);
-    expect(actionsTrigger()).toHaveFocus();
+    expect(selectedTab()).toHaveFocus();
     await act(async () => vi.advanceTimersByTime(299));
     expect(statusText()).toBe(environmentStartingStatus);
     await act(async () => vi.advanceTimersByTime(1));
     expect(statusText()).toBe(dockerDownStatus);
     expect(actionButtons()).toEqual([]);
     expect(screen.getByRole("button", { name: detailsLabel })).toBeInTheDocument();
-    expect(actionsTrigger()).toHaveFocus();
+    expect(selectedTab()).toHaveFocus();
   });
 
   it("keeps the status announced while the modal menu hides the rest of the page (P13)", async () => {
     const env = setup();
     await reachRunning(env);
     const textarea = env.terminals[0]?.textarea;
-    expect(within(region()).getByRole("status")).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
 
     openMenu();
 
-    expect(within(region()).getByRole("status").closest('[aria-hidden="true"]')).toBeNull();
+    expect(screen.getByRole("status").closest('[aria-hidden="true"]')).toBeNull();
     expect(textarea?.closest('[aria-hidden="true"]')).not.toBeNull();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(textarea?.closest('[aria-hidden="true"]')).toBeNull());
@@ -766,18 +780,17 @@ describe("EnvironmentPanel status bar (#106)", () => {
     expect(statusText()).toBe(environmentRunningStatus + volumeRecreatedNote + agentApiKeyNote);
   });
 
-  it("puts the key note with its warning icon inside the status", async () => {
+  it("says the key note after the status and shows it with its warning icon", async () => {
     const env = setup();
     await reachRunning(env);
 
     await answer(env.agentKeyReads, { kind: "known", hasAgentApiKey: false });
 
     expect(statusText()).toBe(environmentRunningStatus + agentApiKeyNote);
-    const status = screen.getByRole("status");
-    const icon = status.querySelector('svg[data-status="warning"]');
+    const icon = region().querySelector('svg[data-status="warning"]');
     expect(icon).not.toBeNull();
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
-    const note = Array.from(status.querySelectorAll("span")).find(
+    const note = Array.from(region().querySelectorAll("span")).find(
       (span) => span.textContent === agentApiKeyNote,
     );
     expect(note?.firstElementChild).toBe(icon);
@@ -801,7 +814,6 @@ describe("EnvironmentPanel status bar (#106)", () => {
       reach: (env) => answer(env.peeks, { kind: "docker-down" }),
       status: "destructive",
     },
-    { name: "running", reach: async (env) => void (await reachRunning(env)), status: "success" },
     {
       name: "reconnecting",
       reach: async (env) => {
@@ -817,6 +829,86 @@ describe("EnvironmentPanel status bar (#106)", () => {
 
     expect(region().querySelectorAll("[data-status]")).toHaveLength(1);
     expect(region().querySelector("[data-status]")).toHaveAttribute("data-status", status);
+  });
+});
+
+describe("EnvironmentPanel in the workspace (#797)", () => {
+  it("publishing the controls does not render in a loop", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const published: unknown[] = [];
+    function Recorder(): null {
+      const controls = useLessonLayout()?.environmentControls ?? null;
+      useEffect(() => {
+        published.push(controls);
+      }, [controls]);
+      return null;
+    }
+    const fakes = fakePanelActions();
+    render(
+      <LessonLayout>
+        <EnvironmentPanel
+          actions={fakes.actions}
+          createTerminal={(options) => new FakeXterm(options)}
+          courseHref={COURSE_HREF}
+          reconnectAttempts={5}
+          startSlowSeconds={7}
+          statusTextGapMs={150}
+          task={null}
+        />
+        <Recorder />
+      </LessonLayout>,
+    );
+    await act(async () => undefined);
+    const countAfterMount = published.length;
+
+    await act(async () => undefined);
+
+    // Nothing, then "no status yet", then the starting status.
+    expect(countAfterMount).toBeLessThanOrEqual(3);
+    expect(published).toHaveLength(countAfterMount);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("a status with an action opens a hidden panel and does not store it", async () => {
+    const env = setup();
+    fireEvent.click(bottomPanelToggle());
+    expect(bottomPanelToggle()).toHaveAttribute("aria-pressed", "false");
+
+    await answer(env.peeks, { kind: "docker-down" });
+
+    expect(bottomPanelToggle()).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem(BOTTOM_PANEL_CHOICE.key)).toBe("hidden");
+  });
+
+  it("a panel hidden again under the same status stays hidden over a render", async () => {
+    const env = setup();
+    await answer(env.peeks, { kind: "docker-down" });
+    fireEvent.click(bottomPanelToggle());
+
+    env.rerender(env.actions);
+
+    expect(bottomPanelToggle()).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("keeps one terminal over every tab, with the task mounted only once selected", async () => {
+    const env = setup();
+    await reachRunning(env);
+    const frame = frameOf(env.terminals[0]);
+    expect(screen.queryByText("the task text")).toBeNull();
+
+    for (const name of [
+      terminalTabLabel,
+      secondTerminalTabLabel,
+      taskTabLabel,
+      pageGuideTabLabel,
+    ]) {
+      const tab = within(region()).getByRole("tab", { name });
+      fireEvent.mouseDown(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      if (name === taskTabLabel) expect(screen.getByText("the task text")).toBeVisible();
+      expect(frameOf(env.terminals[0])).toBe(frame);
+    }
+    expect(env.terminals).toHaveLength(1);
   });
 });
 
@@ -965,7 +1057,7 @@ describe("EnvironmentPanel during a restart or reset (#570)", () => {
 
   function expectAttachedFrame(env: Setup): void {
     expect(frameOf(env.terminals[0])).not.toHaveAttribute("data-connection");
-    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(terminalPanel()).not.toHaveAttribute("aria-busy");
   }
 
   it("keeps the panel usable on the same socket while a restart is pending (PK-1)", async () => {
@@ -994,7 +1086,7 @@ describe("EnvironmentPanel during a restart or reset (#570)", () => {
     act(() => socket.closedBy(1006));
 
     expect(frameOf(env.terminals[0])).toHaveAttribute("data-connection", "lost");
-    expect(screen.getByRole("tabpanel")).not.toHaveAttribute("aria-busy");
+    expect(terminalPanel()).not.toHaveAttribute("aria-busy");
     expect(statusText()).toBe(environmentStartingStatus);
   });
 
@@ -1025,7 +1117,7 @@ describe("EnvironmentPanel during a restart or reset (#570)", () => {
     await act(async () => vi.advanceTimersByTime(1000));
     await answer(env.opens, { kind: "ticket", ticket: "t2", renewInMs: null });
     const connecting = frameOf(env.terminals[0])?.getAttribute("data-connection");
-    const busy = screen.getByRole("tabpanel").getAttribute("aria-busy");
+    const busy = terminalPanel().getAttribute("aria-busy");
     act(() => lastSocket().receive({ t: "attached", resumed: false }));
 
     expect(lost).toBe("lost");

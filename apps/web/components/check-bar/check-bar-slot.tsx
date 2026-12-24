@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Lesson } from "@academy/lesson-schema/schema";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { readLessonCheckState } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import type { CheckStateResult } from "@/lib/check-run/reads";
 import { countedCheckCount } from "@/lib/progress/rules";
@@ -14,7 +14,7 @@ import { CheckBar } from "./check-bar";
 
 // The server side of the check bar: the page's one check-state read, and the bar rendered from it, so
 // the nothing-to-run text and reason are in the page's HTML (checks.md B2, AC21). The page hands the
-// same read to the lesson layout, which draws the check rows from it.
+// same read to the lesson layout, whose output tab draws the check rows from it.
 
 export interface FirstCheckStateInput {
   lesson: Lesson;
@@ -38,6 +38,8 @@ export interface CheckBarSlotProps {
   initial: CheckStateResult;
   /** The lesson's quiz step, null when it has none. */
   quizHref: string | null;
+  /** The workspace, whose parts read the run. */
+  children: ReactNode;
 }
 
 export function CheckBarSlot({
@@ -45,6 +47,7 @@ export function CheckBarSlot({
   lessonId,
   initial,
   quizHref,
+  children,
 }: CheckBarSlotProps): ReactElement {
   return (
     <CheckBar
@@ -64,6 +67,8 @@ export function CheckBarSlot({
         CHECK_RECONNECT_ATTEMPTS,
       )}
       quizHref={quizHref}
-    />
+    >
+      {children}
+    </CheckBar>
   );
 }

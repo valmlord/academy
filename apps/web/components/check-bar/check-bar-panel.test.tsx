@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
@@ -15,7 +15,6 @@ import type { CheckStateResult } from "@/lib/check-run/reads";
 import type { StartCheckResult } from "@/lib/check-run/start-entry";
 import {
   checkMaintenanceStatus,
-  checkRegionHeading,
   checkResultPendingReason,
   checkRunnerErrorStatus,
   checkRunningStatus,
@@ -27,15 +26,14 @@ import {
   lessonNotPassedStatus,
   lessonPassedStatus,
   openQuizLabel,
-  openResultsLabel,
   quizLeftStatus,
   reconnectLabel,
+  regionKeysLabel,
   runChecksLabel,
   sessionExpiredMessage,
   signInAgainFirstReason,
   signInAgainLabel,
   startEnvironmentFirstReason,
-  toEnvironmentLabel,
   waitForCheckReason,
 } from "@/lib/copy";
 import type { CheckStateView, CheckView } from "@/lib/progress/check-state";
@@ -49,12 +47,13 @@ import {
   stateResult,
   T1,
 } from "@/test/check-bar-machine";
+import { CheckRunParts, lessonLayoutValue } from "@/test/practice-workspace";
 import { Deferred, settle } from "@/test/terminal-machine";
 import { Notifications } from "../notifications";
 import { CheckBarPanel } from "./check-bar-panel";
 
-// CB (#416): the check bar region over a real CheckBarMachine and StatusTextGap, with fake server
-// actions and a fake stream opener; the layout context is a plain value. The machine module is
+// CB (#416): the check run and the two places that show it, over a real CheckBarMachine and StatusTextGap, with fake
+// server actions and a fake stream opener; the layout context is a plain value. The machine module is
 // wrapped only to record the options each machine is built with.
 
 const built = vi.hoisted((): CheckBarOptions[] => []);
@@ -89,26 +88,6 @@ vi.mock("next/navigation", () => ({
 const GAP_MS = 300;
 const RECONNECT_ATTEMPTS = 2;
 const QUIZ_HREF = "/courses/c1/lessons/l1/quiz";
-
-function layoutValue(overrides: Partial<LessonLayoutContextValue> = {}): LessonLayoutContextValue {
-  return {
-    activePane: "lesson",
-    showPane: () => undefined,
-    environmentAttention: null,
-    setEnvironmentAttention: () => undefined,
-    checkEnvironment: "running",
-    setCheckEnvironment: () => undefined,
-    openCheckResults: null,
-    setOpenCheckResults: () => undefined,
-    checkView: null,
-    setCheckView: () => undefined,
-    attachCheckRun: () => undefined,
-    setAttachCheckRun: () => undefined,
-    retryCheckStateRead: () => undefined,
-    setRetryCheckStateRead: () => undefined,
-    ...overrides,
-  };
-}
 
 /** S3: finished not passed with a closed check, so nothing is left to run. */
 function closedState(): CheckStateView {
@@ -195,7 +174,7 @@ interface Bar {
 
 function renderBar({
   initial = stateResult(idleState()),
-  layout = layoutValue(),
+  layout = lessonLayoutValue(),
   isStrict = false,
   readId = freshReadId(),
   quizHref = QUIZ_HREF,
@@ -235,7 +214,9 @@ function renderBar({
           reconnectAttempts={RECONNECT_ATTEMPTS}
           quizHref={props.quizHref}
           refreshPage={props.refreshPage}
-        />
+        >
+          <CheckRunParts />
+        </CheckBarPanel>
       </LessonLayoutContext>
     );
     const page = withNotifications ? (
@@ -281,10 +262,11 @@ function lastStream(bar: Bar): FakeStream {
   return stream;
 }
 
-/** The bar's own status line: Notifications, rendered beside it, has a status container too. */
+/** The run's own live element: Notifications, rendered beside it, has a status container too. */
 function statusText(): string {
-  const bar = screen.getByRole("region", { name: checkRegionHeading });
-  return within(bar).getByRole("status").textContent ?? "";
+  const status = document.getElementById("check-status");
+  if (status === null) throw new Error("no live element for the check run");
+  return status.textContent ?? "";
 }
 
 function runButton(): HTMLElement {
@@ -299,8 +281,12 @@ function button(name: string): HTMLElement {
   return screen.getByRole("button", { name });
 }
 
-function buttonNames(): string[] {
-  return screen.getAllByRole("button").map((element) => element.textContent ?? "");
+/** The controls of the run, in page order; "Клавиши" is the strip's own. */
+function runControlNames(): string[] {
+  return screen
+    .getAllByRole("button")
+    .map((element) => element.getAttribute("aria-label") ?? element.textContent ?? "")
+    .filter((name) => name !== regionKeysLabel);
 }
 
 function changeVisibility(isHidden: boolean): void {
@@ -386,17 +372,18 @@ describe("CheckBarPanel", () => {
         reconnectAttempts={RECONNECT_ATTEMPTS}
         quizHref={null}
         refreshPage={vi.fn()}
-      />,
+      >
+        <CheckRunParts />
+      </CheckBarPanel>,
     );
 
     const page = document.createElement("div");
     page.innerHTML = html;
     expect(page.querySelector('[role="status"]')?.textContent).toBe(lessonNotPassedStatus(0, 1));
-    const button = page.querySelector("button");
+    const button = page.querySelector("[data-run-checks]");
     expect(button?.getAttribute("aria-disabled")).toBe("true");
     const reasonId = button?.getAttribute("aria-describedby") ?? "";
     expect(page.querySelector(`[id="${reasonId}"]`)?.textContent).toBe(checksFinishedReason);
-    expect(page.querySelectorAll("button")).toHaveLength(1);
   });
 
   it("CB2 starts a run on a press and times it from its server start (B4, AC28)", async () => {
@@ -420,7 +407,7 @@ describe("CheckBarPanel", () => {
   });
 
   it("CB3 keeps an aria-disabled run button focusable, described and inert (AC5)", () => {
-    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "starting" }) });
+    const bar = renderBar({ layout: lessonLayoutValue({ checkEnvironment: "starting" }) });
 
     runButton().focus();
     fireEvent.click(runButton());
@@ -433,26 +420,21 @@ describe("CheckBarPanel", () => {
   });
 
   it.each([
-    { id: "CB4a", environment: "starting", reason: environmentStartingReason, isShown: false },
-    { id: "CB4b", environment: "not-running", reason: startEnvironmentFirstReason, isShown: true },
-    { id: "CB4c", environment: "running", reason: null, isShown: false },
+    { id: "CB4a", environment: "starting", reason: environmentStartingReason },
+    { id: "CB4b", environment: "not-running", reason: startEnvironmentFirstReason },
+    { id: "CB4c", environment: "running", reason: null },
   ] as const)(
-    "$id reads the $environment environment from the layout for its reason and button (R1)",
-    ({ environment, reason, isShown }) => {
-      renderBar({ layout: layoutValue({ checkEnvironment: environment }) });
+    "$id reads the $environment environment from the layout for its reason (R1)",
+    ({ environment, reason }) => {
+      renderBar({ layout: lessonLayoutValue({ checkEnvironment: environment }) });
 
       if (reason === null) expect(runButton()).not.toHaveAttribute("aria-describedby");
       else expect(runButton()).toHaveAccessibleDescription(reason);
-      expect(screen.queryByRole("button", { name: toEnvironmentLabel }) !== null).toBe(isShown);
     },
   );
 
-  it("CB5 sets the end text one gap after the running text, with the results (B19)", async () => {
-    const openCheckResults = vi.fn();
-    const bar = renderBar({
-      initial: stateResult(runningState("a1")),
-      layout: layoutValue({ openCheckResults }),
-    });
+  it("CB5 sets the end text one gap after the running text (B19)", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
     lastStream(bar).open();
     expect(statusText()).toBe(checkRunningStatus);
     advance(100);
@@ -461,23 +443,43 @@ describe("CheckBarPanel", () => {
     await answer(bar.reads, stateResult(endedState("a1")));
 
     expect(statusText()).toBe(checkRunningStatus);
-    fireEvent.click(screen.getByRole("button", { name: openResultsLabel }));
-    expect(openCheckResults).toHaveBeenCalledTimes(1);
     advance(GAP_MS - 100 - 1);
     expect(statusText()).toBe(checkRunningStatus);
     advance(1);
     expect(statusText()).toBe(checksPassedStatus(0, 1));
   });
 
-  it("CB6 draws the results button on load only once the tab sets its action (AC7, AC21)", () => {
-    const bar = renderBar({ initial: stateResult(closedState()) });
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+  it("CB6 opens the output tab with a started run and keeps focus on the run button", () => {
     const openCheckResults = vi.fn();
+    renderBar({ layout: lessonLayoutValue({ openCheckResults }) });
+    runButton().focus();
 
-    bar.rerender({ layout: layoutValue({ openCheckResults }) });
+    fireEvent.click(runButton());
 
-    fireEvent.click(screen.getByRole("button", { name: openResultsLabel }));
     expect(openCheckResults).toHaveBeenCalledTimes(1);
+    expect(runButton()).toHaveFocus();
+  });
+
+  it("CB6b opens no tab for a press the run button refuses", () => {
+    const openCheckResults = vi.fn();
+    renderBar({ layout: lessonLayoutValue({ openCheckResults, checkEnvironment: "starting" }) });
+
+    fireEvent.click(runButton());
+
+    expect(openCheckResults).not.toHaveBeenCalled();
+  });
+
+  it("CB6c a tab opened during the run stays selected", async () => {
+    const openCheckResults = vi.fn();
+    const bar = renderBar({ layout: lessonLayoutValue({ openCheckResults }) });
+    fireEvent.click(runButton());
+    await answer(bar.starts, { kind: "started", attemptId: "a1" });
+    openCheckResults.mockClear();
+
+    await toEnded(bar);
+
+    expect(statusText()).toBe(checksPassedStatus(0, 1));
+    expect(openCheckResults).not.toHaveBeenCalled();
   });
 
   it("CB7 gives up after the server's reconnect attempts, not the default (B15)", () => {
@@ -607,15 +609,11 @@ describe("CheckBarPanel", () => {
     expect(statusText()).toBe(checkRunnerErrorStatus);
   });
 
-  it("CB18 shows no line, results or timer when the load could not read the state (AC113)", () => {
-    renderBar({
-      initial: { kind: "failed" },
-      layout: layoutValue({ openCheckResults: vi.fn() }),
-    });
+  it("CB18 shows no line or timer when the load could not read the state (AC113)", () => {
+    renderBar({ initial: { kind: "failed" } });
 
     expect(statusText()).toBe("");
     expect(runButton()).not.toHaveAttribute("aria-disabled");
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
     expect(screen.queryByRole("timer")).toBeNull();
   });
 
@@ -700,7 +698,7 @@ describe("CheckBarPanel", () => {
 
       await reach(bar);
 
-      expect(buttonNames()).toEqual([runChecksLabel, reconnectLabel]);
+      expect(runControlNames()).toEqual([runChecksLabel, reconnectLabel]);
       expect(runButton()).toHaveAccessibleDescription(checkResultPendingReason);
     },
   );
@@ -710,7 +708,7 @@ describe("CheckBarPanel", () => {
 
     act(() => lastStream(bar).refuse(401));
 
-    expect(buttonNames()).toEqual([runChecksLabel]);
+    expect(runControlNames()).toEqual([runChecksLabel]);
   });
 
   it("CB23 reconnects at once on a press and moves focus to the run button (B16, AC24)", () => {
@@ -722,7 +720,7 @@ describe("CheckBarPanel", () => {
     expect(bar.streams).toHaveLength(2);
     expect(lastStream(bar).attemptId).toBe("a1");
     expect(statusText()).toBe(checkStreamLostStatus);
-    expect(buttonNames()).toEqual([runChecksLabel]);
+    expect(runControlNames()).toEqual([runChecksLabel]);
     expect(runButton()).toHaveFocus();
   });
 
@@ -735,7 +733,7 @@ describe("CheckBarPanel", () => {
     act(() => lastStream(bar).refuse(404));
 
     expect(statusText()).toBe(checkStreamLostStatus);
-    expect(buttonNames()).toEqual([runChecksLabel, reconnectLabel]);
+    expect(runControlNames()).toEqual([runChecksLabel, reconnectLabel]);
     advance(GAP_MS - 1);
     expect(statusText()).toBe(checkStreamLostStatus);
     advance(1);
@@ -755,31 +753,6 @@ describe("CheckBarPanel", () => {
     expect(runButton()).toHaveFocus();
   });
 
-  it("CB25b focuses the run button when the starting environment removes its button (B22)", () => {
-    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
-    button(toEnvironmentLabel).focus();
-
-    bar.rerender({ layout: layoutValue({ checkEnvironment: "starting" }) });
-
-    expect(screen.queryByRole("button", { name: toEnvironmentLabel })).toBeNull();
-    expect(runButton()).toHaveFocus();
-  });
-
-  it("CB25c focuses the run button when a found run removes the focused results (B8)", async () => {
-    const bar = renderBar({
-      initial: stateResult(runningState("a1")),
-      layout: layoutValue({ openCheckResults: vi.fn() }),
-    });
-    await toEnded(bar);
-    button(openResultsLabel).focus();
-
-    changeVisibility(false);
-    await answer(bar.reads, stateResult(runningState("a2")));
-
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
-    expect(runButton()).toHaveFocus();
-  });
-
   it("CB25d focuses the run button when an expiry removes focused reconnect (B35)", async () => {
     const bar = renderBar({ initial: stateResult(runningState("a1")) });
     toNotFound(bar);
@@ -792,35 +765,27 @@ describe("CheckBarPanel", () => {
     expect(runButton()).toHaveFocus();
   });
 
-  it("CB25e focuses the run button when an expiry removes the focused environment button (B35, AC115 f)", async () => {
-    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
-    button(toEnvironmentLabel).focus();
+  it("CB26 moves no focus when the removed control did not hold it (ia.md R2)", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
 
     changeVisibility(false);
-    await answer(bar.reads, { kind: "unauthenticated" });
+    await answer(bar.reads, stateResult(runningState("a1")));
 
-    expect(screen.queryByRole("button", { name: toEnvironmentLabel })).toBeNull();
-    expect(runButton()).toHaveFocus();
-    expect(runButton()).toHaveAccessibleDescription(signInAgainFirstReason);
-  });
-
-  it("CB26 moves no focus when the removed control did not hold it (ia.md R2)", () => {
-    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
-
-    bar.rerender({ layout: layoutValue({ checkEnvironment: "starting" }) });
-
+    expect(screen.queryByRole("button", { name: reconnectLabel })).toBeNull();
     expect(document.body).toHaveFocus();
   });
 
-  it("CB27 keeps focus on a bar control that stays through a re-render", () => {
-    const bar = renderBar({ layout: layoutValue({ checkEnvironment: "not-running" }) });
-    button(toEnvironmentLabel).focus();
+  it("CB27 keeps focus on a control of the line that stays through a re-render", () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    toNotFound(bar);
+    button(reconnectLabel).focus();
     const onRunFocus = vi.fn();
     runButton().addEventListener("focus", onRunFocus);
 
-    bar.rerender({ layout: layoutValue({ checkEnvironment: "not-running" }) });
+    bar.rerender({ layout: lessonLayoutValue() });
 
-    expect(button(toEnvironmentLabel)).toHaveFocus();
+    expect(button(reconnectLabel)).toHaveFocus();
     expect(onRunFocus).not.toHaveBeenCalled();
   });
 
@@ -893,7 +858,7 @@ describe("CheckBarPanel", () => {
   ] as const)(
     "$id answers a refused press whose read shows $why (B31)",
     async ({ read, text, reason }) => {
-      const bar = renderBar({ layout: layoutValue({ openCheckResults: vi.fn() }) });
+      const bar = renderBar();
       runButton().focus();
       await pressRefused(bar);
 
@@ -902,7 +867,6 @@ describe("CheckBarPanel", () => {
       expect(statusText()).toBe(text);
       if (reason === null) expect(runButton()).not.toHaveAttribute("aria-disabled");
       else expect(runButton()).toHaveAccessibleDescription(reason);
-      expect(button(openResultsLabel)).toBeVisible();
       expect(runButton()).toHaveFocus();
     },
   );
@@ -1036,7 +1000,7 @@ describe("CheckBarPanel", () => {
 
   it("CB42 hands the layout a retry that reads through the mounted machine, and none after", () => {
     const retries: (() => void)[] = [];
-    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const layout = lessonLayoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
     const bar = renderBar({ initial: { kind: "failed" }, layout });
     const retry = retries.at(-1);
     if (retry === undefined) throw new Error("no retry handed over");
@@ -1051,7 +1015,7 @@ describe("CheckBarPanel", () => {
 
   it("CB43 sets the nothing-to-run text once from a retry, the first read after B28", async () => {
     const retries: (() => void)[] = [];
-    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const layout = lessonLayoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
     const bar = renderBar({ initial: { kind: "failed" }, layout });
 
     act(() => retries.at(-1)?.());
@@ -1125,7 +1089,7 @@ describe("CheckBarPanel", () => {
 
   it("CB46 leaves the alert alone when the expiry set a new summary 3 that answers the pending start", async () => {
     const attaches: ((attemptId: string) => void)[] = [];
-    const layout = layoutValue({ setAttachCheckRun: (attach) => attaches.push(attach) });
+    const layout = lessonLayoutValue({ setAttachCheckRun: (attach) => attaches.push(attach) });
     const bar = renderBar({ withNotifications: true, layout });
     await act(settle);
     showAlertByPlainEvent();
@@ -1146,7 +1110,7 @@ describe("CheckBarPanel", () => {
 
   it("CB47 sets the alert again for a retry read answered 401 when the line already held summary 3", async () => {
     const retries: (() => void)[] = [];
-    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const layout = lessonLayoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
     const bar = renderBar({ initial: { kind: "failed" }, layout, withNotifications: true });
     fireEvent.click(runButton());
     await answer(bar.starts, { kind: "started", attemptId: "a1" });
@@ -1173,7 +1137,7 @@ describe("CheckBarPanel", () => {
 
   it("CB48 keeps the reading of the retry press the machine took, not of a later press it ignored", async () => {
     const retries: (() => void)[] = [];
-    const layout = layoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
+    const layout = lessonLayoutValue({ setRetryCheckStateRead: (retry) => retries.push(retry) });
     const bar = renderBar({ initial: { kind: "failed" }, layout, withNotifications: true });
     await act(settle);
     act(() => retries.at(-1)?.());

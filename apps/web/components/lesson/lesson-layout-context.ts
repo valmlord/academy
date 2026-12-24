@@ -1,40 +1,51 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { EnvironmentAttention } from "@/components/environment/status-view";
+import type { BottomTab } from "@/components/workspace/stored-choice";
 import type { CheckBarView } from "@/lib/check-bar/machine";
 import type { CheckBarEnvironment } from "@/lib/check-bar/status-line";
-import type { LessonPane } from "./lesson-panels";
 
-// What the two-pane lesson layout shares with the panes and the check bar inside it (#106 design
-// 2.2): which pane the one-pane mode shows, whether the environment needs attention, which the
-// environment switch tab names, the environment as the check bar's R1 reasons read it, what the
-// check bar's results button does, the check bar's view, which the checks tab and the actions menu
-// read, the way the environment panel hands the check bar a run to follow, and the way the checks
-// tab has it read the check state again.
+// What the regions of the practice workspace share: which parts of it are shown, the environment as the run button's
+// R1 reasons read it and the actions on it that the tool strip offers, the check bar's view, which the output tab and
+// the actions menu read, and the calls one region makes into another (follow a run, read the check state again, show
+// the results).
 
-export interface ShowPaneOptions {
-  /** Focus the same-valued tab in the newly shown pane's switch (proto.js: the twin tab). */
-  focusTwin: boolean;
+/** The environment's actions menu, which stands in the tool strip, outside the panel that owns the machine. */
+export interface EnvironmentControls {
+  restart(): void;
+  reset(): void;
+  changeScreenReaderMode(isOn: boolean): void;
+  /** The environment's status in words; null until the machine reports one. */
+  statusText: string | null;
+  /** Why restart and reset are unavailable (ia.md R1), or null when they are available. */
+  disabledReason: string | null;
+  isScreenReaderMode: boolean;
 }
 
 export interface LessonLayoutContextValue {
-  activePane: LessonPane;
-  showPane(pane: LessonPane, options?: ShowPaneOptions): void;
-  environmentAttention: EnvironmentAttention | null;
-  setEnvironmentAttention(attention: EnvironmentAttention | null): void;
+  /** "Файлы" from 64rem up; below it the files are in a Sheet, whatever this says. */
+  isFilesShown: boolean;
+  /** The learner's choice, remembered in this browser (A764-10), as the two below. */
+  chooseFilesShown(isShown: boolean): void;
+  /** "Окружение", the bottom panel. */
+  isBottomPanelShown: boolean;
+  chooseBottomPanelShown(isShown: boolean): void;
+  bottomTab: BottomTab;
+  chooseBottomTab(tab: BottomTab): void;
+  /** Shows the bottom panel for this page view only: the page opens it, not the learner. Keeps one identity. */
+  openBottomPanel(): void;
+  /** Null until the environment panel reports, and on a page without one. */
+  environmentControls: EnvironmentControls | null;
+  setEnvironmentControls(controls: EnvironmentControls | null): void;
   /** "starting" until the environment panel reports, as `checkBarEnvironment(null)` reads it. */
   checkEnvironment: CheckBarEnvironment;
   setCheckEnvironment(environment: CheckBarEnvironment): void;
-  /**
-   * Shows the checks tab and focuses its heading (B25). Null until the tab sets it (#409); the
-   * check bar draws its results button only while it is set.
-   */
-  openCheckResults: (() => void) | null;
+  /** Selects the output tab and moves no focus; does nothing while the page has no such tab. Keeps one identity. */
+  openCheckResults(): void;
   setOpenCheckResults(open: (() => void) | null): void;
   /**
    * The check bar's latest view; until the bar publishes one, the view of the page's own read, and
-   * null on a page without a check bar. The checks tab reads the rows and the run from it, so the
+   * null on a page without a check bar. The output tab reads the rows and the run from it, so the
    * tab and the bar share one check-state read and one machine (#409).
    */
   checkView: CheckBarView | null;
@@ -53,13 +64,9 @@ export interface LessonLayoutContextValue {
   setRetryCheckStateRead(retry: () => void): void;
 }
 
-export function isLessonPane(value: unknown): value is LessonPane {
-  return value === "lesson" || value === "environment";
-}
-
 export const LessonLayoutContext = createContext<LessonLayoutContextValue | null>(null);
 
-/** The layout's context, or `null` outside a lesson layout (a page without an environment, a unit test). */
+/** The layout's context, or `null` outside a lesson layout (a unit test). */
 export function useLessonLayout(): LessonLayoutContextValue | null {
   return useContext(LessonLayoutContext);
 }

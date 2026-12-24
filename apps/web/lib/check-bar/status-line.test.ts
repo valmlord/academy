@@ -819,14 +819,12 @@ describe("checkBarEnvironment", () => {
   });
 });
 
-type ShownControl = "environment" | "reconnect" | "results" | "spinner" | "timer";
+type ShownControl = "reconnect" | "spinner" | "timer";
 
 function shown(runChecksReason: string | null, ...controls: ShownControl[]): CheckBarDisplay {
   return {
     runChecksReason,
-    isToEnvironmentShown: controls.includes("environment"),
     isReconnectShown: controls.includes("reconnect"),
-    isOpenResultsShown: controls.includes("results"),
     isSpinnerShown: controls.includes("spinner"),
     isTimerShown: controls.includes("timer"),
   };
@@ -836,7 +834,6 @@ interface BarRow {
   id: string;
   behaviour: string;
   view: CheckBarView;
-  line: StatusLine;
   environment: CheckBarEnvironment;
   expected: CheckBarDisplay;
 }
@@ -845,11 +842,10 @@ function bar(
   id: string,
   behaviour: string,
   view: CheckBarView,
-  summary: LineSummary,
   environment: CheckBarEnvironment,
   expected: CheckBarDisplay,
 ): BarRow {
-  return { id, behaviour, view, line: line(summary), environment, expected };
+  return { id, behaviour, view, environment, expected };
 }
 
 const IDLE = barView("idle");
@@ -862,47 +858,41 @@ describe("checkBarDisplay", () => {
       "U-bar-1",
       "enables run checks with no run and the environment running",
       IDLE,
-      "empty",
       "running",
       shown(null),
     ),
     bar(
       "U-bar-2",
-      "gives the environment-starting reason and no environment button while it starts",
+      "gives the environment-starting reason while it starts",
       IDLE,
-      "empty",
       "starting",
       shown(ENV_STARTING),
     ),
     bar(
       "U-bar-3",
-      "offers the environment button and the results after an end text, environment stopped",
+      "asks to start the environment first while it is stopped",
       IDLE,
-      "checks-count",
       "not-running",
-      shown(ENV_FIRST, "environment", "results"),
+      shown(ENV_FIRST),
     ),
     bar(
       "U-bar-4",
-      "says the checks are finished in S3 and offers the results",
+      "says the checks are finished in S3",
       barView("idle", { state: S3 }),
-      "lesson-not-passed",
       "not-running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-5",
       "says the checks are finished in S12 with the environment running",
       barView("idle", { state: S12 }),
-      "lesson-passed",
       "running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-6",
       "keeps run checks enabled on a passed lesson with no counted check",
       barView("idle", { state: NO_COUNTED }),
-      "empty",
       "running",
       shown(null),
     ),
@@ -910,15 +900,13 @@ describe("checkBarDisplay", () => {
       "U-bar-7",
       "disables run checks with the wait reason while a start answer is pending",
       barView("starting"),
-      "checks-count",
       "running",
-      shown(WAIT, "results"),
+      shown(WAIT),
     ),
     bar(
       "U-bar-8",
       "shows the spinner and the timer with the wait reason while following",
       FOLLOWING,
-      "running",
       "running",
       shown(WAIT, "spinner", "timer"),
     ),
@@ -927,14 +915,12 @@ describe("checkBarDisplay", () => {
       "hides the timer while the run's start time is unknown",
       barView("following", { attemptId: "a1" }),
       "running",
-      "running",
       shown(WAIT, "spinner"),
     ),
     bar(
       "U-bar-10",
       "puts the wait reason before the stopped environment while reconnecting",
       barView("reconnecting", RESULT_LOST),
-      "reconnecting",
       "not-running",
       shown(WAIT, "spinner", "timer"),
     ),
@@ -943,7 +929,6 @@ describe("checkBarDisplay", () => {
       "keeps the run shown going while the end read is pending",
       barView("ending", RESULT_LOST),
       "running",
-      "running",
       shown(WAIT, "spinner", "timer"),
     ),
     bar(
@@ -951,14 +936,12 @@ describe("checkBarDisplay", () => {
       "puts the wait reason before the finished checks while following",
       barView("following", { ...RESULT_LOST, state: S3 }),
       "running",
-      "running",
       shown(WAIT, "spinner", "timer"),
     ),
     bar(
       "U-bar-13",
       "offers reconnect with the result-pending reason after the stream failed",
       barView("stream-failed", RESULT_LOST),
-      "result-unavailable",
       "running",
       shown(PENDING, "reconnect"),
     ),
@@ -966,7 +949,6 @@ describe("checkBarDisplay", () => {
       "U-bar-14",
       "offers reconnect with the result-pending reason after the stream was not found",
       barView("stream-not-found", RESULT_LOST),
-      "result-unavailable",
       "running",
       shown(PENDING, "reconnect"),
     ),
@@ -974,7 +956,6 @@ describe("checkBarDisplay", () => {
       "U-bar-15",
       "puts result pending before the finished checks and the environment after an unreadable end",
       barView("end-unreadable", { ...RESULT_LOST, state: S3 }),
-      "result-unavailable",
       "not-running",
       shown(PENDING, "reconnect"),
     ),
@@ -982,39 +963,20 @@ describe("checkBarDisplay", () => {
       "U-bar-16",
       "gives the result-pending reason and no reconnect after the session expired during a run",
       barView("session-expired", RESULT_LOST),
-      "result-unavailable",
       "running",
       shown(PENDING),
     ),
     bar(
       "U-bar-17",
-      "gives the sign-in reason over a stopped environment, without the environment button, after the session expired with no run followed",
+      "gives the sign-in reason over a stopped environment after the session expired with no run followed",
       barView("session-expired"),
-      "checks-count",
       "not-running",
-      shown(SIGN_IN, "results"),
-    ),
-    bar(
-      "U-bar-18",
-      "keeps run checks enabled and offers the results after summary 8",
-      IDLE,
-      "environment-maintenance",
-      "running",
-      shown(null, "results"),
-    ),
-    bar(
-      "U-bar-19",
-      "keeps run checks enabled and offers the results after summary 4",
-      IDLE,
-      "runner-error",
-      "running",
-      shown(null, "results"),
+      shown(SIGN_IN),
     ),
     bar(
       "U-bar-20",
-      "enables run checks with no results button when the check state could not be read",
+      "enables run checks when the check state could not be read",
       barView("idle", { state: null, isStateUnreadable: true }),
-      "empty",
       "running",
       shown(null),
     ),
@@ -1022,15 +984,13 @@ describe("checkBarDisplay", () => {
       "U-bar-21",
       "gives the sign-in reason with the environment running after the session expired with no run followed",
       barView("session-expired"),
-      "checks-count",
       "running",
-      shown(SIGN_IN, "results"),
+      shown(SIGN_IN),
     ),
     bar(
       "U-bar-22",
       "puts the sign-in reason before the starting environment after the session expired with no run followed",
       barView("session-expired"),
-      "empty",
       "starting",
       shown(SIGN_IN),
     ),
@@ -1038,76 +998,67 @@ describe("checkBarDisplay", () => {
       "U-bar-23",
       "keeps the finished reason over the sign-in reason after the session expired with nothing left to run",
       barView("session-expired", { state: S3 }),
-      "lesson-not-passed",
       "not-running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-24",
-      "names the quiz in the reason, with no environment button, when only the quiz is open in progress",
+      "names the quiz in the reason when only the quiz is open in progress",
       barView("idle", { state: QUIZ_OPEN_RUN_CLOSED }),
-      "checks-count",
       "not-running",
-      shown(QUIZ_OPEN_REASON, "results"),
+      shown(QUIZ_OPEN_REASON),
     ),
     bar(
       "U-bar-25",
       "names the quiz in the reason on a passed lesson whose quiz is open",
       barView("idle", { state: S12_QUIZ_OPEN }),
-      "lesson-passed",
       "running",
-      shown(QUIZ_OPEN_REASON, "results"),
+      shown(QUIZ_OPEN_REASON),
     ),
     bar(
       "U-bar-26",
       "says the checks are finished on a passed lesson whose quiz is passed",
       barView("idle", { state: S12_QUIZ_PASSED }),
-      "lesson-passed",
       "running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-27",
       "says the checks are finished on a passed lesson whose quiz is closed",
       barView("idle", { state: S12_QUIZ_CLOSED }),
-      "lesson-passed",
       "running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-28",
       "keeps the finished reason in S3 with an open quiz",
       barView("idle", { state: S3_QUIZ_OPEN }),
-      "lesson-not-passed",
       "not-running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-29",
       "keeps the finished reason in S3 with a passed quiz",
       barView("idle", { state: S3_QUIZ_PASSED }),
-      "lesson-not-passed",
       "not-running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
     bar(
       "U-bar-30",
       "puts the quiz reason before the sign-in and environment reasons after the session expired with no run followed",
       barView("session-expired", { state: S12_QUIZ_OPEN }),
-      "lesson-passed",
       "not-running",
-      shown(QUIZ_OPEN_REASON, "results"),
+      shown(QUIZ_OPEN_REASON),
     ),
     bar(
       "U-bar-31",
       "says the checks are finished on a passed lesson whose open quiz is not counted",
       barView("idle", { state: S12_UNCOUNTED_QUIZ_OPEN }),
-      "lesson-passed",
       "running",
-      shown(FINISHED, "results"),
+      shown(FINISHED),
     ),
-  ])("$id $behaviour", ({ view, line: decided, environment, expected }) => {
-    const display = checkBarDisplay({ view, line: decided, environment });
+  ])("$id $behaviour", ({ view, environment, expected }) => {
+    const display = checkBarDisplay({ view, environment });
 
     expect(display).toEqual(expected);
   });
@@ -1309,18 +1260,6 @@ const PHASES: readonly CheckBarPhase[] = [
   "end-unreadable",
   "session-expired",
 ];
-const SUMMARIES: readonly LineSummary[] = [
-  "empty",
-  "running",
-  "reconnecting",
-  "result-unavailable",
-  "runner-error",
-  "lesson-passed",
-  "lesson-not-passed",
-  "checks-count",
-  "quiz-left",
-  "environment-maintenance",
-];
 // The display reads the state only through null, nothing-to-run and an open counted quiz: these
 // seven cover all three.
 const STATES: readonly (CheckStateView | null)[] = [
@@ -1333,9 +1272,8 @@ const STATES: readonly (CheckStateView | null)[] = [
   S3_QUIZ_OPEN,
 ];
 const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
-// 9 phases x 2 attempt ids x 2 start times x 7 states x 2 unreadable flags x 10 lines
-// x 3 environments.
-const EVERY_BAR_INPUT_COUNT = 15120;
+// 9 phases x 2 attempt ids x 2 start times x 7 states x 2 unreadable flags x 3 environments.
+const EVERY_BAR_INPUT_COUNT = 1512;
 
 function everyBarView(): CheckBarView[] {
   return PHASES.flatMap((phase) =>
@@ -1352,9 +1290,7 @@ function everyBarView(): CheckBarView[] {
 }
 
 const EVERY_BAR_INPUT: readonly CheckBarInput[] = everyBarView().flatMap((view) =>
-  SUMMARIES.flatMap((summary) =>
-    ENVIRONMENTS.map((environment) => ({ view, line: line(summary), environment })),
-  ),
+  ENVIRONMENTS.map((environment) => ({ view, environment })),
 );
 
 function violations(holds: (display: CheckBarDisplay) => boolean): CheckBarInput[] {
@@ -1400,14 +1336,6 @@ describe("checkBarDisplay over every input", () => {
     expect(count).toBe(EVERY_BAR_INPUT_COUNT);
   });
 
-  it("U-bar-P1 never shows the environment button and the reconnect button together", () => {
-    const found = violations(
-      (display) => !(display.isToEnvironmentShown && display.isReconnectShown),
-    );
-
-    expect(found).toEqual([]);
-  });
-
   it("U-bar-P2 shows the reconnect button only with the result-pending reason", () => {
     const found = violations(
       (display) => !display.isReconnectShown || display.runChecksReason === PENDING,
@@ -1437,10 +1365,10 @@ describe("checkBarDisplay over every input", () => {
     expect(found).toEqual([]);
   });
 
-  it("U-bar-P5 gives the sign-in reason and no environment button whenever the session expired with no run followed and something is left to run", () => {
+  it("U-bar-P5 gives the sign-in reason whenever the session expired with no run followed and something is left to run", () => {
     const found = violationsAmong(
       (input) => isExpiredWithNoRunFollowed(input) && !isNothingLeftToRun(input),
-      (display) => display.runChecksReason === SIGN_IN && !display.isToEnvironmentShown,
+      (display) => display.runChecksReason === SIGN_IN,
     );
 
     expect(found).toEqual([]);
@@ -1471,7 +1399,6 @@ describe("isNothingToRun", () => {
 
     const display = checkBarDisplay({
       view: barView("idle", { state: QUIZ_OPEN_RUN_CLOSED }),
-      line: decided.line,
       environment: "running",
     });
 

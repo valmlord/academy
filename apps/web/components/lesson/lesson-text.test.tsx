@@ -12,7 +12,7 @@ import {
   refreshRetriedPage,
   releaseRetryAnswer,
 } from "@/test/retried-page";
-import { LESSON_PANEL_IDS } from "./lesson-panels";
+import { BOTTOM_TASK_PANEL_ID, LESSON_PANEL_IDS } from "./lesson-panels";
 import { LessonText } from "./lesson-text";
 
 vi.mock(
@@ -40,7 +40,7 @@ afterEach(() => {
 const TASK_TEXT_PATH = `${LESSON_DIR}/task.md`;
 
 function renderLessonText(): Promise<ReactElement> {
-  return LessonText({ lessonDir: LESSON_DIR });
+  return LessonText({ lessonDir: LESSON_DIR, panelId: LESSON_PANEL_IDS.task });
 }
 
 // The outside link stands for everything outside the retry's block: the tab list and the terminal. The wrapper
@@ -77,7 +77,7 @@ describe("the task text error", () => {
       await retry();
 
       const heading = screen.getByRole("heading", { level: 2, name: lessonTextErrorTitle });
-      expect(heading.id).toBe("task-text-error-title");
+      expect(heading.id).toBe(`${LESSON_PANEL_IDS.task}-text-error-title`);
       expect(document.activeElement, `round ${round}`).toBe(heading);
     }
   });
@@ -98,5 +98,16 @@ describe("the task text error", () => {
     await retry();
 
     expect(document.activeElement).toBe(document.getElementById(LESSON_PANEL_IDS.task));
+  });
+
+  it("gives the task's two copies an error with ids of their own", async () => {
+    rmSync(fixture.path(TASK_TEXT_PATH));
+    const panelIds = [LESSON_PANEL_IDS.task, BOTTOM_TASK_PANEL_ID];
+
+    for (const panelId of panelIds) render(await LessonText({ lessonDir: LESSON_DIR, panelId }));
+
+    const ids = Array.from(document.querySelectorAll("[id]"), (element) => element.id);
+    expect(ids).toEqual(expect.arrayContaining(panelIds.map((id) => `${id}-text-error-title`)));
+    expect(new Set(ids).size, "distinct ids").toBe(ids.length);
   });
 });

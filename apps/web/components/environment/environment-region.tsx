@@ -2,7 +2,7 @@
 
 import "@xterm/xterm/css/xterm.css";
 import { Terminal } from "@xterm/xterm";
-import { type ReactElement, useEffect, useMemo } from "react";
+import { type ReactElement, type ReactNode, useEffect, useMemo } from "react";
 import {
   openTerminal,
   peekEnvironment,
@@ -40,6 +40,8 @@ export interface EnvironmentRegionProps {
   startSlowSeconds: number;
   /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server. */
   statusTextGapMs: number;
+  /** The task text for the bottom panel's tab. */
+  task: ReactNode;
 }
 
 const createXterm: TerminalFactory = (options) => new Terminal(options);
@@ -52,6 +54,7 @@ export function EnvironmentRegion({
   reconnectAttempts,
   startSlowSeconds,
   statusTextGapMs,
+  task,
 }: EnvironmentRegionProps): ReactElement {
   const gate = useMemo(() => navigationGates.gateFor(gatePath), [gatePath]);
   useEffect(() => {
@@ -81,6 +84,7 @@ export function EnvironmentRegion({
       reconnectAttempts={reconnectAttempts}
       startSlowSeconds={startSlowSeconds}
       statusTextGapMs={statusTextGapMs}
+      task={task}
     />
   );
 }

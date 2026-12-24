@@ -168,7 +168,7 @@ export function Notifications(): ReactElement {
         if (isEnvironmentStopped) {
           environmentStopTarget();
         } else {
-          shownPaneLanding();
+          pageLanding();
         }
       }
       entryRef.current = null;
@@ -220,15 +220,15 @@ export function Notifications(): ReactElement {
     stopLinkRef.current?.focus();
   }, [stopLineHref]);
 
-  // F10.2 and AC30: focus returns to where the learner entered from, when the activation left it lost; the shown
-  // pane never changes. Focus moves before the warning goes, and every target is outside the wrapper.
+  // F10.2 and AC30: focus returns to where the learner entered from, when the activation left it lost; no region is
+  // shown or hidden for it. Focus moves before the warning goes, and every target is outside the wrapper.
   function continueWork(): void {
     window.dispatchEvent(new Event(IDLE_CONTINUE_EVENT));
     if (isFocusLost(wrapperRef.current)) {
       const entry = entryRef.current;
       if (entry?.target != null && isFocusable(entry.target)) entry.target.focus();
       else if (entry?.target != null) returnTargetForPlace(entry);
-      else shownPaneLanding();
+      else pageLanding();
     }
     entryRef.current = null;
     setIdleMinutes(null);
@@ -341,10 +341,10 @@ function isFocusable(element: HTMLElement): boolean {
 }
 
 /**
- * ia.md R2 item 6: the R3 landing of the first drawn pane, which is the lesson pane with two panes and the
- * shown one with one; `#main` on a page without panes. Never shows a pane: the shown pane does not change (AC30).
+ * ia.md R2 item 6, where focus goes with no better place: the R3 landing of the first drawn `[data-pane]` region,
+ * which on practice is the lesson, always drawn; `#main` on theory and the quiz, which have none.
  */
-function shownPaneLanding(): void {
+function pageLanding(): void {
   const shown = Array.from(document.querySelectorAll<HTMLElement>("[data-region][data-pane]")).find(
     (pane) => isRendered(pane),
   );
@@ -357,7 +357,7 @@ function shownPaneLanding(): void {
 
 /**
  * A gone return target goes by the place it was in (ia.md R2 items 1-4): the stand-in that place names (an open
- * check row its button, the check bar its run button), then a drawn pane region's landing, then the shown pane's.
+ * check row its button, the check run's line the run button), then a drawn pane region's landing, then the page's.
  * #36 adds the quiz panel.
  */
 function returnTargetForPlace({ place, fallback }: Entry): void {
@@ -370,13 +370,12 @@ function returnTargetForPlace({ place, fallback }: Entry): void {
     focusInto(place);
     return;
   }
-  shownPaneLanding();
+  pageLanding();
 }
 
 /**
- * ia.md R2 item 5, after an idle stop: the environment's status action (start again) when the pane is drawn,
- * else the lesson pane's switch tab for the environment (one pane, the lesson shown), else the shown pane's
- * landing.
+ * ia.md R2 item 5, after an idle stop: the environment's status action (start again), whose panel the stop has
+ * opened (environment-panel.tsx), else that region's landing, else the page's.
  */
 function environmentStopTarget(): void {
   const environment = document.querySelector<HTMLElement>('[data-region][data-pane="environment"]');
@@ -388,14 +387,7 @@ function environmentStopTarget(): void {
     else focusInto(environment);
     return;
   }
-  const tab = Array.from(
-    document.querySelectorAll<HTMLElement>('[role="tab"][aria-controls="environment-pane"]'),
-  ).find((element) => isRendered(element));
-  if (tab !== undefined) {
-    tab.focus();
-    return;
-  }
-  shownPaneLanding();
+  pageLanding();
 }
 
 // Dashboard AC10 is about a session the server rejected: a JSON null. A network error or another

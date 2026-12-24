@@ -19,9 +19,6 @@ const SPLIT_MAX_PERCENT = 75;
 // Both limits cross when the layout cannot hold two minimum panes; the split then stays even.
 const FALLBACK_PERCENT = 50;
 
-/** lesson-environment.md F9.3: a click or Enter steps 50 -> 35 -> 65 -> 50. */
-export const SPLIT_PRESETS: readonly number[] = [50, 35, 65];
-
 // proto.js `SPLIT_STEP`: one arrow key moves the split by 5 %.
 const KEY_STEP_PERCENT = 5;
 
@@ -65,14 +62,10 @@ export function clampSplit(value: number, range: SplitRange): number {
  * The preset after `value`; a value that is no preset (after a free drag, or a clamped preset) starts the cycle
  * again at the first one.
  */
-export function nextPreset(
-  value: number,
-  range: SplitRange,
-  presets: readonly number[] = SPLIT_PRESETS,
-): number {
+export function nextPreset(value: number, range: SplitRange, presets: readonly number[]): number {
   const index = presets.indexOf(value);
   const next = index === -1 ? presets[0] : presets[(index + 1) % presets.length];
-  return clampSplit(next ?? FALLBACK_PERCENT, range);
+  return clampSplit(next ?? value, range);
 }
 
 /** The value a key sets, or `null` for a key the handle does not handle (its default action stays). */
@@ -80,8 +73,8 @@ export function keyedSplit(
   key: string,
   value: number,
   range: SplitRange,
-  axis: SplitAxis = "x",
-  presets: readonly number[] = SPLIT_PRESETS,
+  axis: SplitAxis,
+  presets: readonly number[],
 ): number | null {
   switch (key) {
     case GROW_KEY[axis]:

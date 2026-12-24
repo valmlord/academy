@@ -9,6 +9,7 @@ import {
   useReducer,
   useRef,
 } from "react";
+import { CHECKS_HEADING_ID } from "@/components/lesson/lesson-panels";
 import { StatusIcon } from "@/components/status-icon";
 import { Button } from "@/components/ui/button";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
@@ -40,7 +41,10 @@ export function CheckRows({ view, rows }: CheckRowsProps): ReactElement | null {
   // the page's HTML holds no time of the server's clock.
   const now = isGoing ? Date.now() : rows.runStoppedAt;
   return (
-    <ul className="flex flex-col rounded-lg border [&>li+li]:border-t">
+    <ul
+      aria-labelledby={CHECKS_HEADING_ID}
+      className="flex flex-col rounded-lg border [&>li+li]:border-t"
+    >
       {listedChecks(view.state).map((check) => (
         <CheckRow
           key={check.checkId}

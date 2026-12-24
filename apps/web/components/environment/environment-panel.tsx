@@ -2,16 +2,29 @@
 
 import { FitAddon } from "@xterm/addon-fit";
 import type { ITerminalOptions } from "@xterm/xterm";
-import { type ReactElement, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
-import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
-import { PaneSwitch } from "@/components/lesson/pane-switch";
+import { BOTTOM_TASK_PANEL_ID, LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { regionStep } from "@/components/region-cycle";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KEYS_TEXT_ID, PageGuide } from "@/components/workspace/page-guide";
+import { BOTTOM_TAB_CHOICE, parseChoice } from "@/components/workspace/stored-choice";
 import { actionsDisabledReason, checkBarEnvironment } from "@/lib/check-bar/status-line";
 import {
   environmentRegionHeading,
   environmentTabsLabel,
+  pageGuideTabLabel,
+  secondTerminalTabLabel,
+  taskTabLabel,
   terminalName,
   terminalTabLabel,
 } from "@/lib/copy";
@@ -42,13 +55,12 @@ import {
   type TerminalStatus,
 } from "@/lib/terminal/state";
 import { terminalTheme } from "@/lib/terminal/theme";
-import { ActionsMenu } from "./actions-menu";
 import { StatusBar } from "./status-bar";
 import { isStatusTextDelayed, statusView } from "./status-view";
 
-// The lesson page's environment region (#32 design 3.6, D1; #106 design 2.5): the status bar with its action,
-// the actions menu and the key hint, and one terminal tab holding the xterm terminal driven by the state machine
-// of 3.6.1.
+// The practice page's environment region (#32 design 3.6, D1; proto.css `.workspace-env`): the line with the status
+// and its action, and four tabs, the guide, two terminals and the task, of which "Терминал 1" holds the xterm terminal
+// driven by the state machine of 3.6.1. "Терминал 2" has no session yet.
 
 /** The parts of xterm's `Terminal` the region uses; the real class satisfies it (environment-region.tsx). */
 export interface PanelTerminal extends MachineTerminal {
@@ -75,7 +87,13 @@ export interface EnvironmentPanelProps {
   startSlowSeconds: number;
   /** `CHECK_STATUS_TEXT_GAP_MS`, read on the server. Required: a silent default would hide a missing wire. */
   statusTextGapMs: number;
+  /** The task text, for the tab that shows it beside the lesson region. */
+  task: ReactNode;
 }
+
+/** The one element that speaks the environment's status. */
+const ENVIRONMENT_STATUS_ID = "env-status";
+const BOTTOM_TASK_TRIGGER_ID = "tab-bottom-task";
 
 // Matches the frame's text-sm (design/system/proto.css `.terminal-frame`).
 const TERMINAL_FONT_SIZE_PX = 14;
@@ -133,9 +151,10 @@ export function EnvironmentPanel({
   reconnectAttempts,
   startSlowSeconds,
   statusTextGapMs,
+  task,
 }: EnvironmentPanelProps): ReactElement {
   const [status, setStatus] = useState<TerminalStatus | null>(null);
-  // What the status bar shows: `status` from the same render, except that an expiry which changes the bar's
+  // What the status line shows and says: `status` from the same render, except that an expiry which changes the
   // spoken text is held back by the status text gap (ia.md R2 "Two live texts"). Everything else reads the live
   // `status` at once.
   const [barStatus, setBarStatus] = useState<TerminalStatus | null>(null);
@@ -143,7 +162,7 @@ export function EnvironmentPanel({
   if (!isBarStatusHeld && barStatus !== status) setBarStatus(status);
   const [alertSetCount, setAlertSetCount] = useState(0);
   const frameRef = useRef<HTMLDivElement>(null);
-  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const machineRef = useRef<TerminalMachine | null>(null);
   // ia.md R2 "A press answered 401": whether the session alert showed at the last press the machine took, read at
   // the press. A press the machine ignores keeps the reading of the press still waiting for its answer.
@@ -153,8 +172,6 @@ export function EnvironmentPanel({
   // read after mount (D7). The ref holds the value the effects apply, the state only re-renders the menu.
   const [isScreenReaderMode, setIsScreenReaderMode] = useState(false);
   const screenReaderModeRef = useRef(false);
-  const isMac = useIsMac();
-  const hintId = useId();
   const headingId = useId();
   const layout = useLessonLayout();
   // A dependency of the terminal effect below: the layout keeps its identity.
@@ -191,7 +208,7 @@ export function EnvironmentPanel({
     terminal.loadAddon(fit);
     terminal.open(frame);
     terminal.textarea?.setAttribute("aria-label", terminalName);
-    terminal.textarea?.setAttribute("aria-describedby", hintId);
+    terminal.textarea?.setAttribute("aria-describedby", KEYS_TEXT_ID);
     terminalRef.current = terminal;
     // A terminal created later (the effect re-runs when `actions` changes) starts in the remembered mode too.
     applyScreenReaderMode(terminal, screenReaderModeRef.current);
@@ -244,7 +261,7 @@ export function EnvironmentPanel({
       // Disposes the terminal too (row 38).
       machine.unmount();
     };
-  }, [actions, attachCheckRun, createTerminal, hintId, reconnectAttempts, startSlowSeconds]);
+  }, [actions, attachCheckRun, createTerminal, reconnectAttempts, startSlowSeconds]);
 
   const isRunning = status !== null && isEnvironmentRunning(status);
 
@@ -331,121 +348,179 @@ export function EnvironmentPanel({
   }, [isBarStatusHeld, status, statusTextGapMs, alertSetCount]);
 
   const view = status === null ? null : statusView(status);
-  const attention = view?.attention ?? null;
+  const barView = barStatus === null ? null : statusView(barStatus);
+  const statusText = barView?.text ?? null;
   const checkEnvironment = checkBarEnvironment(status);
-  const setEnvironmentAttention = layout?.setEnvironmentAttention;
+  const disabledReason = actionsDisabledReason(
+    layout?.checkView ?? null,
+    checkEnvironment,
+    status?.kind === "session-expired" && status.isMaintenanceUnauthenticated === true,
+  );
   const setCheckEnvironment = layout?.setCheckEnvironment;
-
-  // The environment switch tab names a stopped or failed environment while the pane is hidden (design 2.3).
-  useEffect(() => {
-    setEnvironmentAttention?.(attention);
-  }, [attention, setEnvironmentAttention]);
+  const setEnvironmentControls = layout?.setEnvironmentControls;
+  const openBottomPanel = layout?.openBottomPanel;
 
   // The check bar's R1 reasons read the environment (status-line.ts checkBarEnvironment).
   useEffect(() => {
     setCheckEnvironment?.(checkEnvironment);
   }, [checkEnvironment, setCheckEnvironment]);
 
-  function press(run: (machine: TerminalMachine) => boolean): void {
+  // A status that asks for an action opens a hidden panel. Keyed on the two texts, never on the action object: that is
+  // new on every render and would open again a panel the learner has hidden since. A layout effect, because after an
+  // idle stop Notifications focuses the action in the microtask after this commit, and a hidden button takes no focus.
+  const shownText = view?.text ?? null;
+  const actionLabel = view?.action?.label ?? null;
+  useLayoutEffect(() => {
+    if (shownText !== null && actionLabel !== null) openBottomPanel?.();
+  }, [shownText, actionLabel, openBottomPanel]);
+
+  const press = useCallback((run: (machine: TerminalMachine) => boolean): void => {
     const machine = machineRef.current;
     if (machine === null) return;
     const isAlertShown = isSessionAlertShown();
     if (run(machine)) isAlertShownAtActionRef.current = isAlertShown;
-  }
-
-  function act(): void {
-    press((machine) => machine.act());
-    // AC12: the action removes itself, so focus goes to the actions menu trigger, which every state keeps.
-    actionsTriggerRef.current?.focus();
-  }
-
-  function changeScreenReaderMode(isOn: boolean): void {
+  }, []);
+  // Stable, as `press`: the effect below publishes them, and new ones on every render would publish without end.
+  const restart = useCallback((): void => press((machine) => machine.restart()), [press]);
+  const reset = useCallback((): void => press((machine) => machine.reset()), [press]);
+  const changeScreenReaderMode = useCallback((isOn: boolean): void => {
     screenReaderModeRef.current = isOn;
     setIsScreenReaderMode(isOn);
     // Not saved (storage blocked or full), the mode still applies to this page; nothing else to do.
     writeScreenReaderMode(() => window.localStorage, isOn);
+  }, []);
+
+  // The actions menu stands in the tool strip (actions-menu.tsx).
+  useEffect(() => {
+    setEnvironmentControls?.({
+      restart,
+      reset,
+      changeScreenReaderMode,
+      statusText,
+      disabledReason,
+      isScreenReaderMode,
+    });
+  }, [
+    setEnvironmentControls,
+    restart,
+    reset,
+    changeScreenReaderMode,
+    statusText,
+    disabledReason,
+    isScreenReaderMode,
+  ]);
+
+  function act(): void {
+    press((machine) => machine.act());
+    // AC12: the action removes itself, so focus goes to the region's selected tab, which every state keeps.
+    sectionRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }
+
+  function selectTab(value: string): void {
+    const tab = parseChoice(BOTTOM_TAB_CHOICE, value);
+    if (tab !== null) layout?.chooseBottomTab(tab);
   }
 
   return (
-    // Only `pane`: the lesson layout's CSS sizes the section, and a utility for the same property would compete.
-    <section
-      id={LESSON_PANE_IDS.environment}
-      data-region
-      data-pane="environment"
-      aria-labelledby={headingId}
-      className="pane"
-    >
-      <h2 id={headingId} className="sr-only">
-        {environmentRegionHeading}
-      </h2>
-      <PaneSwitch />
-      <StatusBar
-        view={barStatus === null ? null : statusView(barStatus)}
-        courseHref={courseHref}
-        hintId={hintId}
-        isMac={isMac}
-        onAct={act}
-        actionsMenu={
-          <ActionsMenu
-            disabledReason={actionsDisabledReason(
-              layout?.checkView ?? null,
-              checkEnvironment,
-              status?.kind === "session-expired" && status.isMaintenanceUnauthenticated === true,
+    <>
+      {/* Outside the section, which can be hidden. aria-live, not only the role: the menu and the dialog are modal and
+          hide every branch of the page but [aria-live] ones (ia.md R2), and a stop while they are open must still be
+          announced. */}
+      <p id={ENVIRONMENT_STATUS_ID} role="status" aria-live="polite" className="sr-only">
+        {barView === null ? null : (
+          <>
+            <span className="block">{barView.text}</span>
+            {barView.note === null ? null : <span className="block">{barView.note}</span>}
+            {barView.agentKeyNote === null ? null : (
+              <span className="block">{barView.agentKeyNote}</span>
             )}
-            isScreenReaderMode={isScreenReaderMode}
-            onRestart={() => press((machine) => machine.restart())}
-            onReset={() => press((machine) => machine.reset())}
-            onScreenReaderModeChange={changeScreenReaderMode}
-            triggerRef={actionsTriggerRef}
-          />
-        }
-      />
-      {/* min-h-0 here and on the content: their automatic minimum would hold xterm's current height, so the
-          terminal could grow with the pane but never shrink (design 2.2.4). */}
-      <Tabs value="terminal" activationMode="automatic" className="min-h-0 flex-1 px-4 pt-2 pb-4">
-        <TabsList aria-label={environmentTabsLabel}>
-          <TabsTrigger value="terminal">{terminalTabLabel}</TabsTrigger>
-        </TabsList>
-        {/* No tab stop of its own: the terminal inside is the panel's focusable content. */}
-        <TabsContent
-          value="terminal"
-          tabIndex={-1}
-          className="flex min-h-0 flex-1"
-          aria-busy={view?.isAwaitingAttach === true ? "true" : undefined}
+          </>
+        )}
+      </p>
+      <section
+        ref={sectionRef}
+        id={LESSON_PANE_IDS.environment}
+        data-region
+        data-pane="environment"
+        data-region-focus="[data-status-action], [role=tab][aria-selected=true]"
+        aria-labelledby={headingId}
+        className="workspace-env"
+      >
+        <h2 id={headingId} className="sr-only">
+          {environmentRegionHeading}
+        </h2>
+        <StatusBar view={barView} courseHref={courseHref} onAct={act} />
+        <Tabs
+          value={layout?.bottomTab ?? BOTTOM_TAB_CHOICE.fallback}
+          onValueChange={selectTab}
+          activationMode="automatic"
+          className="min-h-0 flex-1"
         >
-          {/* design/system/README.md "Dark-mode rules", "Terminal frame". */}
-          {/* Connecting: keys are dropped until `attached` (design 3.6.1 row 32), so the cursor must not invite
-              typing; nothing is lost, so the frame keeps its solid border. */}
-          <div
-            data-terminal-frame
-            data-connection={
-              view?.isConnectionLost === true
-                ? "lost"
-                : view?.isAwaitingAttach === true
-                  ? "connecting"
-                  : undefined
-            }
-            className="flex min-h-48 flex-col rounded-md border bg-terminal p-3 font-mono text-sm text-terminal-foreground scheme-dark focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring data-[connection=lost]:border-dashed data-[connection=lost]:border-warning [&[data-connection=lost]_.xterm-cursor]:invisible [&[data-connection=connecting]_.xterm-cursor]:invisible"
-          >
-            {/* Clipped: before the first fit xterm is 80 columns wide, which must never scroll the page sideways. */}
-            <div ref={frameRef} className="min-h-0 flex-1 overflow-hidden" />
+          <TabsList variant="strip" aria-label={environmentTabsLabel}>
+            <TabsTrigger variant="strip" value="guide">
+              {pageGuideTabLabel}
+            </TabsTrigger>
+            <TabsTrigger variant="strip" value="terminal-1">
+              {terminalTabLabel}
+            </TabsTrigger>
+            <TabsTrigger variant="strip" value="terminal-2">
+              {secondTerminalTabLabel}
+            </TabsTrigger>
+            <TabsTrigger
+              variant="strip"
+              value="task"
+              id={BOTTOM_TASK_TRIGGER_ID}
+              aria-controls={BOTTOM_TASK_PANEL_ID}
+            >
+              {taskTabLabel}
+            </TabsTrigger>
+          </TabsList>
+          {/* Every panel takes the same place at full size, the unselected ones invisible (globals.css), so selecting
+              a tab never resizes the terminal. */}
+          <div className="workspace-panels">
+            {/* Mounted while another tab is selected too: its keys text describes the terminal. */}
+            <TabsContent value="guide" forceMount className="workspace-panel">
+              <PageGuide />
+            </TabsContent>
+            {/* No tab stop of its own: the terminal inside is the panel's focusable content. */}
+            <TabsContent
+              value="terminal-1"
+              forceMount
+              tabIndex={-1}
+              data-flush
+              className="workspace-panel"
+              aria-busy={view?.isAwaitingAttach === true ? "true" : undefined}
+            >
+              {/* design/system/README.md "Dark-mode rules", "Terminal frame". Connecting: keys are dropped until
+                  `attached` (design 3.6.1 row 32), so the cursor must not invite typing. The border is always there,
+                  transparent until the connection is lost: a border that came and went would resize the terminal. */}
+              <div
+                data-terminal-frame
+                data-connection={
+                  view?.isConnectionLost === true
+                    ? "lost"
+                    : view?.isAwaitingAttach === true
+                      ? "connecting"
+                      : undefined
+                }
+                className="flex min-h-0 min-w-0 flex-1 flex-col border border-transparent bg-terminal p-3 font-mono text-sm text-terminal-foreground scheme-dark focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-ring data-[connection=lost]:border-dashed data-[connection=lost]:border-warning [&[data-connection=lost]_.xterm-cursor]:invisible [&[data-connection=connecting]_.xterm-cursor]:invisible"
+              >
+                {/* Clipped: before the first fit xterm is 80 columns wide, which must never scroll the page sideways. */}
+                <div ref={frameRef} className="min-h-0 flex-1 overflow-hidden" />
+              </div>
+            </TabsContent>
+            <TabsContent value="terminal-2" forceMount data-flush className="workspace-panel" />
+            <TabsContent
+              value="task"
+              id={BOTTOM_TASK_PANEL_ID}
+              aria-labelledby={BOTTOM_TASK_TRIGGER_ID}
+              className="workspace-panel"
+            >
+              {task}
+            </TabsContent>
           </div>
-        </TabsContent>
-      </Tabs>
-    </section>
+        </Tabs>
+      </section>
+    </>
   );
-}
-
-/** The macOS hint variant (design 3.6), decided after mount so the server render never guesses. */
-function useIsMac(): boolean {
-  const [isMac, setIsMac] = useState(false);
-  useEffect(() => {
-    const data: unknown = Reflect.get(navigator, "userAgentData");
-    const platform =
-      typeof data === "object" && data !== null && typeof Reflect.get(data, "platform") === "string"
-        ? String(Reflect.get(data, "platform"))
-        : navigator.platform;
-    setIsMac(/mac/i.test(platform));
-  }, []);
-  return isMac;
 }

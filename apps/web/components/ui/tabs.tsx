@@ -10,17 +10,15 @@ import type * as React from "react";
 // theme as card.tsx does; the README rejects dark border-input (2.757:1). Focus is the global ring: the
 // registry's focus and outline utilities are removed, including outline-none on the panel, whose
 // tabindex=0 makes it a Tab stop that must show the ring (WCAG 2.4.7). The line variant (proto.css
-// `.tabs-list[data-variant="line"]`, #517) is opt-in, so the one-pane switch keeps the pill: no track, a 1px
-// border rule, the selected trigger in foreground with a 2px foreground bar on the rule, triggers space-6
-// apart and space-6 above the panel. It adds no outline or ring utility, so the global ring stays. The strip
+// `.tabs-list[data-variant="line"]`, #517) has no track: a 1px border rule, the selected trigger in foreground
+// with a 2px foreground bar on the rule, triggers space-6 apart and space-6 above the panel. It adds no outline or ring utility, so the global ring stays. The strip
 // variant (proto.css `.tabs-list[data-variant="strip"]`, #764) is flush on its panel: 1px between tabs, the
 // selected one on the panel's surface with a 2px primary line at its top; a strip too long for its region scrolls
 // sideways, so its ring is inset, where the strip cannot cut it. No icons or vertical layout: no state uses them.
 
-// Exported for the one-pane switch (#106), a hand-built tablist that must look exactly like these tabs.
-export const tabsListClassName =
+const defaultListClassName =
   "inline-flex w-fit flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground";
-export const tabsTriggerClassName =
+const defaultTriggerClassName =
   "inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-md border border-transparent bg-transparent px-3 py-1 text-sm font-medium text-muted-foreground aria-selected:border-muted-foreground aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-[0_1px_2px_0_color-mix(in_oklab,var(--foreground)_8%,transparent)] dark:aria-selected:shadow-[0_1px_2px_0_color-mix(in_oklab,var(--background)_60%,transparent)]";
 const lineListClassName =
   "flex w-full flex-wrap items-center gap-x-6 gap-y-1 border-b border-border text-muted-foreground";
@@ -35,12 +33,12 @@ const stripTriggerClassName =
 export type TabsVariant = "default" | "line" | "strip";
 
 const LIST_CLASS_NAME: Record<TabsVariant, string> = {
-  default: tabsListClassName,
+  default: defaultListClassName,
   line: lineListClassName,
   strip: stripListClassName,
 };
 const TRIGGER_CLASS_NAME: Record<TabsVariant, string> = {
-  default: tabsTriggerClassName,
+  default: defaultTriggerClassName,
   line: lineTriggerClassName,
   strip: stripTriggerClassName,
 };
