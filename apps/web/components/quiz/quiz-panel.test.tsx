@@ -520,6 +520,83 @@ describe("QuizPanel sends from the summary", () => {
   });
 });
 
+describe("QuizPanel and a repeated press on the send button (#803)", () => {
+  /** jsdom clicks nothing on a key: like a browser, Enter clicks unless its keydown was prevented. */
+  async function pressEnter(
+    button: HTMLElement,
+    { isRepeat }: { isRepeat: boolean },
+  ): Promise<void> {
+    await act(async () => {
+      const isAllowed = fireEvent.keyDown(button, { key: "Enter", repeat: isRepeat });
+      if (isAllowed) fireEvent.click(button, { detail: 0 });
+    });
+  }
+
+  /** An exam with one failed attempt behind it, on the summary with the answers kept. */
+  async function failOnce(): Promise<{ send: SendQuizAnswers; result: HTMLElement }> {
+    const send = vi.fn<SendQuizAnswers>(async () => answered(FAILED_ONCE, FIRST));
+    renderQuiz(send);
+    await answerBoth("Option A", "Option A");
+    await pressSend();
+    const result = await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
+    await waitFor(() => expect(result).toHaveFocus());
+    return { send, result };
+  }
+
+  function sendButton(): HTMLElement {
+    return screen.getByRole("button", { name: quizSendLabel });
+  }
+
+  it("QP-double-click sends nothing more and leaves focus on the result when the second click lands after a failed send", async () => {
+    const { send, result } = await failOnce();
+
+    await act(async () => {
+      fireEvent.click(sendButton(), { detail: 2 });
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result).toHaveFocus();
+  });
+
+  it("QP-double-click-focus keeps the browser from focusing the send button on a repeated mouse press only", async () => {
+    await failOnce();
+
+    // fireEvent answers false when the default action, here the focus, was prevented.
+    expect(fireEvent.mouseDown(sendButton(), { detail: 1 })).toBe(true);
+    expect(fireEvent.mouseDown(sendButton(), { detail: 2 })).toBe(false);
+  });
+
+  it("QP-held-enter sends nothing more on the repeats of a held Enter", async () => {
+    const { send } = await failOnce();
+
+    await pressEnter(sendButton(), { isRepeat: true });
+
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      name: "a single click",
+      pressOnce: async (button: HTMLElement) => {
+        await act(async () => {
+          fireEvent.click(button, { detail: 1 });
+        });
+      },
+    },
+    {
+      name: "a single Enter",
+      pressOnce: (button: HTMLElement) => pressEnter(button, { isRepeat: false }),
+    },
+  ])("QP-single-press sends the next attempt once on $name", async ({ pressOnce }) => {
+    const { send } = await failOnce();
+
+    await pressOnce(sendButton());
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith("c", "l", { attemptNumber: 2, answers: HALF });
+  });
+});
+
 describe("QuizPanel refreshes the page after a send (#608)", () => {
   it.each([
     {

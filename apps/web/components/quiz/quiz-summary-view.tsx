@@ -19,6 +19,11 @@ import {
   signInAgainFirstReason,
 } from "@/lib/copy";
 import type { QuizView } from "@/lib/quiz/view";
+import {
+  isMultiClickRepeat,
+  preventHeldEnter,
+  preventRepeatedPressFocus,
+} from "@/lib/repeated-press";
 import { flaggedIndexes, isRetryShown, unansweredIndexes } from "./quiz-derive";
 import { FocusableAlert } from "./quiz-result";
 import type { QuizSession } from "./use-quiz-session";
@@ -181,8 +186,12 @@ export function QuizSendButton({
         aria-disabled={isSending || isSessionExpired || undefined}
         aria-busy={isSending || undefined}
         aria-describedby={isSessionExpired ? reasonId : undefined}
+        onKeyDown={preventHeldEnter}
+        onMouseDown={preventRepeatedPressFocus}
         // Safari does not focus a clicked button, and the busy label must be where focus is (R1).
         onClick={(event) => {
+          // By the second click a failed attempt may be back, and this would send the next one.
+          if (isMultiClickRepeat(event)) return;
           event.currentTarget.focus();
           session.send();
         }}
