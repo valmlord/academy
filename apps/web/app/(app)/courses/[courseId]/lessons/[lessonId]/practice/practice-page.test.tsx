@@ -65,6 +65,10 @@ vi.mock("@/components/lesson/lesson-text", async (importOriginal) => ({
   LessonText: () => <p>task text</p>,
 }));
 vi.mock("server-only", () => ({}));
+// The page reads the history through the real module, which reaches the auth and workspace clients.
+vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", () => ({
+  readLessonAttemptHistory: vi.fn(async () => ({ kind: "unauthenticated" })),
+}));
 
 const PRACTICE_PATH = `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson/practice`;
 const ATTEMPT_ID = "0b5e7c1e-8a3f-4d2b-9c6a-1f2e3d4c5b6a";

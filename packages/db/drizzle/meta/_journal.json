@@ -36,6 +36,13 @@
       "when": 1797342698817,
       "tag": "0004_verify_existing_users",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798044533748,
+      "tag": "0005_account_deletions",
+      "breakpoints": true
     }
   ]
 }

@@ -116,12 +116,15 @@ export default defineConfig({
   forbidOnly: isCi,
   retries: 0,
   // The github reporter names no passed test; ci.yml reads the JSON report to show that the passing check run ran.
-  reporter: isCi
-    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: "test-results/e2e.json" }]]
-    : "list",
+  // No html report in CI (#708): it keeps each failed Playwright API step's own error, with the call log that holds
+  // the session cookie, even when the test caught that error and threw a safe one, and CI uploads its reports.
+  reporter: isCi ? [["github"], ["json", { outputFile: "test-results/e2e.json" }]] : "list",
   use: {
     baseURL,
-    trace: "retain-on-failure",
+    // No traces in CI (#708): a trace holds the session cookie in the context options' storageState, in request
+    // headers and in call logs, Playwright has no option to redact them, and CI uploads test-results. Local runs keep
+    // a failed test's trace.
+    trace: isCi ? "off" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [

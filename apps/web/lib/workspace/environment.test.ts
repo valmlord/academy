@@ -107,6 +107,7 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
   });
   const log = vi.fn((_line: string) => {});
   const readPracticeLocked = vi.fn(async (_target: OutcomeTarget) => false);
+  const readDeletionStarted = vi.fn(async (_userId: string) => false);
   const actions = createEnvironmentActions({
     getCourseById,
     client,
@@ -118,8 +119,18 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
     readPracticeLocked,
+    readDeletionStarted,
   });
-  return { actions, calls, mintTicket, started, recordStarted, log, readPracticeLocked };
+  return {
+    actions,
+    calls,
+    mintTicket,
+    started,
+    recordStarted,
+    log,
+    readPracticeLocked,
+    readDeletionStarted,
+  };
 }
 
 describe("environment actions", () => {
@@ -254,6 +265,38 @@ describe("environment actions", () => {
     expect(calls.map((call) => call.method)).toEqual(["ensure"]);
     expect(readPracticeLocked).not.toHaveBeenCalled();
   });
+
+  it("startEnvironment answers failed and sends no PUT W while the account deletion has started", async () => {
+    const { actions, calls, readDeletionStarted } = setup({
+      kind: "workspace",
+      workspace: workspace({ outcome: "started" }),
+    });
+    readDeletionStarted.mockResolvedValue(true);
+
+    const result = await actions.startEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+    expect(result).toEqual({ kind: "failed" });
+    expect(calls).toEqual([]);
+    expect(readDeletionStarted.mock.calls).toEqual([["user_a"]]);
+  });
+
+  it("startEnvironment answers failed, sends no PUT W and logs the error's name and code when the deletion read rejects", async () => {
+    const { actions, calls, log, readDeletionStarted } = setup({
+      kind: "workspace",
+      workspace: workspace({ outcome: "started" }),
+    });
+    readDeletionStarted.mockRejectedValue(
+      Object.assign(new Error("Failed query: select ... params: canary-param"), {
+        code: "ECONNREFUSED",
+      }),
+    );
+
+    const result = await actions.startEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+    expect(result).toEqual({ kind: "failed" });
+    expect(calls).toEqual([]);
+    expect(log.mock.calls).toEqual([["web: account deletion read failed: Error (ECONNREFUSED)"]]);
+  });
 });
 
 describe("recordLessonStarted action", () => {
@@ -317,6 +360,8 @@ interface Script {
   readStarted?: (lesson: StartedLesson) => Promise<boolean>;
   // The maintenance guard; without it the guard proceeds. Called as given, like readStarted.
   guard?: (key: WorkspaceKey) => Promise<MaintenanceDecision>;
+  // Whether the account deletion has started; without it, it has not.
+  isDeletionStarted?: boolean;
 }
 
 function scripted(script: Script, getCourseById = fixtureCourseById) {
@@ -366,6 +411,7 @@ function scripted(script: Script, getCourseById = fixtureCourseById) {
       return script.guard === undefined ? PROCEED_GUARD() : script.guard(key);
     },
     readPracticeLocked: async () => false,
+    readDeletionStarted: async () => script.isDeletionStarted ?? false,
   });
   return { actions, order, reads, guards, lines, sleeps };
 }
@@ -473,6 +519,19 @@ describe("restart, reset, idle and activity actions", () => {
 
     expect(result).toEqual({ kind: "docker-down" });
     expect(order).toEqual(["remove", "remove", "remove"]);
+  });
+
+  it("reset answers failed after its DELETE W and sends no PUT W while the account deletion has started", async () => {
+    const { actions, order } = scripted({
+      removes: [{ kind: "removed" }],
+      ensure: RUNNING_ANSWER,
+      isDeletionStarted: true,
+    });
+
+    const result = await actions.resetEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
+
+    expect(result).toEqual({ kind: "failed" });
+    expect(order).toEqual(["remove"]);
   });
 
   it("reads the idle schedule as durations from the server's clock", async () => {
@@ -809,6 +868,10 @@ function recordingActions() {
       sideEffects.push("readPracticeLocked");
       return false;
     },
+    readDeletionStarted: async () => {
+      sideEffects.push("readDeletionStarted");
+      return false;
+    },
   });
   return { actions, fsCalls, sideEffects };
 }
@@ -871,6 +934,7 @@ function keyStatusActions(client: WorkspaceClient) {
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
     readPracticeLocked: async () => false,
+    readDeletionStarted: async () => false,
   });
   return { actions, getCourseById };
 }
@@ -950,6 +1014,7 @@ function markedActions(markers: MaintenanceMarkers, overrides: Partial<Workspace
     sleep: NO_SLEEP,
     decideMaintenance: async (key) => ({ kind: "proceed", release: markers.begin(key) }),
     readPracticeLocked: async () => false,
+    readDeletionStarted: async () => false,
   });
   return { actions, marks };
 }

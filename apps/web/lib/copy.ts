@@ -368,6 +368,13 @@ export function progressValueText(passed: number, total: number): string {
 // design/pages/dashboard/acceptance.md, Copy "program heading" and "course line"; design/pages/my-courses Copy
 // "table headers" (F31, F32, from #525).
 export const programHeading = "Программа обучения";
+// design/pages/dashboard/acceptance.md, Copy rows "mentor remarks heading", "mentor remarks empty text" and
+// "mentor remarks error text" (F39, #741), as design/flows/ia.md row "dashboard, mentor remarks" quotes them.
+export const mentorRemarksHeading = "Замечания ментора";
+export const mentorRemarksEmptyText =
+  "Замечаний ментора пока нет. Они появятся после проверок с оценкой ментора.";
+export const mentorRemarksErrorText =
+  "Не удалось загрузить замечания ментора. Обновите страницу, чтобы попробовать ещё раз.";
 export const courseColumnHeading = "Курс";
 export const progressColumnHeading = "Прогресс";
 export const noCountedLessonsInCourseMessage = "Платформа пока не проверяет ни один урок курса";
@@ -606,8 +613,26 @@ export function failedAttemptsCounter(failedCount: number, attemptLimit: number 
   return attemptLimit === null ? counter : `${counter} из ${attemptLimit}`;
 }
 
-// design/pages/lesson/acceptance.md, Copy "checks empty".
+// design/pages/lesson/acceptance.md, Copy "checks empty": the attempt history's first empty form.
 export const checksEmptyText = 'Попыток пока нет. Нажмите "Проверить", когда будете готовы.';
+
+// design/pages/lesson/acceptance.md, Copy rows "history heading" to "removed check" (#713).
+export const historyHeading = "История попыток";
+export const historyErrorHeading = "История попыток недоступна";
+export const historyEmptyText = "Попыток пока нет";
+export const historyRemovedCheckNote = "Этой проверки больше нет в уроке";
+
+export function attemptNumberLabel(attemptNumber: number): string {
+  return `№ ${attemptNumber}`;
+}
+
+export function attemptSummaryPassed(passedCount: number, resultCount: number): string {
+  return `Пройдено проверок: ${passedCount} из ${resultCount}`;
+}
+
+export function attemptSummaryNotCountedNote(notCountedCount: number): string {
+  return `Проверок с незасчитанной попыткой: ${notCountedCount}`;
+}
 
 // Stepan's copy for #32 (D8), not yet in the design flows or the lesson Copy table: follow-up 7.4 adds it
 // there. The taken-over state and its action, and the generic start failure (its action is retryLabel).

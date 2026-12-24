@@ -34,6 +34,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.restoreAllMocks();
 });
@@ -608,26 +609,40 @@ describe("I-egress", () => {
   }, 10_000);
 
   it("case 16: destroys a socket left draining at the drain deadline and frees its slot", async () => {
-    const filled = await fillThenEnd({ maxSlots: 1, idleTimeoutMs: 10_000, drainDeadlineMs: 500 });
+    // On the real clock a slow host can reach the deadline before the probe, which then finds the slot already free.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const drainDeadlineMs = 500;
+    const trickleAtMs = 250;
+    const filled = await fillThenEnd({ maxSlots: 1, idleTimeoutMs: 10_000, drainDeadlineMs });
+    const drainingSocket = filled.proxy.accepted[0];
+    if (drainingSocket === undefined) throw new Error("the proxy accepted no socket");
 
     await filled.upstreamClosed;
-    const upstreamClosedAt = Date.now();
     const queuedAtUpstreamClose = filled.proxyClient.writableLength;
-    const proxyClientClosed = closeOf(filled.proxyClient);
-    const trickle = setInterval(() => filled.client.write("x"), 50);
-    cleanups.push(async () => clearInterval(trickle));
+    vi.advanceTimersByTime(trickleAtMs);
+    const bytesReadBeforeTrickle = drainingSocket.bytesRead;
+    filled.client.write("x");
+    await waitFor(
+      () => drainingSocket.bytesRead > bytesReadBeforeTrickle,
+      2_000,
+      "the draining socket read no byte",
+    );
+    vi.advanceTimersByTime(drainDeadlineMs - trickleAtMs - 1);
     const whileDrainingStatus = await connectStatus(filled.proxy.port);
+    const isDestroyedBeforeDeadline = drainingSocket.destroyed;
     const closedLinesWhileDraining = linesOf("egress-closed").length;
-    await proxyClientClosed;
-    const drainedAfterMs = Date.now() - upstreamClosedAt;
-    clearInterval(trickle);
-    await waitFor(() => linesOf("egress-closed").length > 0, 1_000, "no egress-closed line");
-    const nextStatus = await connectStatus(filled.proxy.port);
+    vi.advanceTimersByTime(1);
+    const isDestroyedAtDeadline = drainingSocket.destroyed;
 
     expect(queuedAtUpstreamClose).toBeGreaterThan(0);
     expect(whileDrainingStatus).toBe(503);
+    expect(isDestroyedBeforeDeadline, "destroyed 1 ms before the drain deadline").toBe(false);
     expect(closedLinesWhileDraining).toBe(0);
-    expect(drainedAfterMs).toBeLessThanOrEqual(500 + 500);
+    expect(isDestroyedAtDeadline, "not destroyed at the drain deadline").toBe(true);
+
+    await waitFor(() => linesOf("egress-closed").length > 0, 1_000, "no egress-closed line");
+    const nextStatus = await connectStatus(filled.proxy.port);
+
     expect(linesOf("egress-closed")).toHaveLength(1);
     expect(nextStatus).toBe(200);
   }, 10_000);

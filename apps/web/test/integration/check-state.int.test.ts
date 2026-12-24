@@ -1,10 +1,11 @@
 import { attempts, CHECK_KINDS, checkResults } from "@academy/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type LiveAttemptSource,
   NO_LIVE_PROGRESS,
   readAttempt,
+  readAttemptHistory,
   readCheckState,
 } from "@/lib/progress/check-state";
 import {
@@ -13,6 +14,7 @@ import {
   recomputeLessonOutcome,
 } from "@/lib/progress/outcome-writer";
 import { aggregateAttemptStatus, classifyResult, type IncludedCheck } from "@/lib/progress/rules";
+import { insertQuizRecord } from "@/lib/quiz/record";
 import { commandCheck, lessonWith, quizCheck } from "@/test/progress-facts";
 import { type TestDatabase, testDatabase } from "./db";
 import {
@@ -28,6 +30,7 @@ import {
 } from "./progress-seed";
 
 // I-read (#101 design 7.2): the check-state and attempt reads against a migrated database.
+// I-hist (#713, #723): the attempt history read.
 
 let database: TestDatabase | undefined;
 
@@ -150,6 +153,7 @@ describe("I-read readCheckState and readAttempt", () => {
       runningAttemptId: null,
       runningAttempt: null,
       latestFinishedAttempt: null,
+      latestAttemptRecordId: null,
     });
     expect(checkOf(view.checks, "a")).toMatchObject({
       title: "Check a",
@@ -527,5 +531,169 @@ describe("I-read readCheckState and readAttempt", () => {
     const view = await readCheckState(db.db, TARGET);
 
     expect(view.hasPracticeAttempt).toBe(true);
+  });
+
+  it("I-read-16 takes a quiz record finished after a run as the newest record, the run staying the latest finished run", async () => {
+    const db = await seeded();
+    const run = await insertAttempt(db.db, KEY, {
+      status: "running",
+      included: [{ checkId: "a", checkKind: "command" }],
+    });
+    await insertResult(db.db, run, { checkId: "a", status: "failed" });
+    // A minute back: the read sees finished_at as a JS Date, in milliseconds, so a finish in the same
+    // millisecond as the send's would tie and be decided by the random ids.
+    await db.db
+      .update(attempts)
+      .set({ status: "failed", finishedAt: sql`now() - interval '1 minute'` })
+      .where(eq(attempts.id, run));
+    // The send's own writer, which stamps finished_at with now().
+    await db.db.transaction((tx) =>
+      insertQuizRecord(tx, KEY, "q", {
+        status: "failed",
+        score: 0,
+        details: { attemptNumber: 1, answers: {}, correctCount: 0, questionCount: 1 },
+      }),
+    );
+    const ids = await db.db.select({ id: attempts.id }).from(attempts);
+    const quizRecords = ids.map(({ id }) => id).filter((id) => id !== run);
+
+    const view = await readCheckState(db.db, TARGET);
+
+    expect(quizRecords).toHaveLength(1);
+    expect(view.latestAttemptRecordId).toBe(quizRecords[0]);
+    expect(view.latestFinishedAttempt?.attemptId).toBe(run);
+  });
+});
+
+describe("I-hist readAttemptHistory", () => {
+  const QUIZ_ANSWER_SENTINEL = "i-hist-quiz-answer-sentinel";
+  const at = (minute: number): Date => new Date(Date.UTC(2026, 10, 10, 8, minute));
+
+  it("I-hist-1 lists finished attempt records newest first, a quiz record among them, numbered among every record including the running run, with results in lesson order and a removed check last, and serializes no grader or quiz field", async () => {
+    const db = await seeded();
+    const run1 = await insertAttempt(db.db, KEY, {
+      status: "failed",
+      startedAt: at(0),
+      included: [
+        { checkId: "removed", checkKind: "command" },
+        { checkId: "a", checkKind: "command" },
+      ],
+    });
+    await insertResult(db.db, run1, { checkId: "removed", status: "failed", costUsd: "0.5" });
+    await insertResult(db.db, run1, { checkId: "a", status: "failed", message: "off by one" });
+    const quizRecord = await insertAttempt(db.db, KEY, {
+      status: "failed",
+      startedAt: at(1),
+      included: [{ checkId: "q", checkKind: "quiz" }],
+    });
+    await db.db.insert(checkResults).values({
+      attemptId: quizRecord,
+      checkId: "q",
+      checkKind: "quiz",
+      status: "failed",
+      score: 0,
+      details: { answers: { question: [QUIZ_ANSWER_SENTINEL] } },
+    });
+    const run3 = await insertAttempt(db.db, KEY, {
+      status: "error",
+      startedAt: at(2),
+      included: [],
+    });
+    await insertAttempt(db.db, KEY, { status: "running", startedAt: at(3), included: ABC });
+
+    const view = await readAttemptHistory(db.db, TARGET);
+
+    expect(view.attempts.map(({ attemptId, number }) => ({ attemptId, number }))).toEqual([
+      { attemptId: run3, number: 3 },
+      { attemptId: quizRecord, number: 2 },
+      { attemptId: run1, number: 1 },
+    ]);
+    expect(view.attempts[0]?.results).toEqual([]);
+    // Its details hold no counts, so they do not parse and the result has none.
+    expect(view.attempts[1]?.results).toEqual([
+      {
+        checkId: "q",
+        title: "Check q",
+        status: "failed",
+        isCounted: true,
+        isFormatError: false,
+        message: null,
+        rawError: null,
+        quizCounts: null,
+      },
+    ]);
+    expect(view.attempts[2]?.results).toEqual([
+      {
+        checkId: "a",
+        title: "Check a",
+        status: "failed",
+        isCounted: true,
+        isFormatError: false,
+        message: "off by one",
+        rawError: null,
+        quizCounts: null,
+      },
+      {
+        checkId: "removed",
+        title: null,
+        status: "failed",
+        isCounted: false,
+        isFormatError: false,
+        message: null,
+        rawError: null,
+        quizCounts: null,
+      },
+    ]);
+    const serialized = JSON.stringify(view);
+    for (const leak of [QUIZ_ANSWER_SENTINEL, '"details"', '"answers"', '"costUsd"']) {
+      expect(serialized, `the view carries ${leak}`).not.toContain(leak);
+    }
+  });
+
+  it("I-hist-3 gives a quiz record its correct and question counts and serializes none of its other details", async () => {
+    const db = await seeded();
+    const quizRecord = await insertAttempt(db.db, KEY, {
+      status: "failed",
+      included: [{ checkId: "q", checkKind: "quiz" }],
+    });
+    await db.db.insert(checkResults).values({
+      attemptId: quizRecord,
+      checkId: "q",
+      checkKind: "quiz",
+      status: "failed",
+      score: 4 / 6,
+      details: {
+        attemptNumber: 1,
+        answers: { question: [QUIZ_ANSWER_SENTINEL] },
+        correctCount: 4,
+        questionCount: 6,
+      },
+    });
+
+    const view = await readAttemptHistory(db.db, TARGET);
+
+    expect(view.attempts[0]?.results.map((result) => result.quizCounts)).toEqual([
+      { correctCount: 4, questionCount: 6 },
+    ]);
+    const serialized = JSON.stringify(view);
+    for (const leak of [QUIZ_ANSWER_SENTINEL, '"answers"', '"attemptNumber"']) {
+      expect(serialized, `the view carries ${leak}`).not.toContain(leak);
+    }
+  });
+
+  it("I-hist-2 lists no attempt of another user or another lesson", async () => {
+    const db = await seeded();
+    await seedProgress(db.db, OTHER_KEY);
+    await finishedAttempt(db.db, OTHER_KEY, [{ checkId: "a", status: "failed" }]);
+    const otherLessonKey = { ...KEY, lessonId: "another-lesson" };
+    await seedProgress(db.db, otherLessonKey);
+    await finishedAttempt(db.db, otherLessonKey, [{ checkId: "a", status: "failed" }]);
+    const own = await finishedAttempt(db.db, KEY, [{ checkId: "a", status: "passed" }]);
+
+    const view = await readAttemptHistory(db.db, TARGET);
+
+    expect(view.attempts.map(({ attemptId, number }) => ({ attemptId, number }))).toEqual([
+      { attemptId: own, number: 1 },
+    ]);
   });
 });

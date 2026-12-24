@@ -59,12 +59,7 @@ import {
 } from "./fixtures";
 import { menuButton, menuDialog, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
-import {
-  HandoverRecordSchema,
-  installHandoverSampler,
-  SAMPLER_KEY,
-  SAMPLER_WINDOW_MS,
-} from "./handover-sampler";
+import { HandoverRecordSchema, installHandoverSampler, SAMPLER_KEY } from "./handover-sampler";
 import {
   failFullPrefetchAtNavigation,
   HANDOVER_READ_HOLD_MS,
@@ -581,7 +576,9 @@ for (const { name, walkOn } of FAILED_PREFETCH_WALKS) {
 // history and the scroll position, and sends no navigation request; prefetches are not counted (C4). The same press
 // checks also run on /courses and a catalog (a press of the shown page's own link) and, with the two click rows,
 // during a held Back from / to a lesson (#657, #658 case A); another test presses the sidebar home link a second
-// time inside a held handover to / and checks the handover record (#657).
+// time inside a held handover to / and checks the handover record (#657). Two tests press the brand link on / with
+// Ctrl/Cmd and with the middle button: each opens / in a new tab, and the dashboard keeps its tab URL and history
+// length and sends no navigation request (#729).
 test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
   interface PressRow {
     what: string;
@@ -710,6 +707,45 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     );
   }
 
+  // playwright.config.ts sets no actionTimeout, so a wait for the new tab with no timeout of its own would end at the
+  // 30 s test timeout with a generic message; 5 s is the expect default, the bound the other NV5 waits use.
+  const NEW_TAB_TIMEOUT_MS = 5_000;
+
+  // What this pins: Next 16.4.5 Link leaves a Ctrl/Cmd click to the browser, since linkClicked returns for a meta or
+  // ctrl click (node_modules/next/dist/client/app-dir/link.js:56-59) before its preventDefault (:70) and onNavigate
+  // (:71-79); a middle click fires auxclick, not click (research probe), and Link registers no auxclick handler. The
+  // browser opens the tab and the dashboard stays as it was.
+  // The tab has no opener, so the page's "popup" event does not fire for it: the context's "page" event is used
+  // (probe3: openerIsPage false, popups 0). Requests are counted on this page, not the context, because the new tab's
+  // own requests reach the context listener and not the page one (probe3: pageReqs [], ctxReqs with the tab's load).
+  // The tab is closed right after its URL check: useOwnBucket routes /api/auth/ on the test's page, not its context
+  // (fixtures.ts:39), so the tab's session read counts against the shared loopback bucket.
+  async function expectNewTabKeepsPage(
+    page: Page,
+    what: string,
+    press: (link: Locator) => Promise<void>,
+  ): Promise<void> {
+    const before = await readPageState(page);
+    const navigationRequests: string[] = [];
+    const listener = (request: Request): void => {
+      if (isNavigationRequest(request)) navigationRequests.push(request.url());
+    };
+    page.on("request", listener);
+    const newTabEvent = page.context().waitForEvent("page", { timeout: NEW_TAB_TIMEOUT_MS });
+
+    await press(brandLink(page));
+    const newTab = await newTabEvent;
+    await expect(newTab, `${what}: new tab URL`).toHaveURL(new URL("/", before.href).href);
+    await newTab.close();
+    await sleep(STAY_WINDOW_MS);
+    page.off("request", listener);
+
+    const after = await readPageState(page);
+    expect(after.href, `${what}: tab URL`).toBe(before.href);
+    expect(after.historyLength, `${what}: history entries`).toBe(before.historyLength);
+    expect(navigationRequests, `${what}: navigation requests`).toEqual([]);
+  }
+
   test("keeps / as it is on a click or Enter on the brand link, the sidebar home link and the menu Sheet home link", async ({
     page,
   }) => {
@@ -783,9 +819,12 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     page,
   }) => {
     test.setTimeout(HELD_TEST_TIMEOUT_MS);
+    // Samples until the content may come at the latest: the held read plus the release margin every held wait in
+    // this suite allows. AC68's SAMPLER_WINDOW_MS leaves 2 s after the hold, which a loaded host overran (#744).
+    const heldHandoverWindowMs = HANDOVER_READ_HOLD_MS + HOLD_RELEASE_MARGIN_MS;
     await page.addInitScript(installHandoverSampler, {
       key: SAMPLER_KEY,
-      windowMs: SAMPLER_WINDOW_MS,
+      windowMs: heldHandoverWindowMs,
     });
     const card = page.getByRole("region", { name: nextLessonHeading });
     await page.goto(catalogPath((await repoCourse()).id));
@@ -804,7 +843,7 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     await home.click();
     await expect(card, "the second press landed before the content").toHaveCount(0);
     const record = HandoverRecordSchema.parse(
-      await readDoneRecord(page, SAMPLER_KEY, SAMPLER_WINDOW_MS + HOLD_RELEASE_MARGIN_MS),
+      await readDoneRecord(page, SAMPLER_KEY, heldHandoverWindowMs + HOLD_RELEASE_MARGIN_MS),
     );
 
     expect(homeRequests.lines(), "navigation requests for /").toHaveLength(1);
@@ -920,5 +959,27 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     } finally {
       await page.unrouteAll({ behavior: "ignoreErrors" });
     }
+  });
+
+  test("a Ctrl/Cmd click on the brand link opens / in a new tab and leaves the dashboard as it is", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+
+    // "ControlOrMeta", not "Control": on the macOS host a Control click fired no click event and
+    // opened no tab (probe2).
+    await expectNewTabKeepsPage(page, "brand link Ctrl/Cmd click", (link) =>
+      link.click({ modifiers: ["ControlOrMeta"] }),
+    );
+  });
+
+  test("a middle click on the brand link opens / in a new tab and leaves the dashboard as it is", async ({
+    page,
+  }) => {
+    await openDashboard(page);
+
+    await expectNewTabKeepsPage(page, "brand link middle click", (link) =>
+      link.click({ button: "middle" }),
+    );
   });
 });

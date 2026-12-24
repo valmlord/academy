@@ -4,7 +4,7 @@ import type { SessionData } from "@/lib/session-reader";
 import { expectNoSecretInLog } from "@/test/log-absence";
 import { commandCheck, lessonWith } from "@/test/progress-facts";
 import { failedSessionRead, sessionReadRejecting } from "@/test/session-read-failure";
-import { type CheckReadDeps, createCheckReads } from "./reads";
+import { type CheckReadDeps, type CheckReads, createCheckReads } from "./reads";
 
 const USER_ID = "b8e2d4f6-3a5c-4e7b-9d1f-6c8a0e2b4d93";
 const ATTEMPT_ID = "f1a3c5e7-9b2d-4f6a-8c0e-2d4f6a8c0e15";
@@ -23,7 +23,23 @@ function databaseDown(): Error {
   });
 }
 
-type Step = "session" | "lookup" | "state" | "attempt";
+type Step = "session" | "lookup" | "state" | "attempt" | "history";
+type Read = "readCheckState" | "readAttempt" | "readAttemptHistory";
+
+const STATE_LINE = "web: check state read failed failure=connection-failure constraint=none";
+const HISTORY_LINE = "web: attempt history read failed failure=connection-failure constraint=none";
+
+function callRead(
+  reads: CheckReads,
+  read: Read,
+  readSession: () => Promise<SessionData | null>,
+): Promise<unknown> {
+  if (read === "readCheckState") return reads.readCheckState(readSession, COURSE_ID, LESSON.id);
+  if (read === "readAttempt") {
+    return reads.readAttempt(readSession, COURSE_ID, LESSON.id, ATTEMPT_ID);
+  }
+  return reads.readAttemptHistory(readSession, COURSE_ID, LESSON.id);
+}
 
 function readsFailingAt(step: Step, lines: string[]) {
   const deps: CheckReadDeps = {
@@ -38,6 +54,9 @@ function readsFailingAt(step: Step, lines: string[]) {
     readAttempt: async () => {
       throw databaseDown();
     },
+    readHistory: async () => {
+      throw databaseDown();
+    },
     log: (line) => lines.push(line),
   };
   const readSession = async (): Promise<SessionData | null> => {
@@ -49,57 +68,52 @@ function readsFailingAt(step: Step, lines: string[]) {
 
 describe("createCheckReads", () => {
   it.each([
-    { read: "readCheckState", step: "session" },
-    { read: "readCheckState", step: "state" },
-    { read: "readAttempt", step: "session" },
-    { read: "readAttempt", step: "lookup" },
-    { read: "readAttempt", step: "attempt" },
+    { read: "readCheckState", step: "session", line: STATE_LINE },
+    { read: "readCheckState", step: "state", line: STATE_LINE },
+    { read: "readAttempt", step: "session", line: STATE_LINE },
+    { read: "readAttempt", step: "lookup", line: STATE_LINE },
+    { read: "readAttempt", step: "attempt", line: STATE_LINE },
+    { read: "readAttemptHistory", step: "session", line: HISTORY_LINE },
+    { read: "readAttemptHistory", step: "lookup", line: HISTORY_LINE },
+    { read: "readAttemptHistory", step: "history", line: HISTORY_LINE },
   ] as const)(
-    "R4 answers failed with one fixed line when $read's $step rejects",
-    async ({ read, step }) => {
+    "R4 answers failed with the line $line when $read's $step rejects",
+    async ({ read, step, line }) => {
       const lines: string[] = [];
       const { reads, readSession } = readsFailingAt(step, lines);
 
-      const result =
-        read === "readCheckState"
-          ? await reads.readCheckState(readSession, COURSE_ID, LESSON.id)
-          : await reads.readAttempt(readSession, COURSE_ID, LESSON.id, ATTEMPT_ID);
+      const result = await callRead(reads, read, readSession);
 
       expect(result).toEqual({ kind: "failed" });
-      expect(lines).toEqual([
-        "web: check state read failed failure=connection-failure constraint=none",
-      ]);
+      expect(lines).toEqual([line]);
       expectNoSecretInLog(lines, [USER_ID, ATTEMPT_ID]);
     },
   );
 
   it.each([
-    { read: "readCheckState", code: "ECONNREFUSED" },
-    { read: "readCheckState", code: "ENOTFOUND" },
-    { read: "readAttempt", code: "ECONNREFUSED" },
-    { read: "readAttempt", code: "ENOTFOUND" },
+    { read: "readCheckState", code: "ECONNREFUSED", line: STATE_LINE },
+    { read: "readCheckState", code: "ENOTFOUND", line: STATE_LINE },
+    { read: "readAttempt", code: "ECONNREFUSED", line: STATE_LINE },
+    { read: "readAttempt", code: "ENOTFOUND", line: STATE_LINE },
+    { read: "readAttemptHistory", code: "ECONNREFUSED", line: HISTORY_LINE },
   ] as const)(
     "R4-session logs connection-failure when $read's session read fails with $code",
-    async ({ read, code }) => {
+    async ({ read, code, line }) => {
       const lines: string[] = [];
       const reads = createCheckReads({
         // Never reached: the session read fails first.
         lookupTarget: vi.fn(),
         readState: vi.fn(),
         readAttempt: vi.fn(),
-        log: (line) => lines.push(line),
+        readHistory: vi.fn(),
+        log: (logged) => lines.push(logged),
       });
       const readSession = sessionReadRejecting(failedSessionRead(code, CANARY));
 
-      const result =
-        read === "readCheckState"
-          ? await reads.readCheckState(readSession, COURSE_ID, LESSON.id)
-          : await reads.readAttempt(readSession, COURSE_ID, LESSON.id, ATTEMPT_ID);
+      const result = await callRead(reads, read, readSession);
 
       expect(result).toEqual({ kind: "failed" });
-      expect(lines).toEqual([
-        "web: check state read failed failure=connection-failure constraint=none",
-      ]);
+      expect(lines).toEqual([line]);
       expectNoSecretInLog(lines, [CANARY]);
     },
   );

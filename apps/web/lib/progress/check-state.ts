@@ -10,6 +10,8 @@ import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
 import { hasPracticeGate, isPracticeLocked } from "../lesson-steps/gate";
 import { lessonSteps } from "../lesson-steps/steps";
+import { readQuizCounts } from "../quiz/record";
+import { type AttemptHistoryView, toAttemptHistory } from "./attempt-history";
 import {
   type DbTransaction,
   type LessonKey,
@@ -112,6 +114,11 @@ export interface CheckStateView {
    * quiz. An attempt with no included check does not count, although `isRunAttempt` calls it a run.
    */
   hasPracticeAttempt: boolean;
+  /**
+   * The newest finished attempt record of any kind, a run or a quiz send, by finished_at then id; the
+   * attempt history's baseline (progress.md F19 Loading). Null when none has finished.
+   */
+  latestAttemptRecordId: string | null;
 }
 
 export interface ReadDeps {
@@ -181,12 +188,32 @@ export function hasPracticeAttemptIn(
   );
 }
 
+/**
+ * Among the finished attempts, the greatest finishedAt, ties by the greater id. No status filter: the
+ * DB check attempts_finished_check makes "finishedAt not null" and "not running" the same set.
+ */
+export function latestAttemptRecordIdOf(
+  attempts: readonly Pick<AttemptFact, "attemptId" | "finishedAt">[],
+): string | null {
+  let latest: { attemptId: string; finishedAt: Date } | null = null;
+  for (const { attemptId, finishedAt } of attempts) {
+    if (finishedAt === null) continue;
+    const isNewer =
+      latest === null ||
+      finishedAt.getTime() > latest.finishedAt.getTime() ||
+      (finishedAt.getTime() === latest.finishedAt.getTime() && attemptId > latest.attemptId);
+    if (isNewer) latest = { attemptId, finishedAt };
+  }
+  return latest?.attemptId ?? null;
+}
+
 export function toCheckStateView(
   lesson: Lesson,
   evaluation: LessonEvaluation,
   stored: LessonProgressStatus | null,
   runningAttempt: AttemptView | null,
   hasPracticeAttempt: boolean,
+  latestAttemptRecordId: string | null,
 ): CheckStateView {
   const evaluated = new Map(evaluation.checks.map((check) => [check.checkId, check]));
   const checks: CheckView[] = [];
@@ -232,6 +259,7 @@ export function toCheckStateView(
           },
     runningAttempt,
     hasPracticeAttempt,
+    latestAttemptRecordId,
   };
 }
 
@@ -277,27 +305,37 @@ interface Snapshot {
   evaluation: LessonEvaluation;
 }
 
-/** Status, attempts, results and closures from one snapshot (ADR-0007 forbids REPEATABLE READ only for writers). */
+// ADR-0007 forbids REPEATABLE READ only for writers.
+const SNAPSHOT_TRANSACTION = {
+  isolationLevel: "repeatable read",
+  accessMode: "read only",
+} as const;
+
+/** Status, attempts, results and closures, read in the caller's snapshot transaction. */
+async function loadSnapshot(
+  tx: DbTransaction,
+  target: OutcomeTarget,
+  shippedKinds: ReadonlySet<CheckKind>,
+): Promise<Snapshot> {
+  const key = lessonKey(target);
+  const stored = await readStoredStatus(tx, key);
+  const facts = await loadLessonFacts(tx, key);
+  const evaluation = evaluateLesson({
+    checks: target.lesson.checks,
+    shippedKinds,
+    hasProgressRow: stored !== null,
+    ...facts,
+  });
+  return { stored, facts, evaluation };
+}
+
+/** Status, attempts, results and closures from one snapshot. */
 async function readSnapshot(
   db: Database,
   target: OutcomeTarget,
   shippedKinds: ReadonlySet<CheckKind>,
 ): Promise<Snapshot> {
-  const key = lessonKey(target);
-  return db.transaction(
-    async (tx) => {
-      const stored = await readStoredStatus(tx, key);
-      const facts = await loadLessonFacts(tx, key);
-      const evaluation = evaluateLesson({
-        checks: target.lesson.checks,
-        shippedKinds,
-        hasProgressRow: stored !== null,
-        ...facts,
-      });
-      return { stored, facts, evaluation };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
-  );
+  return db.transaction((tx) => loadSnapshot(tx, target, shippedKinds), SNAPSHOT_TRANSACTION);
 }
 
 export interface PracticeGateInput {
@@ -370,7 +408,27 @@ export async function readCheckState(
     stored,
     runningAttempt,
     hasPracticeAttemptIn(facts.attempts),
+    latestAttemptRecordIdOf(facts.attempts),
   );
+}
+
+/**
+ * The learner's finished attempt records of the lesson, runs and quiz sends, with each quiz result's
+ * counts, from one snapshot. Rejects on a database error or a StoredFactError; the caller decides.
+ * The bound is on the payload only: every attempt and result row is still loaded, and every quiz
+ * record's details parsed, listed or not, because counting and the absolute numbers need the full order.
+ */
+export async function readAttemptHistory(
+  db: Database,
+  target: OutcomeTarget,
+  deps: Pick<ReadDeps, "shippedKinds"> = {},
+): Promise<AttemptHistoryView> {
+  const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
+  return db.transaction(async (tx) => {
+    const { facts, evaluation } = await loadSnapshot(tx, target, shippedKinds);
+    const quizCounts = await readQuizCounts(tx, lessonKey(target));
+    return toAttemptHistory(target.lesson, facts.attempts, evaluation, quizCounts);
+  }, SNAPSHOT_TRANSACTION);
 }
 
 /** Null for an unknown id, another user's attempt and an attempt of another lesson alike. */

@@ -27,6 +27,7 @@ import {
   isSessionAlertShown,
   type PressExpiryReport,
   reportPressSessionExpired,
+  SESSION_ALERT_SET_EVENT,
 } from "@/lib/session-expiry";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { Notifications } from "./notifications";
@@ -146,6 +147,31 @@ describe("the press report (ia.md R2)", () => {
     expect(alertTitle()).toBe(title);
     expect(screen.getByRole("link", { name: signInAgainLabel })).toBe(link);
     expect(document.activeElement).toBe(link);
+  });
+
+  it("N24 says the alert's text is set at its first show and at the set after the emptied title, once for two reports, and never at the emptying", async () => {
+    // Arrange
+    await renderNotifications();
+    const titlesAtSet: Array<string | null> = [];
+    const onSet = (): void => {
+      titlesAtSet.push(alertTitle().textContent);
+    };
+    window.addEventListener(SESSION_ALERT_SET_EVENT, onSet);
+
+    // Act
+    showAlertByPlainEvent(); // first show
+    showAlertByPlainEvent(); // already shown: nothing set
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true })); // emptied
+    act(() => reportPressSessionExpired({ isAlertShownAtPress: true })); // coalesced
+    advanceFrames(1);
+    const titlesBeforeSet = [...titlesAtSet];
+    advanceFrames(1); // set again
+    advanceFrames(2);
+    window.removeEventListener(SESSION_ALERT_SET_EVENT, onSet);
+
+    // Assert
+    expect(titlesBeforeSet).toEqual([sessionExpiredMessage]);
+    expect(titlesAtSet).toEqual([sessionExpiredMessage, sessionExpiredMessage]);
   });
 
   const noResetEvents: ReadonlyArray<{ name: string; event: () => Event }> = [

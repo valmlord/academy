@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { workspaceServiceConfig } from "./config";
 import type { WorkspaceServiceConfig } from "./env";
+import { ENSURE_TIMEOUT_MS, GET_TIMEOUT_MS, REMOVE_TIMEOUT_MS, STOP_TIMEOUT_MS } from "./timeouts";
 
 // Web's client of the workspace service (ADR-0010). Every answer, refusal and network failure becomes a result;
 // nothing here throws. Responses are untrusted input and validated with zod. Log lines carry the operation, the
@@ -81,15 +82,6 @@ export interface WorkspaceClient {
   settings(): Promise<SettingsAnswer>;
 }
 
-// GET W is a few Docker reads. PUT is at most 106 engine calls and up to 10 s of waiting on a name another process
-// holds, each call bounded only by the service's 30 s inactivity timeout (ADR-0010 item 8 as amended by #181 and #92):
-// 120 s covers a slow create without leaving the learner waiting forever.
-export const GET_TIMEOUT_MS = 10_000;
-export const ENSURE_TIMEOUT_MS = 120_000;
-// Stop and delete queue on the workspace lock behind an ensure (ADR-0010 item 8), then wait out the container's
-// 10 s stop grace (services/workspace/src/docker/spec.ts), so they get the ensure's bound.
-export const STOP_TIMEOUT_MS = 120_000;
-export const REMOVE_TIMEOUT_MS = 120_000;
 // Activity takes no lock and makes no Docker call.
 export const ACTIVITY_TIMEOUT_MS = 10_000;
 // GET settings makes no Docker call: the service answers it from memory. 2 s is far above that; a slower answer is

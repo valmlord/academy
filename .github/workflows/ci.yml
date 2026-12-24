@@ -374,6 +374,22 @@ jobs:
             echo "web log: stale sweep summary at line ${swept:-none}, recompute summary at line ${recomputed:-none}; the sweep must log first"
             exit 1
           fi
+      # #78: runStartup must start the account deletion sweep, after the lesson outcome recompute (startup-node.ts).
+      # The armed line prints at every start that reaches the sweep, also with no deletion record and when the
+      # sweep's start drop fails, so this fresh database is enough.
+      - name: web armed the account deletion sweep after the outcome recompute
+        run: |
+          docker compose logs --no-color web > "$RUNNER_TEMP/web-startup.log" 2>&1
+          recomputed=$(grep -m 1 -nF 'web: lesson outcomes recomputed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          armed=$(grep -m 1 -nF 'web: account deletion sweep armed:' "$RUNNER_TEMP/web-startup.log" | cut -d: -f1 || true)
+          if [ -z "$recomputed" ] && [ -z "$armed" ]; then
+            echo "web log: neither the recompute summary nor the armed line found; the log may come from another stack, or web logged nothing"
+            exit 1
+          fi
+          if [ -z "$recomputed" ] || [ -z "$armed" ] || [ "$recomputed" -ge "$armed" ]; then
+            echo "web log: recompute summary at line ${recomputed:-none}, deletion sweep armed at line ${armed:-none}; the sweep must be armed after the recompute"
+            exit 1
+          fi
       # P7: root without capabilities can use the mounted socket. 404 workspace-not-found means the service asked
       # Docker and got an answer; 503 means it could not reach the socket. The secret stays in the container.
       - name: workspace service reaches Docker
@@ -421,11 +437,12 @@ jobs:
           DATABASE_URL: postgres://academy:academy@127.0.0.1:5432/academy
       # #420, #75: the passing check run and the passing bug-hunt row skip where a workspace has no python3 and are
       # proved only here. #521: the quiz strip (Q7) and the quiz-only lesson (Q8) tests skip off a disposable stack,
-      # so this job is where they must have passed. Right after the e2e step, because a later Playwright step with
+      # so this job is where they must have passed. #713: so do the attempt history tests (AH-1, AH-2, AH-3). #741:
+      # and the mentor remarks tests (MR-1, MR-2, MR-3). Right after the e2e step, because a later Playwright step with
       # the config's reporters writes the same file.
-      - name: the passing check run and the quiz strip and quiz-only lesson were tested
+      - name: the passing check run and the quiz strip and quiz-only lesson and the attempt history and the mentor remarks were tested
         run: |
-          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
+          node -e 'const report=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); const specsOf=(suite)=>[...(suite.specs??[]),...(suite.suites??[]).flatMap(specsOf)]; const specs=report.suites.flatMap(specsOf); const isPassedOnce=(prefix)=>{const statuses=specs.filter((spec)=>spec.title.startsWith(prefix)).flatMap((spec)=>spec.tests.flatMap((run)=>run.results.map((result)=>result.status))); console.log(prefix+" "+(statuses.join(",")||"not run")); return statuses.length===1&&statuses[0]==="passed";}; const results=["E-check-pass:","E-bughunt-pass:","Q7-375:","Q7-1440:","Q8-375:","Q8-1440:","AH-1:","AH-2-1280:","AH-2-375:","AH-3:","MR-1:","MR-2:","MR-3:"].map(isPassedOnce); process.exit(results.every(Boolean)?0:1)' apps/web/test-results/e2e.json
       # #192: removes one lesson's workspace container and volume of this job's instance, then takes the
       # recreated-note screenshots and the destructive button colours. Called directly, not through turbo, whose
       # strict env would drop E2E_VOLUME_RECREATED, E2E_COMPOSE_PROJECT and E2E_WORKSPACE_INSTANCE.
@@ -611,7 +628,6 @@ jobs:
         with:
           name: e2e-report
           path: |
-            apps/web/playwright-report
             apps/web/test-results
             compose.log
             compose-ps.txt

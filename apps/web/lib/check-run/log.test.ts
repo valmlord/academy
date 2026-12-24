@@ -517,6 +517,30 @@ describe("classifyFailure and formatCheckRunLogLine", () => {
     expect(checkRunLogLevel("capture-refused")).toBe("error");
     expect(checkRunLogLevel("capture-store-failed")).toBe("error");
   });
+
+  it("L-del logs a capture skipped for an account deletion at warn and a failed deletion read at error, with no error text", () => {
+    const lesson = { courseId: "c", lessonId: "l" };
+    const refusedConnection = Object.assign(new Error(MARKER), {
+      code: "ECONNREFUSED",
+      detail: MARKER,
+    });
+
+    const lines = [
+      formatCheckRunLogLine({ event: "capture-skipped-deletion", ...lesson }),
+      formatCheckRunLogLine({
+        event: "capture-deletion-read-failed",
+        ...lesson,
+        ...classifyFailure(failedQuery(refusedConnection)),
+      }),
+    ];
+
+    expect(lines).toEqual([
+      "web: check run capture-skipped-deletion course=c lesson=l",
+      "web: check run capture-deletion-read-failed course=c lesson=l failure=connection-failure",
+    ]);
+    expect(checkRunLogLevel("capture-skipped-deletion")).toBe("warn");
+    expect(checkRunLogLevel("capture-deletion-read-failed")).toBe("error");
+  });
 });
 
 describe("the mentor-failed record", () => {

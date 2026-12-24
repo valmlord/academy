@@ -289,6 +289,7 @@ describe("serveCheckStream", () => {
         lookupTarget,
         readState: () => Promise.reject(new Error("not read here")),
         readAttempt: h.deps().readAttempt,
+        readHistory: () => Promise.reject(new Error("not read here")),
         log: (line) => h.lines.push(line),
       });
       const read = await reads.readAttempt(sessionOf(USER_A), COURSE_ID, LESSON.id, run.attemptId);

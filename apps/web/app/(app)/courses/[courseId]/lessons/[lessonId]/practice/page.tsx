@@ -1,21 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactElement, ReactNode } from "react";
+import { readLessonAttemptHistory } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import { CheckBarSlot } from "@/components/check-bar/check-bar-slot";
 import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { LessonLayout } from "@/components/lesson/lesson-layout";
 import { LESSON_PANE_IDS, practiceTabOf } from "@/components/lesson/lesson-panels";
-import { LessonTabs } from "@/components/lesson/lesson-tabs";
 import { LessonText } from "@/components/lesson/lesson-text";
 import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { PracticeGateRefresh } from "@/components/lesson/practice-gate-refresh";
+import { PracticeTabs } from "@/components/lesson/practice-tabs";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
 import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
 import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyTitle } from "@/components/ui/empty";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import type { HistoryResult } from "@/lib/check-run/reads";
 import {
   courseErrorTitle,
   lessonRegionHeading,
@@ -79,6 +81,7 @@ interface PracticeSurfaceProps {
   page: StepPageData;
   header: ReactNode;
   query: OlderLinkQuery;
+  initialHistory: HistoryResult | null;
 }
 
 // design/pages/lesson's internals (A525-18): the lesson region with the step header and the task
@@ -86,9 +89,19 @@ interface PracticeSurfaceProps {
 // environment start (A525-5). The lesson region is named by `aria-label`, so no heading precedes
 // the h1 inside it. A check start or a terminal ticket refused `practice-locked` refreshes the page
 // through PracticeGateRefresh.
-function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactElement {
+function PracticeSurface({
+  page,
+  header,
+  query,
+  initialHistory,
+}: PracticeSurfaceProps): ReactElement {
   const { tree, found, lesson, steps, checkState } = page;
   const hasChecksTab = checkState !== null;
+  // Read once per request, so the environment's and the history's live texts use one value.
+  const statusTextGapMs = readIntegerSetting(
+    { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
+    STATUS_TEXT_GAP_MS,
+  );
   return (
     <PracticeGateRefresh targetId={STEP_TITLE_ID}>
       <LessonLayout
@@ -103,13 +116,17 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
             <PaneSwitch />
             <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>
               {header}
-              <LessonTabs
+              <PracticeTabs
+                courseId={tree.id}
+                lessonId={lesson.id}
+                initialHistory={initialHistory}
                 initialTab={practiceTabOf(query.tab, hasChecksTab)}
                 hasChecksTab={hasChecksTab}
                 quizHref={
                   steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null
                 }
                 task={<LessonText lessonDir={found.node.dir} />}
+                statusTextGapMs={statusTextGapMs}
               />
             </ScrollArea>
           </section>
@@ -136,10 +153,7 @@ function PracticeSurface({ page, header, query }: PracticeSurfaceProps): ReactEl
                 { ENVIRONMENT_START_SLOW_SECONDS: process.env.ENVIRONMENT_START_SLOW_SECONDS },
                 START_SLOW_SECONDS,
               )}
-              statusTextGapMs={readIntegerSetting(
-                { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
-                STATUS_TEXT_GAP_MS,
-              )}
+              statusTextGapMs={statusTextGapMs}
             />
           )
         }
@@ -180,6 +194,12 @@ export default async function PracticePage({
   if (access === "unknown") return <StepLoadError title={practiceLoadErrorTitle} />;
   const state = checkState?.kind === "state" ? checkState.state : null;
   const isLocked = access === "locked";
+  // progress.md A72-9: read on the server right after the check state, and only after it answered a
+  // state, so a gated step and an unreadable check state read no history (AC64).
+  const initialHistory =
+    !isLocked && checkState?.kind === "state"
+      ? await readLessonAttemptHistory(tree.id, lesson.id)
+      : null;
   const width = isLocked ? "reading" : "full";
   const next = nextStepTarget(tree, lesson.id, "practice");
   const rail = toStepRailView({
@@ -216,7 +236,12 @@ export default async function PracticePage({
       {isLocked ? (
         <GatedPractice header={header} quizHref={lessonStepPath(tree.id, lesson.id, "quiz")} />
       ) : (
-        <PracticeSurface page={load.page} header={header} query={query} />
+        <PracticeSurface
+          page={load.page}
+          header={header}
+          query={query}
+          initialHistory={initialHistory}
+        />
       )}
     </StepFrame>
   );

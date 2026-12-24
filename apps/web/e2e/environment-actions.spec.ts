@@ -31,6 +31,7 @@ import { TERMINAL_SOCKET_PATH } from "../lib/terminal/protocol";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { ACTION_TIMEOUT_MS } from "./check-run-page";
 import { credentials, SESSION_COOKIE, signInByApi, useOwnBucket, withDatabase } from "./fixtures";
+import { QueryFailedError } from "./query-error";
 import { escapeRegExp, runningStatusPattern } from "./running-status";
 import {
   actionsTrigger,
@@ -551,9 +552,19 @@ test.describe("a session revoked elsewhere", () => {
       throw new RevokedSessionSetupError(`no ${SESSION_COOKIE} cookie after the sign-in`);
     }
     const token = decodeURIComponent(cookie.value).split(".")[0] ?? "";
-    const deleted = await withDatabase((db) =>
-      db.delete(sessions).where(eq(sessions.token, token)).returning({ id: sessions.id }),
-    );
+    const deleted = await withDatabase(async (db) => {
+      try {
+        // The query is lazy and rejects only when awaited: a bare return would hand it to
+        // withDatabase, which awaits it outside this try, and the raw error with the params
+        // (the session token) would reach the test.
+        return await db
+          .delete(sessions)
+          .where(eq(sessions.token, token))
+          .returning({ id: sessions.id });
+      } catch (error: unknown) {
+        throw new QueryFailedError("E-revoked-restart arrange: the session row delete", error);
+      }
+    });
     // Zero rows would make this the no-cookie case, which never expired a cookie.
     expect(deleted, "E-revoked-restart arrange: the session row was deleted").toHaveLength(1);
     const firstAnswer = page.waitForResponse(

@@ -58,9 +58,13 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Counts set minus cleared minus fired; a handle is dropped when its callback runs. */
-function countingTimers() {
-  const live = new Map<number, NodeJS.Timeout>();
+/**
+ * Counts set minus cleared minus fired; a handle is dropped when its callback runs. An expired timer runs its
+ * callback only once `gate` resolves and only if it was not cleared meanwhile, so a row can wait out a stall. A timer
+ * set before `countFrom` resolves starts counting only then, so a stall before that point uses none of its time.
+ */
+function countingTimers(gate: Promise<void> = Promise.resolve(), countFrom?: Promise<void>) {
+  const live = new Map<number, NodeJS.Timeout | undefined>();
   const waiters: { count: number; resolve: () => void }[] = [];
   let sets = 0;
   return {
@@ -68,13 +72,23 @@ function countingTimers() {
       set(fn: () => void, ms: number): number {
         sets += 1;
         const id = sets;
-        live.set(
-          id,
-          setTimeout(() => {
-            live.delete(id);
-            fn();
-          }, ms),
-        );
+        const start = (): void => {
+          live.set(
+            id,
+            setTimeout(() => {
+              void gate.then(() => {
+                if (live.delete(id)) fn();
+              });
+            }, ms),
+          );
+        };
+        if (countFrom === undefined) start();
+        else {
+          live.set(id, undefined);
+          void countFrom.then(() => {
+            if (live.has(id)) start();
+          });
+        }
         for (const waiter of waiters) if (sets >= waiter.count) waiter.resolve();
         return id;
       },
@@ -189,8 +203,12 @@ interface RowContext {
   started: { promise: Promise<void>; resolve: () => void };
 }
 
-function rowContext(): RowContext {
-  return { counting: countingTimers(), started: deferred() };
+function rowContext(isGatedOnStarted = false, countFrom?: Promise<void>): RowContext {
+  const started = deferred();
+  return {
+    counting: countingTimers(isGatedOnStarted ? started.promise : undefined, countFrom),
+    started,
+  };
 }
 
 async function play(response: ServerResponse, steps: readonly Step[], context: RowContext) {
@@ -596,6 +614,8 @@ describe("check run client (U-cr)", () => {
       then: "inactivity, started",
       steps: [STARTED],
       expected: fault("inactivity", true),
+      // Under load the timer armed before the request can expire before STARTED is read; the gate holds its callback until onStarted.
+      isGatedOnStarted: true,
     },
     {
       row: "4 a keepalive every 100 ms for 1 s",
@@ -607,11 +627,16 @@ describe("check run client (U-cr)", () => {
       ],
       expected: ended({ end: "service-stop" }, false),
     },
-  ])("U-cr-inactivity row $row: $then", async ({ steps, expected }) => {
-    const context = rowContext();
-    const served = await serve((response) =>
-      steps === null ? undefined : play(response, steps, context),
-    );
+  ])("U-cr-inactivity row $row: $then", async ({ steps, expected, isGatedOnStarted }) => {
+    // The timer armed before the request also times connect and the request. Under load it can run out before the
+    // server records the request (rows 1 and 2 then have no exchange to close) or before the first keepalive is
+    // read (row 4), so every row's first window counts from the record.
+    const recorded = deferred();
+    const context = rowContext(isGatedOnStarted, recorded.promise);
+    const served = await serve((response) => {
+      recorded.resolve();
+      return steps === null ? undefined : play(response, steps, context);
+    });
 
     const result = await runAgainst(served, context, { inactivityMs: 300 });
 
