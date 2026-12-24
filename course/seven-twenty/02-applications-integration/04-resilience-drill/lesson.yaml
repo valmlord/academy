@@ -15,6 +15,9 @@ sources:
   - title: "Claude API: Claude API errors (статусы и типы ошибок, error_code, повторы SDK)"
     url: https://platform.claude.com/docs/en/api/errors
     checkedAt: "2026-12-24"
+  - title: "Claude API: API reference, Shared (коды enforced_spend_limit_reached и contract_spend_limit_reached, статус 429)"
+    url: https://platform.claude.com/docs/en/api/$shared
+    checkedAt: "2026-12-24"
   - title: "Claude API: Handle errors (классы ошибок Python SDK, узкий раньше широкого)"
     url: https://platform.claude.com/docs/en/api/handle-errors
     checkedAt: "2026-12-24"

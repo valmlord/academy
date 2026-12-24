@@ -253,7 +253,8 @@ print("нет значения:", [field for field in FIELDS if not order.get(fi
 **Ограничения в схеме.** `maxLength` API принимает, но не соблюдает, поэтому длину строки проверяйте в
 коде. Библиотеки Anthropic (SDK) обычно сами убирают `maximum` и `maxLength` из схемы и дописывают их в
 описание поля. Потом `messages.parse()` с Pydantic в Python и `zodOutputFormat()` в TypeScript сверяют
-ответ с исходной схемой. `jsonSchemaOutputFormat()` этого не делает.
+ответ с исходной схемой. `jsonSchemaOutputFormat()` в TypeScript готовит схему так же, но ответ с исходной
+схемой не сверяет.
 
 **Ответ не по схеме.** Изредка такое бывает. На моделях новее Claude 5.5 об этом может сказать `stop_reason`
 со значением `schema_enforcement_failed`: такой ответ выбрасывают и инструменты из него не запускают.
