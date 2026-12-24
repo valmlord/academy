@@ -72,6 +72,32 @@ describe("ordinaryQuizViewData", () => {
     expect(view.checked).toEqual([{ questionId: "q1", optionIds: ["b"], isCorrect: false }]);
     expect(view.result).toBeNull();
   });
+
+  it("shows neither answers nor the last result when the open answers belong to an older file", () => {
+    const open = { attemptId: "open", answers: { q1: ["b"] }, quizHash: "old" };
+
+    const view = ordinaryQuizViewData(
+      QUIZ,
+      quizCheckOf(),
+      { hasPassed: false, open, newest: FAILED },
+      FRESH_ID,
+    );
+
+    expect(view).toMatchObject({ attemptId: "open", checked: [], result: null });
+  });
+
+  it("shows the last result when a restart emptied the open attempt", () => {
+    const open = { attemptId: "open", answers: {}, quizHash: quizHashOf(QUIZ) };
+
+    const view = ordinaryQuizViewData(
+      QUIZ,
+      quizCheckOf(),
+      { hasPassed: false, open, newest: FAILED },
+      FRESH_ID,
+    );
+
+    expect(view.result).toMatchObject({ isPassed: false, correctCount: 1 });
+  });
 });
 
 describe("quizHashOf", () => {

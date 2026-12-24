@@ -30,6 +30,8 @@ interface Stored {
   quiz?: QuizFile;
   open?: OpenQuizAttempt;
   finished?: StoredQuizRecord;
+  /** The last finished attempt; `finished` when left out. */
+  newest?: StoredQuizRecord;
   hasPassed?: boolean;
   recordCount?: number;
 }
@@ -39,7 +41,11 @@ function decide(sent: Partial<SentQuestion>, stored: Stored = {}): QuestionDecis
   return decideQuestionCheck({
     quiz: stored.quiz ?? QUIZ,
     check: CHECK,
-    state: { hasPassed: stored.hasPassed ?? false, open: stored.open ?? null, newest: finished },
+    state: {
+      hasPassed: stored.hasPassed ?? false,
+      open: stored.open ?? null,
+      newest: stored.newest ?? finished,
+    },
     finished,
     recordCount: stored.recordCount ?? 0,
     sent: { attemptId: OPEN_ID, questionId: "q1", optionIds: ["a"], ...sent },
@@ -155,6 +161,32 @@ describe("decideQuestionCheck with the sent attempt open", () => {
     expect(decision).toMatchObject({ kind: "refused", reason: "quiz-changed" });
     expect(decision.view).toMatchObject({ attemptId: OPEN_ID, checked: [], result: null });
   });
+
+  it.each([
+    ["passed", true],
+    ["failed", false],
+  ])(
+    "shows question 1 of a quiz changed during a retake, not the earlier %s result",
+    (_label, isPassed) => {
+      const newest = record({ q1: ["a"], q2: ["a", "b"], q3: ["c"] }, isPassed);
+
+      const stored = decide(
+        { questionId: "q2", optionIds: ["a"] },
+        { open: openWith({ q1: ["a"] }, "old"), newest, hasPassed: isPassed },
+      );
+      const emptied = decide(
+        { questionId: "q9" },
+        { open: openWith({}), newest, hasPassed: isPassed },
+      );
+      const notStored = decide({ questionId: "q9" }, { newest, hasPassed: isPassed });
+
+      for (const decision of [stored, emptied, notStored]) {
+        expect(decision).toMatchObject({ kind: "refused", reason: "quiz-changed" });
+        expect(decision.view).toMatchObject({ checked: [], result: null, hasPassed: isPassed });
+        expect(JSON.stringify(decision.view)).not.toContain("Explanation");
+      }
+    },
+  );
 
   it("starts over at question 1 under an old hash, with the current hash", () => {
     const decision = decide({}, { open: openWith({ q1: ["b"], q2: ["a"] }, "old") });

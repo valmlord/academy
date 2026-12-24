@@ -63,7 +63,8 @@ export function decideQuestionCheck(input: QuestionCheckInput): QuestionDecision
   const refused = (reason: RefusalReason): QuestionDecision => ({
     kind: "refused",
     reason,
-    view: view(state),
+    // A changed quiz starts at question 1, so an earlier result must not take its place.
+    view: view(reason === "quiz-changed" ? { ...state, newest: null } : state),
   });
 
   const question = quiz.questions.find((candidate) => candidate.id === sent.questionId);

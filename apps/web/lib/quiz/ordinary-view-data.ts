@@ -64,7 +64,7 @@ export interface OrdinaryQuizViewData {
   questions: QuizViewQuestion[];
   /** The checked questions of the open attempt, in file order. */
   checked: CheckedQuestion[];
-  /** The newest finished attempt; null while the open attempt holds an answer. */
+  /** The newest finished attempt; null while the open attempt holds an answer, also one to an older file. */
   result: OrdinaryQuizResult | null;
 }
 
@@ -130,12 +130,14 @@ export function ordinaryQuizViewData(
   freshAttemptId: string,
 ): OrdinaryQuizViewData {
   const answered = answeredQuestions(quiz, state.open);
+  // Answers to an older file count as none, but their attempt is still under way: it goes on from
+  // question 1, not from the result before it. A restart leaves no answers, so there the result stays.
+  const isUnderWay = state.open !== null && Object.keys(state.open.answers).length > 0;
   return {
     attemptId: state.open?.attemptId ?? freshAttemptId,
     hasPassed: state.hasPassed,
     questions: questionsView(quiz),
     checked: answered.map(checkedQuestionOf),
-    result:
-      answered.length > 0 || state.newest === null ? null : resultOf(quiz, check, state.newest),
+    result: isUnderWay || state.newest === null ? null : resultOf(quiz, check, state.newest),
   };
 }

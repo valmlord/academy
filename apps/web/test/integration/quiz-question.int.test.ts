@@ -320,6 +320,27 @@ describe("checkQuizQuestion", () => {
     expect(await db.rows(OPEN_ROWS)).toEqual([{ attempt_id: attemptId, answers: { q1: ["b"] } }]);
   });
 
+  it.each([
+    { earlier: "passed", answers: RIGHT },
+    { earlier: "failed", answers: WRONG },
+  ])(
+    "shows question 1 of a quiz changed during a retake after a $earlier attempt, in the refusal and on a page load",
+    async ({ answers }) => {
+      const { h } = await fresh();
+      await answerAll(h, "quiz-only", randomUUID(), answers);
+      const attemptId = randomUUID();
+      await h.check("quiz-only", attemptId, 1, ["a"]);
+      h.setQuiz(quizOf([{ correct: ["b"] }, { correct: ["b"] }, { correct: ["c"] }]));
+
+      const refused = await h.check("quiz-only", attemptId, 2, ["b"]);
+      const loaded = await h.read("quiz-only");
+
+      expect(refused).toMatchObject({ kind: "refused", reason: "quiz-changed" });
+      expect(viewOf(refused)).toMatchObject({ attemptId, checked: [], result: null });
+      expect(loaded).toMatchObject({ mode: "ordinary", view: { checked: [], result: null } });
+    },
+  );
+
   it("counts unreadable stored answers as none and logs only the failure class", async () => {
     const { db, h } = await fresh();
     const attemptId = randomUUID();
