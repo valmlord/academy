@@ -19,8 +19,9 @@ import {
 import { readyLesson } from "@/test/integration/course-tree";
 import { commandCheck, hiddenTaskCheck, quizCheck } from "@/test/progress-facts";
 import type { CheckMark, CheckMarksRead } from "../progress/check-marks";
+import type { CourseActivity } from "../progress/course-activity";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
-import { readEveryCourse } from "./courses";
+import { type ListedCourseRead, readEveryCourse } from "./courses";
 import { CourseRootReadError } from "./errors";
 import type { CourseTree } from "./read";
 import {
@@ -360,13 +361,17 @@ function shownHome(home: DashboardHomeView): Extract<DashboardHomeView, { kind: 
 }
 
 describe("toDashboardHome", () => {
-  const homeOf = async (progress: ProgressRead): Promise<DashboardHomeView> => {
+  const homeOf = async (
+    progress: ProgressRead,
+    activity?: CourseActivity,
+  ): Promise<DashboardHomeView> => {
     const every = await readEveryCourse(fixtureSource(fixture.root));
     return toDashboardHome(
       every.kind === "courses" ? every.courses : [],
       progress,
       NO_MARKS,
       NO_EXAMS,
+      activity,
     );
   };
 
@@ -516,6 +521,91 @@ describe("toDashboardHome", () => {
       courseId: FIXTURE_COURSE_ID,
       title: "Fixture course",
       isUnreadable: true,
+    });
+  });
+
+  describe("the order of the courses for the cards (#810)", () => {
+    const OLDER = new Date("2026-01-01T00:00:00Z");
+    const NEWER = new Date("2026-01-02T00:00:00Z");
+    const NEWEST = new Date("2026-01-03T00:00:00Z");
+    const FIXTURE_NEWER: CourseActivity = new Map([
+      [BROKEN_COURSE_ID, OLDER],
+      [FIXTURE_COURSE_ID, NEWER],
+    ]);
+
+    // List order: broken-course, whose module is a project, then fixture-course, which has none.
+    beforeEach(() => {
+      makeBrokenCourseReadable(fixture);
+    });
+
+    it("takes the cards from the listed course with the newest activity and keeps the groups in list order", async () => {
+      const activity = new Map([...FIXTURE_NEWER, ["an-unlisted-course", NEWEST]]);
+
+      const { card, project, groups } = shownHome(await homeOf(FIRST_RUN_PROGRESS, activity));
+
+      expect(card).toMatchObject({
+        kind: "next",
+        courseId: FIXTURE_COURSE_ID,
+        lesson: { id: "second-lesson" },
+      });
+      expect(project).toBeNull();
+      expect(groups.map((group) => group.courseId)).toEqual([BROKEN_COURSE_ID, FIXTURE_COURSE_ID]);
+    });
+
+    it("takes the card from the next newest course when the newest one has every lesson finished", () => {
+      const reads = ["c1", "c2", "c3"].map(
+        (id): ListedCourseRead => ({
+          kind: "course",
+          tree: { ...courseOf([[counted("a")]]), id },
+        }),
+      );
+      const activity = new Map([
+        ["c1", OLDER],
+        ["c2", NEWER],
+        ["c3", NEWEST],
+      ]);
+
+      const { card } = shownHome(
+        toDashboardHome(reads, readOf("c3", [["a", "completed"]]), NO_MARKS, NO_EXAMS, activity),
+      );
+
+      expect(card).toMatchObject({ kind: "next", courseId: "c2" });
+    });
+
+    it("names the course with the newest activity in the end card when every course is finished", async () => {
+      const finished: ProgressRead = {
+        kind: "read",
+        progress: new Map([
+          [BROKEN_COURSE_ID, new Map([["broken-lesson", "completed"]])],
+          [FIXTURE_COURSE_ID, new Map([["second-lesson", "completed"]])],
+        ]),
+      };
+
+      const { card } = shownHome(await homeOf(finished, FIXTURE_NEWER));
+
+      expect(card).toMatchObject({ kind: "end", courseId: FIXTURE_COURSE_ID });
+    });
+
+    it("keeps list order while progress cannot be read", async () => {
+      const { card } = shownHome(await homeOf(FAILED, FIXTURE_NEWER));
+
+      expect(card).toMatchObject({
+        kind: "next",
+        courseId: BROKEN_COURSE_ID,
+        lesson: { id: "broken-lesson" },
+        count: null,
+      });
+    });
+
+    it("keeps list order for courses with equal times", async () => {
+      const activity = new Map([
+        [BROKEN_COURSE_ID, NEWER],
+        [FIXTURE_COURSE_ID, NEWER],
+      ]);
+
+      const { card } = shownHome(await homeOf(FIRST_RUN_PROGRESS, activity));
+
+      expect(card).toMatchObject({ kind: "next", courseId: BROKEN_COURSE_ID });
     });
   });
 });

@@ -60,7 +60,9 @@ import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import {
   mentorRemarksCalls,
   NO_CHECK_MARKS,
+  NO_COURSE_ACTIVITY,
   useCheckMarks,
+  useCourseActivity,
   useMentorRemarks,
   useStoredProgress,
 } from "@/test/progress-server-fake";
@@ -75,8 +77,9 @@ import DashboardLayout from "./layout";
 import DashboardPage from "./page";
 
 // The dashboard page over fixture roots, through the real every-course read (design/pages/dashboard): the cards of the
-// first readable course with a next lesson, then every listed course's modules; the course error when no listed course
-// reads; one line when no readable course has a visible lesson; the root error alone when the root cannot be read.
+// first readable course with a next lesson, by newest activity and then in list order, then every listed course's
+// modules; the course error when no listed course reads; one line when no readable course has a visible lesson; the
+// root error alone when the root cannot be read.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -132,6 +135,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   useStoredProgress(FIRST_RUN_PROGRESS);
   useCheckMarks(NO_CHECK_MARKS);
+  useCourseActivity(NO_COURSE_ACTIVITY);
   useMentorRemarks(NO_MENTOR_REMARKS);
 });
 
@@ -246,6 +250,19 @@ describe("the dashboard page", () => {
       [nextLessonTitle("Broken lesson"), BROKEN_LESSON_PATH],
     ]);
     expect(barTexts(card)).toEqual([[courseProgressLabel, "0 из 1"]]);
+  });
+
+  it("shows the next lesson of the course studied last, without the project of the first course", async () => {
+    useThreeCourses();
+    useCourseActivity(new Map([[FIXTURE_COURSE_ID, new Date("2026-01-02T00:00:00Z")]]));
+
+    const main = await renderDashboard();
+
+    expect(within(shownNextLessonCard()).getByRole("link")).toHaveAttribute(
+      "href",
+      SECOND_LESSON_PATH,
+    );
+    expect(cardTexts(main)).toHaveLength(1);
   });
 
   it("shows a bar and the not-started status for the project of the card's course (PR)", async () => {

@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { users } from "@academy/db";
 import {
   expect,
   type Locator,
@@ -8,6 +9,7 @@ import {
   type Route,
   test,
 } from "@playwright/test";
+import { eq } from "drizzle-orm";
 import {
   allCoursesLabel,
   brandName,
@@ -39,12 +41,16 @@ import {
   FIRST_RUN_PROGRESS,
   isLessonVisible,
   type ModuleView,
+  NO_LESSON_STATUSES,
   projectModuleOf,
+  toDashboardView,
   toModuleViews,
 } from "../lib/course/view";
 import { hasStep } from "../lib/lesson-steps/steps";
+import { recordLessonStarted } from "../lib/progress/lesson-started";
 import { countedCheckCount } from "../lib/progress/rules";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
+import { DESTRUCTIVE_E2E } from "../playwright.config";
 import { repoCourse, repoCourses, repoDashboard, repoLessons } from "./course";
 import { cardLink, cardSection, dashboardModuleButton } from "./dashboard-page";
 import {
@@ -58,11 +64,13 @@ import {
   nv8Violations,
 } from "./document-load-sampler";
 import {
+  createConfirmedUser,
   credentials,
   pressSkipLink,
   trackLoadFailures,
   useOwnBucket,
   waitForHydration,
+  withDatabase,
 } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem, menuButton, menuDialog, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
@@ -78,6 +86,7 @@ import {
 } from "./held-navigation";
 import { expectFocusKept, holdRefresh, STAY_WINDOW_MS } from "./held-refresh";
 import { dialogLessonLink, openDialogFrom } from "./module-dialog";
+import { DatabaseIsNotStackError } from "./progress-read-fault";
 import { isRequestForPath, watchRequests } from "./request-watch";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -210,6 +219,35 @@ test("D1 the dashboard shows both cards of a first run and every course's module
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(horizontalOverflow, "horizontal scroll at 375").toBeLessThanOrEqual(0);
+});
+
+// A fresh user, so the shared user's first run, which the other tests here expect, stays as it is. The row is written
+// into the DATABASE_URL database, so only on a disposable stack.
+test.describe("a learner who studied the second course last", () => {
+  test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("sees the cards of the second course (#810)", async ({ page }) => {
+    const [, second] = await repoCourses();
+    if (second === undefined) throw new Error("course/ needs a second course");
+    const { next } = toDashboardView(second, NO_LESSON_STATUSES);
+    if (next === null) throw new Error(`${second.id} needs a visible lesson with a counted check`);
+    const address = await useOwnBucket(page);
+    const { email } = await createConfirmedUser(page, address);
+    await withDatabase(async (db) => {
+      const found = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+      const [user] = found;
+      if (found.length !== 1 || user === undefined) throw new DatabaseIsNotStackError(found.length);
+      await recordLessonStarted(db, { userId: user.id, courseId: second.id, lessonId: next.id });
+    });
+
+    await page.goto("/");
+
+    await expect(cardLink(page)).toHaveAttribute("href", lessonPath(second.id, next.id));
+    await expect(
+      page.locator("main").getByRole("progressbar", { name: projectProgressLabel, exact: true }),
+    ).toHaveCount(projectModuleOf(second) === undefined ? 0 : 1);
+  });
 });
 
 test("D2 Tab order runs through the top bar, the sidebar, the two cards, the collapse button and the module buttons", async ({
