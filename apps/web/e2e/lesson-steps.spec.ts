@@ -41,7 +41,7 @@ import {
   ordinaryHeading,
   rightPick,
 } from "./ordinary-quiz-page";
-import { failQuizOnce, passQuiz } from "./quiz-pass";
+import { checkFirstQuestion, failQuizOnce, passQuiz } from "./quiz-pass";
 import { RequestFailedError } from "./request-error";
 import { runningStatusPattern } from "./running-status";
 import {
@@ -75,7 +75,7 @@ const ENVIRONMENT_STATUS_HISTORY_KEY = "__e2eEnvironmentStatusHistory";
 const ENVIRONMENT_STATUS_SELECTOR = '#environment-pane [role="status"]';
 const CREATED_FROM_OPEN_KINDS: readonly string[] = ["starting", "creating", "running"];
 const CREATED_FROM_OPEN_MESSAGE =
-  "the first practice entry after a pass shows the starting copy, then the creating copy, then the running text";
+  "the first practice entry shows the starting copy, then the creating copy, then the running text";
 
 class StepSpecSetupError extends Error {
   constructor(needed: string) {
@@ -420,7 +420,7 @@ test("S-same-step: the rail's current step link focuses the h1 and commits no ot
   ).toEqual([]);
 });
 
-test("S-env: no environment on theory and quiz; the first practice entry after a pass creates it, with no lost-folder note", async ({
+test("S-env: no environment on theory and quiz; the first practice entry with the quiz not passed creates it and it runs, with no lost-folder note", async ({
   page,
 }) => {
   const { user } = await signUpFresh(page);
@@ -430,12 +430,13 @@ test("S-env: no environment on theory and quiz; the first practice entry after a
     await expect(stepHeading(page, step, lesson.view.title)).toBeVisible();
     await expect(environment, `no environment on ${step}`).toHaveCount(0);
   }
-  await passQuiz(user.email, lesson);
+  // One checked question starts the lesson and leaves the quiz not passed.
+  await checkFirstQuestion(user.email, lesson);
   await recordEnvironmentStatusFromOpen(page);
 
   await page.goto(stepPath("practice"));
 
-  // Anchored at both ends: the lost-folder note a quiz send's progress row would wrongly raise fails it.
+  // Anchored at both ends: the lost-folder note a checked question's progress row would wrongly raise fails it.
   await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
