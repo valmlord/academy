@@ -1096,7 +1096,7 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectFitted(page, "W1 before W2");
   // getBoundingClientRect lays out at once, while the panel's ResizeObserver runs only at the next rendering
-  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (65 % at 1280
+  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (66 % at 1280
   // beside the rail), so the grid's minmax(20rem, 1fr) holds the environment pane at its 20rem floor, the
   // narrowest the layout draws it.
   const narrowed = await page.evaluate(() => {
@@ -1138,8 +1138,8 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
 
 // splitRange keeps 20rem (320 px) per pane beside the 1.5rem handle, so 65 % stays unclamped only on a layout at
 // least (320 + 24) / 0.35 = 983 px wide. Beside the 12.25rem rail and the practice frame's gutters the layout
-// is about 274 px narrower than the window (1006 px at 1280, where the maximum is 65 itself), so the window needs about
-// 1257 px; at 1440 the layout is about 1166 px and its range about 28-70, which holds 35 and 65.
+// is 268 px narrower than the window (1012 px at 1280, where the maximum is 66), so the window needs about 1251 px; at
+// 1440 the layout is 1172 px and its range 28-70, which holds 35 and 65.
 const SPLIT_PRESETS_VIEWPORT_WIDTH = 1440;
 
 test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F9.3)", async ({
