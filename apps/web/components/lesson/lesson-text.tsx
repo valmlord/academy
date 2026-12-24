@@ -118,8 +118,8 @@ export function TheoryStepText({
 /** The text in the theory dialog of the quiz and practice steps; null shows its load error. */
 export function TheoryDialogText({ markdown }: { markdown: string | null }): ReactElement {
   if (markdown === null) {
-    // The dialog itself is the block: once the new text removes the pressed button, Radix moves focus to the dialog,
-    // and the error's own Alert as the block would read that as the learner's move and keep focus there.
+    // The dialog itself is the block: a learner who moved to its link or its text during the retry is still waiting for
+    // this text, so the answer takes focus. The error's own Alert as the block would keep focus where they moved.
     return (
       <LessonTextError
         kind="theory"
