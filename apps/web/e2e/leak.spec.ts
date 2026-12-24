@@ -10,7 +10,7 @@ import {
 } from "../lib/copy";
 import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
-import { findLesson } from "../lib/course/view";
+import { findLesson, visibleLessonsOf } from "../lib/course/view";
 import { hasStep, lessonSteps, type StepSet } from "../lib/lesson-steps/steps";
 import { quizModeOf } from "../lib/quiz/mode";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
@@ -324,7 +324,7 @@ test("my courses serves no grader fragment", async ({ page, baseURL }) => {
 
 const catalogForTests = await repoCatalog();
 const courseForTests = await repoCourse();
-const visibleLessons = catalogForTests.modules.flatMap((module) => module.lessons);
+const visibleLessons = visibleLessonsOf(courseForTests).map(({ node }) => node.lesson);
 
 function stepsOf(lessonId: string): StepSet {
   const found = findLesson(courseForTests, lessonId);
@@ -616,22 +616,21 @@ async function firstOrdinaryQuiz(): Promise<{ quizPath: string; quiz: QuizFile }
 
 test("a client navigation's RSC payloads serve no grader fragment", async ({ page, baseURL }) => {
   test.setTimeout(TEST_TIMEOUT_MS);
-  const [first] = visibleLessons;
-  if (first === undefined) throw new Error("the course needs a visible lesson");
+  const [found] = visibleLessonsOf(courseForTests);
+  if (found === undefined) throw new Error("the course needs a visible lesson");
+  const first = found.node.lesson;
   const capture = await startCapture(page, baseURL);
 
   await page.goto(catalogPath(catalogForTests.id));
   await capture.settle(page);
-  const firstModule = catalogForTests.modules.find((module) => module.lessons.includes(first));
-  if (firstModule === undefined) throw new Error(`lesson ${first.id} is in no module`);
   // The dialog exists only on a hydrated page, so its link is a client navigation and reads an RSC payload.
-  const dialog = await openModuleDialog(page, firstModule.id);
+  const dialog = await openModuleDialog(page, found.module.module.id);
   await dialogLessonLink(dialog, catalogForTests.id, first.id).click();
   await expect(page.getByRole("heading", { level: 1, name: first.title })).toBeVisible();
   await capture.settle(page);
   const moduleLink = page
     .getByRole("main")
-    .getByRole("link", { name: firstModule.title, exact: true });
+    .getByRole("link", { name: found.module.module.title, exact: true });
   await waitForHydration(
     moduleLink,
     "the module title's link is hydrated: an earlier click loads the catalog as a document and reads no RSC payload",

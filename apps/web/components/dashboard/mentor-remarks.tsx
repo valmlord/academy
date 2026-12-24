@@ -14,7 +14,7 @@ import { attemptDeepLinkPath } from "@/lib/routes";
 export const MENTOR_REMARKS_ID = "mentor-remarks";
 const MENTOR_REMARKS_HEADING_ID = "mentor-remarks-heading";
 
-// design/pages/dashboard prototype `section#mentor-remarks` (F39, AC12): the h2, then the rows, the empty text or the
+// design/pages/dashboard prototype `section#mentor-remarks` (F39, AC11): the h2, then the rows, the empty text or the
 // error text `space-2` below it. Rendered on the server: only each row's start time crosses into the browser as a
 // prop, so the date can be formatted in the learner's zone.
 export function MentorRemarks({ read }: { read: MentorRemarksRead }): ReactElement {
@@ -83,7 +83,7 @@ function MentorRemarkRow({ remark }: { remark: MentorRemarkView }): ReactElement
               {word}
               <FieldJoint />
             </ItemDescription>
-            {/* A grader message can hold a path or URL longer than a 320 px column (AC11). */}
+            {/* A grader message can hold a path or URL longer than a 320 px column (AC10). */}
             <ItemDescription className="wrap-anywhere">{remark.excerpt}</ItemDescription>
           </ItemContent>
         </Link>

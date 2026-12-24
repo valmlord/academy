@@ -1,8 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import {
-  FRAME_MAIN_CLASS_NAME,
-  FRAME_WIDE_GAP_COLUMN_CLASS_NAME,
-} from "@/components/frame/frame-page";
+import { FRAME_COLUMN_CLASS_NAME, FRAME_MAIN_CLASS_NAME } from "@/components/frame/frame-page";
 import { homeTitle } from "@/lib/copy";
 
 // The dashboard's main, which (frame)/(dashboard)/layout.tsx renders above the page's Suspense boundary, so the
@@ -23,7 +20,7 @@ export function DashboardMain({ children }: { children: ReactNode }): ReactEleme
 
 export function DashboardFrame({ children }: { children: ReactNode }): ReactElement {
   return (
-    <div className={FRAME_WIDE_GAP_COLUMN_CLASS_NAME}>
+    <div className={FRAME_COLUMN_CLASS_NAME}>
       <h1 className="text-2xl font-semibold">{homeTitle}</h1>
       {children}
     </div>
@@ -31,8 +28,8 @@ export function DashboardFrame({ children }: { children: ReactNode }): ReactElem
 }
 
 // The empty status container of the dashboard's loading state and content (ES6): the handover checks (LD4) and
-// e2e/dashboard-status.ts read it. With one course on the page nothing announces into it any more (the #220
-// coordinator and its AN1 texts went with the course blocks, #525), so it has no children and no writer.
+// e2e/dashboard-status.ts read it. Nothing announces into it (the #220 coordinator and its AN1 texts went with the
+// course blocks, #525), so it has no children and no writer.
 export function DashboardStatus(): ReactElement {
   return <div id={DASHBOARD_STATUS_ID} role="status" aria-live="polite" className="sr-only" />;
 }

@@ -63,20 +63,13 @@ test("M1 lists one row per course in root order, each linking its course page be
   }
 });
 
-test("M2 the dashboard link Мои курсы and the sidebar item both open my courses (AC6)", async ({
+test("M2 the sidebar item Мои курсы opens my courses and keeps the focus (AC6)", async ({
   page,
 }) => {
-  await page.goto("/");
-  const dashboardLink = page.getByRole("main").getByRole("link", { name: myCoursesTitle });
-  await waitForHydration(dashboardLink, "dashboard hydrated");
-
-  await dashboardLink.click();
-  await expect(page.getByRole("heading", { level: 1, name: myCoursesTitle })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe(MY_COURSES_PATH);
-
   await page.goto("/");
   await waitForHydration(sidebarLink(page, myCoursesTitle), "dashboard hydrated");
   await sidebarLink(page, myCoursesTitle).click();
   await expect(page.getByRole("heading", { level: 1, name: myCoursesTitle })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(MY_COURSES_PATH);
   await expect(sidebarLink(page, myCoursesTitle)).toBeFocused();
 });

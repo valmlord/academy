@@ -5,24 +5,20 @@ import {
   learningTitle,
   moduleNavigationLabel,
   myCoursesTitle,
-  nextLessonHeading,
+  nextLessonTitle,
   noModuleLessonsMessage,
   noReadyLessonsMessage,
   openCourseLabel,
   programHeading,
   progressValueText,
-  startLessonLabel,
   stepTitle,
 } from "../lib/copy";
-import { lessonLineTitle } from "../lib/course/line-text";
 import type { CourseTree, LessonNode } from "../lib/course/read";
 import {
-  FIRST_RUN_PROGRESS,
-  findLesson,
   isLessonVisible,
   type LessonView,
-  toCourseProgram,
   toLessonView,
+  visibleLessonsOf,
 } from "../lib/course/view";
 import { countedCheckCount } from "../lib/progress/rules";
 import {
@@ -34,6 +30,7 @@ import {
 } from "../lib/routes";
 import { isSwitchOn } from "../playwright.config";
 import { fixtureCourse } from "./course";
+import { cardLink } from "./dashboard-page";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import {
   coursesMenuButton,
@@ -75,13 +72,9 @@ class FixtureRootSetupError extends Error {
 
 /** The first visible lesson of `course`, as the lesson page renders it. */
 function firstLessonOf(course: CourseTree): LessonView {
-  const [first] = toCourseProgram(course, FIRST_RUN_PROGRESS).modules.flatMap(
-    (module) => module.lessons,
-  );
+  const [first] = visibleLessonsOf(course);
   if (first === undefined) throw new FixtureRootSetupError(`a visible lesson in ${course.id}`);
-  const found = findLesson(course, first.id);
-  if (found === undefined) throw new FixtureRootSetupError(`${first.id} visible in ${course.id}`);
-  return toLessonView(course, found);
+  return toLessonView(course, first);
 }
 
 /** The visible lessons of `course` with a counted check, in course order. */
@@ -139,7 +132,7 @@ for (const width of [320, 375]) {
   });
 }
 
-test("D1 the dashboard shows the Card and the program of the first course with a next lesson, and no other course (dashboard AC2, Q1)", async ({
+test("D1 the dashboard shows the next lesson of the first course that has one, and the modules of every course (dashboard AC3, AC5)", async ({
   page,
 }) => {
   const cardCourse = COURSES.find((course) => countedLessonsOf(course).length > 0);
@@ -147,29 +140,30 @@ test("D1 the dashboard shows the Card and the program of the first course with a
   if (cardCourse === undefined || counted === undefined) {
     throw new FixtureRootSetupError("a course with a counted lesson");
   }
-  const program = toCourseProgram(cardCourse, FIRST_RUN_PROGRESS);
   await page.goto("/");
 
-  const card = page.getByRole("region", { name: nextLessonHeading, exact: true });
-  await expect(card.getByText(cardCourse.title, { exact: true })).toBeVisible();
-  await expect(card.getByText(counted.lesson.title, { exact: true })).toBeVisible();
-  await expect(card.getByRole("link", { name: startLessonLabel, exact: true })).toHaveAttribute(
+  await expect(cardLink(page)).toHaveText(nextLessonTitle(counted.lesson.title));
+  await expect(cardLink(page)).toHaveAttribute(
     "href",
     lessonPath(cardCourse.id, counted.lesson.id),
   );
+  // One bar: no fixture course has a project module, so there is no Card 2.
   await expect(page.locator("main").getByRole("progressbar")).toHaveAttribute(
     "aria-valuetext",
     progressValueText(0, countedLessonsOf(cardCourse).length),
   );
-  const programRegion = page.getByRole("region", { name: programHeading });
-  const titles = program.modules.flatMap((module) => module.lessons.map(lessonLineTitle));
-  const lines = programRegion.locator('a[data-slot="item"]');
-  await expect(lines).toHaveCount(titles.length);
-  for (const [index, title] of titles.entries()) {
-    await expect(lines.nth(index)).toContainText(title);
-  }
-  for (const other of COURSES.filter((course) => course !== cardCourse)) {
-    await expect(page.locator("main").getByText(other.title, { exact: true })).toHaveCount(0);
+  const program = page.getByRole("region", { name: programHeading, exact: true });
+  await expect(program.getByRole("heading", { level: 3 })).toHaveText(
+    COURSES.map((course) => course.title),
+  );
+  for (const course of COURSES) {
+    const rows = program
+      .getByRole("list", { name: course.title, exact: true })
+      .getByRole("listitem");
+    await expect(rows).toHaveCount(course.modules.length);
+    for (const [index, module] of course.modules.entries()) {
+      await expect(rows.nth(index)).toContainText(module.module.title);
+    }
   }
 });
 

@@ -16,7 +16,7 @@ import { trackLoadFailures, useOwnBucket } from "./fixtures";
 import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-sweep";
 import { pathOf, terminalLessons } from "./terminal-page";
 
-// Dashboard AC11, my courses AC7 and catalog AC10 in the all-done state: a fresh user who has completed every
+// Dashboard AC10, my courses AC7 and catalog AC8 in the all-done state: a fresh user who has completed every
 // counted lesson of every course in course/ (all-done-user.ts), one test per page. Each test writes its own user
 // into the stack's database, so only on a disposable stack; no other spec sees that user, so the tests may run in
 // parallel workers. The same user also opens a practice step whose checks never ran, so every check row shows its

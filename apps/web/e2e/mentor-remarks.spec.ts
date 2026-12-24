@@ -17,7 +17,7 @@ import { expectNoHorizontalScrollEverywhere, SWEEP_TIMEOUT_MS } from "./scroll-s
 import { shootElementInThemes, shotsRoot } from "./shots";
 import { BUG_HUNT_LESSON_ID, isAlwaysOpenPractice } from "./terminal-page";
 
-// The dashboard's mentor remarks section (design/pages/dashboard/acceptance.md AC2, AC10-AC12, F39, #741): its
+// The dashboard's mentor remarks section (design/pages/dashboard/acceptance.md AC1, AC9-AC11, F39, #741): its
 // rows, their names and deep links, the empty form, the cap, and the shots for the Design conformance section. The
 // attempts are written by SQL through DATABASE_URL, so only on a disposable stack. The expected texts are literals
 // from the acceptance notes' Copy table, not imports of copy constants, so the spec does not depend on the module

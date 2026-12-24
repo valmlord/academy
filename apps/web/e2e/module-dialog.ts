@@ -3,22 +3,26 @@ import { moduleNavigationLabel } from "../lib/copy";
 import { lessonPath, lessonStepPath } from "../lib/routes";
 import { waitForHydration } from "./fixtures";
 
-// The module dialog of the course page and of a step page's rail (reference-structure.md A764-4), shared by the specs
-// that open a lesson or read a lesson's dots from there. The dialog is a portal, so it is found by its role, not under main.
+// The module dialog of the course page, of the dashboard and of a step page's rail (reference-structure.md A764-4), shared
+// by the specs that open it. The dialog is a portal, so it is found by its role, not under main.
 
-/** The button of a module; its id is where `#<moduleId>` leads. */
+/** The button of a module on the course page; its id is where `#<moduleId>` leads. */
 export function moduleButton(page: Page, moduleId: string): Locator {
   return page.locator(`main button[id="${moduleId}-heading"]`);
 }
 
-/** Presses the module's button once it is hydrated and returns the open dialog. */
-export async function openModuleDialog(page: Page, moduleId: string): Promise<Locator> {
-  const button = moduleButton(page, moduleId);
-  await waitForHydration(button, `the button of module ${moduleId} hydrated`);
+/** Presses a module's button once it is hydrated and returns the open dialog. */
+export async function openDialogFrom(page: Page, button: Locator, what: string): Promise<Locator> {
+  await waitForHydration(button, `the button of ${what} hydrated`);
   await button.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog, `the dialog of module ${moduleId}`).toBeVisible();
+  await expect(dialog, `the dialog of ${what}`).toBeVisible();
   return dialog;
+}
+
+/** Opens the dialog of a module on the course page. */
+export function openModuleDialog(page: Page, moduleId: string): Promise<Locator> {
+  return openDialogFrom(page, moduleButton(page, moduleId), `module ${moduleId}`);
 }
 
 /** The module row of a step page's rail; of its two copies only the drawn one is in the accessibility tree. */
@@ -27,13 +31,8 @@ export function railModuleRow(page: Page): Locator {
 }
 
 /** Presses the module row once it is hydrated and returns the open dialog. */
-export async function openRailModuleDialog(page: Page): Promise<Locator> {
-  const row = railModuleRow(page);
-  await waitForHydration(row, "the rail's module row hydrated");
-  await row.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog, "the module dialog of the step page").toBeVisible();
-  return dialog;
+export function openRailModuleDialog(page: Page): Promise<Locator> {
+  return openDialogFrom(page, railModuleRow(page), "the rail's module row");
 }
 
 /** The link of a lesson's title in the dialog, to the bare lesson URL. */

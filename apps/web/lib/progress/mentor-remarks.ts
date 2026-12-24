@@ -13,7 +13,7 @@ import { type CheckKind, SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 // a course read now. The course trees decide which lessons qualify, with the rules the pages already use; the SQL
 // applies every other condition, the order and the cap, so at most MENTOR_REMARKS_SHOWN messages leave the database.
 
-/** F39.1 / AC12: as many rows as F18.3's list of recent attempts shows (A72-1). */
+/** F39.1 / dashboard AC11: as many rows as F18.3's list of recent attempts shows (A72-1). */
 export const MENTOR_REMARKS_SHOWN = 5;
 
 export interface RemarkCourse {
