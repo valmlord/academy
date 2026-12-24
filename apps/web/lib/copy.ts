@@ -671,3 +671,15 @@ export function railLessonStatusText(statusLabel: string): string {
 export const quizPassedMark = ", пройден";
 export const quizNotPassedMark = ", не пройден";
 export const practicePassedMark = ", пройдена";
+export const practiceNotPassedMark = ", не пройдена";
+
+// design/pages/dashboard/acceptance.md, Copy rows "program", "dialog" and "step dots": hidden text beside a dot, the
+// arrow, the project icon and the check icon of a passed module, and the lesson table's caption and columns.
+export const moduleNotStartedMark = ", не начат";
+export const moduleInProgressMark = ", в процессе";
+export const modulePassedMark = ", пройден";
+export const projectPrefix = "Проект ";
+export const nextLessonMark = `. ${nextLessonHeading}`;
+export const lessonsCaption = "Уроки";
+export const lessonNumberColumn = "#";
+export const lessonTitleColumn = "Название";

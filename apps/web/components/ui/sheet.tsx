@@ -34,6 +34,22 @@ const SIDE_CLASS_NAME = {
     "inset-y-0 right-0 border-l motion-safe:data-[state=closed]:slide-out-to-right motion-safe:data-[state=open]:slide-in-from-right",
 } as const;
 
+/** The close button of a Sheet and of a Dialog (ui/dialog.tsx), in the top right corner. */
+function SheetCloseButton({ size }: { size: "icon" | "icon-sm" }): React.JSX.Element {
+  return (
+    <SheetPrimitive.Close asChild>
+      <Button
+        variant="ghost"
+        size={size}
+        aria-label={closeLabel}
+        className="absolute top-3 right-3"
+      >
+        <XIcon />
+      </Button>
+    </SheetPrimitive.Close>
+  );
+}
+
 function SheetContent({
   className,
   children,
@@ -61,16 +77,7 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={closeLabel}
-            className="absolute top-3 right-3"
-          >
-            <XIcon />
-          </Button>
-        </SheetPrimitive.Close>
+        <SheetCloseButton size="icon" />
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
   );
@@ -99,4 +106,4 @@ function SheetTitle({
   );
 }
 
-export { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger };
+export { Sheet, SheetCloseButton, SheetContent, SheetHeader, SheetTitle, SheetTrigger };
