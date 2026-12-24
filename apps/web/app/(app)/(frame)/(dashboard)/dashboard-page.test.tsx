@@ -11,28 +11,34 @@ import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   allLessonsFinishedTitle,
   allLessonsPassedTitle,
-  continueLessonLabel,
   courseErrorTitle,
-  durationLabel,
+  courseProgressLabel,
+  homeTitle,
+  lessonInProgressLabel,
+  lessonNotStartedLabel,
+  lessonPassedLabel,
   mentorRemarksEmptyText,
   mentorRemarksErrorText,
   mentorRemarksHeading,
-  myCoursesTitle,
-  nextLessonHeading,
+  moduleInProgressMark,
+  moduleNotStartedMark,
+  modulePassedMark,
+  nextLessonTitle,
   noCountedLessonsInCourseMessage,
   noModuleLessonsMessage,
-  noPassedLessonsMessage,
   noReadyLessonsMessage,
-  passedLessonsLine,
+  openCourseLabel,
   programHeading,
   progressUnavailableCardNote,
-  progressUnavailableTitle,
+  projectLabel,
+  projectPrefix,
+  projectProgressLabel,
   retryLabel,
   rootErrorTitle,
-  startLessonLabel,
 } from "@/lib/copy";
 import { FIRST_RUN_PROGRESS } from "@/lib/course/view";
 import { READ_HOLD_COOKIE } from "@/lib/e2e-read-hold";
+import type { CheckMark, CheckMarksRead } from "@/lib/progress/check-marks";
 import {
   type MentorRemarksRead,
   type MentorRemarkView,
@@ -53,6 +59,8 @@ import {
 import { fsCalls, useCourseRoot } from "@/test/course-server-fake";
 import {
   mentorRemarksCalls,
+  NO_CHECK_MARKS,
+  useCheckMarks,
   useMentorRemarks,
   useStoredProgress,
 } from "@/test/progress-server-fake";
@@ -66,10 +74,9 @@ import { holdServerTree, resolveServerTree } from "@/test/server-tree";
 import DashboardLayout from "./layout";
 import DashboardPage from "./page";
 
-// The dashboard page over fixture roots, through the real every-course read (design/pages/dashboard, Q1): the Card
-// of the first readable course with a next lesson, that course's line and program; the course error when no listed
-// course reads; the empty state when no readable course has a visible lesson; the root error alone when the root
-// cannot be read.
+// The dashboard page over fixture roots, through the real every-course read (design/pages/dashboard): the cards of the
+// first readable course with a next lesson, then every listed course's modules; the course error when no listed course
+// reads; one line when no readable course has a visible lesson; the root error alone when the root cannot be read.
 
 const SESSION: SessionData = {
   user: { id: "user-1", email: "learner@example.com", name: "Learner" },
@@ -84,6 +91,7 @@ vi.mock(
   "@/lib/progress/server",
   async () => (await import("@/test/progress-server-fake")).progressServerFake,
 );
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),
@@ -123,10 +131,11 @@ afterEach(() => {
   takeAnyRetryFocus();
   vi.unstubAllEnvs();
   useStoredProgress(FIRST_RUN_PROGRESS);
+  useCheckMarks(NO_CHECK_MARKS);
   useMentorRemarks(NO_MENTOR_REMARKS);
 });
 
-/** List order: the theory-only course, then both fixture courses, each read. */
+/** List order: the theory-only course, then both fixture courses, each read; broken-course's module is a project. */
 function useThreeCourses(): void {
   makeBrokenCourseReadable(fixture);
   writeTheoryOnlyCourse(fixture, THEORY_COURSE_ID);
@@ -164,108 +173,156 @@ function tabOrder(main: HTMLElement): (string | null)[] {
   return Array.from(main.querySelectorAll("a[href], button")).map((element) => element.textContent);
 }
 
+/** Card 1 or the end card; its accessible name is its own heading. */
+function nextLessonCard(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('section[aria-labelledby="next-lesson-heading"]');
+}
+
+function shownNextLessonCard(): HTMLElement {
+  const card = nextLessonCard();
+  if (card === null) throw new Error("the dashboard shows neither Card 1 nor the end card");
+  return card;
+}
+
+/** The texts of every card's box, in order. */
+function cardTexts(container: HTMLElement): (string | null)[][] {
+  return Array.from(container.querySelectorAll('[data-slot="lead-card"]'), (box) =>
+    Array.from(box.querySelectorAll("p, h2"), (line) => line.textContent),
+  );
+}
+
+const SECOND_LESSON_LINK = nextLessonTitle("Second lesson");
+
 function program(main: HTMLElement): HTMLElement {
   return within(main).getByRole("region", { name: programHeading });
 }
 
+/** The program's module buttons by their names, the collapse button left out. */
+function moduleButtonNames(main: HTMLElement): (string | null)[] {
+  return Array.from(
+    program(main).querySelectorAll('button[aria-haspopup="dialog"]'),
+    (button) => button.textContent,
+  );
+}
+
+function barTexts(container: HTMLElement): (string | null)[][] {
+  return within(container)
+    .queryAllByRole("progressbar")
+    .map((bar) => [bar.getAttribute("aria-label"), bar.getAttribute("aria-valuetext")]);
+}
+
 describe("the dashboard page", () => {
-  it("shows the Card of the first readable course with a next lesson: course, lesson, first outcome, duration, Начать", async () => {
+  it("orders main as the cards, the program with every course and the remarks", async () => {
+    useThreeCourses();
+
+    const main = await renderDashboard();
+
+    const headings = within(main).getAllByRole("heading");
+    expect(headings.map((heading) => [heading.tagName, heading.textContent])).toEqual([
+      ["H1", homeTitle],
+      ["H2", nextLessonTitle("Broken lesson")],
+      ["H2", "Only module"],
+      ["H2", programHeading],
+      ["H3", THEORY_COURSE_TITLE],
+      ["H3", "Broken course"],
+      ["H3", "Fixture course"],
+      ["H2", mentorRemarksHeading],
+    ]);
+  });
+
+  it("shows the next lesson of the first course that has one as one link, with its module, outcome and the course's bar", async () => {
     useThreeCourses();
 
     await renderDashboard();
 
-    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
-    expect(card.getByText("Broken course")).toBeInTheDocument();
-    expect(card.getByText("Broken lesson")).toBeInTheDocument();
-    expect(card.getByText("Builds the broken artifact.")).toBeInTheDocument();
-    expect(card.getByText(durationLabel(10))).toBeInTheDocument();
-    expect(card.getByRole("link", { name: startLessonLabel })).toHaveAttribute(
+    const card = shownNextLessonCard();
+    expect(cardTexts(card)[0]).toEqual([
+      "Only module",
+      nextLessonTitle("Broken lesson"),
+      "Builds the broken artifact.",
+    ]);
+    const links = within(card).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      [nextLessonTitle("Broken lesson"), BROKEN_LESSON_PATH],
+    ]);
+    expect(barTexts(card)).toEqual([[courseProgressLabel, "0 из 1"]]);
+  });
+
+  it("shows a bar and the not-started status for the project of the card's course (PR)", async () => {
+    useThreeCourses();
+
+    const main = await renderDashboard();
+
+    expect(barTexts(main)).toEqual([
+      [courseProgressLabel, "0 из 1"],
+      [projectProgressLabel, "0 из 1"],
+    ]);
+    expect(cardTexts(main)[1]).toEqual([projectLabel, "Only module", lessonNotStartedLabel]);
+    expect(within(main).getByRole("link", { name: "Only module" })).toHaveAttribute(
       "href",
       BROKEN_LESSON_PATH,
     );
   });
 
-  it("shows the Card course alone: its line, Мои курсы and its program, and no other course (Q1)", async () => {
+  it("shows no project card for a course without a project module", async () => {
+    useCourseRoot(fixture.root);
+
+    const main = await renderDashboard();
+
+    expect(cardTexts(main)).toEqual([["Basics", SECOND_LESSON_LINK, "Builds the artifact."]]);
+    expect(barTexts(main)).toEqual([[courseProgressLabel, "0 из 1"]]);
+  });
+
+  it("keeps the place of a course that cannot be read, with its name and the course error", async () => {
+    useCourseRoot(fixture.root);
+
+    const main = await renderDashboard();
+
+    const [broken, readable] = within(program(main)).getAllByRole("heading", { level: 3 });
+    expect([broken?.textContent, readable?.textContent]).toEqual([
+      BROKEN_COURSE_ID,
+      "Fixture course",
+    ]);
+    expect(broken?.nextElementSibling).toHaveTextContent(courseErrorTitle);
+    expect(within(main).queryByRole("button", { name: retryLabel })).toBeNull();
+    expect(within(program(main)).getByText(noModuleLessonsMessage)).toBeInTheDocument();
+  });
+
+  it("orders main's Tab stops as the cards, the collapse button, then the module buttons in course order", async () => {
     useThreeCourses();
 
     const main = await renderDashboard();
 
-    expect(within(main).getByRole("progressbar")).toHaveAccessibleName(noPassedLessonsMessage);
-    expect(within(main).getByRole("link", { name: myCoursesTitle })).toHaveAttribute(
-      "href",
-      "/courses",
-    );
-    const modules = within(program(main)).getAllByRole("heading", { level: 3 });
-    expect(modules.map((heading) => heading.textContent)).toEqual(["00. Only module"]);
-    expect(main).not.toHaveTextContent("Fixture course");
-    expect(main).not.toHaveTextContent(THEORY_COURSE_TITLE);
-  });
-
-  it("marks the Card's lesson, and only it, in the program, and links every lesson line to its bare URL", async () => {
-    useCourseRoot(fixture.root);
-    makeBrokenCourseReadable(fixture);
-    rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
-
-    const main = await renderDashboard();
-
-    const lines = Array.from(program(main).querySelectorAll<HTMLElement>('a[data-slot="item"]'));
-    expect(lines.map((line) => line.getAttribute("href"))).toEqual([
-      `/courses/${FIXTURE_COURSE_ID}/lessons/first-lesson`,
-      SECOND_LESSON_PATH,
-    ]);
-    expect(lines.map((line) => line.textContent?.includes(nextLessonHeading))).toEqual([
-      false,
-      true,
-    ]);
-    expect(within(program(main)).getByText(noModuleLessonsMessage)).toBeInTheDocument();
-  });
-
-  it("shows no prerequisite note and no duration in the program", async () => {
-    useCourseRoot(fixture.root);
-
-    const main = await renderDashboard();
-
-    expect(program(main).querySelector("li p")).toBeNull();
-    expect(program(main)).not.toHaveTextContent(durationLabel(10));
-  });
-
-  it("orders main's links as the Card button, Мои курсы, then the lesson lines in course order", async () => {
-    useCourseRoot(fixture.root);
-
-    const main = await renderDashboard();
-
     expect(tabOrder(main)).toEqual([
-      startLessonLabel,
-      myCoursesTitle,
-      expect.stringContaining("01. First lesson"),
-      expect.stringContaining("02. Second lesson"),
+      nextLessonTitle("Broken lesson"),
+      "Only module",
+      programHeading,
+      "Reading",
+      expect.stringContaining("Only module"),
+      `Basics${moduleNotStartedMark}`,
     ]);
   });
 
-  it("shows no Card and the program of a course whose visible lessons are all uncounted", async () => {
+  it("shows one line in the cards' place and the program without states when no visible lesson is counted", async () => {
     rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
     writeTheoryOnlyCourse(fixture, THEORY_COURSE_ID);
     useCourseRoot(fixture.root);
 
     const main = await renderDashboard();
 
-    expect(screen.queryByRole("region", { name: nextLessonHeading })).toBeNull();
-    expect(main).toHaveTextContent(noCountedLessonsInCourseMessage);
-    expect(within(program(main)).getAllByRole("heading", { level: 3 })).toHaveLength(1);
+    expect(nextLessonCard()).toBeNull();
+    expect(within(main).getByText(noCountedLessonsInCourseMessage)).toBeInTheDocument();
+    expect(within(main).queryByRole("progressbar")).toBeNull();
+    expect(moduleButtonNames(main)).toEqual(["Reading"]);
   });
 
-  it("names the first readable course and links Мои курсы when no readable course has a visible lesson (AC7)", async () => {
+  it("shows only that no lesson is ready when no readable course has a visible one", async () => {
     useOnlyCourseWithoutLessons();
 
     const main = await renderDashboard();
 
-    expect(main).toHaveTextContent("Fixture course");
-    expect(main).toHaveTextContent(noReadyLessonsMessage);
-    expect(within(main).getByRole("link", { name: myCoursesTitle })).toHaveAttribute(
-      "href",
-      "/courses",
-    );
-    expect(screen.queryByRole("region", { name: programHeading })).toBeNull();
+    expect(main).toHaveTextContent(new RegExp(`^${homeTitle}${noReadyLessonsMessage}$`));
+    expect(tabOrder(main)).toEqual([]);
   });
 
   it("shows the course error alone when no listed course reads", async () => {
@@ -281,17 +338,16 @@ describe("the dashboard page", () => {
     expect(main.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("takes the Card from a readable course beside a failing one", async () => {
+  it("takes the cards from a readable course beside a failing one", async () => {
     makeBrokenCourseReadable(fixture);
     breakFixtureModule();
     useCourseRoot(fixture.root);
 
     const main = await renderDashboard();
 
-    expect(within(main).getByRole("link", { name: startLessonLabel })).toHaveAttribute(
-      "href",
-      BROKEN_LESSON_PATH,
-    );
+    expect(
+      within(main).getByRole("link", { name: nextLessonTitle("Broken lesson") }),
+    ).toHaveAttribute("href", BROKEN_LESSON_PATH);
     expect(within(main).queryByRole("button", { name: retryLabel })).toBeNull();
   });
 
@@ -305,7 +361,7 @@ describe("the dashboard page", () => {
         return fixture.root;
       },
     ],
-  ])("shows the static root error alone in the Card's place for %s", async (_label, root) => {
+  ])("shows the static root error alone in the cards' place for %s", async (_label, root) => {
     useCourseRoot(root());
 
     const main = await renderDashboard();
@@ -314,7 +370,7 @@ describe("the dashboard page", () => {
     expect(title).toHaveAttribute("id", "root-error-title");
     expect(title).toHaveAttribute("tabindex", "-1");
     expect(tabOrder(main)).toEqual([retryLabel]);
-    expect(screen.queryByRole("heading", { name: nextLessonHeading })).toBeNull();
+    expect(nextLessonCard()).toBeNull();
     expect(screen.queryByRole("region", { name: programHeading })).toBeNull();
     expect(main.querySelector('[role="alert"]')).toBeNull();
   });
@@ -381,55 +437,151 @@ describe("the dashboard page over stored progress", () => {
     useCourseRoot(fixture.root);
   });
 
-  it("names the Card's button continue and keeps the bare lesson URL when the lesson is started (AC3)", async () => {
+  it("opens the started lesson from Card 1 and marks its module as in progress", async () => {
     useStoredProgress(secondLessonRead("in-progress"));
 
     const main = await renderDashboard();
 
-    expect(within(main).getByRole("link", { name: continueLessonLabel })).toHaveAttribute(
+    expect(within(main).getByRole("link", { name: SECOND_LESSON_LINK })).toHaveAttribute(
       "href",
       SECOND_LESSON_PATH,
     );
+    expect(moduleButtonNames(main)).toEqual([`Basics${moduleInProgressMark}`]);
   });
 
-  it.each<[LessonProgressStatus, string]>([
-    ["completed", allLessonsPassedTitle],
-    ["not-passed", allLessonsFinishedTitle],
+  it.each<[LessonProgressStatus, string, string, string]>([
+    ["completed", allLessonsPassedTitle, "1 из 1", modulePassedMark],
+    ["not-passed", allLessonsFinishedTitle, "0 из 1", moduleInProgressMark],
   ])(
-    "shows the end Card and keeps the program when the only counted lesson is %s",
-    async (status, title) => {
+    "shows the end card, its one link to the course, and keeps the program when the only counted lesson is %s",
+    async (status, title, valueText, mark) => {
       useStoredProgress(secondLessonRead(status));
 
       const main = await renderDashboard();
 
-      expect(main).toHaveTextContent(title);
-      expect(within(program(main)).getAllByRole("heading", { level: 3 })).toHaveLength(2);
-      expect(program(main)).not.toHaveTextContent(nextLessonHeading);
+      const card = shownNextLessonCard();
+      expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent(title);
+      expect(within(card).getByText("Fixture course")).toBeInTheDocument();
+      const links = within(card).getAllByRole("link");
+      expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+        [openCourseLabel, `/courses/${FIXTURE_COURSE_ID}`],
+      ]);
+      expect(barTexts(card)).toEqual([[courseProgressLabel, valueText]]);
+      expect(moduleButtonNames(main)).toEqual([`Basics${mark}`]);
     },
   );
+});
 
-  it("counts the course line over counted lessons", async () => {
-    useStoredProgress(secondLessonRead("completed"));
+describe("the dashboard page over a project's stored progress", () => {
+  it.each<[LessonProgressStatus, string, string]>([
+    ["in-progress", lessonInProgressLabel, "0 из 1"],
+    ["not-passed", lessonInProgressLabel, "0 из 1"],
+    ["completed", lessonPassedLabel, "1 из 1"],
+  ])("gives the project of a %s lesson its status and bar", async (status, label, valueText) => {
+    rmSync(fixture.path(FIXTURE_COURSE_ID), { recursive: true });
+    makeBrokenCourseReadable(fixture);
+    useCourseRoot(fixture.root);
+    useStoredProgress({
+      kind: "read",
+      progress: new Map([[BROKEN_COURSE_ID, new Map([["broken-lesson", status]])]]),
+    });
 
     const main = await renderDashboard();
 
-    expect(within(main).getByRole("progressbar")).toHaveAccessibleName(passedLessonsLine(1, 1));
+    expect(cardTexts(main)[1]).toEqual([projectLabel, "Only module", label]);
+    expect(barTexts(main)).toContainEqual([projectProgressLabel, valueText]);
   });
 
-  it("shows the first counted lesson with a note and Прогресс недоступен when progress cannot be read (ES3)", async () => {
+  it("shows the first lesson with a note, and no bar, status or module state, when progress cannot be read (PU)", async () => {
+    useThreeCourses();
     useStoredProgress({ kind: "failed" });
 
     const main = await renderDashboard();
 
-    const card = within(screen.getByRole("region", { name: nextLessonHeading }));
-    expect(card.getByText(progressUnavailableCardNote)).toBeInTheDocument();
-    expect(card.getByRole("link", { name: startLessonLabel })).toHaveAttribute(
+    expect(cardTexts(main)).toEqual([
+      ["Only module", nextLessonTitle("Broken lesson"), progressUnavailableCardNote],
+      [projectLabel, "Only module"],
+    ]);
+    expect(within(shownNextLessonCard()).getByRole("link")).toHaveAttribute(
       "href",
-      SECOND_LESSON_PATH,
+      BROKEN_LESSON_PATH,
     );
-    expect(within(main).getByText(progressUnavailableTitle)).toBeInTheDocument();
     expect(within(main).queryByRole("progressbar")).toBeNull();
-    expect(program(main)).not.toHaveTextContent(nextLessonHeading);
+    expect(moduleButtonNames(main)).toEqual(["Reading", `${projectPrefix}Only module`, "Basics"]);
+  });
+});
+
+/** The learner's marks of second-lesson's checks. */
+function secondLessonMarks(marks: CheckMark[]): CheckMarksRead {
+  return {
+    kind: "read",
+    marks: new Map([[FIXTURE_COURSE_ID, new Map([["second-lesson", marks]])]]),
+  };
+}
+
+const QUIZ_CLOSED = secondLessonMarks([
+  { checkId: "quiz-check", checkKind: "quiz", mark: "closed" },
+]);
+
+describe("the step dots of the dashboard's module dialogs", () => {
+  beforeEach(() => {
+    useCourseRoot(fixture.root);
+  });
+
+  function openBasics(main: HTMLElement): HTMLElement {
+    fireEvent.click(within(main).getByRole("button", { name: /^Basics/ }));
+    return screen.getByRole("dialog");
+  }
+
+  it("shows a passed practice from the learner's check marks (PM)", async () => {
+    useStoredProgress(secondLessonRead("in-progress"));
+    useCheckMarks(
+      secondLessonMarks([{ checkId: "run-check", checkKind: "command", mark: "passed" }]),
+    );
+
+    const dialog = openBasics(await renderDashboard());
+
+    expect(within(dialog).getByRole("link", { name: "Практика, пройдена" })).toHaveAttribute(
+      "href",
+      `${SECOND_LESSON_PATH}/practice`,
+    );
+  });
+
+  it("shows a closed exam as not passed (PX)", async () => {
+    // One question over the ordinary quiz's twelve (quizModeOf).
+    const question = (index: number): string => `  - id: question-${index}
+    type: single
+    prompt: Which option is right?
+    options:
+      - { id: a, text: Option A }
+      - { id: b, text: Option B }
+    correct: [a]
+    explanation: A is right.
+`;
+    fixture.write(
+      `${FIXTURE_COURSE_ID}/00-basics/02-second/quiz.yaml`,
+      `version: 1\nquestions:\n${Array.from({ length: 13 }, (_, index) => question(index)).join("")}`,
+    );
+    useCheckMarks(QUIZ_CLOSED);
+
+    const dialog = openBasics(await renderDashboard());
+
+    expect(within(dialog).getByRole("link", { name: "Квиз, не пройден" })).toBeInTheDocument();
+  });
+
+  it("leaves the dots empty and the rest of the page as usual when the marks cannot be read", async () => {
+    useCheckMarks({ kind: "failed" });
+
+    const main = await renderDashboard();
+
+    expect(barTexts(main)).toEqual([[courseProgressLabel, "0 из 1"]]);
+    const names = within(openBasics(main)).getAllByRole("link");
+    expect(names.map((link) => link.textContent)).toEqual([
+      "First lesson",
+      "Second lesson. Следующий урок",
+      "Квиз",
+      "Практика",
+    ]);
   });
 });
 
@@ -515,7 +667,7 @@ describe("mentor remarks (F39, #741)", () => {
     const note = within(section).getByText(mentorRemarksErrorText).closest("p");
     expect(note?.querySelector('[data-status="info"]')).not.toBeNull();
     expect(section.querySelector("ul")).toBeNull();
-    expect(screen.getByRole("region", { name: nextLessonHeading })).toBeInTheDocument();
+    expect(nextLessonCard()).not.toBeNull();
     expect(within(main).getByRole("progressbar")).toBeInTheDocument();
     expect(within(program(main)).getAllByRole("heading", { level: 3 })).toHaveLength(2);
     expect(
@@ -566,24 +718,23 @@ describe("mentor remarks (F39, #741)", () => {
     ]);
   });
 
-  it("puts the remark links right after the last lesson line in the Tab order (AC10)", async () => {
+  it("puts the remark links right after the last module button in the Tab order (AC10)", async () => {
     useCourseRoot(fixture.root);
     useMentorRemarks(TWO_REMARKS);
 
     const main = await renderDashboard();
 
     expect(tabOrder(main)).toEqual([
-      startLessonLabel,
-      myCoursesTitle,
-      expect.stringContaining("01. First lesson"),
-      expect.stringContaining("02. Second lesson"),
+      SECOND_LESSON_LINK,
+      programHeading,
+      `Basics${moduleNotStartedMark}`,
       expect.stringContaining(PASSED_REMARK.excerpt),
       expect.stringContaining(FAILED_REMARK.excerpt),
     ]);
   });
 
   it.each<[string, ProgressRead]>([
-    ["the end Card", secondLessonRead("completed")],
+    ["the end card", secondLessonRead("completed")],
     ["the progress error", { kind: "failed" }],
   ])("renders the section beside %s", async (_form, progress) => {
     rmSync(fixture.path(BROKEN_COURSE_ID), { recursive: true });
@@ -632,7 +783,7 @@ describe("the dashboard retry (AC8)", () => {
     await releaseRetryAnswer();
 
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 2, name: nextLessonHeading }),
+      screen.getByRole("heading", { level: 2, name: SECOND_LESSON_LINK }),
     );
   });
 
@@ -648,7 +799,7 @@ describe("the dashboard retry (AC8)", () => {
     await pressRetry(main);
     await releaseRetryAnswer();
 
-    expect(screen.queryByRole("region", { name: nextLessonHeading })).toBeNull();
+    expect(nextLessonCard()).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("main"));
   });
 
@@ -696,7 +847,7 @@ describe("the dashboard layout around the page's loading state and content (#309
 
     await reveal();
 
-    await screen.findByRole("link", { name: startLessonLabel });
+    await screen.findByRole("link", { name: nextLessonTitle("Broken lesson") });
     expect(screen.getByRole("main")).toBe(main);
     expect(document.activeElement).toBe(main);
     expect(main.querySelector("#dashboard-status")).toBe(status);

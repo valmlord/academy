@@ -1,14 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
-  continueLessonLabel,
   lessonInProgressLabel,
   moduleNavigationLabel,
-  nextLessonHeading,
   quizPassedMark,
   railLessonStatusText,
-  startLessonLabel,
   stepLinkLabels,
 } from "../lib/copy";
+import { visibleLessonsOf } from "../lib/course/view";
 import { hasStep } from "../lib/lesson-steps/steps";
 import { lessonPath, lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
@@ -20,10 +18,11 @@ import {
   statusLine,
   waitUntilRunnable,
 } from "./check-run-page";
-import { type RepoLesson, repoCatalog, repoLessons } from "./course";
+import { type RepoLesson, repoCatalog, repoCourse, repoLessons } from "./course";
+import { cardLink, cardSection, dashboardModuleButton } from "./dashboard-page";
 import { createConfirmedUser, useOwnBucket, waitForHydration } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem } from "./frame";
-import { dialogLessonLink, openModuleDialog } from "./module-dialog";
+import { dialogLessonLink, openDialogFrom, openModuleDialog } from "./module-dialog";
 import { passQuiz } from "./quiz-pass";
 import { escapeRegExp } from "./running-status";
 import { terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
@@ -43,6 +42,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const { checkRun } = await terminalLessons();
 const catalog = await repoCatalog();
+const course = await repoCourse();
 const lessons = await repoLessons();
 const inProgressRailText = new RegExp(escapeRegExp(railLessonStatusText(lessonInProgressLabel)));
 // How long the out-of-band change is left to show without a run end: the page must keep its old rail meanwhile.
@@ -61,16 +61,14 @@ function hasReloadMarker(page: Page): Promise<boolean> {
 
 /** The rail's name of `lesson`: its number and title. */
 function railNameOf(lesson: RepoLesson): string {
-  const row = catalog.modules
-    .flatMap((module) => module.lessons)
-    .find((candidate) => candidate.id === lesson.view.id);
-  if (row === undefined) {
-    throw new Error(`lesson ${lesson.view.id} is not in the catalog of ${catalog.id}`);
+  const found = visibleLessonsOf(course).find(({ node }) => node.lesson.id === lesson.view.id);
+  if (found === undefined) {
+    throw new Error(`lesson ${lesson.view.id} is not a visible lesson of ${course.id}`);
   }
-  return `${row.number}. ${row.title}`;
+  return `${found.node.number}. ${found.node.lesson.title}`;
 }
 
-/** The dot link of `lesson`'s quiz in the open module dialog of the course page. */
+/** The dot link of `lesson`'s quiz in the open module dialog. */
 function quizDotLink(dialog: Locator, lesson: RepoLesson): Locator {
   return dialog.locator(
     `a[href="${lessonStepPath(lesson.view.courseId, lesson.view.id, "quiz")}"]`,
@@ -84,11 +82,10 @@ function railLinkOf(page: Page, lesson: RepoLesson): Locator {
     .getByRole("link", { name: new RegExp(`^${escapeRegExp(railNameOf(lesson))}`) });
 }
 
-/** The lesson the Card's start link opens, checked against what this test relies on. */
+/** The lesson Card 1's link opens, checked against what this test relies on. */
 function cardLesson(href: string | null): RepoLesson {
   const found = lessons.find((lesson) => lessonPath(lesson.view.courseId, lesson.view.id) === href);
-  if (found === undefined)
-    throw new Error(`the Card's start link ${href} names no visible repo lesson`);
+  if (found === undefined) throw new Error(`the Card's link ${href} names no visible repo lesson`);
   if (found.view.id === checkRun.view.id) {
     throw new Error(
       `the Card names the check-run lesson ${checkRun.view.id}; the test needs another lesson`,
@@ -112,16 +109,12 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   // The end text of the run below counts the check-run lesson's passed quiz.
   await passQuiz(user.email, checkRun);
   trackAttaches(page);
-  const card = page.getByRole("region", { name: nextLessonHeading });
+  const card = cardSection(page);
   const catalogHeading = page.getByRole("heading", { level: 1, name: catalog.title });
 
   await page.goto("/");
   await expect(card).toBeVisible();
-  const startLink = card.getByRole("link", { name: startLessonLabel, exact: true });
-  if ((await startLink.count()) !== 1) {
-    throw new Error(`the Card of a fresh user has no single "${startLessonLabel}" link`);
-  }
-  const lesson = cardLesson(await startLink.getAttribute("href"));
+  const lesson = cardLesson(await cardLink(page).getAttribute("href"));
   await waitForHydration(coursesMenuButton(page), "the courses menu hydrated");
   await setReloadMarker(page);
 
@@ -183,12 +176,16 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
 
   await page.goBack();
   await expect(card).toBeVisible({ timeout: ACTION_TIMEOUT_MS });
+  // Card 1 looks the same for a lesson not started and one in progress, so L's dot tells the server's state.
+  const dashboardButton = dashboardModuleButton(
+    page,
+    lesson.view.courseTitle,
+    lesson.view.module.title,
+  );
+  await openDialogFrom(page, dashboardButton, `module ${lesson.view.module.id} on the dashboard`);
   await expect
-    .soft(
-      card.getByRole("link", { name: continueLessonLabel, exact: true }),
-      "dashboard: Card continues L after Back",
-    )
-    .toHaveAttribute("href", lessonPath(lesson.view.courseId, lesson.view.id), {
+    .soft(quizDotLink(dialog, lesson), "dashboard: L's quiz passed after Back")
+    .toHaveAccessibleName(`${stepLinkLabels.quiz}${quizPassedMark}`, {
       timeout: ACTION_TIMEOUT_MS,
     });
   expect.soft(await hasReloadMarker(page), "dashboard: no document reload").toBe(true);

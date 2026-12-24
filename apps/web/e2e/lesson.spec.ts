@@ -20,7 +20,6 @@ import {
   lessonRegionHeading,
   lessonTabsLabel,
   moduleNavigationLabel,
-  nextLessonHeading,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
@@ -29,7 +28,6 @@ import {
   signInAgainLabel,
   splitHandleLabel,
   splitHandleTooltip,
-  startLessonLabel,
   stepNextLabel,
   stepTitle,
   tableOfContentsHeading,
@@ -42,6 +40,7 @@ import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
 import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoDashboard, repoLessons } from "./course";
+import { cardLink, cardSection } from "./dashboard-page";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
 import {
   credentials,
@@ -213,8 +212,8 @@ test("E-nv3-dashboard: Back to the skip link's entry on / shows the dashboard by
 }) => {
   const { next } = await repoDashboard();
   if (next === null) throw new Error("the repo course needs a next lesson for the Card");
-  const card = page.getByRole("region", { name: nextLessonHeading });
-  const start = card.getByRole("link", { name: startLessonLabel });
+  const card = cardSection(page);
+  const start = cardLink(page);
   const lessonHeading = page.getByRole("heading", { level: 1, name: next.title });
 
   await page.goto("/");

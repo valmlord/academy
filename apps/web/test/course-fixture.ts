@@ -161,7 +161,7 @@ lessons:
 `,
   "broken-course/00-only/01-lesson/lesson.yaml": `id: broken-lesson
 title: Broken lesson
-type: artifact
+type: project
 outcomes:
   - Builds the broken artifact.
 estimatedMinutes: 10

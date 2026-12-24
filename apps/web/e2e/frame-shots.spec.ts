@@ -10,15 +10,14 @@ import {
   deleteAccountLabel,
   homeTitle,
   learningTitle,
-  lessonNotStartedLabel,
   myCoursesTitle,
-  nextLessonHeading,
   programHeading,
 } from "../lib/copy";
 import { courseElementId } from "../lib/course/element-id";
 import { ACCOUNT_PATH, catalogPath, MY_COURSES_PATH } from "../lib/routes";
 import { STORAGE_STATE } from "../playwright.config";
 import { repoCourse } from "./course";
+import { cardSection } from "./dashboard-page";
 import { credentials, trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { coursesMenuButton, menuButton, menuDialog, sidebar } from "./frame";
 import { storeTheme, type Theme } from "./theme";
@@ -83,19 +82,8 @@ function appMain(page: Page): Locator {
   return page.locator("main");
 }
 
-function appCard(page: Page): Locator {
-  return page.getByRole("region", { name: nextLessonHeading, exact: true });
-}
-
 function firstModuleButton(page: Page): Locator {
   return appMain(page).locator('button[aria-haspopup="dialog"]').first();
-}
-
-function appFirstLessonLink(page: Page): Locator {
-  return appMain(page)
-    .locator("li > a")
-    .filter({ has: page.locator("svg[data-status]") })
-    .first();
 }
 
 // The other nav row is the my-courses link, except on the page it opens, where that link is the current row.
@@ -182,88 +170,45 @@ function rowsOf(slug: Slug): MeasureRow[] {
       hasGapToNext: true,
     },
     {
-      name: "dashboard Card",
-      // The styled Card, not the section region around it, whose box has no border, padding or background.
-      app: (page) => appCard(page).locator('[data-slot="card"]').first(),
-      proto: (page) => shown(page, "section.card"),
+      name: "Card 1",
+      app: (page) => cardSection(page).locator('[data-slot="lead-card"]'),
+      proto: (page) => shown(page, ".lead-card"),
       slugs: ["dashboard"],
     },
     {
-      name: "Card lesson title",
-      app: (page) => appCard(page).locator("p").nth(0),
-      proto: (page) => shown(page, ".next-lesson-title"),
+      name: "Card 1 h2",
+      app: (page) => cardSection(page).locator("h2"),
+      proto: (page) => shown(page, ".lead-card-text > h2"),
       slugs: ["dashboard"],
     },
     {
-      name: "Card outcome",
-      app: (page) => appCard(page).locator("p").nth(1),
-      proto: (page) => shown(page, ".next-lesson > p.muted"),
+      name: "Card 1 outcome",
+      app: (page) => cardSection(page).locator("p").nth(1),
+      proto: (page) => shown(page, ".lead-card-text > p.muted"),
       slugs: ["dashboard"],
     },
     {
-      name: "Card button",
-      app: (page) => appCard(page).getByRole("link").first(),
-      proto: (page) => shown(page, ".card-footer .button"),
+      name: "Card 1 bar",
+      app: (page) => cardSection(page).getByRole("progressbar"),
+      proto: (page) => shown(page, ".lead > .progress"),
       slugs: ["dashboard"],
     },
     {
       name: "course line text",
       app: (page) => page.locator(`#${courseElementId(course.id, "line")}`).first(),
       proto: (page) => shown(page, ".course-line > p"),
+      slugs: ["my-courses", "catalog"],
     },
     {
       name: "course bar",
       app: (page) => appMain(page).getByRole("progressbar").first(),
       proto: (page) => shown(page, ".course-line .progress"),
+      slugs: ["my-courses", "catalog"],
     },
     {
-      name: "program h2",
-      app: (page) => page.getByRole("heading", { name: programHeading, exact: true }),
-      proto: (page) => shown(page, "#program-heading"),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "module h3",
+      name: "group h3",
       app: (page) => appMain(page).locator("h3").first(),
-      proto: (page) => shown(page, ".program-module h3"),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "module line",
-      app: (page) => appMain(page).locator('p:has(+ span[aria-hidden="true"])').first(),
-      proto: (page) => shown(page, ".module-line p"),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "module bar",
-      app: (page) => appMain(page).locator('p + span[aria-hidden="true"]').first(),
-      proto: (page) => shown(page, ".module-line .progress"),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "lesson line",
-      app: appFirstLessonLink,
-      proto: (page) => shown(page, "a.lesson-line"),
-      slugs: ["dashboard"],
-      hasGapToNext: true,
-    },
-    {
-      name: "status icon",
-      app: (page) => appFirstLessonLink(page).locator("svg[data-status]").first(),
-      proto: (page) => shown(page, "a.lesson-line").locator(".status-icon").first(),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "next badge",
-      app: (page) =>
-        appMain(page).locator("a").getByText(nextLessonHeading, { exact: true }).first(),
-      proto: (page) => shown(page, ".lesson-line .badge"),
-      slugs: ["dashboard"],
-    },
-    {
-      name: "status label",
-      app: (page) => appFirstLessonLink(page).getByText(lessonNotStartedLabel, { exact: true }),
-      proto: (page) => shown(page, ".lesson-status"),
+      proto: (page) => shown(page, ".program-group > h3"),
       slugs: ["dashboard"],
     },
     {
@@ -292,28 +237,28 @@ function rowsOf(slug: Slug): MeasureRow[] {
     },
     {
       name: "program block",
-      app: (page) => appMain(page).locator("section").first(),
+      app: (page) => appMain(page).locator('section[aria-labelledby="program-heading"]'),
       proto: (page) => shown(page, "section.program"),
-      slugs: ["catalog"],
+      slugs: ["dashboard", "catalog"],
       hasGapToNext: true,
     },
     {
       name: "program button",
       app: (page) => appMain(page).getByRole("button", { name: programHeading, exact: true }),
       proto: (page) => shown(page, ".program-trigger"),
-      slugs: ["catalog"],
+      slugs: ["dashboard", "catalog"],
     },
     {
       name: "module row",
       app: firstModuleButton,
       proto: (page) => shown(page, "button.module-row"),
-      slugs: ["catalog"],
+      slugs: ["dashboard", "catalog"],
     },
     {
       name: "module dot",
       app: (page) => firstModuleButton(page).locator("[data-dot]"),
       proto: (page) => shown(page, "button.module-row .dot"),
-      slugs: ["catalog"],
+      slugs: ["dashboard", "catalog"],
     },
   ];
 }
@@ -366,7 +311,7 @@ type Box = Record<string, string | number>;
 /**
  * The computed styles and box of the first element `locator` matches, or null when the page has none (a content
  * state without that element, which the tester reads as "data"). `gapToNext` walks up from the element to the
- * first ancestor-or-self with a shown following sibling, so a lesson link inside its li measures to the next li.
+ * first ancestor-or-self with a shown following sibling.
  */
 async function measure(locator: Locator, hasGapToNext: boolean): Promise<Box | null> {
   if ((await locator.count()) === 0) return null;

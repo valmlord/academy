@@ -1,10 +1,11 @@
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { brandName, nextLessonHeading } from "../lib/copy";
-import { FIRST_RUN_PROGRESS, toCourseProgram } from "../lib/course/view";
+import { brandName } from "../lib/copy";
+import { visibleLessonsOf } from "../lib/course/view";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { fixtureCourse } from "./course";
+import { cardSection } from "./dashboard-page";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { holdDashboardRead, LOADING_STATE_HOLD_MS } from "./held-navigation";
 import { storeTheme } from "./theme";
@@ -31,9 +32,7 @@ test.skip(
 );
 
 const stub = await fixtureCourse("zz-stub-course");
-const [stubLesson] = toCourseProgram(stub, FIRST_RUN_PROGRESS).modules.flatMap(
-  (module) => module.lessons,
-);
+const stubLesson = visibleLessonsOf(stub)[0]?.node.lesson;
 if (stubLesson === undefined)
   throw new Error(`the fixture course ${stub.id} needs a visible lesson`);
 
@@ -48,8 +47,8 @@ const PAGES: ShotPage[] = [
     slug: "dashboard",
     url: "/",
     revealed: {
-      locator: (page) => page.getByRole("region", { name: nextLessonHeading, exact: true }),
-      what: "the next-lesson Card before the shot (absent while loading, on a root read error, or when no course has a next lesson)",
+      locator: cardSection,
+      what: "Card 1 or the end card before the shot (absent while loading, on a read error, or when no course counts a lesson)",
     },
   },
   { slug: "my-courses", url: MY_COURSES_PATH },

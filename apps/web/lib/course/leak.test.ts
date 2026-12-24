@@ -56,18 +56,27 @@ interface Scan {
   failingCourseIds: string[];
 }
 
-// Every check of the course with both marks, so the module views see a match for each check.
-function everyMark(tree: CourseTree): CheckMarksRead {
-  const lessons = tree.modules
-    .flatMap((module) => module.lessons)
-    .map(({ lesson }): [string, CheckMark[]] => [
-      lesson.id,
-      lesson.checks.flatMap((check): CheckMark[] => [
-        { checkId: check.id, checkKind: check.kind, mark: "passed" },
-        { checkId: check.id, checkKind: check.kind, mark: "closed" },
-      ]),
-    ]);
-  return { kind: "read", marks: new Map([[tree.id, new Map(lessons)]]) };
+// Every check of the courses with both marks, so the module views see a match for each check.
+function everyMark(trees: readonly CourseTree[]): CheckMarksRead {
+  const courses = trees.map((tree) => {
+    const lessons = tree.modules
+      .flatMap((module) => module.lessons)
+      .map(({ lesson }): [string, CheckMark[]] => [
+        lesson.id,
+        lesson.checks.flatMap((check): CheckMark[] => [
+          { checkId: check.id, checkKind: check.kind, mark: "passed" },
+          { checkId: check.id, checkKind: check.kind, mark: "closed" },
+        ]),
+      ]);
+    return [tree.id, new Map(lessons)] as const;
+  });
+  return { kind: "read", marks: new Map(courses) };
+}
+
+function everyLessonDir(trees: readonly CourseTree[]): ReadonlySet<string> {
+  return new Set(
+    trees.flatMap((tree) => tree.modules.flatMap((module) => module.lessons.map(({ dir }) => dir))),
+  );
 }
 
 async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
@@ -88,7 +97,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     views.push(
       toCourseProgram(tree, FIRST_RUN_PROGRESS),
       toDashboardView(tree, NO_LESSON_STATUSES),
-      toModuleViews(tree, FIRST_RUN_PROGRESS, everyMark(tree), new Set()),
+      toModuleViews(tree, FIRST_RUN_PROGRESS, everyMark([tree]), new Set()),
     );
     for (const module of tree.modules) {
       for (const node of module.lessons) {
@@ -101,7 +110,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     }
   }
   views.push(
-    toDashboardHome(every.courses, FIRST_RUN_PROGRESS),
+    toDashboardHome(every.courses, FIRST_RUN_PROGRESS, everyMark(trees), everyLessonDir(trees)),
     toMyCourseRows(every.courses, FIRST_RUN_PROGRESS),
   );
   return {
