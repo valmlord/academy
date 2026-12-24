@@ -109,7 +109,7 @@ questions:
       каталог по-прежнему отправляют целиком, так что токенов меньше не станет. Если отправить
       каталог один раз, на следующих вопросах модель его не увидит: по умолчанию API не помнит
       прошлых запросов.
-      Источник: Claude API, Working with messages.
+      Источник: Claude API, Using the Messages API.
 
   - id: ccd-ground-look-up-two
     type: multiple
