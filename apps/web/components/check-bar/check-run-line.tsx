@@ -9,7 +9,7 @@ import { openQuizLabel, reconnectLabel } from "@/lib/copy";
 import { focusRunButton, RUN_CHECKS_SELECTOR, useCheckRun } from "./check-run-context";
 
 // The top of the output tab (design/pages/lesson-practice/prototype.html): why no run can start, then what the last
-// one did. Not a live region: check-bar-panel.tsx speaks the same text from one that is always in the page.
+// one did. Not a live region: check-run-provider.tsx speaks the same text from one that is always in the page.
 
 export function CheckRunLine(): ReactElement | null {
   const run = useCheckRun();

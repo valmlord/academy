@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactElement, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
 import { RUN_CHECKS_SELECTOR } from "@/components/check-bar/check-run-context";
+import { CheckRunProvider } from "@/components/check-bar/check-run-provider";
 import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
@@ -73,7 +73,7 @@ import {
 } from "./lesson-panels";
 import { LessonTabs } from "./lesson-tabs";
 
-// CT (#409): the output tab in the real lesson layout, inside a real CheckBarPanel (over a real machine, with fake
+// CT (#409): the output tab in the real lesson layout, inside a real CheckRunProvider (over a real machine, with fake
 // server actions and streams) beside the real tool strip. The tab's name and its running icon follow the run's view,
 // and a started run opens the tab.
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
@@ -191,7 +191,7 @@ function renderPage({
   };
   const tree = (isTabShown: boolean, read = initial, id = readId): ReactElement => (
     <LessonLayout initialCheckState={read}>
-      <CheckBarPanel
+      <CheckRunProvider
         actions={actions}
         openStream={openStream}
         initial={read}
@@ -213,7 +213,7 @@ function renderPage({
         </section>
         <Strip hasEnvironment={false} />
         <RunningEnvironment />
-      </CheckBarPanel>
+      </CheckRunProvider>
     </LessonLayout>
   );
   const view =

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
+import { CheckRunProvider } from "@/components/check-bar/check-run-provider";
 import { EnvironmentPanel } from "@/components/environment/environment-panel";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import {
@@ -39,7 +39,7 @@ function withCheckRun(
   openStream: OpenCheckStream = () => ({ close: () => undefined }),
 ): ReactElement {
   return (
-    <CheckBarPanel
+    <CheckRunProvider
       actions={{
         readCheckState: () => new Promise(() => undefined),
         startCheck: () => new Promise(() => undefined),
@@ -53,7 +53,7 @@ function withCheckRun(
       refreshPage={() => undefined}
     >
       {children}
-    </CheckBarPanel>
+    </CheckRunProvider>
   );
 }
 

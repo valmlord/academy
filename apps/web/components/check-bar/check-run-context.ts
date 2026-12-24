@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { CheckBarDisplay, StatusLine } from "@/lib/check-bar/status-line";
 
 // The check run as the page's parts show it: the tool strip has the button with its reason, the output tab the line
-// with its controls. One provider (check-bar-panel.tsx) holds the machine.
+// with its controls. One provider (check-run-provider.tsx) holds the machine.
 
 export interface CheckRun {
   display: CheckBarDisplay;

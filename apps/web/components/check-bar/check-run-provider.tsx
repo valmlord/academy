@@ -35,7 +35,7 @@ const mountedReadIds = new Set<string>();
 
 const CHECK_STATUS_ID = "check-status";
 
-export interface CheckBarPanelProps {
+export interface CheckRunProviderProps {
   actions: CheckBarActions;
   openStream: OpenCheckStream;
   /** The check-state read the page was rendered with (page.tsx, on the server). */
@@ -57,7 +57,7 @@ export interface CheckBarPanelProps {
   children: ReactNode;
 }
 
-export function CheckBarPanel({
+export function CheckRunProvider({
   actions,
   openStream,
   initial,
@@ -67,7 +67,7 @@ export function CheckBarPanel({
   quizHref,
   refreshPage,
   children,
-}: CheckBarPanelProps): ReactElement {
+}: CheckRunProviderProps): ReactElement {
   // The first render's read only: a refresh of the page (such as the lesson text's retry or this
   // bar's own at a run's end) renders a new read, but the machine is the live source after load and
   // is not mounted again.

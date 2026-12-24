@@ -50,7 +50,7 @@ import {
 import { CheckRunParts, lessonLayoutValue } from "@/test/practice-workspace";
 import { Deferred, settle } from "@/test/terminal-machine";
 import { Notifications } from "../notifications";
-import { CheckBarPanel } from "./check-bar-panel";
+import { CheckRunProvider } from "./check-run-provider";
 
 // CB (#416): the check run and the two places that show it, over a real CheckBarMachine and StatusTextGap, with fake
 // server actions and a fake stream opener; the layout context is a plain value. The machine module is
@@ -205,7 +205,7 @@ function renderBar({
   const tree = (props: BarProps): ReactElement => {
     const bar = (
       <LessonLayoutContext value={props.layout}>
-        <CheckBarPanel
+        <CheckRunProvider
           actions={actions}
           openStream={openStream}
           initial={props.initial}
@@ -216,7 +216,7 @@ function renderBar({
           refreshPage={props.refreshPage}
         >
           <CheckRunParts />
-        </CheckBarPanel>
+        </CheckRunProvider>
       </LessonLayoutContext>
     );
     const page = withNotifications ? (
@@ -360,10 +360,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("CheckBarPanel", () => {
+describe("CheckRunProvider", () => {
   it("CB1 renders the nothing-to-run text and its reason in the server HTML (B2, AC21)", () => {
     const html = renderToString(
-      <CheckBarPanel
+      <CheckRunProvider
         actions={{ readCheckState: vi.fn(), startCheck: vi.fn() }}
         openStream={vi.fn()}
         initial={stateResult(closedState())}
@@ -374,7 +374,7 @@ describe("CheckBarPanel", () => {
         refreshPage={vi.fn()}
       >
         <CheckRunParts />
-      </CheckBarPanel>,
+      </CheckRunProvider>,
     );
 
     const page = document.createElement("div");
@@ -1155,7 +1155,7 @@ describe("CheckBarPanel", () => {
   });
 });
 
-describe("CheckBarPanel with only the quiz left (#782)", () => {
+describe("CheckRunProvider with only the quiz left (#782)", () => {
   function quizLink(): HTMLElement | null {
     return screen.queryByRole("link", { name: openQuizLabel });
   }
@@ -1217,7 +1217,7 @@ describe("CheckBarPanel with only the quiz left (#782)", () => {
   });
 });
 
-describe("CheckBarPanel page refresh at a run's end (#735)", () => {
+describe("CheckRunProvider page refresh at a run's end (#735)", () => {
   /** `attemptId` finished with its one included check errored: summary 4. */
   function erroredEndState(attemptId: string): CheckStateView {
     const state = endedState(attemptId);
