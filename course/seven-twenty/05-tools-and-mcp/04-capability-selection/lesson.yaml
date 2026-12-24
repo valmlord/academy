@@ -1,9 +1,9 @@
 id: ccd-capability-selection
-title: "Встроенные инструменты, custom tools, Skills или MCP: где живёт возможность"
+title: "Встроенные инструменты, custom tools, Skills или MCP: где это будет жить"
 type: quiz
 outcomes:
-  - "Выбирает между встроенными инструментами, custom tools, Skills и MCP-серверами по тому, где должна жить возможность, кто её поддерживает и как Claude её находит и вызывает."
-estimatedMinutes: 35
+  - "Выбирает между встроенными инструментами, custom tools, Skills и MCP по тому, где возможность живёт, кто её поддерживает и как Claude её находит, и объясняет выбор."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-mcp-transport-auth
@@ -11,33 +11,36 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Capability Selection"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude Code: Extend Claude Code (MCP против Skills, стоимость в контексте, когда подключать MCP)"
+  - title: "Claude Code: Extend Claude Code (MCP и Skill вместе, CLAUDE.md в каждом разговоре, что загружается сразу)"
     url: https://code.claude.com/docs/en/features-overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Agent Skills overview (три уровня загрузки, ограничения на API, Skills не синхронизируются между продуктами)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Agent Skills overview (что и когда загружается, нет сети на API, Skill из API не попадает в Claude Code)"
     url: https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Tool use overview (client и server tools, инструменты со схемой Anthropic)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Tool use overview (кто запускает инструмент, инструменты со схемой Anthropic)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude API: MCP connector (удалённый MCP-сервер из Messages API)"
     url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2026-07-28: Tools (инструменты под управлением модели)"
-    url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude API: Pricing (стоимость web search и web fetch)"
     url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Tools (два вида ошибок в предыдущей ревизии)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Define tools (лучшие практики определения инструментов)"
-    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Web fetch tool (только адреса из разговора, без страниц на JavaScript)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Code execution tool (выполняет код без доступа в сеть)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Tools reference (свои инструменты подключают через MCP-сервер)"
+    url: https://code.claude.com/docs/en/tools-reference
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Skills (папки, disable-model-invocation)"
+    url: https://code.claude.com/docs/en/skills
+    checkedAt: "2026-12-24"
 checks:
   - id: capability-selection-quiz
-    title: "Квиз: built-in, custom tool, Skill или MCP по месту, владельцу и способу вызова"
+    title: "Квиз: где живёт возможность, кто её чинит, как Claude её находит"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

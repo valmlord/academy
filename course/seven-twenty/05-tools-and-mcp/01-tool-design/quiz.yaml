@@ -3,230 +3,151 @@ questions:
   - id: ccd-invoice-id-description
     type: single
     prompt: |
-      A procurement agent has a `lookup_invoice` tool with one required parameter,
-      `invoice_id`. Real ids look like `INV-2026-00412`. The logs show the model calling the
-      tool with a supplier name, mostly when the user never gave an invoice id. The system prompt
-      already says "Always pass invoice ids to lookup_invoice", and it has not helped.
-
-      What should the team change?
+      Агент закупок ищет счета инструментом `lookup_invoice`. В схеме одно обязательное поле
+      `invoice_id`, строка. Номера счетов выглядят так: INV-2026-00412. Описание инструмента
+      (description) короткое: "Ищет счёт". Когда пользователь не назвал номер, в журнале на его
+      месте стоит название поставщика. Что исправить?
     options:
-      - id: a
-        text: "Add a `lookup_invoice_by_supplier` tool, so a supplier name always has a tool that accepts it."
-      - id: b
-        text: "Set `tool_choice` to force `lookup_invoice`, so the model always takes the invoice lookup path."
-      - id: c
-        text: "Rewrite the description: the id format with an example, and ask the user when no id is given."
-      - id: d
-        text: "Repeat the invoice id rule at the end of the system prompt, in capital letters this time."
-    correct: [c]
+      - { id: a, text: "Написать в описании вид номера и что делать, если его нет" }
+      - { id: b, text: "Требовать вызова `lookup_invoice` на каждый вопрос о счёте" }
+      - { id: c, text: "Включить для `lookup_invoice` строгую проверку по схеме" }
+      - { id: d, text: "Возвращать модели полную запись счёта вместо коротких полей" }
+    correct: [a]
     explanation: |
-      Описание инструмента - "by far the most important factor" в том, как модель его вызывает.
-      Хорошее описание говорит, что делает инструмент, когда его вызывать, что значит параметр и
-      в каком он формате (`INV-2026-00412` как пример), и что делать, если id не дан: спросить
-      пользователя. Правило в системном промпте уже есть и не помогло, повтор капсом ничего не
-      добавляет: указание на самом инструменте сильнее. Принудительный `tool_choice` не исправляет
-      аргумент, а на Opus 5.6 и Sonnet 5.6 (как и на 5.5) forced tool use возвращает 400. Инструмент
-      поиска по поставщику прячет проблему: пользователь так и не назвал счёт, а модель гадает.
-      Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, разделы Best practices for tool definitions и Forcing tool use; Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел When required parameters are missing
+      Модель знает об инструменте только то, что вы о нём написали. Из слов "Ищет счёт" не видно,
+      как выглядит номер и что без него нужно спросить пользователя. Если требовать вызова каждый
+      раз, название поставщика будет приходить ещё чаще. Строгая проверка его пропустит: схема
+      просит любую строку, а название - тоже строка. Полная запись меняет ответ инструмента, а
+      ошибка случилась раньше, на входе.
+      Источник: Claude API, Define tools.
 
-  - id: ccd-strict-shipment-guarantees
-    type: multiple
-    prompt: |
-      A shipping agent on Claude Opus 5.6 calls `create_shipment(weight_kg: number,
-      postcode: string)`, with both parameters required. Sometimes `weight_kg` arrives as the
-      string "2", and some calls have no `postcode` at all. The team turns on `strict: true` for
-      the tool, and a reviewer asks which checks the downstream code may now drop for the calls
-      in a response whose `stop_reason` is `tool_use`.
-
-      Which TWO can the code rely on for those calls? Select TWO.
-    options:
-      - id: a
-        text: "Every call's input matches the schema: `weight_kg` is a number and `postcode` is present."
-      - id: b
-        text: "The postcode in the input is the one that belongs to the delivery address the user gave."
-      - id: c
-        text: "When the user gave no postcode, Claude asks for it instead of calling the tool."
-      - id: d
-        text: "The tool name in every `tool_use` block is one of the tools defined in the request."
-    correct: [a, d]
-    explanation: |
-      Документация перечисляет "Guarantees when the stop reason is `tool_use`": "Tool `input`
-      strictly follows the `input_schema`" и "Tool `name` is always valid (from provided tools or
-      server tools)". Значит, в таком ответе типы и обязательные поля можно больше не проверять,
-      как и имя инструмента. На моделях новее 5.5, в том числе Opus 5.6, вызов, который не
-      совпал со схемой, просто выпадает из ответа без ошибки, а изредка ответ останавливается с
-      `schema_enforcement_failed`: такой ответ отбрасывают и его вызовы не запускают. Поэтому
-      гарантия и привязана к `stop_reason: tool_use`. Strict проверяет форму, а не смысл: любой
-      почтовый индекс в правильном формате пройдёт, даже если он от другого адреса. Когда
-      модель спрашивает недостающий параметр, а когда подставляет правдоподобное значение, от
-      strict не зависит:
-      это поведение модели (Opus спрашивает чаще, Sonnet может додумать).
-      Источник: Claude API, Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел When required parameters are missing
-
-  - id: ccd-forced-tool-extraction-400
+  - id: ccd-strict-doctor-exists
     type: single
     prompt: |
-      An extraction pipeline sends every request with
-      `tool_choice: {"type": "tool", "name": "record_invoice"}` so that each response carries
-      the extracted fields as JSON. After the switch to Claude Opus 5.6, every such request
-      fails with a 400 error. The pipeline still needs schema-valid JSON on every request.
-
-      What should the team switch to?
+      Инструмент `book_visit` записывает к врачу. Поля `doctor_id` (целое число) и `date` (строка)
+      обязательны, включён `strict: true`. Пришёл ответ со `stop_reason: "tool_use"`. Что программа
+      всё ещё должна проверить сама?
     options:
-      - id: a
-        text: "`tool_choice` of type `auto`, with `strict: true` set on the `record_invoice` tool."
-      - id: b
-        text: "Structured outputs: pass the extraction JSON schema in `output_config.format`."
-      - id: c
-        text: "`tool_choice` of type `any`, so that Claude must call one of the defined tools."
-      - id: d
-        text: "Prefill the assistant turn with an opening brace, so the reply starts as JSON."
-    correct: [b]
+      - { id: a, text: "Что поле `date` есть во входе" }
+      - { id: b, text: "Что `doctor_id` записан числом" }
+      - { id: c, text: "Что врач с таким номером есть" }
+      - { id: d, text: "Что имя инструмента не выдумано" }
+    correct: [c]
     explanation: |
-      Принудительный вызов инструмента (`any` и `tool`) возвращает 400 "regardless of thinking
-      settings" на Claude Fable 5.2 и 5.1, Claude Mythos 5.2 и 5.1, Claude Opus 5.6 и 5.5,
-      Claude Sonnet 5.6 и 5.5. Вместо него документация советует оставить `auto` и выбрать
-      подход по цели: "Tool inputs that match your schema: Use strict tool use" или "A response
-      in a fixed JSON shape: Use structured outputs". Здесь нужен JSON в каждом ответе, это
-      второй случай: схема в `output_config.format`. С `auto` строгими будут входы, только если
-      вызов случился, а при `auto` "Claude determines whether to call a tool", так что ответ
-      может прийти без JSON. `any` - тоже forced use и тоже 400. Prefill последнего хода
-      assistant тоже возвращает 400: "Claude 4.6 and later models and Claude Mythos Preview do
-      not support prefilling assistant messages", а Opus 5.6 из их числа.
-      Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Forcing tool use; Claude API, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API, Errors, https://platform.claude.com/docs/en/api/errors, разделы Prefill not supported и Forced tool use not supported
+      Схема проверяет форму, а правду знает только ваша программа. Номер 999 - целое число, и схема
+      его пропустит, даже если такого врача нет. Остальное обеспечивает `strict`: обязательные поля
+      на месте, типы верные, имя инструмента взято из вашего списка.
+      Источник: Claude API, Strict tool use.
 
   - id: ccd-crm-record-shaping
     type: single
     prompt: |
-      A support agent's `get_customer` tool returns the full CRM record, about 40 KB of JSON per
-      call. Answers have become slow, and the agent sometimes misses the plan tier and the open
-      ticket count, the two facts it actually needs.
-
-      How should the team change the tool?
+      Инструмент `get_customer` возвращает всю карточку клиента, в ней около двухсот полей, и в запрос
+      она помещается. Агенту поддержки нужны тариф и число открытых обращений, но он их часто
+      пропускает. Что поможет надёжнее всего?
     options:
-      - id: a
-        text: "Keep the full record and add a system prompt line that names the fields that matter."
-      - id: b
-        text: "Keep the full record but minify the JSON, so that whitespace takes up no tokens."
-      - id: c
-        text: "Keep the full record and move the agent to a model with a larger context window."
-      - id: d
-        text: "Return only the fields the task needs (plan tier, open tickets) plus the customer id."
+      - { id: a, text: "Поставить тариф и обращения в начало карточки" }
+      - { id: b, text: "Перечислить важные поля в описании инструмента" }
+      - { id: c, text: "Включить `strict: true`, чтобы поля не терялись" }
+      - { id: d, text: "Убрать из ответа всё, кроме них и номера клиента" }
     correct: [d]
     explanation: |
-      Ответ инструмента должен содержать только сигнал: "Design tool responses to return only
-      high-signal information ... Bloated responses waste context". Нужные поля плюс стабильный
-      идентификатор клиента, чтобы следующий вызов мог на него сослаться. Строка в системном
-      промпте не убирает 40 КБ из контекста, минификация убирает пробелы, но не лишние поля, а
-      большее окно контекста не делает раздутый ответ полезнее: модель всё так же ищет два
-      факта среди сотен.
-      Источник: Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Best practices for tool definitions
+      Два нужных поля теряются среди остальных. Лишнее мешает, даже если помещается, поэтому остальные
+      незачем и отправлять, а номер пригодится следующему инструменту. Если переставить поля или
+      перечислить важные в описании, двести полей всё равно останутся в разговоре. А `strict` следит за
+      тем, что внутри вызова, ответ инструмента он не проверяет.
+      Источник: Claude API, Define tools.
+
+  - id: ccd-short-result-no-id
+    type: single
+    prompt: |
+      Инструмент `find_room` ищет переговорную и возвращает `{"name": "Большая", "free": true}`.
+      Второй инструмент, `book_room`, принимает `room_id`. Комнату модель находит верно, а бронирует
+      часто не ту. Что исправить?
+    options:
+      - { id: a, text: "Написать в описании `find_room`, что название нужно запомнить" }
+      - { id: b, text: "Добавить `room_id` в ответ инструмента `find_room`" }
+      - { id: c, text: "Включить строгую проверку по схеме для `book_room`" }
+      - { id: d, text: "Требовать согласия человека перед каждым `find_room`" }
+    correct: [b]
+    explanation: |
+      Модель видит только то, что вернул инструмент, а номера комнаты в ответе нет. Для брони он
+      нужен, и модели остаётся его угадывать. Если она запомнит название, номер от этого не появится.
+      Строгая проверка увидит, что номер записан правильно, но не узнает, что он от другой комнаты.
+      А согласие на поиск ничего не меняет: ищет модель и так верно.
+      Источник: Claude API, Define tools.
 
   - id: ccd-booking-failed-string
     type: single
     prompt: |
-      A `book_room` tool returns the plain string "failed" in its `tool_result` for any error,
-      whether the date is malformed or the room is already taken. The model then repeats the
-      identical call until the loop hits its cap.
-
-      What should the tool and the loop do instead?
+      Инструмент `book_table` на любую неудачу возвращает строку "failed": и когда дата написана
+      неверно, и когда столик занят. Модель повторяет тот же вызов, пока не кончится лимит. Что
+      должен вернуть инструмент?
     options:
-      - id: a
-        text: "Return `is_error: true` with what went wrong and what to try next, and keep the retry cap."
-      - id: b
-        text: "Return an empty `tool_result` without `is_error`, so that the model moves on to something else."
-      - id: c
-        text: "Leave out the `tool_result` for failed calls, so that the failure never reaches the model."
-      - id: d
-        text: "Raise an exception in the tool that ends the whole loop the first time any call fails."
-    correct: [a]
+      - { id: a, text: "`is_error: true` и прежний текст \"failed\"" }
+      - { id: b, text: "`is_error: true` и код ошибки, `E1` или `E2`" }
+      - { id: c, text: "`is_error: true`, причину и что делать дальше" }
+      - { id: d, text: "`is_error: true` и просьбу повторить вызов позже" }
+    correct: [c]
     explanation: |
-      Ошибку инструмента возвращают как `tool_result` с `is_error: true`, и текст должен
-      объяснять: "Instead of generic errors such as "failed", include what went wrong and what
-      Claude should try next". Модель может повторить вызов, поэтому число повторов в цикле
-      ограничивают. Следующее сообщение user несёт "one `tool_result` block for each `tool_use`
-      block in that content, even if the tool failed", так что пропустить его нельзя. Пустой
-      результат без `is_error` выглядит как успех без данных и ничему не учит. Исключение,
-      которое рвёт цикл, лишает модель шанса исправить дату или выбрать другую комнату.
-      Источник: Claude API, Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls, раздел Handling errors with is_error
+      Пометка есть во всех вариантах, но одной её мало: модель узнает, что вызов не удался, но не узнает
+      почему. Слово "failed" и код `E1` этого тоже не объясняют. Просьба повторить позже только собьёт:
+      неверная дата и завтра останется неверной. Из текста должно быть ясно, что случилось и что делать:
+      исправить дату или предложить другое время.
+      Источник: Claude API, Handle tool calls.
 
   - id: ccd-inventory-client-tool
     type: single
     prompt: |
-      An agent built on the Messages API must query an inventory database that is reachable
-      only from inside the company network. The team decides where the query code runs.
-
-      Which choice works?
+      Агент работает через Messages API. Ему нужны заказы из базы. Она отвечает по HTTP, но видна только
+      внутри сети компании. Кто должен выполнить запрос к базе?
     options:
-      - id: a
-        text: "The `web_fetch` server tool, pointed at the database's internal HTTP endpoint."
-      - id: b
-        text: "The `code_execution` server tool, running a script with a database client in it."
-      - id: c
-        text: "A tool defined in `tools`, whose calls the application runs inside the network."
-      - id: d
-        text: "An export of the whole inventory, put into the system prompt before every request."
-    correct: [c]
+      - { id: a, text: "Инструмент `web_fetch`: он открывает адреса по HTTP" }
+      - { id: b, text: "Инструмент `code_execution`: он запустит ваш скрипт" }
+      - { id: c, text: "Сама модель: адрес базы есть в описании инструмента" }
+      - { id: d, text: "Ваша программа: модель только пришлёт ей просьбу" }
+    correct: [d]
     explanation: |
-      Инструменты различаются тем, где выполняется код. Client tools (свои и со схемой Anthropic,
-      например `bash`) выполняет ваше приложение: оно стоит внутри сети и видит базу. Server
-      tools (`web_search`, `web_fetch`, `code_execution`, `tool_search`) работают на
-      инфраструктуре Anthropic, а оттуда внутренний адрес недоступен. Выгрузка всего склада в
-      системный промпт устаревает между запросами и тратит контекст на каждом из них.
-      Источник: Claude API, Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, раздел How tool use works
+      Модель сама ничего не запускает, она только просит, поэтому адрес в описании ей не поможет.
+      Инструменты `web_fetch` и `code_execution` запускает Anthropic, и оттуда вашу внутреннюю базу не
+      видно. Её видит ваша программа, она работает в той же сети. По-английски такой инструмент
+      называется client tool.
+      Источник: Claude API, Tool use overview.
 
-  - id: ccd-refund-human-approval
+  - id: ccd-refund-approval
     type: multiple
     prompt: |
-      A team runs Claude Code with a `refund_payment` tool. Company policy says a refund must
-      never go out without a human's approval.
-
-      Which TWO choices fit that policy? Select TWO.
+      Помощник магазина умеет возвращать деньги инструментом `refund_payment`, его запускает ваша
+      программа. Правило магазина: возврат делают только с согласия сотрудника (approval). Какие
+      решения вместе это обеспечивают? Выберите два верных варианта.
     options:
-      - id: a
-        text: "A line in CLAUDE.md that tells Claude to always ask the user before it calls refund_payment."
-      - id: b
-        text: "Before the call runs, a human sees the tool name and its inputs and approves or denies it."
-      - id: c
-        text: "A PreToolUse hook that blocks every `refund_payment` call that has no recorded approval."
-      - id: d
-        text: "Let the call run, then send a reversal request if the human objects to the refund."
+      - { id: a, text: "В описании сказано: \"вызывай только с согласия сотрудника\"" }
+      - { id: b, text: "До запуска сотрудник видит сумму и получателя" }
+      - { id: c, text: "Программа вызывает функцию только после ответа \"да\"" }
+      - { id: d, text: "В схеме есть обязательное поле `approved`, его заполняет модель" }
     correct: [b, c]
     explanation: |
-      Подтверждение человеком происходит до вызова и по конкретным входам. Спецификация MCP
-      говорит, что "there SHOULD always be a human in the loop with the ability to deny tool
-      invocations", и советует "Show tool inputs to the user before calling the server". В
-      Claude Code такое правило обеспечивает хук: "An instruction like "never edit .env" in
-      CLAUDE.md or a skill is a request, not a guarantee. A PreToolUse hook that blocks the edit
-      is enforcement." Строка в CLAUDE.md - просьба, а не гарантия. Отмена после факта не
-      подходит: деньги уже ушли, а политика требует одобрения до возврата.
-      Источник: MCP Specification 2026-07-28, Tools, https://modelcontextprotocol.io/specification/2026-07-28/server/tools, разделы User Interaction Model и Security Considerations; Claude Code, Extend Claude Code, https://code.claude.com/docs/en/features-overview, раздел Hook vs Skill
+      Функцию запускает программа, значит, она может и не запустить. Сотрудник должен видеть, на что
+      соглашается, а без его "да" вызова быть не должно. Строка в описании - только просьба, модель
+      может её пропустить. Поле `approved` модель заполнит сама: схема проверит, что оно есть, но не
+      узнает, спросил ли кто-нибудь сотрудника.
+      Источник: MCP Specification, Tools.
 
   - id: ccd-seventy-tools-search
     type: single
     prompt: |
-      An internal agent defines 70 tools across five services, and their definitions take about
-      55k tokens of every request. The model often picks the wrong tool. The team wants better
-      selection without dropping any service.
-
-      What should it change?
+      У агента 70 инструментов из пяти сервисов, имена и описания у них разные и понятные. Определения
+      занимают большую часть каждого запроса, и модель часто выбирает не тот инструмент. Нужны все
+      пять сервисов. Что сделать?
     options:
-      - id: a
-        text: "Add tool search, mark rarely used tools `defer_loading: true`, keep the most used few loaded."
-      - id: b
-        text: "Shorten every tool description to a single line, so that the 70 definitions take fewer tokens."
-      - id: c
-        text: "Use `tool_choice` to force the tool that the team expects for each kind of request."
-      - id: d
-        text: "Send each request with a random subset of 20 of the 70 tools, to keep the list short."
-    correct: [a]
+      - { id: a, text: "Сократить каждое описание до одной короткой строки" }
+      - { id: b, text: "Включить поиск инструментов, частые оставить загруженными" }
+      - { id: c, text: "Повторить список инструментов в инструкции для модели" }
+      - { id: d, text: "Включить строгую проверку по схеме для всех 70 инструментов" }
+    correct: [b]
     explanation: |
-      Точность выбора "degrades once you exceed 30-50 available tools", а определения на ~55k
-      токенов - пример из документации tool search. Его включают при 10 и более инструментах или
-      больше 10k токенов определений: редкие инструменты помечают `defer_loading: true`, 3-5
-      самых частых оставляют загруженными (хотя бы один должен быть не отложенным). Описание -
-      главный фактор правильного вызова, и сокращение до одной строки ухудшит выбор. Принудительный
-      `tool_choice` требует заранее знать нужный инструмент и на Opus 5.6 и Sonnet 5.6 (и других
-      моделях из списка Define tools) возвращает 400.
-      Случайные 20 инструментов часто не содержат нужного.
-      Источник: Claude API, Tool search tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool; Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Best practices for tool definitions
+      С поиском (tool search) модель сразу видит несколько частых инструментов, а остальные находит,
+      когда они понадобились. Ищет она по имени и описанию, поэтому короткая строка вместо описания
+      только помешает. Второй список в инструкции добавит текста, но не порядка. А строгая проверка
+      следит за тем, что внутри вызова, и выбрать инструмент не поможет.
+      Источник: Claude API, Tool search tool.
