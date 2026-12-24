@@ -1,9 +1,9 @@
 id: ccd-mcp-transport-auth
-title: "Транспорт и аутентификация MCP, подключение к Claude Code и Messages API"
+title: "Транспорт и аутентификация MCP: с ноутбука на всю компанию"
 type: quiz
 outcomes:
-  - "Для MCP-сервера выбирает транспорт (stdio или HTTP) и способ аутентификации и выбирает конфигурацию подключения к Claude Code или к Messages API с учётом их ограничений."
-estimatedMinutes: 30
+  - "Для MCP-сервера выбирает транспорт (stdio или HTTP) и способ проверки доступа: ключ из окружения или токен, выписанный этому серверу. Выбирает, как подключить сервер к Claude Code и к Messages API, с учётом их ограничений."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-mcp-server
@@ -11,33 +11,27 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: MCP Server Development and Integration"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "MCP Specification 2026-07-28: Streamable HTTP transport (POST на один endpoint, проверка Origin, localhost)"
+  - title: "MCP Specification 2026-07-28: Streamable HTTP transport (один адрес для многих клиентов, проверка Origin, 127.0.0.1, HTTP+SSE устарел)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2026-07-28: Authorization (OAuth 2.1, сервер как resource server, RFC 8707, аудитория токена, stdio берёт учётные данные из окружения)"
+    checkedAt: "2026-12-24"
+  - title: "MCP Specification 2026-07-28: Authorization (вход необязателен, роли OAuth 2.1, аудитория токена, запрет пересылки токенов, 401 и 403, stdio берёт ключи из окружения)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Authorization Server Discovery (RFC 9728, WWW-Authenticate и well-known URI)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Overview (авторизация для HTTP и для stdio)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/index
-    checkedAt: "2026-12-17"
-  - title: "Claude API: MCP connector (beta-заголовки mcp-client-2026-11-21, 2026-09-15 и 2025-11-20, mcp_servers, mcp_toolset, только публичный HTTP, OAuth-токен получает и обновляет вызывающая сторона, только tools)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: MCP connector (beta-заголовок mcp-client-2026-11-21, mcp_servers и mcp_toolset, публичный HTTPS, токен получает вызывающая сторона, только tools, без ZDR)"
     url: https://platform.claude.com/docs/en/agents-and-tools/mcp-connector
-    checkedAt: "2026-12-23"
-  - title: "Claude Code: Connect Claude Code to tools via MCP (транспорты, области local, project и user, .mcp.json, лимиты вывода, имена mcp__)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Connect Claude Code to tools via MCP (claude mcp add, области local, project и user, .mcp.json и согласие на сервер, переменные окружения)"
     url: https://code.claude.com/docs/en/mcp
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Authorization (OAuth 2.1, RFC 9728, RFC 8707, аудитория токена, запрет пересылки токенов)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Transports (stdio, Streamable HTTP, предупреждение о безопасности)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
 checks:
   - id: mcp-transport-auth-quiz
-    title: "Квиз: stdio или HTTP, OAuth и аудитория токена, области Claude Code, MCP connector и его ограничения"
+    title: "Квиз: где стоит сервер, чей токен, как подключить"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8

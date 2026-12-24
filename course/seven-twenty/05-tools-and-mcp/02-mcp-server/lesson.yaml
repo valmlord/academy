@@ -1,9 +1,9 @@
 id: ccd-mcp-server
-title: "Свой MCP-сервер на stdio: кадрирование, discover, tools/list, tools/call, ошибки, версии"
+title: "Свой MCP-сервер на stdio: разговор по одной строке"
 type: artifact
 outcomes:
-  - "Реализует минимальный MCP-сервер на stdio по ревизии 2026-07-28: только сообщения MCP в stdout по одному на строку, ответ на каждый запрос без опоры на предыдущие, `server/discover`, `tools/list`, `tools/call` с `isError` для ошибок исполнения и ошибками JSON-RPC для протокольных, проверка версии протокола в `_meta`, без ответа на уведомления, выход по EOF."
-  - "Проектирует инструмент для интеграции: схему, описание, по которому модель вызывает его правильно, ответ только с нужными полями, ошибки через `is_error` с подсказкой, что делать дальше, сторону исполнения (client или server tool), подтверждение человеком и состав набора инструментов."
+  - "Пишет на Python MCP-сервер на stdio с одним инструментом: в stdout только сообщения, по одному в строке; ответ с тем же `id` на каждый запрос и молчание на уведомление; версия из `_meta` каждого запроса; ошибка для модели (`isError`) отдельно от ошибки протокола. Выбирает, что отдать инструментом, ресурсом или заготовкой."
+  - "Проектирует инструмент: пишет описание, по которому модель вызывает его правильно; отличает то, что проверяет схема, от того, что проверяет программа; возвращает только нужные поля, а при сбое ошибку с подсказкой; решает, где инструмент выполняется, что требует согласия человека и какие инструменты держать загруженными."
 estimatedMinutes: 100
 status: ready
 prerequisites:
@@ -17,55 +17,46 @@ sources:
     checkedAt: "2026-12-17"
   - title: "MCP Specification 2026-07-28: Overview (JSON-RPC сообщения, уведомления, resultType, _meta, коды ошибок, statelessness)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/index
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: stdio transport (строка на сообщение, stdout только MCP, stderr для логов, выход по EOF)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
+  - title: "MCP Specification 2026-07-28: Cancellation (notifications/cancelled от клиента на stdio)"
+    url: https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation
+    checkedAt: "2026-12-24"
   - title: "MCP Specification: Versioning (текущая ревизия 2026-07-28, формат версии)"
     url: https://modelcontextprotocol.io/specification/versioning
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Versioning and Compatibility (UnsupportedProtocolVersionError, legacy и dual-era, initialize у modern-only сервера)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Discovery (server/discover)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/discover
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Caching (ttlMs, cacheScope)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Tools (tools/list, tools/call, structuredContent и outputSchema, два вида ошибок)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Server overview (prompts, resources, tools и кто ими управляет)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/server/index
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2026-07-28: Key Changes (без initialize, server/discover, resultType, ttlMs и cacheScope)"
     url: https://modelcontextprotocol.io/specification/2026-07-28/changelog
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "MCP Specification 2025-11-25: Lifecycle (initialize, notifications/initialized, согласование версии)"
     url: https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
     checkedAt: "2026-12-17"
   - title: "JSON-RPC 2.0 Specification (уведомления 4.1, коды ошибок 5.1)"
     url: https://www.jsonrpc.org/specification
     checkedAt: "2026-12-17"
-  - title: "Claude Code: Connect Claude Code to tools via MCP (рантайм v2 и ревизия 2026-07-28)"
+  - title: "Claude Code: Connect Claude Code to tools via MCP (ревизия 2026-07-28 и серверы с прежним рукопожатием)"
     url: https://code.claude.com/docs/en/mcp
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Overview (JSON-RPC сообщения и уведомления в предыдущей ревизии)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/basic
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Transports (stdio в предыдущей ревизии)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Tools (два вида ошибок, structuredContent в предыдущей ревизии)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/server/tools
-    checkedAt: "2026-12-17"
-  - title: "MCP Specification 2025-11-25: Server overview (prompts, resources, tools в предыдущей ревизии)"
-    url: https://modelcontextprotocol.io/specification/2025-11-25/server
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
 checks:
   - id: mcp-server
-    title: "MCP-сервер на stdio: кадрирование, discover, tools/list, tools/call, ошибки, _meta, EOF"
+    title: "MCP-сервер склада: двенадцать требований задания"
     kind: command
     run: 'python3 -I "$ACADEMY_CHECKS_DIR/test_server.py"'
     timeoutSec: 120
@@ -73,7 +64,7 @@ checks:
     attempts:
       mentorAfter: 5
   - id: mcp-server-quiz
-    title: "Квиз: stdout и логи, два вида ошибок, примитивы, уведомления, структурный результат"
+    title: "Квиз: stdout, ошибки, кто решает, сообщение без id"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8
