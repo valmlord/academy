@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { viewBeforeMount } from "@/lib/check-bar/initial-view";
 import { type CheckBarActions, CheckBarMachine } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
-import { StatusTextGap } from "@/lib/check-bar/status-gap";
+import { CHECK_STATUS_TEXT_SET_EVENT, StatusTextGap } from "@/lib/check-bar/status-gap";
 import {
   checkBarDisplay,
   firstReadLine,
@@ -121,7 +121,13 @@ export function CheckBarPanel({
       initialText: heldLine.text,
       gapMs,
       clock: browserClock,
-      onText: setText,
+      // Every write counts, the empty first half of a re-announce included: the history waits for the
+      // line's newest text, whatever it is. dispatchEvent reports a listener's exception instead of
+      // throwing it, so onText still never throws.
+      onText: (text) => {
+        setText(text);
+        window.dispatchEvent(new Event(CHECK_STATUS_TEXT_SET_EVENT));
+      },
     });
     const showLine = (next: StatusLine, isReannounce: boolean): void => {
       heldLine = next;

@@ -21,6 +21,7 @@ import {
   waitForHydration,
   withDatabase,
 } from "./fixtures";
+import { gotoWithToken, TOKEN_PLACEHOLDER, withoutToken } from "./navigation-error";
 
 // accounts.md F25 end to end (#223 design 8.3). Creates a user in the stack's database, so only on a disposable
 // stack; the mailed link is rebuilt from the token Better Auth stored.
@@ -53,8 +54,12 @@ async function resetToken(email: string): Promise<string> {
   return identifier.slice(RESET_IDENTIFIER_PREFIX.length);
 }
 
+const RESET_PATH = "/api/auth/reset-password/";
+/** The route as an error names it, without the token. */
+const RESET_ROUTE = `${RESET_PATH}${TOKEN_PLACEHOLDER}`;
+
 function mailLink(token: string): string {
-  return `/api/auth/reset-password/${token}?callbackURL=${encodeURIComponent("/reset-password")}`;
+  return `${RESET_PATH}${token}?callbackURL=${encodeURIComponent("/reset-password")}`;
 }
 
 async function hydrated(page: Page, submitLabel: string): Promise<void> {
@@ -76,13 +81,15 @@ test("resets the password through the mailed link, which then works no more", as
   await expect(page.getByRole("group", { name: resetSentText(user.email) })).toBeFocused();
 
   const token = await resetToken(user.email);
-  await page.goto(mailLink(token));
+  const resetLink = { url: mailLink(token), route: RESET_ROUTE, token };
+  await gotoWithToken(page, resetLink);
   await hydrated(page, savePasswordLabel);
   await expect(page.getByRole("heading", { level: 2, name: newPasswordLabel })).toBeVisible();
   await page.getByLabel(newPasswordLabel, { exact: true }).fill(newPassword);
   await page.getByRole("button", { name: savePasswordLabel }).click();
 
-  await expect.poll(() => new URL(page.url()).search).toBe("?reset=1");
+  // Until the save lands the page URL still carries the reset token, and a failed poll prints what it received.
+  await expect.poll(() => withoutToken(new URL(page.url()).search, token)).toBe("?reset=1");
   await expect(page.getByText(passwordResetNotice, { exact: true })).toBeVisible();
   await hydrated(page, signInLabel);
   await page.getByLabel(emailLabel, { exact: true }).fill(user.email);
@@ -90,6 +97,6 @@ test("resets the password through the mailed link, which then works no more", as
   await page.getByRole("button", { name: signInLabel }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
 
-  await page.goto(mailLink(token));
+  await gotoWithToken(page, resetLink);
   await expect(page.getByRole("group", { name: resetLinkInvalidMessage })).toBeFocused();
 });

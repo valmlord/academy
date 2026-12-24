@@ -58,6 +58,8 @@ export function ChecksPanel({
           onToggle={history.toggle}
           onRetry={history.retry}
           sectionRef={history.sectionRef}
+          statusText={history.statusText}
+          attachStatusContainer={history.attachStatusContainer}
         />
       ) : null}
     </div>

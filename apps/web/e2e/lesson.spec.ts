@@ -376,6 +376,17 @@ function hrefOf(page: Page): Promise<string> {
   return page.evaluate(() => location.pathname + location.search + location.hash);
 }
 
+function entryStatus(page: Page): Promise<{ href: string; isCommitted: boolean }> {
+  return page.evaluate(() => {
+    const state: unknown = window.history.state;
+    return {
+      href: location.pathname + location.search + location.hash,
+      isCommitted:
+        typeof state === "object" && state !== null && "__NA" in state && state.__NA === true,
+    };
+  });
+}
+
 test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and write it onto the entry (NV5, AC107)", async ({
   page,
 }) => {
@@ -392,6 +403,12 @@ test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and 
   expect(await hrefOf(page)).toBe(`${path}?tab=checks#main`);
   const lengthBefore = await page.evaluate(() => window.history.length);
   await setReloadMarker(page);
+  // Next marks an entry (`__NA`) only in the router's commit after the tab write, and its popstate handler reloads
+  // the document on a return to an entry whose state is neither null nor marked. A Back before that commit hits
+  // this product defect, which this test does not cover (#766).
+  await expect
+    .poll(() => entryStatus(page), { message: "the router's commit on the skip link's entry" })
+    .toEqual({ href: `${path}?tab=checks#main`, isCommitted: true });
   await recordHrefAfterPopstate(page);
 
   await page.goBack();
@@ -415,12 +432,15 @@ test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and 
 
   await expect
     .poll(() => hrefAfterPopstate(page), {
-      message: "the URL in the frame after popstate, Forward",
+      message: "the URL in the frame after popstate, Forward (null also after a reload)",
     })
     .toBe(`${path}?tab=task#main`);
-  expect(await selectedTab(page), "the tab shown after Forward").toBe(taskTabLabel);
+  const tabAfterForward = await selectedTab(page);
   await afterRendering(page);
-  expect(await hrefOf(page), "the URL after the router's commit, Forward").toBe(
+  const hrefAfterForward = await hrefOf(page);
+  expect(await hasReloadMarker(page), "the document was not reloaded, Forward").toBe(true);
+  expect(tabAfterForward, "the tab shown after Forward").toBe(taskTabLabel);
+  expect(hrefAfterForward, "the URL after the router's commit, Forward").toBe(
     `${path}?tab=task#main`,
   );
 });
