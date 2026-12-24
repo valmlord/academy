@@ -10,7 +10,8 @@
   change); 2026-12-05, #224 (Decision 8: the quiz limit rule moves to ADR-0015, accepted 2026-12-22,
   with the same values; no format change); 2026-12-17, #36 (Decision 6: quiz file shape); 2026-12-22,
   #354 (Decision 6: the quiz key format in ready lessons; Decision 8: the bug-hunt cap holds at every
-  status, wording only). Status stays Proposed until Stepan accepts.
+  status, wording only); 2026-12-23, #186 (Decisions 1 and 3: pointers to ADR-0016, which records the
+  bug-hunt finding and key format; no format change). Status stays Proposed until Stepan accepts.
 
 ## Context
 The methodologists produce lessons; the platform displays and checks them. If the format is not
@@ -20,14 +21,17 @@ agreement must be checked by a machine, not by text.
 
 ## Decision
 1. The single definition of the format: `packages/lesson-schema/src/schema.ts` (zod). The platform
-   imports its types from the same place and defines no lesson types of its own.
+   imports its types from the same place and defines no lesson types of its own, with one exception:
+   the bug-hunt finding and answer-key format, which the workspace service defines and ADR-0016
+   records (amended 2026-12-23, #186).
 2. Structure: `course/<course>/course.yaml` -> `<NN-module>/module.yaml` -> `<NN-lesson>/`
    with `lesson.yaml`, `theory.md`, `task.md`, `starter/`, `checks/`, `quiz.yaml`.
    The course root holds one or more courses; what a course is, and when one fails, are ADR-0009
    items 6 and 7. A course directory's name equals the `id` in its `course.yaml`, and a course id is
    permanent once a learner has progress in it (amended 2026-11-24, #239; a format change whose
    migration is empty, because the one course complies).
-3. Check types: `quiz`, `command`, `rubric`, `hidden-task`, `bug-hunt`.
+3. Check types: `quiz`, `command`, `rubric`, `hidden-task`, `bug-hunt`. The bug-hunt finding and
+   answer-key format is owned by the workspace service and recorded in ADR-0016 (amended 2026-12-23, #186).
 4. Statuses: `planned`, `draft`, `ready`. The learner sees only `ready`.
 5. Everything for the grader lives in `checks/` and never gets into `starter/`, `theory.md`, `task.md`
    or the browser.

@@ -1,6 +1,6 @@
 # ADR-0002: Workspaces: local Docker, one container per lesson
 
-- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed), #37 (Proposed)
+- Status: Proposed (refined by #31; becomes Accepted when Stepan accepts it in the PR); amended by #115 (Proposed), #240 (Proposed), #199 (Proposed), #92 (Proposed), #88 (Proposed), #273 (Proposed), #293 (Proposed), #320 (Proposed), #284 (Proposed), #332 (Proposed), #38 (Proposed), #330 (Proposed), #37 (Proposed), #186 (Proposed)
 - Date: 2026-10-27, refined 2026-11-03
 - Issue: (bootstrap), refined by #31
 
@@ -1028,3 +1028,12 @@ The numbered items are what the code, compose files and comments cite as "ADR-00
       least one of `marker-apikeyhelper`, `marker-settings-hook` and `marker-top-mcp`. A control with no marker
       proves nothing and fails the procedure.
     Nothing enforces that a bump author reads this; the CLI version pin of the image is the only trigger.
+- #186 (Proposed), 2026-12-23. Bug-hunt key version 2 (ADR-0016). Proposed until Stepan accepts it in
+  the #186 PR; the text above stays, and the text here wins once accepted.
+  - Item 12 as amended by #75, "For a `bug-hunt` check the checks tar holds only the platform grader
+    `bug_hunt.py` and `key.json`, the lesson's answer key reduced to the fields grading reads." reads:
+    "For a `bug-hunt` check the checks tar holds only the platform grader `bug_hunt.py`, `key.json`, the
+    lesson's answer key reduced to the fields grading reads, and `key-version`, the key's format version
+    alone (ADR-0016 item 6)." The #75 sentence on a lesson with no `command` check applies to both files
+    the service writes: they reach the slot directory through the same path, owner, mode and cleanup as
+    a command check's `checks/`.
