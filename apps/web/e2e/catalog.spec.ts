@@ -18,9 +18,10 @@ import {
   type ModuleView,
   toModuleViews,
 } from "../lib/course/view";
-import { catalogPath, lessonStepPath } from "../lib/routes";
+import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
 import { repoCatalog, repoCourse } from "./course";
 import { trackLoadFailures, useOwnBucket } from "./fixtures";
+import { isNavigationRequest } from "./held-navigation";
 import { dialogLessonLink, moduleButton, openModuleDialog } from "./module-dialog";
 
 // Every page load reads /api/auth/get-session; with its own rate-limit bucket per test the suite never
@@ -128,6 +129,44 @@ test("C2 a module opens its dialog on the next lesson, Esc returns to its button
   const lesson = module.lessons.find((candidate) => candidate.id === lessonId);
   await expect(page.getByRole("heading", { level: 1, name: lesson?.title })).toBeVisible();
   await expect(dialog).toHaveCount(0);
+});
+
+test("C2-press a lesson link closes the dialog at the press, before the lesson arrives, and the arrival moves no focus (A764-4, ia.md NV6)", async ({
+  page,
+}) => {
+  const { id: courseId } = await repoCatalog();
+  const { module, lessonId } = await repoNextModule();
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let isNavigationHeld = false;
+  await page.route(
+    (url) => url.pathname === lessonPath(courseId, lessonId),
+    async (route) => {
+      if (isNavigationRequest(route.request())) {
+        isNavigationHeld = true;
+        await released;
+      }
+      await route.continue();
+    },
+  );
+  await page.goto(catalogPath(courseId));
+  const dialog = await openModuleDialog(page, module.id);
+
+  await dialogLessonLink(dialog, courseId, lessonId).click();
+
+  await expect.poll(() => isNavigationHeld, { message: "the navigation is held" }).toBe(true);
+  await expect(dialog, "closed while the lesson is still loading").toHaveCount(0);
+  await expect(moduleButton(page, module.id), "no element took the focus yet").toBeFocused();
+
+  release();
+
+  const lesson = module.lessons.find((candidate) => candidate.id === lessonId);
+  await expect(page.getByRole("heading", { level: 1, name: lesson?.title })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  // The course page is no lesson step, so the step change's move to the h1 does not apply; the button left with it.
+  await expect(page.locator("body"), "no focus move on arrival").toBeFocused();
 });
 
 test("C3 a #<moduleId> arrival focuses the module button without opening its dialog, and a malformed hash does nothing (AC4)", async ({
