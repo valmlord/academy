@@ -785,13 +785,14 @@
   }
 }
 
-/* Follows the .lesson-layout, .pane and .terminal-frame rules of design/system/proto.css. Unlayered on purpose:
+/* Follows the .lesson-layout, .pane, .terminal-frame and .check-bar rules of design/system/proto.css. Unlayered on purpose:
    an unlayered rule beats every @layer, so no utility on these elements can override it, and the elements it
-   targets carry no utility for the properties it sets (#106 design 2.2.3). Four rules differ from proto.css: in
+   targets carry no utility for the properties it sets (#106 design 2.2.3). Five rules differ from proto.css: in
    one-pane mode the inactive pane is laid out invisible instead of display:none (design deviation D-6), and the
    hidden lesson pane is left out of scroll anchoring; below 30rem of viewport height the terminal frame is 12rem
    high instead of stretching to its row; and the frame takes min-width:0 where proto.css has overflow:auto, which
-   removes the same automatic minimum without making the frame a second scroll box around xterm's own viewport.
+   removes the same automatic minimum without making the frame a second scroll box around xterm's own viewport;
+   and the check bar's buttons keep a block scroll margin, so a focus scroll brings the whole button into view (#750).
    The frame is an item of a row flex container: flex sizes its width, and min-width:0 keeps xterm's own width out
    of that size; its height is the row's stretch, or the 12rem. */
 .lesson-layout {
@@ -831,6 +832,12 @@
   border-top: 1px solid var(--border);
   background: var(--card);
   color: var(--card-foreground);
+}
+/* A focus scroll stops on whole pixels in Chromium and WebKit, so a control the focus brings in from a fractional
+   offset can stay up to half a pixel past the viewport edge (#750). The margin is the width of the :focus-visible
+   ring of @layer base: 2px outline plus 2px offset. */
+.lesson-layout > .check-bar [data-slot="button"] {
+  scroll-margin-block: 4px;
 }
 @media (width >= 64rem) {
   .lesson-layout {
