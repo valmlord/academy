@@ -1,27 +1,33 @@
-import type { QuizView } from "@/lib/quiz/view";
-import type { QuizAnswers } from "./quiz-derive";
+import type { OrdinaryQuizView } from "@/lib/quiz/view";
 
-// The ordinary mode's answers and shown question, kept in sessionStorage so a step change, a reload
-// or a sign-in in the same tab returns to them (quiz.md "Ordinary mode (#525)", Return). Storage is
-// the browser's, so a stored value is untrusted: every field is narrowed from unknown and checked
-// against the view on the page, and anything that does not fit is removed. Storage that throws
+// The ordinary quiz's choice that is not checked yet, kept in sessionStorage so a step change, a
+// reload or a sign-in in the same tab returns to it (quiz.md "Ordinary mode (#525)", Return); the
+// checked answers are on the server. Storage is the browser's, so a stored value is untrusted: every
+// field is narrowed from unknown and checked against the view on the page. Storage that throws
 // (disabled, full) leaves the quiz working with no draft.
 
 const DRAFT_KEY_PREFIX = "academy:quiz-draft:";
-const DRAFT_VERSION = 1;
+// Version 1 held the answers of a whole attempt.
+const DRAFT_VERSION = 2;
 
 export interface QuizDraft {
-  attemptNumber: number;
-  answers: QuizAnswers;
-  /** 0-based. */
-  shownIndex: number;
+  /** Null with nothing checked: no attempt is stored then, and every read shows a fresh id. */
+  attemptId: string | null;
+  questionId: string;
+  optionIds: readonly string[];
 }
 
 /**
  * The user id is part of the key, so another learner signing in in the same tab never restores it.
  */
 export function quizDraftKey(userId: string, courseId: string, lessonId: string): string {
-  return `${DRAFT_KEY_PREFIX}${JSON.stringify([userId, courseId, lessonId])}`;
+  const owner = JSON.stringify([userId, courseId, lessonId]);
+  return `${DRAFT_KEY_PREFIX}${DRAFT_VERSION}:${owner}`;
+}
+
+/** The attempt a draft of this view belongs to. */
+export function draftAttemptId(view: OrdinaryQuizView): string | null {
+  return view.checked.length === 0 ? null : view.attemptId;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,41 +38,25 @@ function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
-function answersFor(view: QuizView, value: unknown): QuizAnswers | null {
-  if (!isRecord(value)) return null;
-  const answers: Record<string, readonly string[]> = {};
-  for (const [questionId, optionIds] of Object.entries(value)) {
-    const question = view.questions.find((candidate) => candidate.id === questionId);
-    if (question === undefined || !isStringList(optionIds)) return null;
-    const known = optionIds.every((id) => question.options.some((option) => option.id === id));
-    if (!known) return null;
-    answers[questionId] = optionIds;
-  }
-  return answers;
-}
-
-/** The draft when it fits the open view shown, else null. */
-export function parseQuizDraft(view: QuizView, text: string): QuizDraft | null {
-  if (view.state !== "open") return null;
+/** The stored choice when it was made on this question of this attempt, else null. */
+function parseQuizDraft(
+  view: OrdinaryQuizView,
+  questionId: string,
+  text: string,
+): readonly string[] | null {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return null;
   }
-  if (!isRecord(value) || value.version !== DRAFT_VERSION) return null;
-  const { attemptNumber, questionIds, shownIndex } = value;
-  if (attemptNumber !== view.attemptNumber) return null;
-  const viewIds = view.questions.map((question) => question.id);
-  const isSameList =
-    isStringList(questionIds) &&
-    questionIds.length === viewIds.length &&
-    questionIds.every((id, index) => id === viewIds[index]);
-  if (!isSameList) return null;
-  if (typeof shownIndex !== "number" || !Number.isInteger(shownIndex)) return null;
-  if (shownIndex < 0 || shownIndex > viewIds.length - 1) return null;
-  const answers = answersFor(view, value.answers);
-  return answers === null ? null : { attemptNumber, answers, shownIndex };
+  if (!isRecord(value) || value.attemptId !== draftAttemptId(view)) return null;
+  if (value.questionId !== questionId || !isStringList(value.optionIds)) return null;
+  const question = view.questions.find((candidate) => candidate.id === questionId);
+  const isFitting = value.optionIds.every((id) =>
+    question?.options.some((option) => option.id === id),
+  );
+  return isFitting ? value.optionIds : null;
 }
 
 function storage(): Storage | null {
@@ -77,30 +67,26 @@ function storage(): Storage | null {
   }
 }
 
-/** Reads the draft for this view; a stored value that does not fit is removed. */
-export function readQuizDraft(key: string, view: QuizView): QuizDraft | null {
+/**
+ * The stored choice for the question shown, or null. One that does not fit stays stored: a page the
+ * router restores from its cache shows an older attempt until its re-read brings the draft's own.
+ */
+export function readQuizDraft(
+  key: string,
+  view: OrdinaryQuizView,
+  questionId: string,
+): readonly string[] | null {
   try {
-    const store = storage();
-    const text = store?.getItem(key) ?? null;
-    if (store === null || text === null) return null;
-    const draft = parseQuizDraft(view, text);
-    if (draft === null) store.removeItem(key);
-    return draft;
+    const text = storage()?.getItem(key) ?? null;
+    return text === null ? null : parseQuizDraft(view, questionId, text);
   } catch {
     return null;
   }
 }
 
-export function writeQuizDraft(key: string, view: QuizView, draft: QuizDraft): void {
-  const value = {
-    version: DRAFT_VERSION,
-    attemptNumber: draft.attemptNumber,
-    questionIds: view.questions.map((question) => question.id),
-    answers: draft.answers,
-    shownIndex: draft.shownIndex,
-  };
+export function writeQuizDraft(key: string, draft: QuizDraft): void {
   try {
-    storage()?.setItem(key, JSON.stringify(value));
+    storage()?.setItem(key, JSON.stringify(draft));
   } catch {
     // Full or refused storage: the quiz goes on without a draft.
   }

@@ -8,11 +8,13 @@ import { SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { ReadSession } from "../workspace/environment";
 import { decideSend, type SendDecision } from "./decide";
 import { canonicalAnswers } from "./grade";
+import { quizModeOf } from "./mode";
 import { insertQuizRecord, readNewestQuizRecord } from "./record";
 import { evaluateQuiz, openQuizRequest, type QuizDeps, QuizId, QuizOptionIds } from "./request";
 import type { QuizViewData } from "./view-data";
 
-// The quiz send (#36 design 5.3). Every check that can refuse runs before the first write: the body and
+// The whole send of an exam (#36 design 5.3); an ordinary quiz is checked question by question
+// (check-question.ts). Every check that can refuse runs before the first write: the body and
 // the answers outside any transaction, the stale, replayed and closed cases under the lesson lock with
 // nothing written yet. Only then the progress row, the record and the lesson outcome, in one READ
 // COMMITTED transaction, so a failure anywhere rolls all of them back.
@@ -22,7 +24,7 @@ export type QuizSendResult =
   | { kind: "answered"; view: QuizViewData }
   /** Stale, or after a pass or close; nothing written. */
   | { kind: "refused"; view: QuizViewData }
-  /** The body or the answers do not fit the quiz; nothing written. */
+  /** An ordinary quiz, or a body or answers that do not fit the quiz; nothing written. */
   | { kind: "invalid" }
   | { kind: "unauthenticated" }
   /** Lock timeout, database error, quiz file unreadable, no quiz check, a user id the service refuses. */
@@ -69,6 +71,7 @@ export function createQuizSend(deps: QuizDeps): SendQuizAnswers {
       );
       if (opened.kind !== "ready") return opened;
       const { target, check, quiz, key, body: sentBody } = opened.request;
+      if (quizModeOf(quiz.questions.length) !== "exam") return { kind: "invalid" };
       const answers = canonicalAnswers(quiz, sentBody.answers);
       if (answers === null) return { kind: "invalid" };
       const sent = { attemptNumber: sentBody.attemptNumber, answers };

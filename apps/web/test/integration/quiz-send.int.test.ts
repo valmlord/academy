@@ -66,9 +66,12 @@ const MIXED: Lesson = readyLesson("mixed", [
 const QUIZ_ONLY: Lesson = readyLesson("quiz-only", [quizCheck(QUIZ_CHECK_ID, { limit: 3 })]);
 const NO_QUIZ: Lesson = readyLesson("no-quiz", [commandCheck("a")]);
 const UNREADABLE: Lesson = readyLesson("unreadable", [quizCheck(QUIZ_CHECK_ID, { limit: 3 })]);
-const COURSE_TREE = tree([MIXED, QUIZ_ONLY, NO_QUIZ, UNREADABLE]);
+const ORDINARY: Lesson = readyLesson("ordinary", [quizCheck(QUIZ_CHECK_ID, { limit: 3 })]);
+const COURSE_TREE = tree([MIXED, QUIZ_ONLY, NO_QUIZ, UNREADABLE, ORDINARY]);
 // tree() puts lesson n of the list in 00-module/0n-lesson.
 const UNREADABLE_DIR = "00-module/04-lesson";
+const ORDINARY_DIR = "00-module/05-lesson";
+const ORDINARY_QUIZ = quizOf([{ correct: ["a"] }]);
 
 const UNREADABLE_LINE = "web: quiz send failed failure=other constraint=none";
 
@@ -110,7 +113,7 @@ function harness(db: TestDatabase, dbOverride?: Database): Harness {
       courseId === COURSE_ID ? { kind: "course", tree: COURSE_TREE } : { kind: "not-found" },
     getQuizFile: async (lessonDir) => {
       if (lessonDir === UNREADABLE_DIR) throw new QuizFileReadError(lessonDir, "missing");
-      return QUIZ;
+      return lessonDir === ORDINARY_DIR ? ORDINARY_QUIZ : QUIZ;
     },
     db: () => dbOverride ?? db.db,
     log: (line) => lines.push(line),
@@ -388,6 +391,24 @@ describe("I-q quiz send", () => {
       });
     },
   );
+
+  it("I-q10b answers invalid to a whole send of an ordinary quiz and writes nothing", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER);
+    const h = harness(db);
+
+    const result = await h.send("ordinary", { attemptNumber: 1, answers: { q1: ["a"] } });
+
+    expect(result).toEqual({ kind: "invalid" });
+    expect(h.lines).toEqual([]);
+    expect(await rowCounts(db)).toEqual({
+      attempts: 0,
+      results: 0,
+      closures: 0,
+      enrollments: 0,
+      progress: 0,
+    });
+  });
 
   it("I-q11a answers unauthenticated without a session and failed for a user id the service refuses, writing nothing", async () => {
     const db = await fresh();

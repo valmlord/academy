@@ -1,13 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { type ReactElement, type ReactNode, useId } from "react";
+import { type ReactElement, useId } from "react";
 import { FieldErrorText } from "@/components/auth-form-parts";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  progressIndicatorClassName,
-  progressTrackClassName,
-} from "@/components/ui/progress-styles";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   quizExactSetNote,
@@ -17,7 +13,7 @@ import {
 } from "@/lib/copy";
 import type { QuizViewQuestion } from "@/lib/quiz/view";
 
-// One open question of the quiz panel (design/flows/quiz.md "Question block"): named by its heading, described
+// One open question of the exam (design/flows/quiz.md "Question block"): named by its heading, described
 // by its prompt, its options drawn as cards (README "Choice Card", #517).
 
 // README "RadioGroup and Checkbox": the Choice Card class string, plus proto.css `.choice`'s pointer. The card draws
@@ -40,17 +36,7 @@ export interface QuizQuestionProps {
   /** "Выберите ответ" under an unanswered question after a blocked send (AC34). */
   isMessageShown: boolean;
   onChoose(optionIds: string[]): void;
-  /**
-   * The ordinary mode's heading (A525-6): "Вопрос I из Q" over the thin bar, which says nothing the
-   * heading does not.
-   */
-  hasProgressBar?: boolean;
-  /** Right above the options: the ordinary mode's error summary on question Q's view. */
-  beforeOptions?: ReactNode;
 }
-
-// README "Ordinary mode of the quiz step": a space-1 bar with no border on the muted track.
-const thinTrackClassName = cn(progressTrackClassName, "h-1 border-0 bg-muted");
 
 export function QuizQuestion({
   question,
@@ -60,8 +46,6 @@ export function QuizQuestion({
   isLocked,
   isMessageShown,
   onChoose,
-  hasProgressBar = false,
-  beforeOptions,
 }: QuizQuestionProps): ReactElement {
   const ids = useQuestionIds();
   const isMultiple = question.type === "multiple";
@@ -80,23 +64,9 @@ export function QuizQuestion({
   const cardClassName = cn(optionCardClassName, isLocked && lockedOptionCardClassName);
   return (
     <div className="question">
-      {hasProgressBar ? (
-        <div className="question-progress">
-          <h3 id={ids.heading} tabIndex={-1}>
-            {quizQuestionHeading(index, total)}
-          </h3>
-          <div aria-hidden className={thinTrackClassName}>
-            <span
-              className={progressIndicatorClassName}
-              style={{ width: `${(index / total) * 100}%` }}
-            />
-          </div>
-        </div>
-      ) : (
-        <h3 id={ids.heading} tabIndex={-1}>
-          {quizQuestionHeading(index, total)}
-        </h3>
-      )}
+      <h3 id={ids.heading} tabIndex={-1}>
+        {quizQuestionHeading(index, total)}
+      </h3>
       <div id={ids.prompt} className="quiz-prompt">
         {question.prompt}
       </div>
@@ -110,7 +80,6 @@ export function QuizQuestion({
           {quizPickLine(chosen.length)}
         </p>
       ) : null}
-      {beforeOptions}
       <FieldErrorText
         id={ids.message}
         text={isMessageShown ? quizQuestionMessages[question.type] : null}

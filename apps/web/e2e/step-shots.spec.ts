@@ -11,11 +11,8 @@ import {
   openCourseLabel,
   prerequisiteNotePrefix,
   quizNextLabel,
-  quizPassedTitle,
-  quizQuestionHeading,
-  quizRetryLabel,
+  quizPassedResultLine,
   quizScoreLine,
-  quizSendLabel,
   railLessonStatusText,
   stepNextLabel,
   stepTitle,
@@ -42,6 +39,13 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
+import {
+  checkButton,
+  checkQuestion,
+  type OptionPick,
+  pickWrongAt,
+  restartButton,
+} from "./ordinary-quiz-page";
 import { passQuiz } from "./quiz-pass";
 import { runningStatusPattern } from "./running-status";
 import { ENVIRONMENT_START_TIMEOUT_MS, environmentStatus } from "./terminal-page";
@@ -118,74 +122,46 @@ async function repoLesson(lessonId: string): Promise<RepoLesson> {
 
 const WIDTHS = [375, 1280] as const;
 const SHOT_HEIGHT = 800;
-// acceptance.md `failed`: "Верно 4 из 6", so questions 1 and 2 are answered wrong.
-const FAILED_WRONG = new Set([1, 2]);
+// Two wrong answers of six fail a quiz that needs five.
+const FAILED_WRONG_INDEXES = [0, 1];
 
-function heading(page: Page, lesson: ShotLesson, number: number): Locator {
-  return page.getByRole("heading", {
-    level: 3,
-    name: quizQuestionHeading(number, lesson.quiz.questions.length),
+async function openExam(page: Page, lesson: ShotLesson): Promise<void> {
+  await page.goto(lessonStepPath(lesson.courseId, lesson.lessonId, "quiz"));
+  const next = page.locator(".quiz-footer").getByRole("button", { name: quizNextLabel });
+  await waitForHydration(next, "exam hydrated before the shots");
+}
+
+async function openOrdinaryQuiz(page: Page, lesson: ShotLesson): Promise<void> {
+  await page.goto(lessonStepPath(lesson.courseId, lesson.lessonId, "quiz"));
+  await waitForHydration(checkButton(page), "quiz step hydrated before the shots");
+}
+
+/** The result of an ordinary attempt with `correctCount` right answers. */
+function resultGroup(page: Page, lesson: ShotLesson, correctCount: number): Locator {
+  const lineOf = correctCount >= lesson.required ? quizPassedResultLine : quizScoreLine;
+  return page.getByRole("group", {
+    name: lineOf(correctCount, lesson.quiz.questions.length, lesson.required),
+    exact: true,
   });
 }
 
-function footerButton(page: Page, name: string): Locator {
-  return page.locator(".quiz-footer").getByRole("button", { name });
-}
-
-/** Chooses `optionId` on the question shown, question `number` (1-based). */
-async function choose(
-  page: Page,
-  lesson: ShotLesson,
-  number: number,
-  optionId: string,
-): Promise<void> {
-  const item = lesson.quiz.questions[number - 1];
-  if (item === undefined) throw new Error(`${lesson.lessonId} has no question ${number}`);
-  const role = item.type === "multiple" ? "checkbox" : "radio";
-  const index = item.options.findIndex((option) => option.id === optionId);
-  await page.locator(".question-card").getByRole(role).nth(index).click();
-}
-
-/** Answers every question with `pick`, pressing "Следующий вопрос" after each but the last. */
-async function answerAll(
-  page: Page,
-  lesson: ShotLesson,
-  pick: (number: number) => string[],
-): Promise<void> {
-  const total = lesson.quiz.questions.length;
-  for (let number = 1; number <= total; number += 1) {
-    await expect(heading(page, lesson, number)).toBeVisible();
-    for (const optionId of pick(number)) await choose(page, lesson, number, optionId);
-    if (number < total) await footerButton(page, quizNextLabel).click();
-  }
-}
-
-function rightPick(lesson: ShotLesson, number: number): string[] {
-  return [...(lesson.quiz.questions[number - 1]?.correct ?? [])];
-}
-
-function wrongPick(lesson: ShotLesson, number: number): string[] {
-  const item = lesson.quiz.questions[number - 1];
-  const wrong = item?.options.find((option) => !item.correct.includes(option.id));
-  if (wrong === undefined)
-    throw new Error(`${lesson.lessonId} question ${number} has no wrong option`);
-  return [wrong.id];
-}
-
-async function openQuizStep(page: Page, lesson: ShotLesson): Promise<void> {
-  await page.goto(lessonStepPath(lesson.courseId, lesson.lessonId, "quiz"));
-  await waitForHydration(footerButton(page, quizNextLabel), "quiz step hydrated before the shots");
-}
-
 /**
- * Presses "Отправить ответы" from the keyboard and waits for `until`. A keyboard press makes the
- * focus move to the result block match `:focus-visible`, so the shot shows its inset ring as the
- * prototype's do.
+ * Answers the quiz and goes on to its result from the keyboard. A keyboard press makes the focus move to the
+ * result match `:focus-visible`, so the shot shows its ring as the prototype's do.
  */
-async function sendAndWait(page: Page, until: Locator): Promise<void> {
-  await page.getByRole("button", { name: quizSendLabel }).focus();
+async function answerToResult(
+  page: Page,
+  lesson: ShotLesson,
+  pick: OptionPick,
+  correctCount: number,
+): Promise<void> {
+  const last = lesson.quiz.questions.length - 1;
+  for (let index = 0; index < last; index += 1) {
+    await (await checkQuestion(page, lesson.quiz, index, pick)).click();
+  }
+  await checkQuestion(page, lesson.quiz, last, pick);
   await page.keyboard.press("Enter");
-  await expect(until).toBeFocused();
+  await expect(resultGroup(page, lesson, correctCount)).toBeFocused();
 }
 
 /**
@@ -200,22 +176,6 @@ function railRow(page: Page, lesson: ShotLesson, statusLabel: string): Locator {
       exact: true,
       includeHidden: true,
     });
-}
-
-/** Expects `element`'s computed background to be `token`'s colour, read from a page probe. */
-async function expectBackground(element: Locator, token: "--primary"): Promise<void> {
-  const colours = await element.evaluate((drawn, name) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${name})`;
-    drawn.after(probe);
-    const read = {
-      fill: getComputedStyle(drawn).backgroundColor,
-      token: getComputedStyle(probe).color,
-    };
-    probe.remove();
-    return read;
-  }, token);
-  expect(colours.fill, `the background is ${token}`).toBe(colours.token);
 }
 
 for (const width of WIDTHS) {
@@ -237,42 +197,30 @@ for (const width of WIDTHS) {
       withFreshUser(browser, width, steps);
 
     await run(async (page) => {
-      await openQuizStep(page, intro);
+      await openOrdinaryQuiz(page, intro);
       await expect(page.getByRole("heading", { level: 2, name: taskBlockLabel })).toHaveCount(0);
       await write(page, "question");
 
-      const total = intro.quiz.questions.length;
-      await answerAll(page, intro, (number) =>
-        FAILED_WRONG.has(number) ? wrongPick(intro, number) : rightPick(intro, number),
-      );
-      const result = page.getByRole("group", {
-        name: quizScoreLine(total - FAILED_WRONG.size, total, intro.required),
-      });
-      await sendAndWait(page, result);
-      const retry = result.getByRole("button", { name: quizRetryLabel });
-      await expect(retry).toBeVisible();
-      // The shot proves state row failed (acceptance.md:114) only once the background refresh that
-      // follows the result has drawn the row in progress (#608).
+      const correctCount = intro.quiz.questions.length - FAILED_WRONG_INDEXES.length;
+      await answerToResult(page, intro, pickWrongAt(...FAILED_WRONG_INDEXES), correctCount);
+      await expect(restartButton(page)).toBeVisible();
+      // The shot proves the row in progress only once the background refresh that follows the result
+      // has drawn it (#608).
       await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
         timeout: ACTION_TIMEOUT_MS,
       });
       await write(page, "failed");
 
-      // Buttons drop their fill transition under reduced motion, so the dark shot and the probe
-      // cannot catch a fill still on its way from the light colour.
+      // Buttons drop their fill transition under reduced motion, so the dark shot cannot catch a fill
+      // still on its way from the light colour.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await setTheme(page, "dark");
-      await expectBackground(retry, "--primary");
       await write(page, "failed", "dark");
     });
 
     await run(async (page) => {
-      await openQuizStep(page, intro);
-      await answerAll(page, intro, (number) =>
-        number === 1 ? wrongPick(intro, number) : rightPick(intro, number),
-      );
-      await sendAndWait(page, page.getByRole("group", { name: quizPassedTitle }));
-      // State row review (acceptance.md:115), drawn by the same refresh.
+      await openOrdinaryQuiz(page, intro);
+      await answerToResult(page, intro, pickWrongAt(0), intro.quiz.questions.length - 1);
       await expect(railRow(page, intro, lessonInProgressLabel)).toBeAttached({
         timeout: ACTION_TIMEOUT_MS,
       });
@@ -280,7 +228,7 @@ for (const width of WIDTHS) {
     });
 
     await run(async (page) => {
-      await openQuizStep(page, mockExamA);
+      await openExam(page, mockExamA);
       await expect(
         page.getByRole("heading", { level: 2, name: taskBlockLabel }).getByRole("button"),
       ).toHaveAttribute("aria-expanded", "true");
@@ -288,7 +236,7 @@ for (const width of WIDTHS) {
     });
 
     await run(async (page) => {
-      await openQuizStep(page, mockExamB);
+      await openExam(page, mockExamB);
       await expect(page.getByRole("link", { name: openCourseLabel }).first()).toBeVisible();
       await expect(page.getByRole("link", { name: stepNextLabel, exact: true })).toHaveCount(0);
       await write(page, "last-step");

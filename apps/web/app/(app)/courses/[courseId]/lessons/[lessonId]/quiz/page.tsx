@@ -8,15 +8,18 @@ import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header
 import { StepIdleWatch } from "@/components/lesson-steps/step-idle-watch";
 import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { QuizStep } from "@/components/quiz/quiz-step";
+import { RestartQuizRow } from "@/components/quiz/restart-quiz-row";
 import { TaskBlockBody } from "@/components/quiz/task-block";
 import { courseErrorTitle, stepTitle } from "@/lib/copy";
 import { loadStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
 import { hasStep } from "@/lib/lesson-steps/steps";
+import { restartDisabledReason } from "@/lib/quiz/restart-state";
+import { quizStateOf } from "@/lib/quiz/view";
 import { lessonStepPath } from "@/lib/routes";
 import { requireSession } from "@/lib/session";
-import { readLessonQuiz, sendQuizAnswers } from "../actions";
+import { checkQuizQuestion, readLessonQuiz, restartQuiz, sendQuizAnswers } from "../actions";
 
 type QuizPageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/quiz">;
 
@@ -61,14 +64,19 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
   });
   const initial = await readLessonQuiz(tree.id, lesson.id);
   return (
-    <StepStateProvider initialQuizState={initial?.state ?? null}>
+    <StepStateProvider
+      initialQuizState={initial === null ? null : quizStateOf(initial)}
+      initialRestart={initial === null ? null : { disabledReason: restartDisabledReason(initial) }}
+    >
       <StepFrame
         rail={
           <StepRail
             next={next}
             nextVariant="default"
             moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
-          />
+          >
+            <RestartQuizRow className="border-t border-border pt-6" />
+          </StepRail>
         }
       >
         <title>{stepTitle("quiz", lesson.title)}</title>
@@ -86,7 +94,10 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
           next={next}
           nextVariant="default"
           moduleLessons={<ModuleLessons rail={rail} />}
-        />
+        >
+          {/* The rail is not drawn below its breakpoint, so its control stands here. */}
+          <RestartQuizRow className="items-start xl:hidden" />
+        </StepHeader>
         <QuizStep
           // A retry that reads the quiz after a load error shows it as a fresh load would.
           key={initial === null ? "unread" : "read"}
@@ -96,14 +107,16 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
             title: quizCheck.title,
             initial,
             send: sendQuizAnswers,
+            checkQuestion: checkQuizQuestion,
+            restart: restartQuiz,
             read: readLessonQuiz,
           }}
+          stepTitleId={STEP_TITLE_ID}
           userId={session.user.id}
           renderId={randomUUID()}
           task={hasStep(steps, "practice") ? null : <TaskBlockBody lessonDir={found.node.dir} />}
           next={next}
           lessonOutcome={state?.outcome ?? null}
-          hasPractice={hasStep(steps, "practice")}
         />
       </StepFrame>
     </StepStateProvider>

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { StepStateProvider } from "@/components/lesson-steps/step-state-context";
 import { checkboxControlClassName } from "@/components/ui/checkbox";
 import { collapsibleTriggerClassName } from "@/components/ui/collapsible";
 import { radioControlClassName } from "@/components/ui/radio-group";
@@ -10,7 +11,6 @@ import {
   quizExactSetNote,
   quizFlaggedListTitle,
   quizFlagLabel,
-  quizLoadErrorTitle,
   quizNavigatorTitle,
   quizNextLabel,
   quizPassedTitle,
@@ -19,6 +19,7 @@ import {
   quizQuestionHeading,
   quizQuestionMessages,
   quizRefusedTitle,
+  quizRestartAfterSendReason,
   quizRetryLabel,
   quizRetryLine,
   quizReviewAllLabel,
@@ -33,7 +34,6 @@ import {
   quizUnansweredListTitle,
   quizUnansweredTitle,
   quizYourAnswerMark,
-  retryLabel,
   signInAgainFirstReason,
 } from "@/lib/copy";
 import { type QuizAnswer, type QuizView, toQuizView } from "@/lib/quiz/view";
@@ -41,7 +41,8 @@ import { type QuizProgress, type QuizRecord, quizViewData } from "@/lib/quiz/vie
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { type QuestionSpec, quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import { QuizPanel } from "./quiz-panel";
-import { type LessonQuiz, type SendQuizAnswers, useQuizSession } from "./use-quiz-session";
+import { RestartQuizRow } from "./restart-quiz-row";
+import { type ExamQuiz, type SendQuizAnswers, useQuizSession } from "./use-quiz-session";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -51,8 +52,8 @@ beforeEach(() => {
 });
 
 // QP (#36 design 6.0, #521 design 11, #531): the quiz panel on the exam screen, one question per
-// view with the navigator stacked under it and the pre-send summary, and the review and load states
-// every mode shares. The ordinary mode and the step around the panel are quiz-step.test.tsx's.
+// view with the navigator stacked under it and the pre-send summary, and the review both modes share.
+// The ordinary mode, the load error and the step around the panel are quiz-step.test.tsx's.
 
 const QUIZ = quizOf([{ correct: ["a"] }, { correct: ["b"] }]);
 // Question 2 is a multiple one: its group has the note and the pick line.
@@ -82,26 +83,38 @@ function answered(progress: QuizProgress, record: QuizRecord): QuizAnswer {
   return { kind: "answered", view: toQuizView(quizViewData(QUIZ, CHECK, progress, record)) };
 }
 
-// The step picks the exam screen only above QUIZ_EXAM_SCREEN_ABOVE questions; the panel takes the
-// mode as given, so two questions are enough here.
-function ExamQuiz({ quiz }: { quiz: LessonQuiz }): ReactElement {
-  const session = useQuizSession(quiz, { mode: "exam", draftKey: null });
-  return <QuizPanel title={quiz.title} session={session} mode="exam" rulesNote={null} />;
+// The server picks the exam only above QUIZ_EXAM_SCREEN_ABOVE questions; the panel is always one, so
+// two questions are enough here.
+function ExamPanel({ quiz }: { quiz: ExamQuiz }): ReactElement {
+  const session = useQuizSession(quiz);
+  return <QuizPanel title={quiz.title} session={session} rulesNote={null} />;
 }
 
 function renderQuiz(
   send: SendQuizAnswers,
-  initial: QuizView | null = toQuizView(quizViewData(QUIZ, CHECK, OPEN, null)),
+  initial: QuizView = toQuizView(quizViewData(QUIZ, CHECK, OPEN, null)),
 ): void {
-  const quiz: LessonQuiz = {
+  const quiz: ExamQuiz = {
     courseId: "c",
     lessonId: "l",
     title: "Quiz title",
     initial,
     send,
-    read: vi.fn(async () => initial),
+    read: vi.fn(async () => ({ mode: "exam" as const, view: initial })),
   };
-  render(<ExamQuiz quiz={quiz} />);
+  render(
+    <StepStateProvider initialQuizState={initial.state} initialRestart={{ disabledReason: null }}>
+      <RestartQuizRow />
+      <ExamPanel quiz={quiz} />
+    </StepStateProvider>,
+  );
+}
+
+/** The exam's "Пройти заново", which stands outside the panel and waits for a send. */
+function expectRestartDisabled(): void {
+  const restart = screen.getByRole("button", { name: quizRetryLabel });
+  expect(restart).toHaveAttribute("aria-disabled", "true");
+  expect(restart).toHaveAccessibleDescription(quizRestartAfterSendReason);
 }
 
 /** The shown question's group: exactly one is rendered. */
@@ -229,7 +242,7 @@ describe("QuizPanel views and navigation", () => {
   it("QP-summary-nav the previous-question button in the summary shows the last question and a navigator button its own, each focusing the heading", async () => {
     renderQuiz(vi.fn<SendQuizAnswers>());
     await press(within(navigator()).getByRole("button", { name: quizToSummaryLabel }));
-    expect(screen.queryByRole("button", { name: quizRetryLabel })).toBeNull();
+    expectRestartDisabled();
 
     await press(screen.getByRole("button", { name: quizPreviousLabel }));
     expect(screen.getByRole("heading", { level: 3, name: HEADING_2 })).toHaveFocus();
@@ -340,7 +353,7 @@ describe("QuizPanel sends from the summary", () => {
       attemptNumber: 2,
       answers: { q1: ["a"], q2: ["b"] },
     });
-    await waitFor(() => expect(screen.getByText(quizPassedTitle)).toBeInTheDocument());
+    await screen.findByRole("group", { name: quizPassedTitle });
 
     expect(screen.getByText("Explanation 2")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: quizSendLabel })).toBeNull();
@@ -436,12 +449,13 @@ describe("QuizPanel sends from the summary", () => {
     const summary = screen.getByRole("region", { name: quizSummaryHeading });
     expect(result.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(within(result).getByText(quizRetryLine)).toBeInTheDocument();
-    await press(within(result).getByRole("button", { name: quizRetryLabel }));
+    expect(within(result).queryByRole("button")).toBeNull();
+    await press(screen.getByRole("button", { name: quizRetryLabel }));
     expect(screen.getByRole("heading", { level: 3, name: HEADING_1 })).toHaveFocus();
     expect(checkedTexts()).toEqual(["Option A"]);
   });
 
-  it("QP-retry makes the retry button the default button and the send secondary after a failed attempt", async () => {
+  it("QP-retry makes the send secondary after a failed attempt", async () => {
     const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(FAILED_ONCE, FIRST));
     renderQuiz(send);
     await answerBoth("Option A", "Option A");
@@ -449,10 +463,6 @@ describe("QuizPanel sends from the summary", () => {
     await pressSend();
 
     await screen.findByRole("group", { name: quizScoreLine(1, 2, 2) });
-    expect(screen.getByRole("button", { name: quizRetryLabel })).toHaveAttribute(
-      "data-variant",
-      "default",
-    );
     expect(screen.getByRole("button", { name: quizSendLabel })).toHaveAttribute(
       "data-variant",
       "secondary",
@@ -470,7 +480,7 @@ describe("QuizPanel sends from the summary", () => {
     const refusal = await screen.findByRole("group", { name: quizRefusedTitle });
     await waitFor(() => expect(refusal).toHaveFocus());
     expect(screen.queryByText(quizRetryLine)).toBeNull();
-    expect(screen.queryByRole("button", { name: quizRetryLabel })).toBeNull();
+    expectRestartDisabled();
   });
 
   it("QP-send-error focuses the send error in the summary and keeps the answers", async () => {
@@ -591,20 +601,6 @@ describe("QuizPanel refreshes the page after a send (#608)", () => {
 });
 
 describe("QuizPanel on load", () => {
-  it("QP-load shows the load error with no form, no send button and no navigator when the quiz could not be read", () => {
-    renderQuiz(vi.fn<SendQuizAnswers>(), null);
-
-    expect(screen.getByRole("heading", { level: 3, name: quizLoadErrorTitle })).toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.queryByRole("button", { name: quizSendLabel })).toBeNull();
-    expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
-    expect(screen.getByRole("heading", { level: 2, name: "Quiz title" })).toBeInTheDocument();
-    const retry = screen.getByRole("button", { name: retryLabel });
-    expect(retry).toHaveAccessibleDescription(quizLoadErrorTitle);
-    fireEvent.click(retry);
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
   it("QP-load-result shows question 1 under the result block on a load of an open quiz with a result", () => {
     const record: QuizRecord = {
       attemptNumber: 1,

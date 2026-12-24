@@ -27,13 +27,13 @@ import { createQuizRead } from "@/lib/quiz/read";
 import { createQuizRestart } from "@/lib/quiz/restart";
 import { createQuizSend } from "@/lib/quiz/send";
 import {
+  type LessonQuizView,
   type QuestionAnswer,
   type QuizAnswer,
-  type QuizView,
   type RestartAnswer,
+  toLessonQuizView,
   toQuestionAnswer,
   toQuizAnswer,
-  toQuizView,
   toRestartAnswer,
 } from "@/lib/quiz/view";
 import { getSession } from "@/lib/session";
@@ -219,11 +219,11 @@ export async function restartQuiz(
   return toRestartAnswer(await quizRestart(() => getSession(), courseId, lessonId, body));
 }
 
-/** The quiz as the page shows it on load; null when it cannot be read, which the panel shows as its load error. */
+/** The quiz as the page shows it on load; null when it cannot be read, which the step shows as its load error. */
 export async function readLessonQuiz(
   courseId: unknown,
   lessonId: unknown,
-): Promise<QuizView | null> {
+): Promise<LessonQuizView | null> {
   const result = await quizRead(() => getSession(), courseId, lessonId);
-  return result.kind === "view" ? toQuizView(result.view) : null;
+  return result.kind === "view" ? toLessonQuizView(result.quiz) : null;
 }

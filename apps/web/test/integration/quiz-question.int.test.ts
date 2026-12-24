@@ -8,6 +8,7 @@ import { readLessonStarted } from "@/lib/progress/lesson-started";
 import type { OutcomeTarget } from "@/lib/progress/outcome-writer";
 import { createQuestionCheck, type QuestionCheckResult } from "@/lib/quiz/check-question";
 import type { OrdinaryQuizViewData } from "@/lib/quiz/ordinary-view-data";
+import { createQuizRead, type LessonQuizData } from "@/lib/quiz/read";
 import { createQuizRestart, type QuizRestartResult } from "@/lib/quiz/restart";
 import type { SessionData } from "@/lib/session-reader";
 import type { ReadSession } from "@/lib/workspace/environment";
@@ -81,6 +82,7 @@ interface Harness {
     userId?: string,
   ) => Promise<QuestionCheckResult>;
   restart: (lessonId: string, attemptId: string) => Promise<QuizRestartResult>;
+  read: (lessonId: string) => Promise<LessonQuizData>;
   deps: Parameters<typeof createQuestionCheck>[0];
 }
 
@@ -98,6 +100,7 @@ function harness(db: TestDatabase): Harness {
   };
   const checkQuestion = createQuestionCheck(deps);
   const restartQuiz = createQuizRestart(deps);
+  const readQuiz = createQuizRead(deps);
   return {
     lines,
     deps,
@@ -112,6 +115,11 @@ function harness(db: TestDatabase): Harness {
       }),
     restart: (lessonId, attemptId) =>
       restartQuiz(sessionOf(USER), COURSE_ID, lessonId, { attemptId }),
+    read: async (lessonId) => {
+      const result = await readQuiz(sessionOf(USER), COURSE_ID, lessonId);
+      if (result.kind !== "view") throw new Error(`the quiz of ${lessonId} was not read`);
+      return result.quiz;
+    },
   };
 }
 
@@ -547,6 +555,35 @@ describe("restartQuiz", () => {
       view: { attemptId, checked: [{ questionId: "q1" }] },
     });
     expect(await db.rows(EVERY_ROW)).toEqual(before);
+  });
+});
+
+describe("the quiz as the page reads it", () => {
+  it("shows a fresh id with nothing stored, then the open attempt, then its result", async () => {
+    const { h } = await fresh();
+    const attemptId = randomUUID();
+
+    const untouched = await h.read("quiz-only");
+    await answerAll(h, "quiz-only", attemptId, RIGHT.slice(0, 2));
+    const open = await h.read("quiz-only");
+    await h.check("quiz-only", attemptId, 3, ["c"]);
+    const finished = await h.read("quiz-only");
+
+    expect(untouched).toMatchObject({ mode: "ordinary", view: { checked: [], result: null } });
+    expect(open).toMatchObject({
+      mode: "ordinary",
+      view: { attemptId, checked: [{ questionId: "q1" }, { questionId: "q2" }], result: null },
+    });
+    expect(finished).toMatchObject({
+      mode: "ordinary",
+      view: { hasPassed: true, checked: [], result: { isPassed: true, correctCount: 3 } },
+    });
+  });
+
+  it("shows a quiz above twelve questions as an exam", async () => {
+    const { h } = await fresh();
+
+    expect(await h.read("exam")).toMatchObject({ mode: "exam", view: { state: "open" } });
   });
 });
 

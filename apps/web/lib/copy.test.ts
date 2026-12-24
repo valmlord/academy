@@ -25,15 +25,19 @@ import {
   mentorRemarksHeading,
   moduleUncountedLessonsNote,
   openQuizLabel,
+  quizCheckErrorText,
+  quizCheckingLabel,
+  quizCheckRefusals,
+  quizNewAttemptLine,
   quizNextLabel,
+  quizPassedResultLine,
   quizPreviousLabel,
+  quizQuestionHints,
+  quizRestartAfterSendReason,
+  quizRestartErrorText,
   quizRetryLabel,
-  quizRulesAnswersNoLimitSentence,
-  quizRulesAnswersSentence,
-  quizRulesClosesLessonSentence,
-  quizRulesClosesSentence,
   quizRulesLessonSentence,
-  quizRulesScoreOnlySentence,
+  quizVerdictLabel,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -219,36 +223,6 @@ describe("lesson checks tab copy", () => {
     },
     {
       id: "U-copy-q6",
-      constant: "quizRulesScoreOnlySentence",
-      text: quizRulesScoreOnlySentence,
-      row: "После неудачной попытки квиз покажет только число верных ответов.",
-    },
-    {
-      id: "U-copy-q7",
-      constant: "quizRulesAnswersSentence",
-      text: quizRulesAnswersSentence,
-      row: "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.",
-    },
-    {
-      id: "U-copy-q8",
-      constant: "quizRulesAnswersNoLimitSentence",
-      text: quizRulesAnswersNoLimitSentence,
-      row: "Верные ответы и пояснения квиз покажет после прохождения.",
-    },
-    {
-      id: "U-copy-q9",
-      constant: "quizRulesClosesLessonSentence",
-      text: quizRulesClosesLessonSentence,
-      row: "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.",
-    },
-    {
-      id: "U-copy-q10",
-      constant: "quizRulesClosesSentence",
-      text: quizRulesClosesSentence,
-      row: "Если все попытки будут неудачными, квиз закроется.",
-    },
-    {
-      id: "U-copy-q11",
       constant: "quizRulesLessonSentence",
       text: quizRulesLessonSentence,
       row: "Если квиз закроется, урок уже не будет пройден.",
@@ -260,6 +234,35 @@ describe("lesson checks tab copy", () => {
 
 // The expected strings are design/flows/ia.md's row "dashboard, mentor remarks (F39, #102)", which the Copy rows of
 // design/pages/dashboard/acceptance.md repeat (#741).
+// The expected strings are the rows of design/pages/lesson-quiz/acceptance.md "Copy" and of
+// design/flows/quiz.md "Ordinary mode (#525)".
+describe("ordinary quiz copy", () => {
+  it.each([
+    { text: quizQuestionHints.single, row: "Вопрос с одним верным ответом" },
+    {
+      text: quizQuestionHints.multiple,
+      row: "Вопрос с несколькими верными ответами, засчитывается точный набор",
+    },
+    { text: quizCheckingLabel, row: "Проверяем..." },
+    { text: quizVerdictLabel(true, false), row: "Верно. Следующий вопрос" },
+    { text: quizVerdictLabel(false, false), row: "Неверно. Следующий вопрос" },
+    { text: quizVerdictLabel(true, true), row: "Верно. Показать результат" },
+    { text: quizVerdictLabel(false, true), row: "Неверно. Показать результат" },
+    { text: quizPassedResultLine(4, 5, 4), row: "Квиз пройден. Верно 4 из 5. Нужно 4." },
+    { text: quizNewAttemptLine, row: "В новой попытке будут все вопросы." },
+    { text: quizCheckErrorText, row: "Ответ не отправлен. Попробуйте снова." },
+    { text: quizCheckRefusals["quiz-changed"], row: "Ответ не принят: квиз изменился." },
+    {
+      text: quizCheckRefusals["other-tab"],
+      row: "Ответ не принят: квиз изменился в другой вкладке.",
+    },
+    { text: quizRestartErrorText, row: "Квиз не начат заново. Попробуйте снова." },
+    { text: quizRestartAfterSendReason, row: "Доступно после отправки ответов" },
+  ])("reads $row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
+});
+
 describe("dashboard mentor remarks copy", () => {
   it.each([
     {

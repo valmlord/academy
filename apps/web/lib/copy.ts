@@ -257,21 +257,11 @@ export const quizYourAnswerMark = "Ваш ответ";
 export const quizCorrectAnswerMark = "Верный ответ";
 export const quizExplanationHeading = "Пояснение";
 export const quizPromptCodeLabel = "Код к вопросу";
-// design/flows/quiz.md "Quiz rules note" (ADR-0015 item 9): its sentences N1-N4, joined by one space in the
-// order of the lesson shape's row.
-export const quizRulesScoreOnlySentence =
-  "После неудачной попытки квиз покажет только число верных ответов.";
-export const quizRulesAnswersSentence =
-  "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.";
-export const quizRulesAnswersNoLimitSentence =
-  "Верные ответы и пояснения квиз покажет после прохождения.";
-export const quizRulesClosesLessonSentence =
-  "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.";
-export const quizRulesClosesSentence = "Если все попытки будут неудачными, квиз закроется.";
+// design/flows/quiz.md "Quiz rules note", row V2 (ADR-0015 item 9): an exam only.
 export const quizRulesLessonSentence = "Если квиз закроется, урок уже не будет пройден.";
 // design/flows/quiz.md "Views and navigation (#517)", design/pages/lesson-quiz/acceptance.md Copy: the exam
-// screen's strip, navigator and pre-send summary, and the move buttons of both modes, renamed by A525-7 so that
-// "Далее" names only the step walk.
+// screen's strip, navigator and pre-send summary, and its move buttons, renamed by A525-7 so that "Далее" names
+// only the step walk.
 export function quizAnsweredLine(answered: number, total: number): string {
   return `Отвечено ${answered} из ${total}`;
 }
@@ -292,8 +282,12 @@ export const quizNavLegend = {
 export const quizSummaryHeading = "Перед отправкой";
 export const quizRetryLine =
   "Измените ответы перед новой отправкой: те же ответы потратят ещё одну попытку.";
-// In the result block of a failed attempt, both modes (A525-7): opens question 1 with the answers kept.
+// "Пройти заново" of both modes stands in the rail and the step header (A764-2, A764-17); an exam says why it
+// does not act.
 export const quizRetryLabel = "Пройти заново";
+export const quizRestartAfterSendReason = "Доступно после отправки ответов";
+export const quizRestartClosedReason = "Квиз закрыт: попытки исчерпаны";
+export const quizRestartErrorText = "Квиз не начат заново. Попробуйте снова.";
 export function quizUnansweredListTitle(count: number): string {
   return `Без ответа: ${count}`;
 }
@@ -315,6 +309,27 @@ export function quizErrorEntry(index: number, total: number, type: "single" | "m
 export function quizPickLine(picked: number): string {
   return `Выберите все верные. Выбрано ${picked}`;
 }
+// design/flows/quiz.md "Ordinary mode (#525)", design/pages/lesson-quiz/acceptance.md Copy: a quiz whose answers
+// are checked one question at a time.
+export const quizQuestionHints = {
+  single: "Вопрос с одним верным ответом",
+  multiple: "Вопрос с несколькими верными ответами, засчитывается точный набор",
+} as const;
+export const quizCheckingLabel = "Проверяем...";
+export function quizVerdictLabel(isCorrect: boolean, isResultNext: boolean): string {
+  const verdict = isCorrect ? quizVerdictWords.correct : quizVerdictWords.wrong;
+  return `${verdict}. ${isResultNext ? "Показать результат" : quizNextLabel}`;
+}
+export const quizOptionMarks = { right: ", верно", wrong: ", неверно" } as const;
+export const quizCheckErrorText = "Ответ не отправлен. Попробуйте снова.";
+export const quizCheckRefusals = {
+  "quiz-changed": "Ответ не принят: квиз изменился.",
+  "other-tab": "Ответ не принят: квиз изменился в другой вкладке.",
+} as const;
+export function quizPassedResultLine(correct: number, total: number, required: number): string {
+  return `${quizPassedTitle}. ${quizScoreLine(correct, total, required)}`;
+}
+export const quizNewAttemptLine = "В новой попытке будут все вопросы.";
 // design/flows/quiz.md "Review list (#517)".
 export const quizReviewSwitchLabel = "Показать";
 export function quizReviewWrongLabel(wrong: number): string {

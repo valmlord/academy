@@ -1,4 +1,4 @@
-import { expect, type Page, type Response, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Response, type Route, test } from "@playwright/test";
 import {
   breadcrumbLabel,
   checksTabLabel,
@@ -12,6 +12,7 @@ import { nodeCourseFs } from "../lib/course/node-fs";
 import { readQuizFile } from "../lib/course/quiz-file";
 import { findLesson } from "../lib/course/view";
 import { hasStep, lessonSteps, type StepSet } from "../lib/lesson-steps/steps";
+import { quizModeOf } from "../lib/quiz/mode";
 import { catalogPath, lessonPath, lessonStepPath, MY_COURSES_PATH } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
@@ -326,12 +327,17 @@ test("some visible lesson with a practice step has check rows to open", () => {
   expect(titles.length).toBeGreaterThan(0);
 });
 
-/** The question count of the lesson's quiz step, or null when the lesson has none. */
-async function quizStepQuestionCount(lessonId: string): Promise<number | null> {
+/** Question 1 on the lesson's quiz step, or null when the lesson has none. */
+async function firstQuestionHeading(page: Page, lessonId: string): Promise<Locator | null> {
   const found = findLesson(courseForTests, lessonId);
   if (found === undefined || !hasStep(lessonSteps(found.node.lesson), "quiz")) return null;
   const quiz = await readQuizFile(nodeCourseFs, REPO_COURSE_ROOT, found.node.dir);
-  return quiz.questions.length;
+  const total = quiz.questions.length;
+  return page.getByRole("heading", {
+    // An ordinary quiz's question is a section of the page, an exam's a card in one.
+    level: quizModeOf(total) === "ordinary" ? 2 : 3,
+    name: quizQuestionHeading(1, total),
+  });
 }
 
 // On the practice step the terminal machine peeks the lesson's workspace on mount and starts it when it is not
@@ -441,11 +447,11 @@ for (const lesson of visibleLessons) {
     // A sent quiz shows its explanations, which are grader fragments; the scan stays whole only
     // while every quiz of the seeded user is unsent, so the open question view is asserted first
     // and nothing is exempted.
-    const questionCount = await quizStepQuestionCount(lesson.id);
-    if (questionCount !== null) {
+    const firstQuestion = await firstQuestionHeading(page, lesson.id);
+    if (firstQuestion !== null) {
       await page.goto(lessonStepPath(catalogForTests.id, lesson.id, "quiz"));
       await expect(
-        page.getByRole("heading", { level: 3, name: quizQuestionHeading(1, questionCount) }),
+        firstQuestion,
         "the quiz step shows question 1: the seeded user's quizzes must stay unsent",
       ).toBeVisible();
       for (const title of [quizPassedTitle, quizClosedTitle]) {

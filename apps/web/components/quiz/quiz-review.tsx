@@ -24,13 +24,13 @@ import type { QuizReviewEntry, QuizView, QuizViewQuestion } from "@/lib/quiz/vie
 import { isWrongAnswer, type QuizAnswers, wrongCount } from "./quiz-derive";
 import type { QuizReviewMode } from "./use-quiz-session";
 
-// The review of a passed or closed quiz (quiz.md "Review list (#517)", AC130): the switch "Неверные: W" / "Все
+// The review of a passed quiz or a closed exam (quiz.md "Review list (#517)", AC130): the switch "Неверные: W" / "Все
 // вопросы: Q", then one card per question. A wrong question shows its options with marks in words and its
 // explanation; a correct one under "Все вопросы" keeps them behind "Ответ и пояснение". The collapsed content
 // stays in the DOM, hidden, as the app's disclosures do (outcomes.tsx).
 
 export interface QuizReviewProps {
-  view: QuizView;
+  view: Pick<QuizView, "questions" | "review">;
   answers: QuizAnswers;
   mode: QuizReviewMode;
   onModeChange(mode: QuizReviewMode): void;

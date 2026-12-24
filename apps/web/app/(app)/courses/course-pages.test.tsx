@@ -16,8 +16,6 @@ import {
 } from "@/lib/copy";
 import { findLesson } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
-import { toQuizView } from "@/lib/quiz/view";
-import { quizViewData } from "@/lib/quiz/view-data";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import { idleState, stateResult } from "@/test/check-bar-machine";
@@ -32,7 +30,7 @@ import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-f
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
-import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
+import { ordinaryQuizOf } from "@/test/quiz-step-page";
 import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
@@ -62,11 +60,15 @@ vi.mock("@/lib/session", () => ({
   requireSession: vi.fn(async () => SESSION),
   getSession: vi.fn(async () => SESSION),
 }));
+// One object, as Next's own: the quiz publishes a callback that depends on it.
+const { router } = vi.hoisted(() => ({
+  router: { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() },
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
 }));
 // An async server component, which a client render cannot run; the lesson text has its own tests.
 vi.mock("@/components/lesson/lesson-text", async (importOriginal) => ({
@@ -105,16 +107,9 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
       reads.readAttemptHistory(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
     sendQuizAnswers: vi.fn(),
-    readLessonQuiz: vi.fn(async () =>
-      toQuizView(
-        quizViewData(
-          quizOf([{ correct: ["a"] }]),
-          quizCheckOf(),
-          { failedCount: 0, hasPassed: false, isClosed: false },
-          null,
-        ),
-      ),
-    ),
+    checkQuizQuestion: vi.fn(),
+    restartQuiz: vi.fn(),
+    readLessonQuiz: vi.fn(async () => ordinaryQuizOf()),
   };
 });
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));

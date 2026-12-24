@@ -8,9 +8,15 @@ import type {
   OrdinaryQuizResult,
   OrdinaryQuizViewData,
 } from "./ordinary-view-data";
+import type { LessonQuizData } from "./read";
 import type { QuizRestartResult } from "./restart";
 import type { QuizSendResult } from "./send";
-import type { QuizViewQuestion as QuestionData, QuizReviewItem, QuizViewData } from "./view-data";
+import type {
+  QuizViewQuestion as QuestionData,
+  QuizReviewItem,
+  QuizState,
+  QuizViewData,
+} from "./view-data";
 
 // What the quiz page renders: QuizViewData or OrdinaryQuizViewData with every Markdown string rendered on
 // the server. They are its only inputs, so nothing here can reach a key or explanation the data does not
@@ -54,6 +60,17 @@ export interface OrdinaryQuizView
   questions: QuizViewQuestion[];
   checked: CheckedQuestionView[];
   result: OrdinaryQuizResultView | null;
+}
+
+/** readLessonQuiz's answer to the browser: the quiz in its mode, rendered. */
+export type LessonQuizView =
+  | { mode: "exam"; view: QuizView }
+  | { mode: "ordinary"; view: OrdinaryQuizView };
+
+/** The quiz state the rail shows: an ordinary quiz stays passed whatever later attempts end in. */
+export function quizStateOf(quiz: LessonQuizView): QuizState {
+  if (quiz.mode === "exam") return quiz.view.state;
+  return quiz.view.hasPassed ? "passed" : "open";
 }
 
 /** checkQuizQuestion's answer to the browser: QuestionCheckResult with the view and the verdict rendered. */
@@ -116,6 +133,12 @@ export function toOrdinaryQuizView(data: OrdinaryQuizViewData): OrdinaryQuizView
     checked: data.checked.map(toCheckedQuestionView),
     result: data.result === null ? null : toResultView(data.result),
   };
+}
+
+export function toLessonQuizView(quiz: LessonQuizData): LessonQuizView {
+  return quiz.mode === "exam"
+    ? { mode: "exam", view: toQuizView(quiz.view) }
+    : { mode: "ordinary", view: toOrdinaryQuizView(quiz.view) };
 }
 
 export function toQuestionAnswer(result: QuestionCheckResult): QuestionAnswer {

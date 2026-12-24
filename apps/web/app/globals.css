@@ -362,26 +362,82 @@
     min-width: 0;
   }
   /* The quiz step (proto.css "Composition: quiz step (#525)"): the "Задание" block and the quiz
-     space-8 apart; an Alert inside a question (the ordinary mode's error summary) keeps space-2
-     above and below it. */
+     space-8 apart. */
   .quiz-step {
     display: flex;
     flex-direction: column;
     gap: --spacing(8);
   }
-  .quiz-step .question [data-slot="alert"] {
-    margin-block: --spacing(2);
+  /* proto.css "Composition: ordinary quiz (#764, A764-17)": one question on the page, no card. The
+     `.choice` rules hold what the plain row needs of proto.css's base `.choice`, because the exam's
+     option cards are utilities (quiz-question.tsx); the group's gap and the verdict colours of the
+     button are utilities too, to outrank the ones of RadioGroup and Button. */
+  .quiz-question {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: --spacing(6);
   }
-  /* The ordinary mode's heading "Вопрос I из Q" over the thin bar (proto.css "Ordinary quiz
-     question view"). */
   .question-progress {
     display: flex;
     flex-direction: column;
     gap: --spacing(2);
+    width: 100%;
   }
-  .question-progress > :is(h3, h4) {
+  .question-progress > h2 {
     font-variant-numeric: tabular-nums;
-    @apply text-sm font-semibold;
+    @apply text-base font-semibold;
+  }
+  .quiz-question > .quiz-prompt {
+    display: flex;
+    flex-direction: column;
+    gap: --spacing(1);
+    max-width: 100%;
+  }
+  .quiz-question > .quiz-prompt .prose {
+    max-width: none;
+    @apply text-lg;
+  }
+  .choice-group[data-variant="plain"] {
+    width: 100%;
+  }
+  .choice-group[data-variant="plain"] > .choice {
+    display: flex;
+    align-items: flex-start;
+    gap: --spacing(3);
+    width: fit-content;
+    max-width: 100%;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    @apply text-base;
+  }
+  .choice-group[data-variant="plain"][aria-disabled="true"] > .choice {
+    cursor: not-allowed;
+  }
+  .choice-group[data-variant="plain"] > .choice[data-verdict="right"] {
+    color: var(--success);
+    font-weight: 500;
+  }
+  .choice-group[data-variant="plain"] > .choice[data-verdict="wrong"] {
+    color: var(--destructive);
+    font-weight: 500;
+  }
+  /* The row draws the ring, the target the learner sees. */
+  .choice-group[data-variant="plain"] > .choice:has(> :focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .choice-group[data-variant="plain"] > .choice > :focus-visible {
+    outline: none;
+  }
+  .quiz-question > .explanation {
+    max-width: 100%;
+  }
+  .quiz-result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: --spacing(3);
   }
   /* "Задание" on the quiz step of a lesson with no practice step (A525-17): a bordered block
      with no fill, so inline code and code blocks keep their muted surface; task.md's headings at

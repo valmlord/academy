@@ -1,18 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startTransition, useCallback, useEffect, useRef, useState } from "react";
-import type { QuizMode } from "@/lib/quiz/mode";
+import { startTransition, useCallback, useState } from "react";
+import { usePublishRestart } from "@/components/lesson-steps/step-state-context";
+import { restartDisabledReason } from "@/lib/quiz/restart-state";
 import type { QuizAnswer, QuizView } from "@/lib/quiz/view";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { type QuizAnswers, unansweredIndexes } from "./quiz-derive";
-import { clearQuizDraft, readQuizDraft, writeQuizDraft } from "./quiz-draft";
+import type { ReadLessonQuiz } from "./use-ordinary-quiz";
 
-// The quiz step's state (#36 design 6.0, #521 design 3, quiz.md "Ordinary mode (#525)"): answers
-// chosen, the shown question or summary, flags, a result shown or a send error. The ordinary mode
-// keeps its answers and shown question in a sessionStorage draft, written on each answer and move
-// and cleared by a send answered with a result; the exam mode stores nothing, so every load of an
-// open exam shows question 1 with no flags.
+// The exam's state (#36 design 6.0, #521 design 3): answers chosen, the shown question or summary,
+// flags, a result shown or a send error. Nothing is stored, so every load of an open exam shows
+// question 1 with no flags.
 
 /** The server action sendQuizAnswers, passed down from the page so this module stays free of server code. */
 export type SendQuizAnswers = (
@@ -21,19 +20,13 @@ export type SendQuizAnswers = (
   body: { attemptNumber: number; answers: QuizAnswers },
 ) => Promise<QuizAnswer>;
 
-/**
- * The server action readLessonQuiz: the quiz as a load shows it, or null when it cannot be read.
- */
-export type ReadLessonQuiz = (courseId: string, lessonId: string) => Promise<QuizView | null>;
-
-/** A lesson's quiz as the page hands it to the quiz step. */
-export interface LessonQuiz {
+/** A lesson's exam as the quiz step hands it to its session. */
+export interface ExamQuiz {
   courseId: string;
   lessonId: string;
   /** The quiz check's title, the panel heading. */
   title: string;
-  /** Null when the page could not read the quiz: the panel shows its load error. */
-  initial: QuizView | null;
+  initial: QuizView;
   send: SendQuizAnswers;
   read: ReadLessonQuiz;
 }
@@ -52,8 +45,7 @@ export type QuizShown = { kind: "question"; index: number } | { kind: "summary" 
 export type QuizReviewMode = "wrong" | "all";
 
 export interface QuizSession {
-  /** Null when the quiz could not be read on load (the panel's load error). */
-  view: QuizView | null;
+  view: QuizView;
   answers: QuizAnswers;
   status: QuizStatus;
   /** Whether the result block says the last send was refused. */
@@ -76,19 +68,13 @@ export interface QuizSession {
   reread(): void;
 }
 
-export interface QuizSessionSettings {
-  mode: QuizMode;
-  /** The sessionStorage key of the ordinary mode's draft; null keeps no draft. */
-  draftKey: string | null;
-}
-
 const FIRST_QUESTION: QuizShown = { kind: "question", index: 0 };
 const NO_FLAGS: ReadonlySet<string> = new Set();
 
-export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings): QuizSession {
+export function useQuizSession(quiz: ExamQuiz): QuizSession {
   const router = useRouter();
   const [view, setView] = useState(quiz.initial);
-  const [answers, setAnswers] = useState<QuizAnswers>(quiz.initial?.lastAnswers ?? {});
+  const [answers, setAnswers] = useState<QuizAnswers>(quiz.initial.lastAnswers ?? {});
   const [status, setStatus] = useState<QuizStatus>("idle");
   const [isRefused, setIsRefused] = useState(false);
   const [shown, setShown] = useState<QuizShown>(FIRST_QUESTION);
@@ -98,31 +84,6 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
   // quiz.md "Sending": an answer or a view changed during a send would differ from what the server scores
   // and from the view its answer lands on.
   const isSending = status === "sending";
-  const draftKey = settings.mode === "ordinary" ? settings.draftKey : null;
-
-  // After mount, so the server HTML and the first client render agree on question 1.
-  const isDraftReadRef = useRef(false);
-  useEffect(() => {
-    if (isDraftReadRef.current || draftKey === null || view === null) return;
-    isDraftReadRef.current = true;
-    const draft = readQuizDraft(draftKey, view);
-    if (draft === null) return;
-    setAnswers(draft.answers);
-    setShown({ kind: "question", index: draft.shownIndex });
-  }, [draftKey, view]);
-
-  const saveDraft = useCallback(
-    (nextAnswers: QuizAnswers, nextIndex: number): void => {
-      if (draftKey === null || view?.state !== "open") return;
-      writeQuizDraft(draftKey, view, {
-        attemptNumber: view.attemptNumber,
-        answers: nextAnswers,
-        shownIndex: nextIndex,
-      });
-    },
-    [draftKey, view],
-  );
-
   const requestFocus = useCallback((target: QuizFocusTarget): void => {
     setFocus((previous) => ({ target, seq: (previous?.seq ?? 0) + 1 }));
   }, []);
@@ -132,24 +93,22 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
       if (isSending) return;
       const next = { ...answers, [questionId]: optionIds };
       setAnswers(next);
-      saveDraft(next, shown.kind === "question" ? shown.index : 0);
       // The error summary and the messages go once nothing is left unanswered, and an answer taken back later
       // does not bring them back before the next send.
-      if (status === "blocked" && view !== null && unansweredIndexes(view, next).length === 0) {
+      if (status === "blocked" && unansweredIndexes(view, next).length === 0) {
         setStatus("idle");
       }
     },
-    [isSending, answers, status, view, shown, saveDraft],
+    [isSending, answers, status, view],
   );
 
   const showQuestion = useCallback(
     (index: number, focusOn: "heading" | "option"): void => {
       if (isSending) return;
       setShown({ kind: "question", index });
-      saveDraft(answers, index);
       requestFocus(focusOn === "option" ? "question-option" : "question-heading");
     },
-    [isSending, requestFocus, saveDraft, answers],
+    [isSending, requestFocus],
   );
 
   const showSummary = useCallback((): void => {
@@ -182,7 +141,7 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
   }, []);
 
   const send = useCallback((): void => {
-    if (view === null || isSending || status === "session-expired") return;
+    if (isSending || status === "session-expired") return;
     if (unansweredIndexes(view, answers).length > 0) {
       setStatus("blocked");
       requestFocus("error-summary");
@@ -193,7 +152,6 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
       .send(quiz.courseId, quiz.lessonId, { attemptNumber: view.attemptNumber, answers })
       .then((answer) => {
         if (answer.kind === "answered" || answer.kind === "refused") {
-          if (draftKey !== null) clearQuizDraft(draftKey);
           showView(answer.view, answer.kind === "refused");
           requestFocus("result");
           // The rail's lesson status and module line are server-rendered (A525-10), and this answer
@@ -217,25 +175,30 @@ export function useQuizSession(quiz: LessonQuiz, settings: QuizSessionSettings):
         setStatus("send-error");
         requestFocus("send-error");
       });
-  }, [quiz, view, isSending, status, answers, draftKey, showView, requestFocus, router]);
+  }, [quiz, view, isSending, status, answers, showView, requestFocus, router]);
 
   // A page the router restored from its cache shows the quiz as it was then; one read brings what
   // the server holds now. A send pressed before it lands is answered as the existing refusal.
   const reread = useCallback((): void => {
     void quiz.read(quiz.courseId, quiz.lessonId).then(
-      (next) => {
-        if (next === null) return;
+      (read) => {
+        if (read === null || read.mode !== "exam") return;
+        const next = read.view;
         const isSameAttempt =
-          view !== null && view.state === next.state && view.attemptNumber === next.attemptNumber;
+          view.state === next.state && view.attemptNumber === next.attemptNumber;
         if (isSameAttempt) return;
-        if (draftKey !== null) clearQuizDraft(draftKey);
         showView(next, false);
         setShown(FIRST_QUESTION);
       },
       // A read that fails keeps what shows; the next send still meets the server's state.
       () => undefined,
     );
-  }, [quiz, view, draftKey, showView]);
+  }, [quiz, view, showView]);
+
+  // "Пройти заново" sends nothing: it opens question 1 with the answers kept.
+  const retry = useCallback((): void => showQuestion(0, "heading"), [showQuestion]);
+  const disabledReason = restartDisabledReason({ mode: "exam", view }, { isRefused, isSending });
+  usePublishRestart(disabledReason, disabledReason === null ? retry : null, null);
 
   return {
     view,
