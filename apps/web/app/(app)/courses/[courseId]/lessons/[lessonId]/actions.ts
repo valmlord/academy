@@ -17,19 +17,25 @@ import {
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
 import { getCourseById, getQuizFile } from "@/lib/course/server";
-import {
-  readAttempt,
-  readAttemptHistory,
-  readCheckState,
-  readPracticeLocked,
-} from "@/lib/progress/check-state";
+import { readAttempt, readAttemptHistory, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
 } from "@/lib/progress/lesson-started";
+import { createQuestionCheck } from "@/lib/quiz/check-question";
 import { createQuizRead } from "@/lib/quiz/read";
+import { createQuizRestart } from "@/lib/quiz/restart";
 import { createQuizSend } from "@/lib/quiz/send";
-import { type QuizAnswer, type QuizView, toQuizAnswer, toQuizView } from "@/lib/quiz/view";
+import {
+  type LessonQuizView,
+  type QuestionAnswer,
+  type QuizAnswer,
+  type RestartAnswer,
+  toLessonQuizView,
+  toQuestionAnswer,
+  toQuizAnswer,
+  toRestartAnswer,
+} from "@/lib/quiz/view";
 import { getSession } from "@/lib/session";
 import { mintForSession } from "@/lib/terminal/mint";
 import { workspaceCheckRunPort } from "@/lib/workspace/check-run-client";
@@ -48,9 +54,9 @@ import { decideMaintenance, getMaintenanceMarkers } from "@/lib/workspace/mainte
 import { workspaceTranscriptCapturePort } from "@/lib/workspace/transcript-client";
 
 // The lesson page's environment actions (#32 design 3.3 layer 1), check reads, attempt history read,
-// check start and quiz send. Each
-// passes the data access layer's session read in, which the logic calls first; the arguments are
-// typed unknown because a browser can send anything.
+// check start, quiz send, quiz question check and quiz restart. Each passes the data access layer's
+// session read in, which the logic calls first; the arguments are typed unknown because a browser can
+// send anything.
 
 const environment = createEnvironmentActions({
   getCourseById,
@@ -62,7 +68,6 @@ const environment = createEnvironmentActions({
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
-  readPracticeLocked: (target) => readPracticeLocked(getDb(), target),
   readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 
@@ -96,6 +101,8 @@ const quizDeps = {
 };
 const quizSend = createQuizSend(quizDeps);
 const quizRead = createQuizRead(quizDeps);
+const questionCheck = createQuestionCheck(quizDeps);
+const quizRestart = createQuizRestart(quizDeps);
 
 export async function peekEnvironment(
   courseId: unknown,
@@ -194,11 +201,29 @@ export async function sendQuizAnswers(
   return toQuizAnswer(await quizSend(() => getSession(), courseId, lessonId, body));
 }
 
-/** The quiz as the page shows it on load; null when it cannot be read, which the panel shows as its load error. */
+/** Checks one question of an ordinary quiz. `body`: attemptId, questionId and optionIds. */
+export async function checkQuizQuestion(
+  courseId: unknown,
+  lessonId: unknown,
+  body: unknown,
+): Promise<QuestionAnswer> {
+  return toQuestionAnswer(await questionCheck(() => getSession(), courseId, lessonId, body));
+}
+
+/** Starts an ordinary quiz again. `body`: the attemptId the page holds. */
+export async function restartQuiz(
+  courseId: unknown,
+  lessonId: unknown,
+  body: unknown,
+): Promise<RestartAnswer> {
+  return toRestartAnswer(await quizRestart(() => getSession(), courseId, lessonId, body));
+}
+
+/** The quiz as the page shows it on load; null when it cannot be read, which the step shows as its load error. */
 export async function readLessonQuiz(
   courseId: unknown,
   lessonId: unknown,
-): Promise<QuizView | null> {
+): Promise<LessonQuizView | null> {
   const result = await quizRead(() => getSession(), courseId, lessonId);
-  return result.kind === "view" ? toQuizView(result.view) : null;
+  return result.kind === "view" ? toLessonQuizView(result.quiz) : null;
 }

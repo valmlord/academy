@@ -20,9 +20,9 @@ import {
 } from "./rules";
 import type { CheckKind } from "./shipped-kinds";
 
-// Properties P1-P12 of the #101 design (4.4) over arbitrary lessons and stored facts: checks of every
-// kind with optional limits, result sequences with format errors, errors, timeouts, passes, kind
-// changes and missing rows, closures of any kind, a running last attempt, and a shipped
+// Properties P1-P12 of the #101 design (4.4) and P13 of #782 over arbitrary lessons and stored facts:
+// checks of every kind with optional limits, result sequences with format errors, errors, timeouts,
+// passes, kind changes and missing rows, closures of any kind, a running last attempt, and a shipped
 // token-spending check that has passed.
 
 const KINDS: readonly CheckKind[] = ["quiz", "command", "rubric", "hidden-task", "bug-hunt"];
@@ -300,7 +300,8 @@ describe("rules properties", () => {
           const after = evaluateScenario(raised);
 
           before.checks.forEach((check, index) => {
-            if (!check.hasPassed) {
+            // A quiz closes only as an exam, which these results do not record; P13 covers it.
+            if (!check.hasPassed && check.kind !== "quiz") {
               expect(check.isClosed).toBe(true);
               expect(after.checks[index]?.isClosed).toBe(true);
             }
@@ -504,6 +505,62 @@ describe("rules properties", () => {
           expect(countedByKey(finished, keys)).toEqual(countedByKey(running, keys));
         },
       ),
+    );
+  });
+});
+
+const QUIZ_SLOT = 0;
+
+/** A scenario whose first check is a quiz, closed by a row or not, and a question count per attempt. */
+const quizScenarioArb = fc.record({
+  scenario: fc
+    .tuple(scenarioArb, fc.option(fc.integer({ min: 1, max: 4 }), { nil: undefined }), fc.boolean())
+    .map(
+      ([scenario, limit, isClosedByRow]): Scenario => ({
+        ...scenario,
+        checks: [{ kind: "quiz", limit }, ...scenario.checks],
+        closures: [
+          ...scenario.closures,
+          ...(isClosedByRow ? [{ slot: QUIZ_SLOT, kind: "quiz" as const }] : []),
+        ],
+      }),
+    ),
+  questionCounts: fc.array(
+    fc.oneof(fc.constant(null), fc.integer({ min: 1, max: 12 }), fc.integer({ min: 13, max: 35 })),
+    { minLength: 12, maxLength: 12 },
+  ),
+});
+
+describe("quiz closing", () => {
+  it("P13 never closes a quiz whose newest counted failure records at most 12 questions or no count", () => {
+    fc.assert(
+      fc.property(quizScenarioArb, ({ scenario, questionCounts }) => {
+        const attempts = toAttempts(scenario).map((attempt, index) => ({
+          ...attempt,
+          results: attempt.results.map((result) => ({
+            ...result,
+            quizQuestionCount: result.kind === "quiz" ? (questionCounts[index] ?? null) : null,
+          })),
+        }));
+        const facts = lessonFacts(lessonChecks(scenario), attempts, {
+          shippedKinds: new Set(scenario.shippedKinds),
+          closures: closuresOf(scenario),
+        });
+
+        const evaluation = evaluateLesson(facts);
+
+        const quizId = slotId(QUIZ_SLOT);
+        const newestFailure = evaluation.results.findLast(
+          (result) => result.checkId === quizId && result.isCounted && result.status !== "passed",
+        );
+        const stored = facts.results.find(
+          (result) => result.checkId === quizId && result.attemptId === newestFailure?.attemptId,
+        );
+        const isExam = (stored?.quizQuestionCount ?? 0) > 12;
+        if (!isExam) {
+          expect(evaluation.checks[QUIZ_SLOT]?.isClosed).toBe(false);
+        }
+      }),
     );
   });
 });

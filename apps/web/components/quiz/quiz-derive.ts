@@ -23,7 +23,10 @@ export function flaggedIndexes(view: QuizView, flags: ReadonlySet<string>): numb
   return view.questions.flatMap((question, index) => (flags.has(question.id) ? [index] : []));
 }
 
-/** The retry line and "К вопросу 1": after a failed attempt of an open quiz, never after a refusal. */
+/**
+ * The exam's retry line, its secondary send and its "Пройти заново": after a failed attempt of an open
+ * exam, never after a refusal.
+ */
 export function isRetryShown(view: QuizView, isRefused: boolean): boolean {
   return view.state === "open" && view.lastCorrectCount !== null && !isRefused;
 }
@@ -43,6 +46,6 @@ export function isWrongAnswer(answers: QuizAnswers, entry: QuizReviewEntry): boo
 }
 
 /** W of "Неверные: W"; 0 before the review exists. */
-export function wrongCount(view: QuizView, answers: QuizAnswers): number {
+export function wrongCount(view: Pick<QuizView, "review">, answers: QuizAnswers): number {
   return (view.review ?? []).filter((entry) => isWrongAnswer(answers, entry)).length;
 }

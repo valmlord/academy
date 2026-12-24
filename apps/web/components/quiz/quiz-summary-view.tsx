@@ -28,7 +28,7 @@ export const QUIZ_SUMMARY_VIEW_ID = "quiz-summary-view";
 
 // The exam's pre-send summary (quiz.md "Views and navigation (#517)", README "Exam screen"):
 // "Предыдущий вопрос", the unanswered and flagged questions as entries, then the send. The retry
-// line and "Пройти заново" sit in the result block above (A525-7). A named section, so a region
+// line sits in the result block above. A named section, so a region
 // while it shows. While a send is going every control here is aria-disabled, and the session
 // ignores the press.
 export function QuizSummaryView({
@@ -160,9 +160,8 @@ export function QuizSendError({ session }: { session: QuizSession }): ReactEleme
 }
 
 /**
- * "Отправить ответы", busy while a send goes. Secondary while the result block offers "Пройти
- * заново", so the view keeps one default Button: changing the answers is the designed next step
- * there.
+ * "Отправить ответы", busy while a send goes. Secondary while a failed attempt may be
+ * repeated: changing the answers is the designed next step there.
  */
 export function QuizSendButton({
   session,

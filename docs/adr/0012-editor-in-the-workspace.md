@@ -102,6 +102,10 @@ The 2026-12-01 version chose code-server in a frame on a second origin; it, its 
   takeover and renewal per index. Item 10: two sessions per workspace.
 - **ADR-0007** item 5: "lesson started" also comes from the first edit in the editor.
 
+### Amended by #782 (Accepted, Stepan 2026-12-24)
+Item 6, "applies the gate `openTerminal` applies": that gate was the quiz gate of ADR-0015, which #782 removes. A file route
+refuses nothing because of a quiz. Its other checks stay: origin, session, workspace key, body cap, maintenance mark.
+
 ## Rejected alternative: code-server
 code-server in a frame on a second origin, reached through bridge execs (this ADR's 2026-12-01 version, #40 design
 rev 2). Rejected because:

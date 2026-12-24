@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { users } from "@academy/db";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -6,13 +7,13 @@ import {
   recordLessonStarted,
   type StartedLesson,
 } from "@/lib/progress/lesson-started";
-import { insertQuizRecord } from "@/lib/quiz/record";
+import { insertOpenQuizAttempt, insertQuizRecord } from "@/lib/quiz/record";
 import { type TestDatabase, testDatabase } from "./db";
 
 // I-started (#32 design 3.4, 10.4): the first terminal input creates the enrollment and an
 // in-progress lesson_progress row; nothing else ever changes because of it. I1: the environment's
-// "started before" reads a practice attempt, or the row on a lesson with no quiz attempt, never a
-// quiz send's row alone.
+// "started before" reads a practice attempt, or the row on a lesson with no quiz attempt, finished or
+// open, never the row of a quiz send or of a checked question alone.
 
 const COURSE = "agentic-dev";
 const LESSON = "first-lesson";
@@ -112,6 +113,18 @@ async function sendQuiz(db: TestDatabase, lesson: StartedLesson): Promise<void> 
   });
 }
 
+/** The first checked question of an ordinary quiz, in its order (lib/quiz/check-question.ts). */
+async function openQuiz(db: TestDatabase, lesson: StartedLesson): Promise<void> {
+  await db.db.transaction(async (tx) => {
+    await insertLessonStarted(tx, lesson);
+    await insertOpenQuizAttempt(tx, lesson, "lesson-quiz", {
+      attemptId: randomUUID(),
+      answers: { q1: ["a"] },
+      quizHash: "hash",
+    });
+  });
+}
+
 /** A finished attempt that included checks of these kinds, as a check run writes it. */
 async function insertAttempt(
   db: TestDatabase,
@@ -142,6 +155,38 @@ describe("I1 started read for the recreated note", () => {
     const isStarted = await readLessonStarted(db.db, lesson);
 
     expect(isStarted).toBe(false);
+  });
+
+  it("is false when the lesson's only activity is an open quiz attempt", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await openQuiz(db, lesson);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(false);
+  });
+
+  it("is true with an open quiz attempt and a command attempt", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await openQuiz(db, lesson);
+    await insertAttempt(db, lesson, ["command"]);
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(true);
+  });
+
+  it("is not held false by an open quiz attempt of another lesson", async () => {
+    const db = await withUsers("user_a");
+    const lesson = { userId: "user_a", courseId: COURSE, lessonId: LESSON };
+    await recordLessonStarted(db.db, lesson);
+    await openQuiz(db, { ...lesson, lessonId: "other-lesson" });
+
+    const isStarted = await readLessonStarted(db.db, lesson);
+
+    expect(isStarted).toBe(true);
   });
 
   it("is true when a check run including a command check followed a quiz send", async () => {

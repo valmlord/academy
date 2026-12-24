@@ -1,7 +1,6 @@
 import { attempts, type Database } from "@academy/db";
 import type { Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
-import { isPracticeLockedBy, readStoredStatus } from "../progress/check-state";
 import { type DbTransaction, type LessonKey, loadLessonFacts } from "../progress/facts";
 import { insertLessonStarted } from "../progress/lesson-started";
 import type { OutcomeTarget } from "../progress/outcome-writer";
@@ -40,7 +39,7 @@ export type StartOutcome =
   | { kind: "refused"; reason: StartRefusalReason }
   | { kind: "start-failed"; reason?: StartFailureReason };
 
-export type StartRefusalReason = "no-check-in-next-run" | "practice-locked";
+export type StartRefusalReason = "no-check-in-next-run";
 
 export type StartFailureReason = "environment-maintenance";
 
@@ -138,19 +137,6 @@ async function decideInTransaction(
     hasProgressRow: true,
     ...facts,
   });
-  // Under the lock, so the gate sees every quiz send committed before it (ADR-0015 item 3).
-  const stored = await readStoredStatus(tx, key);
-  if (
-    isPracticeLockedBy({
-      lesson: target.lesson,
-      shippedKinds,
-      stored,
-      attempts: facts.attempts,
-      evaluation,
-    })
-  ) {
-    return { kind: "refused", reason: "practice-locked" };
-  }
   // A running attempt answers before the plan: its committed results can close every included check
   // (a limit reached by a counted failure), and the plan would then refuse a run still in progress.
   if (evaluation.runningAttemptId !== null) {
@@ -237,8 +223,6 @@ async function decideStart(
  * with no run driver and no run deadline until the startup sweep of a later web start at which its
  * lesson is visible, or until it is finished by hand (ADR-0007, #454 residual). A lesson under
  * restart or reset answers start-failed with reason environment-maintenance and writes no record.
- * A lesson whose practice is locked (ADR-0015 item 3) is refused with practice-locked and writes
- * nothing.
  */
 export async function startCheckRun(
   db: Database,

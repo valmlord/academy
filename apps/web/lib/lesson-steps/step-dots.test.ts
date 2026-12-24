@@ -12,6 +12,7 @@ import {
 import type { CheckMark } from "../progress/check-marks";
 import { type CheckEvaluation, evaluateLesson } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
+import { QUIZ_EXAM_SCREEN_ABOVE } from "../quiz/mode";
 import { type StepDot, stepDots } from "./step-dots";
 
 const KINDS: readonly CheckKind[] = ["quiz", "command", "rubric", "hidden-task", "bug-hunt"];
@@ -45,10 +46,17 @@ describe("stepDots", () => {
         const checks: Check[] = kinds.map((kind, slot) =>
           checkOfKind(kind, `c${slot}`, limit === undefined ? undefined : { limit }),
         );
-        const rows = results.map(({ slot, staleKind, status }) => ({
+        // The writer closes a check only on a counted failure, and a quiz only on one of an exam (#782).
+        const closing = closedSlots.map((slot) => ({
+          slot,
+          staleKind: null,
+          status: "failed" as const,
+        }));
+        const rows = [...closing, ...results].map(({ slot, staleKind, status }) => ({
           checkId: `c${slot}`,
           kind: staleKind ?? kinds[slot] ?? "command",
           status,
+          quizQuestionCount: QUIZ_EXAM_SCREEN_ABOVE + 1,
         }));
         const stored = closedSlots.map((slot) => ({
           checkId: `c${slot}`,

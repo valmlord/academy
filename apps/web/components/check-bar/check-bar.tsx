@@ -21,6 +21,7 @@ export interface CheckBarProps {
   readId: string;
   gapMs: number;
   reconnectAttempts: number;
+  quizHref: string | null;
 }
 
 export function CheckBar({
@@ -30,6 +31,7 @@ export function CheckBar({
   readId,
   gapMs,
   reconnectAttempts,
+  quizHref,
 }: CheckBarProps): ReactElement {
   const actions = useMemo<CheckBarActions>(
     () => ({
@@ -58,6 +60,7 @@ export function CheckBar({
       readId={readId}
       gapMs={gapMs}
       reconnectAttempts={reconnectAttempts}
+      quizHref={quizHref}
       refreshPage={refreshPage}
     />
   );

@@ -22,8 +22,7 @@ export interface StepFrameProps {
   rail: ReactNode | null;
   width?: StepFrameWidth;
   /**
-   * False where regions inside `main` take its F6 stop: the practice step's panes, or its gate
-   * section.
+   * False where regions inside `main` take its F6 stop: the practice step's panes.
    */
   isMainRegion?: boolean;
   children: ReactNode;

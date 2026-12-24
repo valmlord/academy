@@ -25,17 +25,20 @@ import {
   mentorRemarksHeading,
   moduleUncountedLessonsNote,
   openQuizLabel,
-  practiceGatedReason,
-  practiceLoadErrorTitle,
+  quizCheckErrorText,
+  quizCheckingLabel,
+  quizCheckRefusals,
+  quizLeftStatus,
+  quizNewAttemptLine,
   quizNextLabel,
+  quizPassedResultLine,
   quizPreviousLabel,
+  quizQuestionHints,
+  quizRestartAfterSendReason,
+  quizRestartErrorText,
   quizRetryLabel,
-  quizRulesAnswersNoLimitSentence,
-  quizRulesAnswersSentence,
-  quizRulesClosesLessonSentence,
-  quizRulesClosesSentence,
   quizRulesLessonSentence,
-  quizRulesScoreOnlySentence,
+  quizVerdictLabel,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -214,12 +217,6 @@ describe("lesson checks tab copy", () => {
       row: "Задание",
     },
     {
-      id: "U-copy-q5",
-      constant: "practiceGatedReason",
-      text: practiceGatedReason,
-      row: "Практика откроется, когда квиз будет пройден или закрыт",
-    },
-    {
       id: "U-copy-p1",
       constant: "openQuizLabel",
       text: openQuizLabel,
@@ -227,47 +224,46 @@ describe("lesson checks tab copy", () => {
     },
     {
       id: "U-copy-p2",
-      constant: "practiceLoadErrorTitle",
-      text: practiceLoadErrorTitle,
-      row: "Не удалось загрузить практику",
+      constant: "quizLeftStatus",
+      text: quizLeftStatus,
+      row: "Проверки пройдены. Чтобы завершить урок, пройдите квиз",
     },
     {
       id: "U-copy-q6",
-      constant: "quizRulesScoreOnlySentence",
-      text: quizRulesScoreOnlySentence,
-      row: "После неудачной попытки квиз покажет только число верных ответов.",
-    },
-    {
-      id: "U-copy-q7",
-      constant: "quizRulesAnswersSentence",
-      text: quizRulesAnswersSentence,
-      row: "Верные ответы и пояснения квиз покажет после прохождения или после последней попытки.",
-    },
-    {
-      id: "U-copy-q8",
-      constant: "quizRulesAnswersNoLimitSentence",
-      text: quizRulesAnswersNoLimitSentence,
-      row: "Верные ответы и пояснения квиз покажет после прохождения.",
-    },
-    {
-      id: "U-copy-q9",
-      constant: "quizRulesClosesLessonSentence",
-      text: quizRulesClosesLessonSentence,
-      row: "Если все попытки будут неудачными, квиз закроется и урок уже не будет пройден.",
-    },
-    {
-      id: "U-copy-q10",
-      constant: "quizRulesClosesSentence",
-      text: quizRulesClosesSentence,
-      row: "Если все попытки будут неудачными, квиз закроется.",
-    },
-    {
-      id: "U-copy-q11",
       constant: "quizRulesLessonSentence",
       text: quizRulesLessonSentence,
       row: "Если квиз закроется, урок уже не будет пройден.",
     },
   ])("$id $constant equals its acceptance.md copy row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
+});
+
+// The expected strings are the rows of design/pages/lesson-quiz/acceptance.md "Copy" and of
+// design/flows/quiz.md "Ordinary mode (#525)".
+describe("ordinary quiz copy", () => {
+  it.each([
+    { text: quizQuestionHints.single, row: "Вопрос с одним верным ответом" },
+    {
+      text: quizQuestionHints.multiple,
+      row: "Вопрос с несколькими верными ответами, засчитывается точный набор",
+    },
+    { text: quizCheckingLabel, row: "Проверяем..." },
+    { text: quizVerdictLabel(true, false), row: "Верно. Следующий вопрос" },
+    { text: quizVerdictLabel(false, false), row: "Неверно. Следующий вопрос" },
+    { text: quizVerdictLabel(true, true), row: "Верно. Показать результат" },
+    { text: quizVerdictLabel(false, true), row: "Неверно. Показать результат" },
+    { text: quizPassedResultLine(4, 5, 4), row: "Квиз пройден. Верно 4 из 5. Нужно 4." },
+    { text: quizNewAttemptLine, row: "В новой попытке будут все вопросы." },
+    { text: quizCheckErrorText, row: "Ответ не отправлен. Попробуйте снова." },
+    { text: quizCheckRefusals["quiz-changed"], row: "Ответ не принят: квиз изменился." },
+    {
+      text: quizCheckRefusals["other-tab"],
+      row: "Ответ не принят: квиз изменился в другой вкладке.",
+    },
+    { text: quizRestartErrorText, row: "Квиз не начат заново. Попробуйте снова." },
+    { text: quizRestartAfterSendReason, row: "Доступно после отправки ответов" },
+  ])("reads $row", ({ text, row }) => {
     expect(text).toBe(row);
   });
 });

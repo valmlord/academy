@@ -28,10 +28,16 @@ const LOG_FAILURE_CLASSES = [
 ] as const;
 export type LogFailureClass = (typeof LOG_FAILURE_CLASSES)[number];
 
-// The constraints the writer decides on (start.ts, result.ts); "none" when the error names none.
+// The constraints the check run writers decide on (start.ts, result.ts) and those the writers of an
+// ordinary quiz can hit (lib/quiz/record.ts); "none" when the error names none.
 const LOG_CONSTRAINTS = [
   "attempts_one_running_idx",
+  "attempts_pkey",
   "check_results_pkey",
+  "quiz_open_attempts_check_id_check",
+  "quiz_open_attempts_lesson_progress_fk",
+  "quiz_open_attempts_pkey",
+  "quiz_open_attempts_quiz_hash_check",
   "other",
   "none",
 ] as const;
@@ -198,10 +204,7 @@ function failureClassOf(code: string): LogFailureClass {
 
 function constraintOf(constraint: string | undefined): LogConstraint {
   if (constraint === undefined) return "none";
-  if (constraint === "attempts_one_running_idx" || constraint === "check_results_pkey") {
-    return constraint;
-  }
-  return "other";
+  return LOG_CONSTRAINTS.find((listed) => listed === constraint) ?? "other";
 }
 
 /**

@@ -5,62 +5,75 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import type { QuizState } from "@/lib/quiz/view-data";
-import type { NextLinkVariant } from "./next-link";
 
-// The quiz step's quiz state, shared by the quiz and what reads it elsewhere on the page: the three
-// "Далее" copies and the rail's "Квиз" mark (frame-and-steps.md A525-4, A525-12). A send that
-// passes or closes the quiz lifts the gated "Далее" and turns it to the default variant at once,
-// while focus stays on the result block.
+// The quiz step's state shared across the page: the quiz state the rail's "Квиз" mark follows at once
+// (frame-and-steps.md A525-12), and the "Пройти заново" the rail and the step header draw while the
+// quiz session in `main` owns what it does.
+
+export interface RestartControl {
+  /** Why a press does nothing; null while it acts. */
+  disabledReason: string | null;
+  /** Null until a quiz session is mounted, and where the control is disabled. */
+  run: (() => void) | null;
+  /** The message of the last failed or refused restart. */
+  errorText: string | null;
+}
 
 export interface StepState {
   /** Null while the quiz could not be read. */
   quizState: QuizState | null;
   setQuizState(state: QuizState | null): void;
-  /** Whether "Далее" opens a practice step that the ADR-0015 gate keeps closed now. */
-  isNextGated: boolean;
-  nextVariant: NextLinkVariant;
+  /** Null while the quiz could not be read: nothing to start again. */
+  restart: RestartControl | null;
+  setRestart(update: (current: RestartControl | null) => RestartControl | null): void;
 }
 
 const StepStateContext = createContext<StepState | null>(null);
 
-/** Null outside the quiz step: there the server's variant stands and nothing is gated. */
+/** Null outside the quiz step. */
 export function useStepState(): StepState | null {
   return useContext(StepStateContext);
 }
 
-export interface StepStateProviderProps {
-  initialQuizState: QuizState | null;
-  /**
-   * The gate as the server read it; false when the lesson has no practice step or the read failed.
-   */
-  isPracticeLocked: boolean;
-  children: ReactNode;
+/** Publishes the mounted session's restart; an unmount takes back only what it can no longer run. */
+export function usePublishRestart(
+  disabledReason: string | null,
+  run: (() => void) | null,
+  errorText: string | null,
+): void {
+  const setRestart = useStepState()?.setRestart;
+  useEffect(() => {
+    setRestart?.(() => ({ disabledReason, run, errorText }));
+    return () => setRestart?.((current) => (current === null ? null : { ...current, run: null }));
+  }, [setRestart, disabledReason, run, errorText]);
 }
 
-function isQuizDone(state: QuizState | null): boolean {
-  return state === "passed" || state === "closed";
+export interface StepStateProviderProps {
+  initialQuizState: QuizState | null;
+  /** The restart as the page read it, so the server HTML already shows it right. */
+  initialRestart: Pick<RestartControl, "disabledReason"> | null;
+  children: ReactNode;
 }
 
 export function StepStateProvider({
   initialQuizState,
-  isPracticeLocked,
+  initialRestart,
   children,
 }: StepStateProviderProps): ReactElement {
   const [quizState, setQuizState] = useState(initialQuizState);
+  const [restart, setRestart] = useState<RestartControl | null>(
+    initialRestart === null
+      ? null
+      : { disabledReason: initialRestart.disabledReason, run: null, errorText: null },
+  );
   const value = useMemo<StepState>(
-    () => ({
-      quizState,
-      setQuizState,
-      // ADR-0015 2(a), 2(b): a pass or close on this page opens the gate; nothing on this page
-      // closes it again.
-      isNextGated: isPracticeLocked && !isQuizDone(quizState),
-      nextVariant: isQuizDone(quizState) ? "default" : "outline",
-    }),
-    [quizState, isPracticeLocked],
+    () => ({ quizState, setQuizState, restart, setRestart }),
+    [quizState, restart],
   );
   return <StepStateContext value={value}>{children}</StepStateContext>;
 }

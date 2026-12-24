@@ -36,6 +36,7 @@ const ENV_STARTING = "Окружение запускается, проверк�
 const ENV_FIRST = "Сначала запустите окружение";
 const ENV_NOT_RUNNING = "Доступно, когда окружение работает";
 const SIGN_IN = "Сначала войдите снова";
+const QUIZ_LEFT = "Проверки пройдены. Чтобы завершить урок, пройдите квиз";
 const QUIZ_OPEN_REASON = "Все проверки, кроме квиза, завершены";
 
 function lesson(fields: Partial<CheckStateView>): CheckStateView {
@@ -153,6 +154,33 @@ const S3_QUIZ_PASSED = lesson({
   closedCount: 1,
   hasNextRun: false,
 });
+
+// A passed command check stays in the next run, so something is left to run here.
+const GREEN_RUN_CHECK = checkRead({ hasPassed: true });
+const GREEN_QUIZ_OPEN = lesson({
+  checks: [GREEN_RUN_CHECK, OPEN_QUIZ],
+  passedCount: 1,
+  countedCount: 2,
+});
+const EXAM_LIMIT = 2;
+const GREEN_EXAM_OPEN = lesson({
+  checks: [GREEN_RUN_CHECK, { ...OPEN_QUIZ, attemptLimit: EXAM_LIMIT, failedCount: 1 }],
+  passedCount: 1,
+  countedCount: 2,
+  lastAttemptCount: 1,
+});
+const GREEN_EXAM_CLOSED = lesson({
+  checks: [
+    GREEN_RUN_CHECK,
+    { ...OPEN_QUIZ, attemptLimit: EXAM_LIMIT, failedCount: EXAM_LIMIT, isClosed: true },
+  ],
+  outcome: "not-passed",
+  passedCount: 1,
+  countedCount: 2,
+  closedCount: 1,
+});
+const FAILED_QUIZ_OPEN = lesson({ checks: [checkRead({}), OPEN_QUIZ], countedCount: 2 });
+const QUIZ_ONLY = lesson({ checks: [OPEN_QUIZ], countedCount: 1, hasNextRun: false });
 
 function line(summary: LineSummary, text = ""): StatusLine {
   return { summary, text };
@@ -324,6 +352,11 @@ describe("shouldRefreshPage", () => {
       status: { kind: "restored", state: NOT_PASSED },
       summary: "lesson-not-passed",
     },
+    {
+      why: "an end that leaves only the quiz",
+      status: endedWith({ ...GREEN_QUIZ_OPEN, latestFinishedAttempt: lastRun(1, 0) }),
+      summary: "quiz-left",
+    },
   ])("SR1 refreshes the page for $why", ({ status, summary }) => {
     const isRefreshed = shouldRefreshPage(status);
 
@@ -447,8 +480,9 @@ describe("firstReadLine", () => {
   it.each([
     { id: "U-first-1a", state: S3, expected: line("lesson-not-passed", NOT_PASSED_TEXT) },
     { id: "U-first-1b", state: S12, expected: line("lesson-passed", "Урок пройден") },
+    { id: "U-first-1c", state: GREEN_QUIZ_OPEN, expected: line("quiz-left", QUIZ_LEFT) },
   ])(
-    "$id sets the nothing-to-run text from the first read that succeeds in idle (B29)",
+    "$id sets the text of a page with no run from the first read that succeeds in idle (B29)",
     ({ state, expected }) => {
       const decided = firstReadLine(unread, barView("idle", { state }));
 
@@ -622,6 +656,83 @@ describe("initialStatusLine", () => {
       summary: "lesson-not-passed",
       text: "Урок завершён: не пройден. Пройдено: 0 из 2",
     });
+  });
+});
+
+describe("the line of a lesson whose run checks are done and whose quiz is not", () => {
+  const COUNT_CLOSED = "Пройдено: 0 из 2. Закрытых проверок: 1";
+  const PASSED_COUNT = "Урок пройден. Пройдено: 1 из 2";
+
+  it.each<{ lessonIs: string; state: CheckStateView; afterRun: StatusLine; onArrival: StatusLine }>(
+    [
+      {
+        lessonIs: "green, quiz open",
+        state: GREEN_QUIZ_OPEN,
+        afterRun: line("quiz-left", QUIZ_LEFT),
+        onArrival: line("quiz-left", QUIZ_LEFT),
+      },
+      {
+        lessonIs: "run check closed, quiz open",
+        state: QUIZ_OPEN_RUN_CLOSED,
+        afterRun: line("checks-count", COUNT_CLOSED),
+        onArrival: line("checks-count", COUNT_CLOSED),
+      },
+      {
+        lessonIs: "run check failed, quiz open",
+        state: FAILED_QUIZ_OPEN,
+        afterRun: line("checks-count", "Пройдено: 0 из 2"),
+        onArrival: line("empty"),
+      },
+      {
+        lessonIs: "green, exam open on its last attempt",
+        state: GREEN_EXAM_OPEN,
+        afterRun: line("quiz-left", `${QUIZ_LEFT}. Осталась 1 попытка`),
+        onArrival: line("quiz-left", `${QUIZ_LEFT}. Осталась 1 попытка`),
+      },
+      {
+        lessonIs: "green, exam closed",
+        state: GREEN_EXAM_CLOSED,
+        afterRun: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 2"),
+        onArrival: line("lesson-not-passed", "Урок завершён: не пройден. Пройдено: 1 из 2"),
+      },
+      {
+        lessonIs: "already passed, quiz added later",
+        state: S12_QUIZ_OPEN,
+        afterRun: line("lesson-passed", PASSED_COUNT),
+        onArrival: line("lesson-passed", PASSED_COUNT),
+      },
+      {
+        lessonIs: "already passed with a check still to run, quiz added later",
+        state: { ...GREEN_QUIZ_OPEN, outcome: "passed" },
+        afterRun: line("lesson-passed", PASSED_COUNT),
+        onArrival: line("empty"),
+      },
+    ],
+  )(
+    "says after a run and on arrival what is left when the lesson is $lessonIs",
+    ({ state, afterRun, onArrival }) => {
+      const ended = endLine({ ...state, latestFinishedAttempt: lastRun(1, 0) });
+      const loaded = initialStatusLine(stateResult(state));
+
+      expect(ended).toEqual(afterRun);
+      expect(loaded).toEqual(onArrival);
+    },
+  );
+
+  it("does not speak of passed checks on a quiz-only lesson", () => {
+    expect(initialStatusLine(stateResult(QUIZ_ONLY)).summary).not.toBe("quiz-left");
+  });
+
+  it("still mentions a runner error of the latest run", () => {
+    const state = { ...GREEN_QUIZ_OPEN, latestFinishedAttempt: lastRun(2, 1) };
+
+    expect(endLine(state).text).toBe(`${QUIZ_LEFT}. Проверок со сбоем: 1`);
+  });
+
+  it("is empty on arrival while a run is going", () => {
+    const state = { ...GREEN_QUIZ_OPEN, runningAttemptId: "a1" };
+
+    expect(initialStatusLine(stateResult(state))).toEqual(line("empty"));
   });
 });
 
@@ -1181,6 +1292,7 @@ const SUMMARIES: readonly LineSummary[] = [
   "lesson-passed",
   "lesson-not-passed",
   "checks-count",
+  "quiz-left",
   "environment-maintenance",
 ];
 // The display reads the state only through null, nothing-to-run and an open counted quiz: these
@@ -1195,9 +1307,9 @@ const STATES: readonly (CheckStateView | null)[] = [
   S3_QUIZ_OPEN,
 ];
 const ENVIRONMENTS: readonly CheckBarEnvironment[] = ["starting", "running", "not-running"];
-// 9 phases x 2 attempt ids x 2 start times x 7 states x 2 unreadable flags x 9 lines
+// 9 phases x 2 attempt ids x 2 start times x 7 states x 2 unreadable flags x 10 lines
 // x 3 environments.
-const EVERY_BAR_INPUT_COUNT = 13608;
+const EVERY_BAR_INPUT_COUNT = 15120;
 
 function everyBarView(): CheckBarView[] {
   return PHASES.flatMap((phase) =>

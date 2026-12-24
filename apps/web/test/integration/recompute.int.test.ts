@@ -1,4 +1,4 @@
-import { createDb } from "@academy/db";
+import { checkClosures, createDb } from "@academy/db";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EveryCourse } from "@/lib/course/courses";
@@ -400,5 +400,42 @@ describe("first start with the quiz counted (#36 design 5.5)", () => {
     expect(before).toBe("not-passed");
     expect(logs.errors).toEqual([]);
     expect(await statusOf(db, "failed")).toBe("in-progress");
+  });
+});
+
+describe("first start after #782", () => {
+  it("a closed ordinary quiz reopens, the closure row stays", async () => {
+    database = await testDatabase();
+    const db = database;
+    await seedProgress(db.db, key("l1"), "not-passed");
+    await finishedAttempt(db.db, key("l1"), [{ checkId: "a", status: "passed" }]);
+    for (const attemptNumber of [1, 2, 3]) {
+      await finishedAttempt(db.db, key("l1"), [
+        {
+          checkId: "q",
+          checkKind: "quiz",
+          status: "failed",
+          details: { attemptNumber, answers: {}, correctCount: 2, questionCount: 6 },
+        },
+      ]);
+    }
+    await db.db.insert(checkClosures).values({
+      ...key("l1"),
+      checkId: "q",
+      checkKind: "quiz",
+      attemptLimit: 3,
+      failedCount: 3,
+    });
+    const closures = await db.rows(CLOSURES);
+
+    const logs = await recompute(
+      db,
+      tree([readyLesson("l1", [commandCheck("a"), quizCheck("q", { limit: 3 })])]),
+    );
+
+    expect(logs.errors).toEqual([]);
+    expect(await statusOf(db, "l1")).toBe("in-progress");
+    expect(closures).toHaveLength(1);
+    expect(await db.rows(CLOSURES)).toEqual(closures);
   });
 });

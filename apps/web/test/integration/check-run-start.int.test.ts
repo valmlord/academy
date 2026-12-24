@@ -201,6 +201,24 @@ describe("startCheckRun", () => {
     expectNoSecretInLog(collected.lines, [USER_ID, LOCK_HASH]);
   });
 
+  it("I-start-Q starts a run with the command check while the lesson's quiz is untouched", async () => {
+    const db = await fresh();
+    await seedUser(db.db, USER_ID);
+    const { deps, collected } = startDeps();
+
+    const outcome = await startCheckRun(
+      db.db,
+      target([commandCheck("a"), quizCheck("q", { limit: 3 })]),
+      deps,
+    );
+
+    expect(outcome.kind).toBe("started");
+    expect(await db.rows("SELECT status, included_check_ids FROM attempts")).toEqual([
+      { status: "running", included_check_ids: ["a"] },
+    ]);
+    expectNoSecretInLog(collected.lines, [USER_ID, LOCK_HASH]);
+  });
+
   it("I-start-6 answers a running attempt whose results closed every included check", async () => {
     const db = await fresh();
     await seedProgress(db.db, KEY);

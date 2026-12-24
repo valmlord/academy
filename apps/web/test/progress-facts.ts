@@ -91,6 +91,7 @@ export interface ResultSpec {
   message?: string | null;
   rawError?: string | null;
   costUsd?: string | null;
+  quizQuestionCount?: number | null;
 }
 
 export interface AttemptSpec {
@@ -139,6 +140,7 @@ export function lessonFacts(
         rawError: result.rawError ?? null,
         costUsd: result.costUsd ?? null,
         finishedAt: new Date(startedAt.getTime() + 1_000 * (position + 1)),
+        quizQuestionCount: result.quizQuestionCount ?? null,
       });
     });
     return {

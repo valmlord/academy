@@ -7,10 +7,7 @@ import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
 } from "@/components/lesson/lesson-layout-context";
-import {
-  PracticeGateRefreshContext,
-  type PracticeGateRefreshValue,
-} from "@/components/lesson/practice-gate-refresh";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
 import type { CheckBarActions, CheckBarMachine, CheckBarOptions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { isNothingToRun } from "@/lib/check-bar/status-line";
@@ -29,7 +26,9 @@ import {
   environmentStartingReason,
   lessonNotPassedStatus,
   lessonPassedStatus,
+  openQuizLabel,
   openResultsLabel,
+  quizLeftStatus,
   reconnectLabel,
   runChecksLabel,
   sessionExpiredMessage,
@@ -39,7 +38,7 @@ import {
   toEnvironmentLabel,
   waitForCheckReason,
 } from "@/lib/copy";
-import type { CheckStateView } from "@/lib/progress/check-state";
+import type { CheckStateView, CheckView } from "@/lib/progress/check-state";
 import { browserClock } from "@/lib/terminal/machine";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import {
@@ -89,6 +88,7 @@ vi.mock("next/navigation", () => ({
 // Not the defaults (150, 5), so a hard-coded default goes red.
 const GAP_MS = 300;
 const RECONNECT_ATTEMPTS = 2;
+const QUIZ_HREF = "/courses/c1/lessons/l1/quiz";
 
 function layoutValue(overrides: Partial<LessonLayoutContextValue> = {}): LessonLayoutContextValue {
   return {
@@ -128,6 +128,40 @@ function closedEndState(attemptId: string): CheckStateView {
   return { ...endedState(attemptId), outcome: "not-passed", closedCount: 1 };
 }
 
+const GREEN_CHECK: CheckView = {
+  checkId: "c1",
+  kind: "command",
+  title: "Check",
+  timeoutSec: 30,
+  isCounted: true,
+  spendsTokens: false,
+  maxSpendUsd: null,
+  failedCount: 0,
+  attemptLimit: null,
+  mentorAfter: null,
+  hasPassed: true,
+  isClosed: false,
+  isInNextRun: true,
+  latestResult: null,
+};
+
+/** `attemptId` finished green and only the quiz keeps the lesson from being passed. */
+function quizLeftState(attemptId: string): CheckStateView {
+  const quiz: CheckView = {
+    ...GREEN_CHECK,
+    checkId: "q1",
+    kind: "quiz",
+    hasPassed: false,
+    isInNextRun: false,
+  };
+  return {
+    ...endedState(attemptId),
+    checks: [GREEN_CHECK, quiz],
+    passedCount: 1,
+    countedCount: 2,
+  };
+}
+
 let readIdCount = 0;
 
 /** A read id no earlier render of this file used: a load, not a restored page. */
@@ -140,6 +174,7 @@ interface BarProps {
   initial: CheckStateResult;
   layout: LessonLayoutContextValue;
   readId: string;
+  quizHref: string | null;
   refreshPage: () => void;
 }
 
@@ -158,13 +193,12 @@ function renderBar({
   layout = layoutValue(),
   isStrict = false,
   readId = freshReadId(),
+  quizHref = QUIZ_HREF,
   refreshPage = vi.fn<() => void>(),
-  gate = null,
   withNotifications = false,
 }: Omit<Partial<BarProps>, "refreshPage"> & {
   refreshPage?: Mock<() => void>;
   isStrict?: boolean;
-  gate?: PracticeGateRefreshValue | null;
   withNotifications?: boolean;
 } = {}): Bar {
   const reads: Deferred<CheckStateResult>[] = [];
@@ -186,19 +220,18 @@ function renderBar({
   };
   const tree = (props: BarProps): ReactElement => {
     const bar = (
-      <PracticeGateRefreshContext value={gate}>
-        <LessonLayoutContext value={props.layout}>
-          <CheckBarPanel
-            actions={actions}
-            openStream={openStream}
-            initial={props.initial}
-            readId={props.readId}
-            gapMs={GAP_MS}
-            reconnectAttempts={RECONNECT_ATTEMPTS}
-            refreshPage={props.refreshPage}
-          />
-        </LessonLayoutContext>
-      </PracticeGateRefreshContext>
+      <LessonLayoutContext value={props.layout}>
+        <CheckBarPanel
+          actions={actions}
+          openStream={openStream}
+          initial={props.initial}
+          readId={props.readId}
+          gapMs={GAP_MS}
+          reconnectAttempts={RECONNECT_ATTEMPTS}
+          quizHref={props.quizHref}
+          refreshPage={props.refreshPage}
+        />
+      </LessonLayoutContext>
     );
     const page = withNotifications ? (
       <>
@@ -216,7 +249,7 @@ function renderBar({
       async () => new Response(JSON.stringify({ session: {} }), { status: 200 }),
     );
   }
-  let current: BarProps = { initial, layout, readId, refreshPage };
+  let current: BarProps = { initial, layout, readId, quizHref, refreshPage };
   const view = render(tree(current));
   return {
     reads,
@@ -346,6 +379,7 @@ describe("CheckBarPanel", () => {
         readId={freshReadId()}
         gapMs={GAP_MS}
         reconnectAttempts={RECONNECT_ATTEMPTS}
+        quizHref={null}
         refreshPage={vi.fn()}
       />,
     );
@@ -1152,31 +1186,65 @@ describe("CheckBarPanel", () => {
   });
 });
 
-describe("CheckBarPanel practice gate refresh", () => {
-  it("CB49 asks the page for the gate refresh on a start refused practice-locked, sets no text and takes the next press", async () => {
-    const gate = { request: vi.fn(), isPending: false };
-    const bar = renderBar({ gate });
-    letTextLand();
-    const textBefore = statusText();
+describe("CheckBarPanel with only the quiz left (#782)", () => {
+  function quizLink(): HTMLElement | null {
+    return screen.queryByRole("link", { name: openQuizLabel });
+  }
 
-    fireEvent.click(runButton());
-    await answer(bar.starts, { kind: "refused", reason: "practice-locked" });
-    letTextLand();
+  it("CB60 shows the line and the link on arrival, with the run button enabled and no reason", () => {
+    renderBar({ initial: stateResult(quizLeftState("a0")) });
 
-    expect(gate.request).toHaveBeenCalledTimes(1);
-    expect(statusText()).toBe(textBefore);
+    expect(statusText()).toBe(quizLeftStatus);
+    expect(quizLink()).toHaveAttribute("href", QUIZ_HREF);
     expect(runButton()).not.toHaveAttribute("aria-disabled");
-    fireEvent.click(runButton());
-    expect(bar.starts).toHaveLength(2);
+    expect(runButton()).not.toHaveAccessibleDescription();
   });
 
-  it("CB50 ignores a press while the gate refresh is pending, with no disabled look", () => {
-    const bar = renderBar({ gate: { request: vi.fn(), isPending: true } });
+  it("CB60b draws the link like every text link of the app", () => {
+    renderBar({ initial: stateResult(quizLeftState("a0")) });
+
+    expect(quizLink()).toHaveClass(...inlineLinkClassName.split(" "));
+  });
+
+  it("CB61 keeps the link out of the announced line", () => {
+    renderBar({ initial: stateResult(quizLeftState("a0")) });
+
+    expect(quizLink()).not.toBeNull();
+    expect(quizLink()?.closest('[role="status"]')).toBeNull();
+    expect(quizLink()?.closest("[aria-live]")).toBeNull();
+  });
+
+  it("CB62 shows the link only once the line's text stands, never beside an older text", async () => {
+    const bar = renderBar({ initial: stateResult(runningState("a1")) });
+    lastStream(bar).open();
+    act(() => lastStream(bar).event({ type: "end", status: "passed", finishedAt: T1 }));
+
+    await answer(bar.reads, stateResult(quizLeftState("a1")));
+
+    expect(statusText()).toBe(checkRunningStatus);
+    expect(quizLink()).toBeNull();
+    letTextLand();
+    expect(statusText()).toBe(quizLeftStatus);
+    expect(quizLink()).not.toBeNull();
+  });
+
+  it("CB63 shows no link on a lesson without a quiz step", () => {
+    renderBar({ initial: stateResult(quizLeftState("a0")), quizHref: null });
+
+    expect(statusText()).toBe(quizLeftStatus);
+    expect(quizLink()).toBeNull();
+  });
+
+  it("CB64 sends focus to the run button when a new run takes the focused link away", async () => {
+    const bar = renderBar({ initial: stateResult(quizLeftState("a0")) });
+    quizLink()?.focus();
+    expect(document.activeElement).toBe(quizLink());
 
     fireEvent.click(runButton());
+    await answer(bar.starts, { kind: "started", attemptId: "a1" });
 
-    expect(bar.starts).toHaveLength(0);
-    expect(runButton()).not.toHaveAttribute("aria-disabled");
+    expect(quizLink()).toBeNull();
+    expect(document.activeElement).toBe(runButton());
   });
 });
 
@@ -1207,6 +1275,7 @@ describe("CheckBarPanel page refresh at a run's end (#735)", () => {
       text: lessonNotPassedStatus(0, 1),
     },
     { why: "summary 7, the checks count", state: endedState("a1"), text: checksPassedStatus(0, 1) },
+    { why: "only the quiz left", state: quizLeftState("a1"), text: quizLeftStatus },
   ])(
     "CB51 asks the page for one refresh as soon as a followed run ends with a lesson outcome ($why)",
     async ({ state, text }) => {

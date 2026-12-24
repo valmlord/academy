@@ -1258,3 +1258,34 @@ only); item 8 (apps/web stays the only writer).
 
 ### Amended by #40 (Accepted, with ADR-0012), 2026-12-24
 Item 5: "lesson started" also comes from the first edit in the editor. The exact wording is in ADR-0012, "Amendments to other ADRs".
+
+### Amended by #782, 2026-12-24
+
+Accepted by Stepan, 2026-12-24 (ADR-0015 as amended by #782). "Ordinary" is a quiz of at most 12 questions.
+
+- Rules 2 and 3: "before the check's first pass an uncounted result, platform errors included, shows the learner no score,
+  count or message derived from that material" does not cover the verdict of one question of an ordinary quiz. That
+  verdict is shown at once, is no result, and is never stored in `check_results` (ADR-0015 item 6 as amended by #782).
+- Rule 6 gains: "A `quiz` check can be closed, by its limit or by a closure row, only when the newest counted failure of
+  the check records more than 12 questions (`check_results.details.questionCount`). Without a readable count it is open.
+  A closure row of an ordinary quiz stays and has no effect." This limits "A closure is final" for ordinary quizzes.
+- Rule 6, "`attemptLimit` is `attempts.limit` one to one", holds for every kind but `quiz`. For a `quiz` check
+  `attemptLimit` is `attempts.limit` while the limit is in force by the sentence above, else null: always for an ordinary
+  quiz, and for an exam until its first counted failure. The exam's page shows the limit from the lesson file.
+- Rule 7 step b also applies this change: at the first start after #782 a stored `not-passed` whose only closed check is
+  an ordinary quiz becomes `in-progress`. A row skipped there is corrected at its next outcome write or the next start;
+  until then only the stored status is old.
+- Item 6 (as replaced by #101) gains an eighth table on the chain: `quiz_open_attempts`, under `lesson_progress`,
+  `ON DELETE CASCADE`, primary key `(user_id, course_id, lesson_id, check_id)`. "Seven tables" and "these seven tables
+  only" read "eight". It holds the answers checked so far in an unfinished attempt of an ordinary quiz and its attempt
+  id; finishing deletes the row and inserts the attempt with that id, its `started_at` being the time of the finish. A
+  row whose `quiz_hash` differs from the current quiz file counts as having no answers.
+- #36 point 2 reads: "A finished quiz attempt writes one finished attempt with the quiz check as its only check and one
+  check_results row for it. For an exam that is an answered send, for an ordinary quiz the check of its last question.
+  Checking any other question, restarting, and a refused or invalid request write neither." The same holds after a pass.
+- #36 point 4 holds for exams only.
+- Item 5, lesson started: the first checked question of an ordinary quiz also creates the `lesson_progress` row. The
+  environment's "started before" additionally requires, where it rests on that row, that no `quiz_open_attempts` row of
+  the lesson exists.
+
+Checked and unchanged: rules 1, 4, 5 and 8, #36 points 1, 3 and 5.

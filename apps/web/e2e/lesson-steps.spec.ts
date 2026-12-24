@@ -1,4 +1,4 @@
-import type { QuizFile } from "@academy/lesson-schema/schema";
+import { type QuizFile, requiredCorrect } from "@academy/lesson-schema/schema";
 import { type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 import {
   accountTitle,
@@ -9,13 +9,7 @@ import {
   moduleLessonsHeading,
   moduleNavigationLabel,
   openCourseLabel,
-  openQuizLabel,
-  practiceGatedReason,
-  quizNextLabel,
-  quizPassedTitle,
-  quizPreviousLabel,
-  quizQuestionHeading,
-  quizSendLabel,
+  quizPassedResultLine,
   restartEnvironmentLabel,
   signOutLabel,
   stepLinkLabels,
@@ -29,7 +23,7 @@ import { findLesson } from "../lib/course/view";
 import { hasStep, type LessonStep, lessonSteps } from "../lib/lesson-steps/steps";
 import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
-import { REPO_COURSE_ROOT, type RepoLesson, repoCourses, repoLessons } from "./course";
+import { REPO_COURSE_ROOT, type RepoLesson, repoCourse, repoCourses, repoLessons } from "./course";
 import {
   createConfirmedUser,
   signInByApi,
@@ -38,7 +32,16 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
-import { failQuizOnce, passQuiz } from "./quiz-pass";
+import {
+  answerQuiz,
+  checkButton,
+  checkQuestion,
+  chooseOptions,
+  optionControls,
+  ordinaryHeading,
+  rightPick,
+} from "./ordinary-quiz-page";
+import { checkFirstQuestion, failQuizOnce, passQuiz } from "./quiz-pass";
 import { RequestFailedError } from "./request-error";
 import { runningStatusPattern } from "./running-status";
 import {
@@ -52,8 +55,7 @@ import {
 } from "./terminal-page";
 
 // The lesson as steps (#531, design/flows/frame-and-steps.md): the bare URL's redirect, the step walk and its focus,
-// the practice gate, the environment on the practice step only, the ordinary quiz draft and the module's lessons
-// Sheet. Each test signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs
+// the environment on the practice step only, what a quiz keeps and the module's lessons Sheet. Each test signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs
 // only on a disposable stack. The default viewport is 1280 wide, where the rail shows.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
@@ -73,7 +75,7 @@ const ENVIRONMENT_STATUS_HISTORY_KEY = "__e2eEnvironmentStatusHistory";
 const ENVIRONMENT_STATUS_SELECTOR = '#environment-pane [role="status"]';
 const CREATED_FROM_OPEN_KINDS: readonly string[] = ["starting", "creating", "running"];
 const CREATED_FROM_OPEN_MESSAGE =
-  "the first practice entry after a pass shows the starting copy, then the creating copy, then the running text";
+  "the first practice entry shows the starting copy, then the creating copy, then the running text";
 
 class StepSpecSetupError extends Error {
   constructor(needed: string) {
@@ -114,6 +116,17 @@ if (lesson === undefined || !hasStep(lesson.steps, "quiz") || !hasStep(lesson.st
 }
 const courseId = lesson.view.courseId;
 const quiz = await quizOf(lesson);
+const secondQuestion = quiz.questions[1];
+if (secondQuestion === undefined) throw new StepSpecSetupError(`a question 2 in ${LESSON_ID}`);
+const quizCheck = findLesson(await repoCourse(), LESSON_ID)?.node.lesson.checks.find(
+  (check) => check.kind === "quiz",
+);
+if (quizCheck?.kind !== "quiz") throw new StepSpecSetupError(`a quiz check in ${LESSON_ID}`);
+const PASSED_LINE = quizPassedResultLine(
+  quiz.questions.length,
+  quiz.questions.length,
+  requiredCorrect(quizCheck.passScore, quiz.questions.length),
+);
 
 const sevenTwenty = (await repoCourses()).find((course) => course.id === SEVEN_TWENTY_ID);
 if (sevenTwenty === undefined) throw new StepSpecSetupError(`the course ${SEVEN_TWENTY_ID}`);
@@ -255,45 +268,11 @@ async function bareRedirect(page: Page, query = ""): Promise<{ status: number; t
   return { status: response.status(), target: target.pathname + target.search };
 }
 
-function questionHeading(page: Page, index: number): Locator {
-  const name = quizQuestionHeading(index + 1, quiz.questions.length);
-  return page.getByRole("heading", { level: 3, name });
-}
-
-/** The option controls of question `index`, or only the chosen ones. */
-function questionControls(page: Page, index: number, isChosenOnly = false): Locator {
-  const item = quiz.questions[index];
-  const name = quizQuestionHeading(index + 1, quiz.questions.length);
-  const group = page.getByRole(item?.type === "multiple" ? "group" : "radiogroup", { name });
-  const role = item?.type === "multiple" ? "checkbox" : "radio";
-  return isChosenOnly ? group.getByRole(role, { checked: true }) : group.getByRole(role);
-}
-
-function footerButton(page: Page, name: string): Locator {
-  return page.locator(".quiz-footer").getByRole("button", { name });
-}
-
-/** Chooses the first correct option of question `index` on its screen. */
-async function chooseRight(page: Page, index: number): Promise<void> {
-  const item = quiz.questions[index];
-  if (item === undefined) throw new StepSpecSetupError(`a question ${index + 1} in ${LESSON_ID}`);
-  for (const optionId of item.correct) {
-    await questionControls(page, index)
-      .nth(item.options.findIndex((option) => option.id === optionId))
-      .click();
-  }
-}
-
-/** Answers every question right through the ordinary mode and sends; ends on the focused result block. */
+/** Passes the quiz on its step; ends on the focused result. */
 async function passByUi(page: Page): Promise<Locator> {
-  await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated before the answers");
-  for (let index = 0; index < quiz.questions.length; index += 1) {
-    await expect(questionHeading(page, index)).toBeVisible();
-    await chooseRight(page, index);
-    if (index < quiz.questions.length - 1) await footerButton(page, quizNextLabel).click();
-  }
-  await page.getByRole("button", { name: quizSendLabel }).click();
-  const result = page.getByRole("group", { name: quizPassedTitle });
+  await waitForHydration(checkButton(page), "quiz hydrated before the answers");
+  await answerQuiz(page, quiz, rightPick);
+  const result = page.getByRole("group", { name: PASSED_LINE, exact: true });
   await expect(result).toBeFocused();
   return result;
 }
@@ -357,7 +336,7 @@ test("S-notfound: the practice step of a quiz-only lesson is not found and offer
   ).toHaveAttribute("href", catalogPath(SEVEN_TWENTY_ID));
 });
 
-test("S-walk: Далее walks theory, quiz and practice, gated until the pass, with the h1 focused", async ({
+test("S-walk: Далее walks theory, quiz and practice with the quiz untouched, never disabled, with the h1 focused", async ({
   page,
 }) => {
   await signUpFresh(page);
@@ -367,15 +346,11 @@ test("S-walk: Далее walks theory, quiz and practice, gated until the pass, 
   await railNext(page).click();
 
   await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
-  await expect(railNext(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(railNext(page)).not.toHaveAttribute("href", /.*/);
-
-  const result = await passByUi(page);
-
   await expect(railNext(page)).not.toHaveAttribute("aria-disabled", /.*/);
   await expect(railNext(page)).toHaveAttribute("href", stepPath("practice"));
-  await expect(result, "the lifted Далее moves no focus").toBeFocused();
+
   await railNext(page).click();
+
   await expect(stepHeading(page, "practice", lesson.view.title)).toBeFocused();
 });
 
@@ -445,7 +420,7 @@ test("S-same-step: the rail's current step link focuses the h1 and commits no ot
   ).toEqual([]);
 });
 
-test("S-env: no environment on theory and quiz; the first practice entry after a pass creates it, with no lost-folder note", async ({
+test("S-env: no environment on theory and quiz; the first practice entry with the quiz not passed creates it and it runs, with no lost-folder note", async ({
   page,
 }) => {
   const { user } = await signUpFresh(page);
@@ -455,32 +430,17 @@ test("S-env: no environment on theory and quiz; the first practice entry after a
     await expect(stepHeading(page, step, lesson.view.title)).toBeVisible();
     await expect(environment, `no environment on ${step}`).toHaveCount(0);
   }
-  await passQuiz(user.email, lesson);
+  // One checked question starts the lesson and leaves the quiz not passed.
+  await checkFirstQuestion(user.email, lesson);
   await recordEnvironmentStatusFromOpen(page);
 
   await page.goto(stepPath("practice"));
 
-  // Anchored at both ends: the lost-folder note a quiz send's progress row would wrongly raise fails it.
+  // Anchored at both ends: the lost-folder note a checked question's progress row would wrongly raise fails it.
   await expect(environmentStatus(page)).toHaveText(runningStatusPattern(), {
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
   await expectCreatedFromOpen(page);
-});
-
-test("S-gate: practice before a quiz pass shows the gate, and Открыть квиз lands on the quiz with the h1 focused", async ({
-  page,
-}) => {
-  await signUpFresh(page);
-  await page.goto(stepPath("practice"));
-  const openQuiz = page.getByRole("main").getByRole("link", { name: openQuizLabel, exact: true });
-
-  await expect(page.getByText(practiceGatedReason, { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: environmentRegionHeading })).toHaveCount(0);
-  await waitForHydration(openQuiz, "the gate hydrated before Открыть квиз");
-  await openQuiz.click();
-
-  await page.waitForURL(stepPath("quiz"));
-  await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
 });
 
 test("S-crumb-practice: the lesson crumb on a running practice step lands on practice, h1 focused, and a restart completes", async ({
@@ -518,38 +478,37 @@ test("S-crumb-practice: the lesson crumb on a running practice step lands on pra
   await waitForShell(page);
 });
 
-test("S-draft: ordinary answers survive a step change and a reload; an explicit sign-out clears them", async ({
+test("S-draft: a checked question and a choice not checked yet survive a step change and a reload; an explicit sign-out clears the choice only", async ({
   page,
 }) => {
   const { user, address } = await signUpFresh(page);
   await page.goto(stepPath("quiz"));
-  await waitForHydration(footerButton(page, quizNextLabel), "quiz hydrated before the answers");
-  await chooseRight(page, 0);
-  await footerButton(page, quizNextLabel).click();
-  await expect(questionHeading(page, 1)).toBeVisible();
-  await chooseRight(page, 1);
+  await waitForHydration(checkButton(page), "quiz hydrated before the answers");
+  await (await checkQuestion(page, quiz, 0, rightPick)).click();
+  await expect(ordinaryHeading(page, quiz, 1)).toBeFocused();
+  await chooseOptions(page, secondQuestion, rightPick(secondQuestion, 1));
 
   await rail(page).getByRole("link", { name: stepLinkLabels.theory, exact: true }).click();
   await expect(stepHeading(page, "theory", lesson.view.title)).toBeVisible();
   await rail(page).getByRole("link", { name: stepLinkLabels.quiz, exact: true }).click();
 
-  const expectDraftKept = async (when: string): Promise<void> => {
-    await expect(questionHeading(page, 1), `question 2 shown ${when}`).toBeVisible();
-    await expect(questionControls(page, 1, true)).not.toHaveCount(0);
-    await footerButton(page, quizPreviousLabel).click();
-    await expect(questionHeading(page, 0)).toBeVisible();
-    await expect(questionControls(page, 0, true)).not.toHaveCount(0);
+  // Question 2 shows only because question 1 is checked on the server.
+  const expectKept = async (when: string): Promise<void> => {
+    await expect(ordinaryHeading(page, quiz, 1), `question 2 shown ${when}`).toBeVisible();
+    await expect(
+      optionControls(page, secondQuestion, true),
+      `the choice of question 2 kept ${when}`,
+    ).toHaveCount(secondQuestion.correct.length);
   };
-  await expectDraftKept("after the theory step");
-  await footerButton(page, quizNextLabel).click();
+  await expectKept("after the theory step");
   await page.reload();
-  await expectDraftKept("after a reload");
+  await expectKept("after a reload");
 
   const userButton = page
     .getByRole("banner")
     .getByRole("button", { name: user.email, exact: true });
   await waitForHydration(userButton, "hydrated before the user menu");
-  // The quiz footer left the page scrolled below the header, and a pointer click on the item of a menu opened
+  // The quiz may leave the page scrolled below the header, and a pointer click on the item of a menu opened
   // there once waited for the item until the test timeout. The menu is driven by the keyboard from the top of
   // the page instead, as sign-out.spec opens it; each wait on focus lets Radix finish moving it first.
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -563,8 +522,9 @@ test("S-draft: ordinary answers survive a step change and a reload; an explicit 
   await signInByApi(page, address, user);
   await page.goto(stepPath("quiz"));
 
-  await expect(questionHeading(page, 0)).toBeVisible();
-  await expect(questionControls(page, 0, true)).toHaveCount(0);
+  await expect(ordinaryHeading(page, quiz, 1)).toBeVisible();
+  await waitForHydration(checkButton(page), "quiz hydrated after the sign-in");
+  await expect(optionControls(page, secondQuestion, true)).toHaveCount(0);
 });
 
 test("S-back-stale: Back from practice after a pass shows the quiz review", async ({ page }) => {
@@ -577,7 +537,7 @@ test("S-back-stale: Back from practice after a pass shows the quiz review", asyn
   await page.goBack();
 
   await expect(stepHeading(page, "quiz", lesson.view.title)).toBeVisible();
-  await expect(page.getByRole("group", { name: quizPassedTitle })).toBeVisible();
+  await expect(page.getByRole("group", { name: PASSED_LINE, exact: true })).toBeVisible();
 });
 
 test("S-sheet: at 375 Уроки модуля opens the Sheet on its first link, F6 stays in it, and a link arrives on the new h1", async ({

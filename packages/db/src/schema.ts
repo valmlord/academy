@@ -1,10 +1,10 @@
 /**
  * Schema v1 (ADR-0007). One FK chain users -> enrollments -> lesson_progress -> {attempts ->
- * {check_results, mentor_reviews}, check_closures}, every FK ON DELETE CASCADE. `account_deletions`
- * stands outside the chain, with no FK (#78). Lessons are referenced by (course_id, lesson_id) from
- * course/ (ADR-0001), never through a lessons table. Every constraint and index is named, so a later
- * migration can drop or replace it by name. Column names are explicit snake_case (no `casing` option),
- * which survives the Drizzle 1.0 upgrade.
+ * {check_results, mentor_reviews}, check_closures, quiz_open_attempts}, every FK ON DELETE CASCADE.
+ * `account_deletions` stands outside the chain, with no FK (#78). Lessons are referenced by
+ * (course_id, lesson_id) from course/ (ADR-0001), never through a lessons table. Every constraint and
+ * index is named, so a later migration can drop or replace it by name. Column names are explicit
+ * snake_case (no `casing` option), which survives the Drizzle 1.0 upgrade.
  */
 import type { Check } from "@academy/lesson-schema";
 import { sql } from "drizzle-orm";
@@ -374,6 +374,40 @@ export const checkClosures = pgTable(
       "check_closures_count_check",
       sql`${t.attemptLimit} > 0 AND ${t.failedCount} >= ${t.attemptLimit}`,
     ),
+  ],
+);
+
+/**
+ * The open attempt of a quiz checked question by question: at most one per learner and quiz. It is not
+ * a running `attempts` row, because that would block practice runs (attempts_one_running_idx) and the
+ * startup sweep would end it as an error.
+ */
+export const quizOpenAttempts = pgTable(
+  "quiz_open_attempts",
+  {
+    userId: text("user_id").notNull(),
+    courseId: text("course_id").notNull(),
+    lessonId: text("lesson_id").notNull(),
+    checkId: text("check_id").notNull(),
+    /** Becomes attempts.id when the attempt finishes. */
+    attemptId: uuid("attempt_id").notNull(),
+    /** Question id -> chosen option ids, checked questions only; the reader validates the shape. */
+    answers: jsonb("answers").$type<unknown>().notNull().default({}),
+    /** Derived from the quiz key: never sent to the browser, never logged. */
+    quizHash: text("quiz_hash").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "quiz_open_attempts_pkey",
+      columns: [t.userId, t.courseId, t.lessonId, t.checkId],
+    }),
+    foreignKey({
+      name: "quiz_open_attempts_lesson_progress_fk",
+      columns: [t.userId, t.courseId, t.lessonId],
+      foreignColumns: [lessonProgress.userId, lessonProgress.courseId, lessonProgress.lessonId],
+    }).onDelete("cascade"),
+    check("quiz_open_attempts_check_id_check", sql`${t.checkId} <> ''`),
+    check("quiz_open_attempts_quiz_hash_check", sql`${t.quizHash} <> ''`),
   ],
 );
 

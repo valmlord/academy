@@ -12,7 +12,7 @@ import {
   recomputeLessonOutcome,
 } from "@/lib/progress/outcome-writer";
 import type { CheckKind } from "@/lib/progress/shipped-kinds";
-import { commandCheck, lessonWith, quizCheck } from "@/test/progress-facts";
+import { bugHuntCheck, commandCheck, lessonWith } from "@/test/progress-facts";
 import { type TestDatabase, testDatabase } from "./db";
 import {
   COURSE_ID,
@@ -113,25 +113,25 @@ describe("I-out applyLessonOutcome", () => {
 
   it("I-out-3b reopens a check whose kind changed and closes it again under the new kind", async () => {
     const db = await seeded();
-    // Quiz has shipped since #36; the set stays injected so the kind change does not hang on the real one.
-    const shipped: ReadonlySet<CheckKind> = new Set<CheckKind>(["command", "quiz"]);
+    // Injected, so the kind change does not hang on the real set.
+    const shipped: ReadonlySet<CheckKind> = new Set<CheckKind>(["command", "bug-hunt"]);
     await failures(db.db, KEY, 10, "x");
     await recomputeLessonOutcome(db.db, target([commandCheck("x", { limit: 10 })]), shipped);
-    const asQuiz = target([quizCheck("x", { limit: 3 })]);
+    const asBugHunt = target([bugHuntCheck("x", { limit: 3 })]);
 
-    const afterChange = await recomputeLessonOutcome(db.db, asQuiz, shipped);
-    await failures(db.db, KEY, 3, "x", "quiz");
-    const afterQuizFailures = await recomputeLessonOutcome(db.db, asQuiz, shipped);
+    const afterChange = await recomputeLessonOutcome(db.db, asBugHunt, shipped);
+    await failures(db.db, KEY, 3, "x", "bug-hunt");
+    const afterBugHuntFailures = await recomputeLessonOutcome(db.db, asBugHunt, shipped);
 
     expect(afterChange).toEqual({ status: "in-progress", isChanged: true, closedCheckIds: [] });
-    expect(afterQuizFailures).toEqual({
+    expect(afterBugHuntFailures).toEqual({
       status: "not-passed",
       isChanged: true,
       closedCheckIds: ["x"],
     });
     expect(await db.rows(CLOSURES)).toEqual([
+      expect.objectContaining({ check_id: "x", check_kind: "bug-hunt", attempt_limit: 3 }),
       expect.objectContaining({ check_id: "x", check_kind: "command", attempt_limit: 10 }),
-      expect.objectContaining({ check_id: "x", check_kind: "quiz", attempt_limit: 3 }),
     ]);
   });
 

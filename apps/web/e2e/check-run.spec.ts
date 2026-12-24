@@ -76,8 +76,8 @@ import {
 
 // Check runs end to end (#420): a failing and a passing run, and the re-reads of a tab that becomes visible
 // (design/flows/checks.md B9, B11, B15). The spec creates users, adds attempts and starts workspaces, so it runs only
-// on a disposable stack. It runs as a fresh user per worker whose quiz it passes first, because the practice gate
-// needs the pass (ADR-0015), so a second run on the same stack meets new users and is safe. The visibility tests
+// on a disposable stack. It runs as a fresh user per worker whose quiz it passes first, because its last test passes
+// the lesson, so a second run on the same stack meets new users and is safe. The visibility tests
 // override `document.hidden` and dispatch the event (setTabHidden): they prove the page's listener, not the browser.
 // The check bar state tests (#467) also move the work dir of the lesson's workspace away and back, close the page's
 // terminal socket, and answer one start with the maintenance refusal.

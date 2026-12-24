@@ -78,6 +78,7 @@ function checkBar(
       readId={crypto.randomUUID()}
       gapMs={150}
       reconnectAttempts={5}
+      quizHref={null}
       refreshPage={() => undefined}
     />
   );

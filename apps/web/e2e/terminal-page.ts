@@ -33,8 +33,7 @@ export interface TerminalLessons {
   volumeRecreated: RepoLesson;
   /**
    * check-run.spec.ts, which runs as a fresh user per worker whose quiz it passes first, never as the seeded user;
-   * where python3 runs the grader its last test leaves that user's lesson passed. practice-locked.spec.ts uses it too,
-   * as a fresh user per test. Chosen by id: it is the only lesson
+   * where python3 runs the grader its last test leaves that user's lesson passed. Chosen by id: it is the only lesson
    * with reference answers, its starter fails and its answer is one small file.
    */
   checkRun: RepoLesson;
@@ -45,8 +44,8 @@ const CHECK_RUN_LESSON_ID = "intro-cost-economics";
 export const BUG_HUNT_LESSON_ID = "intro-context-planning";
 
 /**
- * A lesson whose practice step no learner's quiz state can close (ADR-0015): it has practice and no quiz. The terminal
- * specs run as the seeded user, whose quizzes stay unsent (leak.spec.ts), so they need such lessons.
+ * A lesson with practice and no quiz. The terminal specs run as the seeded user, each on a lesson of its own; keeping
+ * them to lessons with no quiz keeps that user's quizzes unsent, which leak.spec.ts needs.
  */
 export function isAlwaysOpenPractice(lesson: RepoLesson): boolean {
   return hasStep(lesson.steps, "practice") && !hasStep(lesson.steps, "quiz");

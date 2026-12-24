@@ -191,8 +191,7 @@ async function seedQuizRecord(email: string, values: QuizRecordValues): Promise<
 
 /**
  * Enrolls the user, stores the lesson in progress and four finished attempt records in one transaction: run 1
- * (failed), a quiz record (listed as № 2), run 3 (no check, error) and run 4 (passed). The runs open the practice
- * step (ADR-0015 2(d)).
+ * (failed), a quiz record (listed as № 2), run 3 (no check, error) and run 4 (passed).
  */
 async function seedHistory(email: string): Promise<SeededHistory> {
   const { courseId, id: lessonId } = lesson.view;

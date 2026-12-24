@@ -84,6 +84,7 @@ export interface ResultSeed {
   message?: string | null;
   rawError?: string | null;
   costUsd?: string | null;
+  details?: unknown;
 }
 
 export async function insertResult(
@@ -100,6 +101,7 @@ export async function insertResult(
     message: seed.message ?? null,
     rawError: seed.rawError ?? null,
     costUsd: seed.costUsd ?? null,
+    details: seed.details ?? null,
   });
 }
 

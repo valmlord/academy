@@ -1,45 +1,7 @@
-import { act, render, screen } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { openCourseLabel, practiceGatedReason, stepNextLabel } from "@/lib/copy";
-import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
-import type { QuizState } from "@/lib/quiz/view-data";
+import { openCourseLabel, stepNextLabel } from "@/lib/copy";
 import { NextLink } from "./next-link";
-import { type StepState, StepStateProvider, useStepState } from "./step-state-context";
-
-const PRACTICE: NextStepTarget = {
-  kind: "step",
-  lessonId: "l",
-  step: "practice",
-  href: "/courses/c/lessons/l/practice",
-};
-
-// Hands the test the provider's state, so a test can play the quiz step's send.
-function StateProbe({ onState }: { onState: (state: StepState | null) => void }): null {
-  onState(useStepState());
-  return null;
-}
-
-/** Two copies of "Далее" under one gate, as the step header and the step end draw them. */
-function renderGated(initialQuizState: QuizState | null): () => StepState | null {
-  let latest: StepState | null = null;
-  function Page(): ReactElement {
-    return (
-      <StepStateProvider initialQuizState={initialQuizState} isPracticeLocked>
-        <StateProbe
-          onState={(state) => {
-            latest = state;
-          }}
-        />
-        <NextLink target={PRACTICE} variant="outline" />
-        <NextLink target={PRACTICE} variant="outline" />
-        <button type="button">result block</button>
-      </StepStateProvider>
-    );
-  }
-  render(<Page />);
-  return () => latest;
-}
 
 describe("NextLink", () => {
   it("links the next step with the arrow after the word, in the variant asked for", () => {
@@ -64,38 +26,18 @@ describe("NextLink", () => {
     expect(link.querySelector("svg")).toBeNull();
   });
 
-  it("gates the practice step while the quiz is open: no href, aria-disabled, its own reason on each copy", () => {
-    renderGated("open");
+  // fireEvent answers false when the default action, here the navigation, was prevented.
+  it.each([
+    ["does not follow the second click of a double click", { detail: 2 }, false],
+    ["follows a single click", { detail: 1 }, true],
+    ["follows a keyboard press", { detail: 0 }, true],
+    ["leaves a repeated click with Command to the browser", { detail: 2, metaKey: true }, true],
+    ["leaves a repeated click with Control to the browser", { detail: 2, ctrlKey: true }, true],
+    ["leaves a repeated click with Shift to the browser", { detail: 2, shiftKey: true }, true],
+    ["leaves a repeated click with Alt to the browser", { detail: 2, altKey: true }, true],
+  ])("%s", (_label, init, isFollowed) => {
+    render(<NextLink target={{ kind: "course", href: "#course" }} variant="default" />);
 
-    const links = screen.getAllByRole("link", { name: stepNextLabel });
-    expect(links).toHaveLength(2);
-    for (const link of links) {
-      expect(link).not.toHaveAttribute("href");
-      expect(link).toHaveAttribute("aria-disabled", "true");
-      expect(link).toHaveAttribute("tabindex", "0");
-      expect(link).toHaveAttribute("data-variant", "outline");
-      expect(link).toHaveAccessibleDescription(practiceGatedReason);
-    }
-    const reasonIds = links.map((link) => link.getAttribute("aria-describedby"));
-    expect(new Set(reasonIds).size).toBe(2);
+    expect(fireEvent.click(screen.getByRole("link"), init)).toBe(isFollowed);
   });
-
-  it.each<QuizState>(["passed", "closed"])(
-    "lifts the gate and turns to the default variant at once when the quiz becomes %s, focus staying put",
-    (state) => {
-      const stepState = renderGated("open");
-      const result = screen.getByRole("button", { name: "result block" });
-      result.focus();
-
-      act(() => stepState()?.setQuizState(state));
-
-      for (const link of screen.getAllByRole("link", { name: stepNextLabel })) {
-        expect(link).toHaveAttribute("href", PRACTICE.href);
-        expect(link).not.toHaveAttribute("aria-disabled");
-        expect(link).toHaveAttribute("data-variant", "default");
-        expect(link).not.toHaveAccessibleDescription(practiceGatedReason);
-      }
-      expect(result).toHaveFocus();
-    },
-  );
 });

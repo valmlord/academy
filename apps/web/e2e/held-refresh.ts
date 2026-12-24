@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, type Request } from "@playwright/test"
 import { retryLabel } from "../lib/copy";
 import { isNavigationRequest } from "./held-navigation";
 
-// A page refresh held in the browser (a retry's or the practice gate's), so a spec can move focus or press after the
+// A page refresh held in the browser (such as a retry's), so a spec can move focus or press after the
 // trigger and before the answer, and a check that focus stays put over a window. A module, not part of a spec: a
 // spec that imports another spec runs that spec's tests too.
 

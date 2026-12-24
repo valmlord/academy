@@ -30,7 +30,7 @@ export interface CheckRowsProps {
   view: CheckBarView;
   rows: CheckRowsState;
   /**
-   * The quiz step, linked by "Пройти квиз" on the quiz row; without it the row shows no such link.
+   * The quiz step, linked from the quiz row; without it the row shows no such link.
    */
   quizHref?: string;
 }

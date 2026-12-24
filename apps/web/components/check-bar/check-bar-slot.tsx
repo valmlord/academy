@@ -36,9 +36,16 @@ export interface CheckBarSlotProps {
   courseId: string;
   lessonId: string;
   initial: CheckStateResult;
+  /** The lesson's quiz step, null when it has none. */
+  quizHref: string | null;
 }
 
-export function CheckBarSlot({ courseId, lessonId, initial }: CheckBarSlotProps): ReactElement {
+export function CheckBarSlot({
+  courseId,
+  lessonId,
+  initial,
+  quizHref,
+}: CheckBarSlotProps): ReactElement {
   return (
     <CheckBar
       courseId={courseId}
@@ -56,6 +63,7 @@ export function CheckBarSlot({ courseId, lessonId, initial }: CheckBarSlotProps)
         { CHECK_STREAM_RECONNECT_ATTEMPTS: process.env.CHECK_STREAM_RECONNECT_ATTEMPTS },
         CHECK_RECONNECT_ATTEMPTS,
       )}
+      quizHref={quizHref}
     />
   );
 }
