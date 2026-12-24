@@ -9,6 +9,7 @@ import {
 import { STREAM_OUTCOME_MS } from "../lib/check-bar/machine";
 import type { StartCheckResult } from "../lib/check-run/start-entry";
 import {
+  attemptNumberLabel,
   checkMaintenanceStatus,
   checkResultPendingReason,
   checkRunnerErrorStatus,
@@ -19,6 +20,7 @@ import {
   checksRunningTabSuffix,
   checksTabLabel,
   failedAttemptsCounter,
+  historyHeading,
   lessonPassedStatus,
   lessonTabsLabel,
   reconnectLabel,
@@ -166,7 +168,7 @@ async function shownCheckRow(page: Page): Promise<CheckRow> {
   return { row, panel: page.locator(`${rowSelector} + div`) };
 }
 
-test("E-check-fail: a failing run ends with its count, its opened row and a next run (AC7, AC13)", async ({
+test("E-check-fail: a failing run ends with its count, its opened row, a next run and its line in the history (AC7, AC13)", async ({
   page,
 }) => {
   await openCheckLesson(page, lesson);
@@ -186,6 +188,12 @@ test("E-check-fail: a failing run ends with its count, its opened row and a next
   await expect(row).toContainText(FAILED_ROW_WORD);
   await expect(panel.locator("> :last-child")).toHaveText(COUNTER);
   await expectCheckListInsideWindow(page, "the open row at 320 px (AC1)");
+  // The user's first run, with no reload: the page reads the history again once it knows of the run's end.
+  const attempts = checkPanel(page)
+    .getByRole("list", { name: historyHeading, exact: true })
+    .locator(":scope > li");
+  await expect(attempts).toHaveCount(1, { timeout: ACTION_TIMEOUT_MS });
+  await expect(attempts).toContainText(attemptNumberLabel(1));
 });
 
 test("E-check-unchanged: a tab shown again with no new run says nothing (B11)", async ({

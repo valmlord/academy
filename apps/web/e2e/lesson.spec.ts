@@ -1029,7 +1029,7 @@ test("E-layout: the regions stand side by side from 64rem and under each other b
   await expect(filesSplitter(page)).toHaveAttribute("aria-valuenow", "19");
   await expect(bottomSplitter(page)).toHaveAttribute("aria-valuenow", "35");
   await waitForHydration(filesSplitter(page), "hydrated before the splitter click");
-  for (const width of [1280, 1100]) {
+  for (const width of [1280, 1100, 1024]) {
     await page.setViewportSize({ width, height: 800 });
     await expectPlaces(page, sideBySideEdges, `places at ${width}x800`);
     // The top bar is 52 px (3.25rem) high and `main` takes the rest, so the page itself does not scroll.
@@ -1039,6 +1039,7 @@ test("E-layout: the regions stand side by side from 64rem and under each other b
     ).toBe(800);
     const mainBox = await page.getByRole("main").boundingBox();
     expect(Math.abs((mainBox?.height ?? 0) - 748), `main at ${width}x800`).toBeLessThanOrEqual(1);
+    await expectNoHorizontalScroll(page, `${width}x800`);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await pressHandle(filesSplitter(page));
@@ -1058,6 +1059,7 @@ test("E-layout: the regions stand side by side from 64rem and under each other b
 
   for (const { width, height } of [
     { width: 1023, height: 800 },
+    { width: 768, height: 800 },
     { width: 375, height: 800 },
     { width: 320, height: 256 },
   ]) {
