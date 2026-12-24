@@ -451,6 +451,45 @@ describe("QuizStep check that is not taken", () => {
     },
   );
 
+  it("QS-double-click keeps the verdict when the second click of a double click lands on the button", async () => {
+    renderStep({ checkQuestion: async () => FIRST_RIGHT });
+    pick("Option A");
+    const button = mainButton();
+    await act(async () => {
+      fireEvent.click(button, { detail: 1 });
+    });
+
+    fireEvent.click(button, { detail: 2 });
+
+    expect(screen.getByRole("heading", { level: 2, name: HEADING_1 })).toBeInTheDocument();
+    expect(button).toHaveAccessibleName(quizVerdictLabel(true, false));
+    fireEvent.click(button, { detail: 1 });
+    expect(screen.getByRole("heading", { level: 2, name: HEADING_2 })).toHaveFocus();
+  });
+
+  it("QS-double-click-last keeps the last verdict when the second click lands on the button", async () => {
+    const quiz = quizOf([{ correct: ["a"] }]);
+    const reply = answered({ newest: PASSED_RECORD, hasPassed: true }, "q1", ["a"], true, quiz);
+    renderStep({ initial: ordinaryQuizOf({}, quiz), checkQuestion: async () => reply });
+    pick("Option A");
+    const button = mainButton();
+    await press(button);
+
+    fireEvent.click(button, { detail: 2 });
+
+    expect(button).toHaveAccessibleName(quizVerdictLabel(true, true));
+    expect(button).toBeInTheDocument();
+  });
+
+  it("QS-held-enter drops the repeats of a held Enter on the button and keeps its first press", () => {
+    renderStep();
+    const button = mainButton();
+
+    // fireEvent answers false when the default action, here the click, was prevented.
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+  });
+
   it.each(["quiz-changed", "other-tab"] as const)(
     "QS-refused shows the reply's question, nothing chosen, with the text of %s above the focused button",
     async (reason) => {

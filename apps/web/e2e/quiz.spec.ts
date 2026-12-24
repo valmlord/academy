@@ -45,7 +45,7 @@ import {
   checkQuestion,
   optionControls,
   ordinaryHeading,
-  pickWrongAt,
+  pressAsSecondClick,
   restartButton,
   rightPick,
   wrongPick,
@@ -167,8 +167,15 @@ test("PQ-pass: one wrong answer still passes, with a verdict on every question, 
   await openQuestion(page);
   await expect(railLesson(page, lessonNotStartedLabel)).toBeVisible();
 
+  // The second click of a double click, sent once the verdict stands, must not skip it.
+  const verdict = await checkQuestion(page, lesson.quiz, 0, wrongPick);
+  await pressAsSecondClick(page, verdict);
+  await expect(verdict).toBeFocused();
+  await expect(ordinaryHeading(page, lesson.quiz, 0)).toBeVisible();
+  await verdict.click();
+
   // checkQuestion inside waits for each question's own verdict on the focused button.
-  await answerQuiz(page, lesson.quiz, pickWrongAt(0));
+  await answerQuiz(page, lesson.quiz, rightPick, 1);
 
   await expect(resultGroup(page, TOTAL - 1)).toBeFocused();
   await expect(

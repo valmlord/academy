@@ -106,6 +106,19 @@ export async function checkQuestion(
   return verdict;
 }
 
+/**
+ * The second click of a double click on `button`. `dblclick` sends both at once, before the server's
+ * answer, so it never meets the verdict; here the caller waits for the verdict in between.
+ */
+export async function pressAsSecondClick(page: Page, button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  if (box === null) throw new QuizPageSetupError("the button to press is not drawn");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+}
+
 /** Answers from question `from` (0-based) to the last and goes on after each, so it ends on the result. */
 export async function answerQuiz(
   page: Page,

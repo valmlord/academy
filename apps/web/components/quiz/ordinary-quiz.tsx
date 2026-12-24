@@ -32,6 +32,7 @@ import type {
   QuizViewQuestion,
 } from "@/lib/quiz/view";
 import { QuizReview } from "./quiz-review";
+import { isMultiClickRepeat, preventHeldEnter } from "./repeated-press";
 import { focusHeading } from "./reveal";
 import type { OrdinaryQuizSession } from "./use-ordinary-quiz";
 import type { QuizReviewMode } from "./use-quiz-session";
@@ -262,10 +263,11 @@ function MainButton({
         data-verdict={tone ?? undefined}
         className={tone === null ? undefined : verdictButtonClassName[tone]}
         // Safari does not focus a clicked button, and the verdict must be where focus is.
+        onKeyDown={preventHeldEnter}
         onClick={(event) => {
           event.currentTarget.focus();
           if (verdict === null) session.check();
-          else session.goOn();
+          else if (!isMultiClickRepeat(event)) session.goOn();
         }}
       >
         {verdict !== null

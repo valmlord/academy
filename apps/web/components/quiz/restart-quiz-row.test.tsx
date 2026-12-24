@@ -288,3 +288,19 @@ describe("RestartQuizRow without a quiz", () => {
     expect(screen.queryByText(quizRetryLabel)).toBeNull();
   });
 });
+
+describe("RestartQuizRow and a repeated press", () => {
+  it("ignores the second click of a double click and the repeats of a held Enter", async () => {
+    const restart = vi.fn<RestartQuiz>(async () => ({ kind: "failed" }));
+    renderPage(ordinaryQuizOf(), { restart });
+    const [button] = copies();
+
+    await act(async () => {
+      fireEvent.click(button, { detail: 2 });
+    });
+    const isRepeatAllowed = fireEvent.keyDown(button, { key: "Enter", repeat: true });
+
+    expect(restart).not.toHaveBeenCalled();
+    expect(isRepeatAllowed).toBe(false);
+  });
+});
