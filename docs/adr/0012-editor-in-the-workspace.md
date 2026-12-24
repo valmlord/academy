@@ -1,6 +1,6 @@
 # ADR-0012: Editor in the workspace
 
-- Status: Proposed
+- Status: Accepted (2026-12-24, Stepan, in #40; his answer also decides the two #764 "Proposed" items: the light tree and editor, and the second terminal)
 - Date: 2026-12-01, reworked 2026-12-24
 - Issue: #73 (first design), #764 (practice page), built by #40
 
@@ -87,7 +87,7 @@ The 2026-12-01 version chose code-server in a frame on a second origin; it, its 
    selected. Takeover, renewal, reconnect, the startup sweep and the stop hooks work per index; the ticket carries
    the index and the relay builds the upstream path from it.
 
-### Amendments to other ADRs (Proposed with this ADR)
+### Amendments to other ADRs (Accepted with this ADR, 2026-12-24)
 - **ADR-0002** item 9: `WorkspaceRuntime` gains `runFileOp`. Item 13: four more exact exec allowlists (the file-op
   bodies of item 2). Item 14, "Entry": the file-op execs join the list that never carries the agent key. Item 10: no
   change to the image.
@@ -165,7 +165,7 @@ rev 2). Rejected because:
   not reset the baseline, because it frees no exec records (it only stops workspaces, and recreates a container only
   when its image or spec changed) and its builds would inflate a reading taken right after it.
 - **Before #40 builds**: #764 on `main` with the practice page `Status: ready` (ADR-0006), Stepan's acceptance of
-  this ADR and of the two #764 "Proposed" items, and the practice page regions in `apps/web`.
+  this ADR and of the two #764 "Proposed" items (given 2026-12-24), and the practice page regions in `apps/web`.
 - **Checks #40 must pass before it merges**, each automated unless marked: confinement through links inside and
   outside the work folder and to the hidden checks; the compare-and-swap at each of its three refusal points,
   including a terminal change during the payload copy; size and binary refusal; mode kept and a new file readable by

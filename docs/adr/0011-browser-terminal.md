@@ -212,3 +212,4 @@ WebSocket). Facts, with sources:
   never written (e.g. `/tmp` full), or the learner removed, emptied or replaced it with something that is not a
   regular file, it keeps running until the container stops, because the sweep then finds no file or removes the empty
   or non-regular one without killing.
+- #40 (Accepted with ADR-0012), 2026-12-24. Items 1, 3, 4, 5 and 10: the ticket names the session (payload v2, key `s`), one session per workspace and index, takeover and renewal per index, two sessions per workspace ("Терминал 2"). The exact wording is in ADR-0012, "Amendments to other ADRs".
