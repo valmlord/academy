@@ -3,6 +3,7 @@
 - Status: Accepted (2026-12-22)
 - Date: 2026-12-05
 - Issue: #224
+- Amended: 2026-12-24, #782 (Context's rates and items 1, 2, 3, 5, 6, 7, 9 and 10: no gate; ordinary quizzes checked per question, no limit)
 
 ## Context
 A lesson is to run in steps: theory first, then a quiz that must be finished to open the practice step with the
@@ -173,3 +174,51 @@ first row within 3 sends with probability 19.93%.
   texts that place the quiz after the practice: the steps that say to take the quiz, the time budgets that list it
   after the practice, the theory lines).
 - `design/flows/quiz.md` P1 (the quiz as a tab) is superseded by #225; P2, P3 and P5 stand.
+
+## Amended by #782, 2026-12-24
+
+Status by part. Accepted by Stepan on 2026-12-24: each answer is checked right after its question ("Да, сразу"); "Далее"
+is always open and attempts are unlimited (asked "Менять правила квиза: Далее всегда открыта, попытки без ограничений?",
+he answered "Да, как там"). Proposed until he accepts them in the #782 PR: every other sentence below. The text above
+stays; where the two differ, the text here wins.
+
+An "ordinary" quiz has at most 12 questions, an "exam" more (`apps/web/lib/quiz/mode.ts`). The server applies the mode.
+
+- Item 1: "which then gates nothing; a lesson with no quiz has no gate" no longer applies: no lesson has a gate.
+- Items 2 and 3 are withdrawn for both modes. Practice is open whatever the quiz state is; no page, check run start,
+  terminal ticket or editor is refused because of a quiz. The reason `practice-locked` no longer exists. Still true from
+  item 3: a quiz answer is not a run, and a practice run never includes the quiz check. "One record per answered send"
+  holds for exams; an ordinary quiz writes one record per finished attempt (ADR-0007 as amended by #782).
+- Item 4 stays for both modes.
+- Item 5 holds for exams only, without "The closing failure unlocks Practice". An ordinary quiz takes any number of
+  attempts, also after a pass, and never closes. A `check_closures` row of an ordinary quiz has no effect. Every quiz
+  check in a `ready` lesson still declares `limit`, at most 3; for an ordinary quiz the value has no effect.
+- Item 6 holds for exams only. In an ordinary quiz each question is checked on its own, in file order, and an answer is
+  final for its attempt. After a right answer the learner sees the explanation. After a wrong answer the learner sees
+  only that it is wrong, and in a question with several right options not which of the chosen ones is right; the key and
+  the explanation come with a passed attempt. The score and K show after the last question. The key and explanation of an
+  unchecked question are not sent to the browser.
+- Item 7: "ADR-0007 #101 rules 1, 4 and 6 apply unchanged" holds with rule 6 as amended by #782. What it says of a
+  closed quiz holds for exams only. "The gate adds no status, table or column" no longer applies: #782 adds
+  `quiz_open_attempts` (ADR-0007). A lesson is still `completed` only when the quiz and every other counted check passed.
+- Item 8 stays for both modes. Its reason "the gate is defined over the lesson's quiz" now reads "the quiz step shows
+  the lesson's one quiz".
+- Item 9 holds for exams only, without "and the practice". An ordinary quiz states no rules before its first question.
+- Context and item 10: the rates of Context are computed for score-only feedback and 3 sends, so they hold for exams
+  only, for the guessing strategy they name. For an ordinary quiz there is no bound. A learner who knows nothing passes a
+  first attempt with at most the per-send rate of the first table and of the paragraph after it (0.44% for the worst
+  shape there). A guesser who repeats the answers marked right and tries another option set on each wrong one has passed
+  within 3 attempts with probability 19.93% (4 + 2 questions, K 5) to 38.62% (6 + 2, K 6), and has passed any quiz in the
+  key format of item 8 by attempt 10, since a question has at most 10 possible answers. So a passed ordinary quiz shows
+  persistence, not knowledge: it is self-check, and the practice checks measure skill. In a lesson with a quiz and no
+  practice nothing else does.
+- Alternatives: "Unlimited sends, wrong questions marked after each, explanations after the pass" is now the decision
+  for ordinary quizzes, with explanations after a right answer added. It was rejected because "the quiz then measures
+  nothing". That price remains; item 10 above states it for Stepan's decision.
+- Consequences: the bullets on reaching Practice ("No learner is locked out for good", "A learner can reach Practice by
+  failing", "A quiz added to a lesson ... can lock Practice again") no longer apply. Renaming the quiz check of a `ready`
+  lesson still loses its pass, so content still must not do it. A quiz that grows from at most 12 questions to more
+  needs a new check id, because its earlier failures would count against the exam's limit. "P2, P3 and P5 stand" holds
+  for exams only.
+- Residual: the `task.md` of every ordinary quiz lesson and nine `theory.md` files still state the old rules until
+  #787 is merged.

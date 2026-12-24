@@ -37,7 +37,8 @@ export const SCORE_ONLY_SUBMISSION_CAP = 3;
 /**
  * Most scored submissions a quiz check may allow (ADR-0015 item 5). Every guessing rate of ADR-0015 is
  * computed for this number, so changing it needs the rates recomputed and a change of ADR-0015
- * (item 10), not a YAML edit.
+ * (item 10), not a YAML edit. The rates hold for quizzes of more than 12 questions; the web app gives a
+ * shorter quiz any number of attempts and ignores its limit, which a ready lesson still declares.
  */
 export const QUIZ_SUBMISSION_CAP = 3;
 
