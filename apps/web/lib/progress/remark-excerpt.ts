@@ -1,12 +1,12 @@
 import { isHighSurrogate, isLowSurrogate } from "../check-run/message";
 
-// The excerpt of a mentor remark on the dashboard (design/flows/progress.md F39.2, dashboard AC12) and the
+// The excerpt of a mentor remark on the dashboard (design/flows/progress.md F39.2, dashboard AC11) and the
 // whitespace class the remarks read shares with it, so the database keeps exactly the messages whose excerpt is not
 // empty.
 
 /**
- * F39 Q5 / AC12: the excerpt holds at most this many characters before its "...". Counted in UTF-16 code units, as
- * FEEDBACK_MAX_CHARS and MESSAGE_MAX_UTF16_UNITS count.
+ * F39 Q5 / dashboard AC11: the excerpt holds at most this many characters before its "...". Counted in UTF-16 code
+ * units, as FEEDBACK_MAX_CHARS and MESSAGE_MAX_UTF16_UNITS count.
  */
 export const MENTOR_REMARK_EXCERPT_MAX_CHARS = 160;
 

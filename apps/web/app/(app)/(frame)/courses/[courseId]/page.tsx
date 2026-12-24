@@ -64,7 +64,7 @@ export default async function CatalogPage({
             <CourseLine id={courseElementId(view.id, "line")} line={view.line} />
           </div>
         </div>
-        <Program courseId={view.id} modules={modules} hasModuleAnchors />
+        <Program groups={[{ courseId: view.id, title: view.title, modules }]} isOneCourse />
       </div>
       <FragmentFocus />
     </main>

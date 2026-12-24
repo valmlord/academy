@@ -1,14 +1,9 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import {
-  brandName,
-  homeTitle,
-  learningTitle,
-  nextLessonHeading,
-  startLessonLabel,
-} from "../lib/copy";
+import { brandName, homeTitle, learningTitle } from "../lib/copy";
 import { catalogPath, lessonPath, lessonStepPath } from "../lib/routes";
 import { isSwitchOn, STORAGE_STATE } from "../playwright.config";
 import { repoCourse, repoDashboard } from "./course";
+import { cardLink, cardSection } from "./dashboard-page";
 import { trackLoadFailures, useOwnBucket, waitForHydration } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem, sidebarLink } from "./frame";
 import { handoverViolations, swapSummary } from "./handover-checks";
@@ -86,10 +81,9 @@ async function arrive(page: Page, previous: PreviousPage, arrival: Arrival): Pro
     return;
   }
   await page.goto("/");
-  const card = page.getByRole("region", { name: nextLessonHeading });
-  await expect(card).toBeVisible();
+  await expect(cardSection(page)).toBeVisible();
   if (previous === "lesson page") {
-    const start = card.getByRole("link", { name: startLessonLabel });
+    const start = cardLink(page);
     await waitForHydration(start, "the Card link hydrated before the arrival");
     await start.click();
   } else {
@@ -168,7 +162,7 @@ for (const name of LINKS) {
             );
 
             expect(handoverViolations(record), swapSummary(record)).toEqual([]);
-            await expect(page.getByRole("region", { name: nextLessonHeading })).toBeVisible();
+            await expect(cardSection(page)).toBeVisible();
           } finally {
             await page?.unrouteAll({ behavior: "ignoreErrors" });
             await context.close();

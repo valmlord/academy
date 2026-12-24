@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-// Mirrors design/system/proto.css `.empty`, `.empty-title` and `.empty-description`.
+// Mirrors design/system/proto.css `.empty` and `.empty-description`.
 function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -55,12 +55,6 @@ function EmptyMedia({
   );
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div data-slot="empty-title" className={cn("text-lg font-semibold", className)} {...props} />
-  );
-}
-
 function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <div
@@ -87,4 +81,4 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-export { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle };
+export { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia };

@@ -14,6 +14,7 @@ import {
   toCourseProgram,
   toDashboardView,
   toLessonView,
+  visibleLessonsOf,
 } from "../lib/course/view";
 import { lessonSteps, type StepSet } from "../lib/lesson-steps/steps";
 import { SHIPPED_CHECK_KINDS } from "../lib/progress/shipped-kinds";
@@ -124,12 +125,8 @@ export interface RepoLesson {
 /** Every visible lesson in course order, with its view, its steps and both Markdown texts. */
 export async function repoLessons(): Promise<RepoLesson[]> {
   const course = await repoCourse();
-  const catalog = toCourseProgram(course, FIRST_RUN_PROGRESS);
   const lessons: RepoLesson[] = [];
-  for (const lesson of catalog.modules.flatMap((module) => module.lessons)) {
-    const found = findLesson(course, lesson.id);
-    if (found === undefined)
-      throw new RepoCourseMissingError("course/", `visible lesson ${lesson.id}`);
+  for (const found of visibleLessonsOf(course)) {
     lessons.push({
       view: toLessonView(course, found),
       steps: lessonSteps(found.node.lesson),

@@ -1,7 +1,7 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
 import { type StepDots, stepDots } from "../lesson-steps/step-dots";
 import type { CheckMarksRead } from "../progress/check-marks";
-import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
+import { countedCheckCount, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
 import type { CourseList, ListedCourseRead } from "./courses";
@@ -9,11 +9,11 @@ import type { CourseTree, LessonNode, ModuleNode } from "./read";
 
 // View models are built field by field from the parsed tree (ADR-0009 item 3): they never carry checks,
 // workspace, file names or directory paths, because everything a page renders can reach the browser.
-// The dashboard, my courses and the course page read the learner's stored progress; when that read fails a
-// program shows no lesson status, no next marker, no module line and no prerequisite note.
-// The dashboard counts only visible lessons with at least one counted check, and only such a lesson can be
-// next (ADR-0007 rule 8 as amended by #101, D6): a lesson with nothing to check can never be finished, so
-// it would hold the course bar below 100% for ever. The catalog still lists those lessons.
+// The dashboard, my courses and the course page read the learner's stored progress; while that read fails their
+// views hold no count, no module dot and no next marker.
+// Progress counts only visible lessons with at least one counted check, and only such a lesson can be next
+// (ADR-0007 rule 8 as amended by #101, D6): a lesson with nothing to check can never be finished, so it would
+// hold the course bar below 100% for ever. The module dialogs still list those lessons.
 
 export type LessonType = Lesson["type"];
 
@@ -42,36 +42,12 @@ export type ModuleLineView =
   | { kind: "count"; passed: number; total: number; uncounted: number }
   | { kind: "uncounted"; uncounted: number };
 
-export interface LessonLineView {
-  id: string;
-  number: string;
-  title: string;
-  estimatedMinutes: number;
-  /** The stored outcome (ADR-0007 rule 8); null while progress cannot be read. */
-  status: LessonOutcome | null;
-  /** The rule-8 next lesson of the course; false while progress cannot be read. */
-  isNext: boolean;
-  /** The prerequisite note's links (catalog AC5); empty when no note shows. */
-  prerequisites: LessonLink[];
-}
-
-export interface CourseModuleView {
-  id: string;
-  number: string;
-  title: string;
-  outcomes: string[];
-  /** Null while progress cannot be read and for a module with no visible lesson. */
-  line: ModuleLineView | null;
-  lessons: LessonLineView[];
-}
-
-/** One course's program: the course page and the dashboard's program section. */
+/** The course page's header. */
 export interface CourseProgramView {
   id: string;
   title: string;
   description: string;
   line: CourseLineView;
-  modules: CourseModuleView[];
 }
 
 /** A lesson of the module dialog; its dots are null for a step the lesson does not have. */
@@ -93,13 +69,17 @@ export interface ModuleView {
   marker: { kind: "current" | "next"; lessonId: string } | null;
 }
 
+/** Completed counted lessons of all counted lessons (ADR-0007 rule 8). */
+export interface ProgressCount {
+  passed: number;
+  total: number;
+}
+
 export interface NextLessonView {
   id: string;
   title: string;
+  moduleTitle: string;
   firstOutcome: string;
-  estimatedMinutes: number;
-  /** Dashboard R5: the lesson has a stored row. */
-  isStarted: boolean;
 }
 
 export interface DashboardModuleView {
@@ -119,26 +99,43 @@ export interface DashboardView {
   modules: DashboardModuleView[];
 }
 
-/** The Card: a course's next lesson, or the end Card when no course has one. */
+/**
+ * Card 1: a course's next lesson, or the end Card when no course has one. `count` is null while progress cannot be
+ * read.
+ */
 export type DashboardCardView =
+  | { kind: "next"; courseId: string; lesson: NextLessonView; count: ProgressCount | null }
   | {
-      kind: "next";
+      kind: "end";
       courseId: string;
       courseTitle: string;
-      lesson: NextLessonView;
-      isProgressUnavailable: boolean;
-    }
-  | { kind: "end"; courseId: string; courseTitle: string; isAllPassed: boolean };
+      isAllPassed: boolean;
+      count: ProgressCount;
+    };
 
-/** The dashboard's one course (Q1): its Card and program, or why there is none. */
+/** Card 2: the project module of Card 1's course, and the lesson it opens. */
+export interface DashboardProjectView {
+  courseId: string;
+  lessonId: string;
+  title: string;
+  /** Null while progress cannot be read and for a project with no counted lesson. */
+  state: (ProgressCount & { dot: NonNullable<ModuleView["dot"]> }) | null;
+}
+
+/** One course of "Программа обучения"; a course that cannot be read keeps its place with its name. */
+export type ProgramGroupView =
+  | { courseId: string; title: string; modules: ModuleView[] }
+  | { courseId: string; title: string; isUnreadable: true };
+
+/** The dashboard: its cards and every listed course's modules, or why there are none. */
 export type DashboardHomeView =
   | { kind: "course-error" }
-  | { kind: "no-lessons"; courseTitle: string | null }
+  | { kind: "no-lessons" }
   | {
       kind: "course";
       card: DashboardCardView | null;
-      course: CourseProgramView;
-      isProgressUnavailable: boolean;
+      project: DashboardProjectView | null;
+      groups: ProgramGroupView[];
     };
 
 /** A row of my courses (Q2): a readable course with its line, or a course that failed, named as the frame names it. */
@@ -196,7 +193,7 @@ function visibleLessonTitles(tree: CourseTree): Map<string, string> {
   return titles;
 }
 
-/** A prerequisite id that names no visible lesson is not shown (catalog AC5). */
+/** A prerequisite id that names no visible lesson is not shown. */
 function prerequisiteLinks(lesson: Lesson, titles: Map<string, string>): LessonLink[] {
   const links: LessonLink[] = [];
   for (const id of lesson.prerequisites) {
@@ -214,14 +211,14 @@ export const NO_LESSON_STATUSES: LessonStatuses = new Map();
 /** A read that found no row: the first run. */
 export const FIRST_RUN_PROGRESS: ProgressRead = { kind: "read", progress: new Map() };
 
-// Dashboard AC1: a lesson whose stored outcome is passed or not passed is finished, and never the next one.
+// A lesson whose stored outcome is passed or not passed is finished, and never the next one.
 function isLessonFinished(statuses: LessonStatuses, lessonId: string): boolean {
   const outcome = storedOutcome(statuses.get(lessonId) ?? null);
   return outcome === "passed" || outcome === "not-passed";
 }
 
 /**
- * The next lesson is the first counted lesson in course order that is not finished, started iff it has a row.
+ * The next lesson is the first counted lesson in course order that is not finished.
  * Only counted lessons are looked up, so a row of a lesson that is not counted now counts nowhere (rule 8).
  */
 export function toDashboardView(
@@ -239,9 +236,8 @@ export function toDashboardView(
       next = {
         id: unfinished.lesson.id,
         title: unfinished.lesson.title,
+        moduleTitle: module.module.title,
         firstOutcome: firstOutcomeOf(unfinished.lesson),
-        estimatedMinutes: unfinished.lesson.estimatedMinutes,
-        isStarted: statuses.has(unfinished.lesson.id),
       };
     }
     const passedCount = lessons.filter(
@@ -262,6 +258,10 @@ export function toDashboardView(
   return { courseId: tree.id, next, passedLessons, totalLessons, modules };
 }
 
+function countOf(view: DashboardView): ProgressCount {
+  return { passed: view.passedLessons, total: view.totalLessons };
+}
+
 type ReadableCourse = { tree: CourseTree; view: DashboardView };
 
 function endCardOf(readable: readonly ReadableCourse[]): DashboardCardView | null {
@@ -273,6 +273,7 @@ function endCardOf(readable: readonly ReadableCourse[]): DashboardCardView | nul
     courseId: tree.id,
     courseTitle: tree.title,
     isAllPassed: view.passedLessons === view.totalLessons,
+    count: countOf(view),
   };
 }
 
@@ -317,42 +318,6 @@ function toCourseLine(
   if (view.totalLessons === 0) return { kind: "no-counted" };
   if (statuses === null) return { kind: "progress-unavailable" };
   return { kind: "count", passed: view.passedLessons, total: view.totalLessons };
-}
-
-// #351 items 1 and 4: the count is over counted lessons only, as the course line's (a stored completion of an
-// uncounted lesson counts nowhere), and the caption names the visible lessons with no counted check.
-function toModuleLine(
-  module: ModuleNode,
-  statuses: LessonStatuses,
-  shippedKinds: ReadonlySet<CheckKind>,
-): ModuleLineView | null {
-  const visible = visibleLessons(module);
-  if (visible.length === 0) return null;
-  const counted = visible.filter((node) => isCounted(node, shippedKinds));
-  const uncounted = visible.length - counted.length;
-  if (counted.length === 0) return { kind: "uncounted", uncounted };
-  const passed = counted.filter((node) => statuses.get(node.lesson.id) === "completed").length;
-  return { kind: "count", passed, total: counted.length, uncounted };
-}
-
-/**
- * Catalog AC5 (F6.1 "From #525", Q4): the note lists every visible prerequisite not passed, and shows when the lesson
- * is the next one, or when a missing prerequisite is not the lesson directly above. "Above" is the previous visible
- * lesson in course order across module boundaries, so the first lesson of a module after the last one of the module
- * before it needs no note for it.
- */
-function noteLinks(
-  lesson: Lesson,
-  isNext: boolean,
-  aboveId: string | undefined,
-  titles: Map<string, string>,
-  statuses: LessonStatuses,
-): LessonLink[] {
-  const missing = prerequisiteLinks(lesson, titles).filter(
-    (link) => storedOutcome(statuses.get(link.id) ?? null) !== "passed",
-  );
-  if (missing.length === 0) return [];
-  return isNext || missing.some((link) => link.id !== aboveId) ? missing : [];
 }
 
 /** The course's project: the first module where more than half of the visible lessons are of type `project` (A764-11). */
@@ -423,101 +388,117 @@ export function toCourseProgram(
   progress: ProgressRead,
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): CourseProgramView {
-  const statuses = statusesOf(tree, progress);
-  const titles = visibleLessonTitles(tree);
-  const nextId =
-    statuses === null ? undefined : toDashboardView(tree, statuses, shippedKinds).next?.id;
-  let aboveId: string | undefined;
-  const modules = tree.modules.map((module): CourseModuleView => {
-    const lessons = visibleLessons(module).map((node): LessonLineView => {
-      const { lesson } = node;
-      const isNext = lesson.id === nextId;
-      const line: LessonLineView = {
-        id: lesson.id,
-        number: node.number,
-        title: lesson.title,
-        estimatedMinutes: lesson.estimatedMinutes,
-        status: statuses === null ? null : storedOutcome(statuses.get(lesson.id) ?? null),
-        isNext,
-        prerequisites:
-          statuses === null ? [] : noteLinks(lesson, isNext, aboveId, titles, statuses),
-      };
-      aboveId = lesson.id;
-      return line;
-    });
-    return {
-      id: module.module.id,
-      number: module.number,
-      title: module.module.title,
-      outcomes: [...module.module.outcomes],
-      line: statuses === null ? null : toModuleLine(module, statuses, shippedKinds),
-      lessons,
-    };
-  });
   return {
     id: tree.id,
     title: tree.title,
     description: tree.description,
-    line: toCourseLine(tree, statuses, shippedKinds),
-    modules,
+    line: toCourseLine(tree, statusesOf(tree, progress), shippedKinds),
   };
 }
 
 /**
- * Q1: the dashboard shows one course. The Card course is the first readable course in list order with a next lesson
- * (A218-2 without an activity read); with none and progress read, the end Card names the first course that counts a
- * lesson. While progress cannot be read every lesson counts as not started, so the Card shows the first counted
- * lesson of the first such course. The program is the Card's course; with no Card, the first readable course with a
- * visible lesson. A failing read is skipped; only when every listed course fails is the page the course error.
+ * `closedExamDirs` is closedExams' answer over the readable courses. A course that cannot be read keeps its group and is
+ * skipped by the cards; only when every listed course fails is the page the course error.
  */
 export function toDashboardHome(
   reads: readonly ListedCourseRead[],
   progress: ProgressRead,
+  marks: CheckMarksRead,
+  closedExamDirs: ReadonlySet<string>,
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): DashboardHomeView {
   const trees = reads.flatMap((read) => (read.kind === "course" ? [read.tree] : []));
   if (reads.length > 0 && trees.length === 0) return { kind: "course-error" };
-  const isProgressRead = progress.kind === "read";
+  if (!trees.some(hasVisibleLesson)) return { kind: "no-lessons" };
   const card = cardOf(trees, progress, shippedKinds);
-  const programTree =
-    card === null ? trees.find(hasVisibleLesson) : trees.find((tree) => tree.id === card.courseId);
-  if (programTree === undefined) {
-    return { kind: "no-lessons", courseTitle: trees[0]?.title ?? null };
-  }
+  const cardTree = trees.find((tree) => tree.id === card?.courseId);
   return {
     kind: "course",
     card,
-    course: toCourseProgram(programTree, progress, shippedKinds),
-    isProgressUnavailable: !isProgressRead,
+    project:
+      cardTree === undefined
+        ? null
+        : projectOf(cardTree, statusesOf(cardTree, progress), shippedKinds),
+    groups: reads.map((read): ProgramGroupView => {
+      if (read.kind === "course-failure") {
+        const { error } = read;
+        return {
+          courseId: error.courseId,
+          title: error.title ?? error.courseId,
+          isUnreadable: true,
+        };
+      }
+      const { tree } = read;
+      return {
+        courseId: tree.id,
+        title: tree.title,
+        modules: toModuleViews(tree, progress, marks, closedExamDirs, shippedKinds),
+      };
+    }),
   };
 }
 
+/**
+ * Card 1's course is the first readable one in list order with a next lesson. With none, the end Card names the first
+ * course that counts a lesson. While progress cannot be read every lesson counts as not started, so the Card shows
+ * the first counted lesson of the first course that has one.
+ */
 function cardOf(
   trees: readonly CourseTree[],
   progress: ProgressRead,
   shippedKinds: ReadonlySet<CheckKind>,
 ): DashboardCardView | null {
-  const isProgressRead = progress.kind === "read";
   const counting: ReadableCourse[] = [];
   for (const tree of trees) {
-    const view = toDashboardView(
-      tree,
-      statusesOf(tree, progress) ?? NO_LESSON_STATUSES,
-      shippedKinds,
-    );
+    const statuses = statusesOf(tree, progress);
+    const view = toDashboardView(tree, statuses ?? NO_LESSON_STATUSES, shippedKinds);
     if (view.totalLessons === 0) continue;
     if (view.next !== null) {
       return {
         kind: "next",
         courseId: tree.id,
-        courseTitle: tree.title,
         lesson: view.next,
-        isProgressUnavailable: !isProgressRead,
+        count: statuses === null ? null : countOf(view),
       };
     }
     counting.push({ tree, view });
   }
-  return isProgressRead ? endCardOf(counting) : null;
+  return endCardOf(counting);
+}
+
+/**
+ * The card opens the first counted lesson that is not finished: a lesson with nothing to check never finishes, so it
+ * would hold the link for ever. With no such lesson the card opens the module's first visible one.
+ */
+function projectOf(
+  tree: CourseTree,
+  statuses: LessonStatuses | null,
+  shippedKinds: ReadonlySet<CheckKind>,
+): DashboardProjectView | null {
+  const module = projectModuleOf(tree);
+  if (module === undefined) return null;
+  const lessons = visibleLessons(module);
+  const countedLessons = lessons.filter((node) => isCounted(node, shippedKinds));
+  const target =
+    countedLessons.find(
+      (node) => !isLessonFinished(statuses ?? NO_LESSON_STATUSES, node.lesson.id),
+    ) ?? lessons[0];
+  if (target === undefined) return null;
+  const dot = statuses === null ? null : moduleDotOf(module, statuses, shippedKinds);
+  return {
+    courseId: tree.id,
+    lessonId: target.lesson.id,
+    title: module.module.title,
+    state:
+      statuses === null || dot === null
+        ? null
+        : {
+            dot,
+            passed: countedLessons.filter((node) => statuses.get(node.lesson.id) === "completed")
+              .length,
+            total: countedLessons.length,
+          },
+  };
 }
 
 /** Q2: one row per listed course in root order; a course that cannot be read is named by its title or its id. */
