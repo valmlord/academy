@@ -1,43 +1,34 @@
 id: ccd-prompt-revision
-title: "Правка промпта по регрессионному eval"
+title: "Правка промпта по регрессионному eval: починить одно и не сломать остальное"
 type: quiz
 outcomes:
-  - "Выбирает правку промпта, закрывающую расхождение, найденное регрессионным eval: ясность с причиной, system или user, примеры, ограничения вывода без prefill и `temperature`, предварительная проверка ввода. Выбирает устройство eval, на котором исправление проверяется при каждой правке: много случаев с автоматической оценкой, оценка кодом раньше LLM-оценки."
-estimatedMinutes: 30
+  - "По упавшим случаям eval выбирает правку промпта: границу между инструкцией и данными, точное требование с причиной, разные примеры, место правила в `system`, проверку ввода до модели. Выбирает, как проверить правку: прогон всех сохранённых случаев и оценка кодом там, где ответ можно сверить точно."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-api-mechanics
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Prompt Revision"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Prompting best practices (ясность и причина, примеры, XML-теги, роль в system, техники под модель, замена prefill: инструмент с enum, продолжение через сообщение user)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Prompting best practices (точность и причина, теги, примеры, роль в system)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Using the Messages API (prefill на 4.6+, альтернативы prefill)"
-    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Increase output consistency"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/increase-consistency
-    checkedAt: "2026-12-17"
-  - title: "Claude API: Migrating to API version 2026-10-21 (temperature, top_p, top_k убраны; модели до 4.7, например Sonnet 4.6; выход: не отправлять параметр или оставить запрос на 2023-06-01)"
-    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Mitigate jailbreaks (проверка ввода, harmlessness screen)"
-    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Define success and build evaluations (объём важнее качества, порядок оценки)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define success and build evaluations (много случаев, оценка кодом)"
     url: https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Structured outputs (схема с enum вместо prefill)"
-    url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API: Handling stop reasons (stop_sequence)"
-    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Mitigate jailbreaks (проверка ввода до основного запроса, чужие тексты в tool_result)"
+    url: https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Using the Messages API (stateless по умолчанию, prefill на 4.6 и новее)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Migrating to API version 2026-10-21 (temperature, top_p, top_k)"
+    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
+    checkedAt: "2026-12-24"
 checks:
   - id: prompt-revision-quiz
-    title: "Квиз: причина вместо запрета, роль в system prompt, примеры, экран ввода, замена prefill и temperature, eval"
+    title: "Квиз: какая правка и чем её проверить"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

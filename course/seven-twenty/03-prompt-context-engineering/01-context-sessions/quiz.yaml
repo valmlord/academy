@@ -1,179 +1,157 @@
 version: 1
 questions:
-  - id: ccd-ctx-exclude-tools
+  - id: ccd-ctx-memo-fades
     type: single
     prompt: |
-      A research agent makes hundreds of tool calls per run, and tool-result clearing must keep running for
-      it to stay inside the window. Clearing removes the result of `read_requirements`, a small spec read
-      once at the start, and the agent drifts.
-
-      What is the fix?
+      Помощник проверяет тексты для сайта по памятке из десяти правил, все тексты идут в одном
+      разговоре. Программа каждый раз отправляет весь разговор, сейчас это 65 000 токенов, а окно
+      200 000. Первые тексты он проверил верно, а к сотому стал пропускать часть правил. Что
+      вероятнее всего мешает?
     options:
-      - { id: a, text: "Set `trigger` in `tool_uses`" }
-      - { id: b, text: "Set `clear_tool_inputs: true`" }
-      - { id: c, text: "Raise `keep` to 50" }
-      - { id: d, text: "Add that tool to `exclude_tools`" }
-    correct: [d]
-    explanation: |
-      `exclude_tools` это "List of tool names whose tool uses and results should never be cleared. Useful
-      for preserving important context." Остальные параметры спецификацию не спасут: "the API
-      automatically clears the oldest tool results in chronological order", а результат, прочитанный в
-      самом начале, самый старый. Единица `trigger` (входные токены или `tool_uses`) меняет только момент
-      очистки, `keep: 50` оставляет последние 50 вызовов из сотен, а `clear_tool_inputs` дополнительно
-      стирает параметры вызовов.
-      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
-
-  - id: ccd-ctx-clear-at-least
-    type: single
-    prompt: |
-      Tool-result clearing frees a few hundred tokens each time it runs and breaks the prompt cache each
-      time, and costs rise.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Set `clear_at_least` to a minimum number of tokens per clearing" }
-      - { id: b, text: "Turn off prompt caching while clearing is on" }
-      - { id: c, text: "Lower `trigger`" }
-      - { id: d, text: "Exclude every tool from clearing" }
-    correct: [a]
-    explanation: |
-      Очистка результатов "Invalidates cached prompt prefixes when content is cleared", поэтому
-      документация советует "clear enough tokens to make the cache invalidation worthwhile".
-      `clear_at_least` "Ensures a minimum number of tokens is cleared each time the strategy activates ...
-      This helps determine whether context clearing is worth breaking your prompt cache." Отключённый кэш
-      делает каждый запрос полной ценой, меньший `trigger` запускает очистку ещё чаще, а исключение всех
-      инструментов выключает очистку, и окно снова заполняется.
-      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
-
-  - id: ccd-ctx-two-corrections
-    type: single
-    prompt: |
-      In Claude Code, the developer has corrected the same mistake twice, and the result is still wrong.
-
-      What do the docs recommend?
-    options:
-      - { id: a, text: "A third correction with more detail and an example of the right output" }
-      - { id: b, text: "`/compact`, then correct again" }
-      - { id: c, text: "`/clear` and one new prompt that folds in what was learned" }
-      - { id: d, text: "Switch to a larger model mid-session" }
+      - { id: a, text: "Модель переучилась на проверенных текстах" }
+      - { id: b, text: "В окне не осталось места для новых текстов" }
+      - { id: c, text: "Памятка теряется среди накопленных текстов" }
+      - { id: d, text: "Памятку модель читает только в первом запросе" }
     correct: [c]
     explanation: |
-      "If you've corrected the same thing twice and it's still wrong, a third correction mostly adds to a
-      conversation that already contains two failed attempts for Claude to keep re-reading. `/clear` plus
-      one new prompt that folds in what you learned works better almost every time." `/compact` оставляет
-      в контексте пересказ тех же неудачных попыток, а смена модели посреди сессии не убирает их из
-      разговора.
-      Источник: Best practices for Claude Code, https://code.claude.com/docs/en/best-practices
+      Программа отправляет весь разговор, значит, памятка есть и в сотом запросе, но вокруг неё
+      накопились десятки текстов. Чем длиннее контекст, тем хуже модель находит в нём отдельную
+      деталь (context rot). Место ещё есть: занято 65 000 токенов из 200 000. На проверенных текстах
+      модель не учится: по умолчанию она ничего не помнит между запросами. Поэтому и памятку она
+      каждый раз читает заново.
+      Источник: Claude API, Context windows.
 
-  - id: ccd-ctx-system-after-compaction
+  - id: ccd-ctx-rubric-cleared
     type: single
     prompt: |
-      Rules sent early as a mid-conversation `role: "system"` message stop applying after on-demand
-      compaction.
-
-      What is the fix?
+      Помощник оценивает 200 сочинений по критериям, которые один раз прочитал через `read_rubric`.
+      Сочинения открывает `open_essay`. Все сразу они в окно не помещаются, поэтому включена очистка
+      результатов (tool-result clearing), `keep` равен 5. После тридцатого сочинения оценки
+      расходятся с критериями. Что исправить?
     options:
-      - { id: a, text: "Send the rules once in the first user message" }
-      - { id: b, text: "Send the rules again as a `role: \"system\"` message after the next user turn" }
-      - { id: c, text: "Add `clear_thinking` to the context editing config" }
-      - { id: d, text: "Raise `max_tokens` on every request sent after the compaction block comes back" }
-    correct: [b]
+      - { id: a, text: "Добавить `read_rubric` в `exclude_tools`" }
+      - { id: b, text: "Добавить `open_essay` в `exclude_tools`" }
+      - { id: c, text: "Поднять `keep`, чтобы осталось 20 результатов" }
+      - { id: d, text: "Уменьшить `keep`, чтобы остался 1 результат" }
+    correct: [a]
     explanation: |
-      Сообщения `role: "system"` внутри сжатого диапазона тоже пересказываются, "so their text
-      instructions stop applying once the block replaces them". Страница прямо говорит: "state it again in
-      a `role: "system"` message. Send that message right after your next new `user` turn, and leave it
-      in your history from then on." Первое сообщение пользователя само попадёт в сжатый диапазон.
-      `clear_thinking` чистит блоки мышления, а `max_tokens` ограничивает длину ответа; ни то, ни другое
-      правила не возвращает.
-      Источник: Compaction on demand, https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand
+      Критерии помощник прочитал первыми, поэтому они самый старый результат, и очистка убирает их
+      раньше сочинений. В `exclude_tools` перечисляют инструменты, результаты которых трогать
+      нельзя, туда и нужен `read_rubric`. Если защитить `open_essay`, сочинения будут копиться и не
+      поместятся в окно, а критерии всё равно уберут. Двадцать оставленных результатов только
+      отложат потерю критериев, а один её ускорит.
+      Источник: Claude API, Context editing.
 
-  - id: ccd-ctx-shape-technique
-    type: multiple
-    prompt: |
-      Which TWO pairings of task shape and technique follow the docs? Select TWO.
-    options:
-      - { id: a, text: "A long design discussion that depends on its own back-and-forth, so compaction" }
-      - { id: b, text: "A broad research question across many sources, so compaction each time the window fills" }
-      - { id: c, text: "Hundreds of tool calls with stale old results, so `/clear` after every call" }
-      - { id: d, text: "A switch to an unrelated task in the same Claude Code session, so `/clear` first" }
-    correct: [a, d]
-    explanation: |
-      Инженерный пост Anthropic: "Compaction maintains conversational flow for tasks requiring extensive
-      back-and-forth; Note-taking excels for iterative development with clear milestones; Multi-agent
-      architectures handle complex research and analysis where parallel exploration pays dividends."
-      Широкое исследование по многим источникам поэтому идёт к субагентам, а не к сжатию. Best practices
-      Claude Code: "`/clear` between unrelated tasks". `/clear` после каждого вызова стёр бы и саму
-      задачу; устаревшие результаты инструментов убирает очистка результатов (context editing).
-      Источник: Effective context engineering for AI agents, https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents; Best practices for Claude Code, https://code.claude.com/docs/en/best-practices; Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
-
-  - id: ccd-ctx-fresh-window-state
-    type: multiple
-    prompt: |
-      A coding agent will work across many fresh context windows.
-
-      Which TWO let a new window pick up the work? Select TWO.
-    options:
-      - { id: a, text: "Paste the whole previous transcript into each new window" }
-      - { id: b, text: "A structured JSON status file the agent updates" }
-      - { id: c, text: "Git commits as the log of work" }
-      - { id: d, text: "Rely on compaction summaries alone" }
-    correct: [b, c]
-    explanation: |
-      Prompting best practices для работы через несколько окон: "Use structured formats for state data"
-      (например, `tests.json`) и "Use git for state tracking: Git provides a log of what's been done and
-      checkpoints that can be restored." "When a context window is cleared, consider starting with a brand
-      new context window rather than using compaction. Claude's latest models are extremely effective at
-      discovering state from the local filesystem." Полная стенограмма снова наполняет новое окно, а
-      состояние только в пересказе сжатия не лежит на диске, откуда новое окно его прочитает.
-      Источник: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-
-  - id: ccd-ctx-memory-with-clearing
+  - id: ccd-ctx-first-ticket-price
     type: single
     prompt: |
-      Tool-result clearing is on, and findings that live only in old tool results are lost when those
-      results are cleared.
-
-      What is the fix?
+      Помощник шесть раз искал билеты. Включена очистка результатов (tool-result clearing), `keep`
+      равен 2, и после шестого поиска она сработала. Вся история разговора хранится в программе.
+      Цену из первого поиска модель в репликах не называла, а теперь пользователь спрашивает о ней.
+      Что получит модель в этом запросе?
     options:
-      - { id: a, text: "Raise `clear_at_least`" }
-      - { id: b, text: "Add the memory tool" }
-      - { id: c, text: "Set `clear_tool_inputs: true`" }
-      - { id: d, text: "Raise `max_tokens`" }
-    correct: [b]
-    explanation: |
-      Раздел Using with the memory tool: "Combine context editing with the memory tool when a long
-      workflow would exceed the context window and Claude still needs details from old tool results.
-      Claude can write those details to memory files, then look them up after the results are cleared."
-      Это верно на любой модели. У порога очистки API обычно ещё и напоминает модели сохранить важное, но
-      "On Claude Opus 5.6 and Claude Sonnet 5.6, the API doesn't send this warning, so test whether Claude
-      saves what it needs in time." Если на них находки всё же теряются, запасной путь `exclude_tools`:
-      результаты этого инструмента не стираются никогда, но продолжают занимать контекст. `clear_at_least`
-      задаёт минимум, который стирается за раз: "Use the `clear_at_least` parameter to ensure a minimum
-      number of tokens is cleared each time." С большим значением стирается больше, и находки всё так же
-      пропадают. `clear_tool_inputs: true` стирает ещё и параметры вызовов, а `max_tokens` ограничивает
-      длину ответа.
-      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing, раздел Using with the memory tool; Memory tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
-
-  - id: ccd-ctx-thinking-clearing
-    type: single
-    prompt: |
-      The same context-editing config runs on Opus 5.5 and on Haiku 4.5, and thinking retention differs
-      between the two models.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Set `keep` explicitly on the tool-clearing strategy" }
-      - { id: b, text: "Drop the thinking blocks from the history yourself before each request" }
-      - { id: c, text: "Turn thinking off on both" }
-      - { id: d, text: "Include `clear_thinking_20251015` and set `keep` explicitly" }
+      - { id: a, text: "Цену из истории, которую хранит программа" }
+      - { id: b, text: "Ничего: запись о первом поиске исчезла целиком" }
+      - { id: c, text: "Первый поиск целиком, как его вернул инструмент" }
+      - { id: d, text: "Заглушку вместо результата первого поиска" }
     correct: [d]
     explanation: |
-      Без стратегии `clear_thinking_20251015` поведение зависит от класса модели: Opus 4.5 и новее хранят
-      всё прежнее мышление, а Haiku 4.5, как и все Haiku ранее 5.5, только
-      мышление текущего хода. "If your code runs across
-      multiple model classes, include this strategy and set `keep` explicitly rather than relying on the
-      per-model default." `keep` у стратегии очистки результатов считает вызовы инструментов, а не ходы с
-      мышлением. Ручная чистка истории опасна: "Client-side edits to earlier turns can invalidate the
-      thinking blocks in every later assistant turn." Выключить мышление значит сменить поведение модели,
-      а не настроить, сколько мышления хранится; для этого и есть стратегия с явным `keep`.
-      Источник: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+      После очистки остались два последних результата, а первый поиск убран. Запись о нём не
+      исчезает целиком: на месте результата стоит короткая заглушка. Полная история по-прежнему
+      лежит в программе, но очистка меняет то, что видит модель. Поэтому ни цены из истории, ни
+      первого поиска целиком в запросе не будет.
+      Источник: Claude API, Context editing.
+
+  - id: ccd-ctx-novel-talk
+    type: single
+    prompt: |
+      Автор и модель полтора часа обсуждали роман: о чём он, кто герои, чем всё закончится. Теперь
+      они пишут главы в том же разговоре. Окно в 200 000 токенов почти заполнено: реплики занимают
+      185 000, результаты поиска 4 000. Что сделать?
+    options:
+      - { id: a, text: "Очистить старые результаты инструментов (tool-result clearing)" }
+      - { id: b, text: "Сжать разговор (compaction), в `instructions` назвать сюжет, героев и финал" }
+      - { id: c, text: "Сжать разговор (compaction), в `instructions` назвать имена героев и стиль глав" }
+      - { id: d, text: "Начать новую сессию и отправить в неё последнюю главу" }
+    correct: [b]
+    explanation: |
+      Место заняли реплики, поэтому старый разговор заменяют пересказом. Для глав нужны сюжет, герои
+      и финал, их и называют в `instructions`. Эта строка заменяет стандартную просьбу о пересказе,
+      поэтому с просьбой об именах и стиле сюжет и финал могут пропасть. Очистка результатов
+      освободит не больше 4 000 токенов. В новой сессии с одной последней главой модель не увидит, о
+      чём вы договорились.
+      Источник: Claude API, Compaction on demand.
+
+  - id: ccd-ctx-photo-albums
+    type: single
+    prompt: |
+      Помощник неделю разбирает семейный архив фотографий, каждое утро в новом разговоре. Во вторник
+      он снова взялся за альбомы, готовые ещё в понедельник. Что изменить?
+    options:
+      - { id: a, text: "Вечером просить модель запомнить готовые альбомы" }
+      - { id: b, text: "Вечером сжимать разговор, назвав в `instructions` альбомы" }
+      - { id: c, text: "Поднять `keep`, чтобы остались результаты понедельника" }
+      - { id: d, text: "Вечером дописывать готовые альбомы в файл, утром читать его" }
+    correct: [d]
+    explanation: |
+      Новый разговор начинается пустым, поэтому список готовых альбомов должен лежать вне контекста.
+      Файл доживёт до утра, и помощник прочитает его перед работой. Просьба запомнить не поможет: по
+      умолчанию модель ничего не хранит между запросами. Сжатие тоже не спасёт: пересказ остался во
+      вчерашнем разговоре, в новый его никто не перенёс. А `keep` решает, сколько результатов
+      останется внутри одного разговора.
+
+  - id: ccd-ctx-school-menu
+    type: single
+    prompt: |
+      Главный агент помогает готовить школьный праздник. Родители написали ему, что двоим детям
+      нельзя молоко. Он поручил субагенту (subagent): "Составь меню из десяти блюд по сборнику
+      рецептов". В меню пять блюд со сливками. Как получить подходящее меню?
+    options:
+      - { id: a, text: "Вписать условие про молоко в поручение" }
+      - { id: b, text: "Сжать разговор перед поручением" }
+      - { id: c, text: "Поручить субагенту перепроверить своё меню" }
+      - { id: d, text: "Попросить субагента учесть письма родителей" }
+    correct: [a]
+    explanation: |
+      Субагент обычно не видит вашего разговора и знает только то, что написано в поручении. Про
+      молоко там не было ни слова, значит, условие нужно вписать туда. Просьба учесть письма
+      родителей не поможет: самих писем у субагента нет. Не поможет и проверка меню: что искать, он
+      по-прежнему не знает. Сжатие изменит разговор главного агента, но субагент не увидит и
+      пересказа.
+      Источник: Claude Code, Sub-agents.
+
+  - id: ccd-ctx-when-fresh
+    type: multiple
+    prompt: |
+      В каких двух случаях лучше начать новую сессию? Выберите два.
+    options:
+      - { id: a, text: "План поездки обсудили, осталось его записать" }
+      - { id: b, text: "Расписание готово, теперь нужно письмо в банк" }
+      - { id: c, text: "Дату исправили дважды, и она снова неверна" }
+      - { id: d, text: "Прошлые поиски заняли место, а выбор ещё идёт" }
+    correct: [b, c]
+    explanation: |
+      Письмо в банк никак не связано с расписанием, прошлое для него не нужно. После двух неудачных
+      исправлений в разговоре лежат обе неверные попытки, и они мешают: лучше начать заново и сразу
+      назвать верную дату. План поездки записывают по решениям из разговора, поэтому терять его
+      рано. А когда место заняли прошлые поиски, хватит очистки старых результатов: выбор ещё идёт,
+      и сам разговор нужен.
+      Источник: Claude Code, Best practices.
+
+  - id: ccd-ctx-task-for-subagent
+    type: single
+    prompt: |
+      Вы с помощником чините сайт и уже обсудили, что менять и в каком порядке. Какую задачу лучше
+      отдать субагенту (subagent)?
+    options:
+      - { id: a, text: "Написать, что уже сделано и что осталось" }
+      - { id: b, text: "Найти в 90 журналах сервера первый сбой" }
+      - { id: c, text: "Исправить опечатку в заголовке страницы" }
+      - { id: d, text: "Решить, какую правку сделать следующей" }
+    correct: [b]
+    explanation: |
+      В 90 журналах много чтения, а нужен короткий вывод: где первый сбой. Субагент прочитает их в
+      своём контексте и вернёт только ответ. Что уже сделано и какая правка важнее, известно из
+      вашего разговора, а субагент его обычно не видит. Для опечатки в заголовке читать почти
+      нечего, и выносить такую работу незачем.
+      Источник: Claude Code, Sub-agents.
