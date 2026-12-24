@@ -7,7 +7,7 @@ import { lessonWith } from "@/test/progress-facts";
 import type { CaptureAnswer } from "../workspace/transcript-client";
 import type { RunDeadlineEnd } from "./run-deadline";
 import type { CheckRun } from "./start";
-import { captureAfterRun } from "./transcript-capture";
+import { captureAfterRun, type ReadDeletionStarted } from "./transcript-capture";
 
 // U-cap: which ends of a run are captured, which answers get a second try and what is logged. No
 // row answers with a path, and nothing listens on the database address, so a row that reached the
@@ -36,9 +36,15 @@ const refused = (httpStatus: number): CaptureAnswer => ({ kind: "refused", httpS
 const NETWORK: CaptureAnswer = { kind: "fault", fault: "network" };
 const TIMEOUT: CaptureAnswer = { kind: "fault", fault: "timeout" };
 
-async function captureWith(port: ScriptedCapture, end: RunDeadlineEnd = "run-finished") {
+const NOT_STARTED: ReadDeletionStarted = async () => false;
+
+async function captureWith(
+  port: ScriptedCapture,
+  end: RunDeadlineEnd = "run-finished",
+  readDeletionStarted: ReadDeletionStarted = NOT_STARTED,
+) {
   const collected = collectingLog();
-  await captureAfterRun(db, RUN, collected.log, port, end);
+  await captureAfterRun(db, RUN, collected.log, port, end, readDeletionStarted);
   return collected;
 }
 
@@ -119,5 +125,55 @@ describe("captureAfterRun", () => {
 
     expect(port.requests).toHaveLength(2);
     expect(records).toEqual([row.record]);
+  });
+
+  it("U-cap-10 sends no try and logs capture-skipped-deletion when the user's account deletion has started", async () => {
+    const port = scriptedCapture();
+    const readUserIds: string[] = [];
+
+    const { records, lines } = await captureWith(port, "run-finished", async (userId) => {
+      readUserIds.push(userId);
+      return true;
+    });
+
+    expect(port.requests).toEqual([]);
+    expect(readUserIds).toEqual(["user_1"]);
+    expect(records).toEqual([{ event: "capture-skipped-deletion", courseId: "c", lessonId: "l" }]);
+    expect(lines).toEqual(["web: check run capture-skipped-deletion course=c lesson=l"]);
+  });
+
+  it("U-cap-11 sends no second try after a 5xx when the deletion started after the first try", async () => {
+    const port = scriptedCapture([refused(503), NO_PATH]);
+    const reads = [false, true];
+
+    const { records } = await captureWith(port, "run-finished", async () => reads.shift() ?? true);
+
+    expect(port.requests).toEqual([REQUEST]);
+    expect(records).toEqual([{ event: "capture-skipped-deletion", courseId: "c", lessonId: "l" }]);
+  });
+
+  it("U-cap-12 sends no try and logs capture-deletion-read-failed when the deletion read rejects", async () => {
+    const port = scriptedCapture();
+    const refusedConnection = Object.assign(new Error("connect ECONNREFUSED"), {
+      code: "ECONNREFUSED",
+    });
+
+    const { records, lines } = await captureWith(port, "run-finished", async () => {
+      throw refusedConnection;
+    });
+
+    expect(port.requests).toEqual([]);
+    expect(records).toEqual([
+      {
+        event: "capture-deletion-read-failed",
+        courseId: "c",
+        lessonId: "l",
+        failure: "connection-failure",
+        constraint: "none",
+      },
+    ]);
+    expect(lines).toEqual([
+      "web: check run capture-deletion-read-failed course=c lesson=l failure=connection-failure",
+    ]);
   });
 });

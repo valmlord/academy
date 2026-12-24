@@ -122,6 +122,8 @@ database. Each takes the tool's lock, so they never run beside each other or bes
    Then restore that path at once: the next `backup` deletes a daily dump that is not among the newest 14, and the
    next restore of another file deletes a pre-restore dump that is not among the newest 5.
 
+   Then run the account listing of part 2 step 5.
+
 ## Part 2: checks, proxy and deploy
 
 Below, `academy-vps` stands for `python3 -I /opt/academy/repo/scripts/vps/academy_vps.py`, and `<proxy stack dir>`
@@ -225,20 +227,35 @@ decided. K3 is part 1 step 2, K6 is `check-config`'s proxy check.
    container runs, its config holds `DATABASE_URL` and the password, readable by anyone in the `docker` group, until
    `--rm` removes it.
 
+   Account listing: sign-up is off on this deploy while a release with #574 runs, so `seed` is the only way to create
+   the account. List the accounts:
+
+   ```sh
+   docker exec "$(docker ps -q --filter label=com.docker.compose.project=academy-vps --filter label=com.docker.compose.service=db)" psql -X -U academy -d academy -tAc 'SELECT email, email_verified FROM users'
+   ```
+
+   Project, user and database are the config defaults (`ACADEMY_PROJECT`, `POSTGRES_USER`, `POSTGRES_DB`); use your
+   values if you changed them. It prints only the seeded address; any other row is an account made by sign-up: stop
+   and decide before the host is used. Run it once after the first deploy with #574; after every `rollback`, every
+   `deploy <commit id>`, every `restore` and every `--restore-db`; and once more after the next deploy of a release
+   with #574 when the one that ran in between lacked it. Why: a release older than #574 has sign-up on while it runs,
+   and a dump can hold accounts made before #574 or during such a run (ADR-0014 residual 16).
+
 6. Rollback: `academy-vps rollback` deploys the previous release. When that release lacks migrations the database
    holds, it refuses, lists up to three dumps that release can run on, newest first, and prints the
    `rollback --restore-db <path>` command for the newest; data written since that dump is lost. `--restore-db` asks
-   for the word `restore` (or takes `--yes`). A second rollback moves forward again.
+   for the word `restore` (or takes `--yes`). A second rollback moves forward again. Then run the account listing of
+   step 5.
 
 7. A failed deploy prints what failed (for a build or compose step its last line and the log), the guard's dumps or
    the database state when those apply, the `status` command to run, and a deploy to recover with: the current
    release, or `deploy main` before the first deploy. Nothing recovers by itself: read `academy-vps status`, then
-   deploy the commit you choose.
+   deploy the commit you choose. Then run the account listing of step 5.
 
 8. Restore on a fresh host: copy the dump into `/var/backups/academy` (part "Once the stack runs", step 3), then
    `academy-vps deploy main --restore-db /var/backups/academy/<name>.dump`. If the database was dropped by hand and no
    dump fits, create an empty one and deploy: `docker exec <db container> createdb -U <POSTGRES_USER> -O
-   <POSTGRES_USER> <POSTGRES_DB>`.
+   <POSTGRES_USER> <POSTGRES_DB>`. Then run the account listing of step 5.
 
 9. `academy-vps status` prints the current and previous release, the stack's containers, the proxy's network mode,
    every dump with its age (and a warning when no daily dump is under 26 hours old), the free space in the backup
@@ -254,4 +271,5 @@ decided. K3 is part 1 step 2, K6 is `check-config`'s proxy check.
     ```
 
     Then the restore drill: `academy-vps backup`; `academy-vps restore <that dump> --yes` (`status` shows web
-    exited); `academy-vps deploy <the current commit as status prints it>` brings web back.
+    exited); `academy-vps deploy <the current commit as status prints it>` brings web back. Then run the account
+    listing of step 5.

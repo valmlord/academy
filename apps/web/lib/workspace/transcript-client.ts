@@ -5,6 +5,7 @@ import { z } from "zod";
 import { type WorkspaceKey, workspacePath } from "./client";
 import { workspaceServiceConfig } from "./config";
 import type { WorkspaceServiceConfig } from "./env";
+import { CAPTURE_TIMEOUT_MS } from "./timeouts";
 
 // Web's call of the transcript capture (ADR-0010 item 15): one POST, one JSON answer, one closed
 // outcome. Every failure is an outcome, so the returned promise never rejects. Nothing here logs,
@@ -38,10 +39,6 @@ export interface TranscriptCaptureClientDeps {
   bodyMaxBytes?: number;
 }
 
-// A capture reads up to 1 GiB from the Docker daemon and can wait behind the user's other captures,
-// and the route sends no byte before its end, so only a bound on the whole try fits. 120 s is the
-// value web uses for the service's other slow calls (ENSURE_TIMEOUT_MS).
-export const CAPTURE_TIMEOUT_MS = 120_000;
 // The answer is under about 300 bytes; the rest is headroom for an additive field (ADR-0010
 // item 2).
 export const CAPTURE_BODY_MAX_BYTES = 16_384;

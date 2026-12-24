@@ -88,6 +88,7 @@ function setup(
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
     readPracticeLocked,
+    readDeletionStarted: async () => false,
   });
   return { actions, keys, lines };
 }
@@ -210,6 +211,7 @@ describe("openTerminal (U-action-uid)", () => {
       sleep: NO_SLEEP,
       decideMaintenance: PROCEED_GUARD,
       readPracticeLocked: async () => false,
+      readDeletionStarted: async () => false,
     });
 
     expect(await actions.openTerminal(session("user_a"), FIXTURE_COURSE_ID, LESSON)).toEqual({

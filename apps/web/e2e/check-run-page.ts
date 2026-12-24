@@ -87,11 +87,12 @@ export async function failRun(page: Page): Promise<void> {
   await expect(statusLine(page)).toHaveText(FAILED_RUN_TEXT);
 }
 
-/** The four sizes of design/pages/lesson/acceptance.md AC13. */
+/** The five sizes of design/pages/lesson/acceptance.md AC13. */
 export const AC13_SIZES: readonly ViewportSize[] = [
   { width: 375, height: 667 },
   { width: 320, height: 500 },
   { width: 320, height: 200 },
+  { width: 640, height: 480 },
   { width: 1280, height: 800 },
 ];
 /** 64rem: below it the lesson page shows one pane at a time (globals.css). */
