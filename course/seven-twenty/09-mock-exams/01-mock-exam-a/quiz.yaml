@@ -15,17 +15,16 @@ questions:
       - { id: d, text: "Catch it and report the error in a `user` text block instead of a `tool_result` for that call" }
     correct: [c]
     explanation: |
-      Домен 1 (Agent SDK Construction and Hooks). Исключение в обработчике не должно ронять цикл:
-      результат возвращается модели как `tool_result` с `is_error: true` и текстом ошибки, и цикл
-      идёт дальше. Тогда модель сама решает, повторить вызов, выбрать другой инструмент или сообщить
-      пользователю. Пропустить вызов нельзя: на каждый `tool_use` идёт ровно один `tool_result` с
-      тем же id, даже если инструмент упал. Пустая строка вместо результата и перехват исключения
-      без `is_error: true` урок прямо называет частыми ошибками: модель не узнаёт, что вызов не
-      удался. Текстовый блок в сообщении `user` вместо `tool_result` нарушает то же правило: на
-      каждый вызов результат идёт блоком `tool_result` сразу за своим `tool_use`, иначе API
-      отклоняет запрос с ошибкой "tool_use ids were found without tool_result blocks immediately
-      after".
-      Источник: урок курса 01/02 Агентный цикл на stop_reason; Claude API: Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Claude API: Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
+      Домен 1 (Agent SDK Construction and Hooks). Исключение в коде инструмента не должно ронять
+      цикл: программа ловит его и возвращает модели `tool_result` с `is_error: true` и текстом
+      ошибки, и цикл идёт дальше. Тогда модель сама решает, повторить вызов, выбрать другой
+      инструмент или сообщить пользователю. Пропустить вызов нельзя: на каждый `tool_use` идёт ровно
+      один `tool_result` с тем же id, даже если инструмент упал. Пустая строка выглядит как обычный
+      результат: модель не узнает, что вызов не удался. Текстовый блок в сообщении `user` вместо
+      `tool_result` нарушает то же правило: на каждый вызов результат идёт блоком `tool_result`
+      сразу за своим `tool_use`, иначе API отклоняет запрос с ошибкой "tool_use ids were found
+      without tool_result blocks immediately after".
+      Источник: урок 01/02 Агентный цикл: как не остановить модель на полпути, раздел "Если инструмент сломался"; Claude API: Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls; Claude API: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
 
   - id: ccd-mock1-stream-whole-blocks
     type: multiple
@@ -43,17 +42,16 @@ questions:
       - { id: d, text: "A partly streamed `tool_use` block is lost, and streaming resumes from the latest text block" }
     correct: [b, d]
     explanation: |
-      Домен 2 (Messages API Mechanics). Некоторые блоки приходят целиком, без delta:
-      `redacted_thinking` и результаты серверных инструментов, например `web_search_tool_result`.
-      Их содержимое уже есть в `content_block_start`, поэтому читатель, который собирает блоки
-      только из `content_block_delta`, получает их пустыми. Второй ключ: блоки `tool_use` и
-      `thinking` частично не восстанавливаются, документация говорит "You can resume streaming
-      from the most recent text block". Куски `input_json_delta` относятся к входу вызова
-      `tool_use`, а не к результату серверного инструмента: у такого результата delta нет вовсе.
-      Отправить модели принятую часть входа `tool_use`, чтобы она закончила вызов, нельзя по тому
-      же правилу: частично переданный блок `tool_use` не восстанавливается, продолжать можно только
-      с последнего текстового блока.
-      Источник: урок курса 02/02 Поток событий Messages API; Claude API: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
+      Домен 2 (Messages API Mechanics). Целиком в `content_block_start` приходит результат
+      инструмента, который Anthropic запускает сама, например веб-поиска. Кусочков
+      `content_block_delta` у него нет, поэтому программа, которая собирает блоки только из них,
+      получает его пустым. Второй верный ответ: оборванный блок `tool_use` не восстановить, а текст
+      продолжить можно. Документация говорит: "You can resume streaming from the most recent text
+      block", то есть продолжать можно с последнего текстового блока. Куски `input_json_delta`
+      относятся к входу вызова `tool_use`, а не к результату веб-поиска. Отправить модели принятую
+      часть входа `tool_use`, чтобы она закончила вызов, нельзя по тому же правилу: половину просьбы
+      выбрасывают и спрашивают модель снова.
+      Источник: урок 02/02 Поток событий: как понять, что ответ дошёл целиком, разделы "Половина сказки", "Просьба, разрезанная на куски" и "Справка" (Блоки без кусочков); Claude API: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
 
   - id: ccd-mock1-prompt-too-long
     type: single
@@ -76,40 +74,40 @@ questions:
       Sonnet 5.5 окно 1M токенов, а логов около 1.2M, значит, вход надо отобрать или сократить. Это
       и совет страницы Context windows: отбирать то, что лежит в контексте, так же важно, как размер
       окна. Кэширование окно не освобождает: "Cached prompt prefixes still occupy the context
-      window: prompt caching changes what you pay for those tokens, not whether they count." Opus
-      5.5 не поможет: у Opus 5.5 окно тоже 1M, как у Sonnet 5.5, а больше 1M нет ни у одной модели.
+      window", то есть меняется цена этих токенов, а место в окне они занимают по-прежнему. Opus 5.5
+      не поможет: у Opus 5.5 окно тоже 1M, как у Sonnet 5.5, а больше 1M нет ни у одной модели.
       `model_context_window_exceeded` это `stop_reason` принятого запроса (ответ 200), когда вход
       плюс `max_tokens` больше окна и генерация дошла до края. Здесь запрос отклонён до генерации,
       никакого `stop_reason` нет.
-      Источник: урок курса 04/01 Токены, контекстное окно, недетерминированность, thinking и effort; Claude API Docs: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API Docs: Models overview, https://platform.claude.com/docs/en/models/overview
+      Источник: урок 04/01 Почему ответ получился таким: токены, лимиты, рассуждение, разделы "Что не помещается" и "Справка" (Окно и лимит ответа); урок 03/04 Ответы с опорой на документы: показать место или сказать "не найдено", раздел "Справка" (Цена и окно); Claude API: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API: Models overview, https://platform.claude.com/docs/en/models/overview
 
   - id: ccd-mock1-compaction-block-resend
     type: single
     prompt: |
       A support assistant uses on-demand compaction. When the history gets long, it sends
       `"compaction": {"type": "summarize"}` and gets back a `compaction` block with
-      `stop_reason: "compaction"`. The app appends that block to the end of the full old history
-      and keeps sending everything, and input tokens never go down.
+      `stop_reason: "compaction"`. The app puts that block first, keeps the full old history after
+      it and sends everything in each request. No error appears, and input tokens never go down.
 
       What should the app send in later requests?
     options:
-      - { id: a, text: "The `compaction` block first, followed by the full old history it summarized" }
+      - { id: a, text: "The full old history, with the `compaction` block appended after it" }
       - { id: b, text: "A retry of the same request, treating `stop_reason: \"compaction\"` like a refusal" }
       - { id: c, text: "Only the newest user turn, with the `compaction` block dropped from the request" }
       - { id: d, text: "The `compaction` block first, in place of the messages it summarized" }
     correct: [d]
     explanation: |
-      Домен 6 (Context Management for Long-Running Sessions). В режиме compaction по запросу ответ
-      это блок `compaction` со `stop_reason: "compaction"`, и в следующих запросах этот блок идёт
-      первым вместо сжатых сообщений. Именно замена старых ходов сводкой и уменьшает вход:
-      "Compaction replaces the older turns of a conversation with a summary". Блок первым, а за ним
-      вся старая история, ничего не экономит: сводка заменяет сжатые сообщения, а не дополняет их, и
-      вход остаётся прежним плюс сводка. Где стоит блок, тут не главное: так же не помогает и ошибка
-      из вопроса, блок после полной истории. `stop_reason: "compaction"` не отказ: отказ это
-      `refusal`, а здесь сервер просто вернул сводку, повторять запрос незачем. Отправить только
-      последний ход без блока значит потерять и старые ходы, и их сводку: API stateless, и модель
-      увидит только то, что пришло в запросе.
-      Источник: урок курса 03/01 Контекст в долгой сессии и в агенте; Claude API: Compaction on demand, https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand; Claude API: Compaction, https://platform.claude.com/docs/en/build-with-claude/compaction
+      Домен 6 (Context Management for Long-Running Sessions). При сжатии по запросу API возвращает
+      блок `compaction` со `stop_reason: "compaction"`, и в следующих запросах этот блок идёт первым
+      вместо сжатых сообщений. Именно замена старых сообщений пересказом и уменьшает вход:
+      "Compaction replaces the older turns of a conversation with a summary". В вопросе сжатые
+      сообщения остались после блока. Ошибки при этом нет, но они уходят к Claude ещё раз, и вход не
+      уменьшается. Поставить блок после всей старой истории тоже нельзя: когда сжатые сообщения
+      стоят перед блоком, API отвечает 400 `compaction_block_misplaced`. `stop_reason: "compaction"`
+      не отказ: отказ это `refusal`, а здесь API просто вернул пересказ, повторять запрос незачем.
+      Отправить только последнюю реплику без блока значит потерять и старые сообщения, и их
+      пересказ: API не помнит прошлых запросов, и модель увидит только то, что пришло в этом.
+      Источник: урок 03/01 Контекст в долгой сессии: что оставить модели перед глазами, разделы "Пересказать разговор" и "Справка" (Сжатие); Claude API: Compaction on demand, https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand; Claude API: Compaction, https://platform.claude.com/docs/en/build-with-claude/compaction
 
   - id: ccd-mock1-misleading-tool-label
     type: single
@@ -127,17 +125,16 @@ questions:
       - { id: d, text: "Screen each user prompt with a lightweight classifier before the main conversation" }
     correct: [b]
     explanation: |
-      Домен 7 (Prompt Injection and Jailbreak Defense). Это indirect injection: противник автор
-      тикета. Размещение и кодирование уже верные: текст в `tool_result` и JSON-строкой. Сломана
-      мера 2: скажите, что это за контент и откуда он. Инструмент называется "следующие шаги" и
-      описан как список действий, поэтому слова клиента выглядят как инструкция. Описание и
-      результат должны говорить, что это текст, который написал клиент, и что он недоверенный.
-      Перенос текста в system prompt и в текстовый блок `user` нарушает меру 1: недоверенный контент
-      держат только в результатах инструментов. Предварительный экран лёгкой моделью проверяет ввод
-      пользователя: это мера против direct injection и jailbreak, где противник сам пользователь.
-      Здесь пользователь доверенный, а текст противника приходит в результате инструмента, так что
-      экран промптов пользователя его не увидит.
-      Источник: урок курса 07/01 Prompt injection и jailbreak: модель угрозы и слоистая защита; Claude API: Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks; Claude Agent SDK: Securely deploying AI agents, https://code.claude.com/docs/en/agent-sdk/secure-deployment
+      Домен 7 (Prompt Injection and Jailbreak Defense). Это indirect injection: приказ пришёл в
+      чужом тексте, его написал автор тикета. Место и запись уже верные: текст лежит в `tool_result`
+      и записан как JSON. Не хватает подписи: что это за текст и кто его написал. Инструмент
+      называется "следующие шаги" и описан как список действий, поэтому слова клиента выглядят как
+      инструкция. Описание и результат должны говорить, что это чужой текст, который написал клиент.
+      Перенос текста в system prompt или в текстовый блок `user` не поможет: чужому тексту там не
+      место, его держат в результате инструмента. Проверка классификатором, которая смотрит
+      сообщения пользователя, это мера против direct injection и jailbreak, где противник сам
+      пользователь. Здесь приказ приходит в результате инструмента, и такая проверка его не увидит.
+      Источник: урок 07/01 Чужой приказ в письме: prompt injection и jailbreak, разделы "Подпишите, чьи это слова", "Что увидела модель" и "Если противник сам пользователь"; Claude API: Mitigate jailbreaks and prompt injections, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
 
   - id: ccd-mock1-coupled-rename-one-agent
     type: single
@@ -158,22 +155,22 @@ questions:
       Домен 1 (Architecture and Runtime Selection). Многоагентная система плохо подходит задачам,
       где всем частям нужен общий контекст и между ними много зависимостей. Здесь так и есть: правка
       каждого файла зависит от того, что видно в нём и в его импортах. Обычный субагент начинает без
-      истории родителя и видит только свой бриф, поэтому субагент с пятью файлами не знает, что
-      нашли остальные. Отдельный субагент, который сводит конфликтующие правки, не возвращает общий
-      контекст, а только добавляет ещё один дорогой контекст: многоагентные системы тратят примерно
-      в 15 раз больше токенов, чем чат. Цепочка промптов с фиксированным шагом на файл остаётся
-      workflow, даже если шаги идут в порядке импортов. Workflow подходит, когда шаги известны
-      заранее, а здесь правка зависит от того, что вернула среда, и это признак агента с
-      ограничителями.
-      Источник: урок курса 01/03 Архитектура и среда исполнения: workflow или агент, orchestrator и subagents, где крутится цикл; Anthropic: How we built our multi-agent research system, https://www.anthropic.com/engineering/multi-agent-research-system; Anthropic: Building effective agents, https://www.anthropic.com/engineering/building-effective-agents
+      истории родителя и видит только своё задание, поэтому субагент с пятью файлами не знает, что
+      нашли остальные. Ещё один субагент, который сводит конфликтующие правки, не возвращает общий
+      контекст, а только добавляет расход: многоагентные системы тратят примерно в 15 раз больше
+      токенов, чем чат. Цепочка промптов с фиксированным шагом на файл остаётся workflow, даже если
+      шаги идут в порядке импортов. Workflow подходит, когда шаги известны заранее, а здесь правка
+      зависит от того, что нашлось в файлах, и это работа для агента с лимитом.
+      Источник: урок 01/03 Workflow или агент: как выбрать по требованию, разделы "Один агент или несколько", "Когда шаги заранее неизвестны" и "Справка" (Сколько стоит деление); Anthropic: How we built our multi-agent research system, https://www.anthropic.com/research/multi-agent-research-system; Anthropic: Building effective agents, https://www.anthropic.com/research/building-effective-agents
 
   - id: ccd-mock1-resume-drops-tool-flags
     type: single
     prompt: |
       An audit script runs `claude -p "list the risky queries" --tools "Read,Grep"
       --disallowedTools "mcp__*"` and saves the session ID. A second step runs
-      `claude -p --resume <id> "write the report"`. In the second step's transcript, Claude runs
-      Bash commands and calls MCP tools.
+      `claude -p --resume <id> "write the report"`. The project settings allow Bash commands and
+      calls to the MCP tools. In the second step's transcript, Claude runs Bash commands and calls
+      MCP tools.
 
       What is the cause, and what is the fix?
     options:
@@ -186,12 +183,12 @@ questions:
       Домен 3 (Claude Code Operation). При возобновлении сессии не восстанавливаются `--tools`,
       `--allowedTools`, `--disallowedTools`, `--settings`, `--mcp-config`, `--add-dir` и некоторые
       другие флаги, их передают снова. Второй шаг запущен без них, поэтому Claude получил полный
-      набор встроенных инструментов и MCP. `--fork-session` только создаёт новый ID сессии вместо
-      старого, флаги он не переносит. Сессия хранит разговор, а не ограничения запуска, так что
-      правка транскрипта тут ни при чём. Строка в `--append-system-prompt` это контекст, который
-      модель взвешивает, а не ограничение: инструменты останутся доступны. Набор встроенных
-      инструментов задаёт `--tools`, а MCP закрывает `--disallowedTools "mcp__*"`.
-      Источник: урок курса 08/03 Сессии, headless-режим и CI; Claude Code: CLI reference, https://code.claude.com/docs/en/cli-reference; Claude Code: Manage sessions, https://code.claude.com/docs/en/sessions
+      набор встроенных инструментов и MCP, а настройки проекта разрешили вызовы. `--fork-session`
+      только создаёт новый ID сессии вместо старого, флаги он не переносит. Сессия хранит разговор,
+      а не ограничения запуска, так что правка записи разговора тут ни при чём. Строка в
+      `--append-system-prompt` это просьба, а не ограничение: инструменты останутся доступны. Набор
+      встроенных инструментов задаёт `--tools`, а MCP закрывает `--disallowedTools "mcp__*"`.
+      Источник: урок 08/03 Сессии, headless-режим и CI: каждый запуск оставляет запись, разделы "Утром вы спрашиваете ещё раз" и "Справка"; Claude Code: Manage sessions, https://code.claude.com/docs/en/sessions; Claude Code: CLI reference, https://code.claude.com/docs/en/cli-reference
 
   - id: ccd-mock1-pass-at-k
     type: single
@@ -210,14 +207,14 @@ questions:
     explanation: |
       Домен 4 (Evaluation Design). pass@k это вероятность, что хотя бы одна из k попыток успешна, а
       pass^k вероятность, что успешны все k. Правило статьи Anthropic: pass@k для инструментов, где
-      важен один успех (можно перезапустить и взять удачный вариант), pass^k для агентов, где нужна
-      стабильность каждый раз. Здесь разработчик видит три варианта и берёт рабочий, значит,
+      важен один успех, pass^k для агентов, где нужна стабильность каждый раз. Здесь плохую попытку
+      можно выбросить и взять удачную. Разработчик видит три варианта и берёт рабочий, значит,
       продукту нужен один успех из трёх, и это pass@3. Оба варианта с k = 3 одинаково считаются по
       запросам набора, разница только в том, что меряет метрика: pass^3 требует, чтобы работали все
       три, и занижает качество функции. Доля рабочих одиночных вариантов меряет одну попытку, а
       продукт даёт три; чем больше k, тем дальше расходятся метрики. Оценка читаемости от судьи не
       мерит заявленную цель: нужен запрос, который возвращает верные строки.
-      Источник: урок курса 06/01 Дизайн eval: что мерить и чем проверять; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents
+      Источник: урок 06/01 Дизайн eval: как узнать, что помощник стал лучше, раздел "Справка" (Несколько попыток); урок 06/03 Тренировка по домену 4: мерить или чинить, раздел "Три брони подряд"; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/research/demystifying-evals-for-ai-agents
 
   - id: ccd-mock1-cache-segments
     type: multiple
@@ -234,14 +231,15 @@ questions:
       - { id: d, text: "Turning on `citations` for a document in the user message" }
     correct: [a, c]
     explanation: |
-      Домен 2 (Messages API Mechanics). Префикс кэша идёт в порядке `tools`, `system`, `messages`,
-      и таблица "What invalidates the cache" говорит, какой сегмент теряет каждое изменение. Смена
-      `tool_choice` сбрасывает только messages: определения инструментов и system prompt остаются
-      в кэше. Добавление или удаление изображений тоже сбрасывает только messages. Изменение
-      определения инструмента (имя, описание, параметры) сбрасывает весь кэш: tools, system и
-      messages, поэтому правка описания ломает оба сегмента. Включение citations, как и web
-      search, сбрасывает system и messages, то есть кэш системного промпта тоже теряется.
-      Источник: урок курса 02/01 Механика Messages API; урок курса 04/03 Prompt caching: куда ставить точки и как посчитать эффект; Claude API: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+      Домен 2 (Messages API Mechanics). Начало запроса сервис хранит в порядке `tools`, `system`,
+      `messages`: инструменты, инструкция, сообщения. Таблица "What invalidates the cache" (что
+      сбрасывает кэш) говорит, какую часть теряет каждое изменение. Смена `tool_choice` сбрасывает
+      только сообщения: определения инструментов и system prompt остаются в кэше. Добавление или
+      удаление изображений тоже сбрасывает только сообщения. Изменение определения инструмента (имя,
+      описание, параметры) сбрасывает весь кэш, поэтому после правки описания обе части придётся
+      записать заново. Включение citations сбрасывает инструкцию и сообщения, то есть кэш системного
+      промпта тоже теряется.
+      Источник: урок 04/03 Prompt caching: где поставить точку, чтобы платить меньше, разделы "Точка на месте, а чтений нет" и "Справка" (Что ещё сбрасывает кэш); Claude API: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 
   - id: ccd-mock1-input-examples-400
     type: single
@@ -259,15 +257,15 @@ questions:
       - { id: d, text: "Correct the two examples to validate against `input_schema`" }
     correct: [d]
     explanation: |
-      Домен 8 (Tool Design and Response Shaping). `input_examples` полезны для сложных входов и
-      параметров с чувствительным форматом, но каждый пример должен проходить по `input_schema`: на
-      неверный пример API обычно отвечает 400. Значит, чинят сами примеры: целое число в `guests` и
+      Домен 8 (Tool Design and Response Shaping). `input_examples` полезны для сложных входов и для
+      параметров, где важен формат, но каждый пример должен проходить по `input_schema`: на неверный
+      пример API обычно отвечает 400. Значит, чинят сами примеры: целое число в `guests` и
       обязательное поле `room_id`. `strict: true` гарантирует, что `input` вызова модели следует
       схеме; примеры, которые вы сами прислали, он не исправляет. Новые верные примеры не отменяют
       неверные: запрос по-прежнему несёт примеры, которые не проходят схему. Повторы SDK тоже не
-      помогут: SDK повторяет ошибки соединения, тайм-ауты и статусы 408, 409, 429 и 500+, а 400
-      `invalid_request_error` не повторяют вовсе, тот же запрос даст ту же ошибку, его исправляют.
-      Источник: урок курса 05/01 Проектирование инструмента; урок курса 02/04 Ошибки API, повторы и приём файлов; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors
+      помогут: SDK обычно повторяет ошибки соединения, тайм-ауты и статусы 408, 409, 429 и от 500, а
+      не 400. Такой запрос не повторяют, а исправляют: тот же запрос даст ту же ошибку.
+      Источник: урок 05/01 Проектирование инструмента: модель просит, решаете вы, раздел "Справка" (Примеры входов); урок 02/04 Ошибка API: повторить, исправить или остановиться, разделы "Письмо 047: ждать нечего" и "Справка" (SDK); Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; Claude API: Strict tool use, https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors
 
   - id: ccd-mock1-self-hosted-requirements
     type: multiple
@@ -284,13 +282,14 @@ questions:
     correct: [a, d]
     explanation: |
       Домен 1 (Architecture and Runtime Selection). В self-hosted sandbox исполнение инструментов
-      переезжает на вашу инфраструктуру. Документация называет поводы выбрать его, среди них ваши
-      собственные средства аудита и соответствия. Файлы и процессы песочницы остаются на вашем
-      worker. Но то, что инструмент вернул модели, всё равно уходит в сервис Managed Agents, так
-      что "никогда не попадают к Anthropic" неверно. Цикл агента Anthropic ведёт по-прежнему:
-      Claude работает на стороне Anthropic и решает, какой инструмент вызвать дальше, а код банка
-      только исполняет инструменты. Цена выбора: банк сам ведёт и защищает worker.
-      Источник: урок курса 01/03 Архитектура и среда исполнения: workflow или агент, orchestrator и subagents, где крутится цикл; Claude Managed Agents: Self-hosted sandboxes, https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes; Claude Managed Agents: Choosing an agent environment, https://platform.claude.com/docs/en/managed-agents/choosing-an-environment
+      переезжает на вашу инфраструктуру. Документация называет поводы выбрать его, и один из них: за
+      выполнением команд могут следить ваши собственные средства аудита (audit and compliance).
+      Файлы и процессы песочницы остаются на вашей инфраструктуре. Но то, что инструмент вернул
+      модели, всё равно уходит в сервис Managed Agents, так что результаты инструментов к Anthropic
+      попадают. Цикл агента Anthropic ведёт по-прежнему: Claude работает на стороне Anthropic и
+      решает, какой инструмент вызвать дальше, а код банка только исполняет инструменты. Цена
+      выбора: банк сам ведёт и защищает эту инфраструктуру.
+      Источник: урок 01/03 Workflow или агент: как выбрать по требованию, разделы "Где он будет работать" и "Справка" (Self-hosted sandbox); Claude Managed Agents: Choosing an agent environment, https://platform.claude.com/docs/en/managed-agents/choosing-an-environment; Claude Managed Agents: Self-hosted sandboxes, https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes
 
   - id: ccd-mock1-colleague-test-norms
     type: multiple
@@ -308,17 +307,17 @@ questions:
       - { id: d, text: "Open the system prompt with a role: a senior incident-communications lead for the status page" }
     correct: [b, c]
     explanation: |
-      Домен 6 (Prompt Revision). "Claude responds well to clear, explicit instructions", и тест из
-      документации такой: покажите промпт коллеге без контекста; если он не поймёт, что делать,
-      модель тоже может не понять. "Как обычно" и "коротко" понятны только дежурному, поэтому
-      вопросы коллеги показывают, чего не хватает. Второй шаг: записать нормы, которые промпт
-      подразумевал: кто читает обновление, чего в нём быть не должно и какой длины оно. Роль и
-      постоянные правила живут в `system`, а пользовательские сообщения несут задачу и данные, так
-      что перенос инструкций в первое сообщение пользователя ничего не уточняет и уводит их из
-      правильного места. Роль в system prompt фокусирует поведение и тон, но даже роль автора
-      статус-страницы не говорит, что имена хостов убирают и какой длины обновление: эти нормы всё
-      равно надо записать.
-      Источник: урок курса 03/02 Правка промпта по регрессионному eval; Claude API: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
+      Домен 6 (Prompt Revision). "Claude responds well to clear, explicit instructions": чем яснее и
+      точнее указания, тем лучше ответ. И тест из документации такой: покажите промпт коллеге без
+      контекста; если он не поймёт, что делать, модель тоже может не понять. "Как обычно" и
+      "коротко" понятны только дежурному, поэтому вопросы коллеги показывают, чего не хватает.
+      Второй шаг: записать нормы, которые промпт подразумевал: кто читает обновление, чего в нём
+      быть не должно и какой длины оно. Роль и постоянные правила живут в `system`, а
+      пользовательские сообщения несут задачу и данные, так что перенос инструкций в первое
+      сообщение пользователя ничего не уточняет и уводит их из правильного места. Роль в system
+      prompt фокусирует поведение и тон, но даже роль автора статус-страницы не говорит, что имена
+      хостов убирают и какой длины обновление: эти нормы всё равно надо записать.
+      Источник: урок 03/02 Правка промпта по регрессионному eval: починить одно и не сломать остальное, разделы "Коротко" - это сколько? и "Что постоянно, а что пришло с письмом"; Claude API: Prompting best practices, https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
 
   - id: ccd-mock1-stop-reason-delta
     type: single
@@ -335,41 +334,41 @@ questions:
       - { id: d, text: "Treat the null `stop_reason` from `message_start` as `end_turn` unless an error event arrives" }
     correct: [a]
     explanation: |
-      Домен 2 (Messages API Mechanics). Документация потока: `stop_reason` "`null` in the initial
-      `message_start` event; Provided in the `message_delta` event; Not provided in any other
-      events". Читатель должен брать значение из `message_delta`, который идёт после блоков
-      контента. `content_block_stop` закрывает один блок, а не сообщение, и `stop_reason` в нём
-      нет. `message_stop` отмечает конец сообщения, но `stop_reason` тоже не несёт. Считать
-      `null` из `message_start` значением `end_turn` нельзя: там `null` у каждого ответа, а
-      настоящая причина может быть `max_tokens`, `tool_use` или `refusal`, и панель покажет
-      усечённый ответ как законченный.
-      Источник: урок курса 02/02 Поток событий Messages API; Claude API: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
+      Домен 2 (Messages API Mechanics). Страница Stop reasons: `stop_reason` пуст (`null`) в
+      `message_start`, приходит в `message_delta` и больше ни в одном событии. Программа должна
+      брать значение из `message_delta`, который идёт после блоков контента. `content_block_stop`
+      закрывает один блок, а не сообщение, и `stop_reason` в нём нет. `message_stop` отмечает конец
+      сообщения, но `stop_reason` тоже не несёт. Считать `null` из `message_start` значением
+      `end_turn` нельзя: там `null` у каждого ответа, а настоящая причина может быть `max_tokens`,
+      `tool_use` или `refusal`, и панель покажет обрезанный ответ как законченный.
+      Источник: урок 02/02 Поток событий: как понять, что ответ дошёл целиком, разделы "Что приходит в удачный вечер" и "Все строки на месте, а сказки нет"; Claude API: Stop reasons and fallback, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Claude API: Streaming messages, https://platform.claude.com/docs/en/build-with-claude/streaming
 
-  - id: ccd-mock1-same-id-shift
+  - id: ccd-mock1-retirement-in-freeze
     type: multiple
     prompt: |
-      A team calls `claude-sonnet-5-5` with the same prompts and settings it has used for months.
-      This month its spot checks show small differences in the model's behaviour, and nothing in
-      the request has changed.
+      A tax filing service pins an older Claude model by its full ID. Anthropic announces that this
+      model retires in ten weeks and names a replacement. The filing season starts in six weeks and
+      lasts three months. The team releases nothing during the season, and this freeze has no
+      exceptions: a changed model ID or prompt is also a release.
 
-      Which TWO statements are correct? Select TWO.
+      Which TWO statements belong in the migration plan? Select TWO.
     options:
-      - { id: a, text: "Anthropic retrained the model behind this ID in place and kept the ID unchanged" }
-      - { id: b, text: "The undated ID is an alias, and it now points to a newer dated snapshot" }
-      - { id: c, text: "Regression evals belong on a schedule for the same ID, not only on ID changes" }
-      - { id: d, text: "A serving infrastructure update, such as routing or sampling logic, is the likely cause" }
+      - { id: a, text: "Plan the switch for the retirement date itself, because the old ID keeps answering until that day" }
+      - { id: b, text: "Put the new ID in the last pre-season release and run the regression set during the season" }
+      - { id: c, text: "Treat the start of the freeze, not the retirement date, as the deadline for the switch" }
+      - { id: d, text: "Run the regression set on the replacement and pick its effort before the last pre-season release" }
     correct: [c, d]
     explanation: |
-      Домен 5 (Model Tier Selection and Release Planning). Начиная с поколения 4.6, id без даты это
-      сам снапшот: "Anthropic does not update the weights or configuration of an existing model ID.
-      When an updated version is available, it ships under a new model ID." Это опровергает
-      переобучение "на месте". Версия с алиасом тоже неверна: алиасы вроде `claude-haiku-4-5`,
-      которые указывают на последний датированный снапшот, есть у моделей 4.5, а гарантия
-      неизменности касается id, и `claude-sonnet-5-5` как раз id. Урок называет оговорку: веса под
-      id не меняются, но инфраструктура вокруг модели (маршрутизация, классификаторы безопасности,
-      логика сэмплирования) может, и это иногда даёт небольшие отличия поведения при том же id.
-      Поэтому регрессионный eval полезно гонять и периодически, а не только при смене модели.
-      Источник: урок курса 04/02 Выбор модели и переход между релизами; урок курса 02/03 Поверхности, граница приложения и конфигурация; Claude API Docs: Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+      Домен 5 (Model Tier Selection and Release Planning). Старая модель отвечает до дня отключения,
+      а после него запросы к ней заканчиваются ошибкой. До отключения десять недель, но через шесть
+      начинается сезон, и три месяца команда ничего не выпускает. День отключения попадает внутрь
+      сезона, поэтому настоящий срок перехода это начало сезона. До него нужно успеть и проверку:
+      набор проверок прогоняют на замене и заново подбирают effort, потому что на другой модели тот
+      же уровень может означать другой объём рассуждения. Перейти в сам день отключения не
+      получится: старый id до него работает, но смена id это тоже выпуск, а в сезон выпусков нет.
+      Поставить новый id перед сезоном, а проверять уже в сезон, нельзя: если прогон покажет ошибки,
+      ни промпт, ни id до конца сезона не поменять.
+      Источник: урок 04/02 Какую модель взять и как перейти на новую, разделы "Можно ли не переходить", "Что будет, когда выйдет новая модель" и "Сначала другой effort, потом другая модель"; Claude API: Model deprecations, https://platform.claude.com/docs/en/about-claude/model-deprecations; Claude API: Effort, https://platform.claude.com/docs/en/build-with-claude/effort
 
   - id: ccd-mock1-golden-task-agreement
     type: single
@@ -388,16 +387,13 @@ questions:
     explanation: |
       Домен 4 (Evaluation Design). По статье Anthropic хорошая задача та, по которой два эксперта
       независимо дают одинаковый вердикт "прошло/не прошло". Шесть спорных задач переписывают, пока
-      вердикт не станет однозначным. В уроке есть и строка про edge cases: "случаи, где даже люди не
-      сходятся в оценке". Курс читает эти две строки так: правило двух экспертов задаёт вердикт
-      самой задачи, а строка про edge cases говорит, какие входы покрывает набор. Это прочтение
-      курса, а не отдельное правило документации: трудный вход можно взять в набор, но с вердиктом,
-      к которому эксперты пришли независимо. Поэтому оставить шесть задач как есть под видом edge
-      cases нельзя: спорным здесь оказался сам вердикт, а не вход. Среднее двух вердиктов не
+      вердикт не станет однозначным. Трудный случай, о котором люди спорят, в набор берут, но о
+      верном ответе договариваются заранее. Поэтому оставить шесть задач как есть под видом трудных
+      случаев (edge cases) нельзя: согласованного ответа у них пока нет. Среднее двух вердиктов не
       частичный балл: частичный балл дают за выполненную часть задачи, а не за спор проверяющих.
-      Строковое сравнение с ответом одного проверяющего просто закрепляет его мнение, и задача
-      остаётся неоднозначной.
-      Источник: урок курса 06/01 Дизайн eval: что мерить и чем проверять; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents; Claude API: Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+      Точное сравнение с ответом одного проверяющего просто закрепляет его мнение, и задача остаётся
+      неоднозначной.
+      Источник: урок 06/01 Дизайн eval: как узнать, что помощник стал лучше, раздел "Какие сообщения взять"; Anthropic: Demystifying evals for AI agents, https://www.anthropic.com/research/demystifying-evals-for-ai-agents; Claude API: Define success criteria and build evaluations, https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
 
   - id: ccd-mock1-iteration-cap-pending-call
     type: single
@@ -414,16 +410,16 @@ questions:
       - { id: d, text: "Return the model's last text as the answer and log the dropped call" }
     correct: [c]
     explanation: |
-      Домен 1 (Agent SDK Construction and Hooks). Это правило курса из урока 01/02, а не фраза
-      документации: если на последнем разрешённом вызове модель снова вернула `tool_use`, исполнять
-      эти инструменты бессмысленно, их результаты модель уже не увидит. Цикл просто возвращает
-      статус лимита, который отличает "кончился лимит" от "модель закончила". Списать деньги и
-      сообщить, что запуск завершён, значит выполнить действие, результат которого никто не
-      обработает, и выдать лимит за успех. Лишний вызов ради результата нарушает сам лимит. Вернуть
-      последний текст как ответ, даже записав выброшенный вызов в лог, тоже ошибка: лог не меняет
-      того, что вызывающий получил успех. Запуск, упёршийся в лимит, сообщается как незавершённый (в
-      Agent SDK это подтип ошибки `error_max_turns`).
-      Источник: урок курса 01/02 Агентный цикл на stop_reason; Claude Agent SDK: How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop
+      Домен 1 (Agent SDK Construction and Hooks). На лимите программа последний вызов не выполняет:
+      его результат модель уже не увидит. Цикл возвращает статус лимита, который отличает "кончился
+      лимит" от "модель закончила". Пользователю прямо говорят, что работа не закончена. Списать
+      деньги и сообщить, что запуск завершён, значит выполнить действие, результат которого никто не
+      обработает, и выдать лимит за успех. Ещё один запрос к модели ради результата нарушает сам
+      лимит. Вернуть последний текст как ответ, даже записав выброшенный вызов в журнал, тоже
+      ошибка: запись в журнале не меняет того, что незаконченную работу выдали за готовую. Запуск,
+      который остановил лимит, считают незавершённым (в Agent SDK это подтип ошибки
+      `error_max_turns`).
+      Источник: урок 01/02 Агентный цикл: как не остановить модель на полпути, раздел "Страховка от бесконечного цикла"; урок 01/05 Что сломалось: ищем ошибку агента по журналу, раздел "Справка" (Лимиты в Agent SDK); Claude Agent SDK: How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop
 
   - id: ccd-mock1-wildcard-allowedtools
     type: multiple
@@ -441,15 +437,15 @@ questions:
     correct: [a, b]
     explanation: |
       Домен 7 (Deterministic Guardrails and Least Privilege). Документация Agent SDK:
-      `allowedTools: ["*"]` игнорируется и ничего не одобряет (а `"*"` в `disallowedTools`
-      совпадает с любым инструментом). Значит, Edit не одобрен ничем. В режиме `dontAsk` всё, что
-      потребовало бы вопроса, отклоняется, а вызовы, которым в режиме `default` одобрение не
-      нужно, выполняются в любом случае: read-only команды Bash, `Agent`, чтение файлов в рабочих
-      каталогах. Отсюда и картина: Read работает, Edit отклонён. Искать deny-правило не нужно:
-      звёздочка в `allowedTools` ничего не одобрила. `dontAsk` не превращает allow в ask:
-      перечисленные в `allowedTools` инструменты одобрены заранее и выполняются, отклоняется
-      только то, что потребовало бы вопроса.
-      Источник: урок курса 07/02 Детерминированные ограничения и минимальные права; Claude Agent SDK: Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
+      `allowedTools: ["*"]` игнорируется и ничего не одобряет (а `"*"` в `disallowedTools` совпадает
+      с любым инструментом). Значит, Edit не одобрен ничем. В режиме `dontAsk` всё, что потребовало
+      бы вопроса, отклоняется, а вызовы, которым в режиме `default` одобрение не нужно, выполняются
+      в любом случае: команды Bash, которые только читают, запуск субагента (`Agent`), чтение файлов
+      в рабочих папках. Отсюда и картина: Read работает, Edit отклонён. Искать deny-правило не
+      нужно: звёздочка в `allowedTools` ничего не одобрила. `dontAsk` не превращает allow в ask:
+      перечисленные в `allowedTools` инструменты одобрены заранее и выполняются, отклоняется только
+      то, что потребовало бы вопроса.
+      Источник: урок 07/02 Как запретить действие, а не попросить: правила, хуки, права, раздел "Справка" (Агент без человека); урок 08/02 Режимы разрешений и правила permissions: Claude просит, программа решает, раздел "Когда правила нет"; Claude Agent SDK: Configure permissions, https://code.claude.com/docs/en/agent-sdk/permissions
 
   - id: ccd-mock1-tool-system-prompt
     type: multiple
@@ -466,16 +462,18 @@ questions:
       - { id: d, text: "Structured outputs add a system prompt that describes the expected format" }
     correct: [b, d]
     explanation: |
-      Домен 2 (Application Boundary and Surface Behavior). API добавляет системные промпты от
-      себя. Tool use overview: "When you use `tools`, the API also automatically includes a special
-      system prompt for the model that enables tool use." Structured outputs: "Claude automatically
-      receives an additional system prompt that explains the output format." Эти промпты
-      оплачиваются входными токенами. Системный промпт claude.ai и приложений в API не действует:
-      "These updates do not apply to the Claude API." Токены thinking оплачиваются как вывод в том
+      Домен 2 (Application Boundary and Surface Behavior). API добавляет системные промпты от себя.
+      Tool use overview: "When you use `tools`, the API also automatically includes a special system
+      prompt for the model that enables tool use." Это про `tools`: к запросу с инструментами API
+      сам добавляет особый системный промпт. Structured outputs: "Claude automatically receives an
+      additional system prompt that explains the output format." Это про схему ответа: модель
+      получает ещё один промпт, с описанием формата. Эти промпты оплачиваются входными токенами.
+      Системный промпт claude.ai и приложений в API не действует, и его обновления тоже: "These
+      updates do not apply to the Claude API." Токены рассуждения оплачиваются как выход в том
       запросе, где они сгенерированы, и входят в `max_tokens`, поэтому они видны в `output_tokens`,
-      а не в `input_tokens`. Сохранённые блоки thinking идут входом только в последующих запросах,
-      а здесь запрос один.
-      Источник: урок курса 02/03 Поверхности, граница приложения и конфигурация; Claude API: Tool use with Claude, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API: System prompts release notes, https://platform.claude.com/docs/en/release-notes/system-prompts/overview
+      а не в `input_tokens`. Сохранённые блоки рассуждения идут входом только в последующих
+      запросах, а здесь запрос один.
+      Источник: урок 02/03 Один запрос, разные ответы: что Claude видит в каждом месте, разделы "Чат и программа" и "Справка" (Что проходит между клиентом, вашей программой и API); урок 04/01 Почему ответ получился таким: токены, лимиты, рассуждение, раздел "Куда делись 300 токенов"; Claude API: Tool use with Claude, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API: System prompts release notes, https://platform.claude.com/docs/en/release-notes/system-prompts/overview
 
   - id: ccd-mock1-subdir-claudemd
     type: single
@@ -493,14 +491,14 @@ questions:
       - { id: d, text: "A subdirectory CLAUDE.md loads when Claude reads or edits files in that directory" }
     correct: [d]
     explanation: |
-      Домен 3 (Claude Code Operation). CLAUDE.md из каталогов выше и из каталога запуска загружаются
-      при старте, а CLAUDE.md из подкаталога загружается по требованию: когда Claude читает, пишет
-      или правит файл в этом подкаталоге. План составлен по `README.md` и `docs/pricing.md`, а
-      файлов в `services/billing/` Claude не касался, поэтому правила в контексте ещё не было. Файлы
+      Домен 3 (Claude Code Operation). CLAUDE.md из папок выше и из папки запуска загружаются при
+      старте, а CLAUDE.md из подпапки загружается по требованию: когда Claude читает, пишет или
+      правит файл в этой подпапке. План составлен по `README.md` и `docs/pricing.md`, а файлов в
+      `services/billing/` Claude не касался, поэтому правила в контексте ещё не было. Файлы
       CLAUDE.md складываются в контекст, а не перекрывают друг друга, так что корневой файл ничего
-      не отменяет, и пользовательский тоже. Импорт `@path` подставляет файл вместе с тем, кто его
-      импортирует, но CLAUDE.md подкаталога загружается и без импорта, по требованию.
-      Источник: урок курса 08/01 CLAUDE.md, правила и settings.json: что загружается и что побеждает; Claude Code: How Claude remembers your project, https://code.claude.com/docs/en/memory
+      не отменяет, и личный из `~/.claude/` тоже. Импорт `@path` подставляет файл вместе с тем, кто
+      его импортирует, но CLAUDE.md подпапки загружается и без импорта, по требованию.
+      Источник: урок 08/01 CLAUDE.md, правила и settings.json: записки складываются, настройка побеждает одна, разделы "Записка в подпапке приходит позже", "Если записки спорят" и "Справка"; Claude Code: How Claude remembers your project, https://code.claude.com/docs/en/memory
 
   - id: ccd-mock1-ts-helper-no-validation
     type: single
@@ -512,25 +510,23 @@ questions:
 
       What explains it?
     options:
-      - { id: a, text: "`jsonSchemaOutputFormat()` sends the schema unchanged, and the grammar ignores `maxLength`" }
+      - { id: a, text: "Only the new helper moves `maxLength` out of the schema and into the field's description" }
       - { id: b, text: "Structured outputs enforce `maxLength`, and the model ignored the constraint" }
       - { id: c, text: "The new helper transforms the schema, as `zodOutputFormat()` does, but skips validation" }
       - { id: d, text: "The new helper drops `additionalProperties: false`, which let the longer field through" }
     correct: [c]
     explanation: |
-      Домен 6 (Structured Output and Defensive Parsing). Schema rules: "The API accepts
-      `minLength` and `maxLength` but doesn't enforce them". SDK преобразует схему перед
-      отправкой: убирает ограничение, дописывает его в описание поля и добавляет
-      `additionalProperties: false`. Модель видит "не длиннее 120" как
-      подсказку, грамматика этого не гарантирует. `zodOutputFormat()` после ответа проверял
-      результат по исходной схеме и падал на длинной строке. `jsonSchemaOutputFormat()` по
-      умолчанию преобразует схему так же, но "doesn't validate the response", поэтому длинная
-      строка проходит. Схему без изменений он отправляет только с `{ transform: false }`: тогда
-      схема ушла бы как есть, и `maxLength` дошёл бы до API, который его тоже не применяет. В
-      отличие от прежней формулировки урока 03/03, ошибки 400 здесь нет: API принимает
-      `maxLength`, просто не соблюдает его. `additionalProperties: false` преобразование
-      добавляет, а не убирает, и к длине строки оно не относится.
-      Источник: урок курса 03/03 Структурированный вывод и защитный разбор; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs; Claude API: Structured outputs schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules; Claude API: Using a raw JSON schema for structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema
+      Домен 6 (Structured Output and Defensive Parsing). Schema rules: "The API accepts `minLength`
+      and `maxLength` but doesn't enforce them", то есть API принимает эти ограничения, но не
+      соблюдает. Поэтому structured outputs длину строки не проверяют, это делает код после ответа.
+      Обе функции одинаково готовят схему перед отправкой: убирают `maxLength` и дописывают его в
+      описание поля. Раз так делают обе, перенос в описание ничего не объясняет, а для модели это
+      только подсказка. Разница в проверке: со схемой из
+      `zodOutputFormat()` ответ потом сверяют с исходной схемой, и длинная строка давала ошибку.
+      `jsonSchemaOutputFormat()` ответ не проверяет ("doesn't validate the response"), поэтому
+      длинная строка проходит. `additionalProperties: false` подготовка схемы добавляет, а не
+      убирает, и к длине строки оно не относится.
+      Источник: урок 03/03 Структурированный вывод и защитный разбор: что проверить до записи в базу, раздел "Справка" (Ограничения в схеме); Claude API: Using a raw JSON schema for structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/raw-json-schema; Claude API: Structured outputs schema rules, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules; Claude API: Structured outputs, SDK helpers, https://platform.claude.com/docs/en/build-with-claude/structured-outputs/sdk-helpers
 
   - id: ccd-mock1-mcp-stateless-meta
     type: multiple
@@ -547,17 +543,16 @@ questions:
       - { id: d, text: "Keep the capabilities from the first request for the life of the process" }
     correct: [a, c]
     explanation: |
-      Домен 8 (MCP Server Development and Integration). В ревизии 2026-07-28 рукопожатия нет:
-      "Every request now carries its protocol version and client capabilities in `_meta`".
-      Протокол без состояния: сервер "MUST NOT rely on prior requests over the same connection to
-      establish context", и открытый stdio-процесс это не сессия. Поэтому версию и возможности
-      читают в каждом запросе. Сервер обязан реализовать `server/discover`: ответ называет
-      `supportedVersions` и `capabilities`. Вариант с `initialize` описывает legacy: changelog
-      убрал рукопожатие `initialize`/`notifications/initialized`, версия и возможности клиента
-      теперь приходят в `_meta` каждого запроса, а свои возможности сервер называет в ответе
-      `server/discover`, а не в рукопожатии. Хранить возможности первого запроса
-      на весь процесс значит опираться на прошлые запросы, а это прямо запрещено.
-      Источник: урок курса 05/02 Свой MCP-сервер на stdio; MCP Specification 2026-07-28: Key Changes, https://modelcontextprotocol.io/specification/2026-07-28/changelog; MCP Specification 2026-07-28: Discovery, https://modelcontextprotocol.io/specification/2026-07-28/server/discover
+      Домен 8 (MCP Server Development and Integration). В версии 2026-07-28 приветствия `initialize`
+      нет: "Every request now carries its protocol version and client capabilities in `_meta`", то
+      есть версию и возможности клиента несёт каждый запрос. Опираться на прошлые запросы нельзя:
+      сервер "MUST NOT rely on prior requests over the same connection to establish context", даже
+      если это тот же процесс. Поэтому `_meta` читают каждый раз. Сервер обязан реализовать
+      `server/discover`: ответ называет `supportedVersions` и `capabilities`. Ответ на `initialize`
+      относится к прежним версиям MCP: теперь свои возможности сервер называет в ответе
+      `server/discover`. Хранить возможности из первого запроса, пока живёт процесс, значит
+      опираться на прошлые запросы, а это прямо запрещено.
+      Источник: урок 05/02 Свой MCP-сервер на stdio: разговор по одной строке, разделы "Каждая строка сама по себе" и "Справка" (`server/discover`); MCP Specification 2026-07-28: Overview, https://modelcontextprotocol.io/specification/2026-07-28/basic/index; MCP Specification 2026-07-28: Key Changes, https://modelcontextprotocol.io/specification/2026-07-28/changelog; MCP Specification 2026-07-28: Discovery, https://modelcontextprotocol.io/specification/2026-07-28/server/discover
 
   - id: ccd-mock1-updated-input-no-decision
     type: single
@@ -574,14 +569,14 @@ questions:
       - { id: d, text: "The call is denied for lack of a permission decision from the hook" }
     correct: [b]
     explanation: |
-      Домен 1 (Agent SDK Construction and Hooks). Документация хуков Agent SDK описывает все
-      сочетания `updatedInput` с решением. С `allow` изменённый вход выполняется без вопроса, с
-      `ask` показывается пользователю, с `defer` игнорируется, а без `permissionDecision`
-      изменённый вход всё равно применяется и проходит обычную проверку разрешений. Значит,
-      исходная команда не выполнится: вход уже заменён. Выполнение без вопроса дал бы только
-      `allow`, а в режиме default без allow-правила обычная проверка спросит. Отказ без решения
-      документация не описывает: отсутствие `permissionDecision` не равно `deny`.
-      Источник: урок курса 01/04 Agent SDK: определения агентов, хуки и гейты; Claude Agent SDK: Intercept and control agent behavior with hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Домен 1 (Agent SDK Construction and Hooks). Документация хуков Agent SDK описывает, что будет
+      с `updatedInput` при разных решениях. С `allow` изменённый вход выполняется без вопроса, с
+      `ask` показывается пользователю, с `defer` игнорируется, а без `permissionDecision` изменённый
+      вход всё равно применяется и проходит обычную проверку разрешений. Значит, исходная команда не
+      выполнится: вход уже заменён. Выполнение без вопроса дал бы только `allow`, а в режиме default
+      без allow-правила обычная проверка спросит. Из-за того, что хук не принял решения, вызов тоже
+      не отклоняют: отсутствие `permissionDecision` не равно `deny`.
+      Источник: урок 01/04 Хуки: как сделать правило обязательным, раздел "Справка" (Изменить вход; Решения хука); Claude Agent SDK: Intercept and control agent behavior with hooks, https://code.claude.com/docs/en/agent-sdk/hooks
 
   - id: ccd-mock1-opus-cache-read-math
     type: single
@@ -598,14 +593,15 @@ questions:
       - { id: d, text: "$0.2532" }
     correct: [a]
     explanation: |
-      Домен 5 (Cost Diagnosis and Optimization). Порядок расчёта всегда один: разбить промпт на
-      сегменты, для каждого понять, читается он, пишется или идёт без кэша, и умножить на свой
-      множитель. Чтение: 50,000 x 4 x 0.05 / 1,000,000 = $0.0100. Без кэша: 800 x 4 / 1,000,000 =
-      $0.0032. Итого $0.0132. $0.0232 получается с множителем чтения 0.1x, который действует на
-      большинстве моделей, но у Opus 5.5 чтение 0.05x. $0.2032 это весь вход без кэша, как будто
-      префикс не прочитан. $0.2532 это запись префикса на 5 минут по 1.25x, а в условии префикс
-      читается из кэша, не пишется.
-      Источник: урок курса 04/03 Prompt caching: куда ставить точки и как посчитать эффект; урок курса 04/02 Выбор модели и переход между релизами; Claude API Docs: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
+      Домен 5 (Cost Diagnosis and Optimization). Порядок расчёта всегда один: разбить запрос на
+      части, для каждой понять, читается она из кэша, пишется или идёт без кэша, и учесть, во
+      сколько раз она дешевле или дороже обычного входа. Чтение: 50,000 x 4 x 0.05 / 1,000,000 =
+      $0.0100. Без кэша: 800 x 4 / 1,000,000 = $0.0032. Итого $0.0132. $0.0232 получается, если
+      считать чтение по 0.1 обычной цены: так на большинстве моделей, но у Opus 5.5 чтение стоит
+      0.05. $0.2032 это весь вход без кэша, как будто начало запроса не прочитано. $0.2532 это
+      запись начала запроса на 5 минут по 1.25 обычной цены, а в условии оно читается из кэша, не
+      пишется.
+      Источник: урок 04/03 Prompt caching: где поставить точку, чтобы платить меньше, раздел "Откуда взялся 51 цент"; Claude API: Pricing, https://platform.claude.com/docs/en/about-claude/pricing
 
   - id: ccd-mock1-history-present-rot
     type: single
@@ -618,21 +614,22 @@ questions:
     options:
       - { id: a, text: "Enable `clear_tool_uses_20250919` context editing to trim the oldest turns" }
       - { id: b, text: "Upgrade to a model whose context window is bigger, to hold the whole chat history" }
-      - { id: c, text: "Restate the budget limit in capital letters at the top of the system prompt" }
+      - { id: c, text: "Tell the model in the system prompt to read the whole history more carefully" }
       - { id: d, text: "Treat it as context rot on the model side and curate each request's content" }
     correct: [d]
     explanation: |
-      Домен 4 (Failure-Mode Diagnosis). Сначала смотрят в лог запроса. Если истории там нет, это баг
-      интеграции, но здесь лог показывает полную историю с третьим ходом. Значит, это другой случай:
-      история на месте, контекст очень длинный, и точность падает (context rot). Это эффект на
-      стороне модели, его лечат отбором того, что лежит в контексте: "curating what's in context
-      just as important as how much space is available". Context editing `clear_tool_uses_20250919`
-      тут не инструмент: "the API automatically clears the oldest tool results", то есть результаты
-      инструментов, а не ходы разговора, и лимит из третьего хода он не отберёт и не выделит. Окна
-      больше 1M нет ни у одной текущей модели, а больший контекст только усилил бы эффект: чем
-      больше токенов, тем хуже модель вспоминает детали. Строка заглавными буквами лечит симптом, а
-      не причину: история остаётся той же длины.
-      Источник: урок курса 06/02 Диагностика сбоев: симптом, слой, причина; урок курса 04/01 Механика генерации: токены, окно, сэмплирование, thinking и effort; урок курса 03/01 Контекст в долгой сессии и в агенте; Claude API: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+      Домен 4 (Failure-Mode Diagnosis). Сначала смотрят в лог запроса. Если истории там нет, это
+      ошибка нашего кода, но здесь лог показывает полную историю с третьим ходом. Значит, это другой
+      случай: история на месте, контекст очень длинный, и точность падает (context rot). Это эффект
+      на стороне модели, его лечат отбором: что лежит в контексте, не менее важно, чем его размер
+      ("curating what's in context just as important as how much space is available"). Context
+      editing `clear_tool_uses_20250919` тут не поможет: "the API automatically clears the oldest
+      tool results", то есть API убирает самые старые результаты инструментов, а не ходы разговора,
+      и лимит из третьего хода он не выделит. Окна больше 1M нет ни у одной текущей модели, а
+      больший контекст только усилил бы эффект: чем больше токенов, тем хуже модель вспоминает
+      детали. Просьба читать внимательнее ничего не убирает: в каждом запросе остаются те же 600
+      тысяч токенов.
+      Источник: урок 06/02 Диагностика сбоев: что ушло, почему остановилась, что вернулось, раздел "Одна жалоба, две причины"; урок 03/01 Контекст в долгой сессии: что оставить модели перед глазами, разделы "Список есть, но он утонул" и "Убрать старые объявления"; Claude API: Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows; Claude API: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
 
   - id: ccd-mock1-ci-anthropic-model
     type: single
@@ -650,15 +647,16 @@ questions:
     correct: [c]
     explanation: |
       Домен 2 (Configuration and SDLC Integration). Страница Settings: "`ANTHROPIC_MODEL` exported
-      in your shell applies over the `model` key from any file". Порядок выбора модели в Claude
-      Code: `/model`, затем `--model`, затем `ANTHROPIC_MODEL`, затем ключ `model` из настроек,
-      затем `ANTHROPIC_DEFAULT_MODEL`. В CI нет `--model`, зато образ экспортирует
-      `ANTHROPIC_MODEL`, и он побеждает закоммиченный ключ. Исправление: убрать переменную из
-      образа или задать в ней новый ID. Пользовательский `settings.json` стоит в иерархии ниже
-      общего файла проекта, так что он бы не победил. `ANTHROPIC_DEFAULT_MODEL` идёт последним и
-      не нужен для чтения ключа `model`. Файлы настроек не старше переменных: переменная окружения
-      не уровень иерархии файлов, и `ANTHROPIC_MODEL` применяется поверх ключа из любого файла.
-      Источник: урок курса 02/03 Поверхности, граница приложения и конфигурация; Claude Code: Settings, https://code.claude.com/docs/en/settings; Claude Code: Model configuration, https://code.claude.com/docs/en/model-config
+      in your shell applies over the `model` key from any file", то есть эта переменная сильнее
+      ключа `model` из любого файла. Порядок выбора модели в Claude Code: `/model`, затем `--model`,
+      затем `ANTHROPIC_MODEL`, затем ключ `model` из настроек, затем `ANTHROPIC_DEFAULT_MODEL`. В CI
+      нет `--model`, зато образ экспортирует `ANTHROPIC_MODEL`, и эта переменная сильнее ключа
+      `model` в файле проекта. Исправление: убрать переменную из образа или задать в ней новый ID.
+      Личный `~/.claude/settings.json` слабее общего файла проекта, так что он бы не победил.
+      `ANTHROPIC_DEFAULT_MODEL` идёт последней и не нужна для чтения ключа `model`. Файлы настроек
+      не сильнее переменной: `ANTHROPIC_MODEL` не файл настроек, она применяется поверх ключа из
+      любого файла.
+      Источник: урок 02/03 Один запрос, разные ответы: что Claude видит в каждом месте, разделы "Ноутбук Игоря" и "Кого коснётся правка"; урок 08/01 CLAUDE.md, правила и settings.json: записки складываются, настройка побеждает одна, разделы "Настройка побеждает одна" и "Справка"; Claude Code: Settings, https://code.claude.com/docs/en/settings; Claude Code: Model configuration, https://code.claude.com/docs/en/model-config
 
   - id: ccd-mock1-citations-all-docs
     type: single
@@ -676,14 +674,14 @@ questions:
     correct: [a]
     explanation: |
       Домен 6 (Grounding and Source Citation). Страница Citations: "A request can't mix documents
-      that have citations enabled with documents that don't." Citations включают на всех
-      документах запроса или ни на одном, поэтому поправку тоже отправляют с
-      `"citations": {"enabled": true}`; простой текст цитируется через `char_location`. PDF без
-      citations рядом с PDF с citations это то же смешение, формат файла тут не важен. Текст в
-      блоке `text` вопроса не документ: цитаты дают блоки `document` и search result, так что
-      ответ не сможет сослаться на поправку. `output_config.format` вместе с citations даёт 400:
-      "The API returns a 400 error if citations are enabled with `output_config.format`."
-      Источник: урок курса 03/04 Ответы с опорой на документы; Claude API: Citations, https://platform.claude.com/docs/en/build-with-claude/citations
+      that have citations enabled with documents that don't." Citations включают на всех документах
+      запроса или ни на одном, поэтому поправку тоже отправляют с `"citations": {"enabled": true}`;
+      простой текст цитируется через `char_location`. PDF без citations рядом с PDF с citations это
+      то же смешение, формат файла тут не важен. Текст в блоке `text` вопроса не документ: цитаты
+      дают блоки `document` и результаты поиска, так что ответ не сможет сослаться на поправку.
+      `output_config.format` вместе с citations даёт 400: "The API returns a 400 error if you enable
+      citations with `output_config.format`."
+      Источник: урок 03/04 Ответы с опорой на документы: показать место или сказать "не найдено", разделы "Показать место" и "Справка" (Цитаты в запросе; Цитаты и поля); Claude API: Citations, https://platform.claude.com/docs/en/build-with-claude/citations; Claude API: Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 
   - id: ccd-mock1-push-protection
     type: single
@@ -702,14 +700,14 @@ questions:
     explanation: |
       Домен 7 (API Key and Credential Handling). GitHub push protection по умолчанию блокирует push
       с ключами Anthropic в репозиториях, где включён secret scanning. Это единственная мера из
-      списка, которая срабатывает до того, как ключ попал в репозиторий. Автоматическая деактивация,
-      которая дважды сработала у команды, приходит уже после утечки. Отдельные ключи на один
-      workspace полезны: при утечке отключают одно применение. Но это ограничивает ущерб, а не push,
-      ключ разработчика всё так же попадёт в репозиторий. Короткий срок действия только сокращает
-      время, пока утёкший ключ работает, а push тоже не останавливает. CLAUDE.md коммитят вместе с
-      проектом, а правило документации прямое: "Keep keys out of source control, client-side code,
-      and prompts."
-      Источник: урок курса 07/03 Ключи Claude API и учётные данные; GitHub changelog 2026-10-13: Secret scanning blocks Anthropic keys by default, https://github.blog/changelog/2026-10-13-secret-scanning-blocks-anthropic-keys-by-default-adds-salesforce; Claude Help Center: API key best practices: keep your keys safe and secure, https://support.claude.com/en/articles/9767949; Claude API: Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys
+      списка, которая срабатывает до того, как ключ попал в репозиторий. Автоматическое отключение
+      ключа, которое дважды сработало у команды, приходит уже после утечки. Отдельный ключ для
+      каждого разработчика push не останавливает: он всё так же попадёт в репозиторий. Короткий срок
+      действия только сокращает время, пока утёкший ключ работает, а push тоже не останавливает.
+      CLAUDE.md коммитят вместе с проектом, а правило документации прямое: "Keep keys out of source
+      control, client-side code, and prompts." То есть ключам не место в репозитории, в коде на
+      стороне клиента и в промптах.
+      Источник: урок 07/03 Жизнь одного ключа: где хранить, как менять, что делать при утечке, разделы "За ночь 9000 запросов" и "Справка" (Защита от случайного push); GitHub changelog 2026-10-13: Secret scanning blocks Anthropic keys by default, https://blog.github.com/changelog/2026-10-13-secret-scanning-blocks-anthropic-keys-by-default-adds-salesforce/; Claude Help Center: API key best practices, https://support.claude.com/en/articles/9767949; Claude API: Developer API keys, https://platform.claude.com/docs/en/manage-claude/api-keys
 
   - id: ccd-mock1-skill-user-invocable
     type: single
@@ -733,7 +731,7 @@ questions:
       человек через `/name`, и его описания нет в контексте, поэтому Claude не загрузит его сам.
       `context: fork` только запускает навык в отдельном субагенте и не убирает его из меню.
       CLAUDE.md это контекст в каждом разговоре: длинный текст лежал бы в каждой сессии целиком.
-      Источник: урок курса 08/04 Выбор и упаковка расширений; смешанные пункты домена 3; Claude Code: Skills, https://code.claude.com/docs/en/skills; Claude Code: Extend Claude Code, https://code.claude.com/docs/en/features-overview
+      Источник: урок 08/04 Выбор и упаковка расширений: чего не хватает привычке, разделы "Не хватает шагов: навык" и "Справка"; Claude Code: Skills, https://code.claude.com/docs/en/skills; Claude Code: Extend Claude Code, https://code.claude.com/docs/en/features-overview
 
   - id: ccd-mock1-compaction-drops-chat-rule
     type: single
@@ -757,10 +755,10 @@ questions:
       заново читается с диска, а в начале каждой сессии Claude читает его снова, поэтому постоянные
       правила кладут туда. Повтор в чате после каждого сжатия держит правило, только пока о нём
       помнит человек, и не переносит его в следующую сессию. Плагин не годится: "A `CLAUDE.md` at
-      the plugin root isn't loaded as context", инструкции плагина кладут в навык, а область
-      установки project этого не меняет. Окна больше 1M нет ни у одной текущей модели, и длинная
-      сессия всё равно дойдёт до сжатия.
-      Источник: урок курса 01/05 Диагностика агента по трассе и тренировка по домену 1; урок курса 08/03 Сессии, headless-режим и CI; урок курса 08/04 Выбор и упаковка расширений; смешанные пункты домена 3; Claude Code: How Claude remembers your project, https://code.claude.com/docs/en/memory; Claude Code: Explore the context window, https://code.claude.com/docs/en/context-window; Claude Code: Plugin manifest reference, https://code.claude.com/docs/en/plugins/manifest-reference
+      the plugin root isn't loaded as context", то есть `CLAUDE.md` из папки плагина Claude не
+      читает. Инструкции плагина кладут в навык, а область установки project этого не меняет. Окна
+      больше 1M нет ни у одной текущей модели, и длинная сессия всё равно дойдёт до сжатия.
+      Источник: урок 01/05 Что сломалось: ищем ошибку агента по журналу, разделы "После сто сорок девятого фото" и "Справка" (`CLAUDE.md` в корне проекта); урок 08/04 Выбор и упаковка расширений: чего не хватает привычке, раздел "Не хватает раздачи: плагин"; Claude Code: How Claude remembers your project, https://code.claude.com/docs/en/memory; Claude Agent SDK: How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop; Claude Code: Explore the context window, https://code.claude.com/docs/en/context-window; Claude Code: Plugin manifest reference, https://code.claude.com/docs/en/plugins/manifest-reference
 
   - id: ccd-mock1-conflict-409
     type: single
@@ -777,16 +775,16 @@ questions:
       - { id: d, text: "Move the wrapper to the official SDK, which retries 409 `conflict_error` itself" }
     correct: [b]
     explanation: |
-      Домен 2 (Integration Resilience). `version` в запросе на обновление агента это проверка
-      конкурентного изменения: при несовпадении API отвечает 409. Таблица ошибок для 409
-      `conflict_error`: SDK повторяет, а документация говорит устранить конфликт и повторить.
-      Сначала надо прочитать текущее состояние агента, решить, как совместить два изменения, и
-      отправить обновление с актуальной версией. Объект с ID и версией закрепляет за версией сессию;
-      `version` в обновлении не закрепление, и обёртка в объект конфликт не устраняет. Переход на
-      SDK даст автоматические повторы 409, но тело с устаревшей версией будет давать 409 сколько
-      угодно раз, что обёртка уже видела трижды. 409 не то же, что 400: это конфликт, который
-      устраняют и повторяют, а не авария, ради которой будят дежурного.
-      Источник: урок курса 02/04 Ошибки API, повторы и приём файлов; урок курса 02/03 Поверхности, граница приложения и конфигурация; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors; Claude Managed Agents: Agent setup, https://platform.claude.com/docs/en/managed-agents/agent-setup
+      Домен 2 (Integration Resilience). `version` в запросе на обновление агента это проверка, что
+      объект за это время никто не изменил: при несовпадении API отвечает 409. Список ошибок говорит
+      про 409 `conflict_error`: сначала устранить конфликт, потом повторить запрос. Для этого читают
+      текущее состояние агента, решают, как совместить два изменения, и отправляют обновление с
+      актуальной версией. Если переложить `version` в объект с ID агента, конфликт останется: объект
+      уже изменил кто-то другой, сначала прочитайте свежую версию. Переход на SDK даст
+      автоматические повторы 409, но запрос с устаревшей версией будет получать 409 сколько угодно
+      раз, что программа уже видела трижды. 409 не то же, что 400: это конфликт, который устраняют и
+      повторяют, а не авария, с которой сразу зовут человека.
+      Источник: урок 02/04 Ошибка API: повторить, исправить или остановиться, раздел "Справка"; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors; Claude Managed Agents: Agent setup, https://platform.claude.com/docs/en/managed-agents/agent-setup
 
   - id: ccd-mock1-leaflet-dose-checks
     type: multiple
@@ -804,15 +802,16 @@ questions:
       - { id: d, text: "Require a supporting quote for each claim and withdraw claims that lack one" }
     correct: [a, d]
     explanation: |
-      Домен 4 (Failure-Mode Diagnosis). Это hallucination, и Reduce hallucinations даёт приёмы под
-      оба требования. Best-of-N: расхождения между несколькими ответами на один запрос указывают на
-      выдумку, и такое сравнение можно делать автоматически в продакшене. Ссылка на цитату для
-      каждого утверждения: нет цитаты, утверждение снимается, так каждая доза прослеживается до
-      листовки. Prefill на Claude 4.6 и новее даёт 400, начать ответ за модель нельзя. Structured
-      outputs гарантируют соответствие схеме, то есть форму, а не верность значения: даже строгая
-      схема для дозы пропустит выдуманную дозу нужного вида и не покажет, откуда она. Приёмы
-      уменьшают галлюцинации, но не устраняют их полностью, поэтому флаг и нужен.
-      Источник: урок курса 06/02 Диагностика сбоев: симптом, слой, причина; урок курса 03/04 Ответы с опорой на документы; Claude API: Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+      Домен 4 (Failure-Mode Diagnosis). Это галлюцинация (hallucination), и страница Reduce
+      hallucinations даёт приёмы под оба требования. Сравнение нескольких ответов: расхождения между
+      ответами на один запрос могут указывать на выдумку. Сравнивать может программа, поэтому
+      подозрительные ответы она пометит сама. Ссылка на цитату для каждого утверждения: нет цитаты,
+      утверждение снимается, так каждую дозу можно найти в листовке. Начать ответ за модель
+      (prefill) нельзя: на Claude 4.6 и новее это ошибка 400. Схема ответа (structured outputs)
+      следит за формой, а не за верностью значения: даже строгая схема для дозы пропустит выдуманную
+      дозу нужного вида и не покажет, откуда она. Приёмы уменьшают галлюцинации, но не устраняют их
+      полностью, поэтому пометка и нужна.
+      Источник: урок 06/02 Диагностика сбоев: что ушло, почему остановилась, что вернулось, разделы "Ответ уверенный и неверный", "Тот же вопрос, другой ответ" и "Ответ читает программа"; урок 03/02 Правка промпта по регрессионному eval: починить одно и не сломать остальное, раздел "Справка" (Что больше не работает); Claude API: Reduce hallucinations, https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations; Claude API: Using the Messages API, https://platform.claude.com/docs/en/build-with-claude/working-with-messages
 
   - id: ccd-mock1-lookback-twenty-blocks
     type: single
@@ -830,25 +829,17 @@ questions:
       - { id: d, text: "Add a second breakpoint to keep lookups inside the 20-block lookback" }
     correct: [d]
     explanation: |
-      Домен 5 (Cost Diagnosis and Optimization). Prompt caching: "The lookback window is 20
-      blocks. The system checks at most 20 positions for each breakpoint, counting the breakpoint
-      itself as the first. If the system finds no matching entry in that window, checking stops
-      (or resumes from the next explicit breakpoint, if any). On the Claude API, a run of
-      consecutive `tool_use` blocks counts as one position, and so does a run of consecutive
-      `tool_result` blocks, so a turn with many parallel tool calls doesn't push the previous
-      request's entry out of the window on its own." Исключение касается только серий блоков
-      инструментов, а здесь каждый отрывок лежит в своём блоке `document` и занимает свою позицию.
-      Автоматическая точка стоит на последнем блоке и работает, пока "each turn adds fewer than 20
-      blocks". Здесь ход добавляет 25-30 блоков, запись прошлого запроса оказывается дальше 20
-      позиций, и каждый запрос пишет кэш заново, ничего не читая. Документация: "Add a second
-      breakpoint closer to that position from the start". Вторую точку ставят на блок, которым
-      закончился прошлый запрос: там лежит его запись, и поиск от второй точки её находит (в
-      примере документации это "a second breakpoint at block 15" на третьем ходе). Час TTL не
-      поможет: ходы идут раз в минуту, 5-минутные записи не истекли, их просто не находят. Последний
-      блок запроса автоматическая точка и так берёт, так что явная точка там ничего не меняет. 25-30
-      документов намного больше любого минимума длины (наибольший в таблице 4,096 токенов), а
-      слишком короткий префикс не записал бы ничего, а не записывал бы кэш каждый раз.
-      Источник: урок курса 04/03 Prompt caching: точки по частоте изменений, диагностика по usage, расчёт; Claude API Docs: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+      Домен 5 (Cost Diagnosis and Optimization). От каждой точки сервис проверяет не больше 20
+      позиций назад, считая саму точку. Подряд идущие `tool_use` или `tool_result` занимают одну
+      позицию, а блоки `document` по одной каждый. Автоматическая точка стоит на последнем блоке
+      запроса. Здесь за один ход добавляется 25-30 блоков, прошлая запись оказывается дальше 20
+      позиций, и каждый запрос пишет кэш заново, ничего не читая. Поэтому вторую точку ставят на
+      блок, которым закончился прошлый запрос: там лежит его запись, и поиск от второй точки её
+      находит. Запись на час не поможет: запросы идут раз в минуту, 5-минутные записи не истекли, их
+      просто не находят. Последний блок запроса автоматическая точка и так берёт, так что явная
+      точка там ничего не меняет. Длины тоже хватает: слишком короткое начало запроса сервис не
+      записал бы вовсе, а здесь записи большие.
+      Источник: урок 04/03 Prompt caching: где поставить точку, чтобы платить меньше, разделы "Разговор, который растёт" и "Справка" (Как далеко сервис ищет запись); Claude API: Prompt caching, https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 
   - id: ccd-mock1-context-editing-defaults
     type: multiple
@@ -872,7 +863,7 @@ questions:
       `keep` по умолчанию 3 вызова инструментов, а не 30, и он задаёт, сколько последних
       результатов оставить, а не когда начинать. Context editing и compaction это разные
       инструменты: очистка срабатывает по своему порогу и блока `compaction` не ждёт.
-      Источник: урок курса 03/01 Контекст в долгой сессии и в агенте; Claude API: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
+      Источник: урок 03/01 Контекст в долгой сессии: что оставить модели перед глазами, разделы "Убрать старые объявления" и "Справка" (Очистка); Claude API: Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing
 
   - id: ccd-mock1-server-tool-error
     type: single
@@ -890,17 +881,15 @@ questions:
     correct: [a]
     explanation: |
       Домен 8 (Tool Design and Response Shaping). `web_search` это server tool: он выполняется на
-      инфраструктуре Anthropic, без кода обработчика у вас, и приложение не отвечает на него
-      `tool_result`. У server tools ошибок `is_error` от вас нет: API возвращает ошибку внутри
-      блока результата самого инструмента, и модель видит её там. Перенос того же `tool_result` в
-      новый ход ничего не меняет: приложение по-прежнему отвечает на вызов, который исполняет не
-      оно. `strict: true` гарантирует, что `input` вызова следует схеме, и не меняет, где
-      приходит ошибка. Принудительный `tool_choice` на Sonnet 5.5 возвращает 400 при любых
-      настройках thinking, так что d не работает вовсе. Да и без этого принудительный выбор
-      решает только, какой инструмент модель вызовет, а ошибка серверного инструмента всё так же
-      придёт в его собственном блоке результата, и приложение всё так же не отправляет за него
-      `tool_result`.
-      Источник: урок курса 05/01 Проектирование инструмента; Claude API: Tool use overview, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+      инфраструктуре Anthropic, без вашего кода, и приложение не отвечает на него `tool_result`.
+      `is_error` за server tool тоже не отправляют: API возвращает ошибку внутри блока результата
+      самого инструмента, и модель видит её там. Перенос того же `tool_result` в новый ход ничего не
+      меняет: приложение по-прежнему отвечает на вызов, который исполняет не оно. `strict: true`
+      гарантирует, что `input` вызова следует схеме, и не меняет, где приходит ошибка. Заставить
+      модель через `tool_choice` на Sonnet 5.5 нельзя при любых настройках рассуждения, так что
+      принудительный вызов здесь вернёт 400. Да и без этого `tool_choice` решает только, какой
+      инструмент модель вызовет, а не где придёт ошибка поиска.
+      Источник: урок 05/01 Проектирование инструмента: модель просит, решаете вы, разделы "Модель просит, программа решает" и "Справка" (Сбой server tool; Где заставить нельзя); Claude API: Handle tool calls, https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls; Claude API: Tool use with Claude, https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview; Claude API: Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
 
   - id: ccd-mock1-unknown-error-code
     type: single
@@ -919,12 +908,14 @@ questions:
     correct: [c]
     explanation: |
       Домен 2 (Integration Resilience). Документация: "If an error has no code or has a code that
-      you don't recognize, handle it by its `type` or HTTP status." Здесь `type` это
-      `rate_limit_error`, статус 429, и его повторяют с учётом `retry-after` и с backoff.
-      `ramp_limit_exceeded` значит 429 после резкого роста нагрузки, это не лимит расходов. Алерт
-      без повтора нужен только для `enforced_spend_limit_reached`: там повтор не пройдёт, пока
-      доступ не вернётся. Исправлять запрос надо при 400 `invalid_request_error`, а 429 говорит о
-      частоте, а не о форме запроса. Ждать начала следующей минуты бессмысленно: лимиты устроены как
-      token bucket, ёмкость "is continuously replenished up to your maximum limit, rather than being
-      reset at fixed intervals". Ждут столько, сколько сказано в `retry-after`.
-      Источник: урок курса 02/04 Ошибки API, повторы и приём файлов; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors; Claude API: Rate limits, https://platform.claude.com/docs/en/api/rate-limits
+      you don't recognize, handle it by its `type` or HTTP status." То есть при незнакомом коде
+      решают по `type` или по статусу. Здесь `type` это `rate_limit_error`, статус 429, и его
+      повторяют с учётом `retry-after` и с растущими паузами (backoff). `ramp_limit_exceeded` значит
+      429 после резкого роста нагрузки, это не предел расходов. Остановиться и позвать человека
+      нужно, когда код называет предел расходов, например `enforced_spend_limit_reached`: пока
+      доступ не вернётся, повтор не пройдёт. Исправлять запрос надо при 400 `invalid_request_error`,
+      а 429 говорит о частоте, а не о форме запроса. Ждать начала следующей минуты бессмысленно:
+      лимит это запас, который пополняется постепенно, а не обнуляется по часам ("continuously
+      replenished up to your maximum limit, rather than being reset at fixed intervals"). Ждут
+      столько, сколько сказано в `retry-after`.
+      Источник: урок 02/04 Ошибка API: повторить, исправить или остановиться, разделы "Пусть выбирает программа" и "Письмо 012: пришли слишком рано"; Claude API: Claude API errors, https://platform.claude.com/docs/en/api/errors; Claude API: Rate limits, https://platform.claude.com/docs/en/api/rate-limits
