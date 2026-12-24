@@ -80,16 +80,6 @@ describe("the rail's module row", () => {
     expect(triggerIn("rail")).toHaveFocus();
   });
 
-  it("returns focus to main when no copy of the row is drawn", async () => {
-    const step = render(page({ header: "block", rail: "none" }));
-    fireEvent.click(triggerIn("header"));
-
-    step.rerender(page({ header: "none", rail: "none" }));
-    await closeByEscape();
-
-    expect(screen.getByRole("main")).toHaveFocus();
-  });
-
   it("says that the lesson is passed after the step's name", () => {
     render(
       <StepRailProvider courseId="c" module={MODULE} theory={null}>

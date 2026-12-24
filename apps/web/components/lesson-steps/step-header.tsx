@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { cn } from "cn";
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { stepTitle } from "@/lib/copy";
@@ -18,21 +17,13 @@ export interface StepHeaderProps {
   controls: ReactNode;
   /** After the h1: the prerequisite Alert on the theory step. */
   children?: ReactNode;
-  /** Inside the practice step's lesson pane the tabs follow `space-6` below, not `space-8`. */
-  className?: string;
 }
 
-// The top of `main` on every step page (proto.css `.step-header`): below the rail breakpoint the rail's controls, then
-// the link of the module to its place on the course page and the h1, which is also the `<title>`.
-export function StepHeader({
-  lesson,
-  step,
-  controls,
-  children,
-  className,
-}: StepHeaderProps): ReactElement {
+// The top of `main` on the theory and quiz steps (proto.css `.step-header`): below the rail breakpoint the rail's
+// controls, then the link of the module to its place on the course page and the h1, which is also the `<title>`.
+export function StepHeader({ lesson, step, controls, children }: StepHeaderProps): ReactElement {
   return (
-    <div className={cn("mb-8", className)}>
+    <div className="mb-8">
       <div className="mb-6 border-b border-border pb-4 xl:hidden">{controls}</div>
       <div className="flex flex-col gap-0.5">
         <Link

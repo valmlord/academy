@@ -45,11 +45,10 @@ function useOpenDialog(): (dialog: RailDialog) => void {
 }
 
 // The rail's controls stand in the page twice, and the window may have crossed the rail breakpoint since the press, so
-// the row drawn now gets focus. The one-pane practice layout can hide both.
+// the row drawn now gets focus.
 function focusTrigger(dialog: RailDialog): void {
   const triggers = document.querySelectorAll<HTMLElement>(`[data-rail-trigger="${dialog}"]`);
-  const target = Array.from(triggers).find(isRendered) ?? document.getElementById("main");
-  target?.focus();
+  Array.from(triggers).find(isRendered)?.focus();
 }
 
 export interface TheoryDialogContent {
