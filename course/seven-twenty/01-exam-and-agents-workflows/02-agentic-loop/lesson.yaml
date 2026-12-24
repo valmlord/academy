@@ -1,8 +1,8 @@
 id: ccd-agentic-loop
-title: "Агентный цикл на stop_reason, гейт перед инструментом, страховочный лимит"
+title: "Агентный цикл: как не остановить модель на полпути"
 type: artifact
 outcomes:
-  - "Реализует агентный цикл на Messages API, который завершается на `stop_reason == \"end_turn\"` и никогда на тексте в ответе с `tool_use`, передаёт каждому обработчику точный `input` и возвращает модели ровно его результат, отдаёт все результаты `tool_use` одним сообщением `user`, исполняет детерминированный гейт перед вызовом инструмента и останавливается по страховочному лимиту вызовов модели."
+  - "Пишет на Python агентный цикл: продолжает, пока `stop_reason` равен `tool_use`, и заканчивает на `end_turn`; возвращает модели результат или ошибку каждого вызова одним сообщением; проверяет запреты до запуска инструмента; по страховочному лимиту останавливается и не выдаёт незаконченную работу за готовую."
 estimatedMinutes: 70
 status: ready
 prerequisites:
@@ -14,21 +14,27 @@ sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Agent SDK Construction and Hooks, Agent Pattern Diagnosis"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
     checkedAt: "2026-12-17"
-  - title: "Claude API: Handling stop reasons (end_turn, tool_use, пустые ответы после tool_result)"
+  - title: "Claude API: How tool use works (модель просит, программа выполняет; цикл, пока stop_reason равен tool_use)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Handle tool calls (tool_result, tool_use_id, is_error)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Parallel tool use (все результаты одним сообщением user)"
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/parallel-tool-use
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Stop reasons and fallback (end_turn, tool_use и другие значения)"
     url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-    checkedAt: "2026-12-15"
-  - title: "Claude API: Define tools (текст перед tool_use, не опираться на формат текста)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Define tools (описание инструмента, текст перед tool_use)"
     url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-15"
-  - title: "Claude Agent SDK: How the agent loop works (turns, max_turns, max_budget_usd)"
-    url: https://code.claude.com/docs/en/agent-sdk/agent-loop
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse, permissionDecisionReason)"
-    url: https://code.claude.com/docs/en/agent-sdk/hooks
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
+  - title: "Claude API: Using the Messages API (stateless по умолчанию, полная история в каждом запросе)"
+    url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+    checkedAt: "2026-12-23"
 checks:
   - id: agentic-loop
-    title: "Агентный цикл: структура запросов, точные результаты, остановка на end_turn, ошибки, гейт, лимит"
+    title: "Агентный цикл: шесть требований задания"
     kind: command
     run: 'python3 -I "$ACADEMY_CHECKS_DIR/test_loop.py"'
     timeoutSec: 120
@@ -36,7 +42,7 @@ checks:
     attempts:
       mentorAfter: 5
   - id: agentic-loop-quiz
-    title: "Квиз: механизм остановки, результаты инструментов, гейт и нормализация"
+    title: "Квиз: когда идти дальше, а когда остановиться"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8

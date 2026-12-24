@@ -1,143 +1,104 @@
 version: 1
 questions:
-  - id: cca-loop-stops-on-text
+  - id: ccd-end-turn-with-offer
     type: single
     prompt: |
-      A customer asks a support agent about a late order. The agent replies "Let me look up
-      the order" and the conversation ends; `lookup_order` never runs. The log shows that the last response had
-      `stop_reason: "tool_use"` and its `content` held a text block followed by a `tool_use`
-      block for `lookup_order`. The loop code is:
-
-      ```python
-      while True:
-          response = client.messages.create(model=MODEL, messages=messages, tools=tools)
-          if any(block.type == "text" for block in response.content):
-              return response
-          messages += run_tools(response)
-      ```
-
-      What is the cause, and what is the fix?
+      Пользователь спросил, какая сегодня погода. Модель получила данные и ответила: "Сегодня +12,
+      без дождя. Могу ещё проверить погоду на завтра". В этом ответе `stop_reason` равен `end_turn`.
+      Что должен сделать цикл (agentic loop)?
     options:
-      - { id: a, text: "The model is reluctant to use tools; add \"Always call a tool before you reply\" to the system prompt." }
-      - { id: b, text: "The response was cut off by the output limit; raise max_tokens." }
-      - { id: c, text: "Retry the request whenever a response contains no tool_use block." }
-      - { id: d, text: "The loop ends on any text; branch on stop_reason: continue on tool_use, finish on end_turn." }
-    correct: [d]
+      - { id: a, text: "Сам вызвать инструмент погоды" }
+      - { id: b, text: "Отправить модели \"продолжай\"" }
+      - { id: c, text: "Закончить и показать текст" }
+      - { id: d, text: "Повторить тот же запрос" }
+    correct: [c]
     explanation: |
-      Claude часто пишет текст перед блоком `tool_use`, поэтому наличие текста ничего не говорит
-      о конце работы. Сигнал - поле `stop_reason`: цикл продолжается при
-      `stop_reason == "tool_use"` и завершается при `"end_turn"`. Обрезки по лимиту не было: `stop_reason` был `tool_use`, а не `max_tokens`.
-      Модель инструмент вызвала, так что правило в промпте ничего не меняет. Повтор "если нет
-      tool_use" не срабатывает: блок `tool_use` в ответе был, цикл просто вышел раньше.
-      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+      `end_turn` значит, что модель закончила. Про завтра она написала пользователю, а вызвать
+      инструмент не просила. Поэтому запускать его, слать "продолжай" или повторять запрос незачем.
+      Цикл смотрит на `stop_reason`, а не на слова в ответе.
 
-  - id: cca-loop-stop-design
-    type: multiple
-    prompt: |
-      You are writing the control flow of an agent that refactors code with several tools. The
-      team wants the loop to end for the right reason and never run without bound.
-
-      Which design choices are correct? Select TWO.
-    options:
-      - { id: a, text: "End the run when the assistant text contains the word DONE." }
-      - { id: b, text: "End the run after 5 iterations; that is the normal way the task finishes, and the result counts as complete." }
-      - { id: c, text: "Keep an iteration or budget cap as a safety limit that ends the run and reports it as incomplete." }
-      - { id: d, text: "Continue while stop_reason is \"tool_use\" and finish when it is \"end_turn\"." }
-    correct: [c, d]
-    explanation: |
-      Цикл идёт по `stop_reason`: продолжать на `tool_use`, завершать на `end_turn`. Слово в
-      тексте ассистента ничего не говорит о конце работы, а лимит итераций обрывает задачу на
-      произвольном шаге, поэтому основным способом остановки он быть не может. Лимит при этом
-      остаётся страховкой: в Agent SDK
-      это `max_turns` и `max_budget_usd`, и прогон, упёршийся в них, заканчивается результатом с
-      ошибкой (`error_max_turns`, `error_max_budget_usd`), а не успехом.
-      Источник: Claude Agent SDK, How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop; Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-
-  - id: cca-parallel-tool-results
+  - id: ccd-note-never-saved
     type: single
     prompt: |
-      In a support agent, a response arrives with `stop_reason: "tool_use"` and three `tool_use` blocks:
-      `get_customer`, `lookup_order` and `lookup_order` again for a second order. Your code ran
-      all three tools and appended the response `content` as an `assistant` message.
-
-      What should the next request add after that `assistant` message?
+      Пользователь попросил сохранить заметку. В ответе модели было два блока: текст "Заметка
+      сохранена" и просьба вызвать `save_note`. Программа показала текст пользователю, но в базе
+      пусто. Лимит запросов к модели (iteration cap) равен 10, в журнале один запрос. Почему заметки
+      нет?
     options:
-      - { id: a, text: "One user message with a single text block that joins the three results." }
-      - { id: b, text: "One user message with three tool_result blocks, each carrying the tool_use_id of its tool_use block." }
-      - { id: c, text: "Three user messages, one tool_result block in each." }
-      - { id: d, text: "Only the tool_result of the first tool_use; the model will request the other two again." }
-    correct: [b]
-    explanation: |
-      На `tool_use` в историю добавляют ответ без изменений как `assistant`, затем одно
-      сообщение `user`, в котором только блоки `tool_result`, по одному на каждый `tool_use`, с
-      тем же `tool_use_id`. Три отдельных сообщения `user` ломают эту структуру, пропущенные
-      результаты оставляют вызовы без ответа, а текстовый блок вместо `tool_result` не
-      связывает результат с вызовом.
-      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
-
-  - id: cca-empty-after-results
-    type: single
-    prompt: |
-      After each tool round your research agent's loop sends the `tool_result` blocks followed by a text block
-      "Here are the results, please continue." Sometimes the next response is an empty
-      `end_turn` with no content, and the research stops halfway.
-
-      What is the fix?
-    options:
-      - { id: a, text: "Send the tool_result blocks alone, with no text added after them." }
-      - { id: b, text: "Raise max_tokens so the model has room to answer." }
-      - { id: c, text: "When the response is empty, send it back unchanged and request again." }
-      - { id: d, text: "Make the added text longer and tell the model explicitly not to stop." }
+      - { id: a, text: "Программа не запустила `save_note`" }
+      - { id: b, text: "Модель сохранит заметку позже у себя" }
+      - { id: c, text: "Результат вернулся не с тем id" }
+      - { id: d, text: "Программа дошла до лимита запросов" }
     correct: [a]
     explanation: |
-      Документация объясняет пустой `end_turn` именно так: текст сразу после блоков
-      `tool_result` приучает Claude ожидать, что ход пользователя кончается текстом, и модель
-      завершает свой ход. Исправление - отправлять `tool_result` без добавленного текста.
-      Повторная отправка пустого ответа не помогает, ещё больше текста усиливает причину, а
-      `max_tokens` тут ни при чём: `stop_reason` равен `end_turn`.
-      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+      Модель сама ничего не запускает, она только просит. Программа увидела текст и остановилась, а
+      просьбу не выполнила. Позже ничего не случится: у себя модель заметки не сохраняет. Запрос был
+      один из десяти, поэтому до лимита далеко, а результат модели вообще не отправляли.
 
-  - id: cca-refund-guarantee
-    type: multiple
-    prompt: |
-      A support agent works under this policy: a refund above $500 must never run without a
-      human's approval. The system prompt states this rule, yet logs show `process_refund` called with amounts above 500 in about 2%
-      of conversations.
-
-      Which changes make the rule hold on every run? Select TWO.
-    options:
-      - { id: a, text: "A PreToolUse hook that denies process_refund when the amount is above 500 and returns the reason." }
-      - { id: b, text: "An instruction to double-check the amount before every process_refund call." }
-      - { id: c, text: "Few-shot examples in the system prompt showing the agent refusing refunds above 500 and offering escalation to a human instead." }
-      - { id: d, text: "A check in the loop code that refuses calls above 500 before the handler runs and sends the refusal back as a tool_result with is_error: true." }
-    correct: [a, d]
-    explanation: |
-      Правило, которое должно выполняться всегда, исполняет код до вызова инструмента: хук
-      PreToolUse с `permissionDecision: "deny"` или такая же проверка в собственном цикле. Оба
-      варианта срабатывают при любом ответе модели. Примеры и просьба перепроверить остаются
-      инструкциями в промпте, а у них ненулевая доля нарушений, что и показывают 2% в логах.
-      Гайд v1.1 формулирует ту же цель: обязательное действие выполняется детерминированно, а
-      не на усмотрение модели.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Agent SDK Construction and Hooks
-
-  - id: cca-normalize-dates
+  - id: ccd-second-request-history
     type: single
     prompt: |
-      A support agent's three MCP tools return dates in different forms: Unix seconds, ISO 8601 and "MM/DD/YYYY".
-      The agent often decides wrongly whether an order is still inside the 30-day return window.
-      The MCP servers belong to other teams and their output cannot be changed.
-
-      What is the most reliable fix?
+      Покупатель спросил, где его заказ. Модель попросила вызвать инструмент (tool), программа его
+      выполнила и готовит второй запрос. Что должно лежать в `messages`?
     options:
-      - { id: a, text: "Ask the model to write every date in its replies to the customer in ISO 8601." }
-      - { id: b, text: "A PostToolUse hook that converts all tool-result dates to one format first." }
-      - { id: c, text: "A system prompt rule telling the model to convert all dates to ISO 8601 before it compares them with the 30-day window." }
-      - { id: d, text: "Switch the agent to a larger model that handles date formats better." }
+      - { id: a, text: "Вопрос покупателя и результат вызова" }
+      - { id: b, text: "Только результат с id вызова" }
+      - { id: c, text: "Только вопрос покупателя, ещё раз" }
+      - { id: d, text: "Вопрос, ответ модели и результат" }
+    correct: [d]
+    explanation: |
+      Между запросами API ничего не помнит, поэтому каждый раз отправляют весь разговор. Без вопроса
+      модель не знает, что искали. Без её ответа непонятно, к какой просьбе относится результат. А
+      если послать один вопрос, она, скорее всего, снова попросит тот же инструмент.
+
+  - id: ccd-two-cities-results
+    type: multiple
+    prompt: |
+      В одном ответе модель попросила вызвать `get_weather` дважды: для Казани и для Сочи. Программа
+      запустила оба вызова одновременно, и данные по Сочи пришли первыми. Как вернуть результаты
+      (tool results) модели? Выберите два верных варианта.
+    options:
+      - { id: a, text: "Каждый результат в своём сообщении `user`" }
+      - { id: b, text: "Оба результата в одном сообщении `user`" }
+      - { id: c, text: "В каждом результате город вместо id" }
+      - { id: d, text: "В каждом результате id своего вызова" }
+    correct: [b, d]
+    explanation: |
+      Программа ждёт оба результата и отправляет их одним сообщением, а не по одному. Модель находит
+      свой результат по id, поэтому неважно, какой город ответил первым. Название города id не
+      заменит: просьба и результат связаны именно через него.
+      Источник: Claude API, Parallel tool use.
+
+  - id: ccd-tenth-answer-at-limit
+    type: single
+    prompt: |
+      В цикле стоит лимит (iteration cap): 10 запросов к модели. Пришёл десятый ответ, и
+      `stop_reason` в нём снова `tool_use`. Что должен увидеть пользователь?
+    options:
+      - { id: a, text: "Текст из десятого ответа" }
+      - { id: b, text: "\"Лимит достигнут, работа не закончена\"" }
+      - { id: c, text: "\"Готово, выполнено 10 шагов\"" }
+      - { id: d, text: "Пока ничего: лимит поднять и продолжить" }
     correct: [b]
     explanation: |
-      Хук PostToolUse получает результат инструмента и может заменить его до того, как его
-      увидит модель (`updatedToolOutput`), поэтому разнородные форматы дат приводятся к одному
-      кодом, детерминированно. Правило в промпте и более крупная модель оставляют
-      преобразование модели, то есть вероятностным. Формат дат в ответах клиенту не меняет
-      того, что модель читает на входе.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Модель всё ещё ждёт инструмент, значит, ответа пока нет, и сказать об этом нужно честно. Текст
+      из десятого ответа может оказаться фразой вроде "Сейчас проверю". Десять запросов не означают,
+      что дело сделано. А если поднимать лимит на ходу, он перестанет быть страховкой.
+
+  - id: ccd-weather-service-down
+    type: single
+    prompt: |
+      Помощник планирует прогулку, но сервис погоды не ответил. Программа положила в `tool_result`
+      текст ошибки и пометку `"is_error": True`. Что цикл (agentic loop) делает дальше?
+    options:
+      - { id: a, text: "Спрашивает модель снова, с ошибкой в истории" }
+      - { id: b, text: "Завершает программу с сообщением об ошибке" }
+      - { id: c, text: "Повторяет вызов, пока сервис не ответит" }
+      - { id: d, text: "Спрашивает модель снова, без вызова в истории" }
+    correct: [a]
+    explanation: |
+      Ошибка возвращается модели как обычный результат, только с пометкой. Модель сама решит, что
+      делать: спланировать прогулку без погоды или предупредить пользователя. Останавливать
+      программу рано, а ждать сервис можно бесконечно. Если же убрать вызов из истории, модель не
+      узнает о сбое.
+      Источник: Claude API, Handle tool calls.
