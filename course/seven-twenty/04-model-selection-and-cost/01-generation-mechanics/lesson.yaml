@@ -1,64 +1,52 @@
 id: ccd-generation-mechanics
-title: "Токены, контекстное окно, недетерминированность, thinking и effort"
+title: "Почему ответ получился таким: токены, лимиты, рассуждение"
 type: quiz
 outcomes:
-  - "По наблюдаемому поведению (400 на параметр запроса, обрыв ответа, выходных токенов больше видимого текста, разброс ответов, лишние вызовы инструментов) определяет причину через токены, контекстное окно, недетерминированность, adaptive thinking и effort и выбирает рычаг, который это контролирует: `max_tokens` как жёсткий потолок, effort как мягкий сигнал, промпт для длины ответа, структура и evals вместо `temperature`."
-estimatedMinutes: 35
+  - "По записи запроса (токены, `stop_reason`, текст ошибки) объясняет, почему ответ оборвался, не пришёл, отличается от прошлого или стоил больше видимого текста, а агент делает лишние вызовы, и выбирает, что поменять: `max_tokens`, effort, инструкцию, форму ответа или объём входа."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-agentic-loop
 sources:
-  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Generation Mechanics and Model Options"
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): домен 5, Generation Mechanics and Model Options"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Context windows (что входит в окно, context rot, большинство моделей с окном 1M, поведение при переполнении, кэш и окно)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Glossary (что такое токен, одинаковый вход может дать разные ответы, temperature 0 не делает ответы одинаковыми)"
+    url: https://platform.claude.com/docs/en/about-claude/glossary
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Context windows (что входит в окно, два вида переполнения, context rot)"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Migrating to API version 2026-10-21 (Sampling parameters are removed, запрос на 2023-06-01)"
-    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Thinking configuration (типы thinking по моделям, between_tools, display по умолчанию, Thinking and effort, Output limit, Sampling parameters, prefill)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Stop reasons and fallback (max_tokens, model_context_window_exceeded)"
+    url: https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Thinking configuration (max_tokens общий для рассуждения и текста, disabled по моделям, display по умолчанию, параметры сэмплирования в 2023-06-01)"
     url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Thinking context and caching (thinking текущего запроса входит в max_tokens и оплачивается как вывод)"
-    url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Thinking pricing (Rates, оплата при любом display, Controlling spend)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Thinking pricing (рассуждение оплачивается как выход при любом display, поле thinking_tokens)"
     url: https://platform.claude.com/docs/en/build-with-claude/thinking/pricing
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Turn off thinking (переход на Sonnet 5.6 с выключенного thinking)"
-    url: https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Effort (уровни, значения по умолчанию, effort и инструменты, Recommended effort levels)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Effort (сигнал, а не лимит; вызовы инструментов; длина ответа; уровни и значения по умолчанию)"
     url: https://platform.claude.com/docs/en/build-with-claude/effort
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Token counting (оценка, бесплатно, пересчёт под модель)"
-    url: https://platform.claude.com/docs/en/build-with-claude/token-counting
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Task budgets (beta, что считается ходом, мягкая подсказка, минимум 20,000)"
-    url: https://platform.claude.com/docs/en/build-with-claude/task-budgets
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Pricing (новый токенизатор Claude 4.7 и новее)"
-    url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Models overview (All models: окно по моделям; thinking по моделям, effort по умолчанию, budget_tokens устарел)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Models overview (adaptive thinking, окно и наибольший ответ по моделям, длину ответа задают в промпте)"
     url: https://platform.claude.com/docs/en/models/overview
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Define tools (Forcing tool use, tool_choice)"
-    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Model deprecations (API parameter deprecations: сэмплирование на Claude 4.7 и новее)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Migrating to API version 2026-10-21 (temperature, top_p и top_k возвращают 400, замены нет)"
+    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Model deprecations (параметры сэмплирования убраны, вместо них промпт)"
     url: https://platform.claude.com/docs/en/about-claude/model-deprecations
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Structured outputs"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Optimizing for cost and intelligence (модель не видит max_tokens, оплачиваются написанные токены, а не лимит)"
+    url: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Structured outputs (схема задаёт поля ответа, output_config.format, редкие несовпадения со схемой)"
     url: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Release notes (2026-12-21: Opus 5.6 и Sonnet 5.6, effort по умолчанию medium на Sonnet 5.6)"
-    url: https://platform.claude.com/docs/en/release-notes/overview
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: generation-mechanics-quiz
-    title: "Квиз: токены, контекстное окно, сэмплирование, thinking и effort"
+    title: "Квиз: токены, лимиты, рассуждение и effort"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75

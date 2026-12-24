@@ -1,34 +1,28 @@
 id: ccd-prompt-caching
-title: "Prompt caching: точки по частоте изменений, диагностика по usage, расчёт"
+title: "Prompt caching: где поставить точку, чтобы платить меньше"
 type: quiz
 outcomes:
-  - "Расставляет точки кэширования по частоте изменения частей промпта (single, layered, движущаяся точка автоматического кэширования), диагностирует промах кэша по полям `usage` и считает стоимость запроса до и после исправления."
-estimatedMinutes: 45
+  - "Ставит точки кэширования по тому, что повторит следующий запрос (одна, несколько, движущаяся), по полям `usage` находит, почему кэш не читается, и считает цену запроса до и после исправления."
+estimatedMinutes: 35
 status: ready
 prerequisites:
   - ccd-generation-mechanics
 sources:
-  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Cost Diagnosis and Optimization"
+  - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Cost Diagnosis and Optimization (single, layered, rolling breakpoints)"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Prompt caching (порядок префикса, точки, lookback и позиции на Claude API, Best practices, лимиты, TTL, что сбрасывает кэш, поля usage, изоляция)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Prompt caching (запись только в точке, полное совпадение начала, порядок tools, system, messages, до 4 точек, 20 позиций, автоматическая точка, минимальная длина, время жизни, что сбрасывает кэш, поля usage)"
     url: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Pricing (Prompt caching: множители, окупаемость, цены по моделям)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Pricing (Prompt caching: множители записи и чтения, окупаемость)"
     url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Define tools (tool_choice и кэш сообщений)"
-    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Thinking context and caching (Prompt caching: что сбрасывают thinking и effort)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Thinking context and caching (смена effort и кэш)"
     url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Context windows (кэшированный префикс занимает окно)"
-    url: https://platform.claude.com/docs/en/build-with-claude/context-windows
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
 checks:
   - id: prompt-caching-quiz
-    title: "Квиз: расстановка точек кэша, TTL, сброс кэша, диагностика и расчёт"
+    title: "Квиз: где поставить точку, почему кэш не читается и сколько стоит запрос"
     kind: quiz
     file: quiz.yaml
     passScore: 0.75
