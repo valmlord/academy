@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "cn";
 import { CheckIcon, InfoIcon, XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FieldErrorText } from "@/components/auth-form-parts";
@@ -86,7 +85,7 @@ function Question({ headingRef, question, index, total, session }: QuestionProps
         <h2 ref={headingRef} tabIndex={-1}>
           {quizQuestionHeading(index + 1, total)}
         </h2>
-        <div aria-hidden className={cn(progressTrackClassName, "h-1 border-0 bg-muted")}>
+        <div aria-hidden className={progressTrackClassName}>
           <span
             className={progressIndicatorClassName}
             style={{ width: `${(index / total) * 100}%` }}

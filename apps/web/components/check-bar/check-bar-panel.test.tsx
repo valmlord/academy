@@ -7,6 +7,7 @@ import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
 } from "@/components/lesson/lesson-layout-context";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
 import type { CheckBarActions, CheckBarMachine, CheckBarOptions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { isNothingToRun } from "@/lib/check-bar/status-line";
@@ -1197,6 +1198,12 @@ describe("CheckBarPanel with only the quiz left (#782)", () => {
     expect(quizLink()).toHaveAttribute("href", QUIZ_HREF);
     expect(runButton()).not.toHaveAttribute("aria-disabled");
     expect(runButton()).not.toHaveAccessibleDescription();
+  });
+
+  it("CB60b draws the link like every text link of the app", () => {
+    renderBar({ initial: stateResult(quizLeftState("a0")) });
+
+    expect(quizLink()).toHaveClass(...inlineLinkClassName.split(" "));
   });
 
   it("CB61 keeps the link out of the announced line", () => {

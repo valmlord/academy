@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StepArrival } from "@/components/lesson-steps/step-arrival";
 import type { StepState } from "@/components/lesson-steps/step-state-context";
+import { progressTrackClassName } from "@/components/ui/progress-styles";
 import {
   lessonTextErrorTitle,
   quizCheckErrorText,
@@ -220,6 +221,13 @@ describe("QuizStep question", () => {
     expect(screen.queryByRole("group", { name: quizNavigatorTitle })).toBeNull();
     expect(screen.queryByText("Quiz title")).toBeNull();
     expect(stepEndNext()).toBeNull();
+  });
+
+  it("QS-progress draws the question bar as the shared track, with its height, border and fill", () => {
+    renderStep();
+
+    const track = document.querySelector(".question-progress > div");
+    expect(track?.className).toBe(progressTrackClassName);
   });
 
   it("QS-multiple describes a question with several right answers and takes more than one", () => {

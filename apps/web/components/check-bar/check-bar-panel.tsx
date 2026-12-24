@@ -6,6 +6,7 @@ import { focusAfterCheckStateRetry } from "@/components/lesson/check-state-error
 import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import { LESSON_PANE_IDS } from "@/components/lesson/lesson-panels";
 import { Button } from "@/components/ui/button";
+import { inlineLinkClassName } from "@/components/ui/link-styles";
 import { Spinner } from "@/components/ui/spinner";
 import { viewBeforeMount } from "@/lib/check-bar/initial-view";
 import { type CheckBarActions, CheckBarMachine } from "@/lib/check-bar/machine";
@@ -330,7 +331,7 @@ export function CheckBarPanel({
           {quizLinkHref === null ? null : (
             <>
               {". "}
-              <Link ref={keepFocusInBar} href={quizLinkHref}>
+              <Link ref={keepFocusInBar} href={quizLinkHref} className={inlineLinkClassName}>
                 {openQuizLabel}
               </Link>
             </>
