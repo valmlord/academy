@@ -39,9 +39,9 @@ function stateVariants(shape: StepShape): Record<string, CheckStateResult | null
     "an unauthenticated read": { kind: "unauthenticated" },
     "not started": state({ stored: null }),
     "started, quiz open": state({ attempts: [QUIZ_FAILED] }),
-    "started, (a) quiz passed": state({ attempts: [QUIZ_PASSED] }),
-    "started, (b) quiz closed": state({ attempts: [QUIZ_FAILED], closures: [QUIZ_CLOSED] }),
-    "started, (d) practice attempt": state({ attempts: [COMMAND_FAILED] }),
+    "started, quiz passed": state({ attempts: [QUIZ_PASSED] }),
+    "started, quiz closed": state({ attempts: [QUIZ_FAILED], closures: [QUIZ_CLOSED] }),
+    "started, a practice run": state({ attempts: [COMMAND_FAILED] }),
     passed: state({ stored: "completed" }),
     "not passed": state({ attempts: [QUIZ_FAILED], closures: [QUIZ_CLOSED], stored: "not-passed" }),
   };
@@ -69,13 +69,13 @@ describe("bareLessonTarget without an older tab", () => {
     ["TQP", "passed", "theory"],
     ["TQP", "not passed", "theory"],
     ["TQP", "started, quiz open", "quiz"],
-    ["TQP", "started, (a) quiz passed", "practice"],
-    ["TQP", "started, (b) quiz closed", "practice"],
-    ["TQP", "started, (d) practice attempt", "practice"],
-    ["TP", "started, (d) practice attempt", "practice"],
+    ["TQP", "started, quiz passed", "practice"],
+    ["TQP", "started, quiz closed", "practice"],
+    ["TQP", "started, a practice run", "quiz"],
+    ["TP", "started, a practice run", "practice"],
     ["TP", "not started", "theory"],
     ["TQ", "started, quiz open", "quiz"],
-    ["TQ", "started, (a) quiz passed", "theory"],
+    ["TQ", "started, quiz passed", "theory"],
     ["T", "no counted check", "theory"],
   ])("opens the %s lesson, %s, on %s", (shape, stateName, step) => {
     expect(target(shape, stateName)).toEqual({ step, query: "" });
@@ -114,8 +114,8 @@ describe("bareLessonTarget with an older tab", () => {
     ["TQP", { tab: "other" }],
     ["TQP", { tab: ["quiz", "quiz"] }],
   ])("falls to the derived step for the %s lesson's %o", (shape, params) => {
-    expect(target(shape, "started, (d) practice attempt", params)).toEqual(
-      target(shape, "started, (d) practice attempt"),
+    expect(target(shape, "started, a practice run", params)).toEqual(
+      target(shape, "started, a practice run"),
     );
   });
 

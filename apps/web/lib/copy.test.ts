@@ -25,8 +25,6 @@ import {
   mentorRemarksHeading,
   moduleUncountedLessonsNote,
   openQuizLabel,
-  practiceGatedReason,
-  practiceLoadErrorTitle,
   quizNextLabel,
   quizPreviousLabel,
   quizRetryLabel,
@@ -214,22 +212,10 @@ describe("lesson checks tab copy", () => {
       row: "Задание",
     },
     {
-      id: "U-copy-q5",
-      constant: "practiceGatedReason",
-      text: practiceGatedReason,
-      row: "Практика откроется, когда квиз будет пройден или закрыт",
-    },
-    {
       id: "U-copy-p1",
       constant: "openQuizLabel",
       text: openQuizLabel,
       row: "Открыть квиз",
-    },
-    {
-      id: "U-copy-p2",
-      constant: "practiceLoadErrorTitle",
-      text: practiceLoadErrorTitle,
-      row: "Не удалось загрузить практику",
     },
     {
       id: "U-copy-q6",

@@ -44,8 +44,8 @@ export interface QuizStepProps {
 // The quiz step's content below the step header (design/pages/lesson-quiz, proto.css `.quiz-step`):
 // the "Задание" block above question 1's view on a lesson with no practice step, the quiz in its
 // mode (A525-6), and, once a result block or the review shows, the step end's "Далее". It owns the
-// quiz session and publishes the quiz state to the page, so "Далее" and the rail's "Квиз" mark
-// follow a send at once.
+// quiz session and publishes the quiz state to the page, so the rail's "Квиз" mark follows a send
+// at once.
 export function QuizStep({
   quiz,
   userId,
@@ -112,9 +112,7 @@ export function QuizStep({
         ) : null}
         <QuizPanel title={quiz.title} session={session} mode={mode} rulesNote={rulesNote} />
       </div>
-      {isQuizResultShown(session, mode) ? (
-        <StepEndNav next={next} nextVariant={stepState?.nextVariant ?? "outline"} />
-      ) : null}
+      {isQuizResultShown(session, mode) ? <StepEndNav next={next} nextVariant="default" /> : null}
     </>
   );
 }

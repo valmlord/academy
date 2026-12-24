@@ -9,8 +9,6 @@ import {
   moduleLessonsHeading,
   moduleNavigationLabel,
   openCourseLabel,
-  openQuizLabel,
-  practiceGatedReason,
   quizNextLabel,
   quizPassedTitle,
   quizPreviousLabel,
@@ -52,8 +50,7 @@ import {
 } from "./terminal-page";
 
 // The lesson as steps (#531, design/flows/frame-and-steps.md): the bare URL's redirect, the step walk and its focus,
-// the practice gate, the environment on the practice step only, the ordinary quiz draft and the module's lessons
-// Sheet. Each test signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs
+// the environment on the practice step only, the ordinary quiz draft and the module's lessons Sheet. Each test signs up a fresh user, because the steps it walks send quizzes and start workspaces, so it runs
 // only on a disposable stack. The default viewport is 1280 wide, where the rail shows.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
@@ -357,7 +354,7 @@ test("S-notfound: the practice step of a quiz-only lesson is not found and offer
   ).toHaveAttribute("href", catalogPath(SEVEN_TWENTY_ID));
 });
 
-test("S-walk: Далее walks theory, quiz and practice, gated until the pass, with the h1 focused", async ({
+test("S-walk: Далее walks theory, quiz and practice with the quiz untouched, never disabled, with the h1 focused", async ({
   page,
 }) => {
   await signUpFresh(page);
@@ -367,15 +364,11 @@ test("S-walk: Далее walks theory, quiz and practice, gated until the pass, 
   await railNext(page).click();
 
   await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
-  await expect(railNext(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(railNext(page)).not.toHaveAttribute("href", /.*/);
-
-  const result = await passByUi(page);
-
   await expect(railNext(page)).not.toHaveAttribute("aria-disabled", /.*/);
   await expect(railNext(page)).toHaveAttribute("href", stepPath("practice"));
-  await expect(result, "the lifted Далее moves no focus").toBeFocused();
+
   await railNext(page).click();
+
   await expect(stepHeading(page, "practice", lesson.view.title)).toBeFocused();
 });
 
@@ -465,22 +458,6 @@ test("S-env: no environment on theory and quiz; the first practice entry after a
     timeout: ENVIRONMENT_START_TIMEOUT_MS,
   });
   await expectCreatedFromOpen(page);
-});
-
-test("S-gate: practice before a quiz pass shows the gate, and Открыть квиз lands on the quiz with the h1 focused", async ({
-  page,
-}) => {
-  await signUpFresh(page);
-  await page.goto(stepPath("practice"));
-  const openQuiz = page.getByRole("main").getByRole("link", { name: openQuizLabel, exact: true });
-
-  await expect(page.getByText(practiceGatedReason, { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: environmentRegionHeading })).toHaveCount(0);
-  await waitForHydration(openQuiz, "the gate hydrated before Открыть квиз");
-  await openQuiz.click();
-
-  await page.waitForURL(stepPath("quiz"));
-  await expect(stepHeading(page, "quiz", lesson.view.title)).toBeFocused();
 });
 
 test("S-crumb-practice: the lesson crumb on a running practice step lands on practice, h1 focused, and a restart completes", async ({

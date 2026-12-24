@@ -110,11 +110,6 @@ export interface CheckBarOptions {
    * disposed before or while its answer is taken; called after the view and status it caused.
    */
   onRetryOutcome(outcome: RetryReadOutcome): void;
-  /**
-   * A start refused `practice-locked` (ADR-0015 item 3): the page, not the bar, reacts to it, so it
-   * gets no status. Called after the idle view, unless the machine is disposed by then.
-   */
-  onPracticeLocked(): void;
 }
 
 // The server's retry (`STREAM_RETRY_MS`, lib/check-run/stream.ts, a server module), so the cycle
@@ -398,15 +393,6 @@ export class CheckBarMachine {
           this.#follow(answer.runningAttemptId, null);
           return;
         case "refused":
-          // ADR-0015 item 3: a locked practice is no empty run, so no refusal read follows, and
-          // no status is set. The idle view is still published, so the button leaves `starting`.
-          if (answer.reason === "practice-locked") {
-            this.#phase = "idle";
-            this.#publish(null);
-            if (this.#isDisposed) return;
-            this.#options.onPracticeLocked();
-            return;
-          }
           // checks.md B31 answers the press with the check-state read after the refusal, so the
           // phase stays starting until that read answers: no press, visibility read or reconnect
           // action comes in between.

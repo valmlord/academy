@@ -10,7 +10,6 @@ import { StepStateProvider } from "@/components/lesson-steps/step-state-context"
 import { QuizStep } from "@/components/quiz/quiz-step";
 import { TaskBlockBody } from "@/components/quiz/task-block";
 import { courseErrorTitle, stepTitle } from "@/lib/copy";
-import { isPracticeLocked } from "@/lib/lesson-steps/gate";
 import { loadStepPage } from "@/lib/lesson-steps/load";
 import { nextStepTarget } from "@/lib/lesson-steps/next-step";
 import { toStepRailView } from "@/lib/lesson-steps/rail-view";
@@ -33,9 +32,8 @@ class QuizStepWithoutQuizError extends Error {
 }
 
 // The quiz step (design/pages/lesson-quiz): the step header, on a lesson with no practice step the
-// "Задание" block, then the quiz in its mode. "Далее" is outline while the quiz is open and, on a
-// lesson with practice, gated while the ADR-0015 gate is closed; a check state that cannot be read
-// leaves it open (the gate fails open in the page wiring).
+// "Задание" block, then the quiz in its mode. "Далее" is the filled link whatever the quiz state:
+// the quiz stops nobody from moving on.
 export default async function QuizPage({ params }: QuizPageProps): Promise<ReactElement> {
   const { courseId, lessonId } = await params;
   const session = await requireSession(lessonStepPath(courseId, lessonId, "quiz"));
@@ -62,18 +60,13 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
     checkState: state,
   });
   const initial = await readLessonQuiz(tree.id, lesson.id);
-  const isNextOpen = initial !== null && initial.state !== "open";
-  const variant = isNextOpen ? "default" : "outline";
   return (
-    <StepStateProvider
-      initialQuizState={initial?.state ?? null}
-      isPracticeLocked={state !== null && isPracticeLocked(steps, state)}
-    >
+    <StepStateProvider initialQuizState={initial?.state ?? null}>
       <StepFrame
         rail={
           <StepRail
             next={next}
-            nextVariant={variant}
+            nextVariant="default"
             moduleLessons={<ModuleLessons rail={rail} listClassName="-mx-3" />}
           />
         }
@@ -91,7 +84,7 @@ export default async function QuizPage({ params }: QuizPageProps): Promise<React
           lesson={lesson}
           step="quiz"
           next={next}
-          nextVariant={variant}
+          nextVariant="default"
           moduleLessons={<ModuleLessons rail={rail} />}
         />
         <QuizStep

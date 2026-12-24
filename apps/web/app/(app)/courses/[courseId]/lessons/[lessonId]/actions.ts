@@ -17,12 +17,7 @@ import {
   type StartCheckResult,
 } from "@/lib/check-run/start-entry";
 import { getCourseById, getQuizFile } from "@/lib/course/server";
-import {
-  readAttempt,
-  readAttemptHistory,
-  readCheckState,
-  readPracticeLocked,
-} from "@/lib/progress/check-state";
+import { readAttempt, readAttemptHistory, readCheckState } from "@/lib/progress/check-state";
 import {
   readLessonStarted,
   recordLessonStarted as writeLessonStarted,
@@ -73,7 +68,6 @@ const environment = createEnvironmentActions({
   log: (line) => console.error(line),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   decideMaintenance: (key) => decideMaintenance(getDb(), getMaintenanceMarkers(), key),
-  readPracticeLocked: (target) => readPracticeLocked(getDb(), target),
   readDeletionStarted: (userId) => isAccountDeletionStarted(getDb(), userId),
 });
 

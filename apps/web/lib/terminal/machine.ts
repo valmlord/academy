@@ -38,8 +38,8 @@ import {
 //     timer armed for this `seq`; emit; call. `#attempt`, `current`, `renewal` and every connection timer are left as
 //     they are.
 // KP1 attached, snapshot, output, ack, resize, input, userInput, the renewal timer and its ticket (ticket or
-//     non-401 answer, practice-locked included), backoff timer, a try's ticket answered ticket or practice-locked,
-//     a try rejected: rows 1-31 and the two practice-locked branches unchanged (a reconnect under way goes on).
+//     non-401 answer), backoff timer, a try's ticket answered ticket, a try rejected: rows 1-31 unchanged (a
+//     reconnect under way goes on).
 // KP2 close with any code but 4000/4001/4002, attach timeout: rows 9, 17, 27, 29, 29a unchanged.
 // KP3 close 4001, close 4000: rows 7-8, 14-16, 23, 23a, 26, 28 unchanged (TO, SX at once).
 // KP4 ES entry (4002 on current or on the renewal socket, 4002 at a new socket's join, a try's ticket
@@ -136,11 +136,6 @@ export interface MachineOptions {
   onStatus: (status: TerminalStatus) => void;
   /** The check run that made the server refuse a restart or a reset (F11, checks.md B7). */
   onCheckRunning: (attemptId: string) => void;
-  /**
-   * A ticket refused `practice-locked` (ADR-0015 item 3; open, reconnect or renewal): the page, not
-   * the terminal, reacts to it, so the machine sets no status for it and arms no retry.
-   */
-  onPracticeLocked: () => void;
   /** `TERMINAL_RECONNECT_ATTEMPTS` (N). */
   reconnectAttempts: number;
   /** `ENVIRONMENT_START_SLOW_SECONDS` (Delta 2 section 2.1). */
@@ -506,9 +501,8 @@ export class TerminalMachine {
 
   /**
    * Every state change bumps `gen` (G1). G1 lists the rows that must; the remaining changes (rows 0a, 1, 6, 6a,
-   * 18, 21 and 27 to RU, 22, 24, 31, and a renewal refused `practice-locked` back to RU) leave no call in flight,
-   * so bumping them too drops nothing, and a call is always issued after its row's change, so it captures the new
-   * `gen`.
+   * 18, 21 and 27 to RU, 22, 24, 31) leave no call in flight, so bumping them too drops nothing, and a call is
+   * always issued after its row's change, so it captures the new `gen`.
    */
   #setState(next: StateId): void {
     const previous = this.#state;
@@ -952,11 +946,6 @@ export class TerminalMachine {
           this.#emit();
           return;
         }
-        // The state stays CO with the connecting status emitted above, and no timer is armed.
-        if (result.kind === "practice-locked") {
-          this.#options.onPracticeLocked();
-          return;
-        }
         if (result.kind === "unauthenticated") this.#enterSessionExpired();
         else if (result.kind === "stopped" || result.kind === "limits")
           this.#enterStopped(result.kind === "limits", false);
@@ -984,13 +973,6 @@ export class TerminalMachine {
           const entry = this.#openEntry(result.ticket, result.renewInMs);
           this.#renewal = entry;
           entry.attachTimer.arm(ATTACH_TIMEOUT_MS, () => this.#onAttachTimeout(entry));
-          return;
-        }
-        // The current socket keeps working until it closes. Back to RU with no emit and no retry
-        // timer; the callback goes last, since it may dispose the machine.
-        if (result.kind === "practice-locked") {
-          this.#setState("RU");
-          this.#options.onPracticeLocked();
           return;
         }
         // Row 20, else row 21.

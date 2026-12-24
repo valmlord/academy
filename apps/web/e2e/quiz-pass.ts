@@ -11,9 +11,8 @@ import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
 import { withDatabase } from "./fixtures";
 
 // A fresh user's first quiz send, through the app's own send on the server path rather than the quiz UI: no exam
-// screen is clicked, and the send's rules, record and lesson outcome are the ones a learner's send runs. A pass opens
-// the lesson's practice step (ADR-0015). It writes to the stack's database (DATABASE_URL), so only on a disposable
-// stack.
+// screen is clicked, and the send's rules, record and lesson outcome are the ones a learner's send runs. It writes to
+// the stack's database (DATABASE_URL), so only on a disposable stack.
 
 /** The first send of a fresh user did not come back with the view the caller sent it for. */
 export class QuizSendOutcomeError extends Error {

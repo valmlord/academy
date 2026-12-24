@@ -9,7 +9,6 @@ import {
   lessonPaneTabLabel,
   moduleNavigationLabel,
   openCourseLabel,
-  practiceGatedReason,
   prerequisiteNotePrefix,
   quizNextLabel,
   quizPassedTitle,
@@ -54,7 +53,7 @@ import { setTheme, storeTheme, type Theme } from "./theme";
 // shots, all light but the quiz step's failed state, which is also written dark (#608): the theory
 // step of lesson 01 and of lesson 02 with its prerequisite; the quiz step's question, failed and
 // review states on lesson 01, the exam screen of mock exam A and the course's last step (mock exam
-// B's quiz, "Открыть курс"); the practice step of lesson 01 gated, starting, running and, with
+// B's quiz, "Открыть курс"); the practice step of lesson 01 starting, running and, with
 // E2E_TERMINAL=1, after a check run. Full-page shots: the step pages scroll as a document. Not
 // shot: the quiz load error and the environment error, which need an unreadable quiz or a failing
 // service. Each test signs up a fresh user, because the states send answers and start workspaces,
@@ -337,10 +336,6 @@ for (const width of WIDTHS) {
     test.setTimeout(ENVIRONMENT_START_TIMEOUT_MS + CHECK_RUN_TIMEOUT_MS + 60_000);
     const practicePath = lessonStepPath(intro.courseId, intro.lessonId, "practice");
     await withFreshUser(browser, width, async (page, user) => {
-      await page.goto(practicePath);
-      await expect(page.getByText(practiceGatedReason, { exact: true })).toBeVisible();
-      await writeShot(page, "lesson-practice", "gated", width);
-
       await passQuiz(user.email, introLesson);
       await page.goto(practicePath);
       await inEnvironmentPane(page, width, () =>

@@ -3,7 +3,6 @@ import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import type { CourseTree, LessonNode, ModuleNode } from "@/lib/course/read";
 import {
   type CheckStateView,
-  hasPracticeAttemptIn,
   latestAttemptRecordIdOf,
   toCheckStateView,
 } from "@/lib/progress/check-state";
@@ -18,8 +17,8 @@ import {
 } from "./progress-facts";
 
 // In-memory lessons and courses for the lesson-steps rules, and check states built through the real
-// evaluation (evaluateLesson, the practice-attempt helper, toCheckStateView), so a test of the gate
-// runs the same filters as readCheckState does.
+// evaluation (evaluateLesson, toCheckStateView), so a test of the step rules runs the same filters
+// as readCheckState does.
 
 export const QUIZ_ID = "quiz";
 export const COMMAND_ID = "command";
@@ -101,7 +100,6 @@ export function stepCheckState(lesson: Lesson, spec: StateSpec = {}): CheckState
     evaluateLesson(facts),
     stored,
     null,
-    hasPracticeAttemptIn(facts.attempts),
     latestAttemptRecordIdOf(facts.attempts),
   );
 }
@@ -120,5 +118,3 @@ export const COMMAND_FAILED: AttemptSpec = {
 export const COMMAND_PASSED: AttemptSpec = {
   results: [{ checkId: COMMAND_ID, kind: "command", status: "passed" }],
 };
-/** `isRunAttempt` counts it as a run; ADR-0015 2(d) does not. */
-export const NO_CHECK_ATTEMPT: AttemptSpec = { results: [] };

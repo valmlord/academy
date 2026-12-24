@@ -1,6 +1,5 @@
 import type { CheckStateResult } from "../check-run/reads";
 import type { CheckStateView } from "../progress/check-state";
-import { isPracticeLocked } from "./gate";
 import { hasStep, type LessonStep, type StepSet } from "./steps";
 
 // design/flows/frame-and-steps.md "Which step the bare URL opens": the bare lesson URL resumes at a
@@ -61,14 +60,15 @@ function isQuizOpen(state: CheckStateView): boolean {
   return state.checks.some((check) => check.kind === "quiz" && !check.hasPassed && !check.isClosed);
 }
 
-// Rows 1-5 of the table. A null state is a lesson with no counted check; a failed or
+// Rows 1-5 of the table: a lesson in progress opens on its first step still open, so an open quiz
+// comes before the practice. A null state is a lesson with no counted check; a failed or
 // unauthenticated read opens theory (F37).
 function derivedStep(steps: StepSet, checkState: CheckStateResult | null): LessonStep {
   if (checkState === null || checkState.kind !== "state") return "theory";
   const state = checkState.state;
   if (state.outcome !== "in-progress") return "theory";
-  if (hasStep(steps, "practice") && !isPracticeLocked(steps, state)) return "practice";
   if (hasStep(steps, "quiz") && isQuizOpen(state)) return "quiz";
+  if (hasStep(steps, "practice")) return "practice";
   return "theory";
 }
 

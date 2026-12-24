@@ -8,13 +8,8 @@ import {
   readFixtureTree,
   VISIBLE_CHECK_TITLE,
 } from "@/test/course-fixture";
-import { BASE_TIME, commandCheck, lessonFacts, quizCheck } from "@/test/progress-facts";
-import {
-  hasPracticeAttemptIn,
-  latestAttemptRecordIdOf,
-  toAttemptView,
-  toCheckStateView,
-} from "./check-state";
+import { BASE_TIME } from "@/test/progress-facts";
+import { latestAttemptRecordIdOf, toAttemptView, toCheckStateView } from "./check-state";
 import { type AttemptFact, evaluateLesson, type LessonFacts, type ResultFact } from "./rules";
 import { SHIPPED_CHECK_KINDS } from "./shipped-kinds";
 
@@ -136,13 +131,12 @@ function viewsOf(lesson: Lesson): unknown[] {
   const attemptViews = facts.attempts.map((attempt) => toAttemptView(attempt, running, live));
   const runningView = attemptViews.find((view) => view.status === "running") ?? null;
   return [
-    toCheckStateView(lesson, empty, null, null, false, null),
+    toCheckStateView(lesson, empty, null, null, null),
     toCheckStateView(
       lesson,
       running,
       "in-progress",
       runningView,
-      hasPracticeAttemptIn(facts.attempts),
       latestAttemptRecordIdOf(facts.attempts),
     ),
     ...attemptViews,
@@ -174,36 +168,6 @@ describe("check-state views", () => {
 
     expect([...keys].filter((key) => FORBIDDEN_KEYS.has(key))).toEqual([]);
     expect(keys.has("title")).toBe(true);
-  });
-});
-
-describe("hasPracticeAttemptIn", () => {
-  const checks = [quizCheck("q"), commandCheck("c")];
-
-  it.each<[string, Parameters<typeof lessonFacts>[1], boolean]>([
-    [
-      "a quiz-only attempt",
-      [{ results: [{ checkId: "q", kind: "quiz", status: "failed" }] }],
-      false,
-    ],
-    ["an attempt with no included check", [{ results: [] }], false],
-    [
-      "a running attempt with a command check",
-      [{ status: "running", results: [], missing: [{ checkId: "c", checkKind: "command" }] }],
-      true,
-    ],
-    [
-      "an older finished command attempt behind a newer quiz-only one",
-      [
-        { results: [{ checkId: "c", kind: "command", status: "failed" }] },
-        { results: [{ checkId: "q", kind: "quiz", status: "passed" }] },
-      ],
-      true,
-    ],
-  ])("reads %s as %s", (_case, attempts, expected) => {
-    const facts = lessonFacts(checks, attempts);
-
-    expect(hasPracticeAttemptIn(facts.attempts)).toBe(expected);
   });
 });
 

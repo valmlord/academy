@@ -7,9 +7,6 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
-  openQuizLabel,
-  practiceGatedReason,
-  practiceLoadErrorTitle,
   stepTitle,
   taskTabLabel,
 } from "@/lib/copy";
@@ -121,40 +118,6 @@ function lessonRegion(): HTMLElement {
 }
 
 describe("the practice step page", () => {
-  it("shows only the gate and the link to the quiz step while the quiz is open and no practice run exists", async () => {
-    await useAttempts([]);
-
-    await renderPractice();
-
-    expect(within(lessonRegion()).getByRole("heading", { level: 1 })).toHaveTextContent(
-      stepTitle("practice", "Second lesson"),
-    );
-    expect(within(lessonRegion()).getByText(practiceGatedReason)).toBeInTheDocument();
-    expect(within(lessonRegion()).getByRole("link", { name: openQuizLabel })).toHaveAttribute(
-      "href",
-      `/courses/${FIXTURE_COURSE_ID}/lessons/second-lesson/quiz`,
-    );
-    expect(EnvironmentRegion).not.toHaveBeenCalled();
-    expect(CheckBarSlot).not.toHaveBeenCalled();
-    expect(screen.queryByRole("tablist", { name: lessonTabsLabel })).toBeNull();
-    expect(screen.queryByText("task text")).toBeNull();
-    expect(document.querySelectorAll("main")).toHaveLength(1);
-  });
-
-  it("shows the practice load error and no task, tabs, environment or check bar when the check state cannot be read", async () => {
-    vi.mocked(readFirstCheckState).mockResolvedValue({ kind: "failed" });
-
-    await renderPractice();
-
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(practiceLoadErrorTitle);
-    expect(document.title).toBe(practiceLoadErrorTitle);
-    expect(screen.queryByText("task text")).toBeNull();
-    expect(screen.queryByText(practiceGatedReason)).toBeNull();
-    expect(screen.queryByRole("tablist", { name: lessonTabsLabel })).toBeNull();
-    expect(EnvironmentRegion).not.toHaveBeenCalled();
-    expect(CheckBarSlot).not.toHaveBeenCalled();
-  });
-
   it("keeps the course error title when the course cannot be read", async () => {
     await renderPractice({}, BROKEN_COURSE_ID, "broken-lesson");
 
@@ -162,12 +125,14 @@ describe("the practice step page", () => {
     expect(document.title).toBe(courseErrorTitle);
   });
 
-  it("opens the working surface once the quiz is passed", async () => {
-    await useAttempts([QUIZ_PASSED_ATTEMPT]);
+  it.each<[string, AttemptSpec[]]>([
+    ["untouched", []],
+    ["passed", [QUIZ_PASSED_ATTEMPT]],
+  ])("opens the working surface with the quiz %s", async (_case, attempts) => {
+    await useAttempts(attempts);
 
     await renderPractice();
 
-    expect(screen.queryByText(practiceGatedReason)).toBeNull();
     const tabs = within(lessonRegion()).getByRole("tablist", { name: lessonTabsLabel });
     expect(
       within(tabs)

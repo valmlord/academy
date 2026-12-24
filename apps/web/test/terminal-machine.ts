@@ -131,7 +131,6 @@ export interface Harness {
   statuses: TerminalStatus[];
   sessionExpired: ReturnType<typeof vi.fn>;
   checkRunning: ReturnType<typeof vi.fn>;
-  practiceLocked: ReturnType<typeof vi.fn>;
   size: TerminalSize;
   lastSocket(): FakeSocket;
   lastOpen(): Deferred<OpenTerminalResult>;
@@ -158,7 +157,6 @@ export function harness(options: HarnessOptions = {}): Harness {
   const statuses: TerminalStatus[] = [];
   const sessionExpired = vi.fn();
   const checkRunning = vi.fn();
-  const practiceLocked = vi.fn();
   const size: TerminalSize = { cols: 120, rows: 40 };
   const next = <T>(queue: Deferred<T>[]): Promise<T> => {
     const deferred = new Deferred<T>();
@@ -195,7 +193,6 @@ export function harness(options: HarnessOptions = {}): Harness {
     onSessionExpired: sessionExpired,
     onStatus: (status) => statuses.push(status),
     onCheckRunning: checkRunning,
-    onPracticeLocked: practiceLocked,
     reconnectAttempts: options.reconnectAttempts ?? 5,
     startSlowSeconds: options.startSlowSeconds ?? 7,
   };
@@ -215,7 +212,6 @@ export function harness(options: HarnessOptions = {}): Harness {
     statuses,
     sessionExpired,
     checkRunning,
-    practiceLocked,
     size,
     lastSocket: () => last(sockets, "socket"),
     lastOpen: () => last(opens, "openTerminal call"),

@@ -42,8 +42,8 @@ export const ACTION_TIMEOUT_MS = 15_000;
  * The end text of a failing run. The same for a format error, which the untouched starter gives where python3 exists,
  * and for a counted failure, which every run gives where it does not; the ninth counted failure adds a note to it.
  * The counts are literals: the lesson counts its command check and its quiz, and the quiz is passed before the runs,
- * because the practice gate needs it (ADR-0015), so a failing run ends on one passed of two. The run budget and the
- * reference answers still rely on one run check, so another counted check has to turn these specs red.
+ * so a failing run ends on one passed of two. The run budget and the reference answers still rely on one run check,
+ * so another counted check has to turn these specs red.
  */
 export const FAILED_RUN_TEXT = checksPassedStatus(1, 2);
 
@@ -379,7 +379,7 @@ const UNKNOWN_LESSON_ID = "E2E_no_such_lesson";
 // `satisfies`, so a renamed result kind breaks typecheck rather than the e2e.
 const HARMLESS_ANSWER = { kind: "failed" } satisfies StartCheckResult;
 const CHECK_INTERVAL_MS = 100;
-// Consecutive checks with no action in flight before the page counts as settled, as in practice-locked.spec.ts.
+// Consecutive checks with no action in flight before the page counts as settled.
 const QUIET_TICKS = 5;
 
 export interface StartStub {

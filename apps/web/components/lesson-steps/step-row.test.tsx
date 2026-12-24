@@ -27,7 +27,7 @@ describe("StepRow", () => {
     ({ state, name }) => {
       let latest: StepState | null = null;
       render(
-        <StepStateProvider initialQuizState="open" isPracticeLocked={false}>
+        <StepStateProvider initialQuizState="open">
           <StateProbe
             onState={(value) => {
               latest = value;

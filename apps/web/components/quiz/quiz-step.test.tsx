@@ -104,7 +104,6 @@ interface StepOptions {
   initial?: QuizView | null;
   task?: ReactNode | null;
   renderId?: string;
-  isPracticeLocked?: boolean;
   lessonOutcome?: LessonOutcome | null;
   hasPractice?: boolean;
 }
@@ -115,7 +114,7 @@ interface Step {
   unmount(): void;
 }
 
-// Hands the test the provider's state: what "Далее" and the rail's quiz mark read.
+// Hands the test the provider's state: what the rail's quiz mark reads.
 function StateProbe({ onState }: { onState: (state: StepState | null) => void }): null {
   onState(useStepState());
   return null;
@@ -127,7 +126,6 @@ function renderStep({
   initial = OPEN_VIEW,
   task = null,
   renderId = newRenderId(),
-  isPracticeLocked = false,
   // A first visit to a lesson with practice: rules note row V4.
   lessonOutcome = "not-started",
   hasPractice = true,
@@ -142,10 +140,7 @@ function renderStep({
   };
   let latest: StepState | null = null;
   const page: ReactElement = (
-    <StepStateProvider
-      initialQuizState={initial?.state ?? null}
-      isPracticeLocked={isPracticeLocked}
-    >
+    <StepStateProvider initialQuizState={initial?.state ?? null}>
       <StateProbe
         onState={(state) => {
           latest = state;
@@ -292,23 +287,8 @@ describe("QuizStep ordinary mode", () => {
 
     await screen.findByText(quizPassedTitle);
     expect(step.state()?.quizState).toBe("passed");
-    expect(step.state()?.nextVariant).toBe("default");
     expect(screen.getByText("Explanation 2")).toBeInTheDocument();
     expect(stepEndNext()).toHaveAttribute("data-variant", "default");
-  });
-
-  it("QS-gate lifts the gated step end on a send that passes, focus staying on the result block", async () => {
-    const send = vi.fn<SendQuizAnswers>().mockResolvedValueOnce(answered(PASSED, ALL_RIGHT));
-    const step = renderStep({ send, isPracticeLocked: true });
-    expect(step.state()?.isNextGated).toBe(true);
-
-    await answerBothAndSend("Option A", "Option B");
-
-    const result = await screen.findByRole("group", { name: quizPassedTitle });
-    await waitFor(() => expect(result).toHaveFocus());
-    expect(step.state()?.isNextGated).toBe(false);
-    expect(stepEndNext()).toHaveAttribute("href", PRACTICE.href);
-    expect(result).toHaveFocus();
   });
 });
 

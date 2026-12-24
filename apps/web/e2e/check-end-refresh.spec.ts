@@ -114,7 +114,7 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   page,
 }) => {
   const user = await createConfirmedUser(page, await useOwnBucket(page));
-  // The practice gate (ADR-0015) needs the check-run lesson's quiz passed.
+  // The end text of the run below counts the check-run lesson's passed quiz.
   await passQuiz(user.email, checkRun);
   trackAttaches(page);
   const card = page.getByRole("region", { name: nextLessonHeading });

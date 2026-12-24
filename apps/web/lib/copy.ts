@@ -649,13 +649,8 @@ export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: s
 // The step links of the current lesson in "Уроки модуля".
 export const stepLinkLabels = STEP_TITLE_PREFIXES;
 export const stepNextLabel = "Далее";
-// ADR-0015, A525-4: the reason under a gated "Далее" on the quiz step, and the text of the
-// gated practice step with its link to the quiz step (design/pages/lesson-practice Copy "gate").
-export const practiceGatedReason = "Практика откроется, когда квиз будет пройден или закрыт";
+// The link from the practice step to the quiz step (design/pages/lesson-practice Copy).
 export const openQuizLabel = "Открыть квиз";
-// design/pages/lesson-practice/acceptance.md Copy "load error (gate unknown)": the `<title>` and h1 when the
-// practice step's gate cannot be read (AC8).
-export const practiceLoadErrorTitle = "Не удалось загрузить практику";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
 export const moduleLessonsHeading = "Уроки модуля";

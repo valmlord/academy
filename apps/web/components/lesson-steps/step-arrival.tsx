@@ -15,9 +15,8 @@ export interface StepArrivalProps {
 }
 
 // The arrival of a step change (frame-and-steps.md "Focus after a step change"): focus moves to the new step's h1.
-// A course-error retry or the practice gate's refresh that named the h1 claims the commit first, and then the retry
-// focus guard alone decides whether focus moves (ia.md R2, RG1), so a learner who moved focus away meanwhile keeps
-// their place.
+// A course-error retry that named the h1 claims the commit first, and then the retry focus guard alone decides
+// whether focus moves (ia.md R2, RG1), so a learner who moved focus away meanwhile keeps their place.
 export function StepArrival({ targetId, renderId }: StepArrivalProps): null {
   useEffect(() => {
     const retry = takeRetryFocusOutcome(targetId);

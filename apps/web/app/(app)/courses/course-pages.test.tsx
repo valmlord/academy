@@ -9,13 +9,15 @@ import {
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
-  practiceLoadErrorTitle,
   runChecksLabel,
+  stepNextLabel,
   stepTitle,
   taskTabLabel,
 } from "@/lib/copy";
 import { findLesson } from "@/lib/course/view";
 import type { CheckView } from "@/lib/progress/check-state";
+import { toQuizView } from "@/lib/quiz/view";
+import { quizViewData } from "@/lib/quiz/view-data";
 import { requireSession } from "@/lib/session";
 import type { SessionData } from "@/lib/session-reader";
 import { idleState, stateResult } from "@/test/check-bar-machine";
@@ -30,10 +32,12 @@ import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-f
 import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
+import { quizCheckOf, quizOf } from "@/test/quiz-fixtures";
 import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
 import PracticePage from "./[courseId]/lessons/[lessonId]/practice/page";
+import QuizPage from "./[courseId]/lessons/[lessonId]/quiz/page";
 import TheoryPage from "./[courseId]/lessons/[lessonId]/theory/page";
 
 // The catalog, the bare lesson URL and the lesson's step pages over a two-course fixture root, through the real
@@ -71,6 +75,7 @@ vi.mock("@/components/lesson/lesson-text", async (importOriginal) => ({
 }));
 // Its server actions reach the auth and workspace clients; the fixture's lesson under test has no workspace.
 vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegion: () => null }));
+vi.mock("@/components/lesson-steps/step-idle-watch", () => ({ StepIdleWatch: () => null }));
 // The same for the check bar, whose server part reads the check state through those actions.
 vi.mock("@/components/check-bar/check-bar-slot", () => ({
   CheckBarSlot: vi.fn(() => null),
@@ -99,6 +104,17 @@ vi.mock("@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions", async () =>
     readLessonAttemptHistory: (courseId: unknown, lessonId: unknown) =>
       reads.readAttemptHistory(getSession, courseId, lessonId),
     startLessonCheck: vi.fn(),
+    sendQuizAnswers: vi.fn(),
+    readLessonQuiz: vi.fn(async () =>
+      toQuizView(
+        quizViewData(
+          quizOf([{ correct: ["a"] }]),
+          quizCheckOf(),
+          { failedCount: 0, hasPassed: false, isClosed: false },
+          null,
+        ),
+      ),
+    ),
   };
 });
 vi.mock("../actions", () => ({ signOutAction: vi.fn() }));
@@ -365,6 +381,29 @@ describe("the theory step's breadcrumb", () => {
   });
 });
 
+describe("the quiz step's Далее", () => {
+  it("is the enabled filled link to the practice in every copy with the quiz untouched", async () => {
+    render(
+      await QuizPage({
+        params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: SECOND_LESSON_ID }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    const links = screen.getAllByRole("link", { name: stepNextLabel });
+    // The step header's copy and the rail's; the step end shows none before a result.
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute(
+        "href",
+        `/courses/${FIXTURE_COURSE_ID}/lessons/${SECOND_LESSON_ID}/practice`,
+      );
+      expect(link).toHaveAttribute("data-variant", "default");
+      expect(link).not.toHaveAttribute("aria-disabled");
+    }
+  });
+});
+
 describe("the practice step's tabs", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
@@ -400,13 +439,12 @@ describe("the practice step's tabs", () => {
     };
   }
 
-  // A practice attempt opens the ADR-0015 gate, so these rows reach the tabs.
-  function openPracticeState(checks: CheckView[] = []): CheckStateResult {
-    return stateResult({ ...idleState(), checks, hasPracticeAttempt: true });
+  function practiceState(checks: CheckView[] = []): CheckStateResult {
+    return stateResult({ ...idleState(), checks });
   }
 
   it("PG2 opens the checks tab and its heading from ?tab=checks (AC4)", async () => {
-    vi.mocked(readFirstCheckState).mockResolvedValueOnce(openPracticeState());
+    vi.mocked(readFirstCheckState).mockResolvedValueOnce(practiceState());
 
     await openPractice(SECOND_LESSON_ID, "checks");
 
@@ -440,7 +478,7 @@ describe("the practice step's tabs", () => {
       isInNextRun: true,
       latestResult: null,
     };
-    const initial = openPracticeState([check]);
+    const initial = practiceState([check]);
     vi.mocked(readFirstCheckState).mockClear();
     vi.mocked(readFirstCheckState).mockResolvedValueOnce(initial);
 
@@ -459,7 +497,7 @@ describe("the practice step's tabs", () => {
     );
   });
 
-  it("PG5 shows the practice load error with no lesson text and no run button when the check-state query of a lesson with a quiz throws", async () => {
+  it("PG5 keeps the tabs and shows the load error of the check bar when the check-state query of a lesson with a quiz throws", async () => {
     const slot = await vi.importActual<typeof import("@/components/check-bar/check-bar-slot")>(
       "@/components/check-bar/check-bar-slot",
     );
@@ -469,8 +507,14 @@ describe("the practice step's tabs", () => {
     await openPractice(SECOND_LESSON_ID, "task");
 
     expect(failingQuery).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(practiceLoadErrorTitle);
-    expect(screen.queryByText("task text")).toBeNull();
-    expect(screen.queryByRole("button", { name: runChecksLabel })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      stepTitle("practice", "Second lesson"),
+    );
+    expect(lessonTabs()).toEqual({
+      names: [taskTabLabel, checksTabLabel],
+      selected: taskTabLabel,
+    });
+    expect(screen.getByText("task text")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: runChecksLabel })).toBeInTheDocument();
   });
 });

@@ -7,10 +7,6 @@ import {
   LessonLayoutContext,
   type LessonLayoutContextValue,
 } from "@/components/lesson/lesson-layout-context";
-import {
-  PracticeGateRefreshContext,
-  type PracticeGateRefreshValue,
-} from "@/components/lesson/practice-gate-refresh";
 import type { CheckBarActions, CheckBarMachine, CheckBarOptions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { isNothingToRun } from "@/lib/check-bar/status-line";
@@ -159,12 +155,10 @@ function renderBar({
   isStrict = false,
   readId = freshReadId(),
   refreshPage = vi.fn<() => void>(),
-  gate = null,
   withNotifications = false,
 }: Omit<Partial<BarProps>, "refreshPage"> & {
   refreshPage?: Mock<() => void>;
   isStrict?: boolean;
-  gate?: PracticeGateRefreshValue | null;
   withNotifications?: boolean;
 } = {}): Bar {
   const reads: Deferred<CheckStateResult>[] = [];
@@ -186,19 +180,17 @@ function renderBar({
   };
   const tree = (props: BarProps): ReactElement => {
     const bar = (
-      <PracticeGateRefreshContext value={gate}>
-        <LessonLayoutContext value={props.layout}>
-          <CheckBarPanel
-            actions={actions}
-            openStream={openStream}
-            initial={props.initial}
-            readId={props.readId}
-            gapMs={GAP_MS}
-            reconnectAttempts={RECONNECT_ATTEMPTS}
-            refreshPage={props.refreshPage}
-          />
-        </LessonLayoutContext>
-      </PracticeGateRefreshContext>
+      <LessonLayoutContext value={props.layout}>
+        <CheckBarPanel
+          actions={actions}
+          openStream={openStream}
+          initial={props.initial}
+          readId={props.readId}
+          gapMs={GAP_MS}
+          reconnectAttempts={RECONNECT_ATTEMPTS}
+          refreshPage={props.refreshPage}
+        />
+      </LessonLayoutContext>
     );
     const page = withNotifications ? (
       <>
@@ -1149,34 +1141,6 @@ describe("CheckBarPanel", () => {
 
     expect(observer.takeRecords()).toEqual([]);
     expect(alertTitle().textContent).toBe(sessionExpiredMessage);
-  });
-});
-
-describe("CheckBarPanel practice gate refresh", () => {
-  it("CB49 asks the page for the gate refresh on a start refused practice-locked, sets no text and takes the next press", async () => {
-    const gate = { request: vi.fn(), isPending: false };
-    const bar = renderBar({ gate });
-    letTextLand();
-    const textBefore = statusText();
-
-    fireEvent.click(runButton());
-    await answer(bar.starts, { kind: "refused", reason: "practice-locked" });
-    letTextLand();
-
-    expect(gate.request).toHaveBeenCalledTimes(1);
-    expect(statusText()).toBe(textBefore);
-    expect(runButton()).not.toHaveAttribute("aria-disabled");
-    fireEvent.click(runButton());
-    expect(bar.starts).toHaveLength(2);
-  });
-
-  it("CB50 ignores a press while the gate refresh is pending, with no disabled look", () => {
-    const bar = renderBar({ gate: { request: vi.fn(), isPending: true } });
-
-    fireEvent.click(runButton());
-
-    expect(bar.starts).toHaveLength(0);
-    expect(runButton()).not.toHaveAttribute("aria-disabled");
   });
 });
 

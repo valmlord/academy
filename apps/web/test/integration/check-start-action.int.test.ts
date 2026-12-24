@@ -55,8 +55,8 @@ const COMMAND_LESSON: Lesson = {
   ...readyLesson("command-lesson", [commandCheck("a"), commandCheck("b")]),
   workspace: WORKSPACE,
 };
-// A quiz and a workspace: practice is locked until the quiz passes or closes (ADR-0015), and once
-// it has, no check is in the next run, because a quiz is counted but never in a run (#36).
+// A quiz and a workspace: no check is in the next run, because a quiz is counted but never in a
+// run (#36).
 const QUIZ_LESSON: Lesson = {
   ...readyLesson("quiz-lesson", [quizCheck("q")]),
   workspace: WORKSPACE,
@@ -274,20 +274,6 @@ describe("createCheckStartAction: a start that reaches startCheckRun", () => {
     } finally {
       gateA.open();
     }
-  });
-
-  it("I-act-locked passes the practice-locked refusal through, writes no attempt and launches nothing", async () => {
-    const db = await fresh();
-    await seedUser(db.db, USER_ID);
-    const h = harness(db, {});
-
-    const answer = await h.startCheck(sessionOf(USER_ID), COURSE_ID, "quiz-lesson");
-
-    expect(answer).toEqual({ kind: "refused", reason: "practice-locked" });
-    expect(await db.rows(ATTEMPTS)).toEqual([]);
-    expect(h.launches).toEqual([]);
-    expect(h.lines).toEqual([]);
-    expectNoSecret(h);
   });
 
   it("I-act-refused passes the refusal of a run with no check through and launches nothing", async () => {

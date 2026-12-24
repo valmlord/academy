@@ -71,7 +71,6 @@ describe("I-revoked", () => {
       log: () => {},
       sleep: NO_SLEEP,
       decideMaintenance: PROCEED_GUARD,
-      readPracticeLocked: async () => false,
       readDeletionStarted: async () => false,
     });
 

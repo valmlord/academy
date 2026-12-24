@@ -918,8 +918,8 @@ test.describe("NV5 a press of a link to / while the dashboard is shown", () => {
     await waitForHydration(brandLink(page), "brand link hydrated before the skip link");
     // A Back to a null-state entry is the one Back Next answers with a request (NullStateTraversal's replace); a
     // Back to an entry with Next's state is read from its cache, and is held only after something cleared that
-    // cache in the document: a router refresh (a quiz send, a check run's end, RetryButton, the practice gate
-    // refresh) or a server action that revalidates. This test makes none of them.
+    // cache in the document: a router refresh (a quiz send, a check run's end, RetryButton) or a server action that
+    // revalidates. This test makes none of them.
     await pressSkipLink(page);
     await brandLink(page).click();
     await expect(card).toBeVisible();

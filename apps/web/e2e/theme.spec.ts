@@ -51,8 +51,7 @@ test.describe("OS dark", () => {
   test("T5 the terminal frame is dark with the page light and with the page dark, and html follows the stored choice", async ({
     page,
   }) => {
-    // The practice step holds [data-terminal-frame]; a lesson with no quiz, so the seeded user's unsent quizzes
-    // leave it open (ADR-0015).
+    // The practice step holds [data-terminal-frame].
     await openHydrated(page, pathOf(await firstPracticeLesson()));
     const html = page.locator("html");
     const frame = page.locator("[data-terminal-frame]");

@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type CourseLookup, readCourseById } from "@/lib/course/courses";
 import { CourseRootReadError } from "@/lib/course/errors";
 import type { StartedLesson } from "@/lib/progress/lesson-started";
-import type { OutcomeTarget } from "@/lib/progress/outcome-writer";
 import type { SessionData } from "@/lib/session-reader";
 import type { TicketRequest } from "@/lib/terminal/mint";
 import {
@@ -106,7 +105,6 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
     started.push(lesson);
   });
   const log = vi.fn((_line: string) => {});
-  const readPracticeLocked = vi.fn(async (_target: OutcomeTarget) => false);
   const readDeletionStarted = vi.fn(async (_userId: string) => false);
   const actions = createEnvironmentActions({
     getCourseById,
@@ -118,7 +116,6 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
     log,
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
-    readPracticeLocked,
     readDeletionStarted,
   });
   return {
@@ -128,7 +125,6 @@ function setup(answer: WorkspaceAnswer, getCourseById = fixtureCourseById) {
     started,
     recordStarted,
     log,
-    readPracticeLocked,
     readDeletionStarted,
   };
 }
@@ -250,20 +246,6 @@ describe("environment actions", () => {
 
     expect(result).toEqual(expected);
     expect(calls.map((call) => call.method)).toEqual(["ensure"]);
-  });
-
-  it("starts the environment while practice is locked and never reads the gate (ADR-0015 item 3)", async () => {
-    const { actions, calls, readPracticeLocked } = setup({
-      kind: "workspace",
-      workspace: workspace({ outcome: "started" }),
-    });
-    readPracticeLocked.mockResolvedValue(true);
-
-    const result = await actions.startEnvironment(session("user_a"), FIXTURE_COURSE_ID, LESSON);
-
-    expect(result).toEqual({ kind: "running", outcome: "started", isVolumeRecreated: false });
-    expect(calls.map((call) => call.method)).toEqual(["ensure"]);
-    expect(readPracticeLocked).not.toHaveBeenCalled();
   });
 
   it("startEnvironment answers failed and sends no PUT W while the account deletion has started", async () => {
@@ -410,7 +392,6 @@ function scripted(script: Script, getCourseById = fixtureCourseById) {
       guards.push(key);
       return script.guard === undefined ? PROCEED_GUARD() : script.guard(key);
     },
-    readPracticeLocked: async () => false,
     readDeletionStarted: async () => script.isDeletionStarted ?? false,
   });
   return { actions, order, reads, guards, lines, sleeps };
@@ -864,10 +845,6 @@ function recordingActions() {
       sideEffects.push("decideMaintenance");
       throw new UnexpectedGuardCallError();
     },
-    readPracticeLocked: async () => {
-      sideEffects.push("readPracticeLocked");
-      return false;
-    },
     readDeletionStarted: async () => {
       sideEffects.push("readDeletionStarted");
       return false;
@@ -933,7 +910,6 @@ function keyStatusActions(client: WorkspaceClient) {
     log: () => {},
     sleep: NO_SLEEP,
     decideMaintenance: PROCEED_GUARD,
-    readPracticeLocked: async () => false,
     readDeletionStarted: async () => false,
   });
   return { actions, getCourseById };
@@ -1013,7 +989,6 @@ function markedActions(markers: MaintenanceMarkers, overrides: Partial<Workspace
     log: () => {},
     sleep: NO_SLEEP,
     decideMaintenance: async (key) => ({ kind: "proceed", release: markers.begin(key) }),
-    readPracticeLocked: async () => false,
     readDeletionStarted: async () => false,
   });
   return { actions, marks };

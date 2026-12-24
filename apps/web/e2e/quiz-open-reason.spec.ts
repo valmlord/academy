@@ -74,7 +74,7 @@ type SeedVariant = "passed" | "in-progress";
 
 /**
  * Enrolls the user and stores the lesson as `variant` with the run check closed, in one transaction. The in-progress
- * variant also stores a failed run that included the run check, which opens the practice step (ADR-0015 2(d)).
+ * variant also stores a failed run that included the run check.
  */
 async function seedQuizOpen(email: string, variant: SeedVariant): Promise<void> {
   const { courseId, id: lessonId } = lesson.view;
