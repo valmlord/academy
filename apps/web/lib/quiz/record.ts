@@ -7,11 +7,11 @@ import type { QuizWrite } from "./decide";
 import type { QuizAnswers } from "./grade";
 import type { OpenQuizAttempt, StoredQuizRecord } from "./ordinary-view-data";
 
-// The stored forms of a quiz. A finished attempt, an exam's send or the last question of an ordinary quiz:
-// one finished attempts row whose only included check is the quiz, and one check_results row for it
-// (ADR-0007 as amended by #36, item 2, and #782). The open attempt of an ordinary quiz: one
-// quiz_open_attempts row, deleted when it finishes. `message` stays NULL: it reaches
-// the browser as the result's details (lib/progress/check-state.ts), and a quiz has no grader message.
+// The stored forms of a quiz. A finished attempt, an exam's send or the last question of an ordinary
+// quiz: one finished attempts row whose only included check is the quiz, and one check_results row for
+// it (ADR-0007 as amended by #36, item 2, and #782). The open attempt of an ordinary quiz: one
+// quiz_open_attempts row, deleted when it finishes. `message` stays NULL: it reaches the browser as the
+// result's details (lib/progress/check-state.ts), and a quiz has no grader message.
 
 const StoredAnswers = z.record(z.string(), z.array(z.string()));
 

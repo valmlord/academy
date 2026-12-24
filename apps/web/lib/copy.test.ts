@@ -239,8 +239,6 @@ describe("lesson checks tab copy", () => {
   });
 });
 
-// The expected strings are design/flows/ia.md's row "dashboard, mentor remarks (F39, #102)", which the Copy rows of
-// design/pages/dashboard/acceptance.md repeat (#741).
 // The expected strings are the rows of design/pages/lesson-quiz/acceptance.md "Copy" and of
 // design/flows/quiz.md "Ordinary mode (#525)".
 describe("ordinary quiz copy", () => {
@@ -270,6 +268,8 @@ describe("ordinary quiz copy", () => {
   });
 });
 
+// The expected strings are design/flows/ia.md's row "dashboard, mentor remarks (F39, #102)", which the Copy rows of
+// design/pages/dashboard/acceptance.md repeat (#741).
 describe("dashboard mentor remarks copy", () => {
   it.each([
     {

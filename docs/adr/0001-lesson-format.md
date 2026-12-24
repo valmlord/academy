@@ -11,9 +11,9 @@
   with the same values; no format change); 2026-12-17, #36 (Decision 6: quiz file shape); 2026-12-22,
   #354 (Decision 6: the quiz key format in ready lessons; Decision 8: the bug-hunt cap holds at every
   status, wording only); 2026-12-24, #782 (Decision 8: for quizzes of at most 12 questions the limit
-  has no effect and the verdict of one question shows before the first pass; accepted 2026-12-24;
-  no format change).
-  Status stays Proposed until Stepan accepts.
+  has no effect and the verdict of one question shows before the first pass; no format change).
+  Stepan accepted the #782 amendment on 2026-12-24. The ADR itself and its other open amendments stay
+  Proposed until he accepts them.
 
 ## Context
 The methodologists produce lessons; the platform displays and checks them. If the format is not

@@ -14,8 +14,8 @@ import { evaluateQuiz, openQuizRequest, type QuizDeps, QuizId, QuizOptionIds } f
 import type { QuizViewData } from "./view-data";
 
 // The whole send of an exam (#36 design 5.3); an ordinary quiz is checked question by question
-// (check-question.ts). Every check that can refuse runs before the first write: the body and
-// the answers outside any transaction, the stale, replayed and closed cases under the lesson lock with
+// (check-question.ts). Every check that can refuse runs before the first write: the body and the
+// answers outside any transaction, the stale, replayed and closed cases under the lesson lock with
 // nothing written yet. Only then the progress row, the record and the lesson outcome, in one READ
 // COMMITTED transaction, so a failure anywhere rolls all of them back.
 

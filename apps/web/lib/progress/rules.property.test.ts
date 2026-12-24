@@ -20,9 +20,9 @@ import {
 } from "./rules";
 import type { CheckKind } from "./shipped-kinds";
 
-// Properties P1-P12 of the #101 design (4.4) and P13 of #782 over arbitrary lessons and stored facts: checks of every
-// kind with optional limits, result sequences with format errors, errors, timeouts, passes, kind
-// changes and missing rows, closures of any kind, a running last attempt, and a shipped
+// Properties P1-P12 of the #101 design (4.4) and P13 of #782 over arbitrary lessons and stored facts:
+// checks of every kind with optional limits, result sequences with format errors, errors, timeouts,
+// passes, kind changes and missing rows, closures of any kind, a running last attempt, and a shipped
 // token-spending check that has passed.
 
 const KINDS: readonly CheckKind[] = ["quiz", "command", "rubric", "hidden-task", "bug-hunt"];
