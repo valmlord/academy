@@ -1,10 +1,8 @@
 import { checkFailureFields } from "../check-run/reads";
-import { loadLessonFacts } from "../progress/facts";
-import { evaluateLesson } from "../progress/rules";
 import { SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import { isServiceUserId, type ReadSession } from "../workspace/environment";
 import { readNewestQuizRecord } from "./record";
-import { findQuizTarget, QuizCheckNotEvaluatedError, type QuizSendDeps } from "./send";
+import { evaluateQuiz, findQuizTarget, type QuizDeps } from "./request";
 import { type QuizViewData, quizViewData } from "./view-data";
 
 // The quiz as the lesson page shows it on load (#36 design 6.0): the quiz file, the quiz check's state and
@@ -18,7 +16,7 @@ export type ReadQuizView = (
   lessonId: unknown,
 ) => Promise<QuizReadResult>;
 
-export function createQuizRead(deps: QuizSendDeps): ReadQuizView {
+export function createQuizRead(deps: QuizDeps): ReadQuizView {
   const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
   return async (readSession, courseId, lessonId) => {
     try {
@@ -31,16 +29,7 @@ export function createQuizRead(deps: QuizSendDeps): ReadQuizView {
       const quiz = await deps.getQuizFile(lessonDir);
       const key = { userId: target.userId, courseId: target.courseId, lessonId: target.lesson.id };
       const view = await deps.db().transaction(async (tx) => {
-        const facts = await loadLessonFacts(tx, key);
-        const evaluation = evaluateLesson({
-          checks: target.lesson.checks,
-          shippedKinds,
-          // Only feeds derivedOutcome, which the view does not read.
-          hasProgressRow: true,
-          ...facts,
-        });
-        const progress = evaluation.checks.find((candidate) => candidate.checkId === check.id);
-        if (progress === undefined) throw new QuizCheckNotEvaluatedError(check.id);
+        const { progress } = await evaluateQuiz(tx, { target, check, key }, shippedKinds);
         return quizViewData(quiz, check, progress, await readNewestQuizRecord(tx, key, check.id));
       });
       return { kind: "view", view };
