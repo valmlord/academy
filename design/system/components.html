@@ -519,7 +519,7 @@
     <dialog class="dialog" data-size="lg" id="g-theory-dialog" aria-labelledby="g-theory-title" lang="ru">
       <div class="dialog-header"><h2 class="dialog-title" id="g-theory-title" tabindex="-1" autofocus>Теория: Устройство агента: цикл, харнесс, инструменты, MCP</h2></div>
       <p class="dialog-link"><a href="#g-theory">Открыть страницу теории</a></p>
-      <div class="dialog-notice" data-live-key="theory-notice" role="status" aria-live="polite"></div>
+      <div class="dialog-notice" data-live-key="theory-notice"></div>
       <div class="dialog-text" tabindex="0" role="group" aria-labelledby="g-theory-title">
         <div class="prose">
           <h3>Цикл агента</h3>
@@ -529,7 +529,7 @@
       </div>
       <button class="button dialog-close" type="button" data-variant="ghost" data-size="icon-sm" aria-label="Закрыть" data-dialog-close><i data-icon="x"></i></button>
     </dialog>
-    <p class="gallery-note">Opened by the rail row "Теория" on quiz and practice. Focus on the heading; the text is a Tab stop. The idle warning goes into .dialog-notice; a text load error is an Alert in place of .prose.</p>
+    <p class="gallery-note">Opened by the rail row "Теория" on quiz and practice. Focus on the heading; the text is a Tab stop. .dialog-notice shows a copy of the idle warning with no live role, because the page's own container announces it; a text load error is an Alert in place of .prose.</p>
   </div>
 
   <!-- #764: a whole theory step page. On the page the h4 below is h1.step-title, the first child of .app is the skip
@@ -713,7 +713,7 @@
       </div>
       </div>
     </div></div>
-    <p class="gallery-note">Choose an answer and press "Проверить": the options lock, the chosen ones are marked, and the button carries the verdict and goes on. "Пройти заново" is always active, mid-attempt and after a pass: data-goto-state="question" with data-focus on the first question's heading. "Далее" is always open. Exam mode has the same rail; its "Пройти заново" acts only after a failed send that does not close the quiz. Otherwise it is disabled in .rail-reason, below, with "Доступно после отправки ответов", "Квиз пройден" or "Квиз закрыт: попытки исчерпаны".</p>
+    <p class="gallery-note">Choose an answer and press "Проверить": the options lock and the button carries the verdict and goes on. The chosen options are marked, except after a wrong answer to a question with several right options: a mark per option would give away the key. "Пройти заново" is always active, mid-attempt and after a pass: data-goto-state="question" with data-focus on the first question's heading. "Далее" is always open. Exam mode has the same rail; its "Пройти заново" acts only after a failed send that does not close the quiz. Otherwise it is disabled in .rail-reason, below, with "Доступно после отправки ответов", "Квиз пройден" or "Квиз закрыт: попытки исчерпаны".</p>
     <div class="demo-narrow" lang="ru">
       <div class="rail-reason">
         <button class="button" type="button" data-variant="outline" data-size="sm" aria-disabled="true" aria-describedby="g-restart-off-reason">Пройти заново</button>

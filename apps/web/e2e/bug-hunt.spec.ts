@@ -1,13 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { checkStatusWords, openResultsLabel } from "../lib/copy";
+import { checkStatusWords } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { passRunDecision } from "../lib/pass-run-gate";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
   CHECK_RUN_TIMEOUT_MS,
-  checkRegion,
   hasWorkspacePython3,
   runButton,
   waitUntilRunnable,
@@ -109,8 +108,8 @@ test("E-bughunt-pass: the reference findings pass the bug-hunt row", async ({ pa
   await expect(runButton(page)).not.toHaveAttribute("aria-disabled", "true", {
     timeout: RUN_END_TIMEOUT_MS,
   });
-  // No status-line assertion: the untouched starter plan.md fails the lesson's command check in the same run.
-  await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
+  // The start opened the output tab, which lists the rows. No status-line assertion: the untouched starter plan.md
+  // fails the lesson's command check in the same run.
   const row = page.locator("[data-check-row]", { hasText: checkTitle });
   await expect(row).toContainText(checkStatusWords.passed);
 });

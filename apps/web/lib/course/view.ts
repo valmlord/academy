@@ -1,6 +1,7 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
 import { type StepDots, stepDots } from "../lesson-steps/step-dots";
 import type { CheckMarksRead } from "../progress/check-marks";
+import type { CourseActivity } from "../progress/course-activity";
 import { countedCheckCount, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
@@ -393,19 +394,22 @@ export function toCourseProgram(
 
 /**
  * `closedExamDirs` is closedExams' answer over the readable courses. A course that cannot be read keeps its group and is
- * skipped by the cards; only when every listed course fails is the page the course error.
+ * skipped by the cards; only when every listed course fails is the page the course error. The cards take the courses by
+ * the newest `activity`, or in list order while progress cannot be read; the groups always keep list order.
  */
 export function toDashboardHome(
   reads: readonly ListedCourseRead[],
   progress: ProgressRead,
   marks: CheckMarksRead,
   closedExamDirs: ReadonlySet<string>,
+  activity: CourseActivity = new Map(),
   shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
 ): DashboardHomeView {
   const trees = reads.flatMap((read) => (read.kind === "course" ? [read.tree] : []));
   if (reads.length > 0 && trees.length === 0) return { kind: "course-error" };
   if (!trees.some(hasVisibleLesson)) return { kind: "no-lessons" };
-  const card = cardOf(trees, progress, shippedKinds);
+  const cardTrees = progress.kind === "read" ? byNewestActivity(trees, activity) : trees;
+  const card = cardOf(cardTrees, progress, shippedKinds);
   const cardTree = trees.find((tree) => tree.id === card?.courseId);
   return {
     kind: "course",
@@ -433,8 +437,14 @@ export function toDashboardHome(
   };
 }
 
+/** Newest activity first; equal or unknown times keep list order. */
+function byNewestActivity(trees: readonly CourseTree[], activity: CourseActivity): CourseTree[] {
+  const timeOf = (tree: CourseTree): number => activity.get(tree.id)?.getTime() ?? 0;
+  return [...trees].sort((a, b) => timeOf(b) - timeOf(a));
+}
+
 /**
- * Card 1's course is the first readable one in list order with a next lesson. With none, the end Card names the first
+ * Card 1's course is the first in the order it is given with a next lesson. With none, the end Card names the first
  * course that counts a lesson. While progress cannot be read every lesson counts as not started, so the Card shows
  * the first counted lesson of the first course that has one.
  */

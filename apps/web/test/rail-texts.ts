@@ -16,8 +16,11 @@ export function railTexts(): { header: string; rail: string } {
     if (text == null) throw new NoRailControlsError(name);
     return text;
   };
-  return {
-    header: textIn(screen.getByRole("main"), "main"),
-    rail: textIn(screen.getByRole("navigation", { name: moduleNavigationLabel }), "the rail"),
-  };
+  const main = screen.getByRole("main");
+  // The practice step's row in main is a navigation of the same name.
+  const rail = screen
+    .getAllByRole("navigation", { name: moduleNavigationLabel })
+    .find((navigation) => !main.contains(navigation));
+  if (rail === undefined) throw new NoRailControlsError("the rail");
+  return { header: textIn(main, "main"), rail: textIn(rail, "the rail") };
 }

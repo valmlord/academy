@@ -5,8 +5,9 @@ on the lesson page, not on a route of its own, because it is one of the lesson's
 belongs next to the other check results, and leaving the route would drop the terminal session view.
 Sources: #36 (render quiz.yaml, server scoring; its "explanations after submission" is narrowed by the
 course rule, see "Requirements for #36"), quiz.yaml format
-(`questions[] {id, type: single | multiple, prompt, options[], correct[], explanation}`), task.md
-"Попытки и подсказки" in every quiz lesson ("Квиз: не больше 3 попыток", 13 lessons), #70 and Stepan's
+(`questions[] {id, type: single | multiple, prompt, options[], correct[], explanation}`), the section
+"Попытки" or "Попытки и подсказки" of `task.md` in all 52 quiz lessons ("число попыток не ограничено" in the 50
+ordinary ones, "Попыток не больше 3." in the two mock exams), #70 and Stepan's
 decisions for it (P1-P11 below). Prototype: new states of `design/pages/lesson/prototype.html` (P1).
 Nothing of this flow is shown before #36 ships (rule R6 in `ia.md`; every member: "Release scope" below).
 #517 (exam screen: one question per view, navigator, flag, pre-send summary, timer, review list) changes only
@@ -45,8 +46,9 @@ heading that has no "From #525" rule of its own reads by `frame-and-steps.md` "O
 A quiz of at most 12 questions on the quiz step (`frame-and-steps.md` A525-6, F35). Rewritten by #764
 (`reference-structure.md` [A764-17](reference-structure.md#A764-17)): each answer is checked on the server right
 after its question. No send of the whole quiz, no "Предыдущий вопрос", no error summary, no quiz notice (P9), no
-attempt number, no limit. When an explanation shows waits for Stepan (item 3a of "Proposed" there) and is written
-here as recommended.
+attempt number, no limit. An explanation shows at once after a right answer; after a wrong one it
+comes, with the key, only with a pass, because otherwise the next attempt is copying (ADR-0015 item 6 as amended by
+#782).
 
 - **Under the h1** no line of rules. The check `title` h2 is not shown, because the h1 names the quiz; focus rules
   that name it use the h1.
@@ -55,7 +57,10 @@ here as recommended.
   of the exam screen.
 - **Check.** "Проверить" is `aria-disabled` until an option is chosen, described by the hint line. A press shows
   "Проверяем..." and locks the options until the answer.
-- **Verdict.** The options stay locked, the chosen ones marked right or wrong by colour and an icon, read as "верно" or "неверно". The same button
+- **Verdict.** The options stay locked. After a right answer every chosen option is marked right; after a wrong answer
+  to a question with one right option the chosen one is marked wrong; after a wrong answer to a question with
+  several right options no option is marked, because a mark per option would give away the key. A mark is a colour
+  and an icon, read as "верно" or "неверно". In every case the same button
   now reads "Верно. Следующий вопрос" or "Неверно. Следующий вопрос". Focus stays on it, and a status element that
   is always in the page announces "Верно" or "Неверно" once, because a changed label on a focused button is not
   read reliably. After "Верно" the explanation follows under "Пояснение"; after "Неверно" nothing about the right
@@ -298,9 +303,10 @@ only for a lesson with a practice step.
 ## F15: Take a quiz
 
 **Goal:** check understanding of the lesson's concepts. Source: learning-process §2 (quiz: understanding
-of concepts, scored on the server); task.md "Квиз: не больше 3 попыток" and "6 вопросов-сценариев, нужно 5
-верных" (L1 `task.md:51`); issue #70 ("see which answers were wrong": after the quiz is passed or closed,
-because task.md shows only the total score after a failure).
+of concepts, scored on the server); the threshold sentence of task.md, for example "6 вопросов-сценариев, нужно 5
+верных" (`ai-for-developers` 00/01); issue #70 ("see which answers were wrong": in exam mode after the quiz is
+passed or closed, because task.md of the two mock exams says "Попыток не больше 3." and "После неудачной попытки
+виден только балл."; in ordinary mode right after each question, "Ordinary mode (#525)").
 
 **Entry:** the Квиз tab; "Пройти квиз" in the quiz check row's open panel (F13.5); "Пройти квиз" in the
 check bar of a quiz-only lesson; the deep link `?tab=quiz`, also on the return from sign-in (F2).
@@ -1137,7 +1143,7 @@ reads "Ответы не отправлялись" and the panel shows question 
 counted check has an attempt, every `command` check row "Не запускалась" and the quiz check row "Ответы не
 отправлялись", because the learner cannot tell the history's "попытка" from the quiz row's, so once a sent
 quiz shows "Неудачных попыток: N" or "Пройдено" beside it the text would read as false. A lesson with two
-quiz checks does not exist (13 lessons, one each) and is not designed: the quiz.yaml validation (#36)
+quiz checks does not exist (52 quiz lessons, one each) and is not designed: the quiz.yaml validation (#36)
 rejects it.
 
 **Exit:** F15.5 or F15.6; any other tab (answers kept), also while a send is going (its outcome is announced
@@ -1169,21 +1175,23 @@ many rows as it needs, each button at least 24 px (#517).
 locked, the clock counts the overtime, and its one warning is the 5-minute announcement ("Views and
 navigation (#517)", Timer); no quiz declares one until the ADR adds the field. The environment idle stop (F10) and the session
 (F2) are unchanged: a learner answering a quiz for a long time may see the idle warning in "Уведомления";
-answering is not terminal input, and a stopped environment does not affect the quiz. `correct` and
-`explanation` reach the browser only once F15.5 holds (#36).
+answering is not terminal input, and a stopped environment does not affect the quiz. In exam mode `correct` and
+`explanation` reach the browser only once F15.5 holds (#36); in ordinary mode as item 1 below says.
 
 ## Requirements for #36
 
 The quiz design depends on these; each comes from #70 research §9 and is a requirement of #36 (dev) or of
 the issue named.
 
-1. Explanations, correct options and per-question verdicts reach the browser only after a pass or the
+1. In exam mode explanations, correct options and per-question verdicts reach the browser only after a pass or the
    closing failure, never with a failed attempt's response (task.md; F15.4). "Explanations after
-   submission" in #36 is read that way.
+   submission" in #36 is read that way. In ordinary mode the verdict of a question comes with its check, the
+   explanation with it only after a right answer, and the key and the other explanations only with a passed attempt
+   (ADR-0015 item 6 as amended by #782).
 2. Delivery against ADR-0009: the web image holds no `quiz.yaml` and the e2e leak scan forbids its text.
    #36 decides (ADR-0009 change with a server-side strip, or answers moved under `checks/`) and splits the
    leak guard: prompts, options and the check `title` allowed, `correct` and `explanation` forbidden until
-   F15.5, with e2e for both sides.
+   item 1 allows them, with e2e for both sides.
 3. A validated quiz.yaml shape: unique question and option ids, `correct` within the option ids, exactly
    one correct for `single`, at most one quiz check per lesson.
 4. Scoring: exact set for `multiple`; `requiredCorrect` (K) computed on the server as the smallest integer K
@@ -1428,6 +1436,5 @@ except the third case of "Nothing to run", which #134 closed (below), and the au
   #36 table above.
 - A time limit that sends, locks or closes the quiz at zero (QV1); a per-domain or per-question result after
   a failure (QV2); key shortcuts between questions; a question index in the URL (QV4).
-- Shuffled options, partial credit, retakes after a pass (P5; an unscored practice mode would
+- Shuffled options, partial credit, retakes after a pass in exam mode (P5; an unscored practice mode would
   be a task of its own).
-- Instant right or wrong per question (#525; a question for Stepan, `ia.md` FU40).

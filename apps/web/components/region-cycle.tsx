@@ -4,17 +4,12 @@ import { useEffect } from "react";
 
 // design/flows/ia.md R3: F6 / Shift+F6, and Ctrl+Shift+. / Ctrl+Shift+, as the fallback chord (matched
 // by KeyboardEvent.code, so the Russian layout works), move focus between the regions marked
-// data-region: the top bar, the notifications wrapper only while it is a region, then main. Focus
-// lands on the region's first focusable element, or on the region itself when it has none.
+// data-region: the top bar, the notifications wrapper only while it is a region, then the page's own.
+// A region that is not drawn is no stop. Focus lands on the element the region names in data-region-focus, else on
+// its first focusable element, or on the region itself when it has none.
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/**
- * Dispatched (bubbling) on a lesson pane the layout hides, before the cycle focuses into it; `detail.pane` is the
- * pane's `data-pane` value. The lesson layout shows that pane synchronously, so the focus that follows lands.
- */
-export const SHOW_PANE_EVENT = "academy:show-pane";
 
 /**
  * Whether the element is drawn: no `hidden` ancestor, no `display: none` on it or an ancestor, and not
@@ -31,20 +26,27 @@ export function isRendered(element: Element): boolean {
 
 function regions(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-region]")).filter((region) => {
-    if (region.closest("[hidden]") !== null) return false;
     if (region.hasAttribute("data-notifications") && region.getAttribute("role") !== "region") {
       return false;
     }
-    // A pane the one-pane layout hides is still a stop (R3): reaching it shows it.
-    return region.hasAttribute("data-pane") || isRendered(region);
+    return isRendered(region);
   });
 }
 
 /**
- * Focuses the region's first drawn focusable element that is not a roving `tabindex="-1"` (the unselected switch
- * tab), or the region itself when it has none.
+ * Focuses the first drawn element of the region's `data-region-focus` selector, else its first drawn focusable
+ * element that is not a roving `tabindex="-1"` (an unselected tab), or the region itself when it has none.
  */
 export function focusInto(region: HTMLElement): void {
+  const landingSelector = region.dataset.regionFocus;
+  const landing =
+    landingSelector === undefined
+      ? undefined
+      : Array.from(region.querySelectorAll<HTMLElement>(landingSelector)).find(isRendered);
+  if (landing !== undefined) {
+    landing.focus();
+    return;
+  }
   const first = Array.from(region.querySelectorAll<HTMLElement>(FOCUSABLE)).find(
     (element) => element.getAttribute("tabindex") !== "-1" && isRendered(element),
   );
@@ -69,7 +71,7 @@ export function regionStep(event: KeyboardEvent): -1 | 0 | 1 {
 }
 
 /**
- * The region `step` stops from the focused one. From outside every region (the split handle) the nearest region
+ * The region `step` stops from the focused one. From outside every region (a splitter) the nearest region
  * in document order in that direction, as proto.js does; from nothing or the page body, the first or the last.
  */
 function targetRegion(all: HTMLElement[], step: -1 | 1): HTMLElement | undefined {
@@ -85,17 +87,12 @@ function targetRegion(all: HTMLElement[], step: -1 | 1): HTMLElement | undefined
   return preceding.at(-1) ?? all.at(-1);
 }
 
-/** Moves focus `step` regions on from the one holding focus, showing a hidden lesson pane first. */
+/** Moves focus `step` regions on from the one holding focus. */
 export function cycleRegion(step: -1 | 1): void {
   const all = regions();
   if (all.length === 0) return;
   const target = targetRegion(all, step);
-  if (target === undefined) return;
-  const pane = target.getAttribute("data-pane");
-  if (pane !== null && !isRendered(target)) {
-    target.dispatchEvent(new CustomEvent(SHOW_PANE_EVENT, { bubbles: true, detail: { pane } }));
-  }
-  focusInto(target);
+  if (target !== undefined) focusInto(target);
 }
 
 /**

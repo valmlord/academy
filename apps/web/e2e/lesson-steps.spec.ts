@@ -74,9 +74,8 @@ const LAST_LESSON_ID = "ccd-mock-exam-b";
 // Any text in the attempt id form, so the redirect must keep it.
 const ATTEMPT_ID = "0b0e7a52-3c3b-4b8e-9a8e-2f5d1c4e6a10";
 const ENVIRONMENT_STATUS_HISTORY_KEY = "__e2eEnvironmentStatusHistory";
-// The init script runs inside the page before any Playwright locator can, so it needs a CSS selector; the region
-// holds one status only (status-bar.tsx).
-const ENVIRONMENT_STATUS_SELECTOR = '#environment-pane [role="status"]';
+// The init script runs inside the page before any Playwright locator can, so it needs a CSS selector.
+const ENVIRONMENT_STATUS_SELECTOR = "#env-status";
 const CREATED_FROM_OPEN_KINDS: readonly string[] = ["starting", "creating", "running"];
 const CREATED_FROM_OPEN_MESSAGE =
   "the first practice entry shows the starting copy, then the creating copy, then the running text";
@@ -173,7 +172,7 @@ async function signUpFresh(page: Page): Promise<FreshUser> {
 /**
  * Records each new non-empty text of the environment status, from the start of every later document. The creating
  * copy can last less than one poll gap of `toHaveText` (#714), so a live assertion misses it. An init script, not
- * `page.evaluate` after `goto`: the pane is in the server HTML, and the peek can answer before `goto` returns.
+ * `page.evaluate` after `goto`: the status is in the server HTML, and the peek can answer before `goto` returns.
  */
 async function recordEnvironmentStatusFromOpen(page: Page): Promise<void> {
   await page.addInitScript(
@@ -443,7 +442,7 @@ test("S-env: no environment on theory and quiz; the first practice entry with th
   await expectCreatedFromOpen(page);
 });
 
-test("S-crumb-practice: the lesson's title in the module dialog of a running practice step lands on practice, h1 focused, and a restart completes", async ({
+test("S-rail-practice: the lesson's title in the module dialog of a running practice step lands on practice, h1 focused, and a restart completes", async ({
   page,
 }) => {
   const { user } = await signUpFresh(page);

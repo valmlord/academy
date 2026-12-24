@@ -1,43 +1,45 @@
-import { expect, type Locator, type Page, test, type ViewportSize } from "@playwright/test";
-import { splitRange } from "../components/lesson/split";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { sectionsOf } from "../components/markdown/headings";
 import {
   actionsMenuLabel,
+  bottomPanelToggleLabel,
+  bottomSplitterLabel,
   brandName,
   cancelLabel,
-  checkRegionHeading,
   checksHeading,
   checksTabLabel,
   codeBlockLabel,
   copyDeniedLabel,
   copyLabel,
-  environmentPaneTabLabel,
   environmentRegionHeading,
   environmentTabsLabel,
+  filesHeading,
+  filesSplitterLabel,
+  filesToggleLabel,
   idleWarningMessage,
-  lessonPaneTabLabel,
   lessonRegionHeading,
   lessonTabsLabel,
   moduleNavigationLabel,
+  newFileLabel,
+  pageGuideTabLabel,
   prerequisiteNotePrefix,
   resetDialogTitle,
   resetWorkspaceLabel,
-  runChecksLabel,
+  secondTerminalTabLabel,
   sessionExpiredMessage,
   signInAgainLabel,
-  splitHandleLabel,
-  splitHandleTooltip,
   stepNextLabel,
   stepTitle,
   tableOfContentsHeading,
   taskTabLabel,
   terminalTabLabel,
+  toolStripLabel,
 } from "../lib/copy";
 import { IDLE_WARNING_EVENT } from "../lib/environment/idle";
 import { hasStep } from "../lib/lesson-steps/steps";
 import { catalogPath, lessonStepPath } from "../lib/routes";
 import { SESSION_EXPIRED_EVENT } from "../lib/terminal/state";
-import { AC13_SIZES, expectRunButtonHit, expectRunButtonInView, switchTab } from "./check-run-page";
+import { AC13_SIZES, expectRunButtonHit, runButton } from "./check-run-page";
 import { type RepoLesson, repoCatalog, repoDashboard, repoLessons } from "./course";
 import { cardLink, cardSection } from "./dashboard-page";
 import { installDialogClickGuard, readDialogClickGuard } from "./dialog-click-guard";
@@ -48,6 +50,7 @@ import {
   useOwnBucket,
   waitForHydration,
 } from "./fixtures";
+import { coursesMenuButton, coursesMenuItem, expectNoHorizontalScroll } from "./frame";
 import { dialogLessonLink, moduleButton, openModuleDialog } from "./module-dialog";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
@@ -83,11 +86,6 @@ const lessonWithPrerequisite = lessonWith(
 );
 // The quiz step follows theory and starts no environment for the shared seeded user.
 const lessonWithQuiz = lessonWith((lesson) => hasStep(lesson.steps, "quiz"), "with a quiz");
-
-/** The module's title above the h1 of a step page, the first link of `main` where the rail shows. */
-function moduleTitleLink(page: Page, lesson: RepoLesson): Locator {
-  return page.getByRole("main").getByRole("link", { name: lesson.view.module.title, exact: true });
-}
 
 function theoryPath(lesson: RepoLesson): string {
   return lessonStepPath(lesson.view.courseId, lesson.view.id, "theory");
@@ -162,7 +160,7 @@ test("E-checks-tab: ?tab=checks opens the checks tab and a reload keeps it (AC4,
     page
       .getByRole("region", { name: lessonRegionHeading })
       .getByRole("tabpanel")
-      .getByRole("heading", { level: 2, name: checksHeading, exact: true }),
+      .getByRole("heading", { level: 3, name: checksHeading, exact: true }),
   ).toBeVisible();
   await waitForHydration(taskTab, "hydrated before the task tab click");
   await taskTab.click();
@@ -193,7 +191,10 @@ test("the sign-in-again link follows a tab selected while it is shown (AC17)", a
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the checks tab" })
     .toBe(`${path}?tab=checks`);
-  await page.getByRole("tab", { name: taskTabLabel }).click();
+  await page
+    .getByRole("tablist", { name: lessonTabsLabel })
+    .getByRole("tab", { name: taskTabLabel })
+    .click();
 
   await expect
     .poll(() => signInAgainNext(page), { message: "next after selecting the task tab" })
@@ -276,14 +277,14 @@ test("E-nv3-tab: Back to a practice step after a tab selection shows the tab its
   const checksTab = page
     .getByRole("tablist", { name: lessonTabsLabel })
     .getByRole("tab", { name: checksTabLabel, exact: true });
-  const moduleLink = moduleTitleLink(page, practiceLesson);
 
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(checksTab, "hydrated before the checks tab click");
   await checksTab.click();
   await expect(checksTab).toHaveAttribute("aria-selected", "true");
   expect(new URL(page.url()).search).toBe("?tab=checks");
-  await moduleLink.click();
+  await coursesMenuButton(page).click();
+  await coursesMenuItem(page, catalog.title).click();
   await expect(page.getByRole("heading", { level: 1, name: catalog.title })).toBeVisible();
   await setReloadMarker(page);
 
@@ -473,79 +474,68 @@ for (const width of [1280, 1024]) {
   });
 }
 
-// The practice lesson has a `workspace`, so its practice step has the environment region (#32 design
-// 3.6, 10.5), and a counted check, so the check bar comes after the lesson pane in DOM order (#416);
-// from 80rem the rail follows the environment. Nothing is typed into the terminal: plain
-// `pnpm test:e2e` must not run commands in a workspace (D12).
+// The practice lesson has a `workspace`, so its practice step has the environment region (#32 design 3.6, 10.5). F6
+// stops follow the DOM order: the files, the lesson, the environment, the tool strip, and from 80rem the rail. Nothing
+// is typed into the terminal: plain `pnpm test:e2e` must not run commands in a workspace (D12).
 test("the environment lesson: three regions, F6 stops, no sideways scroll (AC1, AC3)", async ({
   page,
 }) => {
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
 
+  const filesRegion = page.getByRole("region", { name: filesHeading });
   const lessonRegion = page.getByRole("region", { name: lessonRegionHeading });
   const environmentRegion = page.getByRole("region", { name: environmentRegionHeading });
-  const checkRegion = page.getByRole("region", { name: checkRegionHeading });
+  const toolStrip = page.getByRole("toolbar", { name: toolStripLabel });
+  await expect(filesRegion).toBeVisible();
   await expect(lessonRegion).toBeVisible();
   await expect(environmentRegion).toBeVisible();
-  await expect(checkRegion).toBeVisible();
+  await expect(toolStrip).toBeVisible();
   await expect(page.getByRole("region")).toHaveCount(3);
+  const taskTab = lessonRegion.getByRole("tab", { name: taskTabLabel, exact: true });
   await expect(
     lessonRegion.getByRole("tablist", { name: lessonTabsLabel }).getByRole("tab"),
   ).toHaveText([taskTabLabel, checksTabLabel]);
   await expect(
     environmentRegion.getByRole("tablist", { name: environmentTabsLabel }).getByRole("tab"),
-  ).toHaveText([terminalTabLabel]);
-  const moduleLink = moduleTitleLink(page, practiceLesson);
+  ).toHaveText([pageGuideTabLabel, terminalTabLabel, secondTerminalTabLabel, taskTabLabel]);
 
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
   await page.keyboard.press("F6");
-  await expect(moduleLink).toBeFocused();
-  expect(await focusedRegionName(page), "the region holding the module link").toBe(
-    lessonRegionHeading,
-  );
+  await expect(filesRegion.getByRole("button", { name: newFileLabel })).toBeFocused();
   await page.keyboard.press("F6");
-  await expect(runChecksButton(page)).toBeFocused();
+  await expect(taskTab).toBeFocused();
   await page.keyboard.press("F6");
+  // Its status action or its selected tab, by the state the environment is in.
   expect(await focusedRegionName(page), "the fourth F6 stop").toBe(environmentRegionHeading);
   await page.keyboard.press("F6");
-  expect(await focusedRegionName(page), "the fifth F6 stop").toBe(moduleNavigationLabel);
+  await expect(runButton(page)).toBeFocused();
+  await page.keyboard.press("F6");
+  expect(await focusedRegionName(page), "the sixth F6 stop").toBe(moduleNavigationLabel);
   await page.keyboard.press("F6");
   await expect(page.getByRole("link", { name: brandName })).toBeFocused();
 
-  // Below 64rem one pane shows at a time (#106 design 2.2): the switch brings in the other one.
+  // Below 64rem the files are in a Sheet and the other parts stand under each other.
   for (const { width, height } of [
     { width: 375, height: 667 },
     { width: 320, height: 500 },
   ]) {
     await page.setViewportSize({ width, height });
     await page.reload();
-    await waitForHydration(
-      lessonRegion.getByRole("tab", { name: environmentPaneTabLabel }),
-      `hydrated before the switch at ${width}x${height}`,
-    );
+    await waitForHydration(runButton(page), `hydrated at ${width}x${height}`);
+    await expect(filesRegion).toHaveCount(0);
+    await expect(toolStrip).toBeVisible();
     await expect(lessonRegion).toBeVisible();
-    await expect(environmentRegion).toBeHidden();
-    await expect(checkRegion).toBeVisible();
-    expect(await scrollWidthOf(page), `scrollWidth at ${width}x${height}, lesson`).toBe(width);
-    await lessonRegion.getByRole("tab", { name: environmentPaneTabLabel }).click();
     await expect(environmentRegion).toBeVisible();
-    await expect(lessonRegion).toBeHidden();
-    await expect(checkRegion).toBeVisible();
-    expect(await scrollWidthOf(page), `scrollWidth at ${width}x${height}, environment`).toBe(width);
+    expect(await scrollWidthOf(page), `scrollWidth at ${width}x${height}`).toBe(width);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(filesRegion).toBeVisible();
   await expect(lessonRegion).toBeVisible();
   await expect(environmentRegion).toBeVisible();
   expect(await scrollWidthOf(page), "scrollWidth at 1280x800").toBe(1280);
 });
-
-function runChecksButton(page: Page): Locator {
-  return page
-    .getByRole("region", { name: checkRegionHeading })
-    .getByRole("button", { name: runChecksLabel });
-}
 
 function scrollWidthOf(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth);
@@ -561,55 +551,49 @@ function focusedRegionName(page: Page): Promise<string | null | undefined> {
   });
 }
 
-test("the module link, the tab trigger and the tab panel draw the global focus ring (E-ring)", async ({
+test("the tab trigger, the tab panel and a tool draw the global focus ring (E-ring)", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(practicePath(practiceLesson));
-  await waitForHydration(page.getByRole("tab", { name: taskTabLabel }), "hydrated before the Tab");
-  // By Tab, not focus(), so the browser shows the keyboard ring.
-  await page.locator("#main").focus();
+  const lessonRegion = page.getByRole("region", { name: lessonRegionHeading });
+  const trigger = lessonRegion.getByRole("tab", { name: taskTabLabel });
+  await waitForHydration(trigger, "hydrated before the Tab");
+  // The splitter stands right before the lesson region.
+  await filesSplitter(page).focus();
 
   await page.keyboard.press("Tab");
-  const linkRing = await page.evaluate(() => {
-    const element = document.activeElement;
-    if (element === null) return { ring: {}, ringColor: "" };
-    const style = getComputedStyle(element);
-    const ring = {
-      isFocusVisible: element.matches(":focus-visible"),
-      outlineStyle: style.outlineStyle,
-      outlineWidth: style.outlineWidth,
-      outlineOffset: style.outlineOffset,
-      outlineColor: style.outlineColor,
-    };
+  await expect(trigger).toBeFocused();
+  const triggerRing = await ringOf(page);
+  const triggerColours = await ringColours(page);
+  await page.keyboard.press("Tab");
+  await expect(lessonRegion.getByRole("tabpanel")).toBeFocused();
+  const panelRing = await ringOf(page);
+  await focusLastIn(page, "#environment-pane");
+  await page.keyboard.press("Tab");
+  await expect(runButton(page)).toBeFocused();
+  const toolRing = await ringOf(page);
+
+  const ring = { isFocusVisible: true, outlineStyle: "solid", outlineWidth: "2px" };
+  // Inset on the strip and its panel, whose edges their region cuts.
+  expect(triggerRing, "tab trigger").toEqual({ ...ring, outlineOffset: "-2px" });
+  expect(triggerColours.outline, "the ring's colour").toBe(triggerColours.token);
+  expect(panelRing, "tab panel").toEqual({ ...ring, outlineOffset: "-2px" });
+  expect(toolRing, "tool").toEqual({ ...ring, outlineOffset: "2px" });
+});
+
+/** The focused element's outline colour and the --ring token as the browser computes it. */
+function ringColours(page: Page): Promise<{ outline: string; token: string }> {
+  return page.evaluate(() => {
+    const element = document.activeElement ?? document.body;
     const probe = document.createElement("span");
     probe.style.outlineColor = "var(--ring)";
     element.append(probe);
-    const ringColor = getComputedStyle(probe).outlineColor;
+    const token = getComputedStyle(probe).outlineColor;
     probe.remove();
-    return { ring, ringColor };
+    return { outline: getComputedStyle(element).outlineColor, token };
   });
-  await expect(moduleTitleLink(page, practiceLesson)).toBeFocused();
-
-  await page.keyboard.press("Tab");
-  const trigger = page.getByRole("tab", { name: taskTabLabel });
-  await expect(trigger).toBeFocused();
-  const triggerRing = await ringOf(page);
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("region", { name: lessonRegionHeading }).getByRole("tabpanel"),
-  ).toBeFocused();
-  const panelRing = await ringOf(page);
-
-  const ring = {
-    isFocusVisible: true,
-    outlineStyle: "solid",
-    outlineWidth: "2px",
-    outlineOffset: "2px",
-  };
-  expect(linkRing.ring, "module link").toEqual({ ...ring, outlineColor: linkRing.ringColor });
-  expect(triggerRing, "tab trigger").toEqual(ring);
-  expect(panelRing, "tab panel").toEqual(ring);
-});
+}
 
 async function ringOf(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(() => {
@@ -822,15 +806,102 @@ test("a prerequisite shows the warning Alert with links that open the lesson (F6
   await expect(page.getByRole("heading", { level: 1, name: prerequisite.title })).toBeVisible();
 });
 
-// #106 design 7.4: the two-pane layout. jsdom has no layout, so the cascade, the sizes and the pointer rules are
+// The layout of the practice workspace. jsdom has no layout, so the cascade, the sizes and the pointer rules are
 // checked here; nothing is typed into a terminal.
 
-function separator(page: Page): Locator {
-  return page.getByRole("separator", { name: splitHandleLabel });
+function filesSplitter(page: Page): Locator {
+  return page.getByRole("separator", { name: filesSplitterLabel });
 }
 
-function pane(page: Page, which: "lesson" | "environment"): Locator {
-  return page.locator(`#${which}-pane`);
+function bottomSplitter(page: Page): Locator {
+  return page.getByRole("separator", { name: bottomSplitterLabel });
+}
+
+function bottomPanelTool(page: Page): Locator {
+  return page.getByRole("button", { name: bottomPanelToggleLabel, exact: true });
+}
+
+type WorkspacePart = "workspace" | "files" | "lesson" | "environment" | "strip";
+
+interface PartBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function workspaceBoxes(page: Page): Promise<Record<WorkspacePart, PartBox>> {
+  return page.evaluate(() => {
+    const boxOf = (selector: string): PartBox => {
+      const element = document.querySelector(selector);
+      if (element === null) throw new Error(`no ${selector} on the practice step`);
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return { left, top, right, bottom };
+    };
+    return {
+      workspace: boxOf(".workspace"),
+      files: boxOf(".workspace-files"),
+      lesson: boxOf("#lesson-pane"),
+      environment: boxOf("#environment-pane"),
+      strip: boxOf(".workspace-tools"),
+    };
+  });
+}
+
+type EdgePair = readonly [what: string, one: number, other: number];
+
+/** From 64rem: the files, then the lesson above the environment, then the strip, edge to edge. */
+function sideBySideEdges(boxes: Record<WorkspacePart, PartBox>): EdgePair[] {
+  const { workspace, files, lesson, environment, strip } = boxes;
+  return [
+    ["the files start the workspace", files.left, workspace.left],
+    ["the lesson follows the files", lesson.left, files.right],
+    ["the environment follows the files", environment.left, files.right],
+    ["the strip follows the lesson", strip.left, lesson.right],
+    ["the strip follows the environment", strip.left, environment.right],
+    ["the strip ends the workspace", strip.right, workspace.right],
+    ["the lesson is at the top", lesson.top, workspace.top],
+    ["the environment is under the lesson", environment.top, lesson.bottom],
+    ["the environment ends at the bottom", environment.bottom, workspace.bottom],
+    ["the files take the whole height", files.bottom - files.top, workspace.bottom - workspace.top],
+    [
+      "the strip takes the whole height",
+      strip.bottom - strip.top,
+      workspace.bottom - workspace.top,
+    ],
+  ];
+}
+
+/** Below 64rem: the strip, the lesson and the environment under each other at the full width. */
+function stackedEdges(boxes: Record<WorkspacePart, PartBox>): EdgePair[] {
+  const { workspace, lesson, environment, strip } = boxes;
+  return [
+    ["the strip is at the top", strip.top, workspace.top],
+    ["the lesson is under the strip", lesson.top, strip.bottom],
+    ["the environment is under the lesson", environment.top, lesson.bottom],
+    ["the environment ends the workspace", environment.bottom, workspace.bottom],
+    ...[strip, lesson, environment].flatMap((box): EdgePair[] => [
+      ["a part starts at the left edge", box.left, workspace.left],
+      ["a part ends at the right edge", box.right, workspace.right],
+    ]),
+  ];
+}
+
+async function expectPlaces(
+  page: Page,
+  edgesOf: (boxes: Record<WorkspacePart, PartBox>) => EdgePair[],
+  what: string,
+): Promise<void> {
+  // Polled: the page moves the strip in the DOM after the window crossed 64rem.
+  await expect
+    .poll(
+      async () =>
+        edgesOf(await workspaceBoxes(page))
+          .filter(([, one, other]) => Math.abs(one - other) > 1)
+          .map(([edge, one, other]) => `${edge}: ${one} and ${other}`),
+      { message: what },
+    )
+    .toEqual([]);
 }
 
 interface FrameSizes {
@@ -877,7 +948,7 @@ function measureFrame(): FrameSizes | null {
   };
 }
 
-/** W1: the frame fills its row, the pane does not scroll sideways, and xterm is fitted to the frame. */
+/** W1: the frame fills its panel, the pane does not scroll sideways, and xterm is fitted to the frame. */
 function isFitted(sizes: FrameSizes): boolean {
   const slack = sizes.parentWidth - sizes.screenWidth;
   return (
@@ -920,59 +991,57 @@ async function focusLastIn(page: Page, selector: string): Promise<void> {
   expect(isFocused, `the last focusable of ${selector} has focus`).toBe(true);
 }
 
-async function splitValue(page: Page): Promise<string | null> {
-  return separator(page).getAttribute("aria-valuenow");
+async function splitValue(splitter: Locator): Promise<number> {
+  return Number(await splitter.getAttribute("aria-valuenow"));
 }
 
 /** The grip's centre, where a press on the handle lands. */
-async function gripCentre(page: Page): Promise<{ x: number; y: number }> {
-  const box = await separator(page).boundingBox();
+async function gripCentre(splitter: Locator): Promise<{ x: number; y: number }> {
+  const box = await splitter.boundingBox();
   if (box === null) throw new Error("the separator is not laid out");
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-async function pressHandle(page: Page, dx: number): Promise<void> {
-  const { x, y } = await gripCentre(page);
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  if (dx !== 0) await page.mouse.move(x + dx, y);
-  await page.mouse.up();
+async function pressHandle(
+  splitter: Locator,
+  { dx = 0, dy = 0 }: { dx?: number; dy?: number } = {},
+): Promise<void> {
+  const { mouse } = splitter.page();
+  const { x, y } = await gripCentre(splitter);
+  await mouse.move(x, y);
+  await mouse.down();
+  if (dx !== 0 || dy !== 0) await mouse.move(x + dx, y + dy);
+  await mouse.up();
 }
 
-test("E-layout: two panes from 64rem, one pane with the switch below, the URL kept (A8, AC18)", async ({
+test("E-layout: the regions stand side by side from 64rem and under each other below it, the URL kept (A8, AC18)", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${practicePath(practiceLesson)}?tab=task`);
   const url = page.url();
 
-  await expect(separator(page)).toHaveAttribute("aria-valuenow", "50");
-  await expect(page.locator(".pane-switch")).toHaveCount(2);
-  for (const paneSwitch of await page.locator(".pane-switch").all()) {
-    await expect(paneSwitch).toBeHidden();
+  await expect(filesSplitter(page)).toHaveAttribute("aria-valuenow", "19");
+  await expect(bottomSplitter(page)).toHaveAttribute("aria-valuenow", "35");
+  await waitForHydration(filesSplitter(page), "hydrated before the splitter click");
+  for (const width of [1280, 1100, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectPlaces(page, sideBySideEdges, `places at ${width}x800`);
+    // The top bar is 52 px (3.25rem) high and `main` takes the rest, so the page itself does not scroll.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+      `scrollHeight at ${width}x800`,
+    ).toBe(800);
+    const mainBox = await page.getByRole("main").boundingBox();
+    expect(Math.abs((mainBox?.height ?? 0) - 748), `main at ${width}x800`).toBeLessThanOrEqual(1);
+    await expectNoHorizontalScroll(page, `${width}x800`);
   }
-  // Top bar 52, the frame's top gutter 16, the practice box, its bottom gutter 24.
-  expect(await page.evaluate(() => document.documentElement.scrollHeight), "scrollHeight").toBe(
-    800,
-  );
-  // The box fills the window below the top bar (3.25rem) and the frame's gutters (space-10): a box
-  // sized to its content fails here.
-  const layout = page.locator(".lesson-layout");
-  const layoutBox = await layout.boundingBox();
-  expect(Math.abs((layoutBox?.height ?? 0) - 708), "practice box height").toBeLessThanOrEqual(1);
-  // The box's 1px border makes its bounding box 2px taller than the panes; clientHeight is the
-  // height inside the border, and the box has no padding.
-  const layoutInnerHeight = await layout.evaluate((element) => element.clientHeight);
-  const environmentBox = await pane(page, "environment").boundingBox();
-  expect(
-    Math.abs((environmentBox?.height ?? 0) - layoutInnerHeight),
-    "pane height",
-  ).toBeLessThanOrEqual(1);
-  await waitForHydration(separator(page), "hydrated before the handle click");
-  await pressHandle(page, 0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await pressHandle(filesSplitter(page));
+  await pressHandle(bottomSplitter(page));
   await page.getByRole("button", { name: actionsMenuLabel }).click();
   await page.keyboard.press("Escape");
-  expect(page.url(), "URL after a handle click and the menu").toBe(url);
+  expect(page.url(), "URL after two splitter clicks and the menu").toBe(url);
 
   for (const theme of ["light", "dark"] as const) {
     await setTheme(page, theme);
@@ -983,54 +1052,57 @@ test("E-layout: two panes from 64rem, one pane with the switch below, the URL ke
   }
   await setTheme(page, "light");
 
-  for (const width of [1023, 768, 375, 320]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(separator(page), `separator at ${width}`).toBeHidden();
-    await expect(switchTab(page, lessonPaneTabLabel), `switch at ${width}`).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(pane(page, "environment")).toBeHidden();
-    await switchTab(page, environmentPaneTabLabel).click();
-    await expect(pane(page, "environment")).toBeVisible();
-    await expect(pane(page, "lesson")).toBeHidden();
-    await switchTab(page, lessonPaneTabLabel).click();
-    await expect(pane(page, "lesson")).toBeVisible();
-    expect(page.url(), `URL after the switch at ${width}`).toBe(url);
+  for (const { width, height } of [
+    { width: 1023, height: 800 },
+    { width: 768, height: 800 },
+    { width: 375, height: 800 },
+    { width: 320, height: 256 },
+  ]) {
+    const at = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    await expect(page.locator(".workspace-files"), `files at ${at}`).toBeHidden();
+    await expect(filesSplitter(page), `files splitter at ${at}`).toBeHidden();
+    await expect(bottomSplitter(page), `bottom splitter at ${at}`).toBeHidden();
+    await expectPlaces(page, stackedEdges, `places at ${at}`);
+    await expectNoHorizontalScroll(page, at);
+    expect(page.url(), `URL at ${at}`).toBe(url);
   }
   await page.setViewportSize({ width: 375, height: 800 });
   for (const theme of ["light", "dark"] as const) {
     await setTheme(page, theme);
     await testInfo.attach(`lesson-375-${theme}`, {
-      body: await page.screenshot(),
+      body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
   }
 
-  await page.setViewportSize({ width: 320, height: 200 });
+  // 30rem and less: the regions keep their height and the page scrolls instead.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await expectPlaces(page, sideBySideEdges, "places at 1280x400");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollHeight), {
-      message: "a short viewport scrolls as one document",
+      message: "a short, wide window scrolls as one document",
     })
-    .toBeGreaterThan(200);
+    .toBeGreaterThan(400);
 });
 
-test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pane is out of reach", async ({
+test("E-layout cascade: the unlayered layout rules beat utilities, the hidden panel is out of reach", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto(practicePath(practiceLesson));
+  await waitForHydration(bottomPanelTool(page), "hydrated before the bottom panel is hidden");
+  await bottomPanelTool(page).click();
+  await expect(page.locator("#environment-pane")).toBeHidden();
 
-  await expect(separator(page)).toBeHidden();
-  // From the check bar's last control: the bar sits between the lesson pane and the handle in DOM
-  // order (#416), so a Tab from the lesson pane would always land on the bar's run button.
-  await focusLastIn(page, ".check-bar");
+  await expect(bottomSplitter(page)).toBeHidden();
+  await focusLastIn(page, "#lesson-pane");
   await page.keyboard.press("Tab");
   const landing = await page.evaluate(() => ({
     isSeparator: document.activeElement?.getAttribute("role") === "separator",
     isInEnvironment: document.getElementById("environment-pane")?.contains(document.activeElement),
   }));
-  expect(landing, "Tab after the check bar").toEqual({
+  expect(landing, "Tab after the lesson region").toEqual({
     isSeparator: false,
     isInEnvironment: false,
   });
@@ -1046,7 +1118,7 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
     const span = document.createElement("span");
     span.className = "e2e-probe-visible";
     span.textContent = "probe";
-    document.querySelector("#environment-pane [role='status']")?.parentElement?.append(span);
+    document.getElementById("environment-pane")?.append(span);
     return {
       display: handle === null ? null : getComputedStyle(handle).display,
       visibility: getComputedStyle(span).visibility,
@@ -1055,27 +1127,11 @@ test("E-layout cascade: the unlayered layout rules beat utilities, the hidden pa
   expect(probes, "layer probes").toEqual({ display: "none", visibility: "hidden" });
 });
 
-test("E-layout frame: 12rem high in short viewports, hidden or shown", async ({ page }) => {
-  const frameHeight = (): Promise<number> =>
-    page.evaluate(
-      () => document.querySelector("[data-terminal-frame]")?.getBoundingClientRect().height ?? 0,
-    );
-  await page.setViewportSize({ width: 1280, height: 400 });
-  await page.goto(practicePath(practiceLesson));
-  await expect.poll(frameHeight, { message: "1280x400" }).toBe(192);
-
-  await page.setViewportSize({ width: 375, height: 400 });
-  await expect.poll(frameHeight, { message: "375x400, hidden" }).toBe(192);
-  const environmentSwitch = switchTab(page, environmentPaneTabLabel);
-  await waitForHydration(environmentSwitch, "hydrated before the switch at 375x400");
-  await environmentSwitch.click();
-  await expect.poll(frameHeight, { message: "375x400, shown" }).toBe(192);
-});
-
 test("E-layout sizing: the terminal fits its frame at every size, narrows and shrinks (W1, W2, H1)", async ({
   page,
 }) => {
   await page.goto(practicePath(practiceLesson));
+  // The terminal's tab is not selected: a terminal nobody has opened yet has its full size too.
   for (const { width, height } of [
     { width: 1280, height: 800 },
     { width: 1280, height: 400 },
@@ -1083,11 +1139,6 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
     { width: 320, height: 200 },
   ]) {
     await page.setViewportSize({ width, height });
-    if (width < 1024) {
-      const environmentSwitch = switchTab(page, environmentPaneTabLabel);
-      await waitForHydration(environmentSwitch, `hydrated before the switch at ${width}x${height}`);
-      await environmentSwitch.click();
-    }
     await expectFitted(page, `W1 at ${width}x${height}`);
     await page.reload();
   }
@@ -1095,26 +1146,21 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectFitted(page, "W1 before W2");
   // getBoundingClientRect lays out at once, while the panel's ResizeObserver runs only at the next rendering
-  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (66 % at 1280
-  // beside the rail), so the grid's minmax(20rem, 1fr) holds the environment pane at its 20rem floor, the
-  // narrowest the layout draws it.
+  // update, so this reads the frame before xterm is refitted. 70 % is past the files splitter's 40 %, so the terminal
+  // gets narrower here than the learner can make it.
   const narrowed = await page.evaluate(() => {
-    document.querySelector<HTMLElement>(".lesson-layout")?.style.setProperty("--split-left", "73%");
+    document.querySelector<HTMLElement>(".workspace")?.style.setProperty("--tree-share", "70%");
     const frame = document.querySelector<HTMLElement>("[data-terminal-frame]");
-    const content = frame?.parentElement;
+    const panel = frame?.parentElement;
     const environment = document.getElementById("environment-pane");
-    if (!frame || !content || !environment) throw new Error("no terminal frame");
-    const style = getComputedStyle(content);
-    const contentWidth =
-      content.clientWidth -
-      Number.parseFloat(style.paddingLeft) -
-      Number.parseFloat(style.paddingRight);
+    if (!frame || !panel || !environment) throw new Error("no terminal frame");
     return {
-      isFrameInRow: Math.abs(frame.getBoundingClientRect().width - contentWidth) <= 1,
+      isFrameInPanel:
+        Math.abs(frame.getBoundingClientRect().width - panel.getBoundingClientRect().width) <= 1,
       isPaneUnscrolled: environment.scrollWidth === environment.clientWidth,
     };
   });
-  expect(narrowed, "W2 before the refit").toEqual({ isFrameInRow: true, isPaneUnscrolled: true });
+  expect(narrowed, "W2 before the refit").toEqual({ isFrameInPanel: true, isPaneUnscrolled: true });
   await expectFitted(page, "W1 after W2");
   await page.reload();
 
@@ -1135,95 +1181,127 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
     .toBe(true);
 });
 
-// splitRange keeps 20rem (320 px) per pane beside the 1.5rem handle, so 65 % stays unclamped only on a layout at
-// least (320 + 24) / 0.35 = 983 px wide. Beside the 12.25rem rail and the practice frame's gutters the layout
-// is 268 px narrower than the window (1012 px at 1280, where the maximum is 66), so the window needs about 1251 px; at
-// 1440 the layout is 1172 px and its range 28-70, which holds 35 and 65.
-const SPLIT_PRESETS_VIEWPORT_WIDTH = 1440;
+interface SplitCase {
+  name: string;
+  splitter: (page: Page) => Locator;
+  /** The start value first, then the value of each click. */
+  presets: readonly [number, number, number];
+  growKey: string;
+  min: number;
+  max: number;
+  /** The mouse move of `px` that grows the share. */
+  grow: (px: number) => { dx?: number; dy?: number };
+  /** The region's share of the workspace along the splitter's axis, in percent. */
+  share: (boxes: Record<WorkspacePart, PartBox>) => number;
+}
 
-test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F9.3)", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: SPLIT_PRESETS_VIEWPORT_WIDTH, height: 800 });
-  await page.goto(practicePath(practiceLesson));
-  await waitForHydration(separator(page), "hydrated after the goto");
+const SPLIT_CASES: readonly SplitCase[] = [
+  {
+    name: "the files splitter",
+    splitter: filesSplitter,
+    presets: [19, 28, 15],
+    growKey: "ArrowRight",
+    min: 15,
+    max: 40,
+    grow: (px) => ({ dx: px }),
+    share: ({ files, workspace }) =>
+      ((files.right - files.left) * 100) / (workspace.right - workspace.left),
+  },
+  {
+    name: "the bottom splitter",
+    splitter: bottomSplitter,
+    presets: [35, 50, 20],
+    growKey: "ArrowUp",
+    min: 15,
+    max: 75,
+    grow: (px) => ({ dy: -px }),
+    share: ({ environment, workspace }) =>
+      ((environment.bottom - environment.top) * 100) / (workspace.bottom - workspace.top),
+  },
+];
 
-  for (const expected of ["35", "65", "50"]) {
-    await pressHandle(page, 0);
-    expect(await splitValue(page), "click cycle").toBe(expected);
-  }
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 1");
-  await pressHandle(page, 3);
-  expect(await splitValue(page), "a 3 px press is a click").toBe("35");
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 2");
-  await pressHandle(page, 4);
-  expect(await splitValue(page), "a 4 px press is a drag").toBe("50");
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 3");
-  await pressHandle(page, 100);
-  const dragged = await splitValue(page);
-  expect(["50", "35", "65"], `a 100 px drag gives no preset (${dragged})`).not.toContain(dragged);
-  await pressHandle(page, 0);
-  expect(await splitValue(page), "a click after a drag").toBe("50");
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 4");
-  const { x, y } = await gripCentre(page);
-  await page.mouse.dblclick(x, y);
-  expect(
-    await splitValue(page),
-    "a double click at one spot cycles once: the second press lands where the handle was",
-  ).toBe("35");
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 5");
-  await pressHandle(page, 0);
-  await pressHandle(page, 0);
-  await separator(page).dispatchEvent("dblclick");
-  expect(await splitValue(page), "a double click on the handle cycles twice and never resets").toBe(
-    "65",
-  );
+for (const { name, splitter, presets, growKey, min, max, grow, share } of SPLIT_CASES) {
+  test(`E-split: clicks on ${name} cycle the presets, a drag moves it, keys step it (F9.3)`, async ({
+    page,
+  }) => {
+    const [start, second, third] = presets;
+    const handle = splitter(page);
+    const startOver = async (what: string): Promise<void> => {
+      await page.reload();
+      await waitForHydration(handle, `hydrated before ${what}`);
+    };
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(practicePath(practiceLesson));
+    await waitForHydration(handle, "hydrated after the goto");
 
-  await page.reload();
-  await waitForHydration(separator(page), "hydrated after reload 6");
-  await separator(page).focus();
-  await page.keyboard.press("ArrowRight");
-  expect(await splitValue(page), "ArrowRight").toBe("55");
-  await page.keyboard.press("Enter");
-  expect(await splitValue(page), "Enter").toBe("50");
-  const measured = await page.evaluate(() => ({
-    width: document.querySelector(".lesson-layout")?.getBoundingClientRect().width ?? 0,
-    rootFont: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-    handle:
-      document.querySelector('[role="separator"][aria-valuenow]')?.getBoundingClientRect().width ??
-      0,
-  }));
-  const range = splitRange(measured.width, 20 * measured.rootFont, measured.handle);
-  await expect(separator(page)).toHaveAttribute("aria-valuemin", String(range.min));
-  await expect(separator(page)).toHaveAttribute("aria-valuemax", String(range.max));
-  await page.keyboard.press("Home");
-  expect(await splitValue(page), "Home").toBe(String(range.min));
-  await page.keyboard.press("End");
-  expect(await splitValue(page), "End").toBe(String(range.max));
-  const lessonBox = await pane(page, "lesson").boundingBox();
-  expect(
-    Math.abs((lessonBox?.width ?? 0) / measured.width - range.max / 100),
-    "the lesson pane follows the split",
-  ).toBeLessThanOrEqual(0.01);
-});
+    for (const expected of [second, third, start]) {
+      await pressHandle(handle);
+      expect(await splitValue(handle), "click cycle").toBe(expected);
+    }
+    await startOver("the 3 px press");
+    await pressHandle(handle, grow(3));
+    expect(await splitValue(handle), "a 3 px press is a click").toBe(second);
+    await startOver("the 4 px press");
+    await pressHandle(handle, grow(4));
+    expect(
+      Math.abs((await splitValue(handle)) - start),
+      "a 4 px press is a drag, which moves by less than one percent",
+    ).toBeLessThanOrEqual(1);
+    await startOver("the 100 px drag");
+    const shareBefore = share(await workspaceBoxes(page));
+    await pressHandle(handle, grow(100));
+    const dragged = await splitValue(handle);
+    expect(dragged, "a 100 px drag grows the region").toBeGreaterThan(start);
+    expect(presets, `a 100 px drag gives no preset (${dragged})`).not.toContain(dragged);
+    expect(share(await workspaceBoxes(page)), "the region grew").toBeGreaterThan(shareBefore);
+    await pressHandle(handle);
+    expect(await splitValue(handle), "a click after a drag").toBe(start);
+    await startOver("the double click");
+    const { x, y } = await gripCentre(handle);
+    await page.mouse.dblclick(x, y);
+    expect(
+      await splitValue(handle),
+      "a double click at one spot cycles once: the second press lands where the handle was",
+    ).toBe(second);
+    await startOver("the double click on the handle");
+    await pressHandle(handle);
+    await pressHandle(handle);
+    await handle.dispatchEvent("dblclick");
+    expect(await splitValue(handle), "a double click on the handle cycles twice, no reset").toBe(
+      third,
+    );
 
-test("E-tooltip: hover and keyboard focus open it, it is hoverable, Esc closes it", async ({
+    await startOver("the keys");
+    await handle.focus();
+    await page.keyboard.press(growKey);
+    expect(await splitValue(handle), growKey).toBe(start + 5);
+    await page.keyboard.press("Enter");
+    expect(await splitValue(handle), "Enter").toBe(start);
+    await expect(handle).toHaveAttribute("aria-valuemin", String(min));
+    await expect(handle).toHaveAttribute("aria-valuemax", String(max));
+    await page.keyboard.press("Home");
+    expect(await splitValue(handle), "Home").toBe(min);
+    await page.keyboard.press("End");
+    expect(await splitValue(handle), "End").toBe(max);
+    expect(
+      Math.abs(share(await workspaceBoxes(page)) - max),
+      "the region follows the splitter",
+    ).toBeLessThanOrEqual(1);
+  });
+}
+
+test("E-tooltip: hover and keyboard focus open a tool's tip, it is hoverable, Esc closes it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(practicePath(practiceLesson));
   const tip = page.getByRole("tooltip");
-  await waitForHydration(separator(page), "hydrated before the hover");
+  const tool = page.getByRole("button", { name: filesToggleLabel, exact: true });
+  await waitForHydration(tool, "hydrated before the hover");
 
-  const { x, y } = await gripCentre(page);
-  await page.mouse.move(x, y);
+  await tool.hover();
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveText(splitHandleTooltip);
+  await expect(tip).toHaveText(filesToggleLabel);
   const tipBox = await tip.boundingBox();
   if (tipBox === null) throw new Error("the tooltip is not laid out");
   await page.mouse.move(tipBox.x + tipBox.width / 2, tipBox.y + tipBox.height / 2, { steps: 10 });
@@ -1236,44 +1314,38 @@ test("E-tooltip: hover and keyboard focus open it, it is hoverable, Esc closes i
   );
 
   await page.mouse.move(0, 0);
-  // The check bar comes between the lesson pane and the handle in DOM order (#416).
-  await focusLastIn(page, ".check-bar");
+  // The strip follows the environment and is one Tab stop, its first tool; the arrow goes to the next one.
+  await focusLastIn(page, "#environment-pane");
   await page.keyboard.press("Tab");
-  await expect(separator(page)).toBeFocused();
+  await expect(runButton(page)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(tool).toBeFocused();
   await expect(tip).toBeVisible();
-  await expect(separator(page)).toHaveAccessibleDescription(splitHandleTooltip);
+  await expect(tip).toHaveText(filesToggleLabel);
 });
 
-test("E-f6-handle: from the handle F6 goes to the environment, Shift+F6 to the check bar", async ({
+test("E-f6-handle: from a splitter F6 goes to the region after it, Shift+F6 to the one before", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(practicePath(practiceLesson));
   await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
 
-  await separator(page).focus();
-  await page.keyboard.press("F6");
-  expect(await focusedRegionName(page), "F6 from the handle").toBe(environmentRegionHeading);
-  await separator(page).focus();
-  await page.keyboard.press("Shift+F6");
-  await expect(runChecksButton(page)).toBeFocused();
-});
-
-test("E-f6-one-pane: F6 shows the hidden pane and lands on its switch tab", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(practicePath(practiceLesson));
-  await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
-  await page.getByRole("link", { name: brandName }).focus();
-
-  await page.keyboard.press("F6");
-  await expect(switchTab(page, lessonPaneTabLabel)).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(runChecksButton(page)).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(pane(page, "environment")).toBeVisible();
-  await expect(switchTab(page, environmentPaneTabLabel)).toBeFocused();
-  await page.keyboard.press("F6");
-  await expect(page.getByRole("link", { name: brandName })).toBeFocused();
+  for (const { splitter, before, after } of [
+    { splitter: filesSplitter(page), before: filesHeading, after: lessonRegionHeading },
+    {
+      splitter: bottomSplitter(page),
+      before: lessonRegionHeading,
+      after: environmentRegionHeading,
+    },
+  ]) {
+    await splitter.focus();
+    await page.keyboard.press("F6");
+    expect(await focusedRegionName(page), "F6 from the splitter").toBe(after);
+    await splitter.focus();
+    await page.keyboard.press("Shift+F6");
+    expect(await focusedRegionName(page), "Shift+F6 from the splitter").toBe(before);
+  }
 });
 
 // AC13 on load: the load states of the first lesson with the environment as it comes up. The states of
@@ -1284,167 +1356,10 @@ test("E-ac13: a focused run button is the element at its centre, in view, at eve
   for (const size of AC13_SIZES) {
     await page.setViewportSize(size);
     await page.goto(practicePath(practiceLesson));
-    await waitForHydration(runChecksButton(page), `hydrated at ${size.width}x${size.height}`);
+    await waitForHydration(runButton(page), `hydrated at ${size.width}x${size.height}`);
 
     await expectRunButtonHit(page, size, "on load");
   }
-});
-
-const statusGrowthText = "e2e status growth";
-
-/**
- * Shows the environment status again if it was hidden and appends a block as tall as the viewport to it, so no
- * starting position keeps the run button in view unless the page scrolls.
- */
-async function growEnvironmentStatus(page: Page): Promise<void> {
-  await page.evaluate((text) => {
-    const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
-    if (status === null) throw new Error("the environment pane has no status to grow");
-    status.style.removeProperty("display");
-    const block = document.createElement("span");
-    block.textContent = text;
-    block.style.display = "block";
-    block.style.height = `${window.innerHeight}px`;
-    status.append(block);
-  }, statusGrowthText);
-  await expect(page.getByText(statusGrowthText)).toBeVisible();
-}
-
-test("E-ac13-growth: the focused run button stays in view when the environment status above it grows", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 200 });
-  await page.goto(practicePath(practiceLesson));
-  await waitForHydration(runChecksButton(page), "hydrated before the switch at 320x200");
-  await switchTab(page, environmentPaneTabLabel).click();
-  await runChecksButton(page).focus();
-  await expectRunButtonInView(page, "after focus");
-
-  await growEnvironmentStatus(page);
-
-  await expectRunButtonInView(page, "after the status grew");
-});
-
-// #447: the sizes that lost the focused run button; 480 px is the tallest height at which the page scrolls as one
-// document (globals.css `height <= 30rem`).
-const GROWTH_AT_TOP_SIZES: readonly ViewportSize[] = [
-  { width: 640, height: 480 },
-  { width: 900, height: 480 },
-];
-
-// E-ac13-growth focuses with the status at full height, so at these sizes the focus scrolls the top bar out of view,
-// and there scroll anchoring holds the button without a fix. Here the status text is hidden while the button is
-// focused, close to the short status of a starting environment, so the top bar stays in view as it did when the
-// button was lost; the growth then pushes the button down unless the page scrolls after it.
-test("E-ac13-growth-top: at 480 px of height the focused run button stays in view when the status grows with the top bar in view", async ({
-  page,
-}) => {
-  for (const size of GROWTH_AT_TOP_SIZES) {
-    const at = `${size.width}x${size.height}`;
-    await page.setViewportSize(size);
-    await page.goto(practicePath(practiceLesson));
-    await waitForHydration(runChecksButton(page), `hydrated before the switch at ${at}`);
-    await switchTab(page, environmentPaneTabLabel).click();
-    await page.evaluate(() => {
-      const status = document.querySelector<HTMLElement>('#environment-pane [role="status"]');
-      if (status === null) throw new Error("the environment pane has no status to hide");
-      status.style.display = "none";
-      window.scrollTo(0, 0);
-    });
-    await runChecksButton(page).focus();
-    await expectRunButtonInView(page, `after focus at ${at}`);
-    expect(
-      await page.getByRole("banner").evaluate((banner) => banner.getBoundingClientRect().bottom),
-      `precondition: the top bar is in view after the focus at ${at}`,
-    ).toBeGreaterThan(0);
-
-    await growEnvironmentStatus(page);
-
-    await expectRunButtonInView(page, `after the status grew at ${at}`);
-  }
-});
-
-// #750: a focus scroll stops on whole pixels, so an overhang below half a pixel is rounded away and the button stays
-// past the edge. 0.25 is a multiple of Chromium's 1/64 px layout unit and rounds down; the test builds it itself, so
-// it does not depend on the fixture prose that happens to give K2 (fixture-checks.spec.ts) a fractional offset.
-const subpixelOverhangPx = 0.25;
-const layoutUnitPx = 1 / 64;
-
-test("E-ac13-subpixel: at 640x480 a run button 0.25 px past the bottom edge is fully in view after the focus", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 640, height: 480 });
-  await page.goto(practicePath(practiceLesson));
-  await waitForHydration(runChecksButton(page), "hydrated before the switch at 640x480");
-  await switchTab(page, lessonPaneTabLabel).click();
-  // Focus must not be in the bar, so keepFocusedCheckInView cannot scroll on its own; the spacer cannot shrink in
-  // the pane's column flex, and it gives the button's document bottom the fractional part 0.25.
-  const { bottomBefore, spacerPx } = await runChecksButton(page).evaluate((button, overhang) => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    window.scrollTo(0, 0);
-    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
-    const pane = document.querySelector<HTMLElement>('.lesson-layout > [data-pane="lesson"]');
-    if (pane === null)
-      throw new Error("the lesson layout has no lesson pane to prepend the spacer to");
-    const height = (((overhang - (bottom % 1)) % 1) + 1) % 1;
-    const spacer = document.createElement("div");
-    spacer.style.flex = "none";
-    spacer.style.height = `${height}px`;
-    pane.prepend(spacer);
-    return { bottomBefore: bottom, spacerPx: height };
-  }, subpixelOverhangPx);
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      }),
-  );
-  const placed = await runChecksButton(page).evaluate((button, overhang) => {
-    const bottom = button.getBoundingClientRect().bottom + window.scrollY;
-    const target = bottom - window.innerHeight - overhang;
-    window.scrollTo(0, target);
-    const box = button.getBoundingClientRect();
-    return {
-      bottom,
-      target,
-      scrollY: window.scrollY,
-      overhang: box.bottom - window.innerHeight,
-      isTopInView: box.top < window.innerHeight,
-    };
-  }, subpixelOverhangPx);
-  const measured = `B0=${bottomBefore}, h=${spacerPx}, B=${placed.bottom}, N=${placed.target}, scrollY=${placed.scrollY}, overhang=${placed.overhang}`;
-  expect(placed.scrollY, `precondition: the page scrolled to N (${measured})`).toBe(placed.target);
-  expect(
-    Math.abs(placed.overhang - subpixelOverhangPx),
-    `precondition: the run button is 0.25 px past the bottom edge (${measured})`,
-  ).toBeLessThanOrEqual(layoutUnitPx);
-  expect(placed.isTopInView, `precondition: the run button's top is in view (${measured})`).toBe(
-    true,
-  );
-
-  await runChecksButton(page).focus();
-
-  await expectRunButtonInView(page, "after focus with a 0.25 px overhang at 640x480");
-});
-
-// Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.
-test("E-f6-one-pane-next: in one pane Далее is the next Tab after the lesson pane's switch tab (AC76)", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto(practicePath(practiceLesson));
-  await waitForHydration(page.getByRole("link", { name: brandName }), "hydrated before F6");
-  await page.getByRole("link", { name: brandName }).focus();
-  await page.keyboard.press("F6");
-  await expect(switchTab(page, lessonPaneTabLabel)).toBeFocused();
-
-  await page.keyboard.press("Tab");
-
-  await expect(
-    page
-      .getByRole("region", { name: lessonRegionHeading })
-      .getByRole("link", { name: stepNextLabel, exact: true }),
-  ).toBeFocused();
 });
 
 interface LiveContainers {
@@ -1464,10 +1379,10 @@ const noticeTexts: [string, string] = [
   idleWarningMessage(syntheticWarningMinutes),
 ];
 const withoutNotices: LiveContainers = {
-  live: ["assertive", "polite", "polite"],
-  isUnhidden: [true, true, true],
+  live: ["assertive", "polite", "polite", "polite"],
+  isUnhidden: [true, true, true, true],
   lessonPaneHidden: "true",
-  liveDescendants: [0, 0, 0],
+  liveDescendants: [0, 0, 0, 0],
   hasText: [false, false],
 };
 const withNotices: LiveContainers = { ...withoutNotices, hasText: [true, true] };
@@ -1493,13 +1408,14 @@ async function showNotices(page: Page): Promise<void> {
   );
 }
 
-/** The two notification containers and the environment status: what a modal leaves announced (ia.md R2). */
+/** The notification containers, the environment and the check status: what a modal leaves announced (ia.md R2). */
 function liveContainers(page: Page, texts: [string, string]): Promise<LiveContainers> {
   return page.evaluate((notices) => {
     const containers = [
       document.querySelector('[data-notifications] > [role="alert"]'),
       document.querySelector('[data-notifications] > [role="status"]'),
-      document.querySelector('#environment-pane [role="status"]'),
+      document.querySelector("#env-status"),
+      document.querySelector("#check-status"),
     ];
     return {
       live: containers.map((element) => element?.getAttribute("aria-live") ?? null),

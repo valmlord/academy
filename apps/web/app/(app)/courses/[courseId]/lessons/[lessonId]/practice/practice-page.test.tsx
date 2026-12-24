@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
@@ -26,7 +27,7 @@ import {
   FIXTURE_COURSE_ID,
 } from "@/test/course-fixture";
 import { courseServerFake, useCourseRoot } from "@/test/course-server-fake";
-import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { FakeMatchMedia, RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { useStoredProgress } from "@/test/progress-server-fake";
@@ -56,7 +57,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 // Its server part reaches the database through the lesson's server actions.
 vi.mock("@/components/check-bar/check-bar-slot", () => ({
-  CheckBarSlot: vi.fn(() => null),
+  CheckBarSlot: vi.fn(({ children }: { children: ReactNode }) => children),
   readFirstCheckState: vi.fn(async () => null),
 }));
 // Its server actions reach the auth and workspace clients; the stand-in shows whether the page
@@ -88,6 +89,7 @@ beforeEach(() => {
   fixture = createCourseFixture();
   useCourseRoot(fixture.root);
   vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+  vi.stubGlobal("matchMedia", new FakeMatchMedia(false).matchMedia);
 });
 afterEach(() => {
   fixture.remove();
@@ -148,7 +150,7 @@ describe("the practice step page", () => {
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
     ).toEqual([taskTabLabel, checksTabLabel]);
-    expect(within(lessonRegion()).getByRole("heading", { level: 1 })).toHaveTextContent(
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       stepTitle("practice", "Second lesson"),
     );
     for (const link of screen.getAllByRole("link", { name: openCourseLabel })) {
@@ -163,7 +165,7 @@ describe("the practice step page", () => {
     expect(document.querySelector("main")).not.toHaveAttribute("data-region");
   });
 
-  it("draws the rail's controls in one order, in the lesson region's header and in the rail", async () => {
+  it("draws the rail's controls in one order, in the row above the workspace and in the rail", async () => {
     await renderPractice();
 
     const inOrder = [

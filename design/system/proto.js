@@ -1763,14 +1763,19 @@
     var chosen = Array.prototype.filter.call(question.querySelectorAll("input"), function (input) {
       return input.checked;
     });
-    chosen.forEach(function (input) {
-      markChoice(input.closest(".choice"), key.indexOf(input.value) >= 0);
-    });
     var isRight =
       chosen.length === key.length &&
       chosen.every(function (input) {
         return key.indexOf(input.value) >= 0;
       });
+    // A wrong answer to a question with several right options (checkboxes) marks none of them: a mark per option would
+    // give away the key.
+    var isMultiple = question.querySelector("input[type='checkbox']") !== null;
+    if (isRight || !isMultiple) {
+      chosen.forEach(function (input) {
+        markChoice(input.closest(".choice"), isRight);
+      });
+    }
     var verdict = isRight ? "Верно" : "Неверно";
     var questions = quizQuestions(quiz);
     var isLast = questions.indexOf(question) === questions.length - 1;

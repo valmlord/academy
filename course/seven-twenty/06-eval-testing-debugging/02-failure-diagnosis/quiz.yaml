@@ -144,7 +144,7 @@ questions:
       не добавит в запрос то, чего программа не отправила. Учитывать уровень инструкция уже просит, но
       какой он, модель не знает. Называть уровень в ответах бесполезно: прошлые ответы программа тоже
       не отправляет.
-      Источник: Claude API, Working with messages.
+      Источник: Claude API, Using the Messages API.
 
   - id: ccd-garden-where-fault
     type: multiple

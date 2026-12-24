@@ -1,7 +1,6 @@
 import { attempts, checkResults, quizOpenAttempts } from "@academy/db";
 import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type QuizCountsView, quizCountsKey } from "../progress/attempt-history";
 import type { DbTransaction, LessonKey } from "../progress/facts";
 import type { QuizWrite } from "./decide";
 import type { QuizAnswers } from "./grade";
@@ -81,43 +80,6 @@ export async function readFinishedQuizRecord(
   attemptId: string,
 ): Promise<StoredQuizRecord | null> {
   return readQuizRecord(tx, key, checkId, attemptId);
-}
-
-/**
- * C and Q of every quiz result of the learner's lesson, keyed by quizCountsKey; the attempt history's
- * quiz line. Details that do not parse give no counts, as readNewestQuizRecord treats them as no record.
- * Only the two counts are copied, never the answers.
- */
-export async function readQuizCounts(
-  tx: DbTransaction,
-  key: LessonKey,
-): Promise<ReadonlyMap<string, QuizCountsView>> {
-  const rows = await tx
-    .select({
-      attemptId: checkResults.attemptId,
-      checkId: checkResults.checkId,
-      details: checkResults.details,
-    })
-    .from(checkResults)
-    .innerJoin(attempts, eq(attempts.id, checkResults.attemptId))
-    .where(
-      and(
-        eq(attempts.userId, key.userId),
-        eq(attempts.courseId, key.courseId),
-        eq(attempts.lessonId, key.lessonId),
-        eq(checkResults.checkKind, "quiz"),
-      ),
-    );
-  const counts = new Map<string, QuizCountsView>();
-  for (const row of rows) {
-    const parsed = QuizRecordDetails.safeParse(row.details);
-    if (!parsed.success) continue;
-    counts.set(quizCountsKey(row.attemptId, row.checkId), {
-      correctCount: parsed.data.correctCount,
-      questionCount: parsed.data.questionCount,
-    });
-  }
-  return counts;
 }
 
 /**

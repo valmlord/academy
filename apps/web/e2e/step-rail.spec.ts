@@ -55,8 +55,8 @@ function repeatedIds(page: Page): Promise<string[]> {
 }
 
 /**
- * The widths at which the document, or the box the drawn rail controls scroll in, scrolls sideways, with how far. On the
- * practice step that box is the lesson pane, which keeps an overflow from the document.
+ * The widths at which the document, or the box the drawn rail controls scroll in, scrolls sideways, with how far. That
+ * box is the rail from its breakpoint on, which keeps an overflow from the document.
  */
 async function sidewaysScrolls(page: Page): Promise<string[]> {
   const found: string[] = [];

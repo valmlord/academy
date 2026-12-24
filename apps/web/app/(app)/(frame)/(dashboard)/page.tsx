@@ -22,7 +22,12 @@ import { type DashboardCardView, type DashboardHomeView, toDashboardHome } from 
 import { holdDashboardReadForE2e } from "@/lib/e2e-read-hold-request";
 import { closedExams } from "@/lib/lesson-steps/closed-exams";
 import { type MentorRemarksRead, NO_MENTOR_REMARKS } from "@/lib/progress/mentor-remarks";
-import { getCheckMarks, getMentorRemarks, getStoredProgress } from "@/lib/progress/server";
+import {
+  getCheckMarks,
+  getCourseActivity,
+  getMentorRemarks,
+  getStoredProgress,
+} from "@/lib/progress/server";
 import { requireSession } from "@/lib/session";
 
 const ROOT_ERROR_TITLE_ID = "root-error-title";
@@ -47,8 +52,9 @@ export default async function DashboardPage(): Promise<ReactElement> {
 
 // A root failure of getEveryCourse is the root error in the cards' place; otherwise toDashboardHome decides what stands
 // there. A failed read of the check marks leaves the module dialogs' step dots empty, one of the mentor remarks (F39) is
-// the error text of their own section only. Every error form's retry names the Card heading as its success target, and
-// every success form renders the FocusOnMount that takes it (dashboard AC8).
+// the error text of their own section only, and one of the course activity leaves the cards in list order. Every error
+// form's retry names the Card heading as its success target, and every success form renders the FocusOnMount that takes
+// it (dashboard AC8).
 async function DashboardData(): Promise<ReactElement> {
   // ADR-0008 item 9 as amended by #359: in a web whose environment holds ACADEMY_E2E_READ_HOLD=1,
   // an e2e spec can hold this read through a cookie; with the switch off this returns at once. Inside the boundary,
@@ -58,11 +64,12 @@ async function DashboardData(): Promise<ReactElement> {
   const session = await requireSession("/");
   const everyRead = getEveryCourse();
   // The remarks read needs the course trees for its lesson keys, so it starts when the course read ends; the
-  // progress and check marks reads run beside both.
-  const [every, progress, marks, remarks] = await Promise.all([
+  // progress, check marks and course activity reads run beside both.
+  const [every, progress, marks, activity, remarks] = await Promise.all([
     everyRead,
     getStoredProgress(session.user.id),
     getCheckMarks(session.user.id),
+    getCourseActivity(session.user.id),
     everyRead.then((read) =>
       read.kind === "root-failure"
         ? NO_MENTOR_REMARKS
@@ -83,7 +90,7 @@ async function DashboardData(): Promise<ReactElement> {
   const closedExamDirs = await closedExams(trees, marks);
   return (
     <DashboardContent
-      view={toDashboardHome(every.courses, progress, marks, closedExamDirs)}
+      view={toDashboardHome(every.courses, progress, marks, closedExamDirs, activity)}
       remarks={remarks}
     />
   );

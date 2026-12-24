@@ -38,7 +38,7 @@ sources:
   - title: "Claude API: Context windows (context rot)"
     url: https://platform.claude.com/docs/en/build-with-claude/context-windows
     checkedAt: "2026-12-24"
-  - title: "Claude API: Working with messages (API по умолчанию не хранит разговор, история уходит с каждым запросом)"
+  - title: "Claude API: Using the Messages API (API по умолчанию не хранит разговор, история уходит с каждым запросом)"
     url: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
     checkedAt: "2026-12-24"
   - title: "Claude API: Glossary (даже при temperature 0 ответы могут различаться)"

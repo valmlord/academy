@@ -1,15 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  type ReactElement,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { useCheckRowsState } from "@/components/check-bar/check-rows-state";
 import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
 import { StatusIcon } from "@/components/status-icon";
@@ -42,8 +34,6 @@ export interface LessonTabsProps {
   task: ReactNode;
   /** Only a lesson with an environment and a counted check has the checks tab (AC2, AC103). */
   hasChecksTab: boolean;
-  /** The quiz step, which "Пройти квиз" in Проверки opens; null on a lesson with no quiz. */
-  quizHref: string | null;
   /** The page's history read on load; absent or null: no history is shown. */
   initialHistory?: HistoryResult | null;
   /** Reads the history again; absent on a page that shows none. */
@@ -63,7 +53,6 @@ export function LessonTabs({
   initialTab,
   task,
   hasChecksTab,
-  quizHref,
   initialHistory = null,
   readHistory,
   statusTextGapMs = STATUS_TEXT_GAP_MS.fallback,
@@ -85,7 +74,6 @@ export function LessonTabs({
   // focus.
   const [attemptOnMount] = useState(() => singleAttempt(searchParams));
   const layout = useLessonLayout();
-  const showPane = layout?.showPane;
   const setOpenCheckResults = layout?.setOpenCheckResults;
   const checkView = layout?.checkView ?? null;
   const [deepLinkTarget] = useState(() =>
@@ -104,25 +92,21 @@ export function LessonTabs({
       deepLinkTarget.kind === "attempt-button" ? deepLinkTarget.attemptId : null,
     statusTextGapMs,
   });
-  // AC6: exactly while the check bar shows the run going, the trigger gains the running icon and
+  // AC6: exactly while the page shows the run going, the trigger gains the running icon and
   // words that are read, not shown; the icon is `aria-hidden`, so only the words join the name.
   const isRunGoing = checkView !== null && isRunShown(checkView);
   const checkRows = useCheckRowsState(checkView);
-  const checksHeading = usePendingHeadingFocus();
   useShownTabOnInPageTraversal(tab, pathname, hasChecksTab);
 
-  // AC7, AC18, B25: the check bar's results button shows the lesson pane first (one-pane mode),
-  // selects the checks tab, writes `?tab=checks` and focuses the tab's heading. The bar draws the
-  // button only while this is set, so a lesson without the tab never shows it.
+  // The start of a run selects the output tab and writes `?tab=checks`; focus stays on the run button (A764-8).
   useEffect(() => {
-    if (!hasChecksTab || showPane === undefined || setOpenCheckResults === undefined) return;
+    if (!hasChecksTab || setOpenCheckResults === undefined) return;
     setOpenCheckResults(() => {
-      showPane("lesson");
       writeTabParam("checks", pathname);
-      if (!checksHeading.focusNow()) setTab("checks");
+      setTab("checks");
     });
     return () => setOpenCheckResults(null);
-  }, [hasChecksTab, showPane, setOpenCheckResults, checksHeading, pathname]);
+  }, [hasChecksTab, setOpenCheckResults, pathname]);
 
   useEffect(() => {
     if (attemptOnMount === null) return;
@@ -143,8 +127,8 @@ export function LessonTabs({
   }
 
   return (
-    <Tabs value={tab} onValueChange={select} activationMode="automatic">
-      <TabsList variant="line" aria-label={lessonTabsLabel}>
+    <Tabs value={tab} onValueChange={select} activationMode="automatic" className="min-h-0 flex-1">
+      <TabsList variant="strip" aria-label={lessonTabsLabel}>
         <TabTrigger value="task">{taskTabLabel}</TabTrigger>
         {hasChecksTab ? (
           <TabTrigger value="checks">
@@ -170,6 +154,7 @@ export function LessonTabs({
         value="task"
         id={LESSON_PANEL_IDS.task}
         aria-labelledby={LESSON_TRIGGER_IDS.task}
+        className="workspace-panel"
       >
         {task}
       </TabsContent>
@@ -178,14 +163,9 @@ export function LessonTabs({
           value="checks"
           id={LESSON_PANEL_IDS.checks}
           aria-labelledby={LESSON_TRIGGER_IDS.checks}
+          className="workspace-panel"
         >
-          <ChecksPanel
-            headingRef={checksHeading.attach}
-            view={checkView}
-            rows={checkRows}
-            quizHref={quizHref ?? undefined}
-            history={history}
-          />
+          <ChecksPanel view={checkView} rows={checkRows} history={history} />
         </TabsContent>
       ) : null}
     </Tabs>
@@ -195,7 +175,7 @@ export function LessonTabs({
 function TabTrigger({ value, children }: { value: LessonTab; children: ReactNode }): ReactElement {
   return (
     <TabsTrigger
-      variant="line"
+      variant="strip"
       value={value}
       id={LESSON_TRIGGER_IDS[value]}
       aria-controls={LESSON_PANEL_IDS[value]}
@@ -203,35 +183,6 @@ function TabTrigger({ value, children }: { value: LessonTab; children: ReactNode
       {children}
     </TabsTrigger>
   );
-}
-
-interface PendingHeadingFocus {
-  attach(heading: HTMLHeadingElement | null): void;
-  /** Focuses the heading when it is mounted, else leaves the focus pending; says which. */
-  focusNow(): boolean;
-}
-
-// Radix renders an inactive panel empty, so a tab's heading exists only once its tab is selected: a
-// focus asked for before that is taken by the heading when it mounts.
-function usePendingHeadingFocus(): PendingHeadingFocus {
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const isPendingRef = useRef(false);
-  const attach = useCallback((heading: HTMLHeadingElement | null): void => {
-    headingRef.current = heading;
-    if (heading === null || !isPendingRef.current) return;
-    isPendingRef.current = false;
-    heading.focus();
-  }, []);
-  const focusNow = useCallback((): boolean => {
-    const heading = headingRef.current;
-    if (heading !== null) {
-      heading.focus();
-      return true;
-    }
-    isPendingRef.current = true;
-    return false;
-  }, []);
-  return useMemo(() => ({ attach, focusNow }), [attach, focusNow]);
 }
 
 /** The `attempt` value when the URL gives exactly one; null without a router. */

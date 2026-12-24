@@ -14,15 +14,15 @@ import { StepRailProvider, type TheoryDialogContent } from "./step-rail";
 // side. The page scrolls as a document.
 
 /**
- * `full`: the practice working surface (proto.css `.step-layout[data-width="full"]`), whose two
- * panes take every width beside the rail, with tighter gutters.
+ * `full`: the practice workspace (proto.css `.app[data-layout="workspace"]`), which takes every width
+ * beside the rail, edge to edge.
  */
 export type StepFrameWidth = "reading" | "full";
 
 export interface StepFrameRail {
   courseId: string;
   view: StepRailView;
-  /** The page's RailControls; the step header takes the same element. */
+  /** The page's RailControls; the top of `main` takes the same element. */
   controls: ReactNode;
   /** The theory dialog of the quiz and practice steps. */
   theory?: TheoryDialogContent;
@@ -33,7 +33,7 @@ export interface StepFrameProps {
   rail: StepFrameRail | null;
   width?: StepFrameWidth;
   /**
-   * False where regions inside `main` take its F6 stop: the practice step's panes.
+   * False where regions inside `main` take its F6 stop: the practice step's workspace.
    */
   isMainRegion?: boolean;
   children: ReactNode;
@@ -42,15 +42,20 @@ export interface StepFrameProps {
 const FRAME_CLASS: Record<StepFrameWidth, string> = {
   reading:
     "p-4 pb-16 md:px-8 xl:grid-cols-[minmax(0,1fr)_12.25rem] xl:gap-x-2 xl:p-0 xl:pr-2 xl:pb-16",
-  full: "gap-6 p-4 md:px-6 md:pt-4 md:pb-6 xl:grid-cols-[minmax(0,1fr)_12.25rem]",
+  full: "xl:grid-cols-[minmax(0,1fr)_12.25rem] xl:gap-x-2 xl:pr-2",
 };
 
 const MAIN_CLASS: Record<StepFrameWidth, string> = {
   reading: "mx-auto max-w-[50rem] xl:pt-6",
-  full: "",
+  full: "flex flex-col",
 };
 
-// `step-main` carries no utility of its own: globals.css keys the practice box rule on it.
+const RAIL_CLASS: Record<StepFrameWidth, string> = {
+  reading: "pt-4",
+  full: "pt-1",
+};
+
+// `step-main` carries no utility of its own: globals.css keys the height of the practice step on it.
 export function StepFrame({
   rail,
   width = "reading",
@@ -69,7 +74,7 @@ export function StepFrame({
       >
         {children}
       </main>
-      {rail === null ? null : <StepRail>{rail.controls}</StepRail>}
+      {rail === null ? null : <StepRail width={width}>{rail.controls}</StepRail>}
     </div>
   );
   if (rail === null) return layout;
@@ -86,12 +91,21 @@ export function StepFrame({
 
 // Sticky at the top of the window and beside the column, never over it (WCAG 2.4.11); a rail taller than the window
 // scrolls by itself, its `space-1` padding keeping the focus ring of its rows inside the scrollport.
-function StepRail({ children }: { children: ReactNode }): ReactElement {
+function StepRail({
+  width,
+  children,
+}: {
+  width: StepFrameWidth;
+  children: ReactNode;
+}): ReactElement {
   return (
     <nav
       aria-label={moduleNavigationLabel}
       data-region
-      className="-mx-1 hidden max-h-screen overflow-y-auto px-1 py-4 xl:sticky xl:top-0 xl:block"
+      className={cn(
+        "-mx-1 hidden max-h-screen overflow-y-auto px-1 pb-4 xl:sticky xl:top-0 xl:block",
+        RAIL_CLASS[width],
+      )}
     >
       {children}
     </nav>

@@ -25,3 +25,28 @@ export class RecordingResizeObserver {
     this.isDisconnected = true;
   }
 }
+
+/** A `matchMedia` that answers every query with `matches`; `setMatches` tells the listeners of the change. */
+export class FakeMatchMedia {
+  matches: boolean;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(matches: boolean) {
+    this.matches = matches;
+  }
+
+  readonly matchMedia = (): {
+    matches: boolean;
+    addEventListener(type: "change", listener: () => void): void;
+    removeEventListener(type: "change", listener: () => void): void;
+  } => ({
+    matches: this.matches,
+    addEventListener: (_type, listener) => void this.listeners.add(listener),
+    removeEventListener: (_type, listener) => void this.listeners.delete(listener),
+  });
+
+  setMatches(matches: boolean): void {
+    this.matches = matches;
+    for (const listener of this.listeners) listener();
+  }
+}

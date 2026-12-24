@@ -9,12 +9,14 @@ import { LessonTextReadError } from "@/lib/course/errors";
 import { getLessonText } from "@/lib/course/server";
 import type { LessonTextKind } from "@/lib/course/text";
 import type { SourceView } from "@/lib/course/view";
-import { LESSON_PANEL_IDS, THEORY_TEXT_ID } from "./lesson-panels";
+import { THEORY_TEXT_ID } from "./lesson-panels";
 import { Sources } from "./sources";
 
 export interface LessonTextProps {
   /** The lesson directory relative to the course root; server-side only, never a client prop. */
   lessonDir: string;
+  /** The tab panel that shows this copy of the text. */
+  panelId: string;
 }
 
 /** The text, or null when its file could not be read; any other error is thrown on. */
@@ -32,6 +34,8 @@ export async function readLessonTextOrNull(
 
 export interface LessonTextErrorProps {
   kind: LessonTextKind;
+  /** Starts the ids of the error; for a text shown twice on a page, the kind alone would give both one id. */
+  idPrefix?: string;
   /** What the retry focuses once the text loads. */
   successTargetId: string;
   /** The retry's block for the retry focus guard; the error's own Alert when omitted. */
@@ -40,11 +44,12 @@ export interface LessonTextErrorProps {
 
 export function LessonTextError({
   kind,
+  idPrefix = kind,
   successTargetId,
   guardBlockSelector,
 }: LessonTextErrorProps): ReactElement {
-  const retryId = `${kind}-text-retry`;
-  const titleId = `${kind}-text-error-title`;
+  const retryId = `${idPrefix}-text-retry`;
+  const titleId = `${idPrefix}-text-error-title`;
   return (
     <Alert variant="destructive" role={undefined}>
       <CircleXIcon aria-hidden />
@@ -52,7 +57,7 @@ export function LessonTextError({
         {/* A retry that fails again focuses this heading (AC73, FU14) when the retry focus guard allows the move.
             The target is the heading, not the button: a press usually leaves focus on the button, focusing the
             element that already has focus announces nothing, and a focused heading reads its text. The id names
-            the tab (FU14), so the theory and task headings never share one. */}
+            the text or its panel (FU14), so two headings on a page never share one. */}
         <h2 id={titleId} tabIndex={-1} className="text-sm font-semibold">
           {lessonTextErrorTitle}
         </h2>
@@ -69,10 +74,9 @@ export function LessonTextError({
   );
 }
 
-// The practice step's task tab panel (design 6.2). Only a LessonTextReadError becomes `#state-text-error`, so a
+// The task in a tab panel of the practice step (design 6.2). Only a LessonTextReadError becomes `#state-text-error`, so a
 // session or programming error is never shown as a text that failed to load (Arch A4).
-export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactElement> {
-  const panelId = LESSON_PANEL_IDS.task;
+export async function LessonText({ lessonDir, panelId }: LessonTextProps): Promise<ReactElement> {
   const markdown = await readLessonTextOrNull(lessonDir, "task");
   if (markdown === null) {
     // The text load error's block is its tab panel: Radix TabsContent renders role="tabpanel" with tabIndex 0, so
@@ -80,6 +84,7 @@ export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactE
     return (
       <LessonTextError
         kind="task"
+        idPrefix={panelId}
         successTargetId={panelId}
         guardBlockSelector='[role="tabpanel"]'
       />

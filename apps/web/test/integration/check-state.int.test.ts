@@ -550,7 +550,7 @@ describe("I-hist readAttemptHistory", () => {
   const QUIZ_ANSWER_SENTINEL = "i-hist-quiz-answer-sentinel";
   const at = (minute: number): Date => new Date(Date.UTC(2026, 10, 10, 8, minute));
 
-  it("I-hist-1 lists finished attempt records newest first, a quiz record among them, numbered among every record including the running run, with results in lesson order and a removed check last, and serializes no grader or quiz field", async () => {
+  it("I-hist-1 lists finished runs newest first, numbered among the runs including the running one, with results in lesson order and a removed check last, and serializes no grader or quiz field", async () => {
     const db = await seeded();
     const run1 = await insertAttempt(db.db, KEY, {
       status: "failed",
@@ -585,25 +585,11 @@ describe("I-hist readAttemptHistory", () => {
     const view = await readAttemptHistory(db.db, TARGET);
 
     expect(view.attempts.map(({ attemptId, number }) => ({ attemptId, number }))).toEqual([
-      { attemptId: run3, number: 3 },
-      { attemptId: quizRecord, number: 2 },
+      { attemptId: run3, number: 2 },
       { attemptId: run1, number: 1 },
     ]);
     expect(view.attempts[0]?.results).toEqual([]);
-    // Its details hold no counts, so they do not parse and the result has none.
     expect(view.attempts[1]?.results).toEqual([
-      {
-        checkId: "q",
-        title: "Check q",
-        status: "failed",
-        isCounted: true,
-        isFormatError: false,
-        message: null,
-        rawError: null,
-        quizCounts: null,
-      },
-    ]);
-    expect(view.attempts[2]?.results).toEqual([
       {
         checkId: "a",
         title: "Check a",
@@ -612,7 +598,6 @@ describe("I-hist readAttemptHistory", () => {
         isFormatError: false,
         message: "off by one",
         rawError: null,
-        quizCounts: null,
       },
       {
         checkId: "removed",
@@ -622,7 +607,6 @@ describe("I-hist readAttemptHistory", () => {
         isFormatError: false,
         message: null,
         rawError: null,
-        quizCounts: null,
       },
     ]);
     const serialized = JSON.stringify(view);
@@ -631,7 +615,7 @@ describe("I-hist readAttemptHistory", () => {
     }
   });
 
-  it("I-hist-3 gives a quiz record its correct and question counts and serializes none of its other details", async () => {
+  it("I-hist-3 lists no quiz record and serializes none of its details", async () => {
     const db = await seeded();
     const quizRecord = await insertAttempt(db.db, KEY, {
       status: "failed",
@@ -653,9 +637,7 @@ describe("I-hist readAttemptHistory", () => {
 
     const view = await readAttemptHistory(db.db, TARGET);
 
-    expect(view.attempts[0]?.results.map((result) => result.quizCounts)).toEqual([
-      { correctCount: 4, questionCount: 6 },
-    ]);
+    expect(view.attempts).toEqual([]);
     const serialized = JSON.stringify(view);
     for (const leak of [QUIZ_ANSWER_SENTINEL, '"answers"', '"attemptNumber"']) {
       expect(serialized, `the view carries ${leak}`).not.toContain(leak);

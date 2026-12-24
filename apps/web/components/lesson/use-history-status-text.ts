@@ -28,7 +28,7 @@ export interface HistoryStatusText {
 }
 
 function isHidden(container: HTMLElement): boolean {
-  // One-pane mode showing the environment pane hides the lesson pane and every descendant (globals.css).
+  // `visibility` is inherited, so this holds for a container in any hidden part of the page.
   return getComputedStyle(container).visibility === "hidden";
 }
 

@@ -8,7 +8,6 @@ import {
 } from "@academy/db";
 import type { Check, Lesson } from "@academy/lesson-schema/schema";
 import { and, eq } from "drizzle-orm";
-import { readQuizCounts } from "../quiz/record";
 import { type AttemptHistoryView, toAttemptHistory } from "./attempt-history";
 import {
   type DbTransaction,
@@ -356,10 +355,9 @@ export async function readCheckState(
 }
 
 /**
- * The learner's finished attempt records of the lesson, runs and quiz sends, with each quiz result's
- * counts, from one snapshot. Rejects on a database error or a StoredFactError; the caller decides.
- * The bound is on the payload only: every attempt and result row is still loaded, and every quiz
- * record's details parsed, listed or not, because counting and the absolute numbers need the full order.
+ * The learner's finished runs of the lesson, from one snapshot. Rejects on a database error or a
+ * StoredFactError; the caller decides. The bound is on the payload only: every attempt and result row is
+ * still loaded, listed or not, because counting and the absolute numbers need the full order.
  */
 export async function readAttemptHistory(
   db: Database,
@@ -369,8 +367,7 @@ export async function readAttemptHistory(
   const shippedKinds = deps.shippedKinds ?? SHIPPED_CHECK_KINDS;
   return db.transaction(async (tx) => {
     const { facts, evaluation } = await loadSnapshot(tx, target, shippedKinds);
-    const quizCounts = await readQuizCounts(tx, lessonKey(target));
-    return toAttemptHistory(target.lesson, facts.attempts, evaluation, quizCounts);
+    return toAttemptHistory(target.lesson, facts.attempts, evaluation);
   }, SNAPSHOT_TRANSACTION);
 }
 

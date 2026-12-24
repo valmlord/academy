@@ -713,8 +713,9 @@ cost (`apps/web/app/(app)/page.tsx:19-21`), and the app has no Проверки 
   - **What an open quiz result shows (F19.2, from #723).** The check title, its result word ("Пройдено" or "Не
     пройдено", never "Закрыта: не пройдено", a check state) and, in place of the grader message, "Верно C
     из Q." from the quiz set (`ia.md`), with C and Q of that attempt, which #36 stores with the result. Not
-    `details` verbatim: it holds the selected answers, and from a failed attempt it must not lead to which
-    answers were wrong before the quiz is passed or closed (`quiz.md`, "Requirements for #36", item 1); the
+    `details` verbatim: it holds the selected answers, and in exam mode a failed attempt must not lead to which
+    answers were wrong before the quiz is passed or closed (`quiz.md`, "Requirements for #36", item 1). An ordinary
+    quiz shows the verdict of each question on its own step, and the history adds none in either mode; the
     quiz review with verdicts and explanations is the Квиз tab's (F15.5). Not "Нужно K.", because K is the
     quiz's current threshold and an old attempt's line must stay true if the quiz changes; the result word
     already says whether it passed. No "Стоимость попытки" (a quiz result spends nothing: its null

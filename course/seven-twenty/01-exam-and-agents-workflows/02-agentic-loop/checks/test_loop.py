@@ -12,7 +12,8 @@ first four are uncounted (exit 3, docs/check-exit-codes.md); any other import fa
 that dies or hangs, or no valid report is a counted failure (exit 1).
 
 Requirement numbers are the ones task.md lists; every failure line names one. Messages never
-show the values the grader expected. The seed goes to stderr only.
+show the values the grader expected, except that the text of an exception that leaves run_loop
+is printed and may contain a generated value. The seed goes to stderr only.
 """
 
 from __future__ import annotations
@@ -216,7 +217,7 @@ class Scenario:
         self.turns: list[Turn] = []
         self.final_text = ""
         self.max_iterations = 0
-        self.cap: int | None = None  # set only in the cap scenario
+        self.cap: int | None = None  # set only when the script has no end_turn within max_iterations
         self.failures: list[str] = []
         self.calls = 0
         self.last_request: Any = None
@@ -274,7 +275,10 @@ class Scenario:
         return [self.phrase()] if self.rng.random() < 0.5 else []
 
     def end(self) -> None:
-        """Append the end_turn response and set a cap that never bites."""
+        """Append the end_turn response and leave spare calls, so that the limit cannot affect the result.
+
+        exact_limit_scenario takes the spare calls away again.
+        """
         while True:
             self.final_text = self.phrase()
             if all(self.final_text != b.get("text") for t in self.turns for b in t.content):
@@ -335,6 +339,10 @@ class Scenario:
             if self.calls > self.cap + EXTRA_CALLS_AFTER_CAP:
                 raise KillRun
         return self.turns[self.calls - 1].response()
+
+    @property
+    def ends_on_last_call(self) -> bool:
+        return self.cap is None and self.max_iterations == len(self.turns)
 
     def is_cap_turn(self, index: int) -> bool:
         return self.cap is not None and index >= self.cap - 1
@@ -422,13 +430,14 @@ class Scenario:
         """Check what happened after the last response, then the returned LoopResult.
 
         A loop that returned after a tool_use response it did not finish is graded on the stop
-        alone (requirement 3); the blocks of that response are not graded under 2 or 5.
+        alone (requirement 3, or 6 if it blames a limit that still allowed the end_turn call); the
+        blocks of that response are not graded under 2 or 5.
         """
         if self.killed:
             return
         if self.calls == 0:
             if self.result is not None:
-                self.fail(3, "run_loop вернул результат, ни разу не вызвав модель")
+                self.fail(3 if self.cap is None else 6, "run_loop вернул результат, ни разу не вызвав модель")
             return
         index = self.calls - 1
         turn = self.turns[index]
@@ -447,15 +456,23 @@ class Scenario:
                              "LoopResult(status=\"max_iterations\", final_text=\"\")")
             return
         if turn.stop_reason == "tool_use":
+            if self.ends_on_last_call and self.result.get("status") == "max_iterations":
+                self.fail(6, "цикл остановился по лимиту раньше, чем сделал max_iterations вызовов модели")
+                return
             self.fail(3, "цикл завершился после ответа tool_use, не дождавшись end_turn")
         elif self.result.get("status") != "end_turn" or self.result.get("final_text") != self.final_text:
+            if self.ends_on_last_call:
+                self.fail(6, "модель вернула end_turn на последнем разрешённом вызове, это не исчерпанный лимит: "
+                             "нужны status=\"end_turn\" и текст этого ответа в final_text")
+                return
             self.fail(3, "на end_turn нужно вернуть LoopResult(status=\"end_turn\", final_text=<text "
                          "единственного текстового блока этого ответа>)")
 
     def stop_requirement(self) -> int:
         if self.last_event == "raise":
             return 4
-        return 6 if self.cap is not None else 3
+        stopped_at_limit = self.ends_on_last_call and self.calls == self.max_iterations
+        return 6 if self.cap is not None or stopped_at_limit else 3
 
 
 def chain_scenario(rng: random.Random) -> Scenario:
@@ -504,12 +521,43 @@ def gate_scenario(rng: random.Random) -> Scenario:
     return s
 
 
-def cap_scenario(rng: random.Random, cap: int, run: int) -> Scenario:
-    s = Scenario(f"S6 лимит, прогон {run}", rng, gate=True)
+def mixed_cap_scenario(rng: random.Random, cap: int) -> Scenario:
+    """A run that never reaches end_turn, built so that no draw can hide the mistakes below.
+
+    Every response has text, so a loop that returns any of it at the limit is seen. The response at
+    the cap has text on both sides of its tool_use blocks, so taking the first or the last content
+    block does not hide it. Before the cap one response is denied and another one fails, so a loop
+    that leaves such turns out of the count calls the model too often. The denied one has two blocks
+    and the others one, so neither tool calls nor handler calls add up to the number of model calls.
+    """
+    s = Scenario("S6 лимит, прогон 1", rng, gate=True)
+    s.cap = cap
+    s.max_iterations = cap
+    before_cap = [[DENY, DENY], [RAISE]] + [[OK]] * (cap - 3)
+    rng.shuffle(before_cap)
+    from_cap = [[OK] * rng.randint(1, 2) for _ in range(1 + EXTRA_CALLS_AFTER_CAP)]
+    for kinds in before_cap + from_cap:
+        s.turns.append(s.tool_turn(kinds, [s.phrase()]))
+    s.turns[cap - 1].content.append({"type": "text", "text": s.phrase()})
+    return s
+
+
+def cap_scenario(rng: random.Random, label: str, cap: int, gate: bool, always_text: bool) -> Scenario:
+    s = Scenario(label, rng, gate=gate)
     s.cap = cap
     s.max_iterations = cap
     for _ in range(cap + EXTRA_CALLS_AFTER_CAP):
+        s.turns.append(s.tool_turn([OK] * rng.randint(1, 2), [s.phrase()] if always_text else s.maybe_text()))
+    return s
+
+
+def exact_limit_scenario(rng: random.Random) -> Scenario:
+    s = Scenario("S7 end_turn на последнем разрешённом вызове", rng, gate=True)
+    # The same range as the limits of the S6 runs, so max_iterations does not tell the two apart.
+    for _ in range(rng.randint(3, 6) - 1):
         s.turns.append(s.tool_turn([OK] * rng.randint(1, 2), s.maybe_text()))
+    s.end()
+    s.max_iterations = len(s.turns)
     return s
 
 
@@ -659,8 +707,12 @@ def build_scenarios(rng: random.Random) -> list[Scenario]:
         misleading_text_scenario(rng),
         handler_error_scenario(rng),
         gate_scenario(rng),
-        cap_scenario(rng, caps[0], 1),
-        cap_scenario(rng, caps[1], 2),
+        mixed_cap_scenario(rng, caps[0]),
+        # No gate here: a loop that applies the limit only when it has a gate must fail.
+        cap_scenario(rng, "S6 лимит, прогон 2", caps[1], gate=False, always_text=False),
+        exact_limit_scenario(rng),
+        # Exactly one text block: the cap response of run 1 has two, and a loop may treat them differently.
+        cap_scenario(rng, "S8 лимит в один вызов", 1, gate=True, always_text=True),
     ]
 
 

@@ -2,19 +2,19 @@ import { createDb, lessonProgress, users } from "@academy/db";
 import { expect, type Page, type Route, test, type WebSocketRoute } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import {
-  actionsMenuLabel,
   environmentStartingStatus,
   openHereLabel,
   openNewSessionLabel,
-  regionKeyHint,
-  regionKeyHintMac,
+  regionKeysText,
   shellExitedStatus,
   takenOverStatus,
   terminalName,
   terminalTabLabel,
+  toolStripLabel,
 } from "../lib/copy";
 import { catalogPath } from "../lib/routes";
 import { credentials, useOwnBucket, waitForHydration } from "./fixtures";
+import { coursesMenuButton, coursesMenuItem } from "./frame";
 import { isNavigationRequest } from "./held-navigation";
 import { runningStatusPattern } from "./running-status";
 import {
@@ -25,7 +25,9 @@ import {
   environmentStatus,
   expectOutputRow,
   isAttachedFrame,
+  openBottomTab,
   pathOf,
+  resizeFrames,
   runInTerminal,
   terminalLessons,
   terminalRows,
@@ -87,6 +89,7 @@ async function openTerminalLesson(page: Page): Promise<void> {
   await page.goto(path);
   await waitForAttach(page, 0);
   await waitForShell(page);
+  await openBottomTab(page, terminalTabLabel);
 }
 
 test("E-echo: echo ok prints ok, and the first input marks the lesson started", async ({
@@ -106,19 +109,6 @@ test("E-echo: echo ok prints ok, and the first input marks the lesson started", 
 const STABLE_FRAME_TIMEOUT_MS = 30_000;
 
 test("E-size: the shell has the size of the visible frame, not 24x80", async ({ page }) => {
-  const resizes: { cols: number; rows: number }[] = [];
-  page.on("websocket", (socket) => {
-    socket.on("framesent", ({ payload }) => {
-      if (typeof payload !== "string") return;
-      const frame: unknown = JSON.parse(payload);
-      if (typeof frame !== "object" || frame === null) return;
-      if (Reflect.get(frame, "t") !== "resize") return;
-      const cols = Reflect.get(frame, "cols");
-      const rows = Reflect.get(frame, "rows");
-      if (typeof cols === "number" && typeof rows === "number") resizes.push({ cols, rows });
-    });
-  });
-
   await openTerminalLesson(page);
   // Retried until one attempt sees the last resize, the drawn rows and `stty size` agree, with no resize sent
   // in between.
@@ -126,13 +116,13 @@ test("E-size: the shell has the size of the visible frame, not 24x80", async ({ 
   let stableSize = "";
   await expect(async () => {
     attempt += 1;
-    const sent = resizes.at(-1);
+    const sent = resizeFrames(page).at(-1);
     if (sent === undefined) throw new Error("the client sent no resize after attaching");
     const visibleRows = await page.locator(".xterm-rows > div").count();
     expect(sent.rows, "the resize sent equals the rows xterm draws").toBe(visibleRows);
     const printed = await printedSize(page, attempt);
     expect(printed, "stty size prints the size sent").toBe(`${visibleRows} ${sent.cols}`);
-    expect(resizes.at(-1), "no resize was sent while stty size ran").toBe(sent);
+    expect(resizeFrames(page).at(-1), "no resize was sent while stty size ran").toBe(sent);
     stableSize = printed;
   }).toPass({ timeout: STABLE_FRAME_TIMEOUT_MS });
 
@@ -232,13 +222,11 @@ test("E-f6: the region keys never reach the shell", async ({ page }) => {
 
   await runInTerminal(page, "cat -v");
   await page.keyboard.press("F6");
-  await expect(textarea).not.toBeFocused();
+  await expect(page.getByRole("toolbar", { name: toolStripLabel }).locator(":focus")).toHaveCount(
+    1,
+  );
   await page.keyboard.press("Shift+F6");
-  // The running region lands on its actions menu trigger, the first control of the status bar (AC3).
-  await expect(
-    environmentRegion(page).getByRole("button", { name: actionsMenuLabel }),
-  ).toBeFocused();
-  await page.keyboard.press("Tab");
+  // A running environment has no action in its status, so the region lands on its selected tab.
   await expect(environmentRegion(page).getByRole("tab", { name: terminalTabLabel })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(textarea).toBeFocused();
@@ -249,7 +237,7 @@ test("E-f6: the region keys never reach the shell", async ({ page }) => {
   expect(rows.filter((row) => row.includes("[17~") || row.includes("[17;2~"))).toEqual([]);
 });
 
-test("E-hint: the terminal is named and described by the key hint", async ({ page }) => {
+test("E-hint: the terminal is named and described by the keys of the page", async ({ page }) => {
   await openTerminalLesson(page);
   const textarea = page.locator(".xterm-helper-textarea");
 
@@ -258,18 +246,10 @@ test("E-hint: the terminal is named and described by the key hint", async ({ pag
     const id = element.getAttribute("aria-describedby");
     return id === null ? null : (document.getElementById(id)?.textContent ?? null);
   });
-  expect([regionKeyHint, regionKeyHintMac]).toContain(description);
-  // Playwright's description pads every child that is not display:inline with spaces, and each key is an
-  // inline-flex Kbd, so only the characters are compared, in order, with any whitespace between them.
-  await expect(textarea).toHaveAccessibleDescription(spacedPattern(description ?? ""));
+  expect(description).toBe(regionKeysText);
+  // The text stands in a tab that is not selected, and still describes the terminal.
+  await expect(textarea).toHaveAccessibleDescription(regionKeysText);
 });
-
-function spacedPattern(text: string): RegExp {
-  const characters = Array.from(text.replace(/\s/g, "")).map((character) =>
-    character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-  );
-  return new RegExp(`^${characters.join("\\s*")}$`);
-}
 
 // xterm 6.0.0 paints the theme background on its scrollable element (src/browser/Viewport.ts:74); the
 // `.xterm-viewport` under it keeps xterm.css's #000, so that one is not what the learner sees.
@@ -335,9 +315,7 @@ test("E-nav: a link opens the next page while an action the old page sent after 
   const navigation: Route[] = [];
   let isPeekReleased = false;
   let isNavigationHoldArmed = false;
-  const moduleLink = page
-    .getByRole("main")
-    .getByRole("link", { name: lesson.view.module.title, exact: true });
+  const courseLink = coursesMenuItem(page, lesson.view.courseTitle);
 
   try {
     await test.step("step 1: the lesson's environment is running", async () => {
@@ -365,7 +343,7 @@ test("E-nav: a link opens the next page while an action the old page sent after 
       });
     });
 
-    await test.step("step 3: the new document's peek is held and the module link hydrated", async () => {
+    await test.step("step 3: the new document's peek is held and the courses menu hydrated", async () => {
       await page.goto(path);
       await expect
         .poll(() => beforeRelease.length, {
@@ -376,14 +354,16 @@ test("E-nav: a link opens the next page while an action the old page sent after 
       await expect(environmentStatus(page)).toHaveText(
         startsWithPattern(environmentStartingStatus),
       );
-      await waitForHydration(moduleLink, "module title link");
+      await waitForHydration(coursesMenuButton(page), "the courses menu hydrated");
     });
 
-    await test.step("step 4: click the module link", async () => {
+    await test.step("step 4: click the course link of the courses menu", async () => {
+      await coursesMenuButton(page).click();
+      await expect(courseLink).toBeVisible();
       // Armed right before the click, so no earlier request is taken for the navigation's; a hover prefetch falls
       // through.
       isNavigationHoldArmed = true;
-      await moduleLink.click();
+      await courseLink.click();
     });
 
     await test.step("step 5: the navigation's own request is held", async () => {

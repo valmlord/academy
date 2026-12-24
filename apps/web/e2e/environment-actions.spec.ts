@@ -12,10 +12,8 @@ import {
 import { eq } from "drizzle-orm";
 import {
   cancelLabel,
-  environmentPaneTabLabel,
   environmentStartingStatus,
   environmentStoppedStatus,
-  paneSwitchLabel,
   resetConfirmLabel,
   resetWorkspaceLabel,
   restartEnvironmentLabel,
@@ -92,11 +90,11 @@ async function recordStatusTexts(page: Page): Promise<void> {
   await page.evaluate((key) => {
     const texts: string[] = [];
     Reflect.set(window, key, texts);
-    const pane = document.getElementById("environment-pane");
-    if (pane === null) throw new Error("no environment pane");
+    const status = document.getElementById("env-status");
+    if (status === null) throw new Error("no environment status");
     new MutationObserver(() => {
-      texts.push(pane.querySelector('[role="status"]')?.textContent ?? "");
-    }).observe(pane, { childList: true, characterData: true, subtree: true });
+      texts.push(status.textContent ?? "");
+    }).observe(status, { childList: true, characterData: true, subtree: true });
   }, STATUS_TEXTS_KEY);
 }
 
@@ -107,10 +105,9 @@ async function recordedStatusTexts(page: Page): Promise<string[]> {
 }
 
 // How many times the busybox and coreutils error text shows on the screen. xterm wraps a long line into several
-// rows with no separator, and at 1280 beside the rail the terminal is about 50 columns, so a line such as
-// coreutils' "ls: cannot access '...': No such file or directory" can be split across rows, also at a space that
-// terminalRows trims. The rows are joined and every whitespace dropped from both sides, so the count holds however
-// the line wraps.
+// rows with no separator, so in a narrow terminal a line such as coreutils' "ls: cannot access '...': No such file or
+// directory" can be split across rows, also at a space that terminalRows trims. The rows are joined and every
+// whitespace dropped from both sides, so the count holds however the line wraps.
 async function noSuchFileCount(page: Page): Promise<number> {
   const screen = (await terminalRows(page)).join("").replace(/\s/g, "");
   return screen.split(NO_SUCH_FILE.replace(/\s/g, "")).length - 1;
@@ -204,10 +201,6 @@ test("E-dialog-small: at 320x200 the dialog's buttons are inside it and on scree
 }) => {
   await openLesson(page);
   await page.setViewportSize({ width: 320, height: 200 });
-  await page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name: environmentPaneTabLabel })
-    .click();
 
   const dialog = await openResetDialog(page);
   const isInside = async (button: Locator): Promise<boolean> => {
@@ -324,7 +317,7 @@ async function keptSocket(page: Page): Promise<KeptSocket> {
   );
 }
 
-/** The tab panel's `aria-busy` and the frame's `data-connection`, as the panel set them. */
+/** The terminal tab panel's `aria-busy` and the frame's `data-connection`, as the panel set them. */
 interface PanelRecord {
   busy: string | null;
   connection: string | null;
@@ -334,8 +327,8 @@ interface PanelRecord {
 /** Records the busy state and the frame mark now and at every change, read back by `panelRecords`. */
 async function recordPanelBusy(page: Page): Promise<void> {
   await page.evaluate((key) => {
-    const panel = document.querySelector('#environment-pane [role="tabpanel"]');
     const frame = document.querySelector("[data-terminal-frame]");
+    const panel = frame?.closest('[role="tabpanel"]') ?? null;
     if (panel === null || frame === null) throw new Error("no terminal tab panel or frame");
     const records: unknown[] = [];
     const state = { records, isAfterRelease: false };
@@ -652,7 +645,7 @@ test("E-keep-401-restart: a restart answered 401 keeps the same socket and shell
       attached,
     );
 
-    // Before the shell check: the alert is an in-flow block that can change the terminal's height.
+    // Before the shell check: the alert is an in-flow block that moves the terminal down the page.
     await expect(
       page.locator('[data-notifications] > [role="alert"]'),
       "E-keep-401-restart after: the session alert did not show",

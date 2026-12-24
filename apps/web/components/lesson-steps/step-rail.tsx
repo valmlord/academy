@@ -114,7 +114,7 @@ export interface RailControlsProps {
 
 /**
  * The rail's controls in their order (reference-structure.md A764-2), proto.css `.rail-body`. The page mounts them in
- * the rail and in the step header, and CSS draws one copy, so every id here is generated.
+ * the rail and at the top of `main`, and CSS draws one copy, so every id here is generated.
  */
 export function RailControls({
   next,

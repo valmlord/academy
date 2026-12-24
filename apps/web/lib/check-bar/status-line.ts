@@ -23,7 +23,7 @@ import {
   startEnvironmentFirstReason,
   waitForCheckReason,
 } from "../copy";
-import type { CheckStateView } from "../progress/check-state";
+import type { CheckStateView, CheckView } from "../progress/check-state";
 import { isEnvironmentRunning, type TerminalStatus } from "../terminal/state";
 import {
   type CheckBarPhase,
@@ -71,17 +71,13 @@ export type CheckBarEnvironment = "starting" | "running" | "not-running";
 
 export interface CheckBarInput {
   view: CheckBarView;
-  /** The latest line the page decided, not the text the gap has shown yet. */
-  line: StatusLine;
   environment: CheckBarEnvironment;
 }
 
 export interface CheckBarDisplay {
   /** The first R1 reason of the run-checks button; null when it is enabled. */
   runChecksReason: string | null;
-  isToEnvironmentShown: boolean;
   isReconnectShown: boolean;
-  isOpenResultsShown: boolean;
   isSpinnerShown: boolean;
   isTimerShown: boolean;
 }
@@ -100,15 +96,6 @@ const RUN_SHOWN_PHASES: ReadonlySet<CheckBarPhase> = new Set<CheckBarPhase>([
   "following",
   "reconnecting",
   "ending",
-]);
-// The summaries after which the open-results button is offered: the end texts 4-7, quiz-left and summary 8.
-const RESULTS_SUMMARIES: ReadonlySet<LineSummary> = new Set<LineSummary>([
-  "runner-error",
-  "lesson-passed",
-  "lesson-not-passed",
-  "checks-count",
-  "quiz-left",
-  "environment-maintenance",
 ]);
 
 /**
@@ -141,12 +128,13 @@ function isQuizLeftOpen(state: CheckStateView): boolean {
  */
 export function isQuizLeft(state: CheckStateView): boolean {
   if (state.outcome !== "in-progress") return false;
-  const counted = state.checks.filter((check) => check.isCounted);
-  const runChecks = counted.filter((check) => check.kind !== "quiz");
+  const listed = listedChecks(state);
   return (
-    runChecks.length > 0 &&
-    runChecks.every((check) => check.hasPassed) &&
-    counted.some((check) => check.kind === "quiz" && !check.hasPassed && !check.isClosed)
+    listed.length > 0 &&
+    listed.every((check) => check.hasPassed) &&
+    state.checks.some(
+      (check) => check.kind === "quiz" && check.isCounted && !check.hasPassed && !check.isClosed,
+    )
   );
 }
 
@@ -154,10 +142,19 @@ function nothingToRunReason(state: CheckStateView): string {
   return isQuizLeftOpen(state) ? quizOpenChecksFinishedReason : checksFinishedReason;
 }
 
+/**
+ * The checks the page lists and counts: the counted ones without the quiz, which has its own step. Every number of
+ * the status line is about these rows, while the words follow the outcome, which the quiz takes part in.
+ */
+export function listedChecks(state: CheckStateView): CheckView[] {
+  return state.checks.filter((check) => check.isCounted && check.kind !== "quiz");
+}
+
 /** The notes of summary 7, of quiz-left and of summary 5's second form, in checks.md's order. */
 function countNotes(state: CheckStateView): string[] {
   const notes: string[] = [];
-  if (state.closedCount > 0) notes.push(closedChecksNote(state.closedCount));
+  const closedCount = listedChecks(state).filter((check) => check.isClosed).length;
+  if (closedCount > 0) notes.push(closedChecksNote(closedCount));
   if (state.lastAttemptCount === 1) notes.push(lastAttemptNote);
   else if (state.lastAttemptCount > 1) notes.push(lastAttemptChecksNote(state.lastAttemptCount));
   const errorCheckCount = state.latestFinishedAttempt?.errorCheckCount ?? 0;
@@ -171,7 +168,9 @@ function withNotes(summary: string, state: CheckStateView): string {
 
 /** Summaries 5-7 and quiz-left, from the lesson status the server reports. */
 function outcomeLine(state: CheckStateView): StatusLine {
-  const { passedCount, countedCount } = state;
+  const listed = listedChecks(state);
+  const countedCount = listed.length;
+  const passedCount = listed.filter((check) => check.hasPassed).length;
   if (state.outcome === "passed") {
     const text =
       passedCount === countedCount
@@ -339,8 +338,8 @@ function runChecksReason(input: CheckBarInput): string | null {
   if (isResultLost) return checkResultPendingReason;
   if (view.state !== null && isNothingToRun(view.state)) return nothingToRunReason(view.state);
   // R1 order: after the two nothing-to-run reasons (signing in would not enable the button there
-  // either), before the environment reasons: before signing in nothing else enables it, so no
-  // environment button.
+  // either), before the environment reasons: before signing in nothing else enables it, so none
+  // of those would help.
   if (view.phase === "session-expired") return signInAgainFirstReason;
   if (input.environment === "starting") return environmentStartingReason;
   if (input.environment === "not-running") return startEnvironmentFirstReason;
@@ -374,13 +373,10 @@ export function isRunShown(view: CheckBarView): boolean {
 }
 
 export function checkBarDisplay(input: CheckBarInput): CheckBarDisplay {
-  const reason = runChecksReason(input);
   const isShown = isRunShown(input.view);
   return {
-    runChecksReason: reason,
-    isToEnvironmentShown: reason === startEnvironmentFirstReason,
+    runChecksReason: runChecksReason(input),
     isReconnectShown: RECONNECT_PHASES.has(input.view.phase),
-    isOpenResultsShown: RESULTS_SUMMARIES.has(input.line.summary),
     isSpinnerShown: isShown,
     isTimerShown: isShown && input.view.runStartedAt !== null,
   };

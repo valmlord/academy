@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type ReactElement, startTransition, useMemo } from "react";
+import { type ReactElement, type ReactNode, startTransition, useMemo } from "react";
 import {
   readLessonCheckState,
   startLessonCheck,
@@ -9,7 +9,7 @@ import {
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import { fetchCheckStreamOpener, type OpenCheckStream } from "@/lib/check-bar/protocol";
 import type { CheckStateResult } from "@/lib/check-run/reads";
-import { CheckBarPanel } from "./check-bar-panel";
+import { CheckRunProvider } from "./check-run-provider";
 
 // The real wiring of the check bar: the lesson page's server actions, the browser's fetch and the
 // app router. Kept apart from the panel so its tests pass fakes, as environment-region.tsx does.
@@ -22,6 +22,7 @@ export interface CheckBarProps {
   gapMs: number;
   reconnectAttempts: number;
   quizHref: string | null;
+  children: ReactNode;
 }
 
 export function CheckBar({
@@ -32,6 +33,7 @@ export function CheckBar({
   gapMs,
   reconnectAttempts,
   quizHref,
+  children,
 }: CheckBarProps): ReactElement {
   const actions = useMemo<CheckBarActions>(
     () => ({
@@ -53,7 +55,7 @@ export function CheckBar({
     });
   };
   return (
-    <CheckBarPanel
+    <CheckRunProvider
       actions={actions}
       openStream={openStream}
       initial={initial}
@@ -62,6 +64,8 @@ export function CheckBar({
       reconnectAttempts={reconnectAttempts}
       quizHref={quizHref}
       refreshPage={refreshPage}
-    />
+    >
+      {children}
+    </CheckRunProvider>
   );
 }

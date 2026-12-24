@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBarSlot, readFirstCheckState } from "@/components/check-bar/check-bar-slot";
 import type { CheckStateResult } from "@/lib/check-run/reads";
@@ -33,7 +33,7 @@ import {
   VISIBLE_CHECK_TITLE,
 } from "@/test/course-fixture";
 import { courseServerFake, fsCalls, useCourseRoot } from "@/test/course-server-fake";
-import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { FakeMatchMedia, RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { ordinaryQuizOf } from "@/test/quiz-step-page";
@@ -87,7 +87,7 @@ vi.mock("@/components/environment/environment-region", () => ({ EnvironmentRegio
 vi.mock("@/components/lesson-steps/step-idle-watch", () => ({ StepIdleWatch: () => null }));
 // The same for the check bar, whose server part reads the check state through those actions.
 vi.mock("@/components/check-bar/check-bar-slot", () => ({
-  CheckBarSlot: vi.fn(() => null),
+  CheckBarSlot: vi.fn(({ children }: { children: ReactNode }) => children),
   readFirstCheckState: vi.fn(async () => null),
 }));
 // PG5 runs the real server part. Its marker throws outside Next's bundler, and its reads are the
@@ -408,6 +408,7 @@ describe("the quiz step's Далее", () => {
 describe("the practice step's tabs", () => {
   beforeEach(() => {
     vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+    vi.stubGlobal("matchMedia", new FakeMatchMedia(false).matchMedia);
   });
 
   afterEach(() => {
@@ -454,7 +455,7 @@ describe("the practice step's tabs", () => {
       names: [taskTabLabel, checksTabLabel],
       selected: checksTabLabel,
     });
-    expect(screen.getByRole("heading", { level: 2, name: checksHeading })).toHaveAttribute(
+    expect(screen.getByRole("heading", { level: 3, name: checksHeading })).toHaveAttribute(
       "id",
       "checks-heading",
     );

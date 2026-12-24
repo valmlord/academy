@@ -4,8 +4,9 @@ From #764. Normative: `design/flows/reference-structure.md` (cited as A764-n), F
 mode (#525)". These notes add only what the page needs on top. Replaces the #525 notes of this page.
 
 Ordinary mode follows Stepan's decision of 2026-12-24, "as on the reference": each answer is checked at once, attempts are
-unlimited, "Далее" and "Пройти заново" always work, a passed quiz stays passed. Still **Proposed**: after a wrong answer
-only "Неверно" shows, and its key and explanation come with a pass. Exam mode (more than 12 questions) is unchanged.
+unlimited, "Далее" and "Пройти заново" always work, a passed quiz stays passed. After a wrong answer
+only "Неверно" shows, and its key and explanation come with a pass (ADR-0015 item 6 as amended by #782). Exam mode
+(more than 12 questions) is unchanged.
 
 ## Route
 
@@ -71,7 +72,7 @@ Answer one question at a time and learn at once whether it is right.
 |---|---|
 | `question` | question 1 of 5, nothing chosen; "Проверить" disabled |
 | `right` | the chosen option marked right, "Верно. Следующий вопрос", "Пояснение" |
-| `wrong` | the chosen option marked wrong, "Неверно. Следующий вопрос"; no key, no explanation, no hint which is right |
+| `wrong` | the chosen option marked wrong, "Неверно. Следующий вопрос"; no key, no explanation, no hint which is right. A question with several right options (2 and 4 here, reached by answering): no option marked |
 | `attempt-failed` | a finished attempt below K: the score and K, nothing about single questions |
 | `passed` | the result and the review, wrong questions first |
 | `exam` | mock exam A on the exam screen under the open "Задание" |
@@ -126,23 +127,29 @@ reason until the answers are sent (A764-17).
 ## Accessibility notes
 
 - h1, then h2 "Вопрос I из Q" or the result; "Пояснение" and the review's questions are h3.
-- Right and wrong are never colour alone: an icon, hidden words ", верно" or ", неверно", and the button's own text.
+- Right and wrong are never colour alone: an icon, hidden words ", верно" or ", неверно", and the button's own text. After a
+  wrong answer to a question with several right options no option is marked; the button's text and the announcement say
+  it.
 - Option rows are at least 24 px tall and 26 px apart. The question's bar is hidden: the heading says both numbers.
 - The exam's items carry `lang="en"`.
 
 ## Acceptance checks
 
-- AC1 `main` holds, in this order: module title, h1, "Вопрос I из Q" with its bar, hint line, question, options,
-  "Проверить". Between the h1 and the question stands no rules line. The main action is right under the options.
+- AC1 `main` holds, in this order: module title, h1, on a quiz-only lesson "Задание", "Вопрос I из Q" with its bar,
+  hint line, question, options, "Проверить". The page adds no rules line of its own between the h1 and the question.
+  The main action is right under the options.
 - AC2 The rail's order is "Далее", "Навигация по модулю", "Завершено", "Пройти заново", "Теория".
 - AC3 "Проверить" is `aria-disabled` until an option is chosen. A press shows right or wrong for that question at once,
-  locks its options, keeps focus on the button and announces "Верно" or "Неверно" once.
+  locks its options, keeps focus on the button and announces "Верно" or "Неверно" once. After a right answer every
+  chosen option is marked right; after a wrong answer to a question with one right option the chosen one is marked
+  wrong; after a wrong answer to a question with several right options no option has a mark, an icon or hidden words.
 - AC4 After a wrong answer neither the page nor any response holds the key or the explanation, until the quiz is
   passed. Before a question is checked they are not in the browser either.
 - AC5 "Следующий вопрос" is the same button in the same place; it focuses the next question's heading. There is no
   "Предыдущий вопрос" and no send of the whole quiz in a quiz of at most 12 questions.
-- AC6 After question Q the result replaces the question and takes focus. Only there K shows. Below K it shows the score
-  only.
+- AC6 After question Q the result replaces the question and takes focus. The page itself names K only there.
+  Allowed before it: on a quiz-only lesson the block "Задание" names K before the first answer, because `task.md` must
+  state it (ADR-0001 item 6, `pnpm content:validate`). Below K the result shows the score only.
 - AC7 "Пройти заново" is active in every ordinary state and opens question 1 with nothing chosen, its heading focused. After
   a pass the quiz stays passed, also when the new attempt fails.
 - AC8 `passed` shows the review with the wrong questions first.
@@ -154,5 +161,5 @@ reason until the answers are sent (A764-17).
 
 ## Open questions
 
-For Stepan, both in `reference-structure.md`: the explanation after a wrong answer (above), and the row on "Теория" in
-"Deviations from the reference", where the two sources disagree; it is drawn in place.
+For Stepan, in `reference-structure.md`: the row on "Теория" in "Deviations from the reference", where the two sources
+disagree; it is drawn in place.

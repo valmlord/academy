@@ -7,7 +7,7 @@ we have no data for the element or (b) an accepted ADR forbids it, and it stands
 reference". Colours and fonts may be ours. Goals and steps stay in the flows; this file adds no flow.
 
 "From #764" means once the dev issue that builds the page ships. Until then every earlier statement holds.
-**Proposed** marks what waits for Stepan.
+**Proposed** marks what waits for Stepan; an item there that starts with "Decided" no longer waits.
 
 ## Region maps
 
@@ -76,10 +76,15 @@ header, and the h1 still names the page and takes focus on arrival.
     scrolling text is a Tab stop; Esc and "Закрыть" return focus to the row. The link closes the dialog at the
     press; focus on arrival: "Focus after a step change". The terminal and a run go on behind the dialog.
   - The text cannot be loaded: "Не удалось загрузить текст урока" with "Повторить", inside the dialog.
-  - The idle warning, and after a stop the status text, also show at the top of the open dialog, announced
-    there, because reading can outlast the warning time and the page behind a modal is inert. When the stop
-    removes a focused "Продолжить работу" there, focus goes to the dialog's heading, because the target R2 names
-    is inert.
+  - The idle warning also shows in the open dialog, between the link and the text, as a visible copy with a
+    working "Продолжить работу", because reading can outlast the warning time and the controls behind a modal
+    cannot be reached. The copy has no live role: "Уведомления" announces the warning, once, also while the
+    dialog is open (`ia.md` R2). Focus does not move when the copy appears.
+  - An idle stop: over the quiz step the copy shows the stop text, without the link "Открыть практику", and
+    "Уведомления" announces it; over the practice step the copy goes and the dialog shows no text of the stop (its
+    announcement: A764-9).
+  - When the copy goes, or turns into the stop text, with focus inside it, focus moves to the dialog's heading,
+    because the target R2 names is behind the modal.
 - <a id="A764-16"></a>**A764-16. Header and sidebar.** "Моё обучение" links to the dashboard. "Все курсы" is a
   menu of our courses by name, with "Мои курсы" last, so my-courses and each course page keep two ways (WCAG
   2.4.5). On a course page and on every lesson step, practice included, the item of that course has
@@ -96,7 +101,8 @@ header, and the h1 still names the page and takes focus on arrival.
   - "Далее" is open before any answer, and practice is always open: the gate is gone, with its state `gated`.
   - Attempts are unlimited and an ordinary quiz never closes. "Пройти заново" always acts, also in the middle of
     an attempt and after a pass; a passed quiz stays passed whatever a later attempt gives.
-  - No line of rules above the question; the threshold K of Q shows only with the result.
+  - No line of rules above the question; the page itself names the threshold K of Q only with the result.
+    On a quiz-only lesson "Задание" names it before the first answer, because `task.md` must state it (ADR-0001 item 6).
   - The price: a learner who guesses and repeats the answers marked right always passes in the end. The quiz is
     self-check; the practice check is the measure of skill.
   - Exam mode (above 12 questions) keeps its result at the end, its limit, its closure and its rules text. Its
@@ -126,8 +132,9 @@ header, and the h1 still names the page and takes focus on arrival.
   its description; every other status text and note, with its status action, is a line at the top of region 3
   while it lasts. What is announced: one visually hidden `role="status"` element, always mounted outside region
   3, takes every status text, "Окружение работает" included; the visible line is not live. Because the learner
-  must hear that the environment is ready, also with the bottom panel hidden. While the theory dialog is open the
-  text is announced there instead (A764-5), never twice. A status with an action opens a hidden bottom panel,
+  must hear that the environment is ready, also with the bottom panel hidden. The same element speaks,
+  once, while the theory dialog is open, because a modal does not silence it (`ia.md` R2); the dialog announces
+  nothing of its own. A status with an action opens a hidden bottom panel,
   focus not moved, because a hidden "Повторить" is a dead end. "Действия" keeps "Перезапустить окружение" and "Режим для экранного диктора"; "Сбросить рабочую
   папку" becomes the rail's "Сбросить", with the same dialog, reasons and refusals (F11), and focus returns to
   it.
@@ -180,12 +187,16 @@ header, and the h1 still names the page and takes focus on arrival.
 - <a id="A764-11"></a>**A764-11. Two cards.** Each card is one link that covers it, with an arrow at the end and a
   bar under it. The bars are named "Прогресс курса" and "Прогресс проекта" and say "N из M".
   - Card 1: module title small, "Урок: <lesson title>" as heading and link name, the first outcome. Which
-    lesson: A218-2, unchanged. All done: the end Card (A218-2) in its place, Card 2 beside it as always.
+    lesson: A218-2, unchanged (until valmlord/academy#810 the page takes list order, see there).
+    All done: the end Card (A218-2) in its place, Card 2 beside it as always.
   - Card 2: "Проект", the module title, and "Не начат", "В процессе" or "Пройден", by the same rule as the
     module's dot (A764-12), so a project with a "Не пройден" lesson reads "В процессе". It opens the module's first
-    unfinished lesson, or its first lesson when all are finished. The project is the first module of the Card
+    counted lesson that is not finished (`dashboard.md` "Rule for "next lesson""), because a lesson with nothing to
+    check never finishes and would hold the link for ever; with no such lesson, the module's first visible lesson.
+    The project is the first module of the Card
     course where more than half of the visible lessons have `type: project`, because this finds the final project
-    with no change of the lesson contract. No such module: Card 1 takes the row.
+    with no change of the lesson contract. No such module: Card 1 takes the row. While the page
+    loads there are always two cards (`ia.md` "Rules (#218)", row "loading").
 - <a id="A764-12"></a>**A764-12. "Программа обучения"** is one block with a collapse button in its heading, open on
   every load. One group per course in list order: the course name as heading, then the modules in two columns
   (down the first, then the second; one column when narrow).
@@ -226,7 +237,7 @@ such element and the row says why we keep it.
 | theory | "Содержание урока" without a chevron | a chevron on the row | ours: it shows that the row opens in place |
 | quiz | (none) | "Задание" on a quiz-only lesson | b: ADR-0001 item 2, `task.md` has no other step to stand on |
 | quiz | no result screen seen | a result after the last question | b: ADR-0015 item 4, the threshold K of Q |
-| quiz | no explanation seen after an answer | "Пояснение" at once after a right answer, after a wrong one only with the pass | not seen on the reference: item 3a of "Proposed" |
+| quiz | no explanation seen after an answer | "Пояснение" at once after a right answer, after a wrong one only with the pass | b: ADR-0015 item 6 as amended by #782; not seen on the reference |
 | quiz | (none) | exam mode above 12 questions, with its rules text, 3 attempts and a "Пройти заново" that can be disabled | ours: the mock exams (A525-6); a: the reference has none |
 | practice | "Подсказка" | left out | a: no hints in the contract |
 | practice | "Моё решение" | left out | a |
@@ -234,24 +245,24 @@ such element and the row says why we keep it.
 | practice | two icons under "Проверить" | left out | a: their purpose is not visible in the source |
 | practice | file tab: only an inactive one seen, a close button not seen | a close button on the tab | a: whether the reference has one is not seen |
 | practice | output is plain text | check rows, history, key block in "Вывод" | b: ADR-0007, a run is several checks with counted attempts |
-| practice | (none) | a line in "Вывод" with "Открыть квиз" when the practice is done and the quiz is not passed | ours: a lesson is completed only with both; item 3b of "Proposed" |
+| practice | (none) | a line in "Вывод" with "Открыть квиз" when the practice is done and the quiz is not passed | ours: a lesson is completed only with both (ADR-0015 item 7); decided, item 3b of "Proposed" |
 | practice | connection icon | it also opens "Действия" | b: ADR-0010 and ADR-0011, restart and screen reader mode have no place there |
 | practice | (none) | a status line in region 3 when the environment is not simply running | b: ADR-0010, the environment stops when idle |
 
 ## Proposed
 
-One recommendation each; all wait for Stepan.
+One recommendation each. Stepan decided items 1 to 3 as recommended on 2026-12-24; item 4 waits for him.
 
-1. **How the editor is built.** Recommendation: a light tree and editor over the workspace API, not the
-   code-server frame of ADR-0012 (Proposed), because that frame brings its own tree, tabs and side bar and would
+1. **How the editor is built.** Decided (ADR-0012): a light tree and editor over the workspace API, not a
+   code-server frame, because that frame brings its own tree, tabs and side bar and would
    double regions 1 and 2, and it needs a second origin. The page is drawn the same either way.
-2. **"Терминал 2".** Recommendation: allow two sessions in one workspace, an amendment of ADR-0011. A takeover, a
+2. **"Терминал 2".** Decided (ADR-0011 as amended by #40): two sessions in one workspace. A takeover, a
    lost connection and an ended shell then concern one tab each.
-3. **Two quiz details Stepan has not decided.** Both are drawn as recommended here.
-   - a. The explanation. Recommendation: at once after a right answer; after a wrong one only "Неверно", its key
+3. **Two quiz details.** Decided with the ADR amendments of valmlord/academy#782.
+   - a. The explanation (ADR-0015 item 6): at once after a right answer; after a wrong one only "Неверно", its key
      and explanation only after the pass, because otherwise the next attempt is copying.
    - b. Every check of the practice passed, the quiz not passed. The lesson is not completed, because that needs
-     both. Recommendation: "Вывод" shows, in place of "Пройдено: N из M", the line "Проверки пройдены. Чтобы
+     both (ADR-0015 item 7). "Вывод" shows, in place of "Пройдено: N из M", the line "Проверки пройдены. Чтобы
      завершить урок, пройдите квиз", and after it the link "Открыть квиз" (a step change). After a run it is
      announced as any end text; on arrival it is there too, not announced. The rail's row has no ", пройден"
      check; "Завершено" stays visible, not raised by this lesson. Prototype state: `quiz-left`. Because with
@@ -273,12 +284,13 @@ One recommendation each; all wait for Stepan.
 - Quiz: check one answer on the server; keep the checked answers of an open attempt there, or a reload would
   check a question twice; never send a key or an explanation before its question is checked; an ordinary quiz takes
   any number of attempts and stays passed; nothing refuses practice because of the quiz. The `task.md` of the 50
-  ordinary quiz lessons states a limit and that a failure shows only the total: it changes in the same release.
+  ordinary quiz lessons says so too ("число попыток не ограничено").
 - Theory: pictures served from the course files (not possible today).
 
 ## ADR items the quiz design differs from
 
-The dev task valmlord/academy#782 builds the quiz and amends the ADRs; `docs/adr/` is not edited in #764.
+The dev task valmlord/academy#782 built the quiz and amended the ADRs; Stepan accepted the amendments on 2026-12-24.
+What each item said before, and so what the amendments changed for the ordinary mode:
 
 - ADR-0015 Context: the guess rates, computed for score-only feedback and 3 sends.
 - ADR-0015 items 2 and 3: the gate, its refusals (`practice-locked`), one record per answered send.
@@ -288,7 +300,7 @@ The dev task valmlord/academy#782 builds the quiz and amends the ADRs; `docs/adr
   question.
 - ADR-0007, the #36 part, item 2: one finished attempt per answered send.
 
-Items 5, 6, 7 and 9 still hold in exam mode.
+Items 5, 6, 7 and 9 of ADR-0015 still hold in exam mode.
 
 ## Replaced statements
 
