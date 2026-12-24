@@ -14,7 +14,6 @@ import { THEORY_TEXT_ID } from "@/components/lesson/lesson-panels";
 import { takeAnyRetryFocus } from "@/components/retry-button";
 import {
   courseErrorTitle,
-  durationLabel,
   lessonTextErrorTitle,
   moduleNavigationLabel,
   progressValueText,
@@ -129,7 +128,7 @@ describe("the theory step page", () => {
       `/courses/${FIXTURE_COURSE_ID}#basics`,
     );
     expect(screen.queryByRole("navigation", { name: "Навигация" })).toBeNull();
-    expect(screen.queryByText(durationLabel(10))).toBeNull();
+    expect(screen.queryByText("около 10 мин")).toBeNull();
     expect(screen.queryByText("Reads the theory.")).toBeNull();
   });
 

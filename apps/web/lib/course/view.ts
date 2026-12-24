@@ -37,11 +37,6 @@ export type CourseLineView =
   | { kind: "no-visible" }
   | { kind: "progress-unavailable" };
 
-/** A module's count over its counted lessons with the caption for the uncounted ones, or the caption alone. */
-export type ModuleLineView =
-  | { kind: "count"; passed: number; total: number; uncounted: number }
-  | { kind: "uncounted"; uncounted: number };
-
 /** The course page's header. */
 export interface CourseProgramView {
   id: string;

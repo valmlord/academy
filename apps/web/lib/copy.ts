@@ -169,11 +169,6 @@ export const rootErrorTitle = "Не удалось загрузить курсы
 export const notFoundTitle = "Страница не найдена";
 export const notFoundSentence = "Возможно, в адресе опечатка или ссылка устарела.";
 
-// design/flows/ia.md, copy register "lesson (F6-F13, F19)": "около N мин".
-export function durationLabel(minutes: number): string {
-  return `около ${minutes} мин`;
-}
-
 // design/flows/ia.md, closed set "lesson type": the schema `type` values, in schema order.
 export const lessonTypeLabels: Record<Lesson["type"], string> = {
   theory: "теория",
@@ -187,12 +182,11 @@ export const lessonTypeLabels: Record<Lesson["type"], string> = {
 // design/flows/ia.md, copy register "catalog (F5, F6)": a module without ready lessons (catalog AC4).
 export const noModuleLessonsMessage = "Уроки модуля готовятся";
 
-// design/flows/ia.md, closed set "lesson status" (masculine, agrees with "урок"); the first three are also the
-// project's status in design/pages/dashboard/acceptance.md, Copy "Cards".
+// design/flows/ia.md, closed set "lesson status" (masculine, agrees with "урок"): the project's status in
+// design/pages/dashboard/acceptance.md, Copy "Cards".
 export const lessonNotStartedLabel = "Не начат";
 export const lessonInProgressLabel = "В процессе";
 export const lessonPassedLabel = "Пройден";
-export const lessonNotPassedLabel = "Не пройден";
 
 // design/pages/catalog/acceptance.md, Copy "prerequisite note": the prefix before the lesson links.
 export const prerequisiteNotePrefix = "Сначала пройдите: ";
@@ -371,12 +365,9 @@ export function sourceCheckedLabel(date: string): string {
 export const lessonTextErrorTitle = "Не удалось загрузить текст урока";
 
 // design/flows/ia.md, copy register "dashboard (F4, F18)": the next lesson, which nextLessonMark says in a module
-// dialog; the first-run course line; the passed-of-total count of a module line and of a bar's value text.
+// dialog; the first-run course line; the passed-of-total count of a bar's value text.
 export const nextLessonHeading = "Следующий урок";
 export const noPassedLessonsMessage = "Пока нет пройденных уроков";
-export function moduleProgressLabel(passed: number, total: number): string {
-  return `${passed} из ${total} уроков`;
-}
 export function progressValueText(passed: number, total: number): string {
   return `${passed} из ${total}`;
 }
@@ -402,35 +393,6 @@ export const progressColumnHeading = "Прогресс";
 // design/pages/dashboard/acceptance.md, Copy "errors, empty"; design/pages/catalog and design/pages/my-courses, Copy
 // "course line": visible lessons, none of them counted.
 export const noCountedLessonsInCourseMessage = "Платформа пока не проверяет ни один урок курса";
-
-export class InvalidLessonCountError extends Error {
-  readonly count: number;
-
-  constructor(count: number) {
-    super(`the module line caption needs at least one uncounted lesson, got ${count}`);
-    this.name = "InvalidLessonCountError";
-    this.count = count;
-  }
-}
-
-const RU_PLURAL = new Intl.PluralRules("ru");
-const LESSON_NOUN: Record<"one" | "few" | "many", string> = {
-  one: "урок",
-  few: "урока",
-  many: "уроков",
-};
-
-// design/flows/ia.md, copy register "dashboard (F4, F18, F20, F21)", the module line caption (#308, #351 item 2):
-// the noun by the CLDR plural category of the count, the pronoun and verb singular only for exactly one lesson
-// (21 lessons take the singular noun but keep the plural pronoun and verb).
-export function moduleUncountedLessonsNote(count: number): string {
-  if (!Number.isInteger(count) || count < 1) throw new InvalidLessonCountError(count);
-  if (count === 1)
-    return "Платформа пока не проверяет 1 урок, поэтому он не входит в прогресс модуля";
-  const category = RU_PLURAL.select(count);
-  const noun = category === "one" || category === "few" ? LESSON_NOUN[category] : LESSON_NOUN.many;
-  return `Платформа пока не проверяет ${count} ${noun}, поэтому они не входят в прогресс модуля`;
-}
 
 // design/pages/catalog and design/pages/my-courses, Copy "course line": N completed counted lessons of M (ADR-0007
 // rule 8); N >= 1, else noPassedLessonsMessage.
