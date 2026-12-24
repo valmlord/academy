@@ -1,4 +1,6 @@
 import type { Lesson } from "@academy/lesson-schema/schema";
+import { type StepDots, stepDots } from "../lesson-steps/step-dots";
+import type { CheckMarksRead } from "../progress/check-marks";
 import { countedCheckCount, type LessonOutcome, storedOutcome } from "../progress/rules";
 import { type CheckKind, SHIPPED_CHECK_KINDS } from "../progress/shipped-kinds";
 import type { LessonStatuses, ProgressRead } from "../progress/stored-progress";
@@ -70,6 +72,25 @@ export interface CourseProgramView {
   description: string;
   line: CourseLineView;
   modules: CourseModuleView[];
+}
+
+/** A lesson of the module dialog; its dots are null for a step the lesson does not have. */
+export interface ModuleLessonView extends StepDots {
+  id: string;
+  title: string;
+}
+
+/** One module of "Программа обучения" with its dialog (reference-structure.md A764-4, A764-12). */
+export interface ModuleView {
+  id: string;
+  title: string;
+  isProject: boolean;
+  /** Null for a module with no counted lesson and while progress cannot be read. */
+  dot: "empty" | "half" | "full" | null;
+  /** The visible lessons; empty for a module still being prepared. */
+  lessons: ModuleLessonView[];
+  /** The lesson the dialog's arrow marks: the open one on a lesson step, elsewhere the course's next one. */
+  marker: { kind: "current" | "next"; lessonId: string } | null;
 }
 
 export interface NextLessonView {
@@ -158,6 +179,13 @@ export function isLessonVisible(module: ModuleNode, node: LessonNode): boolean {
 
 function visibleLessons(module: ModuleNode): LessonNode[] {
   return module.lessons.filter((node) => isLessonVisible(module, node));
+}
+
+/** Every visible lesson in course order. For server code only: the nodes hold the checks. */
+export function visibleLessonsOf(tree: CourseTree): FoundLesson[] {
+  return tree.modules.flatMap((module) =>
+    visibleLessons(module).map((node): FoundLesson => ({ module, node })),
+  );
 }
 
 function visibleLessonTitles(tree: CourseTree): Map<string, string> {
@@ -325,6 +353,69 @@ function noteLinks(
   );
   if (missing.length === 0) return [];
   return isNext || missing.some((link) => link.id !== aboveId) ? missing : [];
+}
+
+/** The course's project: the first module where more than half of the visible lessons are of type `project` (A764-11). */
+export function projectModuleOf(tree: CourseTree): ModuleNode | undefined {
+  return tree.modules.find((module) => {
+    const lessons = visibleLessons(module);
+    return lessons.filter((node) => node.lesson.type === "project").length * 2 > lessons.length;
+  });
+}
+
+function moduleDotOf(
+  module: ModuleNode,
+  statuses: LessonStatuses,
+  shippedKinds: ReadonlySet<CheckKind>,
+): ModuleView["dot"] {
+  const counted = visibleLessons(module).filter((node) => isCounted(node, shippedKinds));
+  if (counted.length === 0) return null;
+  if (counted.every((node) => statuses.get(node.lesson.id) === "completed")) return "full";
+  return counted.some((node) => statuses.has(node.lesson.id)) ? "half" : "empty";
+}
+
+/**
+ * The modules of one course for the program block and its dialogs. `closedExamDirs` is closedExams' answer. While
+ * progress cannot be read there is no module dot and no marker, and the marks are left out too.
+ */
+export function toModuleViews(
+  tree: CourseTree,
+  progress: ProgressRead,
+  marks: CheckMarksRead,
+  closedExamDirs: ReadonlySet<string>,
+  shippedKinds: ReadonlySet<CheckKind> = SHIPPED_CHECK_KINDS,
+): ModuleView[] {
+  const statuses = statusesOf(tree, progress);
+  const courseMarks =
+    statuses !== null && marks.kind === "read" ? marks.marks.get(tree.id) : undefined;
+  const nextId =
+    statuses === null ? undefined : toDashboardView(tree, statuses, shippedKinds).next?.id;
+  const projectModule = projectModuleOf(tree);
+  return tree.modules.map((module): ModuleView => {
+    const lessons = visibleLessons(module).map(
+      ({ dir, lesson }): ModuleLessonView => ({
+        id: lesson.id,
+        title: lesson.title,
+        ...stepDots(
+          lesson,
+          courseMarks?.get(lesson.id) ?? [],
+          closedExamDirs.has(dir),
+          shippedKinds,
+        ),
+      }),
+    );
+    return {
+      id: module.module.id,
+      title: module.module.title,
+      isProject: module === projectModule,
+      dot: statuses === null ? null : moduleDotOf(module, statuses, shippedKinds),
+      lessons,
+      marker:
+        nextId !== undefined && lessons.some((lesson) => lesson.id === nextId)
+          ? { kind: "next", lessonId: nextId }
+          : null,
+    };
+  });
 }
 
 export function toCourseProgram(
