@@ -1,155 +1,117 @@
 version: 1
 questions:
-  - id: ccd-capability-first-start
-    type: single
-    prompt: |
-      A startup is building an autonomous coding agent that runs multi-hour refactors. Quality
-      matters more than cost, and the team has no eval data yet. The models on offer are
-      Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. Before writing the first prompts, the team
-      must pick the starting model and how it will compare models later.
-
-      Which plan should it follow?
-    options:
-      - { id: a, text: "Start on Fable 5.2 at `max` effort and build the evals with that model first." }
-      - { id: b, text: "Start on Sonnet 5.6 as the middle tier and compare models by their cost per MTok." }
-      - { id: c, text: "Start on Opus 5.6 at `max` effort and keep it there, since quality comes first." }
-      - { id: d, text: "Start on Opus 5.6, then try lower effort values and compare cost per completed task." }
-    correct: [d]
-    explanation: |
-      Для сложных задач, где качество важнее цены, документация советует capability-first: начать
-      с Opus 5.6, проверить по eval-ам, затем снижать effort или переходить на модели дешевле.
-      Fable 5.2 - следующий шаг, "If your evals at `xhigh` or `max` effort still fall short", а не
-      стартовая точка. Сравнивать модели нужно по "cost per completed task", а не по цене токена.
-      Capability-first не заканчивается на старте: после оценки качества следует шаг "As you
-      refine your workflow, try a lower effort level or a more efficient model", поэтому держать
-      `max` навсегда - не план. Это именно случай capability-first: "Advanced coding and
-      high-autonomy agentic work", "Applications where accuracy outweighs cost considerations".
-      Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, разделы Option 1: Start efficiency-first и Option 2: Start capability-first; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing, раздел Cost optimization strategies
-
   - id: ccd-latency-first-start
     type: single
     prompt: |
-      A messaging platform must label millions of short user messages in real time, within a
-      tight latency budget per message. The task is simple and well defined. The models on offer
-      are Fable 5.2, Opus 5.6, Sonnet 5.6 and Haiku 5.5. The team must pick the model to start
-      testing with.
-
-      Which start fits these requirements?
+      Мессенджер ставит на каждое сообщение метку темы: оплата, доставка или жалоба. Сообщений
+      миллионы, все короткие, и тему в них видно сразу. Есть жёсткое требование (binding constraint):
+      метка нужна за доли секунды. С какой модели начать и как двигаться дальше?
     options:
-      - { id: a, text: "Opus 5.6 at `low` effort, which trades reasoning depth for speed." }
-      - { id: b, text: "Haiku 5.5; move up a tier only for a proven capability gap." }
-      - { id: c, text: "Fable 5.2 at `low` effort, so that the frontier model answers fast." }
-      - { id: d, text: "Sonnet 5.6, moving to Haiku 5.5 later if the monthly bill grows." }
+      - { id: a, text: "С большой на `low`, менять effort при ошибках" }
+      - { id: b, text: "С маленькой, брать больше при провале проверок" }
+      - { id: c, text: "С маленькой, брать больше при росте потока" }
+      - { id: d, text: "С большой, брать меньше, когда есть примеры" }
     correct: [b]
     explanation: |
-      Матрица выбора ставит Haiku 5.5 для "The lowest latency and price" с примерами "Real-time
-      applications, high-volume intelligent processing". Подход efficiency-first начинается с
-      Haiku 5.5 и предлагает "Upgrade only if necessary for specific capability gaps"; он подходит
-      для "Applications with tight latency requirements" и "High-volume, straightforward tasks".
-      Effort действительно меняет задержку и цену, но в пределах одной модели: низкий effort не
-      делает Opus 5.6 самым быстрым и дешёвым уровнем, а им матрица называет Haiku 5.5. В таблице
-      моделей у Fable 5.2 и Opus 5.6 задержка "Moderate", и при любом effort это не самый быстрый
-      уровень; у Haiku 5.5 - "Fastest", и описание прямо называет
-      "high-volume, latency-sensitive tasks such as classification". Вариант с Sonnet 5.6 откладывает
-      Haiku 5.5 до роста счёта, хотя главное ограничение здесь - задержка.
-      Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, разделы Establish key criteria, Model selection matrix и Option 1: Start efficiency-first; Claude API, Models overview, https://platform.claude.com/docs/en/models/overview
+      Задача простая, сообщений много, ждать нельзя. В таком случае начинают с маленькой модели и
+      берут больше, только если прогон показал, что она не справляется. Рост потока этого не
+      доказывает: сообщения остаются такими же простыми, а большая модель на каждом из них медленнее
+      и дороже. Низкий effort ускоряет большую модель, но самой быстрой её не делает. Собирать
+      примеры на большой модели стоит, когда задача трудная, а ответа можно подождать.
+
+  - id: ccd-capability-first-start
+    type: single
+    prompt: |
+      Команда делает агента, который сам переписывает старый запутанный код банка. Ошибка в нём остановит
+      выплаты вкладчикам, а ответа можно ждать хоть час. Примеров для проверки пока нет. Лишнего команда
+      платить не хочет. С какой модели начать и что делать потом?
+    options:
+      - { id: a, text: "С маленькой, собрать проверки, при провале взять больше" }
+      - { id: b, text: "С большой, собрать проверки, сравнить цены за токен" }
+      - { id: c, text: "Со средней, собрать проверки, сравнить цены за токен" }
+      - { id: d, text: "С большой, собрать проверки, попробовать effort ниже" }
+    correct: [d]
+    explanation: |
+      Когда задача трудная, а ошибка дорогая, сначала добиваются верных ответов на большой модели и по
+      дороге собирают примеры. Потом на этих примерах пробуют удешевить работу, и effort пробуют раньше,
+      чем другую модель. С маленькой начинают, когда задачи простые и ответ нужен быстро. Цена токена
+      выбрать не поможет, с какой бы модели ни начали: дешёвая модель может потратить больше токенов и
+      чаще ошибаться, а за ошибки тоже платят.
+
+  - id: ccd-cost-per-completed-choice
+    type: single
+    prompt: |
+      Ночью модель разбирает бумажные анкеты, срочности нет. Условие одно: с первого раза верно
+      разобраны не меньше 80 анкет из 100. Неверные находит сверка, и их отправляют той же модели
+      снова. На прогоне 100 анкет первая модель разобрала верно 98 и потратила $9.80, вторая - 70 и
+      $0.70, третья - 96 и $2.88, четвёртая - 80 и $2.80. Какая модель обойдётся дешевле всех, если
+      условие должно быть выполнено?
+    options:
+      - { id: a, text: "Первая модель" }
+      - { id: b, text: "Вторая модель" }
+      - { id: c, text: "Третья модель" }
+      - { id: d, text: "Четвёртая модель" }
+    correct: [c]
+    explanation: |
+      Сначала условие: у второй только 70 верных анкет, поэтому она выбывает, хотя верная анкета
+      стоит у неё всего 0.70 / 70 = $0.01. Остальных сравниваем по цене выполненной задачи (cost per
+      completed task). Первая: 9.80 / 98 = $0.10. Третья: 2.88 / 96 = $0.03. Четвёртая: 2.80 / 80 =
+      $0.035. Прогон четвёртой стоил меньше, чем прогон третьей, но 20 её анкет придётся разбирать и
+      оплачивать снова. Первая точнее всех, но лишняя точность здесь стоит втрое дороже.
 
   - id: ccd-migration-plan-steps
     type: multiple
     prompt: |
-      A team plans to move a contract summarizer from `claude-sonnet-4-6` to `claude-sonnet-5-5`.
-      The new model's per-MTok prices are lower, and the plan goes to review on Friday.
-
-      Which TWO steps belong in the migration plan? Select TWO.
+      Программа пишет письма клиентам страховой компании. Вышла новая модель, токен у неё дешевле, и
+      команда хочет на неё перейти. Сама смена id займёт минуту. Какие два шага нужно сделать до неё?
+      Выберите два верных варианта.
     options:
-      - { id: a, text: "Run the regression eval set on real prompts with the new model before switching." }
-      - { id: b, text: "Before switching, run both models in the eval at `temperature: 0` for a fair test." }
-      - { id: c, text: "Re-estimate the monthly bill from token counts taken under `claude-sonnet-5-5`." }
-      - { id: d, text: "Keep the current `max_tokens` values; the same replies need the same tokens." }
+      - { id: a, text: "Прогнать обе модели на прошлых письмах" }
+      - { id: b, text: "Перенести на новую модель прежний effort" }
+      - { id: c, text: "Посчитать токены писем с id новой модели" }
+      - { id: d, text: "Умножить прошлый расход токенов на новую цену" }
     correct: [a, c]
     explanation: |
-      Решение о смене модели начинается с тестов: "Having a good evaluation set is the most
-      important step in the process", затем проверка на реальных промптах и данных. Цены за MTok
-      сравнивать мало: Claude 4.7 и новее используют новый токенизатор, который даёт
-      "approximately 30% more tokens for the same text", а Sonnet 4.6 - старый. Эндпоинт подсчёта
-      "counts under the tokenizer of the `model` you pass", поэтому промпты пересчитывают с id новой
-      модели и сравнивают стоимость задачи. По той же причине тот же текст ответа на новой модели
-      занимает больше токенов, и старые значения `max_tokens` переносить без проверки нельзя.
-      Eval с `temperature: 0` не запустится: в API `2026-10-21` запрос с `temperature` получает 400
-      "even at the parameter's default value", а на Claude 4.7 и новее значение не по умолчанию
-      даёт 400 и в ранних версиях API.
-      Источник: Claude API, Choosing the right model, https://platform.claude.com/docs/en/about-claude/models/choosing-a-model, раздел Decide whether to upgrade or change models; Claude API, Pricing, https://platform.claude.com/docs/en/about-claude/pricing; Claude API, Token counting, https://platform.claude.com/docs/en/build-with-claude/token-counting, раздел Token counts on Claude Fable and Claude Mythos models; Claude API, Migrating to API version 2026-10-21, https://platform.claude.com/docs/en/api/migration-2026-10-21, раздел Sampling parameters are removed
-
-  - id: ccd-dateless-id-pinned
-    type: single
-    prompt: |
-      A product roadmap assumes that `claude-sonnet-4-6` will start serving the next Sonnet model
-      automatically when it ships, so the roadmap contains no migration work. The architect is
-      asked to correct the roadmap.
-
-      What should the roadmap say instead?
-    options:
-      - { id: a, text: "The id is a pinned snapshot; the next Sonnet ships with a new id of its own." }
-      - { id: b, text: "The id moves to the next Sonnet model only when the 60-day notice period is over." }
-      - { id: c, text: "The id follows its minor version, so plan a regression eval per minor release." }
-      - { id: d, text: "Only dated ids are pinned, so the roadmap should move to a dated alias now." }
-    correct: [a]
-    explanation: |
-      Документация называет это заблуждением: "A common misconception is that dateless model IDs
-      such as `claude-sonnet-4-6` behave as evergreen pointers ... That is not the case." Для
-      поколения 4.6 и новее id - один зафиксированный снапшот: "Anthropic does not update the
-      weights or configuration of an existing model ID. When an updated version is available, it
-      ships under a new model ID." Значит, переход - это смена id в коде и отдельная работа в плане. Минорных обновлений под тем же id нет. Срок в 60 дней
-      относится к выводу модели из эксплуатации, а не к подмене, а датированные id и алиасы есть
-      только у моделей до 4.6.
-      Источник: Claude API, Model IDs and versioning, https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
+      Прогон на прошлых письмах покажет, не стали ли ответы хуже именно в этой работе. А токены
+      нужно посчитать заново: новая модель может разрезать тот же текст на большее число токенов.
+      Поэтому прошлый расход, умноженный на новую цену, может обещать экономию, которой не будет.
+      Прежний effort тоже не переносят вслепую: на другой модели тот же уровень может означать
+      другой объём рассуждения, и его подбирают прогоном.
 
   - id: ccd-default-effort-shift
     type: single
     prompt: |
-      A team switches its analysis service from `claude-opus-5` to `claude-opus-5-5` by changing
-      only the model id. Its eval now shows shallower answers, each ending with
-      `stop_reason: "end_turn"`. The requests do not set `effort`.
-
-      What should the team do?
+      Программа объясняет ученикам ошибки в задачах. Её запрос состоит из id модели, `max_tokens`,
+      инструкции и решения ученика. В нём сменили только id и прогнали набор проверок (regression
+      evaluation). Объяснения стали поверхностнее, `stop_reason` во всех ответах `end_turn`. Что
+      попробовать первым?
     options:
-      - { id: a, text: "Raise `max_tokens`, since the new model stops its analysis too early." }
-      - { id: b, text: "Add `thinking: {\"type\": \"enabled\"}`, then re-run the eval sweep." }
-      - { id: c, text: "Restore effort to `high`, the prior default, then re-run the eval sweep." }
-      - { id: d, text: "Set the effort level to `medium` on each request, then re-run the eval sweep." }
-    correct: [c]
+      - { id: a, text: "Задать effort явно и прогнать на разных уровнях" }
+      - { id: b, text: "Поднять `max_tokens` и прогнать проверки ещё раз" }
+      - { id: c, text: "Поправить проверки под ответы новой модели" }
+      - { id: d, text: "Приложить схему ответа и прогнать проверки снова" }
+    correct: [a]
     explanation: |
-      У Opus 5.5 effort по умолчанию `medium`, а "Claude Opus 5 and earlier Opus models default to
-      `high`, so a request that omits `effort` ... runs one level lower on Claude Opus 5.5". Запрос без
-      effort после смены id работает на уровень ниже. Документация советует "Test several levels
-      on your own tasks rather than carrying settings over from an earlier model", поэтому возврат
-      к `high` - только отправная точка, а уровень подтверждает повторный прогон eval sweep. Ручной режим
-      `enabled` "not accepted on later models". Явный `medium` ничего не меняет: это и есть
-      умолчание Opus 5.5 ("Setting the effort parameter to the model's default produces exactly
-      the same behavior as omitting it"). `max_tokens` тут ни при чём: ответы
-      заканчиваются на `end_turn`, а не на `max_tokens`, а глубину рассуждений на Opus 5.5 задаёт
-      effort, "the primary control for how much the model reasons".
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, разделы How effort works и Recommended effort levels (Claude Opus 5.5); Claude API, Models overview, https://platform.claude.com/docs/en/models/overview; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Model Tier Selection and Release Planning
+      Effort в запросе не задан, значит, модель берёт своё значение по умолчанию, а у новой оно
+      может быть другим. Поэтому уровень указывают явно и подбирают прогоном. Лимит ответа ни при
+      чём: при `end_turn` модель закончила сама, а не упёрлась в него. Если подогнать проверки под
+      новые ответы, они перестанут замечать, что стало хуже. Схема закрепит поля ответа, но глубже
+      объяснения от неё не станут.
 
   - id: ccd-deprecation-response
     type: multiple
     prompt: |
-      The model deprecations page now lists a model that several of the company's services use,
-      with a retirement date three months away. The platform lead must write the response plan.
-
-      Which TWO actions belong in the plan? Select TWO.
+      Модель разбирает почту компании. Поставщик объявил её устаревшей (deprecated), назвал замену и
+      день отключения. Команда составляет план перехода. Какие два утверждения для него верны? Выберите
+      два верных варианта.
     options:
-      - { id: a, text: "Switch every service to the replacement now, run the eval after retirement." }
-      - { id: b, text: "Find each API key that calls it in the Console usage CSV, by key and model." }
-      - { id: c, text: "Keep the old model until the final month, then migrate all calls at once." }
-      - { id: d, text: "Run the regression eval on the replacement well before the retirement date." }
-    correct: [b, d]
+      - { id: a, text: "С прежним effort замена ответит так же, как старая" }
+      - { id: b, text: "До отключения запросы к старой модели ещё проходят" }
+      - { id: c, text: "Замену прогоняют на своих примерах заранее" }
+      - { id: d, text: "После отключения старый id ведёт к замене" }
+    correct: [b, c]
     explanation: |
-      Usage export в Console даёт CSV "broken down by API key and model", чтобы найти все места,
-      где ещё вызывается устаревшая модель. Лучшая практика - "Test your applications with newer
-      models well before the retirement date of your current model". Переключить всё сразу, а
-      проверять после даты вывода - значит отдать пользователям непроверенную модель: проверка нужна
-      до переноса. Тянуть до последнего месяца тоже нельзя: "Update your code to use the
-      recommended replacement model as soon as possible", а после даты вывода "requests to it fail",
-      и Messages API возвращает 404 `not_found_error`.
-      Источник: Claude API, Model deprecations, https://platform.claude.com/docs/en/about-claude/model-deprecations, разделы Migrating to replacements, Auditing model usage, Best practices
+      Устаревшая модель продолжает отвечать до дня отключения, и под её id работает та же модель. Это
+      время и нужно для прогона замены на своих примерах. Прежний effort одинаковых ответов не обещает: на
+      другой модели тот же уровень может означать другой объём рассуждения. К замене старый id никого не
+      приведёт: после отключения запросы к нему заканчиваются ошибкой, и новый id в код вписываете вы.

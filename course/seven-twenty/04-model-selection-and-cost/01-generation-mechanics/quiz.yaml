@@ -3,193 +3,152 @@ questions:
   - id: ccd-sampling-param-rejected
     type: single
     prompt: |
-      A contract-field extractor on `claude-opus-5-5` sends `temperature: 0` "for determinism".
-      After the team moves its client to API version `2026-10-21`, every request fails with a
-      400 error that names `temperature`. The downstream parser still needs the same fields in
-      the same shape on every run.
-
-      What should the team change?
+      Программа вынимает из резюме имя, город и опыт работы. Из-за сэмплирования (sampling) поля иногда
+      назывались по-разному: то "опыт", то "стаж". Чтобы это случалось реже, в запросе давно стоит
+      `temperature: 0`. Недавно программу перевели на текущую версию API, и тот же запрос возвращает
+      ошибку 400. Как сделать, чтобы ответы приходили и поля назывались одинаково?
     options:
-      - { id: a, text: "Send `temperature: 1.0`, the documented default, so the request is valid and stable." }
-      - { id: b, text: "Drop `temperature` and enforce the required fields with a JSON schema via structured outputs." }
-      - { id: c, text: "Replace `temperature` with `top_p: 0.1`, which narrows sampling the same way." }
-      - { id: d, text: "Pin these requests to the older API version, keep `temperature: 0`, check it in an eval." }
+      - { id: a, text: "Поставить параметру 1 и приложить схему ответа" }
+      - { id: b, text: "Убрать параметр и приложить схему ответа" }
+      - { id: c, text: "Убрать параметр и добавить `top_p: 0.1`" }
+      - { id: d, text: "Поставить параметру 1 и снизить effort до `low`" }
     correct: [b]
     explanation: |
-      В версии `2026-10-21` параметры `temperature`, `top_p` и `top_k` убраны: запрос с любым из
-      них получает 400, даже со значением по умолчанию. Поэтому не проходят ни `temperature: 1.0`,
-      ни `top_p`. Старая версия API не спасает: Opus 5.5 относится к моделям Claude 4.7 и новее,
-      которые принимают только значения по умолчанию, и в ранних версиях API значение не по
-      умолчанию тоже даёт 400. Замены нет ("No other setting replaces it"), поэтому
-      согласованность формы обеспечивают структурой: ответ задают JSON-схемой через structured
-      outputs ("Structured outputs make Claude's responses follow a specific schema, so your code
-      can parse them"). Eval на старой
-      версии API ничего не проверит: запросы с `temperature: 0` к Opus 5.5 там тоже получают 400.
-      Источник: Claude API, Migrating to API version 2026-10-21, https://platform.claude.com/docs/en/api/migration-2026-10-21, раздел Sampling parameters are removed; Claude API, Model deprecations, https://platform.claude.com/docs/en/about-claude/model-deprecations, раздел API parameter deprecations; Claude API, Structured outputs, https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+      Текущая версия API не принимает `temperature` ни с каким значением. Поэтому с единицей вернётся
+      та же ошибка, даже если схема приложена. Параметр придётся убрать, а названия полей закрепит
+      схема: в ней описано, какие поля должны быть в ответе. `top_p` эта версия не принимает тоже. А
+      effort меняет объём работы модели, названия полей он не закрепит.
+      Источник: Claude API, Migrating to API version 2026-10-21.
 
   - id: ccd-hidden-thinking-tokens
     type: multiple
     prompt: |
-      A team sizes the context window headroom and the monthly cost forecast for a report service
-      on `claude-opus-5-5`. Usage shows `output_tokens` far above the length of the visible reply
-      text, and the request sets nothing about thinking. Both numbers depend on how those extra
-      tokens behave.
-
-      Which TWO are true? Select TWO.
+      Программа попросила модель написать отчёт по отзывам покупателей. В `usage` записано:
+      `output_tokens` 2 400, из них `thinking_tokens` 1 800. Сам отчёт занимает около 600 токенов, а
+      рассуждения (thinking) в ответе не видно. Что верно про эти 1 800 токенов? Выберите два верных
+      варианта.
     options:
-      - { id: a, text: "The extra tokens are thinking, billed as output tokens even though its text is never returned." }
-      - { id: b, text: "This turn's thinking does not count here; it is billed as input of the next request instead." }
-      - { id: c, text: "With `display: \"summarized\"`, only the summary text would be billed as output tokens." }
-      - { id: d, text: "The thinking also occupies context window space during the turn that produced it." }
+      - { id: a, text: "За них платят так же, как за токены отчёта" }
+      - { id: b, text: "Они ушли на чтение отзывов перед ответом" }
+      - { id: c, text: "За них возьмут больше, если их показать" }
+      - { id: d, text: "Они расходуют `max_tokens` вместе с отчётом" }
     correct: [a, d]
     explanation: |
-      На Opus 5.5 запрос без поля `thinking` работает с adaptive thinking, а `display` по
-      умолчанию `"omitted"`: текст рассуждения не возвращается. Оплата от этого не зависит: "The
-      tokens that Claude uses to think are billed as output tokens, whether or not the response
-      shows them." В таблице контекста строка "The current request" отмечена так: входит в
-      `max_tokens` - Yes, занимает окно - Yes, оплачивается как Output. Значит, thinking оплачивается
-      как output и занимает окно уже в том запросе, который его создал.
-      Режим summarized стоимость не снижает: "Writing the summary of the thinking has no charge", и
-      "The bill is the same for every `display` value." Прогноз стоимости и запас окна должны
-      учитывать thinking.
-      Источник: Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, разделы Rates и How usage is counted; Claude API, Thinking context and caching, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching, раздел Context window; Claude API, Thinking configuration, https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration, раздел Display defaults by model
+      Рассуждение - это черновик, который модель пишет перед ответом. Поэтому он входит в выход,
+      оплачивается как выход и занимает место в лимите ответа. Отзывы модель получила на вход, их
+      считают отдельно, в `input_tokens`. Видно рассуждение или скрыто, цена одна: платят за
+      написанные токены, а не за показанные.
 
-  - id: ccd-hard-output-ceiling
+  - id: ccd-empty-answer-at-limit
     type: single
     prompt: |
-      A summarization endpoint sends every request with `max_tokens: 32000`. Finance approves it on
-      one condition: no single API request may generate more than 8,000 output tokens, thinking
-      included. The team must pick the change that enforces this.
-
-      Which change should it make?
+      Программа просит модель описать фотографию товара. Ошибки нет, но и текста в ответе нет
+      совсем. В записи видно: `stop_reason` равен `max_tokens`, `output_tokens` 2 000,
+      `thinking_tokens` 2 000. Что надёжнее всего поможет получить описание?
     options:
-      - { id: a, text: "Lower `output_config.effort` to `low` on every request of the endpoint." }
-      - { id: b, text: "Add a task budget with `total: 8000` to every request on the endpoint." }
-      - { id: c, text: "Lower `max_tokens` from 32,000 to 8,000 on every request sent." }
-      - { id: d, text: "Add \"Answer in under 8,000 tokens\" to the endpoint's system prompt." }
+      - { id: a, text: "Снизить `max_tokens`, чтобы сократить рассуждение" }
+      - { id: b, text: "Скрыть рассуждение полем `display`" }
+      - { id: c, text: "Поднять `max_tokens` до 6 000" }
+      - { id: d, text: "Попросить описание покороче" }
     correct: [c]
     explanation: |
-      Документация разводит жёсткий и мягкий потолки: "`max_tokens` is a hard limit on thinking
-      and text together", то есть thinking текущего запроса входит в этот лимит. Effort - "a
-      behavioral signal, not a strict token budget". Task
-      budget - "a soft hint, not a hard cap", к тому же он считается на весь агентный цикл, а
-      минимальное значение 20,000 (меньшее даёт 400). Фраза в промпте - просьба к модели, а не
-      лимит API: жёсткий потолок документация задаёт через `max_tokens`.
-      Источник: Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, раздел Controlling spend; Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort; Claude API, Task budgets, https://platform.claude.com/docs/en/build-with-claude/task-budgets
+      Модель упёрлась в лимит ответа, и все 2 000 токенов ушли на рассуждение: 2 000 - 2 000 = 0, на
+      описание ничего не осталось. Значит, ответу нужно больше места. Низкий лимит рассуждение не
+      сократит: модель про него не знает и упрётся в него ещё раньше. Скрытое рассуждение занимает
+      столько же места, его просто не видно. Короткое описание тоже не поместится, если рассуждение снова
+      займёт весь лимит.
 
   - id: ccd-reply-length-lever
     type: single
     prompt: |
-      A help-center assistant on `claude-fable-5-2` writes replies that overflow the chat widget.
-      The team lowered effort from `high` to `medium`; reply length barely changed, and quality
-      is fine. The widget needs short, complete answers.
-
-      What should the team do next?
+      Помощник пишет подсказки для карточки в приложении. В карточку влезают два предложения, а
+      приходит пять. С effort `high` на рассуждение (thinking) уходило 400 токенов, на подсказку 125.
+      Команда поставила `low`: стало 120 и 125. Что сделать, чтобы подсказка поместилась в карточку?
     options:
-      - { id: a, text: "State the expected length and format of each reply in the prompt itself." }
-      - { id: b, text: "Lower effort again to `low` and keep lowering it until replies fit." }
-      - { id: c, text: "Lower `max_tokens` until the longest reply fits into the widget." }
-      - { id: d, text: "Add a task budget sized to the widget, so that replies stay short." }
+      - { id: a, text: "Назвать нужную длину в инструкции" }
+      - { id: b, text: "Поставить `max_tokens: 50`, это два предложения" }
+      - { id: c, text: "Приложить схему с полем для подсказки" }
+      - { id: d, text: "Давать модели меньше текста на вход" }
     correct: [a]
     explanation: |
-      Для Fable 5.2 документация говорит прямо: "Effort barely changes how long the model's
-      replies are, so use your prompt to change reply length and tone". Поэтому ещё одно снижение
-      effort длину не решит. `max_tokens` - жёсткий лимит на весь вывод (thinking плюс текст):
-      ответ просто обрежется со `stop_reason: "max_tokens"`, а виджету нужны полные ответы. Task
-      budget - мягкая подсказка на весь агентный цикл с минимумом 20,000 токенов, длину одного
-      ответа он не задаёт.
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, раздел Recommended effort levels (Claude Fable 5.2); Claude API, Task budgets, https://platform.claude.com/docs/en/build-with-claude/task-budgets
+      О длине ответа модель просят словами, например: "не больше двух предложений". Лимит в 50
+      токенов общий для рассуждения и подсказки. Одно рассуждение занимает около 120, поэтому
+      карточка, скорее всего, останется пустой. Схема закрепит поле, но не длину текста в нём.
+      Короткий вход тоже не скажет модели, сколько предложений нужно. По числам видно и то, что
+      effort здесь не помог: рассуждение сократилось, а подсказка осталась прежней.
 
   - id: ccd-window-exceeded-stop
     type: single
     prompt: |
-      A document-review service on `claude-sonnet-5-5` sends very long requests. Some of them
-      return no error but end with `stop_reason: "model_context_window_exceeded"` and a cut-off
-      answer. The on-call engineer must name the cause before choosing a fix.
-
-      What is the cause?
+      Помощник юриста отправляет модели длинный договор. Контекстное окно (context window) этой
+      модели - 200 000 токенов. Вход занял 190 000, а в запросе стоит `max_tokens: 20000`. Что будет
+      с таким запросом?
     options:
-      - { id: a, text: "The input alone was larger than the context window, so the prompt was rejected." }
-      - { id: b, text: "The answer used up all of `max_tokens` before the model could finish writing its reply." }
-      - { id: c, text: "The model finished, and the stop reason reports how close it came to the limit." }
-      - { id: d, text: "Input plus `max_tokens` exceeded the window; generation stopped at it." }
+      - { id: a, text: "Его отклонят с ошибкой 400 ещё до ответа" }
+      - { id: b, text: "Его примут, и ответу хватит места на 20 000" }
+      - { id: c, text: "Его примут, но начало договора отбросят" }
+      - { id: d, text: "Его примут, но ответ может оборваться" }
     correct: [d]
     explanation: |
-      На моделях Claude 4.5 и новее запрос, у которого входные токены плюс `max_tokens` больше окна,
-      принимается; если генерация доходит до границы окна, она останавливается со
-      `stop_reason: "model_context_window_exceeded"`. Если же окно превышает один только вход, API
-      возвращает 400 `invalid_request_error` ("prompt is too long"), и ответа нет вовсе. Упор в
-      `max_tokens` дал бы `stop_reason: "max_tokens"`. Ответ не закончен: генерация остановилась
-      на границе окна, а не по решению модели.
-      Источник: Claude API, Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows, раздел Context window overflow behavior
+      Вход помещается в окно, поэтому запрос примут. Но на ответ остаётся 200 000 - 190 000 = 10 000
+      токенов. Если модели понадобится больше, ответ оборвётся на краю окна. Ошибка 400 была бы,
+      если бы в окно не поместился сам вход. Все 20 000 токенов ответ не получит: вход и выход делят
+      одно окно. Договор модель получит целиком, сам API ничего из него не выбросит.
 
   - id: ccd-long-history-quality
     type: multiple
     prompt: |
-      A research agent on `claude-opus-5-5` keeps its whole history in the prompt, now about
-      700,000 tokens, and its answers have become less accurate. A teammate proposes caching the
-      history "to free up the context window and fix the quality". The team must decide what to do
-      with the history.
-
-      Which TWO facts should guide the decision? Select TWO.
+      Помощник турагентства третий месяц переписывается с одним клиентом. В каждый запрос программа
+      кладёт всю переписку, сейчас она занимает 60% контекстного окна (context window). В последнее
+      время помощник путает даты поездок и имена. Какие два утверждения верны? Выберите два верных
+      варианта.
     options:
-      - { id: a, text: "As token count grows, accuracy and recall degrade, so trimming the history helps here." }
-      - { id: b, text: "On a 1M-token model, answer quality stays flat until the window is full." }
-      - { id: c, text: "Cached prefixes still occupy the window; caching changes their price, not their size." }
-      - { id: d, text: "Caching the history moves it out of the window and leaves room for new turns." }
-    correct: [a, c]
+      - { id: a, text: "Длинный вход может ухудшать ответы и внутри окна" }
+      - { id: b, text: "В запрос стоит класть только нужное для вопроса" }
+      - { id: c, text: "В окне вдвое больше та же переписка не мешала бы" }
+      - { id: d, text: "Когда окно заполнится, API сам отбросит начало" }
+    correct: [a, b]
     explanation: |
-      Документация предупреждает: "more context isn't automatically better. As token count grows,
-      accuracy and recall degrade, a phenomenon known as context rot". Поэтому размер окна в 1M не
-      означает ровного качества до его конца, и курировать историю (обрезать, сжимать) имеет
-      смысл. Кэширование здесь не помогает: "Cached prompt prefixes still occupy the context
-      window: prompt caching changes what you pay for those tokens, not whether they count."
-      Подробно кэширование разбирается в уроке 03.
-      Источник: Claude API, Context windows, https://platform.claude.com/docs/en/build-with-claude/context-windows, разделы вступление и Manage context with compaction
-
-  - id: ccd-disabled-thinking-400
-    type: single
-    prompt: |
-      Code ported from an older model sends `thinking: {"type": "disabled"}` to `claude-opus-5-5`
-      to keep costs down, and every request returns a 400 error. The team still wants to spend
-      less on reasoning.
-
-      What should the code do instead?
-    options:
-      - { id: a, text: "Send `thinking: {\"type\": \"enabled\", \"budget_tokens\": 1024}` instead." }
-      - { id: b, text: "Remove the `thinking` field entirely and lower `output_config.effort` instead." }
-      - { id: c, text: "Keep the field and set `max_tokens` very low, so thinking stops early." }
-      - { id: d, text: "Set thinking `display` to `\"summarized\"`, so that only the summary text is billed." }
-    correct: [b]
-    explanation: |
-      У Opus 5.5 adaptive thinking включён всегда: "Requests that set `thinking: {"type":
-      "disabled"}` return a 400 error at every effort level", и effort - "the primary control for
-      how much the model reasons and what a request costs". Ручной режим `enabled` +
-      `budget_tokens` "deprecated on Claude Opus 4.6 and Claude Sonnet 4.6 and not accepted on later
-      models". Поле `disabled` даёт 400 при любом `max_tokens`, а низкий `max_tokens` вдобавок
-      обрезает ответ: это жёсткий лимит на thinking плюс текст. Summarized тоже не экономит: "The
-      bill is the same for every `display` value."
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort, раздел Recommended effort levels (Claude Opus 5.5); Claude API, Models overview, https://platform.claude.com/docs/en/models/overview; Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, раздел How usage is counted
+      Переписка помещается в окно, но в длинном входе модель чаще теряет и путает детали. Поэтому ей
+      отправляют только то, что нужно для ответа. В большом окне останется та же длинная переписка, и
+      искать в ней нужное будет не легче. Сам API ничего не выбросит: когда вход станет больше окна,
+      он отклонит запрос с ошибкой 400.
 
   - id: ccd-chatty-tool-calls
     type: single
     prompt: |
-      An internal agent on `claude-sonnet-5-5` makes many small tool calls even on simple
-      requests. Its answers pass the team's eval, but the cost per task is too high. The team wants
-      fewer calls without losing quality.
-
-      What should it try first?
+      Агент бронирует переговорные комнаты. На просьбу "займи комнату на завтра в 11" он вызывает
+      инструменты десять раз, хотя хватило бы трёх. Комнаты он выбирает верно, но каждая просьба
+      обходится дорого. Любую правку команда проверит на прошлых просьбах. Какую попробовать первой?
     options:
-      - { id: a, text: "Lower `max_tokens` on each request so that every response has less room." }
-      - { id: b, text: "Force the right tool with `tool_choice` type `tool`." }
-      - { id: c, text: "Lower `output_config.effort` and re-run the eval to confirm quality." }
-      - { id: d, text: "Raise `max_tokens`, so each response can fit more work into one tool call." }
+      - { id: a, text: "Уменьшить `max_tokens` вдвое" }
+      - { id: b, text: "Попросить отвечать одной фразой" }
+      - { id: c, text: "Снизить effort на один уровень" }
+      - { id: d, text: "Скрыть рассуждение полем `display`" }
     correct: [c]
     explanation: |
-      Effort действует на все выходные токены, включая вызовы инструментов: "Lower effort also
-      means fewer and terser tool calls". Качество подтверждают тем же eval-ом. Принудительный
-      вызов через `tool_choice` на Sonnet 5.5 даёт 400 на каждом запросе. `max_tokens` только
-      обрезает ответ со `stop_reason: "max_tokens"`: это "a hard limit on thinking and text
-      together", а не сигнал поведения, и его повышение лишь даёт ответу больше места. Сигнал, от
-      которого зависят число и подробность вызовов, это effort.
-      Источник: Claude API, Effort, https://platform.claude.com/docs/en/build-with-claude/effort; Claude API, Define tools, https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools, раздел Forcing tool use; Claude API, Thinking pricing, https://platform.claude.com/docs/en/build-with-claude/thinking/pricing, раздел Controlling spend; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Generation Mechanics and Model Options
+      Effort говорит модели, сколько сил вложить в работу, и при низком уровне она обычно реже
+      вызывает инструменты. Проверка на прошлых просьбах покажет, не стали ли ответы хуже. Лимит
+      ответа работу не уменьшает, а обрезает. Просьба об одной фразе сократит последний текст, а
+      вызовы останутся. Скрытое рассуждение оплачивают так же, как показанное, и вызовов меньше не
+      станет.
+      Источник: Claude API, Thinking pricing.
+
+  - id: ccd-hard-output-ceiling
+    type: single
+    prompt: |
+      Сервис пишет сводки новостей, инструментов в его запросах нет. Рассуждение (thinking) часто
+      занимает больше места, чем сама сводка. Бухгалтерия просит не платить ни за один ответ больше чем
+      за 8 000 токенов выхода. Команда хочет поставить во все запросы `max_tokens: 8000`. Хватит ли
+      этого?
+    options:
+      - { id: a, text: "Нет, рассуждение посчитают сверх этого лимита" }
+      - { id: b, text: "Нет, модель может немного выйти за лимит" }
+      - { id: c, text: "Да, но только вместе с effort `low`" }
+      - { id: d, text: "Да, рассуждение тоже входит в лимит" }
+    correct: [d]
+    explanation: |
+      `max_tokens` - это стена: дальше неё модель не напишет. Рассуждение и сводка делят этот лимит,
+      поэтому весь выход, за который платят, не превысит 8 000 токенов. Немного выйти за границу
+      модель может, когда о длине просят в инструкции: это пожелание. Effort - тоже пожелание. Он
+      уменьшает обычный расход, но границу держит лимит, и с любым effort она одна и та же.

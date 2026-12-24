@@ -1,49 +1,43 @@
 id: ccd-tiers-releases
-title: "Выбор модели по качеству, задержке и цене, переход между релизами"
+title: "Какую модель взять и как перейти на новую"
 type: quiz
 outcomes:
-  - "Для заданных требований к качеству, задержке и цене выбирает модель и стратегию (с дорогой вниз или с дешёвой вверх, effort до смены модели, связка моделей) и планирует переход между моделями и релизами: регрессионный eval до смены id, пересчёт токенов, явный effort, снапшоты и жизненный цикл моделей."
-estimatedMinutes: 30
+  - "Выбирает модель под требования к качеству, времени и цене: отсекает то, что не проходит жёсткое требование, сравнивает цену выполненной задачи, пробует другой effort до смены модели; планирует переход на новую модель через прогон своих примеров, пересчёт токенов и срок вывода старой."
+estimatedMinutes: 25
 status: ready
 prerequisites:
   - ccd-generation-mechanics
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Model Tier Selection and Release Planning"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude API Docs: Models overview (линейка, цены, задержка, thinking и effort по умолчанию)"
-    url: https://platform.claude.com/docs/en/models/overview
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Choosing a model (две стратегии, матрица выбора, решение о смене модели, Combine models)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Choosing the right model (две стратегии старта, effort до смены модели, проверка на своих примерах)"
     url: https://platform.claude.com/docs/en/about-claude/models/choosing-a-model
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Model IDs and versioning (dateless id как снапшот, алиасы до 4.6, serving infrastructure)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Optimizing for cost and intelligence (цена выполненной задачи, что проверить при смене модели)"
+    url: https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Model IDs and versioning (id обозначает одну модель, псевдонимы моделей 4.5)"
     url: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Model deprecations (жизненный цикл, 60 дней, 404, аудит использования, даты вывода Opus 5.5 и Sonnet 5.5)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Model deprecations (deprecated и retired, 60 дней, 404, выгрузка расхода по моделям)"
     url: https://platform.claude.com/docs/en/about-claude/model-deprecations
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Effort (Recommended effort levels: Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5)"
-    url: https://platform.claude.com/docs/en/build-with-claude/effort
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Thinking configuration (типы thinking по моделям)"
-    url: https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Pricing (цены моделей, токенизатор, Cost optimization strategies)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Models overview (модели, id, цены, сравнительная скорость)"
+    url: https://platform.claude.com/docs/en/models/overview
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Pricing (цена Haiku 5.5 зависит от длины запроса)"
     url: https://platform.claude.com/docs/en/about-claude/pricing
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Token counting (пересчёт под модель)"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Token counting (бесплатная оценка для указанной модели, около 30% больше токенов с 4.7)"
     url: https://platform.claude.com/docs/en/build-with-claude/token-counting
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Migrating to API version 2026-10-21 (Sampling parameters are removed)"
-    url: https://platform.claude.com/docs/en/api/migration-2026-10-21
-    checkedAt: "2026-12-23"
-  - title: "Claude API Docs: Release notes (2026-12-21: Opus 5.6 и Sonnet 5.6, effort по умолчанию medium на Sonnet 5.6)"
-    url: https://platform.claude.com/docs/en/release-notes/overview
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
+  - title: "Claude API Docs: Effort (значение по умолчанию зависит от модели, уровни на разных моделях откалиброваны по-разному)"
+    url: https://platform.claude.com/docs/en/build-with-claude/effort
+    checkedAt: "2026-12-24"
 checks:
   - id: tiers-releases-quiz
-    title: "Квиз: выбор модели, снапшоты, переход между релизами, жизненный цикл"
+    title: "Квиз: выбор модели и переход на новую"
     kind: quiz
     file: quiz.yaml
     passScore: 0.8
