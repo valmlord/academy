@@ -58,7 +58,7 @@ describe("dashboard loading state", () => {
     expect(document.title).toBe(homeTitle);
   });
 
-  it("hides the seven loading Skeletons, three in a Card, in one aria-hidden stack (#334 AC68)", async () => {
+  it("hides the seven loading Skeletons, three and two in the two cards, in one aria-hidden stack (#334 AC68)", async () => {
     const main = await renderLoading();
 
     const hidden = main.querySelectorAll('[aria-hidden="true"]');
@@ -66,8 +66,8 @@ describe("dashboard loading state", () => {
     const [stack] = hidden;
     expect(stack?.querySelectorAll(SKELETON)).toHaveLength(7);
     expect(main.querySelectorAll(SKELETON)).toHaveLength(7);
-    expect(stack?.firstElementChild).toHaveAttribute("data-slot", "card");
-    expect(main.querySelectorAll(`[data-slot="card"] ${SKELETON}`)).toHaveLength(3);
+    const cards = Array.from(main.querySelectorAll('[data-slot="lead-card"]'));
+    expect(cards.map((card) => card.querySelectorAll(SKELETON).length)).toEqual([3, 2]);
   });
 
   it("has no Tab stop and no live region but the status container (#334 AC66, #334 AC73)", async () => {
