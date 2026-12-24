@@ -236,6 +236,32 @@ export function statusLineChange(status: CheckBarStatus): LineChange {
 }
 
 /**
+ * Whether a status may carry a progress change that the rail, the dashboard or a catalog shows,
+ * so the page is rendered again from the server (#735, NV3): an end with summary 5, 6 or 7, and a
+ * restored page's newer end. Summary 4 counts nothing (no check of the run is countable), and a
+ * run that every check errored is the likeliest case of a failing infrastructure, where a page
+ * render would fail too and replace a working bar. A running run, a refusal and a failed start,
+ * stream or end read bring no read of a newly finished run. No `default`: a new status kind is a
+ * type error here until someone decides it.
+ */
+export function shouldRefreshPage(status: CheckBarStatus): boolean {
+  switch (status.kind) {
+    case "ended":
+      return endLine(status.state).summary !== "runner-error";
+    case "restored":
+      return true;
+    case "running":
+    case "reconnecting":
+    case "stream-failed":
+    case "stream-not-found":
+    case "end-unreadable":
+    case "start-failed":
+    case "start-refused":
+      return false;
+  }
+}
+
+/**
  * B29 after B28: the first read that succeeds sets summary 6, 5 or 7 (7 in the third case of
  * checks.md "Nothing to run") when it shows nothing to run and nothing else decides the line: a
  * visibility, restore or retry read that finds no run going, published from idle to idle. On every

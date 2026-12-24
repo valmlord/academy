@@ -18,6 +18,7 @@ import {
   type LineSummary,
   type StatusLine,
   sessionExpiredLine,
+  shouldRefreshPage,
   statusLineChange,
 } from "./status-line";
 
@@ -276,6 +277,130 @@ describe("statusLineChange", () => {
     });
 
     expect(decided).toEqual(expected);
+  });
+});
+
+describe("shouldRefreshPage", () => {
+  const PASSED = lesson({
+    outcome: "passed",
+    passedCount: 1,
+    countedCount: 1,
+    hasNextRun: false,
+    latestFinishedAttempt: lastRun(1, 0),
+  });
+  const NOT_PASSED = lesson({ ...S3, latestFinishedAttempt: lastRun(1, 0) });
+  const COUNTED = lesson({ latestFinishedAttempt: lastRun(1, 0) });
+  const ALL_ERRORED = lesson({ latestFinishedAttempt: lastRun(1, 1) });
+
+  function endedWith(state: CheckStateView): Extract<CheckBarStatus, { kind: "ended" }> {
+    return { kind: "ended", attemptId: "a1", state };
+  }
+
+  // `summary` is the line the row's status sets, asserted too, so a fixture that drifts to another
+  // summary fails here instead of testing a different row than its name says.
+  it.each<{ why: string; status: CheckBarStatus; summary: LineSummary }>([
+    {
+      why: "an end with the lesson passed (5)",
+      status: endedWith(PASSED),
+      summary: "lesson-passed",
+    },
+    {
+      why: "an end with the lesson not passed (6)",
+      status: endedWith(NOT_PASSED),
+      summary: "lesson-not-passed",
+    },
+    {
+      why: "an end with the checks count (7)",
+      status: endedWith(COUNTED),
+      summary: "checks-count",
+    },
+    {
+      why: "an end with the checks count found by a visibility read (7, re-announced)",
+      status: { ...endedWith(COUNTED), isReannounce: true },
+      summary: "checks-count",
+    },
+    {
+      why: "a restored page whose read found a newer end",
+      status: { kind: "restored", state: NOT_PASSED },
+      summary: "lesson-not-passed",
+    },
+  ])("SR1 refreshes the page for $why", ({ status, summary }) => {
+    const isRefreshed = shouldRefreshPage(status);
+
+    expect(statusLineChange(status).line.summary).toBe(summary);
+    expect(isRefreshed).toBe(true);
+  });
+
+  it.each<{ why: string; status: CheckBarStatus; summary: LineSummary }>([
+    {
+      why: "an end where every check errored (4)",
+      status: endedWith(ALL_ERRORED),
+      summary: "runner-error",
+    },
+    { why: "a running run", status: { kind: "running" }, summary: "running" },
+    {
+      why: "a lost stream reconnecting",
+      status: { kind: "reconnecting" },
+      summary: "reconnecting",
+    },
+    {
+      why: "a stream that failed unreachable",
+      status: { kind: "stream-failed", cause: "unreachable" },
+      summary: "result-unavailable",
+    },
+    {
+      why: "a stream that failed with too many streams",
+      status: { kind: "stream-failed", cause: "too-many-streams" },
+      summary: "result-unavailable",
+    },
+    {
+      why: "a stream not found",
+      status: { kind: "stream-not-found" },
+      summary: "result-unavailable",
+    },
+    {
+      why: "an end whose read failed",
+      status: { kind: "end-unreadable", attemptId: "a1" },
+      summary: "result-unavailable",
+    },
+    { why: "a start that failed", status: { kind: "start-failed" }, summary: "runner-error" },
+    {
+      why: "a start refused for maintenance",
+      status: { kind: "start-refused", reason: "environment-maintenance" },
+      summary: "environment-maintenance",
+    },
+    {
+      why: "a start refused with nothing to run",
+      status: {
+        kind: "start-refused",
+        reason: "no-check-in-next-run",
+        reread: { kind: "nothing-to-run", state: S12 },
+      },
+      summary: "lesson-passed",
+    },
+    {
+      why: "a start refused whose read shows something to run",
+      status: {
+        kind: "start-refused",
+        reason: "no-check-in-next-run",
+        reread: { kind: "state", state: S3 },
+      },
+      summary: "runner-error",
+    },
+    {
+      why: "a start refused whose read failed",
+      status: {
+        kind: "start-refused",
+        reason: "no-check-in-next-run",
+        reread: { kind: "failed" },
+      },
+      summary: "runner-error",
+    },
+  ])("SR2 refreshes nothing for $why", ({ status, summary }) => {
+    const isRefreshed = shouldRefreshPage(status);
+
+    expect(statusLineChange(status).line.summary).toBe(summary);
+    expect(isRefreshed).toBe(false);
   });
 });
 
