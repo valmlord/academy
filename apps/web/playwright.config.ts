@@ -103,6 +103,7 @@ const TERMINAL_SPECS = [
   /check-run\.spec\.ts/,
   /bug-hunt\.spec\.ts/,
   /check-end-refresh\.spec\.ts/,
+  /step-rail\.spec\.ts/,
 ];
 const REGION_KEYS_SPEC = /region-keys\.spec\.ts/;
 

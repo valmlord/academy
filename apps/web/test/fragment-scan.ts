@@ -181,32 +181,37 @@ class CatalogLessonNotFoundError extends Error {
 
 const NO_MARKS: CheckMarksRead = { kind: "failed" };
 
-// The ids and the module dialog's links; the browser builds the links from the module views.
+// The module dialog's links, which the browser builds from the module view.
+function moduleDialogStrings(courseId: string, module: ModuleView): string[] {
+  return module.lessons.flatMap((lesson) => [
+    lessonPath(courseId, lesson.id),
+    ...(lesson.quiz === null ? [] : [lessonStepPath(courseId, lesson.id, "quiz")]),
+    ...(lesson.practice === null ? [] : [lessonStepPath(courseId, lesson.id, "practice")]),
+  ]);
+}
+
 function catalogPageStrings(courseId: string, modules: readonly ModuleView[]): string[] {
   return [
     courseElementId(courseId, "line"),
     ...modules.flatMap((module) => [
       moduleHeadingId(module.id),
-      ...module.lessons.flatMap((lesson) => [
-        lessonPath(courseId, lesson.id),
-        ...(lesson.quiz === null ? [] : [lessonStepPath(courseId, lesson.id, "quiz")]),
-        ...(lesson.practice === null ? [] : [lessonStepPath(courseId, lesson.id, "practice")]),
-      ]),
+      ...moduleDialogStrings(courseId, module),
     ]),
   ];
 }
 
-// The rail rows of the lesson's module, each a title and its bare URL. Marks and statuses are fixed
-// copy, so first-run progress and no check state give the same learner strings as any other read.
+// The rail view with its module dialog. Marks and statuses are fixed copy, so first-run progress and no marks give the
+// same learner strings as any other read.
 function railStrings(tree: CourseTree, lessonId: string): string[] {
   const rail = toStepRailView({
     tree,
     lessonId,
     step: "theory",
     progress: FIRST_RUN_PROGRESS,
-    checkState: null,
+    marks: NO_MARKS,
+    closedExamDirs: new Set(),
   });
-  return rail.lessons.flatMap((row) => [`${row.number}. ${row.title}`, row.href]);
+  return [...servedStrings(rail), ...moduleDialogStrings(tree.id, rail.module)];
 }
 
 function lessonPageStrings(tree: CourseTree, lesson: LessonView, steps: StepSet): string[] {

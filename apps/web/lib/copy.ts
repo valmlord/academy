@@ -668,19 +668,18 @@ const STEP_TITLE_PREFIXES = { theory: "Теория", quiz: "Квиз", practice
 export function stepTitle(step: keyof typeof STEP_TITLE_PREFIXES, lessonTitle: string): string {
   return `${STEP_TITLE_PREFIXES[step]}: ${lessonTitle}`;
 }
-// The step links of the current lesson in "Уроки модуля".
+// The step's name in the rail row "Навигация по модулю" and over the dots of the module dialog.
 export const stepLinkLabels = STEP_TITLE_PREFIXES;
 export const stepNextLabel = "Далее";
 // The link from the practice step to the quiz step (design/pages/lesson-practice Copy).
 export const openQuizLabel = "Открыть квиз";
 // The trigger of the task text block on the quiz step of a lesson with no practice step (A525-17).
 export const taskBlockLabel = "Задание";
-export const moduleLessonsHeading = "Уроки модуля";
 export const moduleNavigationLabel = "Навигация по модулю";
-// Hidden text after a rail row (A525-12): the lesson status after the title, a step mark after the step name.
-export function railLessonStatusText(statusLabel: string): string {
-  return `. ${statusLabel}`;
-}
+// The rail's progress of the module and the hidden words beside the check icon of a passed lesson (A764-2).
+export const railProgressLabel = "Завершено";
+export const lessonPassedMark = ", пройден";
+// Hidden text after a step dot of the module dialog (A525-12).
 export const quizPassedMark = ", пройден";
 export const quizNotPassedMark = ", не пройден";
 export const practicePassedMark = ", пройдена";

@@ -1,0 +1,97 @@
+import { expect, type Page, test } from "@playwright/test";
+import { moduleNavigationLabel, stepTitle } from "../lib/copy";
+import { hasStep, type LessonStep } from "../lib/lesson-steps/steps";
+import { lessonStepPath } from "../lib/routes";
+import { DESTRUCTIVE_E2E } from "../playwright.config";
+import { repoLessons } from "./course";
+import { createConfirmedUser, trackLoadFailures, useOwnBucket } from "./fixtures";
+import { openRailModuleDialog } from "./module-dialog";
+import { ENVIRONMENT_START_TIMEOUT_MS } from "./terminal-page";
+
+// The rail of the step pages (reference-structure.md A764-2), whose controls are in the page twice while CSS draws one
+// copy. Each test signs up a fresh user, and the practice step starts a workspace, so it runs only on a disposable
+// stack.
+
+test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
+test.use({ storageState: { cookies: [], origins: [] } });
+// A workspace start may take the service's whole PUT timeout.
+test.setTimeout(ENVIRONMENT_START_TIMEOUT_MS + 60_000);
+
+const LESSON_ID = "intro-models-effort";
+const STEPS: readonly LessonStep[] = ["theory", "quiz", "practice"];
+const WIDTHS = [320, 375, 768, 1024, 1280, 1440] as const;
+const HEIGHT = 800;
+
+const lesson = (await repoLessons()).find((candidate) => candidate.view.id === LESSON_ID);
+if (lesson === undefined || !STEPS.every((step) => hasStep(lesson.steps, step))) {
+  throw new Error(`the first course needs a visible lesson ${LESSON_ID} with all three steps`);
+}
+const { courseId, title } = lesson.view;
+
+async function signUp(page: Page): Promise<void> {
+  const address = await useOwnBucket(page);
+  trackLoadFailures(page);
+  await createConfirmedUser(page, address);
+}
+
+async function openStep(page: Page, step: LessonStep): Promise<void> {
+  await page.goto(lessonStepPath(courseId, LESSON_ID, step));
+  await expect(page.locator("h1", { hasText: stepTitle(step, title) })).toBeVisible();
+}
+
+function repeatedIds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const ids = Array.from(document.querySelectorAll("[id]"), (element) => element.id);
+    return ids.filter((id, index) => ids.indexOf(id) !== index);
+  });
+}
+
+/** The widths at which the document scrolls sideways, with how far. */
+async function sidewaysScrolls(page: Page): Promise<string[]> {
+  const found: string[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: HEIGHT });
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (scrollWidth > width) found.push(`${scrollWidth} at ${width}`);
+  }
+  return found;
+}
+
+test("SR-focus: Esc after the window crossed the rail breakpoint focuses the module row drawn now", async ({
+  page,
+}) => {
+  await signUp(page);
+  await page.setViewportSize({ width: 768, height: HEIGHT });
+  await openStep(page, "theory");
+  const dialog = await openRailModuleDialog(page);
+
+  await page.setViewportSize({ width: 1280, height: HEIGHT });
+  const railRow = page
+    .getByRole("navigation", { name: moduleNavigationLabel, includeHidden: true })
+    .locator('[data-rail-trigger="module"]');
+  await expect(railRow).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await expect(dialog).toBeHidden();
+  await expect(railRow).toBeFocused();
+});
+
+for (const step of STEPS) {
+  test(`SR-ids: every id of the ${step} step is unique, with the module dialog closed and open`, async ({
+    page,
+  }) => {
+    await signUp(page);
+    await openStep(page, step);
+
+    expect(await repeatedIds(page), "dialog closed").toEqual([]);
+    await openRailModuleDialog(page);
+    expect(await repeatedIds(page), "dialog open").toEqual([]);
+  });
+
+  test(`SR-width: the ${step} step never scrolls sideways`, async ({ page }) => {
+    await signUp(page);
+    await openStep(page, step);
+
+    expect(await sidewaysScrolls(page)).toEqual([]);
+  });
+}

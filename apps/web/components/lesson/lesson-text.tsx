@@ -1,7 +1,6 @@
 import { CircleXIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { FocusOnMount } from "@/components/focus-on-mount";
-import { sectionsOf } from "@/components/markdown/headings";
 import { LessonMarkdown } from "@/components/markdown/lesson-markdown";
 import { RetryButton } from "@/components/retry-button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
@@ -12,7 +11,6 @@ import type { LessonTextKind } from "@/lib/course/text";
 import type { SourceView } from "@/lib/course/view";
 import { LESSON_PANEL_IDS } from "./lesson-panels";
 import { Sources } from "./sources";
-import { TableOfContents } from "./toc";
 
 export interface LessonTextProps {
   /** The lesson directory relative to the course root; server-side only, never a client prop. */
@@ -98,8 +96,7 @@ export async function LessonText({ lessonDir }: LessonTextProps): Promise<ReactE
 /** The theory step's text container: the focus target of its load error's retry. */
 export const THEORY_TEXT_ID = "theory-text";
 
-// The theory step's text (proto.css `.theory-text`): the table of contents at the top below the rail breakpoint,
-// where the rail does not show it, then the text and its sources. The container takes the retry's focus with its
+// The theory step's text (proto.css `.theory-text`): the text, then its sources. The container takes the retry's focus with its
 // ring drawn outside, as the prototype's `--focus-offset`.
 export function TheoryStepText({
   markdown,
@@ -111,10 +108,6 @@ export function TheoryStepText({
   return (
     <div id={THEORY_TEXT_ID} tabIndex={-1} className="focus-visible:outline-offset-2">
       <FocusOnMount id={THEORY_TEXT_ID} />
-      <TableOfContents
-        sections={sectionsOf(markdown)}
-        className="mb-10 rounded-lg border border-border px-5 py-4 xl:hidden"
-      />
       <LessonMarkdown markdown={markdown} kind="theory" />
       <Sources sources={sources} />
     </div>

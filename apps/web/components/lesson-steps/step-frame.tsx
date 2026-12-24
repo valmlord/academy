@@ -1,15 +1,17 @@
 import { cn } from "cn";
 import type { ReactElement, ReactNode } from "react";
-import { moduleLessonsHeading, moduleNavigationLabel } from "@/lib/copy";
+import { moduleNavigationLabel } from "@/lib/copy";
 import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
+import type { StepRailView } from "@/lib/lesson-steps/rail-view";
 import { NextLink } from "./next-link";
+import { StepRailProvider } from "./step-rail";
 
 // The step page below the header and the notifications region (A525-10, proto.css "Composition:
 // step page layout and the rail"): `main` in the reading column, or across the full width on the
 // practice step, and, after it in DOM order, the rail `nav`. Below the rail breakpoint (80rem,
 // Tailwind `xl`) the column is alone and the rail is not drawn, so it is no Tab or F6 stop; from it
-// the column and the sticky rail sit side by side, a reading pair centred. The page scrolls as a
-// document.
+// the column, centred in what the rail leaves, and the sticky rail at the window's edge sit side by
+// side. The page scrolls as a document.
 
 /**
  * `full`: the practice working surface (proto.css `.step-layout[data-width="full"]`), whose two
@@ -17,9 +19,16 @@ import { NextLink } from "./next-link";
  */
 export type StepFrameWidth = "reading" | "full";
 
+export interface StepFrameRail {
+  courseId: string;
+  view: StepRailView;
+  /** The page's RailControls; the step header takes the same element. */
+  controls: ReactNode;
+}
+
 export interface StepFrameProps {
   /** Null where the step cannot be shown (the course error). */
-  rail: ReactNode | null;
+  rail: StepFrameRail | null;
   width?: StepFrameWidth;
   /**
    * False where regions inside `main` take its F6 stop: the practice step's panes.
@@ -30,12 +39,12 @@ export interface StepFrameProps {
 
 const FRAME_CLASS: Record<StepFrameWidth, string> = {
   reading:
-    "mx-auto max-w-[calc(44rem+3rem+18rem+4rem)] gap-12 px-4 pt-6 pb-16 md:px-8 md:pt-10 xl:grid-cols-[minmax(0,44rem)_18rem]",
-  full: "gap-6 p-4 md:px-6 md:pt-4 md:pb-6 xl:grid-cols-[minmax(0,1fr)_18rem]",
+    "p-4 pb-16 md:px-8 xl:grid-cols-[minmax(0,1fr)_12.25rem] xl:gap-x-2 xl:p-0 xl:pr-2 xl:pb-16",
+  full: "gap-6 p-4 md:px-6 md:pt-4 md:pb-6 xl:grid-cols-[minmax(0,1fr)_12.25rem]",
 };
 
 const MAIN_CLASS: Record<StepFrameWidth, string> = {
-  reading: "mx-auto max-w-[44rem] xl:mx-0",
+  reading: "mx-auto max-w-[50rem] xl:pt-6",
   full: "",
 };
 
@@ -46,7 +55,7 @@ export function StepFrame({
   isMainRegion = true,
   children,
 }: StepFrameProps): ReactElement {
-  return (
+  const layout = (
     <div
       className={cn("grid w-full flex-1 grid-cols-[minmax(0,1fr)] items-start", FRAME_CLASS[width])}
     >
@@ -58,52 +67,32 @@ export function StepFrame({
       >
         {children}
       </main>
-      {rail}
+      {rail === null ? null : <StepRail>{rail.controls}</StepRail>}
     </div>
+  );
+  if (rail === null) return layout;
+  return (
+    <StepRailProvider courseId={rail.courseId} module={rail.view.module}>
+      {layout}
+    </StepRailProvider>
   );
 }
 
-export interface StepRailProps {
-  /** The frame's width, which sets how far below the window top the rail sticks. */
-  width?: StepFrameWidth;
-  next: NextStepTarget;
-  moduleLessons: ReactNode;
-  /** After the module's lessons: the table of contents on the theory step. */
-  children?: ReactNode;
-}
-
-// The next-step link first, then the module's lessons, then the step's own sections, each after a 1px rule.
-// Sticky `space-8` below the window top, beside the column and never over it (WCAG 2.4.11); a rail taller than
-// the window scrolls by itself, its `space-1` padding keeping the focus ring of its edge rows inside the scrollport.
-export function StepRail({
-  width = "reading",
-  next,
-  moduleLessons,
-  children,
-}: StepRailProps): ReactElement {
+// Sticky under the header and beside the column, never over it (WCAG 2.4.11); a rail taller than the window scrolls by
+// itself, its `space-1` padding keeping the focus ring of its rows inside the scrollport.
+function StepRail({ children }: { children: ReactNode }): ReactElement {
   return (
     <nav
       aria-label={moduleNavigationLabel}
       data-region
-      className={cn(
-        "-m-1 hidden max-h-[calc(100vh-4rem)] overflow-y-auto p-1 xl:sticky xl:top-8 xl:block",
-        // proto.css `.step-layout[data-width="full"] > .rail`.
-        width === "full" && "xl:top-4 xl:pt-4",
-      )}
+      className="-mx-1 hidden max-h-screen overflow-y-auto px-1 py-4 xl:sticky xl:top-0 xl:block"
     >
-      <div className="flex flex-col gap-6">
-        <NextLink target={next} className="w-full" />
-        <div className="flex flex-col gap-3 border-t border-border pt-6">
-          <h2 className="text-sm font-semibold">{moduleLessonsHeading}</h2>
-          {moduleLessons}
-        </div>
-        {children}
-      </div>
+      {children}
     </nav>
   );
 }
 
-/** Below the rail breakpoint, the last child of `main` on the theory and quiz steps: the header's next-step link again. */
+/** Below the rail breakpoint, the last child of `main` on the theory and quiz steps: the rail's next-step link again. */
 export function StepEndNav({ next }: { next: NextStepTarget }): ReactElement {
   return (
     <div className="mt-10 flex flex-col items-start gap-2 border-t border-border pt-6 xl:hidden">

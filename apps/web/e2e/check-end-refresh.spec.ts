@@ -1,16 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   continueLessonLabel,
-  lessonInProgressLabel,
-  moduleNavigationLabel,
   nextLessonHeading,
   quizPassedMark,
-  railLessonStatusText,
   startLessonLabel,
   stepLinkLabels,
 } from "../lib/copy";
 import { hasStep } from "../lib/lesson-steps/steps";
-import { lessonPath, lessonStepPath } from "../lib/routes";
+import { lessonPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E } from "../playwright.config";
 import {
   ACTION_TIMEOUT_MS,
@@ -23,17 +20,22 @@ import {
 import { type RepoLesson, repoCatalog, repoLessons } from "./course";
 import { createConfirmedUser, useOwnBucket, waitForHydration } from "./fixtures";
 import { coursesMenuButton, coursesMenuItem } from "./frame";
-import { dialogLessonLink, openModuleDialog } from "./module-dialog";
+import { expectFocusKept, isRefreshOf, STAY_WINDOW_MS } from "./held-refresh";
+import {
+  dialogLessonLink,
+  dialogStepLink,
+  openModuleDialog,
+  openRailModuleDialog,
+} from "./module-dialog";
 import { passQuiz } from "./quiz-pass";
-import { escapeRegExp } from "./running-status";
-import { terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
+import { pathOf, terminalLessons, trackAttaches, waitForAttach } from "./terminal-page";
 
-// E-nv3-check-end (#735, NV3): a check run's end renders the practice page again from the server, so the rail and
-// every later Back to a page visited before the run read the server instead of the copy Next kept. A real pass needs
+// E-nv3-check-end (#735, NV3): a check run's end renders the practice page again from the server, so the rail's
+// module dialog and every later Back to a page visited before the run read the server instead of the copy Next kept. A real pass needs
 // python3 in the workspace, which only CI's image has, while the refresh fires the same way for summaries 5, 6 and 7
 // (unit SR1, CB51). So the test runs a failing check (summary 7) and makes the change the pages show out of band first:
 // it passes the quiz of another lesson L by a direct write, which refreshes no router. Only the run's end can then make
-// the open page show L in progress. It creates a user and starts a workspace, so it runs only on a disposable stack, as
+// the open page show L's quiz passed. The dialog moves focus, so it is opened only after the bar's checks. It creates a user and starts a workspace, so it runs only on a disposable stack, as
 // a fresh user that shares no terminal session or run count with check-run.spec.ts.
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
@@ -44,8 +46,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const { checkRun } = await terminalLessons();
 const catalog = await repoCatalog();
 const lessons = await repoLessons();
-const inProgressRailText = new RegExp(escapeRegExp(railLessonStatusText(lessonInProgressLabel)));
-// How long the out-of-band change is left to show without a run end: the page must keep its old rail meanwhile.
+// How long the out-of-band change is left to show without a run end: the dialog must keep its old dot meanwhile.
 const NO_REFRESH_WAIT_MS = 2_000;
 
 const RELOAD_MARKER = "__nv3CheckEndMarker";
@@ -59,29 +60,21 @@ function hasReloadMarker(page: Page): Promise<boolean> {
   return page.evaluate((key) => Reflect.get(window, key) === true, RELOAD_MARKER);
 }
 
-/** The rail's name of `lesson`: its number and title. */
-function railNameOf(lesson: RepoLesson): string {
-  const row = catalog.modules
-    .flatMap((module) => module.lessons)
-    .find((candidate) => candidate.id === lesson.view.id);
-  if (row === undefined) {
-    throw new Error(`lesson ${lesson.view.id} is not in the catalog of ${catalog.id}`);
-  }
-  return `${row.number}. ${row.title}`;
-}
-
-/** The dot link of `lesson`'s quiz in the open module dialog of the course page. */
+/** The dot of `lesson`'s quiz in the open module dialog, of the course page or of the rail. */
 function quizDotLink(dialog: Locator, lesson: RepoLesson): Locator {
-  return dialog.locator(
-    `a[href="${lessonStepPath(lesson.view.courseId, lesson.view.id, "quiz")}"]`,
-  );
+  return dialogStepLink(dialog, lesson.view.courseId, lesson.view.id, "quiz");
 }
 
-/** The visible StepRail's link of `lesson`; at the Desktop Chrome size the header's Sheet copy is closed. */
-function railLinkOf(page: Page, lesson: RepoLesson): Locator {
-  return page
-    .getByRole("navigation", { name: moduleNavigationLabel })
-    .getByRole("link", { name: new RegExp(`^${escapeRegExp(railNameOf(lesson))}`) });
+/** Reads L's dot in the rail's module dialog as not passed, and closes the dialog. */
+async function expectDotNotPassedInRail(
+  page: Page,
+  lesson: RepoLesson,
+  when: string,
+): Promise<void> {
+  const dialog = await openRailModuleDialog(page);
+  await expect(quizDotLink(dialog, lesson), when).toHaveAccessibleName(stepLinkLabels.quiz);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 }
 
 /** The lesson the Card's start link opens, checked against what this test relies on. */
@@ -99,13 +92,13 @@ function cardLesson(href: string | null): RepoLesson {
   }
   if (found.view.module.id !== checkRun.view.module.id) {
     throw new Error(
-      `the Card's lesson ${found.view.id} is not in ${checkRun.view.id}'s module, so the practice rail does not list it`,
+      `the Card's lesson ${found.view.id} is not in ${checkRun.view.id}'s module, so the practice page's module dialog does not list it`,
     );
   }
   return found;
 }
 
-test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to the catalog and to / show the status the server holds (NV3)", async ({
+test("E-nv3-check-end: a run's end refreshes the page, so the module dialog and Back to the catalog and to / show the status the server holds (NV3)", async ({
   page,
 }) => {
   const user = await createConfirmedUser(page, await useOwnBucket(page));
@@ -138,19 +131,17 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   await dialogLessonLink(dialog, catalog.id, checkRun.view.id).click();
   await waitForAttach(page, 0);
   await waitUntilRunnable(page);
-  await expect(railLinkOf(page, lesson), "precondition: the rail lists L").toBeVisible();
-  await expect(
-    railLinkOf(page, lesson),
-    "precondition: L not in progress on the rail",
-  ).not.toHaveAccessibleName(inProgressRailText);
+  await expectDotNotPassedInRail(page, lesson, "precondition: L's quiz not passed in the rail");
 
   await passQuiz(user.email, lesson);
   await page.waitForTimeout(NO_REFRESH_WAIT_MS);
-  await expect(
-    railLinkOf(page, lesson),
-    "precondition: the rail stays old without a run end",
-  ).not.toHaveAccessibleName(inProgressRailText);
+  await expectDotNotPassedInRail(page, lesson, "precondition: the dot stays old without a run end");
 
+  // Registered before the press: the panel enables the button and refreshes in one step, so a later wait could miss it.
+  const refreshed = page.waitForResponse(
+    (response) => isRefreshOf(response.request(), pathOf(checkRun)),
+    { timeout: CHECK_RUN_TIMEOUT_MS + ACTION_TIMEOUT_MS },
+  );
   // Not failRun: its hard end text check would stop the test before the soft checks below if the end reloaded the
   // document. The button is disabled from the press to the end, so its enabling marks the end.
   await runButton(page).click();
@@ -159,17 +150,24 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
     timeout: CHECK_RUN_TIMEOUT_MS,
   });
 
-  // ACTION_TIMEOUT_MS, not the 5 s default: the refresh is one server render, slower under CI load.
-  await expect
-    .soft(railLinkOf(page, lesson), "rail: L in progress after the run end")
-    .toHaveAccessibleName(inProgressRailText, { timeout: ACTION_TIMEOUT_MS });
+  await refreshed;
+
   await expect
     .soft(statusLine(page), "bar: end text kept through the refresh")
     .toHaveText(FAILED_RUN_TEXT, { timeout: ACTION_TIMEOUT_MS });
-  await expect
-    .soft(runButton(page), "bar: run button keeps focus through the refresh")
-    .toBeFocused({ timeout: ACTION_TIMEOUT_MS });
+  // A response is not a commit yet; the window covers the commit.
+  await expectFocusKept(runButton(page), STAY_WINDOW_MS);
   expect.soft(await hasReloadMarker(page), "bar: no document reload").toBe(true);
+  const railDialog = await openRailModuleDialog(page);
+  // ACTION_TIMEOUT_MS, not the 5 s default: the refresh is one server render, slower under CI load.
+  await expect
+    .soft(quizDotLink(railDialog, lesson), "rail: L's quiz passed after the run end")
+    .toHaveAccessibleName(`${stepLinkLabels.quiz}${quizPassedMark}`, {
+      timeout: ACTION_TIMEOUT_MS,
+    });
+  // An open dialog would stay over the page Back shows.
+  await page.keyboard.press("Escape");
+  await expect(railDialog).toBeHidden();
 
   await page.goBack();
   await expect(catalogHeading).toBeVisible({ timeout: ACTION_TIMEOUT_MS });

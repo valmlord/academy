@@ -4,6 +4,7 @@ import type { QuizFile } from "@academy/lesson-schema/schema";
 import { createElement, Fragment, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type StepRailView, toStepRailView } from "@/lib/lesson-steps/rail-view";
 import type { CheckMark, CheckMarksRead } from "@/lib/progress/check-marks";
 import { type QuizCheck, quizHashOf } from "@/lib/quiz/grade";
 import { type OrdinaryQuizState, ordinaryQuizViewData } from "@/lib/quiz/ordinary-view-data";
@@ -50,10 +51,17 @@ afterEach(() => {
   fixture.remove();
 });
 
+interface ScannedRail {
+  view: StepRailView;
+  /** The lesson's directory, which no view carries. */
+  dir: string;
+}
+
 interface Scan {
   rendered: string;
   trees: CourseTree[];
   failingCourseIds: string[];
+  rails: ScannedRail[];
 }
 
 // Every check of the course with both marks, so the module views see a match for each check.
@@ -77,6 +85,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
   const failingCourseIds: string[] = [];
   const views: unknown[] = [];
   const texts: string[] = [];
+  const rails: ScannedRail[] = [];
   for (const course of every.courses) {
     if (course.kind === "course-failure") {
       failingCourseIds.push(course.error.courseId);
@@ -94,9 +103,19 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
       for (const node of module.lessons) {
         const found = findLesson(tree, node.lesson.id);
         if (found === undefined) continue;
-        views.push(toLessonView(tree, found));
-        texts.push(await readLessonText(fs, fixture.root, found.node.dir, "theory"));
-        texts.push(await readLessonText(fs, fixture.root, found.node.dir, "task"));
+        const { dir } = found.node;
+        const view = toStepRailView({
+          tree,
+          lessonId: node.lesson.id,
+          step: "theory",
+          progress: FIRST_RUN_PROGRESS,
+          marks: everyMark(tree),
+          closedExamDirs: new Set(),
+        });
+        rails.push({ view, dir });
+        views.push(toLessonView(tree, found), view);
+        texts.push(await readLessonText(fs, fixture.root, dir, "theory"));
+        texts.push(await readLessonText(fs, fixture.root, dir, "task"));
       }
     }
   }
@@ -108,6 +127,7 @@ async function scanEveryCourse(fs: CourseFs): Promise<Scan> {
     rendered: inspect(views, { depth: Infinity }) + texts.join("\n"),
     trees,
     failingCourseIds,
+    rails,
   };
 }
 
@@ -140,6 +160,17 @@ describe("course views and texts", () => {
     expect(rendered).not.toContain("CANARY-");
     expect(rendered).toContain(VISIBLE_MARKER);
     expect(calls.filter((call) => !allowed.includes(call))).toEqual(['listDirs ""']);
+  });
+});
+
+describe("the rail views", () => {
+  it("carry no directory of their lesson", async () => {
+    const { rails } = await scanEveryCourse(recordingCourseFs().fs);
+
+    expect(rails.length).toBeGreaterThan(0);
+    for (const { view, dir } of rails) {
+      expect(inspect(view, { depth: Infinity })).not.toContain(dir);
+    }
   });
 });
 

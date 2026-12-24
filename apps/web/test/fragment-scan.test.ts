@@ -197,7 +197,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
   },
   {
     id: "F7",
-    name: "reports a run that the step rail of every lesson of the module and the dashboard program join from the lesson number and title",
+    name: "reports a run that the dashboard program joins from the lesson number and title",
     grader: 'ROW = "01. First lesson of the basics"',
     fragment: "01. First lesson of the basics",
     arrange: async (fixture) => {
@@ -212,11 +212,7 @@ const FIXTURE_ROWS: FixtureRow[] = [
         learnerSource: learnerFilesText(fixture, [FIXTURE_COURSE_ID]),
       };
     },
-    expected: [
-      ...findings("lesson page", "first-lesson", ALL_FORMS, "01. First lesson of the basics"),
-      ...findings("lesson page", "second-lesson", ALL_FORMS, "01. First lesson of the basics"),
-      ...findings("dashboard page", null, ALL_FORMS, "01. First lesson of the basics"),
-    ],
+    expected: [...findings("dashboard page", null, ALL_FORMS, "01. First lesson of the basics")],
   },
   {
     id: "F8",

@@ -23,6 +23,7 @@ import {
   mentorRemarksEmptyText,
   mentorRemarksErrorText,
   mentorRemarksHeading,
+  moduleNavigationLabel,
   moduleUncountedLessonsNote,
   openQuizLabel,
   quizCheckErrorText,
@@ -39,6 +40,7 @@ import {
   quizRetryLabel,
   quizRulesLessonSentence,
   quizVerdictLabel,
+  railProgressLabel,
   regionKeyHint,
   regionKeyHintMac,
   regionKeyHintMacParts,
@@ -298,12 +300,13 @@ describe("dashboard mentor remarks copy", () => {
 
 // The expected strings are the "rail" rows of design/pages/lesson-{theory,quiz,practice}/acceptance.md "Copy".
 describe("rail copy", () => {
-  it.each([{ text: tableOfContentsHeading, row: "Содержание урока" }])(
-    "reads $row",
-    ({ text, row }) => {
-      expect(text).toBe(row);
-    },
-  );
+  it.each([
+    { text: moduleNavigationLabel, row: "Навигация по модулю" },
+    { text: railProgressLabel, row: "Завершено" },
+    { text: tableOfContentsHeading, row: "Содержание урока" },
+  ])("reads $row", ({ text, row }) => {
+    expect(text).toBe(row);
+  });
 });
 
 describe("step titles", () => {

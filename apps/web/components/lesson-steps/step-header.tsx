@@ -12,11 +12,8 @@ import {
 } from "@/components/ui/breadcrumb";
 import { breadcrumbLabel, durationLabel, stepTitle } from "@/lib/copy";
 import type { LessonView } from "@/lib/course/view";
-import type { NextStepTarget } from "@/lib/lesson-steps/next-step";
 import type { LessonStep } from "@/lib/lesson-steps/steps";
 import { catalogPath, lessonPath, moduleAnchorPath } from "@/lib/routes";
-import { LessonsSheet } from "./lessons-sheet";
-import { NextLink } from "./next-link";
 import { StepArrival } from "./step-arrival";
 
 /** The step h1: the focus target of a step change and of a course-error retry that reaches a step page. */
@@ -26,29 +23,28 @@ const OUTCOMES_ID = "step-outcomes";
 export interface StepHeaderProps {
   lesson: LessonView;
   step: LessonStep;
-  next: NextStepTarget;
-  /** The module's lessons for the Sheet below the rail breakpoint. */
-  moduleLessons: ReactNode;
+  /** The page's RailControls, drawn here below the rail breakpoint. */
+  controls: ReactNode;
   /** After the header's own items: the prerequisite Alert on the theory step. */
   children?: ReactNode;
   /** Inside the practice step's lesson pane the tabs follow `space-6` below, not `space-8`. */
   className?: string;
 }
 
-// The top of `main` on every step page (A525-16, proto.css `.step-header`): the breadcrumb, whose lesson crumb links
+// The top of `main` on every step page (A525-16, proto.css `.step-header`): below the rail breakpoint
+// the rail's controls; the breadcrumb, whose lesson crumb links
 // the bare lesson URL with no aria-current, because it names the lesson and not the step shown; the h1, which is
-// also the `<title>`; below the rail breakpoint the next-step link and the module's lessons button; on the theory step
-// the duration and the closed outcomes disclosure. No lesson type, no lesson status.
+// also the `<title>`; on the theory step the duration and the closed outcomes disclosure. No lesson type, no lesson status.
 export function StepHeader({
   lesson,
   step,
-  next,
-  moduleLessons,
+  controls,
   children,
   className,
 }: StepHeaderProps): ReactElement {
   return (
     <div className={cn("mb-8 flex flex-col gap-3", className)}>
+      <div className="mb-6 border-b border-border pb-4 xl:hidden">{controls}</div>
       <Breadcrumb aria-label={breadcrumbLabel}>
         <BreadcrumbList>
           <BreadcrumbItem>
@@ -80,10 +76,6 @@ export function StepHeader({
         {stepTitle(step, lesson.title)}
       </h1>
       <StepArrival targetId={STEP_TITLE_ID} renderId={randomUUID()} />
-      <div className="flex flex-wrap gap-2 xl:hidden">
-        <NextLink target={next} />
-        <LessonsSheet>{moduleLessons}</LessonsSheet>
-      </div>
       {step === "theory" ? (
         <>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">

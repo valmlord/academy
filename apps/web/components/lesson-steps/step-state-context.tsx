@@ -12,7 +12,7 @@ import {
 import type { QuizState } from "@/lib/quiz/view-data";
 
 // The quiz step's state shared across the page: the quiz state the rail's "Квиз" mark follows at once
-// (frame-and-steps.md A525-12), and the "Пройти заново" the rail and the step header draw while the
+// (frame-and-steps.md A525-12), and the "Пройти заново" both copies of the rail's controls draw while the
 // quiz session in `main` owns what it does.
 
 export interface RestartControl {

@@ -7,7 +7,10 @@ import {
   courseErrorTitle,
   lessonRegionHeading,
   lessonTabsLabel,
+  moduleNavigationLabel,
   openCourseLabel,
+  railProgressLabel,
+  stepLinkLabels,
   stepTitle,
   taskTabLabel,
 } from "@/lib/copy";
@@ -24,6 +27,7 @@ import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { useStoredProgress } from "@/test/progress-server-fake";
+import { railTexts } from "@/test/rail-texts";
 import PracticePage from "./page";
 
 // The practice step page over the fixture root: second-lesson has theory, quiz and practice, a
@@ -154,6 +158,17 @@ describe("the practice step page", () => {
     expect(vi.mocked(CheckBarSlot).mock.lastCall?.[0].quizHref).toBe(QUIZ_PATH);
     expect(document.querySelectorAll("main")).toHaveLength(1);
     expect(document.querySelector("main")).not.toHaveAttribute("data-region");
+  });
+
+  it("draws the rail's controls in one order, in the lesson region's header and in the rail", async () => {
+    await renderPractice();
+
+    const inOrder = [
+      openCourseLabel,
+      `${moduleNavigationLabel} ${stepLinkLabels.practice}`,
+      `${railProgressLabel} 0 / 1`,
+    ].join("");
+    expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
   });
 
   it("opens on the checks tab and returns to sign-in with the tab and attempt it accepts", async () => {

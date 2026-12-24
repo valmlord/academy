@@ -433,10 +433,8 @@ test("E-nv5-tab: Back and Forward within a practice step keep the tab shown and 
 });
 
 // The rail's closed row, opened first. The list has no name of its own; the row names it in `aria-controls`.
-async function openRailContents(page: Page): Promise<Locator> {
-  const row = page
-    .getByRole("navigation", { name: moduleNavigationLabel })
-    .getByRole("button", { name: tableOfContentsHeading });
+async function openContents(page: Page): Promise<Locator> {
+  const row = page.getByRole("button", { name: tableOfContentsHeading });
   await waitForHydration(row, "hydrated before the contents row's press");
   await expect(row).toHaveAttribute("aria-expanded", "false");
   await row.click();
@@ -445,17 +443,8 @@ async function openRailContents(page: Page): Promise<Locator> {
   return page.locator(`[id="${await row.getAttribute("aria-controls")}"]`);
 }
 
-// The theory step draws its table of contents twice (components/lesson/toc.tsx): from 80rem as a row of the rail,
-// below it as a nav of its own at the top of the text, `xl:hidden`. Each width reads the copy it shows.
-const TOC_CASES: { width: number; tableOfContents: (page: Page) => Promise<Locator> }[] = [
-  { width: 1280, tableOfContents: openRailContents },
-  {
-    width: 1024,
-    tableOfContents: async (page) => page.getByRole("navigation", { name: tableOfContentsHeading }),
-  },
-];
-
-for (const { width, tableOfContents } of TOC_CASES) {
+// Each width draws its own copy of the row: in the rail from 80rem, in the step header below it.
+for (const width of [1280, 1024]) {
   test(`the table of contents and the copy button keep the theory URL at ${width} (AC18)`, async ({
     page,
   }) => {
@@ -465,7 +454,7 @@ for (const { width, tableOfContents } of TOC_CASES) {
 
     await page.setViewportSize({ width, height: 800 });
     await page.goto(path);
-    const tocLink = (await tableOfContents(page)).getByRole("link", {
+    const tocLink = (await openContents(page)).getByRole("link", {
       name: firstSection.text,
       exact: true,
     });
@@ -1112,7 +1101,7 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectFitted(page, "W1 before W2");
   // getBoundingClientRect lays out at once, while the panel's ResizeObserver runs only at the next rendering
-  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (62 % at 1280
+  // update, so this reads the frame before xterm is refitted. 73 % is past splitRange's maximum here (65 % at 1280
   // beside the rail), so the grid's minmax(20rem, 1fr) holds the environment pane at its 20rem floor, the
   // narrowest the layout draws it.
   const narrowed = await page.evaluate(() => {
@@ -1153,9 +1142,9 @@ test("E-layout sizing: the terminal fits its frame at every size, narrows and sh
 });
 
 // splitRange keeps 20rem (320 px) per pane beside the 1.5rem handle, so 65 % stays unclamped only on a layout at
-// least (320 + 24) / 0.35 = 983 px wide. Beside the 18rem rail and the practice frame's gutters the layout is
-// about 366 px narrower than the window (914 px at 1280, where 65 % clamps to 62), so the window needs about
-// 1349 px; at 1440 the layout is about 1074 px and its range about 30-67, which holds 35 and 65.
+// least (320 + 24) / 0.35 = 983 px wide. Beside the 12.25rem rail and the practice frame's gutters the layout
+// is about 274 px narrower than the window (1006 px at 1280, where the maximum is 65 itself), so the window needs about
+// 1257 px; at 1440 the layout is about 1166 px and its range about 28-70, which holds 35 and 65.
 const SPLIT_PRESETS_VIEWPORT_WIDTH = 1440;
 
 test("E-split: clicks cycle the presets, a drag moves the split, keys step it (F9.3)", async ({
@@ -1443,7 +1432,7 @@ test("E-ac13-subpixel: at 640x480 a run button 0.25 px past the bottom edge is f
 });
 
 // Separate from E-f6-one-pane: its next F6 starts from the switch tab, which a Tab here would move.
-test("E-f6-one-pane-crumb: in one pane the course crumb is the next Tab after the lesson pane's switch tab (AC76)", async ({
+test("E-f6-one-pane-next: in one pane Далее is the next Tab after the lesson pane's switch tab (AC76)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
@@ -1457,8 +1446,8 @@ test("E-f6-one-pane-crumb: in one pane the course crumb is the next Tab after th
 
   await expect(
     page
-      .getByRole("navigation", { name: breadcrumbLabel, exact: true })
-      .getByRole("link", { name: firstLesson.view.courseTitle, exact: true }),
+      .getByRole("region", { name: lessonRegionHeading })
+      .getByRole("link", { name: stepNextLabel, exact: true }),
   ).toBeFocused();
 });
 

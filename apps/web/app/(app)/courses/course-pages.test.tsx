@@ -9,7 +9,11 @@ import {
   checksTabLabel,
   courseErrorTitle,
   lessonTabsLabel,
+  moduleNavigationLabel,
+  quizRetryLabel,
+  railProgressLabel,
   runChecksLabel,
+  stepLinkLabels,
   stepNextLabel,
   stepTitle,
   taskTabLabel,
@@ -31,6 +35,7 @@ import { RecordingResizeObserver } from "@/test/dom-stubs";
 import { stepCheckState } from "@/test/lesson-steps-fixtures";
 import type { AttemptSpec } from "@/test/progress-facts";
 import { ordinaryQuizOf } from "@/test/quiz-step-page";
+import { railTexts } from "@/test/rail-texts";
 import CatalogPage from "../(frame)/courses/[courseId]/page";
 import AppLayout from "../layout";
 import LessonPage from "./[courseId]/lessons/[lessonId]/page";
@@ -134,6 +139,13 @@ beforeEach(() => {
 afterEach(() => {
   fixture.remove();
 });
+
+function quizProps(): PageProps<"/courses/[courseId]/lessons/[lessonId]/quiz"> {
+  return {
+    params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: SECOND_LESSON_ID }),
+    searchParams: Promise.resolve({}),
+  };
+}
 
 function catalogProps(courseId: string): PageProps<"/courses/[courseId]"> {
   return { params: Promise.resolve({ courseId }), searchParams: Promise.resolve({}) };
@@ -376,14 +388,23 @@ describe("the theory step's breadcrumb", () => {
   });
 });
 
+describe("the quiz step's rail", () => {
+  it("draws the rail's controls in one order, in the header and in the rail", async () => {
+    render(await QuizPage(quizProps()));
+
+    const inOrder = [
+      stepNextLabel,
+      `${moduleNavigationLabel} ${stepLinkLabels.quiz}`,
+      `${railProgressLabel} 0 / 1`,
+      quizRetryLabel,
+    ].join("");
+    expect(railTexts()).toEqual({ header: inOrder, rail: inOrder });
+  });
+});
+
 describe("the quiz step's Далее", () => {
   it("is the enabled filled link to the practice in every copy with the quiz untouched", async () => {
-    render(
-      await QuizPage({
-        params: Promise.resolve({ courseId: FIXTURE_COURSE_ID, lessonId: SECOND_LESSON_ID }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
+    render(await QuizPage(quizProps()));
 
     const links = screen.getAllByRole("link", { name: stepNextLabel });
     // The step header's copy and the rail's; the step end shows none before a result.
