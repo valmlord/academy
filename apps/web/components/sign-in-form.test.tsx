@@ -34,6 +34,7 @@ function setup({
       signedOut={signedOut}
       arrival={null}
       linkError={null}
+      isSignUpOpen={true}
       fetchImpl={fetchImpl}
       navigate={navigate}
     />,
@@ -279,6 +280,7 @@ describe("SignInForm before hydration", () => {
         signedOut={false}
         arrival={null}
         linkError={null}
+        isSignUpOpen={true}
         fetchImpl={vi.fn<typeof fetch>()}
         navigate={vi.fn()}
       />,

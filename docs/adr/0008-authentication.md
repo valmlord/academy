@@ -376,3 +376,10 @@ reset: a seed creates the only user. Facts, with sources: the #29 research notes
     item 6 as amended by #782). No change of the deletion flow.
   - The #708 bullet "The e2e request helpers of check-run-page.ts and practice-locked.spec.ts" reads "The e2e request
     helpers of check-run-page.ts": #782 deletes the other file.
+- Amended by #805 (Proposed), 2026-12-24: the sign-in page's sign-up link. Proposed until Stepan accepts it in the
+  #805 PR; the text above stays, and the text here wins once accepted.
+  - The #574 residual "The sign-in page keeps its sign-up link, which leads back to sign-in on such a deploy; both wait
+    for the DESIGN issue #712." reads: "Since #805 the sign-in page shows no sign-up link while sign-up is off. The late
+    submit above stays a residual: that page runs the client code it loaded, and on a deploy every release that could
+    map the answer also has sign-up off (#712 design, `design/flows/accounts.md` F23 error states); its false 'docker
+    compose up' hint is #759."

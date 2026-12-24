@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 import type { ReactElement } from "react";
 import { type SignInArrival, SignInForm, type SignInLinkError } from "@/components/sign-in-form";
+import { isSignUpClosed } from "@/lib/auth/sign-up-gate";
 import { signInTitle } from "@/lib/copy";
 import { safeNextPath } from "@/lib/next-path";
 import { getSession } from "@/lib/session";
+import { readPublicOrigin } from "@/server/public-origin";
 
 // Public (design/pages/sign-in). `next` is validated here, so the client only ever gets a same-origin
 // path; the signed-out note and the arrival notices show only for the exact value 1 (ADR-0008 item 5).
@@ -15,6 +17,9 @@ export default async function SignInPage({
   const next = safeNextPath(params.next);
   // A second sign-in would create a second session: a signed-in visitor goes straight on.
   if ((await getSession()) !== null) redirect(next);
+  // Read per request: searchParams above makes the page dynamic, so next build, which runs without the origin, cannot
+  // bake the link in.
+  const origin = readPublicOrigin({ ACADEMY_PUBLIC_ORIGIN: process.env.ACADEMY_PUBLIC_ORIGIN });
   const linkError = linkErrorOf(params.error);
   return (
     <main
@@ -29,6 +34,7 @@ export default async function SignInPage({
         // `error` wins over `verified`, so no value lets the notice claim a confirmation that failed.
         arrival={linkError === null ? arrivalOf(params) : null}
         linkError={linkError}
+        isSignUpOpen={!isSignUpClosed(origin)}
       />
     </main>
   );
