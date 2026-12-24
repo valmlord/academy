@@ -105,12 +105,12 @@ export async function repoDashboard(): Promise<DashboardView> {
   return toDashboardView(await repoCourse(), NO_LESSON_STATUSES);
 }
 
-/** The titles of the lesson's check rows in order; none when the lesson has no checks tab. */
+/** The titles of the lesson's check rows in order (the quiz has no row); none when the lesson has no output tab. */
 export function checkRowTitles(course: CourseTree, lessonId: string): string[] {
   const lesson = findLesson(course, lessonId)?.node.lesson;
   if (lesson?.workspace === undefined) return [];
   return lesson.checks
-    .filter((check) => SHIPPED_CHECK_KINDS.has(check.kind))
+    .filter((check) => SHIPPED_CHECK_KINDS.has(check.kind) && check.kind !== "quiz")
     .map((check) => check.title);
 }
 

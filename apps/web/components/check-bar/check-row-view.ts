@@ -5,11 +5,8 @@ import {
   checkTimeoutLimit,
   failedAttemptsCounter,
   lastAttemptNote,
-  openQuizLabel,
   passedThenFailedNote,
   passedThenRunnerErrorNote,
-  quizNotSentWord,
-  takeQuizLabel,
 } from "@/lib/copy";
 // Types only: check-state.ts is a server module, and a value import would bring the database
 // package into the browser bundle.
@@ -22,7 +19,7 @@ import type { StatusIconKind } from "../status-icon";
 // The attempt history's panels take the word and icon of one result from here too.
 
 export interface CheckRowInput {
-  /** A counted check of the last check-state read; the caller filters by `isCounted`. */
+  /** A listed check of the last check-state read; the caller takes it from `listedChecks`. */
   check: CheckView;
   /**
    * The check's entry in the run; undefined when the run does not include it or there is no run.
@@ -38,13 +35,7 @@ export interface RowMetaItem {
 }
 
 export interface RowPanelItem {
-  kind:
-    | "closed-note"
-    | "sticky-pass-note"
-    | "grader-message"
-    | "raw-error"
-    | "attempt-counter"
-    | "take-quiz";
+  kind: "closed-note" | "sticky-pass-note" | "grader-message" | "raw-error" | "attempt-counter";
   text: string;
 }
 
@@ -79,24 +70,12 @@ export function checkRowView(input: CheckRowInput): CheckRowView {
   const result = latestKnownResult(check, attemptCheck);
   const hasPassed = hasCheckPassed(check, result);
   const status = checkStatus(check, attemptCheck, result, hasPassed);
-  const isQuiz = check.kind === "quiz";
   return {
     icon: STATUS_ICONS[status],
-    // quiz.md "Quiz check row in Проверки": a quiz is answered, never run.
-    word: isQuiz && status === "notRun" ? quizNotSentWord : checkStatusWords[status],
+    word: checkStatusWords[status],
     meta: metaItems(input, status, hasPassed),
-    panel: isQuiz ? quizPanelItems(check, hasPassed) : panelItems(check, status, result),
+    panel: panelItems(check, status, result),
   };
-}
-
-/**
- * The link to the quiz step in every state: it is the panel's only item, and a passed or closed quiz
- * has its result there. No counter: an ordinary quiz has no limit to count towards. No closed note: it
- * speaks of the working folder and the environment, which a quiz does not use.
- */
-function quizPanelItems(check: CheckView, hasPassed: boolean): RowPanelItem[] {
-  const isDone = hasPassed || check.isClosed;
-  return [{ kind: "take-quiz", text: isDone ? openQuizLabel : takeQuizLabel }];
 }
 
 /**

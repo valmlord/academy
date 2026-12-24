@@ -6,7 +6,7 @@ import type { HistoryResult } from "@/lib/check-run/reads";
 import { LessonTabs, type LessonTabsProps } from "./lesson-tabs";
 
 // The real wiring of the practice step's tabs: the lesson page's history read. Kept apart from the
-// tabs so their tests pass a fake, as check-bar.tsx is kept apart from check-bar-panel.tsx.
+// tabs so their tests pass a fake, as check-bar.tsx is kept apart from check-run-provider.tsx.
 
 export interface PracticeTabsProps
   extends Omit<LessonTabsProps, "initialHistory" | "readHistory" | "statusTextGapMs"> {

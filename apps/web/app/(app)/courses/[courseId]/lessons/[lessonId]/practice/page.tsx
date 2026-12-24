@@ -1,18 +1,23 @@
 import { notFound } from "next/navigation";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { readLessonAttemptHistory } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
 import { CheckBarSlot } from "@/components/check-bar/check-bar-slot";
 import { CourseError } from "@/components/course-error";
 import { EnvironmentRegion } from "@/components/environment/environment-region";
 import { LessonLayout } from "@/components/lesson/lesson-layout";
-import { LESSON_PANE_IDS, practiceTabOf } from "@/components/lesson/lesson-panels";
+import {
+  BOTTOM_TASK_PANEL_ID,
+  LESSON_PANE_IDS,
+  LESSON_PANEL_IDS,
+  practiceTabOf,
+} from "@/components/lesson/lesson-panels";
 import { LessonText } from "@/components/lesson/lesson-text";
-import { PaneSwitch } from "@/components/lesson/pane-switch";
 import { PracticeTabs } from "@/components/lesson/practice-tabs";
 import { ModuleLessons } from "@/components/lesson-steps/module-lessons";
+import { PracticeHeading } from "@/components/lesson-steps/practice-heading";
 import { StepFrame, StepRail } from "@/components/lesson-steps/step-frame";
-import { STEP_TITLE_ID, StepHeader } from "@/components/lesson-steps/step-header";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { STEP_TITLE_ID } from "@/components/lesson-steps/step-header";
+import { WorkspaceGrid } from "@/components/workspace/workspace-grid";
 import type { HistoryResult } from "@/lib/check-run/reads";
 import { courseErrorTitle, lessonRegionHeading, stepTitle } from "@/lib/copy";
 import { type OlderLinkQuery, readOlderLinkQuery } from "@/lib/lesson-steps/bare-target";
@@ -30,8 +35,7 @@ import {
 
 type PracticePageProps = PageProps<"/courses/[courseId]/lessons/[lessonId]/practice">;
 
-// proto.css `.pane[data-pane="lesson"] > .scroll-area`: the pane reads as a page.
-const LESSON_SCROLL_AREA_CLASS = "flex-1 px-4 pt-6 pb-4 lg:p-8";
+const LESSON_HEADING_ID = "lesson-heading";
 
 // Only a `tab` the practice step has and an attempt id that passed its form check reach the
 // sign-in return path, rebuilt with URLSearchParams, so no raw query value does.
@@ -45,21 +49,14 @@ function returnPath(courseId: string, lessonId: string, query: OlderLinkQuery): 
 
 interface PracticeSurfaceProps {
   page: StepPageData;
-  header: ReactNode;
   query: OlderLinkQuery;
   initialHistory: HistoryResult | null;
 }
 
-// design/pages/lesson's internals (A525-18): the lesson region with the step header and the task
-// and checks tabs, the check bar, the split handle and the environment region. Only here does the
-// environment start (A525-5). The lesson region is named by `aria-label`, so no heading precedes
-// the h1 inside it.
-function PracticeSurface({
-  page,
-  header,
-  query,
-  initialHistory,
-}: PracticeSurfaceProps): ReactElement {
+// The workspace (design/pages/lesson-practice): the files, the lesson region with the task and output tabs, the
+// environment and the tool strip. Only here does the environment start (A525-5). The check run, when the lesson has a
+// counted check, is provided around all of them: its button is in the strip and its line in the output tab.
+function PracticeSurface({ page, query, initialHistory }: PracticeSurfaceProps): ReactElement {
   const { tree, found, lesson, steps, checkState } = page;
   const hasChecksTab = checkState !== null;
   const quizHref = steps.includes("quiz") ? lessonStepPath(tree.id, lesson.id, "quiz") : null;
@@ -68,41 +65,30 @@ function PracticeSurface({
     { CHECK_STATUS_TEXT_GAP_MS: process.env.CHECK_STATUS_TEXT_GAP_MS },
     STATUS_TEXT_GAP_MS,
   );
-  return (
-    <LessonLayout
+  const workspace = (
+    <WorkspaceGrid
       lesson={
         <section
           id={LESSON_PANE_IDS.lesson}
           data-region
           data-pane="lesson"
-          aria-label={lessonRegionHeading}
-          className="pane"
+          data-region-focus="[role=tab][aria-selected=true]"
+          aria-labelledby={LESSON_HEADING_ID}
+          className="workspace-lesson"
         >
-          <PaneSwitch />
-          <ScrollArea className={LESSON_SCROLL_AREA_CLASS}>
-            {header}
-            <PracticeTabs
-              courseId={tree.id}
-              lessonId={lesson.id}
-              initialHistory={initialHistory}
-              initialTab={practiceTabOf(query.tab, hasChecksTab)}
-              hasChecksTab={hasChecksTab}
-              quizHref={quizHref}
-              task={<LessonText lessonDir={found.node.dir} />}
-              statusTextGapMs={statusTextGapMs}
-            />
-          </ScrollArea>
-        </section>
-      }
-      checks={
-        checkState === null ? null : (
-          <CheckBarSlot
+          <h2 id={LESSON_HEADING_ID} className="sr-only">
+            {lessonRegionHeading}
+          </h2>
+          <PracticeTabs
             courseId={tree.id}
             lessonId={lesson.id}
-            initial={checkState}
-            quizHref={quizHref}
+            initialHistory={initialHistory}
+            initialTab={practiceTabOf(query.tab, hasChecksTab)}
+            hasChecksTab={hasChecksTab}
+            task={<LessonText lessonDir={found.node.dir} panelId={LESSON_PANEL_IDS.task} />}
+            statusTextGapMs={statusTextGapMs}
           />
-        )
+        </section>
       }
       environment={
         // A practice step without a workspace (no such lesson today) has no environment to start.
@@ -122,18 +108,33 @@ function PracticeSurface({
               START_SLOW_SECONDS,
             )}
             statusTextGapMs={statusTextGapMs}
+            task={<LessonText lessonDir={found.node.dir} panelId={BOTTOM_TASK_PANEL_ID} />}
           />
         )
       }
-      initialCheckState={checkState}
     />
+  );
+  return (
+    <LessonLayout initialCheckState={checkState}>
+      {checkState === null ? (
+        workspace
+      ) : (
+        <CheckBarSlot
+          courseId={tree.id}
+          lessonId={lesson.id}
+          initial={checkState}
+          quizHref={quizHref}
+        >
+          {workspace}
+        </CheckBarSlot>
+      )}
+    </LessonLayout>
   );
 }
 
-// The practice step (design/pages/lesson-practice): the working surface across the full width beside
-// the rail, open whatever the quiz state is. A check state that cannot be read shows in the check
-// bar and the checks tab, not as an error of the page. The next-step link is outline, because the
-// run-checks button is this step's primary action.
+// The practice step (design/pages/lesson-practice): the workspace across the full width beside
+// the rail, open whatever the quiz state is. A check state that cannot be read shows in the output
+// tab, not as an error of the page.
 export default async function PracticePage({
   params,
   searchParams,
@@ -164,16 +165,6 @@ export default async function PracticePage({
     progress,
     checkState: state,
   });
-  const header = (
-    <StepHeader
-      lesson={lesson}
-      step="practice"
-      next={next}
-      nextVariant="outline"
-      moduleLessons={<ModuleLessons rail={rail} />}
-      className="mb-6"
-    />
-  );
   return (
     <StepFrame
       width="full"
@@ -188,12 +179,12 @@ export default async function PracticePage({
       }
     >
       <title>{stepTitle("practice", lesson.title)}</title>
-      <PracticeSurface
-        page={load.page}
-        header={header}
-        query={query}
-        initialHistory={initialHistory}
+      <PracticeHeading
+        lessonTitle={lesson.title}
+        next={next}
+        moduleLessons={<ModuleLessons rail={rail} />}
       />
+      <PracticeSurface page={load.page} query={query} initialHistory={initialHistory} />
     </StepFrame>
   );
 }

@@ -16,7 +16,6 @@ import {
   historyHeading,
   historyRemovedCheckNote,
   InvalidLessonCountError,
-  type KeyHintPart,
   lastAttemptChecksNote,
   lessonNotPassedStatus,
   lessonPassedCountStatus,
@@ -39,33 +38,12 @@ import {
   quizRetryLabel,
   quizRulesLessonSentence,
   quizVerdictLabel,
-  regionKeyHint,
-  regionKeyHintMac,
-  regionKeyHintMacParts,
-  regionKeyHintParts,
   runnerErrorChecksNote,
   signInAgainFirstReason,
   stepLinkLabels,
   stepTitle,
   taskBlockLabel,
 } from "./copy";
-
-// The key hint is rendered from its parts with nothing between them, so the hint's textContent is the joined
-// parts; e2e/terminal.spec.ts compares that textContent with the string exactly.
-
-function joined(parts: readonly KeyHintPart[]): string {
-  return parts.map((part) => part.text).join("");
-}
-
-describe("key hint parts", () => {
-  it("join to the key hint exactly", () => {
-    expect(joined(regionKeyHintParts)).toBe(regionKeyHint);
-  });
-
-  it("join to the macOS key hint exactly", () => {
-    expect(joined(regionKeyHintMacParts)).toBe(regionKeyHintMac);
-  });
-});
 
 // The expected strings are the examples of design/flows/checks.md "Check bar status line".
 describe("check bar status builders", () => {
@@ -118,7 +96,7 @@ describe("lesson checks tab copy", () => {
       id: "U-copy-2a",
       constant: "checksTabLabel",
       text: checksTabLabel,
-      row: "Проверки",
+      row: "Вывод",
     },
     {
       id: "U-copy-2b",

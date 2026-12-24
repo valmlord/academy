@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, type Response, type Route, test } from
 import {
   breadcrumbLabel,
   checksTabLabel,
+  lessonTabsLabel,
   notFoundTitle,
   quizClosedTitle,
   quizPassedTitle,
@@ -428,12 +429,14 @@ async function scanPracticeTabs(
   practicePath: string,
   lessonId: string,
 ): Promise<void> {
-  const taskTab = page.getByRole("tab", { name: taskTabLabel });
+  // By its tab list: the bottom panel has a tab of the same name.
+  const lessonTabs = page.getByRole("tablist", { name: lessonTabsLabel });
+  const taskTab = lessonTabs.getByRole("tab", { name: taskTabLabel });
   await expect(taskTab).toHaveAttribute("aria-selected", "true");
   await capture.settle(page);
 
   const checkTitles = checkRowTitles(courseForTests, lessonId);
-  const checksTab = page.getByRole("tab", { name: checksTabLabel, exact: true });
+  const checksTab = lessonTabs.getByRole("tab", { name: checksTabLabel, exact: true });
   await expect(checksTab).toHaveCount(checkTitles.length === 0 ? 0 : 1);
   if (checkTitles.length === 0) return;
   await page.goto(`${practicePath}?tab=checks`);
@@ -511,9 +514,10 @@ test.describe("the practice step without javascript", () => {
   }
 });
 
-// After a quiz pass the practice page holds a stored quiz record, whose check row and history line must carry no key and
-// no explanation. The seeded user's quizzes stay unsent, so a fresh user passes one through the server path (no quiz UI
-// is clicked). One lesson is enough: every lesson draws its record through the same row and history. It writes a user
+// After a quiz pass the check state served to the practice page holds the quiz check's stored result, which must carry no
+// key and no explanation, though the page lists neither the quiz nor its record. The seeded user's quizzes stay unsent,
+// so a fresh user passes one through the server path (no quiz UI is clicked). One lesson is enough: every lesson's state
+// is built by the same code. It writes a user
 // and a quiz record, so it runs only on a disposable stack, and it opens practice without JavaScript, so it starts no
 // workspace (#205).
 test.describe("the practice step with a stored quiz record", () => {

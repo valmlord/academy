@@ -31,7 +31,6 @@ import {
 } from "@/lib/session-expiry";
 import { SESSION_EXPIRED_EVENT } from "@/lib/terminal/state";
 import { Notifications } from "./notifications";
-import { SHOW_PANE_EVENT } from "./region-cycle";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/courses/c1/lessons/l1",
@@ -246,18 +245,17 @@ describe("the press report (ia.md R2)", () => {
 
 // #106 design 5, R7-1 and R8-1: the idle warning and where focus goes when it goes. The page around Notifications is
 // built by hand: two outside buttons, then the lesson section and the environment section with two buttons each,
-// as the lesson layout orders them. "Hidden" is an inline `visibility: hidden`, which `isRendered` reads in jsdom.
+// as the workspace orders them. "Hidden" is an inline `visibility: hidden`, which `isRendered` reads in jsdom.
 
 interface PageProps {
   removed?: "lesson-2" | "environment-2";
   hidden?: "lesson" | "environment";
   hasStatusAction?: boolean;
-  hasEnvironmentTab?: boolean;
 }
 
 const HIDDEN = { visibility: "hidden" } as const;
 
-function Page({ removed, hidden, hasStatusAction, hasEnvironmentTab }: PageProps): ReactElement {
+function Page({ removed, hidden, hasStatusAction }: PageProps): ReactElement {
   return (
     <>
       <Notifications />
@@ -267,11 +265,6 @@ function Page({ removed, hidden, hasStatusAction, hasEnvironmentTab }: PageProps
         <p>the lesson text</p>
         <button type="button">lesson 1</button>
         {removed === "lesson-2" ? null : <button type="button">lesson 2</button>}
-        {hasEnvironmentTab === true ? (
-          <button type="button" role="tab" aria-controls="environment-pane" tabIndex={-1}>
-            environment tab
-          </button>
-        ) : null}
       </section>
       <section
         data-region
@@ -335,6 +328,19 @@ function clickCounting(element: HTMLElement): number {
 
 function warningText(): HTMLElement | null {
   return screen.queryByText(idleWarningMessage(5));
+}
+
+/** Theory and the quiz: `main` with no pane in it. */
+async function renderPlainPage(): Promise<void> {
+  render(
+    <>
+      <Notifications />
+      <main id="main" tabIndex={-1}>
+        <button type="button">answer</button>
+      </main>
+    </>,
+  );
+  await act(async () => undefined);
 }
 
 async function renderPage(props: PageProps = {}): Promise<(next: PageProps) => void> {
@@ -427,7 +433,7 @@ describe("Notifications idle warning (#106 design 5)", () => {
     expect(button("environment 1")).toHaveFocus();
   });
 
-  it("sends focus to the shown pane's landing when the window moves in the background (N5)", async () => {
+  it("sends focus to the first drawn pane's landing when the window moves in the background (N5)", async () => {
     await renderPage();
     showWarning();
     focus(button("outside"));
@@ -475,21 +481,35 @@ describe("Notifications idle warning (#106 design 5)", () => {
     }
   });
 
-  it("lands in the shown pane without showing another when focus came from nothing (N7)", async () => {
+  it("lands in the first drawn pane when focus came from nothing (N7)", async () => {
     await renderPage({ hidden: "lesson" });
-    const shown: unknown[] = [];
-    const onShow = (event: Event): void => {
-      shown.push(event);
-    };
-    document.addEventListener(SHOW_PANE_EVENT, onShow);
     showWarning();
     focus(continueButton());
 
     clickCounting(continueButton());
 
-    document.removeEventListener(SHOW_PANE_EVENT, onShow);
     expect(button("environment 1")).toHaveFocus();
-    expect(shown).toEqual([]);
+  });
+
+  it("lands on #main when the warning goes in the background on a page with no workspace", async () => {
+    await renderPlainPage();
+    showWarning();
+    focus(continueButton());
+
+    clearWarning({});
+
+    expect(warningText()).toBeNull();
+    expect(document.getElementById("main")).toHaveFocus();
+  });
+
+  it("lands on #main when the work continues with no origin on a page with no workspace", async () => {
+    await renderPlainPage();
+    showWarning();
+    focus(continueButton());
+
+    clickCounting(continueButton());
+
+    expect(document.getElementById("main")).toHaveFocus();
   });
 
   it("sends focus to the start-again action after an idle stop (N8 a)", async () => {
@@ -500,16 +520,6 @@ describe("Notifications idle warning (#106 design 5)", () => {
     clearWarning({ isEnvironmentStopped: true });
 
     expect(button("environment 2")).toHaveFocus();
-  });
-
-  it("sends focus to the switch tab of the hidden environment after an idle stop (N8 b)", async () => {
-    await renderPage({ hidden: "environment", hasEnvironmentTab: true, hasStatusAction: true });
-    showWarning();
-    focus(continueButton());
-
-    clearWarning({ isEnvironmentStopped: true });
-
-    expect(screen.getByRole("tab", { name: "environment tab" })).toHaveFocus();
   });
 
   it("reads only an exact true as a stop (N8 c)", async () => {
@@ -866,15 +876,10 @@ describe("the return target's place in the checks (AC30, ia.md R2 items 2 and 3)
     expect(button("details")).toHaveFocus();
   });
 
-  it("lands in the shown pane and shows no other when the row's pane is hidden (N22)", async () => {
-    const onShow = vi.fn();
-    document.addEventListener(SHOW_PANE_EVENT, onShow);
-
+  it("lands in the first drawn pane when the row's pane is hidden (N22)", async () => {
     await continueAfterChange("details", { areControlsRemoved: true, isLessonHidden: true });
 
-    document.removeEventListener(SHOW_PANE_EVENT, onShow);
     expect(button("environment 1")).toHaveFocus();
-    expect(onShow).not.toHaveBeenCalled();
   });
 });
 

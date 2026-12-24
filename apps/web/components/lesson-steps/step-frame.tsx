@@ -12,8 +12,8 @@ import { NextLink, type NextLinkVariant } from "./next-link";
 // document.
 
 /**
- * `full`: the practice working surface (proto.css `.step-layout[data-width="full"]`), whose two
- * panes take every width beside the rail, with tighter gutters.
+ * `full`: the practice workspace (proto.css `.app[data-layout="workspace"]`), which takes every width
+ * beside the rail, edge to edge.
  */
 export type StepFrameWidth = "reading" | "full";
 
@@ -22,7 +22,7 @@ export interface StepFrameProps {
   rail: ReactNode | null;
   width?: StepFrameWidth;
   /**
-   * False where regions inside `main` take its F6 stop: the practice step's panes.
+   * False where regions inside `main` take its F6 stop: the practice step's workspace.
    */
   isMainRegion?: boolean;
   children: ReactNode;
@@ -31,15 +31,15 @@ export interface StepFrameProps {
 const FRAME_CLASS: Record<StepFrameWidth, string> = {
   reading:
     "mx-auto max-w-[calc(44rem+3rem+18rem+4rem)] gap-12 px-4 pt-6 pb-16 md:px-8 md:pt-10 xl:grid-cols-[minmax(0,44rem)_18rem]",
-  full: "gap-6 p-4 md:px-6 md:pt-4 md:pb-6 xl:grid-cols-[minmax(0,1fr)_18rem]",
+  full: "xl:gap-6 xl:pr-6 xl:grid-cols-[minmax(0,1fr)_18rem]",
 };
 
 const MAIN_CLASS: Record<StepFrameWidth, string> = {
   reading: "mx-auto max-w-[44rem] xl:mx-0",
-  full: "",
+  full: "flex flex-col",
 };
 
-// `step-main` carries no utility of its own: globals.css keys the practice box rule on it.
+// `step-main` carries no utility of its own: globals.css keys the height of the practice step on it.
 export function StepFrame({
   rail,
   width = "reading",

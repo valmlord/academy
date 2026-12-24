@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   actionsMenuLabel,
-  environmentPaneTabLabel,
   environmentRegionHeading,
-  paneSwitchLabel,
+  environmentTabsLabel,
   resetDialogTitle,
   resetWorkspaceLabel,
+  terminalTabLabel,
 } from "../lib/copy";
 import { hasStep } from "../lib/lesson-steps/steps";
 import { lessonStepPath } from "../lib/routes";
@@ -31,6 +31,8 @@ export interface TerminalLessons {
   environmentActions: RepoLesson;
   /** The fourth from the end: volume-recreated.spec.ts, which removes that lesson's workspace container and volume. */
   volumeRecreated: RepoLesson;
+  /** The fifth from the end: stable-terminal.spec.ts, so no other spec takes its session over. */
+  stable: RepoLesson;
   /**
    * check-run.spec.ts, which runs as a fresh user per worker whose quiz it passes first, never as the seeded user;
    * where python3 runs the grader its last test leaves that user's lesson passed. Chosen by id: it is the only lesson
@@ -58,16 +60,18 @@ export async function terminalLessons(): Promise<TerminalLessons> {
   const regionKeys = openPractice.at(-2);
   const environmentActions = openPractice.at(-3);
   const volumeRecreated = openPractice.at(-4);
+  const stable = openPractice.at(-5);
   const checkRun = lessons.find((lesson) => lesson.view.id === CHECK_RUN_LESSON_ID);
   if (
     terminal === undefined ||
     regionKeys === undefined ||
     environmentActions === undefined ||
     volumeRecreated === undefined ||
+    stable === undefined ||
     checkRun === undefined
   ) {
     throw new Error(
-      `the terminal specs need four visible lessons with practice and no quiz, and the lesson ${CHECK_RUN_LESSON_ID}`,
+      `the terminal specs need five visible lessons with practice and no quiz, and the lesson ${CHECK_RUN_LESSON_ID}`,
     );
   }
   const ids = new Set([
@@ -75,15 +79,16 @@ export async function terminalLessons(): Promise<TerminalLessons> {
     regionKeys.view.id,
     environmentActions.view.id,
     volumeRecreated.view.id,
+    stable.view.id,
     checkRun.view.id,
     BUG_HUNT_LESSON_ID,
   ]);
-  if (ids.size !== 6) {
+  if (ids.size !== 7) {
     throw new Error(
-      `the terminal specs need five different lessons, none of them ${BUG_HUNT_LESSON_ID}`,
+      `the terminal specs need six different lessons, none of them ${BUG_HUNT_LESSON_ID}`,
     );
   }
-  return { terminal, regionKeys, environmentActions, volumeRecreated, checkRun };
+  return { terminal, regionKeys, environmentActions, volumeRecreated, stable, checkRun };
 }
 
 /**
@@ -108,7 +113,7 @@ export async function firstPracticeLesson(): Promise<RepoLesson> {
   return found;
 }
 
-/** The practice step: the only step with the environment and the check bar. */
+/** The practice step: the only step with the environment and the check run. */
 export function pathOf(lesson: RepoLesson): string {
   return lessonStepPath(lesson.view.courseId, lesson.view.id, "practice");
 }
@@ -118,7 +123,21 @@ export function environmentRegion(page: Page): Locator {
 }
 
 export function environmentStatus(page: Page): Locator {
-  return environmentRegion(page).getByRole("status");
+  return page.locator("#env-status");
+}
+
+// A press before hydration does nothing, so the tab is pressed until it is selected.
+const TAB_SELECT_TIMEOUT_MS = 15_000;
+
+/** Selects a tab of the bottom panel; without a press when it is selected already, so focus stays where it was. */
+export async function openBottomTab(page: Page, name: string): Promise<void> {
+  const tab = page
+    .getByRole("tablist", { name: environmentTabsLabel })
+    .getByRole("tab", { name, exact: true });
+  await expect(async () => {
+    if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass({ timeout: TAB_SELECT_TIMEOUT_MS });
 }
 
 /** True for the service's `attached` text frame (ADR-0011 item 6). */
@@ -132,27 +151,58 @@ export function isAttachedFrame(payload: string | Buffer): boolean {
   }
 }
 
-const attaches = new WeakMap<Page, { count: number }>();
+export interface TerminalSize {
+  cols: number;
+  rows: number;
+}
+
+/** The size in a `resize` text frame the page sends, or null for any other frame. */
+function resizeFrameSize(payload: string | Buffer): TerminalSize | null {
+  if (typeof payload !== "string") return null;
+  try {
+    const frame: unknown = JSON.parse(payload);
+    if (typeof frame !== "object" || frame === null || Reflect.get(frame, "t") !== "resize") {
+      return null;
+    }
+    const cols: unknown = Reflect.get(frame, "cols");
+    const rows: unknown = Reflect.get(frame, "rows");
+    return typeof cols === "number" && typeof rows === "number" ? { cols, rows } : null;
+  } catch {
+    // A text frame that is not JSON is not a resize.
+    return null;
+  }
+}
+
+const terminalFrames = new WeakMap<Page, { attachCount: number; resizes: TerminalSize[] }>();
 
 /**
- * Counts the `attached` frames the page's terminal sockets receive; call it before the page opens a socket. The
- * running status alone does not tell attached from connecting (both read the same, design 3.6), and keys typed
- * before `attached` are dropped (3.6.1 row 32).
+ * Counts the `attached` frames the page's terminal sockets receive and records the `resize` frames they send; call it
+ * before the page opens a socket. The running status alone does not tell attached from connecting (both read the
+ * same, design 3.6), and keys typed before `attached` are dropped (3.6.1 row 32).
  */
 export function trackAttaches(page: Page): void {
-  if (attaches.has(page)) return;
-  const state = { count: 0 };
-  attaches.set(page, state);
+  if (terminalFrames.has(page)) return;
+  const state: { attachCount: number; resizes: TerminalSize[] } = { attachCount: 0, resizes: [] };
+  terminalFrames.set(page, state);
   page.on("websocket", (socket) => {
     if (!socket.url().includes(TERMINAL_SOCKET_PATH)) return;
     socket.on("framereceived", ({ payload }) => {
-      if (isAttachedFrame(payload)) state.count += 1;
+      if (isAttachedFrame(payload)) state.attachCount += 1;
+    });
+    socket.on("framesent", ({ payload }) => {
+      const size = resizeFrameSize(payload);
+      if (size !== null) state.resizes.push(size);
     });
   });
 }
 
 export function attachCount(page: Page): number {
-  return attaches.get(page)?.count ?? 0;
+  return terminalFrames.get(page)?.attachCount ?? 0;
+}
+
+/** The sizes the page's terminal sent to the shell so far, oldest first; empty without `trackAttaches`. */
+export function resizeFrames(page: Page): readonly TerminalSize[] {
+  return terminalFrames.get(page)?.resizes ?? [];
 }
 
 /** Waits until the page's terminal attached more often than `since` times. */
@@ -191,8 +241,9 @@ export async function waitForShell(page: Page): Promise<void> {
     .toBe(true);
 }
 
-/** Focuses the terminal by a click (it never focuses itself) and types a line followed by Enter. */
+/** Opens the terminal's tab, focuses it by a click (it never focuses itself) and types a line followed by Enter. */
 export async function runInTerminal(page: Page, line: string): Promise<void> {
+  await openBottomTab(page, terminalTabLabel);
   await page.locator(".xterm-screen").click();
   await page.keyboard.type(line);
   await page.keyboard.press("Enter");
@@ -234,14 +285,16 @@ async function screenshotThemes(
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const theme of ["light", "dark"] as const) {
     await setTheme(page, theme);
+    // Below 64rem the environment stands under the lesson and may be out of the window.
+    await environmentRegion(page).scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(directory, `${prefix}-${width}-${theme}.png`) });
   }
 }
 
 /**
- * Expects the page at the 1280-wide default viewport. Writes `<prefix>-<width>-<theme>.png` at 1280 and at 375 (with
- * the environment pane's tab selected), light and dark, then leaves the page light, without the motion emulation,
- * at 1280x720.
+ * Expects the page at the 1280-wide default viewport. Opens the terminal's tab and writes
+ * `<prefix>-<width>-<theme>.png` at 1280 and at 375 (scrolled to the environment), light and dark, then leaves the page
+ * light, without the motion emulation, at 1280x720.
  */
 export async function screenshotWidthsAndThemes(
   page: Page,
@@ -249,12 +302,9 @@ export async function screenshotWidthsAndThemes(
   prefix: string,
 ): Promise<void> {
   mkdirSync(directory, { recursive: true });
+  await openBottomTab(page, terminalTabLabel);
   await screenshotThemes(page, directory, prefix, 1280);
   await page.setViewportSize({ width: 375, height: 800 });
-  await page
-    .getByRole("tablist", { name: paneSwitchLabel })
-    .getByRole("tab", { name: environmentPaneTabLabel })
-    .click();
   await screenshotThemes(page, directory, prefix, 375);
   await page.emulateMedia({ reducedMotion: null });
   await setTheme(page, "light");

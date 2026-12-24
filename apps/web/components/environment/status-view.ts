@@ -33,9 +33,6 @@ import type { StatusIconKind } from "../status-icon";
 /** `act` calls the machine's status action; `course` is the link to the course page (rejected). */
 export type StatusAction = { kind: "act"; label: string } | { kind: "course"; label: string };
 
-/** What the one-pane switch's environment tab adds to its name, since that pane may be out of sight. */
-export type EnvironmentAttention = "stopped" | "error";
-
 export interface StatusView {
   text: string;
   /** The slow-start, reset or recreated-folder note, appended inside the status line. */
@@ -44,7 +41,6 @@ export interface StatusView {
   agentKeyNote: string | null;
   /** The icon before the status (prototype.html F8.1); `null` while starting, where the spinner shows. */
   icon: StatusIconKind | null;
-  attention: EnvironmentAttention | null;
   /**
    * The service's error code the details disclosure shows (D3). Derived from the kind: `answerForError`
    * (client.ts) maps exactly one code to each of these kinds, and ADR-0010 item 2 closes the code set.
@@ -60,26 +56,22 @@ export interface StatusView {
    * panel busy rather than inviting typing into a terminal that does not take input yet.
    */
   isAwaitingAttach: boolean;
-  /** The key hint shows while the environment runs (acceptance notes, F9.4). */
-  isHintShown: boolean;
 }
 
 const QUIET: Omit<StatusView, "text" | "icon"> = {
   note: null,
   agentKeyNote: null,
-  attention: null,
   detailsCode: null,
   action: null,
   startedAt: null,
   isConnectionLost: false,
   isAwaitingAttach: false,
-  isHintShown: false,
 };
 
 export function statusView(status: TerminalStatus): StatusView {
   switch (status.kind) {
     case "starting": {
-      // A456-3: while a restart or reset call is pending the status bar keeps the starting text, as today; the
+      // A456-3: while a restart or reset call is pending the status line keeps the starting text, as today; the
       // frame and the busy state follow the kept connection.
       const connection = status.connection === undefined ? null : statusView(status.connection);
       return {
@@ -100,7 +92,6 @@ export function statusView(status: TerminalStatus): StatusView {
         note: noteText(status.note),
         agentKeyNote: status.isAgentKeyMissing ? agentApiKeyNote : null,
         isAwaitingAttach: true,
-        isHintShown: true,
       };
     case "running":
       return {
@@ -109,7 +100,6 @@ export function statusView(status: TerminalStatus): StatusView {
         text: environmentRunningStatus,
         note: noteText(status.note),
         agentKeyNote: status.isAgentKeyMissing ? agentApiKeyNote : null,
-        isHintShown: true,
       };
     case "reconnecting":
       return {
@@ -117,7 +107,6 @@ export function statusView(status: TerminalStatus): StatusView {
         icon: "warning",
         text: connectionLostStatus,
         isConnectionLost: true,
-        isHintShown: true,
       };
     case "taken-over":
       return {
@@ -125,7 +114,6 @@ export function statusView(status: TerminalStatus): StatusView {
         icon: "muted",
         text: takenOverStatus,
         action: { kind: "act", label: openHereLabel },
-        isHintShown: true,
       };
     case "shell-exited":
       return {
@@ -133,14 +121,12 @@ export function statusView(status: TerminalStatus): StatusView {
         icon: "muted",
         text: shellExitedStatus,
         action: { kind: "act", label: openNewSessionLabel },
-        isHintShown: true,
       };
     case "stopped":
       // prototype.html F8.1: the limits stop is an error (destructive), a plain stop is muted.
       return {
         ...QUIET,
         icon: status.isMemoryLimit ? "destructive" : "muted",
-        attention: "stopped",
         detailsCode: status.isMemoryLimit ? "memory-limit" : null,
         text: status.isMemoryLimit ? environmentMemoryLimitStatus : environmentStoppedStatus,
         action: { kind: "act", label: startAgainLabel },
@@ -161,6 +147,11 @@ export function statusView(status: TerminalStatus): StatusView {
   }
 }
 
+/** Whether the line at the top of the region shows: for everything but a plain running environment (A764-9). */
+export function isStatusLineShown(view: StatusView): boolean {
+  return view.text !== environmentRunningStatus || view.note !== null || view.agentKeyNote !== null;
+}
+
 /**
  * ia.md R2 "Two live texts": whether the status bar holds `shown` back from `next` for the status text gap. Only
  * an expiry that changes what the bar speaks (its text and both notes) is held: the session alert speaks at the
@@ -179,7 +170,7 @@ export function isStatusTextDelayed(shown: TerminalStatus | null, next: Terminal
 }
 
 // Every failure but a lost reconnect: the environment did not start or was refused.
-const FAILED: Omit<StatusView, "text"> = { ...QUIET, icon: "destructive", attention: "error" };
+const FAILED: Omit<StatusView, "text"> = { ...QUIET, icon: "destructive" };
 
 function noteText(note: EnvironmentNote | undefined): string | null {
   switch (note) {
@@ -222,7 +213,6 @@ function failedView(failure: TerminalFailure): StatusView {
         action: { kind: "course", label: openCourseLabel },
       };
     case "reconnect-failed":
-      // The environment still runs here (isEnvironmentRunning), so the switch tab says nothing extra.
       return {
         ...QUIET,
         icon: "destructive",
@@ -230,7 +220,6 @@ function failedView(failure: TerminalFailure): StatusView {
         action: { kind: "act", label: reconnectLabel },
         // The prototype keeps the dashed frame once reconnecting gave up (`#state-reconnect-failed`).
         isConnectionLost: true,
-        isHintShown: true,
       };
   }
 }

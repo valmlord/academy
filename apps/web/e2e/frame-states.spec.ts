@@ -450,8 +450,7 @@ test.describe("check-state error", () => {
     const heading = page.locator("#checks-heading");
     const rows = panel.locator("[data-check-row]");
     const retry = alert.getByRole("button", { name: retryLabel, exact: true });
-    // The history section is not built yet, so no selector of its own could fail; the heading list shows that no
-    // section with a heading is there and that the h3 follows the h2.
+    // The heading list shows that the error stands under the panel's heading and that no history section is there.
     await expect(panel.getByRole("heading")).toHaveText([checksHeading, checkStateErrorTitle]);
     await expect(retry).toBeVisible();
     await expect(rows).toHaveCount(0);
@@ -488,7 +487,6 @@ test.describe("check-state error", () => {
     await page.setViewportSize({ width: 320, height: 500 });
     await openChecksWithAttemptsHidden(page);
 
-    // The one-pane layout shows the lesson pane, which holds the checks tab, by default.
     const title = page.locator("#check-state-error-title");
     await expect(page.locator("[data-check-state-error]")).toBeVisible();
     const layout = await title.evaluate((node) => {
@@ -525,9 +523,6 @@ test.describe("check-state error", () => {
 
       const title = page.locator("#check-state-error-title");
       await waitForHydration(title, "the checks tab hydrated");
-      if (width === 375) {
-        await expect(page.locator(".lesson-layout")).toHaveAttribute("data-active-pane", "lesson");
-      }
       await expectFocused(page, title, "the deep link focuses the error h3");
 
       // The row 6 shots for the Design conformance section (ADR-0006 item 5), each taken with the h3 focused.

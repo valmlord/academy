@@ -1,6 +1,8 @@
 "use client";
 
-import { type ReactElement, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { PlugIcon } from "lucide-react";
+import { type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { useLessonLayout } from "@/components/lesson/lesson-layout-context";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,7 +12,6 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -19,9 +20,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ToolButton } from "@/components/workspace/tool-button";
 import {
   actionsMenuLabel,
   cancelLabel,
+  environmentNotRunningReason,
   resetConfirmLabel,
   resetDialogDescription,
   resetDialogTitle,
@@ -31,28 +34,20 @@ import {
 } from "@/lib/copy";
 
 // The environment's actions menu and the reset confirmation (design/flows/lesson-environment.md F11,
-// acceptance.md AC11). The menu stays modal: while it is open the rest of the page is hidden from assistive
+// acceptance.md AC11), the last tool of the strip. The panel that owns the environment's machine publishes what the menu
+// does and says (lesson-layout-context.ts). The menu stays modal: while it is open the rest of the page is hidden from assistive
 // technology (acceptance.md AC52), which #36's quiz relies on.
 
 export interface ActionsMenuProps {
-  /** Why restart and reset are unavailable (ia.md R1), or null when they are available. */
-  disabledReason: string | null;
-  isScreenReaderMode: boolean;
-  onRestart(): void;
-  onReset(): void;
-  onScreenReaderModeChange(isOn: boolean): void;
-  /** The trigger, which the panel focuses after a status action (AC12). */
-  triggerRef: RefObject<HTMLButtonElement | null>;
+  /** Beside the strip, or under it where the strip is a row. */
+  side: "left" | "bottom";
 }
 
-export function ActionsMenu({
-  disabledReason,
-  isScreenReaderMode,
-  onRestart,
-  onReset,
-  onScreenReaderModeChange,
-  triggerRef,
-}: ActionsMenuProps): ReactElement {
+export function ActionsMenu({ side }: ActionsMenuProps): ReactElement {
+  const controls = useLessonLayout()?.environmentControls ?? null;
+  // Before the panel's first report no environment is known to run.
+  const disabledReason = controls === null ? environmentNotRunningReason : controls.disabledReason;
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [isResetOpen, setIsResetOpen] = useState(false);
   // Set by the reset item; the dialog opens once the menu has closed, so the two modal layers never overlap.
   const isDialogPendingRef = useRef(false);
@@ -73,11 +68,16 @@ export function ActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={triggerRef} type="button" variant="outline" size="sm">
-            {actionsMenuLabel}
-          </Button>
+          <ToolButton
+            ref={triggerRef}
+            label={actionsMenuLabel}
+            icon={PlugIcon}
+            side="left"
+            note={controls?.statusText}
+          />
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          side={side}
           align="end"
           onCloseAutoFocus={() => {
             if (!isDialogPendingRef.current) return;
@@ -88,7 +88,7 @@ export function ActionsMenu({
           <ActionItem
             label={restartEnvironmentLabel}
             reason={disabledReason}
-            onSelect={onRestart}
+            onSelect={() => controls?.restart()}
           />
           <ActionItem
             label={resetWorkspaceLabel}
@@ -99,8 +99,8 @@ export function ActionsMenu({
           />
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
-            checked={isScreenReaderMode}
-            onCheckedChange={(checked) => onScreenReaderModeChange(checked === true)}
+            checked={controls?.isScreenReaderMode ?? false}
+            onCheckedChange={(checked) => controls?.changeScreenReaderMode(checked === true)}
           >
             {screenReaderModeLabel}
           </DropdownMenuCheckboxItem>
@@ -125,7 +125,7 @@ export function ActionsMenu({
           <AlertDialogDescription>{resetDialogDescription}</AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel ref={cancelRef}>{cancelLabel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onReset}>
+            <AlertDialogAction variant="destructive" onClick={() => controls?.reset()}>
               {resetConfirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>

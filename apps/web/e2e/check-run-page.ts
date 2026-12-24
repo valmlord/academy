@@ -9,20 +9,10 @@ import {
   type ViewportSize,
 } from "@playwright/test";
 import type { StartCheckResult } from "../lib/check-run/start-entry";
-import {
-  checkRegionHeading,
-  checksPassedStatus,
-  environmentPaneTabLabel,
-  environmentStoppedSuffix,
-  lessonPaneTabLabel,
-  lessonTabsLabel,
-  paneSwitchLabel,
-  runChecksLabel,
-} from "../lib/copy";
+import { checksPassedStatus, lessonTabsLabel, runChecksLabel, toolStripLabel } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
 import { REPO_COURSE_ROOT, type RepoLesson, repoCourse } from "./course";
 import { firstLineOf, RequestFailedError } from "./request-error";
-import { escapeRegExp } from "./running-status";
 import {
   ENVIRONMENT_START_TIMEOUT_MS,
   expectOutputRow,
@@ -31,7 +21,7 @@ import {
   terminalRows,
 } from "./terminal-page";
 
-// Check bar helpers: check-run.spec.ts presses "run the checks" on the check-run lesson (#420), lesson.spec.ts shares
+// Check run helpers: check-run.spec.ts presses "run the checks" on the check-run lesson (#420), lesson.spec.ts shares
 // the AC13 check. Not a spec file itself.
 
 /** The lesson's check may take its 30 s `timeoutSec`; the rest is the run's setup and clean-up around it. */
@@ -41,22 +31,26 @@ export const ACTION_TIMEOUT_MS = 15_000;
 /**
  * The end text of a failing run. The same for a format error, which the untouched starter gives where python3 exists,
  * and for a counted failure, which every run gives where it does not; the ninth counted failure adds a note to it.
- * The counts are literals: the lesson counts its command check and its quiz, and the quiz is passed before the runs,
- * so a failing run ends on one passed of two. The run budget and the reference answers still rely on one run check,
- * so another counted check has to turn these specs red.
+ * The counts are literals: the page counts the lesson's command check and not its quiz, so a failing run ends on none
+ * passed of one. The run budget and the reference answers still rely on one run check, so another counted check has to
+ * turn these specs red.
  */
-export const FAILED_RUN_TEXT = checksPassedStatus(1, 2);
+export const FAILED_RUN_TEXT = checksPassedStatus(0, 1);
 
-export function checkRegion(page: Page): Locator {
-  return page.getByRole("region", { name: checkRegionHeading, exact: true });
+/** The panel of the tab "Вывод", in the page only while that tab is selected. */
+export function checkPanel(page: Page): Locator {
+  return page.locator("#panel-checks");
 }
 
+/** The live element that speaks the run's text; it is in the page whichever tab is selected. */
 export function statusLine(page: Page): Locator {
-  return checkRegion(page).getByRole("status");
+  return page.locator("#check-status");
 }
 
 export function runButton(page: Page): Locator {
-  return checkRegion(page).getByRole("button", { name: runChecksLabel, exact: true });
+  return page
+    .getByRole("toolbar", { name: toolStripLabel, exact: true })
+    .getByRole("button", { name: runChecksLabel, exact: true });
 }
 
 /**
@@ -95,24 +89,11 @@ export const AC13_SIZES: readonly ViewportSize[] = [
   { width: 640, height: 480 },
   { width: 1280, height: 800 },
 ];
-/** 64rem: below it the lesson page shows one pane at a time (globals.css). */
-export const TWO_PANES_MIN_WIDTH = 1024;
 /** acceptance.md AC1: at this width `scrollWidth` equals the viewport width in every state. */
 export const AC1_WIDTH = 320;
 /** The learner's work dir (services/workspace/src/identity.ts WORK_DIR) and where tests move it. */
 export const WORK_DIR = "/workspace/home/work";
 export const WORK_DIR_AWAY = "/workspace/home/work-away";
-
-/**
- * The shown pane's switch tab `name` (the hidden pane's switch is out of the accessibility tree). Matches `name`
- * exactly or `name` plus the stopped suffix: once the environment stops, PaneSwitch appends the suffix to the
- * environment tab's accessible name, and a test measuring a stopped environment still switches panes by the label.
- */
-export function switchTab(page: Page, name: string): Locator {
-  return page.getByRole("tablist", { name: paneSwitchLabel }).getByRole("tab", {
-    name: new RegExp(`^${escapeRegExp(name)}(?: ${escapeRegExp(environmentStoppedSuffix)})?$`),
-  });
-}
 
 function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: boolean }> {
   return runButton(page).evaluate((button) => {
@@ -129,7 +110,7 @@ function runButtonHit(page: Page): Promise<{ isAtCentre: boolean; isInViewport: 
   });
 }
 
-/** Polls, because a status above the bar, such as the agent key note, can grow between the focus and a read (#442). */
+/** Polls, because the page can move under the button between the focus and a read (#442). */
 export async function expectRunButtonInView(page: Page, message: string): Promise<void> {
   await expect
     .poll(() => runButtonHit(page), { message })
@@ -138,56 +119,35 @@ export async function expectRunButtonInView(page: Page, message: string): Promis
 
 /**
  * AC13 on a page whose viewport already has `size`: the focused run button is the element at its own centre and inside
- * the viewport, with each pane shown in one-pane mode. Leaves focus on the run button.
+ * the viewport. Leaves focus on the run button.
  */
 export async function expectRunButtonHit(
   page: Page,
   size: ViewportSize,
   state: string,
 ): Promise<void> {
-  const isOnePane = size.width < TWO_PANES_MIN_WIDTH;
-  const paneTabs = isOnePane ? [lessonPaneTabLabel, environmentPaneTabLabel] : [null];
-  for (const paneTab of paneTabs) {
-    if (paneTab !== null) await switchTab(page, paneTab).click();
-    await runButton(page).focus();
-
-    await expectRunButtonInView(
-      page,
-      `${state}, ${size.width}x${size.height}, ${paneTab ?? "two panes"}`,
-    );
-  }
-}
-
-/**
- * AC1 at a one-pane size: the page has no horizontal scroll with either pane shown. Lesson pane first, so the
- * environment pane is left shown, as after `expectRunButtonHit`; leaves focus on the run button.
- */
-async function expectNoPageOverflowInEachPane(
-  page: Page,
-  size: ViewportSize,
-  state: string,
-): Promise<void> {
-  for (const paneTab of [lessonPaneTabLabel, environmentPaneTabLabel]) {
-    await switchTab(page, paneTab).click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
-        message: `${state}, ${size.width}x${size.height}, ${paneTab} (AC1)`,
-      })
-      .toBe(size.width);
-  }
+  // A button that has focus already is not scrolled into view by focus().
+  await runButton(page).blur();
   await runButton(page).focus();
+
+  await expectRunButtonInView(page, `${state}, ${size.width}x${size.height}`);
 }
 
 /**
  * AC13 in the page's present state, without a reload, and AC1 at 320 px. Puts the viewport back; leaves focus on the
- * run button and, in one-pane mode, the environment pane selected.
+ * run button.
  */
 export async function expectRunButtonHitAtEverySize(page: Page, state: string): Promise<void> {
   const sizeBefore = page.viewportSize();
   for (const size of AC13_SIZES) {
     await page.setViewportSize(size);
     await expectRunButtonHit(page, size, state);
-    if (size.width === AC1_WIDTH) await expectNoPageOverflowInEachPane(page, size, state);
+    if (size.width !== AC1_WIDTH) continue;
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
+        message: `${state}, ${size.width}x${size.height} (AC1)`,
+      })
+      .toBe(size.width);
   }
   if (sizeBefore !== null) await page.setViewportSize(sizeBefore);
 }
@@ -213,8 +173,8 @@ export interface LessonTabState {
 
 /**
  * AC18's two parts: the selected lesson tab and `?tab=`. The tab is read by its trigger id, not its text, which gains
- * hidden words while a run goes; through a CSS locator, because one-pane mode can hide the lesson pane and a role
- * locator skips hidden elements.
+ * hidden words while a run goes; through a CSS locator, because an open menu or dialog hides the page behind it and a
+ * role locator skips hidden elements.
  */
 export async function lessonTabState(page: Page): Promise<LessonTabState> {
   const selected = page.locator(

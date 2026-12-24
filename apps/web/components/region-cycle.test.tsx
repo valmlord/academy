@@ -2,7 +2,7 @@ import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { brandName, signInAgainLabel } from "@/lib/copy";
-import { RegionCycle, SHOW_PANE_EVENT } from "./region-cycle";
+import { RegionCycle } from "./region-cycle";
 
 // The dashboard's regions in DOM order; main has nothing focusable, as in the empty state.
 function Page({ hasAlert }: { hasAlert: boolean }): ReactElement {
@@ -136,40 +136,27 @@ function pressF6Prevented(shiftKey = false): boolean {
 }
 
 describe("RegionCycle on the lesson layout (#106 design 2.6)", () => {
-  it("shows a pane the layout hides before focusing into it (R1)", () => {
-    const shown: unknown[] = [];
+  it("a hidden region is no stop, a pane included", () => {
     render(
-      <div
-        data-testid="layout"
-        ref={(element) => {
-          element?.addEventListener(SHOW_PANE_EVENT, (event) => {
-            if (!(event instanceof CustomEvent)) return;
-            shown.push(event.detail);
-            const pane = document.getElementById("environment-pane");
-            if (pane !== null) pane.style.visibility = "visible";
-          });
-        }}
-      >
+      <>
         <section data-region data-pane="lesson">
           <button type="button">lesson</button>
         </section>
-        <section
-          id="environment-pane"
-          data-region
-          data-pane="environment"
-          style={{ visibility: "hidden" }}
-        >
+        <section data-region data-pane="environment" style={{ visibility: "hidden" }}>
           <button type="button">environment</button>
         </section>
+        <div data-region>
+          <button type="button">strip</button>
+        </div>
         <RegionCycle />
-      </div>,
+      </>,
     );
     screen.getByRole("button", { name: "lesson" }).focus();
 
     pressF6();
-
-    expect(shown).toEqual([{ pane: "environment" }]);
-    expect(screen.getByRole("button", { name: "environment" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "strip" })).toHaveFocus();
+    pressF6(true);
+    expect(screen.getByRole("button", { name: "lesson" })).toHaveFocus();
   });
 
   it("goes to the nearest region in document order from a control outside every region (R2)", () => {
@@ -269,6 +256,42 @@ describe("RegionCycle on the lesson layout (#106 design 2.6)", () => {
     pressF6();
 
     expect(screen.getByRole("button", { name: "selected" })).toHaveFocus();
+  });
+
+  it("lands on the first drawn element the region names, before its first control", () => {
+    render(
+      <>
+        <section data-region data-region-focus="[data-status-action], [aria-selected='true']">
+          <button type="button">details</button>
+          <button type="button" data-status-action hidden>
+            retry
+          </button>
+          <button type="button" role="tab" aria-selected="true">
+            selected
+          </button>
+        </section>
+        <RegionCycle />
+      </>,
+    );
+
+    pressF6();
+
+    expect(screen.getByRole("tab")).toHaveFocus();
+  });
+
+  it("lands on the region's first control when nothing it names is drawn", () => {
+    render(
+      <>
+        <section data-region data-region-focus="[role='treeitem']">
+          <button type="button">first</button>
+        </section>
+        <RegionCycle />
+      </>,
+    );
+
+    pressF6();
+
+    expect(screen.getByRole("button")).toHaveFocus();
   });
 
   it("keeps focus in an open menu and swallows the key (R6)", () => {

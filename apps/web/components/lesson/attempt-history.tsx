@@ -17,7 +17,6 @@ import {
   historyErrorHeading,
   historyHeading,
   historyRemovedCheckNote,
-  quizScoreCorrectPart,
   retryLabel,
 } from "@/lib/copy";
 import type { HistoryAttemptView, HistoryResultView } from "@/lib/progress/attempt-history";
@@ -179,10 +178,6 @@ function AttemptFields({ attempt }: { attempt: HistoryAttemptView }): ReactEleme
 function AttemptResult({ result }: { result: HistoryResultView }): ReactElement {
   const [isRawErrorExpanded, setRawErrorExpanded] = useState(false);
   const { word, icon } = resultWordAndIcon(result);
-  const scoreLine =
-    result.quizCounts === null
-      ? null
-      : quizScoreCorrectPart(result.quizCounts.correctCount, result.quizCounts.questionCount);
   return (
     <li className="flex flex-col gap-2">
       {result.title === null ? (
@@ -201,10 +196,8 @@ function AttemptResult({ result }: { result: HistoryResultView }): ReactElement 
           {word}
         </span>
       </p>
-      {/* A quiz send stores no grader message (lib/quiz/record.ts); its line is the send's score. */}
-      {scoreLine !== null ? <p className="text-sm">{scoreLine}</p> : null}
       {/* As in a check row: a blank message would draw an empty box. */}
-      {scoreLine === null && result.message !== null && result.message.trim() !== "" ? (
+      {result.message !== null && result.message.trim() !== "" ? (
         <pre className="rounded-md bg-muted px-3 py-2 font-mono text-sm whitespace-pre-wrap text-foreground wrap-anywhere">
           {result.message}
         </pre>

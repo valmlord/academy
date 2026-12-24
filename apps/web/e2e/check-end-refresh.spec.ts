@@ -106,7 +106,7 @@ test("E-nv3-check-end: a run's end refreshes the page, so the rail and Back to t
   page,
 }) => {
   const user = await createConfirmedUser(page, await useOwnBucket(page));
-  // The end text of the run below counts the check-run lesson's passed quiz.
+  // Only the command check of the check-run lesson is left open, as in check-run.spec.ts.
   await passQuiz(user.email, checkRun);
   trackAttaches(page);
   const card = cardSection(page);

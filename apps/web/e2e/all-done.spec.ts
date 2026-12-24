@@ -4,7 +4,6 @@ import {
   checkStatusWords,
   openCourseLabel,
   passedLessonsLine,
-  quizNotSentWord,
 } from "../lib/copy";
 import { courseElementId } from "../lib/course/element-id";
 import { catalogPath, MY_COURSES_PATH } from "../lib/routes";
@@ -19,8 +18,8 @@ import { pathOf, terminalLessons } from "./terminal-page";
 // Dashboard AC10, my courses AC7 and catalog AC8 in the all-done state: a fresh user who has completed every
 // counted lesson of every course in course/ (all-done-user.ts), one test per page. Each test writes its own user
 // into the stack's database, so only on a disposable stack; no other spec sees that user, so the tests may run in
-// parallel workers. The same user also opens a practice step whose checks never ran, so every check row shows its
-// longest status words (#648).
+// parallel workers. The same user also opens a practice step whose check never ran: its row's words must fit the
+// list at 320 px (#648).
 
 test.skip(!DESTRUCTIVE_E2E.isAllowed, DESTRUCTIVE_E2E.reason);
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -105,7 +104,7 @@ test("S-AD-C the all-done catalog shows its course passed in full and scrolls si
   await expectNoHorizontalScrollEverywhere(page, "the all-done catalog");
 });
 
-test("check rows that never ran keep their longest status words inside the list at 320 px (#648)", async ({
+test("a check row that never ran keeps its status words inside the list at 320 px (#648)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 500 });
@@ -113,9 +112,7 @@ test("check rows that never ran keep their longest status words inside the list 
 
   await page.goto(`${pathOf((await terminalLessons()).checkRun)}?tab=checks`);
 
-  await expect(page.locator("[data-check-row]")).toContainText([
-    checkStatusWords.notRun,
-    quizNotSentWord,
-  ]);
-  await expectCheckListInsideWindow(page, "the never-run rows at 320 px (#648)");
+  // The lesson's one check that runs; its quiz has no row.
+  await expect(page.locator("[data-check-row]")).toContainText([checkStatusWords.notRun]);
+  await expectCheckListInsideWindow(page, "the never-run row at 320 px (#648)");
 });

@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ReactElement, useEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CheckBarPanel } from "@/components/check-bar/check-bar-panel";
+import { RUN_CHECKS_SELECTOR } from "@/components/check-bar/check-run-context";
+import { CheckRunProvider } from "@/components/check-bar/check-run-provider";
 import { srOnlyInlineClassName } from "@/components/lesson-steps/nav-list-styles";
-import { SHOW_PANE_EVENT } from "@/components/region-cycle";
 import type { CheckBarActions } from "@/lib/check-bar/machine";
 import type { OpenCheckStream } from "@/lib/check-bar/protocol";
 import { CHECK_STATUS_TEXT_SET_EVENT } from "@/lib/check-bar/status-gap";
@@ -27,22 +27,14 @@ import {
   historyHeading,
   historyRemovedCheckNote,
   lastAttemptNote,
-  openQuizLabel,
-  openResultsLabel,
   passedThenRunnerErrorNote,
-  quizScoreCorrectPart,
   reconnectLabel,
   retryLabel,
   runChecksLabel,
   signInAgainFirstReason,
-  takeQuizLabel,
   taskTabLabel,
 } from "@/lib/copy";
-import {
-  type HistoryAttemptView,
-  type QuizCountsView,
-  toAttemptHistory,
-} from "@/lib/progress/attempt-history";
+import { type HistoryAttemptView, toAttemptHistory } from "@/lib/progress/attempt-history";
 import type {
   AttemptCheckView,
   CheckStateView,
@@ -61,6 +53,7 @@ import {
   T1,
 } from "@/test/check-bar-machine";
 import { RecordingResizeObserver } from "@/test/dom-stubs";
+import { Strip } from "@/test/practice-workspace";
 import {
   type AttemptSpec,
   attemptId,
@@ -80,14 +73,14 @@ import {
 } from "./lesson-panels";
 import { LessonTabs } from "./lesson-tabs";
 
-// CT (#409): the checks tab in the real lesson layout beside a real check bar (CheckBarPanel over a
-// real machine, with fake server actions and streams). The tab's name and its running icon follow
-// the bar's view, and the bar's results button opens the tab.
+// CT (#409): the output tab in the real lesson layout, inside a real CheckRunProvider (over a real machine, with fake
+// server actions and streams) beside the real tool strip. The tab's name and its running icon follow the run's view,
+// and a started run opens the tab.
 // CW (#445): the check rows on the same page. What a row says is check-row-view.test.ts's.
 // CE (#425): the check-state error in place of the rows, its retry and where focus goes.
 // AD (#662): the attempt deep link's focus move when the check state cannot be read (row 6).
 // AH (#713): the attempt history and the attempt deep link rows 1-5.
-// AH (#723): quiz attempt records in the history.
+// AH (#723): the history's re-reads after a new attempt record.
 
 const LESSON_URL = "/courses/c/lessons/l/practice?tab=task#part-one";
 
@@ -118,16 +111,10 @@ function freshReadId(): string {
   return `read-${readIdCount}`;
 }
 
-/** S3: finished, not passed, a check closed: the results button is there from load (AC21). */
-function closedState(): CheckStateView {
-  return { ...finishedState("a0"), outcome: "not-passed", closedCount: 1 };
-}
-
 interface PageOptions {
   initial?: CheckStateResult;
   initialTab?: LessonTab;
   hasChecksTab?: boolean;
-  quizHref?: string | null;
   /** An earlier page's id makes this one a page restored from Next's client router cache. */
   readId?: string;
   /** Puts the server's HTML of the page in a container, which the page then hydrates. */
@@ -157,17 +144,16 @@ interface Page {
 }
 
 /** The environment as running, so the run button is enabled. */
-function RunningEnvironment(): ReactElement {
+function RunningEnvironment(): null {
   const setCheckEnvironment = useLessonLayout()?.setCheckEnvironment;
   useEffect(() => setCheckEnvironment?.("running"), [setCheckEnvironment]);
-  return <section id={LESSON_PANE_IDS.environment} data-region data-pane="environment" />;
+  return null;
 }
 
 function renderPage({
   initial = stateResult(idleState()),
   initialTab = "task",
   hasChecksTab = true,
-  quizHref = null,
   // One id per page: a rerender keeps the same mount, so it keeps the same server read.
   readId = freshReadId(),
   prerender,
@@ -204,35 +190,31 @@ function renderPage({
     return stream;
   };
   const tree = (isTabShown: boolean, read = initial, id = readId): ReactElement => (
-    <LessonLayout
-      lesson={
+    <LessonLayout initialCheckState={read}>
+      <CheckRunProvider
+        actions={actions}
+        openStream={openStream}
+        initial={read}
+        readId={id}
+        gapMs={150}
+        reconnectAttempts={RECONNECT_ATTEMPTS}
+        quizHref={null}
+        refreshPage={() => undefined}
+      >
         <section id={LESSON_PANE_IDS.lesson} data-region data-pane="lesson">
           <LessonTabs
             initialTab={initialTab}
             hasChecksTab={isTabShown}
-            quizHref={quizHref}
             task={<p>task text</p>}
             initialHistory={initialHistory}
             readHistory={readHistory}
             {...(statusTextGapMs === undefined ? {} : { statusTextGapMs })}
           />
         </section>
-      }
-      checks={
-        <CheckBarPanel
-          actions={actions}
-          openStream={openStream}
-          initial={read}
-          readId={id}
-          gapMs={150}
-          reconnectAttempts={RECONNECT_ATTEMPTS}
-          quizHref={null}
-          refreshPage={() => undefined}
-        />
-      }
-      environment={<RunningEnvironment />}
-      initialCheckState={read}
-    />
+        <Strip hasEnvironment={false} />
+        <RunningEnvironment />
+      </CheckRunProvider>
+    </LessonLayout>
   );
   const view =
     prerender === undefined
@@ -270,39 +252,7 @@ function endRun(page: Page): void {
   act(() => lastStream(page).event({ type: "end", status: "failed", finishedAt: T1 }));
 }
 
-function layoutRoot(): HTMLElement {
-  const element = document.querySelector<HTMLElement>(".lesson-layout");
-  if (element === null) throw new Error("no lesson layout");
-  return element;
-}
-
-function showEnvironmentPane(): void {
-  act(() => {
-    layoutRoot().dispatchEvent(
-      new CustomEvent(SHOW_PANE_EVENT, { detail: { pane: "environment" } }),
-    );
-  });
-}
-
-function pressOpenResults(): void {
-  fireEvent.click(screen.getByRole("button", { name: openResultsLabel }));
-}
-
 let listeners = new AbortController();
-
-/** Records the shown pane at the moment the checks heading receives focus. */
-function watchPaneAtHeadingFocus(): { pane: string | null } {
-  const seen: { pane: string | null } = { pane: null };
-  document.addEventListener(
-    "focus",
-    (event) => {
-      if (!(event.target instanceof HTMLElement) || event.target.id !== "checks-heading") return;
-      seen.pane = layoutRoot().getAttribute("data-active-pane");
-    },
-    { capture: true, signal: listeners.signal },
-  );
-  return seen;
-}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -433,70 +383,77 @@ describe("the checks tab's name (AC6)", () => {
   });
 });
 
-describe("the check bar's results button (AC7, B25)", () => {
-  it("CT-open-1 selects the checks tab, writes ?tab=checks in place, focuses its heading", () => {
-    renderPage({ initial: stateResult(closedState()) });
+describe("the output tab of a started run (B25)", () => {
+  it("CT-open-1 a start selects the tab, writes ?tab=checks in place and leaves focus on the run button", () => {
+    renderPage();
     const lengthBefore = window.history.length;
+    runButton().focus();
 
-    pressOpenResults();
+    fireEvent.click(runButton());
 
     expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    const heading = screen.getByRole("heading", { level: 2, name: checksHeading });
-    expect(heading).toHaveAttribute("id", "checks-heading");
-    expect(document.activeElement).toBe(heading);
+    expect(runButton()).toHaveFocus();
     expect(window.location.pathname + window.location.search + window.location.hash).toBe(
       "/courses/c/lessons/l/practice?tab=checks#part-one",
     );
     expect(window.history.length, "history length").toBe(lengthBefore);
   });
 
-  it.each<{ id: string; from: LessonTab }>([
-    { id: "CT-open-2a", from: "task" },
-    { id: "CT-open-2b", from: "checks" },
-  ])("$id from the $from tab shows the lesson pane before the heading takes focus", ({ from }) => {
-    renderPage({ initial: stateResult(closedState()), initialTab: from });
-    showEnvironmentPane();
-    const seen = watchPaneAtHeadingFocus();
+  it("CT-open-2 the task tab opened during the run stays selected at its end", async () => {
+    const page = renderPage();
+    fireEvent.click(runButton());
+    await act(async () => page.starts.at(-1)?.resolve({ kind: "started", attemptId: "a1" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: taskTabLabel }), { button: 0 });
 
-    pressOpenResults();
+    endRun(page);
+    await answerRead(page, stateResult(finishedState("a1")));
 
-    expect(layoutRoot()).toHaveAttribute("data-active-pane", "lesson");
-    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
-    expect(seen.pane, "the pane shown when the heading took focus").toBe("lesson");
+    expect(screen.getByRole("tab", { name: checksTabLabel })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: taskTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
-  it("CT-open-hold the results button selects and focuses the checks heading and writes no ?tab= while the URL names another page (NV9)", () => {
+  it("CT-open-hold a start selects the tab and writes no ?tab= while the URL names another page (NV9)", () => {
     router.pathname = "/courses/c/lessons/m/practice";
-    renderPage({ initial: stateResult(closedState()) });
+    renderPage();
     const urlBefore = window.location.href;
 
-    pressOpenResults();
+    fireEvent.click(runButton());
 
     expect(screen.getByRole("tab", { name: checksTabLabel })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
     expect(window.location.href).toBe(urlBefore);
   });
 
-  it("CT-open-3 is not drawn on a lesson without the checks tab", () => {
-    renderPage({ initial: stateResult(closedState()), hasChecksTab: false });
+  it("CT-open-3 a start on a lesson without the output tab keeps the task selected", () => {
+    renderPage({ hasChecksTab: false });
 
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
-    expect(screen.queryByRole("tab", { name: checksTabLabel })).toBeNull();
+    fireEvent.click(runButton());
+
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: taskTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
-  it("CT-open-4 goes away when a refresh renders the lesson without the checks tab", () => {
-    const page = renderPage({ initial: stateResult(closedState()) });
-    expect(screen.getByRole("button", { name: openResultsLabel })).toBeInTheDocument();
+  it("CT-open-4 a start after a refresh dropped the output tab keeps the task selected", () => {
+    const page = renderPage();
 
     page.rerender(false);
+    fireEvent.click(runButton());
 
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
+    expect(screen.getByRole("tab", { name: taskTabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });
 
@@ -734,29 +691,12 @@ describe("the check rows", () => {
     expect(rowsHtml(), "after the answer").toBe(before);
   });
 
-  it.each([
-    { state: "passed", fields: { hasPassed: true } },
-    { state: "closed", fields: { failedCount: 3, isClosed: true } },
-  ])("CW-quiz-done links the $state quiz row to the quiz step", ({ fields }) => {
-    const quizHref = "/courses/course/lessons/lesson/quiz";
-    const checks = [checkOf("quiz", { kind: "quiz", attemptLimit: 3, ...fields })];
-    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
+  it("CW-quiz lists no row for the quiz, which has its own step", () => {
+    const checks = [checkOf(CARDS), checkOf("quiz", { kind: "quiz", attemptLimit: 3 })];
+    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks" });
 
-    fireEvent.click(row("quiz"));
-
-    const link = within(panelOf(row("quiz"))).getByRole("link", { name: openQuizLabel });
-    expect(link).toHaveAttribute("href", quizHref);
-  });
-
-  it("CW-quiz links the take-quiz action of an open quiz row to the quiz step", () => {
-    const quizHref = "/courses/course/lessons/lesson/quiz";
-    const checks = [checkOf("quiz", { kind: "quiz", failedCount: 1, attemptLimit: 3 })];
-    renderPage({ initial: withChecks(idleState(), checks), initialTab: "checks", quizHref });
-
-    fireEvent.click(row("quiz"));
-
-    const link = within(panelOf(row("quiz"))).getByRole("link", { name: takeQuizLabel });
-    expect(link).toHaveAttribute("href", quizHref);
+    expect(row(CARDS)).toBeInTheDocument();
+    expect(document.querySelector("[data-check-row='quiz']")).toBeNull();
   });
 
   it("CW-8 draws an open row's items in order, the counter last (AC9, AC25, AC26)", () => {
@@ -829,7 +769,9 @@ describe("the check rows", () => {
     selectTab("task");
     expect(document.querySelectorAll(ROW_SELECTOR)).toHaveLength(0);
     advance(SHORT_TIMERS_MS);
-    expect(vi.getTimerCount(), "the rows' timer went with them").toBe(repeatingTimers - 1);
+    expect(vi.getTimerCount(), "the row's timer and the line's went with them").toBe(
+      repeatingTimers - 2,
+    );
     advance(3000);
     selectTab("checks");
 
@@ -839,8 +781,8 @@ describe("the check rows", () => {
     expect(row(CARDS)).toHaveTextContent(checkRunningTime("0:05", LIMIT_TEXT));
   });
 
-  it("CW-12 names its button for the notifications, and the bar names the run button (AC30)", () => {
-    renderPage({ initial: withChecks(idleState()), initialTab: "checks" });
+  it("CW-12 names its button for the notifications, and the line of the run names the run button (AC30)", () => {
+    renderPage({ initial: closedByRun("a1"), initialTab: "checks" });
     const standInOf = (element: HTMLElement): Element | null => {
       const selector = element
         .closest("[data-focus-fallback]")
@@ -848,9 +790,12 @@ describe("the check rows", () => {
       return selector == null ? null : document.querySelector(selector);
     };
 
-    const runButton = screen.getByRole("button", { name: runChecksLabel });
+    const line = document.querySelector<HTMLElement>(
+      `[data-focus-fallback="${RUN_CHECKS_SELECTOR}"]`,
+    );
+    if (line === null) throw new Error("no line of the check run");
     expect(standInOf(panelOf(row(CARDS)))).toBe(row(CARDS));
-    expect(standInOf(runButton)).toBe(runButton);
+    expect(standInOf(line)).toBe(runButton());
   });
 
   it("CW-13 follows the run, not the newer read a refresh of the page brings", () => {
@@ -907,7 +852,6 @@ describe("the check rows", () => {
     expect(screen.getByRole("button", { name: runChecksLabel })).not.toHaveAttribute(
       "aria-disabled",
     );
-    expect(screen.queryByRole("button", { name: openResultsLabel })).toBeNull();
   });
 
   it("CW-17 keeps the tab, the URL and the history length on a row and a details press (AC18)", () => {
@@ -1252,10 +1196,6 @@ function loadedWith(fields: Partial<CheckView>): CheckStateResult {
   return withChecks(finishedState("a0"), [checkOf(CARDS, fields)]);
 }
 
-function quizWith(fields: Partial<CheckView>): CheckStateResult {
-  return loadedWith({ kind: "quiz", timeoutSec: null, ...fields });
-}
-
 /** The cards row shows the result of `attemptId`, a failure, from the run's stream (B18). */
 async function streamFailure(page: Page, attemptId: string): Promise<void> {
   pressRun();
@@ -1324,23 +1264,6 @@ describe("a row that opens by itself (AC132)", () => {
       expanded: "true",
     },
     {
-      id: "CW-open-load-j",
-      result: "a quiz not passed",
-      initial: quizWith({ failedCount: 1, attemptLimit: 3, latestResult: failure("a0") }),
-      expanded: "true",
-    },
-    {
-      id: "CW-open-load-k",
-      result: "a quiz closed by its failures",
-      initial: quizWith({
-        isClosed: true,
-        failedCount: 3,
-        attemptLimit: 3,
-        latestResult: failure("a0"),
-      }),
-      expanded: "true",
-    },
-    {
       id: "CW-open-load-l",
       result: "no result",
       initial: loadedWith({ latestResult: null }),
@@ -1350,18 +1273,6 @@ describe("a row that opens by itself (AC132)", () => {
       id: "CW-open-load-m",
       result: "a pass",
       initial: loadedWith({ latestResult: passedResult("a0") }),
-      expanded: "false",
-    },
-    {
-      id: "CW-open-load-n",
-      result: "a quiz with no answers sent",
-      initial: quizWith({ failedCount: 0, attemptLimit: 3, latestResult: null }),
-      expanded: "false",
-    },
-    {
-      id: "CW-open-load-o",
-      result: "a quiz passed",
-      initial: quizWith({ hasPassed: true, latestResult: passedResult("a0") }),
       expanded: "false",
     },
   ])(
@@ -1529,15 +1440,6 @@ describe("a row that opens by itself (AC132)", () => {
     expect(onRowFocus).not.toHaveBeenCalled();
     expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
   });
-
-  it("CW-open-results still focuses the checks heading with a row open", () => {
-    renderPage({ initial: closedByRun("a1"), initialTab: "task" });
-
-    pressOpenResults();
-
-    expect(document.activeElement).toHaveAttribute("id", "checks-heading");
-    expect(row(CARDS)).toHaveAttribute("aria-expanded", "true");
-  });
 });
 
 const UNREADABLE: CheckStateResult = { kind: "failed" };
@@ -1551,7 +1453,7 @@ function errorTitle(): HTMLElement {
 }
 
 function panelHeading(): HTMLElement {
-  return screen.getByRole("heading", { level: 2, name: checksHeading });
+  return screen.getByRole("heading", { level: 3, name: checksHeading });
 }
 
 function checksPanel(): HTMLElement {
@@ -1617,7 +1519,7 @@ describe("the check-state error (B28, AC113)", () => {
     await answerRead(page, finishedWith("a1", failure("a1")));
 
     expect(row(CARDS)).toHaveTextContent(checkStatusWords.failed);
-    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(screen.queryByRole("heading", { name: checkStateErrorTitle })).toBeNull();
     expect(panelHeading()).toHaveFocus();
   });
 
@@ -1626,7 +1528,7 @@ describe("the check-state error (B28, AC113)", () => {
     fireEvent.click(retryButton());
     checksPanel().focus();
 
-    await answerRead(page, stateResult(closedState()));
+    await answerRead(page, stateResult(finishedState("a1")));
 
     expect(panelHeading()).toHaveFocus();
   });
@@ -1894,12 +1796,7 @@ const NEXT_RUN_SPEC: AttemptSpec = { results: [{ checkId: CARDS, status: "failed
 
 function historyOf(specs: AttemptSpec[] = HISTORY_SPECS): HistoryResult {
   const facts = lessonFacts(HISTORY_LESSON.checks, specs);
-  const history = toAttemptHistory(
-    HISTORY_LESSON,
-    facts.attempts,
-    evaluateLesson(facts),
-    new Map(),
-  );
+  const history = toAttemptHistory(HISTORY_LESSON, facts.attempts, evaluateLesson(facts));
   return { kind: "history", history };
 }
 
@@ -2344,46 +2241,10 @@ describe("the attempt history (AH, #713)", () => {
   });
 });
 
-// AH (#723): quiz attempt records in the history, the quiz part of the empty-text rule, and the
-// re-reads after a new attempt record and after a pending retry, and the status container's one write
+// AH (#723): the quiz part of the empty-text rule, the re-reads after a new attempt record and after a pending retry, and the status container's one write
 // (SW rows, on the fake clock: performance.now() moves with vi.advanceTimersByTime).
 const QUIZ = "quiz";
-const QUIZ_TITLE = "Quiz on sessions";
 const QUIZ_RECORD = attemptId(7);
-const QUIZ_SENT_AT = new Date(T1.getTime() + 60_000);
-
-function quizRecordAttempt(quizCounts: QuizCountsView | null): HistoryAttemptView {
-  return {
-    attemptId: QUIZ_RECORD,
-    number: 4,
-    startedAt: QUIZ_SENT_AT,
-    results: [
-      {
-        checkId: QUIZ,
-        title: QUIZ_TITLE,
-        status: "failed",
-        isCounted: true,
-        isFormatError: false,
-        message: null,
-        rawError: null,
-        quizCounts,
-      },
-    ],
-  };
-}
-
-function quizRecordHistory(quizCounts: QuizCountsView | null): HistoryResult {
-  return { kind: "history", history: { attempts: [quizRecordAttempt(quizCounts)] } };
-}
-
-/** historyOf()'s runs below a quiz record sent after them. */
-function quizRecordOnTop(): HistoryResult {
-  const runs = historyOf();
-  if (runs.kind !== "history") throw new Error("historyOf gave no history");
-  const quizRecord = quizRecordAttempt({ correctCount: 1, questionCount: 1 });
-  return { kind: "history", history: { attempts: [quizRecord, ...runs.history.attempts] } };
-}
-
 /** The same check state with another newest attempt record, as after a quiz send. */
 function withRecordId(result: CheckStateResult, recordId: string): CheckStateResult {
   if (result.kind !== "state") throw new Error("only a read state has a newest record");
@@ -2467,38 +2328,6 @@ async function pressRetryAfterFailedLoad(): Promise<Page> {
 }
 
 describe("the attempt history (AH, #723)", () => {
-  it.each<{ record: string; quizCounts: QuizCountsView | null; scoreLine: string | null }>([
-    {
-      record: "with its counts",
-      quizCounts: { correctCount: 4, questionCount: 6 },
-      scoreLine: quizScoreCorrectPart(4, 6),
-    },
-    { record: "whose details gave no counts", quizCounts: null, scoreLine: null },
-  ])("AH-Q1 lists a quiz record $record and opens its panel", ({ quizCounts, scoreLine }) => {
-    renderPage({
-      initial: AFTER_RECENT,
-      initialTab: "checks",
-      history: quizRecordHistory(quizCounts),
-    });
-    const record = attemptElement(QUIZ_RECORD);
-
-    fireEvent.click(record);
-
-    const date = formatAttemptDate(QUIZ_SENT_AT, new Date());
-    expect(record.textContent).toBe(`№ 4. ${date}. ${attemptSummaryPassed(0, 1)}`);
-    expect(record.querySelector("svg")?.getAttribute("data-status")).toBe("destructive");
-    const result = within(panelOf(record)).getByRole("listitem");
-    const lines = Array.from(result.querySelectorAll("p"), (line) => line.textContent);
-    expect(lines).toEqual(
-      [QUIZ_TITLE, checkStatusWords.failed, scoreLine].filter((line) => line !== null),
-    );
-    if (scoreLine !== null) {
-      expect(within(result).getByText(scoreLine)).toHaveClass("text-sm");
-    }
-    expect(result.querySelector("pre")).toBeNull();
-    expect(within(result).queryByRole("button", { name: detailsLabel })).toBeNull();
-  });
-
   it("AH-E0b holds the long empty text while the only result is a quiz's", () => {
     const checks = [
       checkOf(CARDS),
@@ -2514,15 +2343,13 @@ describe("the attempt history (AH, #723)", () => {
     expect(within(historySection()).getByText(checksEmptyText)).toBeInTheDocument();
   });
 
-  it("RB-1 a visibility re-read with a new record id and the same run reads the history once, and the quiz record lands on top", async () => {
+  it("RB-1 a visibility re-read with a new record id and the same run reads the history once", async () => {
     const page = renderPage({ initial: AFTER_RECENT, initialTab: "checks", history: historyOf() });
 
     showBrowserTabAgain();
     await answerRead(page, withRecordId(AFTER_RECENT, QUIZ_RECORD));
-    expect(page.historyReads).toHaveLength(1);
-    await answerHistory(page, quizRecordOnTop());
 
-    expect(historyItemIds()[0]).toBe(`history-attempt-${QUIZ_RECORD}`);
+    expect(page.historyReads).toHaveLength(1);
   });
 
   it("RB-2 a visibility re-read with the same run and record ids reads no history", async () => {
@@ -2733,6 +2560,8 @@ describe("the attempt history (AH, #723)", () => {
   it("SW-2 waits the minimum age after the container mounts", async () => {
     const page = renderPage({ initial: AFTER_RECENT, initialTab: "task", history: EMPTY_HISTORY });
     await runToEnd(page);
+    // The run opened the output tab.
+    selectTab("task");
     advance(1000);
     selectTab("checks");
 
@@ -2747,6 +2576,8 @@ describe("the attempt history (AH, #723)", () => {
   it("SW-3 (a) writes nothing when the panel was not shown at the failure, though it is at the write", async () => {
     const page = renderPage({ initial: AFTER_RECENT, initialTab: "task", history: EMPTY_HISTORY });
     await runToEnd(page);
+    // The run opened the output tab.
+    selectTab("task");
     await answerHistory(page, { kind: "failed" });
 
     selectTab("checks");

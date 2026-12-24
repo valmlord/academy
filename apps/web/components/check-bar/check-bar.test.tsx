@@ -5,10 +5,7 @@ import {
   readLessonCheckState,
   startLessonCheck,
 } from "@/app/(app)/courses/[courseId]/lessons/[lessonId]/actions";
-import {
-  LessonLayoutContext,
-  type LessonLayoutContextValue,
-} from "@/components/lesson/lesson-layout-context";
+import { LessonLayoutContext } from "@/components/lesson/lesson-layout-context";
 import type { CheckBarOptions } from "@/lib/check-bar/machine";
 import { fetchCheckStreamOpener } from "@/lib/check-bar/protocol";
 import type { CheckStateResult } from "@/lib/check-run/reads";
@@ -22,6 +19,7 @@ import {
   stateResult,
   T1,
 } from "@/test/check-bar-machine";
+import { CheckRunParts, lessonLayoutValue } from "@/test/practice-workspace";
 import { CheckBar } from "./check-bar";
 
 // BD (#416): the binder over the real panel and machine. The server action module and the stream
@@ -62,26 +60,9 @@ vi.mock("@/lib/check-bar/machine", async (importOriginal) => {
   };
 });
 
-const layout: LessonLayoutContextValue = {
-  activePane: "lesson",
-  showPane: () => undefined,
-  environmentAttention: null,
-  setEnvironmentAttention: () => undefined,
-  checkEnvironment: "running",
-  setCheckEnvironment: () => undefined,
-  openCheckResults: null,
-  setOpenCheckResults: () => undefined,
-  checkView: null,
-  setCheckView: () => undefined,
-  attachCheckRun: () => undefined,
-  setAttachCheckRun: () => undefined,
-  retryCheckStateRead: () => undefined,
-  setRetryCheckStateRead: () => undefined,
-};
-
 function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): ReactElement {
   return (
-    <LessonLayoutContext value={layout}>
+    <LessonLayoutContext value={lessonLayoutValue()}>
       <CheckBar
         courseId="c1"
         lessonId="l1"
@@ -90,7 +71,9 @@ function bar(initial: CheckStateResult, readId: string = crypto.randomUUID()): R
         gapMs={150}
         reconnectAttempts={5}
         quizHref={null}
-      />
+      >
+        <CheckRunParts />
+      </CheckBar>
     </LessonLayoutContext>
   );
 }

@@ -8,7 +8,6 @@ import {
   lastAttemptNote,
   lessonNotPassedStatus,
   lessonPassedStatus,
-  openResultsLabel,
   runnerErrorChecksNote,
 } from "../lib/copy";
 import { findLesson } from "../lib/course/view";
@@ -16,7 +15,6 @@ import { lessonStepPath } from "../lib/routes";
 import { DESTRUCTIVE_E2E, isSwitchOn } from "../playwright.config";
 import {
   CHECK_RUN_TIMEOUT_MS,
-  checkRegion,
   expectRunButtonHitAtEverySize,
   runButton,
   statusLine,
@@ -96,7 +94,7 @@ test("K1 a check that outlasts its timeoutSec ends counted as timed out with its
 
   // With a limit of 3, one failure is not the last attempt, so the line holds the count and no note.
   await expect(statusLine(page)).toHaveText(checksPassedStatus(0, 1));
-  await checkRegion(page).getByRole("button", { name: openResultsLabel }).click();
+  // The start opened the output tab, so its rows are on the page.
   const rowSelector = `[data-check-row='${timeoutCheck.id}']`;
   const row = page.locator(rowSelector);
   await expect(row).toContainText(checkStatusWords.timedOut);
