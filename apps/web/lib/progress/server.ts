@@ -4,6 +4,11 @@ import { getDb } from "../auth";
 import type { ListedCourseRead } from "../course/courses";
 import { type CheckMarksRead, readCheckMarks, settleCheckMarksRead } from "./check-marks";
 import {
+  type CourseActivity,
+  readCourseActivity,
+  settleCourseActivityRead,
+} from "./course-activity";
+import {
   type MentorRemarksRead,
   readMentorRemarks,
   settleMentorRemarksRead,
@@ -27,6 +32,14 @@ export const getCheckMarks = cache(
   (userId: string): Promise<CheckMarksRead> =>
     settleCheckMarksRead(
       () => readCheckMarks(getDb(), userId),
+      (line) => console.error(line),
+    ),
+);
+
+export const getCourseActivity = cache(
+  (userId: string): Promise<CourseActivity> =>
+    settleCourseActivityRead(
+      () => readCourseActivity(getDb(), userId),
       (line) => console.error(line),
     ),
 );

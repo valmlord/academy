@@ -6,11 +6,12 @@ import { withDatabase } from "./fixtures";
 // The read faults on a running app: one of ADR-0007's progress tables, lesson_progress or attempts, is renamed in the
 // DATABASE_URL database, so web's next read of it fails (42P01), and renamed back after. Hiding lesson_progress gives
 // the frame pages their progress error; hiding attempts gives the practice step its check-state error (#491) and the
-// dashboard's mentor remarks section its error text (#741), and leaves every step dot of the module dialogs empty, on
-// the dashboard and the course page (#793). A REVOKE would change nothing: web and the tests connect as the image's
-// POSTGRES_USER, a superuser. The rename takes ACCESS EXCLUSIVE, so it runs under a short lock_timeout and fails
-// instead of queueing every web read behind it. The isolated-stack.sh progress-restore line and ci.yml's
-// "lesson_progress and attempts visible again" step name the same tables and hidden names.
+// dashboard's mentor remarks section its error text (#741), leaves every step dot of the module dialogs empty, on the
+// dashboard and the course page (#793), and puts the dashboard's cards in list order (#810).
+// A REVOKE would change nothing: web and the tests connect as the image's POSTGRES_USER, a superuser. The rename takes
+// ACCESS EXCLUSIVE, so it runs under a short lock_timeout and fails instead of queueing every web read behind it. The
+// isolated-stack.sh progress-restore line and ci.yml's "lesson_progress and attempts visible again" step name the same
+// tables and hidden names.
 
 // Adding a table here means adding its rename back to ci.yml's restore step and isolated-stack.sh progress-restore:
 // both are shell and cannot import this list.
