@@ -1,34 +1,41 @@
 id: ccd-sdk-hooks
-title: "Agent SDK: определения агентов, хуки и prerequisite gates"
+title: "Хуки: как сделать правило обязательным"
 type: quiz
 outcomes:
-  - "Исправляет определение агента в Agent SDK (`description`, `tools`) и выбирает конфигурацию хуков и гейтов, при которой обязательное действие выполняется детерминированно, а не на усмотрение модели."
-estimatedMinutes: 35
+  - "Определяет, какое правило должен проверять код, а какое можно оставить просьбой в инструкции; выбирает хук, который не пропускает вызов без нужной проверки, и то, что он должен запомнить и ответить; исправляет `description` или `tools` в определении субагента."
+estimatedMinutes: 30
 status: ready
 prerequisites:
   - ccd-agentic-loop
+  - ccd-architecture-runtime
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Agent SDK Construction and Hooks"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (permissionDecision, updatedInput, приоритет решений, PostToolUse)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Intercept and control agent behavior with hooks (PreToolUse, PostToolUse, решения хука, updatedInput)"
     url: https://code.claude.com/docs/en/agent-sdk/hooks
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Configure permissions (порядок проверки, deny хука в bypassPermissions)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Configure permissions (deny хука в bypassPermissions, allow и правила)"
     url: https://code.claude.com/docs/en/agent-sdk/permissions
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Subagents in the SDK (AgentDefinition: description, prompt, tools, model)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Subagents in the SDK (AgentDefinition: description, prompt, tools)"
     url: https://code.claude.com/docs/en/agent-sdk/subagents
-    checkedAt: "2026-12-17"
-  - title: "Claude Code: Create custom subagents (description, tools, frontmatter)"
-    url: https://code.claude.com/docs/en/sub-agents
-    checkedAt: "2026-12-23"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: How the agent loop works (что делает модель после отказа)"
+    url: https://code.claude.com/docs/en/agent-sdk/agent-loop
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Python reference (HookMatcher, AgentDefinition)"
+    url: https://code.claude.com/docs/en/agent-sdk/python
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Hooks reference (updatedToolOutput, additionalContext, PostToolUseFailure)"
+    url: https://code.claude.com/docs/en/hooks
+    checkedAt: "2026-12-24"
 checks:
   - id: sdk-hooks-quiz
-    title: "Квиз: код или промпт, приоритет хуков, updatedInput, определение субагента"
+    title: "Квиз: код или просьба"
     kind: quiz
     file: quiz.yaml
-    passScore: 0.75
+    passScore: 0.8
     weight: 1
     attempts:
       limit: 3

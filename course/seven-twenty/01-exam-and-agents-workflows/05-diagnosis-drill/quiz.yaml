@@ -1,253 +1,225 @@
 version: 1
 questions:
-  - id: ccd-trace-fixed-cap
+  - id: ccd-podcast-early-answer
     type: single
     prompt: |
-      A migration agent stops with the task unfinished. The trace and the loop code:
-
-      ```text
-      call 1  stop_reason: "tool_use"
-      call 2  stop_reason: "tool_use"
-      call 3  stop_reason: "tool_use"
-      call 4  stop_reason: "tool_use"
-      call 5  stop_reason: "tool_use"
-      run ends, result reported as complete
-      ```
-
-      ```python
-      for i in range(5):
-          response = client.messages.create(model=MODEL, messages=messages, tools=tools)
-          messages += run_tools(response)
-      return response
-      ```
-
-      What is the fix?
+      An agent writes summaries for a podcast archive. Its third reply has the text "Let me open
+      episode 4", a tool call and `stop_reason: tool_use`. The program shows the text to the user
+      and exits. The limit is 50 requests. What is the fix?
     options:
-      - { id: a, text: "Raise the cap to 50 so long tasks have room to finish" }
-      - { id: b, text: "Loop on `stop_reason`; keep the cap as a safety limit" }
-      - { id: c, text: "Stop the loop when the response text says \"done\"" }
-      - { id: d, text: "Raise `max_tokens` so each call can do more work" }
+      - { id: a, text: "Raise the limit from 50 to 100 requests" }
+      - { id: b, text: "Run the call, return its result, ask again" }
+      - { id: c, text: "Tell the model not to add text to a call" }
+      - { id: d, text: "Send \"continue\" to the model with no result" }
     correct: [b]
     explanation: |
-      Паттерн "остановка цикла": здесь основным способом остановки работает лимит, и прогон
-      обрывается на пятом вызове, хотя последний `stop_reason` равен `tool_use`, то есть модель
-      ещё работает. Цикл продолжается на `tool_use` и завершается на `end_turn`; лимит
-      остаётся страховкой, и прогон, упёршийся в него, сообщается как незавершённый (в Agent
-      SDK так ведут себя `max_turns` и `error_max_turns`). Лимит 50 - тот же основной стоп,
-      только позже; слово в тексте не сигнал конца; `max_tokens` ограничивает один ответ, а не
-      число вызовов.
-      Источник: Claude API, Handling stop reasons, https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons; Claude Agent SDK, How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop
+      `tool_use` значит, что модель ждёт инструмент, а программа приняла её текст за ответ. Нужно
+      выполнить вызов, вернуть результат и спросить снова. Лимит ни при чём: из 50 запросов ушло
+      три. Без текста программа всё равно вышла бы на том же месте. А "continue" без результата не
+      скажет модели, что в выпуске 4.
 
-  - id: ccd-trace-stale-signature
+  - id: ccd-drone-low-battery
     type: single
     prompt: |
-      Earlier in its own conversation an orchestrator changed `parse_order(raw)` to
-      `parse_order(raw, *, strict)`. It then spawned a test-writer subagent with the brief "Write
-      unit tests for parse_order". Every test the subagent wrote calls `parse_order(raw)`.
-
-      What is the fix?
+      A drone with a low battery must stay on the ground. One hook runs after every `check_battery`
+      call and stores the drone's number. Another hook runs before `launch_drone` and denies the
+      launch if the number is not stored. The trace shows: `check_battery(4) -> ok`,
+      `check_battery(7) -> low`, `launch_drone(7) -> launched`. What is the fix?
     options:
-      - { id: a, text: "Enable shared memory so the subagent can read the orchestrator's conversation" }
-      - { id: b, text: "Raise the subagent's `max_turns` so it has time to find the new signature" }
-      - { id: c, text: "Use a larger model for the subagent so it infers the current signature" }
-      - { id: d, text: "Have the orchestrator pass the current signature in the subagent's brief" }
+      - { id: a, text: "Tell the model to launch only after an \"ok\"" }
+      - { id: b, text: "Empty the stored list after every launch" }
+      - { id: c, text: "Store the number only if the result is \"ok\"" }
+      - { id: d, text: "Check the battery in a hook after the launch" }
+    correct: [c]
+    explanation: |
+      Хук запомнил дрон 7, хотя его батарея почти пуста: он смотрел на то, что проверка была, а не
+      на её ответ. Запоминать номер нужно только после "ok". Указание модели - это просьба, а не
+      запрет. Очистка списка не поможет: номер 7 попал туда как раз перед запуском. Проверять после
+      запуска поздно, дрон уже в воздухе.
+
+  - id: ccd-marathon-start-moved
+    type: single
+    prompt: |
+      A marathon organiser tells the main agent that the start is now at 8:00, not 9:00. The main
+      agent calls a subagent: "Write letters to the volunteers about the start." The subagent works
+      from an old plan, which says 9:00. The letters say 9:00 too. What is the fix?
+    options:
+      - { id: a, text: "Put the new time in the main agent's instructions" }
+      - { id: b, text: "Put the new time in the subagent's `description`" }
+      - { id: c, text: "Let the subagent make more requests to the model" }
+      - { id: d, text: "Put the new time in the text of the subagent call" }
     correct: [d]
     explanation: |
-      Паттерн "изоляция субагента": субагент начинает со свежего контекста и не получает
-      историю родителя; "The only content you pass from parent to subagent is the Agent tool's
-      prompt string", поэтому решения и сигнатуры кладут прямо в бриф. Поле `memory` в
-      определении агента задаёт источник постоянной памяти, а не доступ к разговору
-      оркестратора. Больше ходов и более крупная модель не дают субагенту того, чего нет в его
-      контексте.
-      Источник: Claude Agent SDK, Subagents in the SDK, https://code.claude.com/docs/en/agent-sdk/subagents, раздел What subagents inherit
+      Новое время знал только главный агент. Субагент не видит его разговора и читает лишь то, что
+      передали при вызове, поэтому время нужно написать там. Инструкции главного агента субагент
+      тоже не получает. `description` помогает решить, кого вызвать, и фактов задачи не передаёт. А
+      лишние запросы не помогут найти то, чего нет в плане.
+      Источник: Claude Agent SDK, Subagents in the SDK.
 
-  - id: ccd-trace-forgotten-style
+  - id: ccd-pool-chlorine-dose
     type: single
     prompt: |
-      A coding assistant starts a new session every morning by design, and no transcript is kept
-      between sessions. Every day it asks the user again for the team's code style rules, which
-      the user explained the day before.
-
-      What is the fix?
+      A pool assistant reads a photo of the sensor, works out the chlorine dose and adds it to the
+      water. A wrong dose cannot be taken out again, so no dose outside the safe range is
+      acceptable. Which design fits?
     options:
-      - { id: a, text: "Persist the rules in a memory file the agent reads at session start and updates" }
-      - { id: b, text: "Use a model with a larger context window so all the rules fit in every new session" }
-      - { id: c, text: "Paste all past session transcripts into the system prompt of each new session" }
-      - { id: d, text: "Have the agent restate the rules in its final message of each session" }
-    correct: [a]
+      - { id: a, text: "An agent told to add a dose only when it is sure of it" }
+      - { id: b, text: "An agent that reviews each of its doses before use" }
+      - { id: c, text: "A workflow where the model checks each dose before use" }
+      - { id: d, text: "A workflow where code checks each dose before use" }
+    correct: [d]
     explanation: |
-      Паттерн "память": то, что должно пережить сессию, пишут в постоянную память и читают в
-      начале следующей. Memory tool хранит файлы памяти в каталоге, который ведёт ваше
-      приложение, и "Claude automatically checks its memory directory before starting a task";
-      в Claude Code CLAUDE.md и auto memory загружаются в начале каждой сессии. Большое окно не
-      поможет: новая сессия начинается пустой. Транскрипты по условию не хранятся, а
-      итоговое сообщение исчезает вместе со своей сессией.
-      Источник: Claude API, Memory tool, https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool; Claude Code, How Claude remembers your project, https://code.claude.com/docs/en/memory
+      Ошибку здесь не исправить, поэтому границу должен проверять код: он сравнит числа одинаково
+      каждый раз. Если в workflow проверяет модель, шаг проверки есть всегда, но она может сравнить
+      неверно, как с паспортом в уроке 3. Агент, который проверяет себя сам, может ошибиться так же.
+      Уверенность модели тоже ничего не гарантирует.
 
-  - id: ccd-trace-log-flood
+  - id: ccd-stamps-budget-report
+    type: single
+    prompt: |
+      An agent describes a stamp collection. It runs with `max_budget_usd=2.00`. The final report
+      says `error_max_budget_usd`, shows 2.30 dollars spent and has no answer text. What does the
+      report mean?
+    options:
+      - { id: a, text: "The work is finished, only the text is not shown" }
+      - { id: b, text: "The limit failed, and the run went on without it" }
+      - { id: c, text: "The run stopped before the work was finished" }
+      - { id: d, text: "The last reply was cut off before it arrived" }
+    correct: [c]
+    explanation: |
+      Отчёт говорит, что агента остановил лимит денег, а не то, что коллекция описана. Лимит при
+      этом сработал: сумму сверяют, когда ответ уже пришёл, поэтому 2.30 вместо 2.00 - это
+      нормально. По той же причине последний ответ не обрезан, он дошёл целиком.
+      Источник: Claude Agent SDK, How the agent loop works.
+
+  - id: ccd-glossary-reviewer-definition
     type: multiple
     prompt: |
-      A long-running agent reads 25 large log files one after another. The trace shows each
-      `tool_result` holding a whole file. After about 15 files its answers get worse, and it
-      stops following a constraint the user gave in the first turn.
-
-      Which fixes address the cause? Select TWO.
+      A subagent reviews glossary entries. When users ask about a term, the main agent answers by
+      itself and does not call the subagent. When the subagent is called, it sometimes rewrites
+      entries, and that must be impossible. Its definition has `description="Reviewer"` and
+      `prompt="Check the entry for mistakes"`, nothing else. Which two changes fix this? Select TWO.
     options:
-      - { id: a, text: "Clear or prune old tool results so they stop filling the window" }
-      - { id: b, text: "Raise `max_tokens` so each response has room to restate the first-turn constraint" }
-      - { id: c, text: "Delegate the log reading to a subagent that returns only a summary to the agent" }
-      - { id: d, text: "Switch to a smaller, faster model so each of the 25 reads finishes sooner" }
+      - { id: a, text: "`description`: explain when to use it" }
+      - { id: b, text: "`prompt`: only comment, never edit" }
+      - { id: c, text: "`tools`: name only tools for reading" }
+      - { id: d, text: "`maxTurns`: give it fewer requests" }
     correct: [a, c]
     explanation: |
-      Паттерн "управление окном контекста": окно забивают старые результаты инструментов.
-      Context editing (beta) очищает самые старые результаты инструментов, а субагент читает
-      файлы в своём окне и возвращает только итог: "A subagent returns only its final
-      response, so your main agent's context grows by a summary". `max_tokens` ограничивает
-      длину ответа, а не вход; меньшая модель не освобождает окно. Ранние инструкции могут не
-      пережить и сжатие контекста, поэтому постоянные правила держат в CLAUDE.md, который
-      подставляется заново в каждый запрос, если он загружен через `settingSources` (по
-      умолчанию загружается; не загружается, если в `settingSources` нет "project" или он `[]`).
-      Источник: Claude API, Context editing, https://platform.claude.com/docs/en/build-with-claude/context-editing; Claude Agent SDK, How the agent loop works, https://code.claude.com/docs/en/agent-sdk/agent-loop
+      Поломок две. Субагента не зовут, потому что по слову "Reviewer" непонятно, когда он нужен: это
+      чинит `description`. Он переписывает статьи, потому что получил все инструменты: это чинит
+      `tools`. Запрет в `prompt` остаётся просьбой, а правка должна стать невозможной. Меньше
+      запросов тоже не выход, на одну правку их хватит.
+      Источник: Claude Agent SDK, Subagents in the SDK.
 
-  - id: ccd-resume-two-changed
+  - id: ccd-tutor-asks-level-again
     type: single
     prompt: |
-      Yesterday's agent session analysed a payments module and read its 30 files. Overnight a
-      teammate changed 2 of those files; the other 28 are unchanged, and the analysis still
-      holds for them.
-
-      How should today's work continue?
+      This is the trace of a language tutor. On Monday it asks: "What is your level?" The learner
+      answers: "B1." On Tuesday a new session starts, and the tutor asks again: "What is your
+      level?" What is the fix?
     options:
-      - { id: a, text: "Start a fresh session with a structured summary of yesterday's findings" }
-      - { id: b, text: "Resume as is and let it notice the changes" }
-      - { id: c, text: "Resume the session and tell it which two files changed" }
-      - { id: d, text: "Fork the session and re-read all 30 files in the fork" }
-    correct: [c]
-    explanation: |
-      При возобновлении агент получает весь прежний контекст: прочитанные файлы, анализ,
-      решения. Здесь он почти весь верен, поэтому сессию продолжают и прямо называют два
-      изменённых файла. Сессия хранит разговор, а не файловую систему, так что сама она
-      изменений не заметит. Новая сессия со сводкой выбросит 28 верных прочтений, а форк с
-      перечитыванием всех 30 файлов повторяет работу ради двух.
-      Источник: Claude Agent SDK, Work with sessions, https://code.claude.com/docs/en/agent-sdk/sessions
-
-  - id: ccd-fresh-after-rewrite
-    type: single
-    prompt: |
-      Last week an agent session mapped a reporting service. Since then most of the files it read
-      were moved to new directories and rewritten.
-
-      How should the next round of work start?
-    options:
-      - { id: a, text: "Resume and list every moved and rewritten file in the first message" }
-      - { id: b, text: "Fresh session with a structured summary of decisions and open items" }
-      - { id: c, text: "Resume and compact so the stale results shrink" }
-      - { id: d, text: "Fork the session so the original stays intact" }
-    correct: [b]
-    explanation: |
-      Когда большинство прежних результатов инструментов устарело, возобновление приносит в
-      контекст в основном неверные данные. Нужное (решения, открытые вопросы) переносят в новую
-      сессию как структурированную сводку: документация прямо предлагает передавать результаты в
-      промпт новой сессии. Список изменённых файлов не убирает устаревшие прочтения из
-      контекста, сжатие превращает их в устаревшую сводку, а форк копирует ту же историю.
-      Источник: Claude Agent SDK, Work with sessions, https://code.claude.com/docs/en/agent-sdk/sessions; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Context Management for Long-Running Sessions
-
-  - id: ccd-refund-routing-workflow
-    type: single
-    prompt: |
-      A support system routes each incoming request to "refund", "exchange" or "question". A
-      request routed to "refund" by mistake triggers a refund payment that cannot be clawed back,
-      and finance tolerates no wrong refunds.
-
-      Which design fits?
-    options:
-      - { id: a, text: "An autonomous agent with a `refund` tool and \"only refund when sure\" in its prompt" }
-      - { id: b, text: "An agent that reviews its own decision once more before calling `refund`" }
-      - { id: c, text: "An orchestrator with a verifier subagent that the model may consult when it is unsure" }
-      - { id: d, text: "A workflow: a classification call, then a programmatic check of the refund criteria in code before the refund step runs" }
-    correct: [d]
-    explanation: |
-      Решает низкая допустимость ошибок. Автономность агента несёт риск накопления ошибок, а
-      workflow с программной проверкой между шагами (gate) не пустит неверный возврат дальше.
-      Классификация остаётся вызовом модели, но выплата идёт только после проверки критериев в
-      коде. Правило в промпте, самопроверка и верификатор, к которому модель обращается по
-      своему усмотрению, оставляют выплату на решение модели.
-      Источник: Anthropic, Building effective agents, https://www.anthropic.com/engineering/building-effective-agents; Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Architecture and Runtime Selection
-
-  - id: ccd-self-hosted-sandbox
-    type: single
-    prompt: |
-      A team runs its agent on Claude Managed Agents in a cloud environment. The agent's built-in
-      bash tool must now run integration tests against an internal inventory service that is not
-      publicly routable, and the service's database must stay inside the company network.
-      Anthropic should keep running the agent.
-
-      What should the team change?
-    options:
-      - { id: a, text: "Managed Agents cannot execute tools on your own infrastructure, so rebuild the agent on your own Messages API loop" }
-      - { id: b, text: "Keep the cloud environment and add the inventory service's internal hostname to the environment's allowed hosts" }
-      - { id: c, text: "Switch the environment to a self-hosted sandbox for the agent's tool execution" }
-      - { id: d, text: "Copy the service's test data into the system prompt at session start" }
-    correct: [c]
-    explanation: |
-      В self-hosted sandbox bash- и файловые инструменты агента выполняет ваш worker внутри
-      сети компании, а Anthropic продолжает вести цикл агента. Документация называет именно эти
-      случаи: "Reach internal services that aren't publicly routable" и данные, которые не
-      могут покинуть сеть. Файлы и процессы остаются на worker, но то, что инструмент
-      возвращает модели, по-прежнему попадает в сервис Managed Agents. `allowed_hosts` облачной
-      среды лишь открывает исходящий доступ из sandbox на инфраструктуре Anthropic, а до
-      непубличного хоста оттуда не дойти. Утверждение "не может выполнять инструменты у вас"
-      ложно, а копия данных в промпте выносит их из сети.
-      Источник: Claude Managed Agents, Choosing an agent environment, https://platform.claude.com/docs/en/managed-agents/choosing-an-environment; Self-hosted sandboxes, https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes; Cloud environment setup, https://platform.claude.com/docs/en/managed-agents/environments, раздел Networking
-
-  - id: ccd-backup-before-delete
-    type: multiple
-    prompt: |
-      A data-cleanup agent has the tools `backup_table` and `delete_rows`. It must never delete
-      rows from a table unless that table was backed up earlier in the same run.
-
-      Which mechanisms make this hold on every run? Select TWO.
-    options:
-      - { id: a, text: "A system prompt rule with examples of backing up before every delete" }
-      - { id: b, text: "A prerequisite gate in code that runs before each delete on that table" }
-      - { id: c, text: "Ask the model to confirm with itself that a backup exists before each delete" }
-      - { id: d, text: "A PreToolUse deny with a reason when no backup exists in state" }
-    correct: [b, d]
-    explanation: |
-      Обязательное действие выполняется детерминированно, а не на усмотрение модели: gate в
-      цикле, который проверяет в состоянии запись о резервной копии этой таблицы, или хук
-      PreToolUse на `delete_rows`, который возвращает deny с причиной, пока такой записи нет.
-      Оба срабатывают при любом ответе модели. Правило с примерами и "самопроверка" остаются
-      инструкциями, которые модель может не выполнить.
-      Источник: Claude Certified Developer - Foundations Exam Guide v1.1 (Dec 7, 2026), https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf, раздел 5, Agent SDK Construction and Hooks; Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
-
-  - id: ccd-validator-wrong-event
-    type: single
-    prompt: |
-      A config-writing agent leaves invalid YAML files behind, and it never learns about it. The
-      trace for one write:
-
-      ```text
-      PreToolUse  write_file path=deploy/app.yaml
-        hook: validate_schema(read_file("deploy/app.yaml")) -> "schema OK"
-      tool        write_file path=deploy/app.yaml -> ok
-      next model call: no validation result in context
-      $ validate_schema deploy/app.yaml  ->  error: missing key "replicas"
-      ```
-
-      What is the fix?
-    options:
-      - { id: a, text: "Move the check to a PostToolUse hook on `write_file` and return the validator output as `additionalContext`" }
-      - { id: b, text: "Keep the same validator reading the file on disk, but make the PreToolUse hook deny the write until it passes" }
-      - { id: c, text: "Add a system prompt rule telling the agent to run the validator itself after every write it makes" }
-      - { id: d, text: "Make the PreToolUse hook return ask so the user reviews and approves each write" }
+      - { id: a, text: "Save the level to a file, read it at the start" }
+      - { id: b, text: "Use a model that has a larger context window" }
+      - { id: c, text: "Raise the limit of requests for each lesson" }
+      - { id: d, text: "Give the level question to a separate subagent" }
     correct: [a]
     explanation: |
-      Хук стоит не на том событии. До записи на диске ещё старый файл, поэтому валидатор,
-      читающий файл с диска, проверяет прежнюю версию и пишет "schema OK"; deny на том же
-      месте никогда не сработает по той же причине. PostToolUse выполняется после записи, видит
-      новый файл, а `additionalContext` добавляет вывод валидатора к результату инструмента,
-      так что модель узнаёт об ошибке. Правило в промпте оставляет проверку на усмотрение
-      модели, а ask перекладывает её на глаз человека и всё равно не даёт модели вывод
-      валидатора.
-      Источник: Claude Agent SDK, Hooks, https://code.claude.com/docs/en/agent-sdk/hooks
+      Во вторник начался новый разговор, и понедельничного ответа в нём нет. Уровень нужно хранить
+      вне разговора, например в файле, и читать в начале каждой сессии. Большое окно вмещает больше
+      текста, но только из текущего разговора. Лимит запросов тут ни при чём, а субагент просто
+      задаст тот же вопрос.
+
+  - id: ccd-mine-diagnostic-scripts
+    type: single
+    prompt: |
+      A mine keeps its diagnostic scripts on a machine inside its own network. The scripts and their
+      data must stay there. An agent has to run these scripts itself, with bash, its built-in tool
+      for commands. The mine can look after the machine, but it wants Anthropic to run the agent
+      loop. Where should the agent work?
+    options:
+      - { id: a, text: "Managed Agents with a self-hosted sandbox" }
+      - { id: b, text: "Managed Agents with a cloud environment" }
+      - { id: c, text: "The Agent SDK on the mine's own machine" }
+      - { id: d, text: "A loop the mine writes, on its machine" }
+    correct: [a]
+    explanation: |
+      Требований два: цикл ведёт Anthropic, а команды выполняются внутри сети шахты. Вместе их
+      выполняет только self-hosted sandbox. В облачной среде команды работали бы у Anthropic, где
+      скриптов нет. С Agent SDK и со своим циклом скрипты остались бы на месте, но цикл пришлось бы
+      вести самой шахте.
+      Источник: Claude Managed Agents, Choosing an agent environment.
+
+  - id: ccd-choir-originals-overwritten
+    type: single
+    prompt: |
+      An agent looks after a choir's archive. Its permanent instructions say: "Do not overwrite an
+      original score." The trace shows that this rule is present in every request. Still, in 1 run
+      of 40 the agent overwrites an original. There are no copies, so a lost original cannot be
+      restored. What is the fix?
+    options:
+      - { id: a, text: "Move the rule to a file, read it at the start" }
+      - { id: b, text: "Repeat the rule in each new user message" }
+      - { id: c, text: "Tell a separate subagent to deny such writes" }
+      - { id: d, text: "Deny such a write in a hook before it runs" }
+    correct: [d]
+    explanation: |
+      Правило есть в каждом запросе, значит, модель его не потеряла, а просто один раз не выполнила.
+      Поэтому ни файл, ни повтор в сообщениях не помогут: это всё та же просьба. Субагент - тоже
+      модель, и он может пропустить запись. Потерянный оригинал не вернуть, поэтому отказать должен
+      код, и до записи.
+
+  - id: ccd-village-interviews-late-errors
+    type: multiple
+    prompt: |
+      An agent reads 40 full interviews, one after another, in one session. The first message says:
+      "Do not write surnames." The first 25 summaries have no surnames, but the later ones do. The
+      request limit was not reached. Which two changes fix the cause? Select TWO.
+    options:
+      - { id: a, text: "Raise the limit of requests to cover the whole session" }
+      - { id: b, text: "Have subagents read interviews and return short notes" }
+      - { id: c, text: "Stress in the first message that the rule is important" }
+      - { id: d, text: "Put the rule in the instructions sent with each request" }
+    correct: [b, d]
+    explanation: |
+      Полные тексты заполнили контекстное окно (context window), и первое сообщение с правилом
+      потерялось. Субагенты вернут короткие заметки, и окно не будет так быстро заполняться. А
+      правило в постоянных инструкциях уходит с каждым запросом и не пропадёт. Если лишь подчеркнуть
+      его в первом сообщении, оно потеряется вместе с сообщением. Лимит запросов не был достигнут,
+      поднимать его незачем.
+
+  - id: ccd-ski-rivals-tonight
+    type: single
+    prompt: |
+      A ski resort wants reports on five rival resorts tonight, as fast as possible. No report
+      depends on another. Which design fits?
+    options:
+      - { id: a, text: "One agent that studies the five rivals in turn" }
+      - { id: b, text: "Parallel subagents, each with its own rival" }
+      - { id: c, text: "Parallel subagents, all told to study the rivals" }
+      - { id: d, text: "A workflow that takes one rival at each step" }
+    correct: [b]
+    explanation: |
+      Отчёты не зависят друг от друга, а время дорого, поэтому пять субагентов работают
+      одновременно. Каждому называют своего конкурента. Если всем сказать одно и то же, двое могут
+      изучить один курорт, а другой пропустить. Один агент и workflow по шагам справятся, но пойдут
+      по очереди и потратят больше времени.
+
+  - id: ccd-handbook-two-pages
+    type: single
+    prompt: |
+      Yesterday an agent read a 50-page handbook in one session. Overnight, pages 12 and 31 were
+      rewritten. Today's work needs the details of the other pages, and there is no time to read
+      them again. What should you do?
+    options:
+      - { id: a, text: "Resume the session, let the agent notice the changes" }
+      - { id: b, text: "Start a new session with a summary of yesterday's work" }
+      - { id: c, text: "Resume the session, tell the agent about the changes" }
+      - { id: d, text: "Start a new session, read the whole handbook again" }
+    correct: [c]
+    explanation: |
+      Подробности остальных 48 страниц лежат во вчерашнем разговоре, и они ещё верны, поэтому его
+      стоит продолжить. Но о новом тексте агент сам не узнает: сессия хранит разговор, а не следит
+      за файлами. Скажите ему, что изменились страницы 12 и 31, и он перечитает только их. В кратком
+      пересказе подробностей не будет, а читать всё заново нет времени.
+      Источник: Claude Agent SDK, Work with sessions.

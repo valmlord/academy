@@ -1,55 +1,52 @@
 id: ccd-architecture-runtime
-title: "Workflow или агент, orchestrator и subagents, среда исполнения"
+title: "Workflow или агент: как выбрать по требованию"
 type: quiz
 outcomes:
-  - "Для набора требований (бизнес-требования, допустимость ошибок, аудит) выбирает workflow или агента, декомпозицию orchestrator/subagents и среду исполнения (свой harness или managed sandboxed runtime)."
-estimatedMinutes: 40
+  - "По требованию задачи (одинаковый порядок шагов для проверки, цена ошибки, неизвестные заранее шаги, скорость, зависимость частей) выбирает workflow или агента, одного агента или оркестратора с субагентами; по тому, кто ведёт цикл и где должны выполняться команды агента, выбирает место его работы; находит, чего не хватает в задании субагенту."
+estimatedMinutes: 20
 status: ready
 prerequisites:
   - ccd-agentic-loop
 sources:
   - title: "Claude Certified Developer - Foundations, Exam Guide v1.1 (effective 2026-12-07): раздел 5: Architecture and Runtime Selection"
     url: https://cc.sj-cdn.net/instructor/6nizmqk8tpzpfjvt6qmmav7rh/public/1794946771/Claude_Certified_Developer_-_Foundations_Exam_Guide_Updated_Dec_7.pdf
-    checkedAt: "2026-12-17"
-  - title: "Anthropic: Building effective agents (workflows и агенты, prompt chaining)"
-    url: https://www.anthropic.com/engineering/building-effective-agents
-    checkedAt: "2026-12-17"
-  - title: "Anthropic: How we built our multi-agent research system (бриф субагента, расход токенов, масштаб усилий)"
-    url: https://www.anthropic.com/engineering/multi-agent-research-system
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Subagents in the SDK (что получает субагент, omitClaudeMd, AgentDefinition)"
-    url: https://code.claude.com/docs/en/agent-sdk/subagents
-    checkedAt: "2026-12-17"
-  - title: "Claude Agent SDK: Use Claude Code features in the SDK (settingSources, загрузка CLAUDE.md)"
-    url: https://code.claude.com/docs/en/agent-sdk/claude-code-features
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Modifying system prompts (CLAUDE.md и system prompt)"
-    url: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: TypeScript reference (omitClaudeMd, settingSources)"
-    url: https://code.claude.com/docs/en/agent-sdk/typescript
-    checkedAt: "2026-12-23"
-  - title: "Claude Agent SDK: Overview (Agent SDK в вашем процессе, Managed Agents, Client SDK)"
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: Building effective agents (workflow и агент)"
+    url: https://www.anthropic.com/research/building-effective-agents
+    checkedAt: "2026-12-24"
+  - title: "Anthropic: How we built our multi-agent research system (когда делить работу, задание субагенту, расход токенов)"
+    url: https://www.anthropic.com/research/multi-agent-research-system
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Overview (Agent SDK, Managed Agents, свой цикл)"
     url: https://code.claude.com/docs/en/agent-sdk/overview
-    checkedAt: "2026-12-17"
-  - title: "Claude Managed Agents: Overview (beta, managed-agents-2026-04-01)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Agent SDK: Subagents in the SDK (что получает субагент и что возвращает)"
+    url: https://code.claude.com/docs/en/agent-sdk/subagents
+    checkedAt: "2026-12-24"
+  - title: "Claude Code: Create custom subagents (omitClaudeMd в файле субагента)"
+    url: https://code.claude.com/docs/en/sub-agents
+    checkedAt: "2026-12-24"
+  - title: "Claude Managed Agents: Overview (beta)"
     url: https://platform.claude.com/docs/en/managed-agents/overview
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude Managed Agents: Choosing an agent environment (облачная среда и self-hosted sandbox)"
     url: https://platform.claude.com/docs/en/managed-agents/choosing-an-environment
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
   - title: "Claude Managed Agents: Self-hosted sandboxes"
     url: https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes
-    checkedAt: "2026-12-17"
-  - title: "Claude Managed Agents: Tools (встроенные и custom tools)"
+    checkedAt: "2026-12-24"
+  - title: "Claude Managed Agents: Self-hosted Claude Managed Agents (весь сервис у вас, доступ по запросу)"
+    url: https://platform.claude.com/docs/en/managed-agents/self-hosted
+    checkedAt: "2026-12-24"
+  - title: "Claude Managed Agents: Tools (встроенные инструменты и собственные функции)"
     url: https://platform.claude.com/docs/en/managed-agents/tools
-    checkedAt: "2026-12-17"
+    checkedAt: "2026-12-24"
 checks:
   - id: architecture-runtime-quiz
-    title: "Квиз: workflow или агент, декомпозиция, бриф субагента, среда исполнения"
+    title: "Квиз: какое требование решает"
     kind: quiz
     file: quiz.yaml
-    passScore: 0.75
+    passScore: 0.8
     weight: 1
     attempts:
       limit: 3
