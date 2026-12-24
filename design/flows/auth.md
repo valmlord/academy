@@ -15,7 +15,11 @@ opens `/sign-in` directly.
 **Steps (4):**
 
 1. F1.1 Learner sees the page heading "Вход" and the form: fields "Почта" and "Пароль", "Войти"; under
-   it the links "Забыли пароль?" (F25) and "Зарегистрироваться" (F23).
+   it the links "Забыли пароль?" (F25) and "Зарегистрироваться" (F23). From #712 the second link shows
+   only while sign-up is on; with sign-up off (`ia.md` vocabulary) the row holds "Забыли пароль?" alone,
+   because `/sign-up` would redirect straight back here (ADR-0008 item 8 as amended by #574). The page
+   decides per request, on the server, from the same setting Better Auth reads before it accepts a
+   sign-up (vocabulary "sign-up off"), so the link and Better Auth agree.
 2. F1.2 Learner fills email and password (typing, paste or a password manager all work).
 3. F1.3 Learner submits; the button shows a busy state "Входим..." and is not pressable twice: it stays
    focusable with `aria-disabled="true"`, the busy label being its reason (rule R1 in `ia.md`).
@@ -44,6 +48,9 @@ opens `/sign-in` directly.
 message adds a muted line "Пользователя создаёт скрипт seed, см. README". From #223 none. A notice from another flow sits in the message place on arrival, not focused:
 "Почта подтверждена. Войдите." (F24.2), "Пароль изменён. Войдите с новым паролем." (F25.6), "Аккаунт
 удалён" (F29.4). "Вы вышли" (F3.3) stays the muted note under the h1. A link error of F24 is focused.
+From #712, with sign-up off and no account left (F29.4 on the owner's only account), the page offers no
+way to create one and no text says so: the seed is the only way (ADR-0008 item 10 as amended by #574),
+and only the owner, who knows it, can run it.
 
 **Exit:** F1.4; or closing the tab.
 
