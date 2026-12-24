@@ -652,3 +652,4 @@ command check does), item 9 (the run moves the idle window the same way), item 1
   - Item 14's Lock protocol as amended by #273, (c): after "and the stop hooks, which end checks synchronously
     without waiting for their cleanups;" it gains "`DELETE` also waits for its workspace's capture helper lock
     (ADR-0013 item 10), whose holders make only Docker calls and wait for no other lock;".
+- #40 (Accepted with ADR-0012), 2026-12-24. Items 3, 6, 8, 9 and 13: the `W/files/*` routes and `GET W/terminal/2`, their error codes, file operations taking no workspace lock, successful writes and creates counting as activity. The exact wording is in ADR-0012, "Amendments to other ADRs".

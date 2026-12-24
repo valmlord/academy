@@ -1255,3 +1255,6 @@ Checked and unchanged: the Consequences bullet "Transcripts survive the database
 (#78) deletes them."; "one web process assumed", on which the account deletion sweep also relies (it drops existing
 users' records at start, before web listens, and a refusal counts the other deletions of the user in its own process
 only); item 8 (apps/web stays the only writer).
+
+### Amended by #40 (Accepted, with ADR-0012), 2026-12-24
+Item 5: "lesson started" also comes from the first edit in the editor. The exact wording is in ADR-0012, "Amendments to other ADRs".
